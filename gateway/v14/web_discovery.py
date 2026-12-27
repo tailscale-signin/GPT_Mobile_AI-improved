@@ -10,7 +10,7 @@ from v14.exclusive_tools import catalog, configured_names, dispatch_binding
 from v14.execution_binding import ExecutionBindingError
 from v14.research import merge
 from v14 import web_filters
-from v14.web_crawl_policy import WebError, crawl_identity
+from v14.web_crawl_policy import CrawlControl, WebError, crawl_identity
 
 ATTEMPTS = {'instant': 2, 'medium': 2, 'high': 3, 'extra_high': 4, 'pro': 6, 'ultra': 6}
 
@@ -138,9 +138,16 @@ def search(runtime, query, cancelled):
     if not filters.get('allowSearch', True):
         raise WebError('WEB_SEARCH_DISABLED')
     query = filters.get('queryOverride', query)
+    job = cancelled.job if isinstance(cancelled, CrawlControl) else None
 
     def combined(*args, **kwargs):
-        return merge(*args, **kwargs, accept=lambda row: web_filters.accept(row, filters))
+        return merge(*args, **kwargs, accept=lambda row: web_filters.accept(row, filters),
+                     page_identity=crawl_identity if job is not None else None)
+
+    def diverse_pages():
+        # Spread across hosts before applying the combined result window. Each engine
+        # still contributes at most 100, and the original provider ranks stay intact.
+        return _spread_hosts(combined(outcomes, order, contribution=100, total=100 * len(order)))
 
     providers = []
     if not filters.get('region') and (endpoint := searxng_address()):
@@ -163,6 +170,14 @@ def search(runtime, query, cancelled):
             break
         if cancelled():
             raise WebError('CANCELLED')
+        if job is not None:
+            remaining = job['maxPhysicalRequests'] - job['physicalRequests']
+            # Keep the last request for a page, plus a robots check if possible.
+            # Standalone searches have no acquisition phase and retain their full budget.
+            if remaining <= 2 and combined(outcomes, order, total=1):
+                break
+            if remaining <= 1:
+                raise WebError('PHYSICAL_BUDGET_EXHAUSTED')
         try:
             if not web_filters.reserve_provider(cancelled, name, filters):
                 continue
@@ -194,15 +209,14 @@ def search(runtime, query, cancelled):
             break
         if level == 'ultra':
             # Do not spend the rest of the allowance once distinct hosts cover the request.
-            candidates = combined(outcomes, order, contribution=100, total=100)
-            first, _ = _spread_hosts(candidates)
+            first, _ = diverse_pages()
             if len(first) >= requested:
                 break
     if not attempted:
         raise WebError('SEARCH_COST_UNAVAILABLE_OR_EXHAUSTED')
     limit = min(100, max(4, requested * 2))
     if level == 'ultra':
-        first, rest = _spread_hosts(combined(outcomes, order, contribution=100, total=100))
+        first, rest = diverse_pages()
         results = (first + rest)[:limit]
     else:
         results = combined(outcomes, order, contribution=min(100, max(10, requested * 2)), total=limit)

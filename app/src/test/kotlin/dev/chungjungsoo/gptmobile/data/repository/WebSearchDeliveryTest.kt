@@ -11,10 +11,16 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchCrawlStage
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
 import dev.chungjungsoo.gptmobile.data.agent.tool.admitSearchTransport
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlScope
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlStore
+import dev.chungjungsoo.gptmobile.data.crawl.GatewayCrawlController
 import dev.chungjungsoo.gptmobile.data.crawl.GatewayCrawlPlan
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -181,6 +187,147 @@ class WebSearchDeliveryTest {
             }
         }
         assertEquals(54, count)
+    }
+
+    @Test fun onlyCurrentLinksIncludingBalancedParenthesesAreAuthorized() {
+        val film = "https://news.example.org/The_Thing_(1982_film)"
+        val other = "https://archive.example.org/story?q=one%20two"
+        val prompt = "Read [https://display.example.org/]($film), then read <$other>. Do not search."
+        val turn = WebTurnBindings.resolve(WebSearchOptions(), prompt, false)
+        assertFalse(turn.search)
+        assertTrue(turn.read)
+        assertEquals(setOf(film, other), turn.rules.allowedLinks)
+        assertFalse(turn.rules.acceptsLink(film.dropLast(1)))
+        assertFalse(turn.rules.acceptsLink("$other&more=true"))
+        assertTrue(turn.rules.acceptsLink("$film#cast"))
+        assertEquals(emptySet<String>(), WebTurnBindings.messageLinks("https://account:private@example.org/info"))
+        val repeated = List(120) { url }.joinToString(" ")
+        assertEquals(setOf(url, film), WebTurnBindings.messageLinks("$repeated $film"))
+        val followUp = WebTurnBindings.resolve(WebSearchOptions(mode = WebSearchMode.LINKS_ONLY), prompt, false, "Double check")
+        assertFalse(followUp.search || followUp.read)
+        assertTrue(followUp.rules.allowedLinks.orEmpty().isEmpty())
+    }
+
+    @Test fun disabledTurnsDoNotForwardSavedSitesOrReviewText() {
+        val options = WebSearchOptions(mode = WebSearchMode.OFF, query = "not public", includeDomains = listOf("sample.org"))
+        val filters = requireNotNull(WebTurnBindings.resolve(options, "Search the web", false).gateway(AppFeatureSettings()))
+        val payload = requireNotNull(filters.negotiated(mapOf("web_filters_v1" to JsonPrimitive(true))))
+        assertFalse("not public" in payload.toString())
+        assertFalse("sample.org" in payload.toString())
+        assertEquals(JsonPrimitive(false), payload["allowSearch"])
+        assertEquals(JsonPrimitive(false), payload["allowRead"])
+    }
+
+    @Test fun managedCrawlChecksTheLiveTurnBeforeConnectingAtEveryLevel() = runBlocking {
+        val directory = Files.createTempDirectory("web-turn-guard").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val scope = CrawlScope("profile", 41, "41:1:123456789", "revision", true)
+            var connections = 0
+            val response = buildJsonObject {
+                put("state", "COMPLETED")
+                put("jobId", "c".repeat(64))
+                put("attemptedPages", 0)
+                put("physicalRequests", 0)
+                put("downloadedBytes", 0)
+                put("uniqueSources", 0)
+                put("evidenceIds", JsonArray(emptyList()))
+            }
+            val approvals = buildJsonObject {
+                put("web_filters_v1", true)
+                put(
+                    "web_filter_routes_v1",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("safeSearch", JsonArray(listOf(JsonPrimitive("MODERATE"))))
+                                put("language", true)
+                                put("region", true)
+                                put("maxCostMicrousd", 0)
+                            }
+                        )
+                    )
+                )
+            }
+            val settings = AppFeatureSettings()
+            for (level in IntelligenceEffort.entries) {
+                val plan = GatewayCrawlPlan.forLevel(level.gatewayExclusiveLevel())
+                for ((route, options, prompt) in cases) {
+                    val label = "$route/$level"
+                    val turn = WebTurnBindings.resolve(options, prompt, options.limitedBy(mobile = true, metered = false, batterySaver = false))
+                    val policy = requireNotNull(AdaptiveWebSearch.forEffort(level, turn.search, pagesAllowed = turn.read, rules = turn.rules))
+                    val requests = mutableListOf<JsonObject>()
+                    val controller = GatewayCrawlController(store, scope, plan, true, { true }, webFilters = turn.gateway(settings)) {
+                        connections++
+                        GatewayWebSession("owner", true, true, approvals) { request ->
+                            requests += request
+                            response
+                        }
+                    }
+                    val initial = connections
+                    val query = buildJsonObject { put("query", "unreviewed terms") }
+                    withContext(policy) {
+                        if (!turn.search) {
+                            assertTrue(label, runCatching { controller.start(query, label, false) {} }.isFailure)
+                            assertEquals(label, initial, connections)
+                        }
+                        if (turn.read) {
+                            val args = if (turn.search) {
+                                query
+                            } else {
+                                buildJsonObject {
+                                    put("seeds", JsonArray(listOf(JsonPrimitive(url))))
+                                    put("mode", "deep")
+                                    put("query", "unreviewed terms")
+                                }
+                            }
+                            val job = requireNotNull(controller.start(args, label, false) {})
+                            assertEquals(label, "PARTIAL", job.state)
+                            assertEquals(label, initial + 1, connections)
+                            val sent = requests.single()
+                            val limits = sent.getValue("options").jsonObject
+                            assertEquals(label, JsonPrimitive(plan.level), limits["level"])
+                            assertEquals(label, JsonPrimitive(if (route == "Voice") minOf(4, plan.pages) else plan.pages), limits["maxPages"])
+                            val filters = limits["webFilters"] as? JsonObject
+                            when (route) {
+                                "Multi" -> {
+                                    assertEquals(JsonPrimitive("film archives"), sent["query"])
+                                    assertEquals(JsonPrimitive("fr-CA"), filters?.get("language"))
+                                    assertFalse("unreviewed terms" in sent.toString())
+                                }
+                                "Gateway" -> assertEquals(JsonPrimitive(0), filters?.get("maxCostMicrousd"))
+                                "Research" -> assertEquals(JsonPrimitive("2026-05-01"), filters?.get("dateFrom"))
+                                "Temporary" -> {
+                                    assertFalse("unreviewed terms" in sent.toString())
+                                    assertEquals(JsonPrimitive(0), limits["maxDepth"])
+                                    assertEquals(JsonPrimitive(false), filters?.get("allowSearch"))
+                                }
+                            }
+                        } else {
+                            val seed = buildJsonObject { put("url", url) }
+                            assertTrue(label, runCatching { controller.start(seed, label, true) {} }.isFailure)
+                            assertTrue(requests.isEmpty())
+                            assertEquals(label, initial, connections)
+                        }
+                    }
+                }
+                // A controller prepared under an earlier, more permissive scope must still defer to this turn.
+                val denied = requireNotNull(AdaptiveWebSearch.forEffort(level, false, pagesAllowed = true))
+                val control = GatewayCrawlController(store, scope, plan, true, { true }) {
+                    connections++
+                    error("Read-only turn tried to connect for a search")
+                }
+                val initial = connections
+                withContext(denied) {
+                    val query = buildJsonObject { put("query", "do not send") }
+                    assertTrue(runCatching { control.start(query, "never-$level", false) {} }.isFailure)
+                    assertEquals(initial, connections)
+                }
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+        Unit
     }
 
     private fun result(id: String, sources: List<JsonObject>) = AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(sources)) }), false)

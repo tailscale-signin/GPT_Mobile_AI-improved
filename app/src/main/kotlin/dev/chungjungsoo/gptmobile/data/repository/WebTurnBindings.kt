@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.model.deviceLimited
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebFilters
+import java.net.URI
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -23,6 +24,7 @@ internal class WebTurnBindings private constructor(
 ) {
     fun gateway(features: AppFeatureSettings): GatewayWebFilters? {
         val safe = features.pluginExecution[ToolPluginId.WEB_SEARCH]?.searchSafeSearch?.name ?: "MODERATE"
+        if (!search && !read) return GatewayWebFilters(allowSearch = false, allowRead = false)
         if (safe == "MODERATE" && search && read && !rules.custom && maxCostMicrousd == null) return null
         return GatewayWebFilters(
             safeSearch = safe,
@@ -46,19 +48,38 @@ internal class WebTurnBindings private constructor(
     }
 
     companion object {
-        fun capture(context: Context, features: AppFeatureSettings, uid: String, tools: ChatMcpToolConfig?, text: String): WebTurnBindings {
+        fun capture(context: Context, features: AppFeatureSettings, uid: String, tools: ChatMcpToolConfig?, text: String, currentMessage: String = text): WebTurnBindings {
             val options = (tools?.webSearch ?: features.profileBehavior[uid]?.webSearch ?: WebSearchOptions()).normalized()
-            return resolve(options, text, options.deviceLimited(context))
+            return resolve(options, text, options.deviceLimited(context), currentMessage)
         }
 
-        fun messageLinks(text: String): Set<String> = Regex("""(?i)https?://[^\s<>"']+""").findAll(text).take(100)
-            .map { it.value.trimEnd('.', ',', ';', '!', '?', ')', ']') }.toSet()
+        private val markdownLabel = Regex("""\[[^\]\r\n]{0,512}\]\((?=(?i:https?)://)""")
+        private val linkPattern = Regex("""(?i)https?://[^\s<>"'\x60]+""")
 
-        fun resolve(options: WebSearchOptions, text: String, limited: Boolean): WebTurnBindings {
+        /** Keep matching parentheses in paths, while stripping markup and surrounding prose. */
+        fun messageLinks(text: String): Set<String> = linkPattern.findAll(markdownLabel.replace(text, "(")).mapNotNull { match ->
+            val raw = match.value
+            if (raw.length > 8192) return@mapNotNull null
+            var link = raw.trimEnd('.', ',', ';', '!', '?')
+            for ((opening, closing) in listOf('(' to ')', '[' to ']')) {
+                val unmatched = link.count { it == closing } - link.count { it == opening }
+                if (unmatched > 0) link = link.dropLast(minOf(unmatched, link.takeLastWhile { it == closing }.length))
+            }
+            val uri = runCatching { URI(link) }.getOrNull() ?: return@mapNotNull null
+            link.takeIf { !uri.host.isNullOrBlank() && uri.rawUserInfo == null }
+        }.distinct().take(100).toSet()
+
+        fun resolve(options: WebSearchOptions, text: String, limited: Boolean, currentMessage: String = text): WebTurnBindings {
             options.validationError()?.let { throw IllegalArgumentException(it) }
             val scope = WebAcquisitionScope.from(text)
             val enabled = options.mode != WebSearchMode.OFF
-            val links = if (options.mode == WebSearchMode.LINKS_ONLY) messageLinks(text) else null
+            // A follow-up can inherit a subject, but never a list of authorized URLs.
+            val links = when {
+                !enabled -> null
+                options.mode == WebSearchMode.LINKS_ONLY -> messageLinks(currentMessage)
+                !scope.searchAllowed && scope.pagesAllowed -> messageLinks(currentMessage).takeIf { it.isNotEmpty() }
+                else -> null
+            }
             val approved = options.query.takeIf { it.isNotBlank() && enabled && links == null }
             val discover = enabled && links == null && scope.searchAllowed && (!scope.localLookup || approved != null)
             val read = enabled && scope.pagesAllowed && (links == null || links.isNotEmpty())

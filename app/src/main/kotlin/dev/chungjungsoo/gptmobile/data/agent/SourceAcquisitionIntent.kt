@@ -17,8 +17,8 @@ internal data class WebAcquisitionScope(
                 """|\b(?:do not|don['’]t|never) research (?:on|using) the (?:web|internet)\b"""
         )
         private val noSearch = Regex("""(?iu)$NEGATIVE(?:(?:web|internet|online|external|live)[ _-]?)?(?:search(?:ing|es)?|look(?:ing)? (?:it |this |that )?up)\b""")
-        private val noPages = Regex("""(?iu)$NEGATIVE(?:brows(?:e|ing)|(?:open|read|visit)(?:ing)? (?:the )?(?:pages?|links?|urls?))\b""")
-        private val wantsPage = Regex("""(?iu)\b(?:read_url|(?:read|open|fetch|crawl|visit)\s+(?:https?://|(?:(?:the|a|this|that|supplied|given|provided|linked)\s+){0,3}(?:pages?|links?|urls?)\b))""")
+        private val noPages = Regex("""(?iu)$NEGATIVE(?:brows(?:e|ing)|crawl(?:ing)?|(?:open|read|visit|fetch|follow)(?:ing)?\s+(?:(?:the|these|any|this|those|supplied|provided)\s+){0,3}(?:pages?|links?|urls?|https?://))\b""")
+        private val wantsPage = Regex("""(?iu)\b(?:read_url|(?:read|open|fetch|crawl|visit)\s+(?:(?:\[([^\]\r\n]{0,512})\]\(|[<(\x60])?https?://|(?:(?:the|a|this|that|supplied|given|provided|linked)\s+){0,3}(?:pages?|links?|urls?)\b))""")
         private val wantsSearch = Regex("""(?iu)\b(?:web[ _-]?search|search\s+(?:for|online|the web|the internet))\b""")
 
         // A topic such as "search my notes for web search" is not a second instruction.

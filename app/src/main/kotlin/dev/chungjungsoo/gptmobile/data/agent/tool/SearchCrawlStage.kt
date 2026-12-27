@@ -62,7 +62,9 @@ internal class SearchCrawlStage(
     private val permits = Semaphore(workers)
 
     suspend fun execute(callId: String, sources: List<JsonObject>, query: String = ""): JsonObject = coroutineScope {
-        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val context = kotlinx.coroutines.currentCoroutineContext()
+        val effort = context[AdaptiveWebSearch]
+        val callerDeadline = context[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline]
         // A links-only turn can read its exact seeds without acquiring new search results.
         val allowed = effort == null ||
             effort.pagesAllowed &&
@@ -75,8 +77,16 @@ internal class SearchCrawlStage(
             .filter { effort?.rules?.acceptsLink(it) != false }
             .filterNot { canonicalSearchUrl(it) in deniedPages }
             .take(effectivePages)
-        val acquisitionOnly = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null
-        val processingKey = if (acquisitionOnly) "acquisition-only" else "crawler:" + dev.chungjungsoo.gptmobile.data.crawl.crawlHash(query.take(4000))
+        val acquisitionOnly = context[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null
+        // Bare readers receive only the URL. Reuse their complete capture across query variants,
+        // but never substitute a passage or managed finding selected for a different question.
+        val passage = context[PassageSelection]
+        val processingKey = when {
+            passage != null -> "passage:$acquisitionOnly:" + dev.chungjungsoo.gptmobile.data.crawl.crawlHash(passage.question + "\n" + query.take(4000))
+            acquisitionOnly -> "acquisition-only"
+            crawlers.none { it.connectionUid == null && it.realToolName == "crawler" } -> "url-only"
+            else -> "crawler:" + dev.chungjungsoo.gptmobile.data.crawl.crawlHash(query.take(4000))
+        }
         val pending = AtomicInteger()
         val captured = arrayOfNulls<JsonObject>(urls.size)
         val sufficient = AtomicBoolean(false)
@@ -141,6 +151,8 @@ internal class SearchCrawlStage(
                                 dnsDeferred.incrementAndGet()
                                 return@withPermit null
                             }
+                            // Queueing behind another topic can consume the remaining caller allowance.
+                            if (callerDeadline?.optionalMillis() == 0L || effort?.remainingAcquisitionMillis(start = false) == 0L) return@withPermit null
                             if (!reservePage()) return@withPermit null
                             val page = read("$callId:crawl:$index", url, query, acquisitionOnly)
                             if (!stillEnabled()) return@withPermit null
@@ -208,7 +220,9 @@ internal class SearchCrawlStage(
     private suspend fun read(callId: String, url: String, query: String, acquisitionOnly: Boolean): CapturedPage? {
         val pageKey = canonicalSearchUrl(url)
         if (pageKey in deniedPages) return null
-        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val context = kotlinx.coroutines.currentCoroutineContext()
+        val effort = context[AdaptiveWebSearch]
+        val callerDeadline = context[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline]
         val deadline = (effort?.timeoutMillis ?: 30_000L).coerceIn(1L, 30_000L)
         // Divide the page deadline across alternatives so a stalled reader cannot
         // consume the entire allowance before a healthy reader gets a chance.
@@ -225,8 +239,13 @@ internal class SearchCrawlStage(
             val arguments = if (managed) JsonObject(baseArguments + ("query" to JsonPrimitive(query.take(4000)))) else baseArguments
             // The native reader reserves after validating the URL. Each external reader is a separate attempt.
             val native = reader.connectionUid == null && reader.realToolName in setOf("read_url", "crawler")
-            val remaining = minOf(attemptDeadline, effort?.remainingAcquisitionMillis() ?: attemptDeadline)
-            if (remaining <= 0 || !native && effort?.reservePage() == false) break
+            if (callerDeadline?.optionalMillis() == 0L) break
+            if (!native && (effort?.reservePage() == false || !dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve())) {
+                acquisitionClosed = true
+                break
+            }
+            val remaining = minOf(attemptDeadline, effort?.remainingAcquisitionMillis() ?: attemptDeadline, callerDeadline?.optionalMillis() ?: attemptDeadline)
+            if (remaining <= 0) break
             val result = try {
                 withTimeoutOrNull(remaining) { reader.tool.execute(callId + ":" + reader.modelToolName, arguments) }
             } catch (cancelled: CancellationException) {

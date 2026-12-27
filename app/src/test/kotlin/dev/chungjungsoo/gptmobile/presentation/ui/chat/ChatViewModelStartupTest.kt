@@ -52,6 +52,8 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection
@@ -543,11 +545,14 @@ class ChatViewModelStartupTest {
             model.startupSelection.first { it.ready }
         }
         coEvery { repository.persistAgentTurn(any()) } throws IllegalStateException("Disk unavailable")
+        val web = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "library hours")
+        model.setComposerWebSearch(web)
         model.question.edit { append("Keep this unaccepted prompt") }
         model.askQuestion()
         withTimeout(5_000) { model.sendPreparation.first { it.isEmpty() } }
         assertFalse(model.startupFirstTurnAccepted.value)
         assertEquals("Keep this unaccepted prompt", model.question.text.toString())
+        assertEquals(web, model.composerWebSearch.value)
         model.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.MULTI_CHAT)
         assertEquals(dev.chungjungsoo.gptmobile.data.model.NewChatType.MULTI_CHAT, model.startupSelection.value.mode)
         assertTrue(model.groupedMessages.value.userMessages.isEmpty())
@@ -2437,7 +2442,10 @@ class ChatViewModelStartupTest {
             PersistAgentTurnResult(request.chatRoom, user, listOf(answer), listOf(run)).also { persisted.complete(it) }
         }
         val model = createViewModel(combined = false, reasoningCapabilities = capabilities, testFeatures = features.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT, true))
+        val web = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "library hours")
+        model.setComposerWebSearch(web)
         assertTrue(model.submitVoiceTranscript("These are my dictated words"))
+        assertEquals(web, model.composerWebSearch.value)
         assertEquals(dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage.CHECKING, model.voiceAdmission.value?.stage)
         assertEquals("These are my dictated words", model.question.text.toString())
         assertTrue(model.attachmentNotice.value.orEmpty().contains("Checking the selected model"))
@@ -2446,6 +2454,7 @@ class ChatViewModelStartupTest {
         assertEquals(dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage.ACCEPTED, model.voiceAdmission.value?.stage)
         assertEquals(71, model.voiceAdmission.value?.userMessageId)
         assertEquals(accepted.runs.map { it.runId }, model.voiceAdmission.value?.runIds)
+        assertNull(model.composerWebSearch.value)
         assertEquals("", model.question.text.toString())
         val acceptedIds = accepted.runs.mapTo(mutableSetOf()) { it.runId }
         model.stopVoiceTurn(acceptedIds.single())
@@ -2475,6 +2484,7 @@ class ChatViewModelStartupTest {
         val model = createViewModel(combined = true, testFeatures = features.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT, true))
         val policy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.TRANSLATE_FRENCH
         model.voiceReplyPolicy = policy
+        model.setComposerWebSearch(WebSearchOptions(mode = WebSearchMode.SEARCH, query = "library hours"))
         model.question.edit { replace(0, length, "Stop this task") }
         model.askVoiceQuestion()
         val accepted = withTimeout(5000) { dispatched.await() }
@@ -2484,6 +2494,9 @@ class ChatViewModelStartupTest {
         val tools = requireNotNull(accepted.chatToolConfig)
         assertEquals(policy, tools.voiceResponsePolicy)
         assertTrue(tools.allToolsDisabled)
+        assertNull(tools.webSearch)
+        assertTrue(tools.webLinks.isEmpty())
+        assertNull(model.composerWebSearch.value)
         assertNull(tools.combined)
         assertFalse(requireNotNull(accepted.gatewayAdmissionAllowed).invoke())
         coVerify(exactly = 0) { repository.prepareCombinedTurn(any(), any(), any(), any(), any()) }

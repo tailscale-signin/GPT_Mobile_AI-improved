@@ -1312,7 +1312,7 @@ class AgentToolResolver @Inject constructor(
         val crawlerSettings = features.crawlerIntelligenceFor(profileUid)
         val crawlerSelection = dev.chungjungsoo.gptmobile.data.crawl.CrawlerProfileResolver.resolve(crawlerSettings, crawlerProfiles, platform)
         val boundProfiles = listOfNotNull(crawlerSelection.worker, crawlerSelection.gateway) + crawlerProfiles.filter { it.uid == crawlerSettings.fallbackProfileUid }
-        val attached = dev.chungjungsoo.gptmobile.data.crawl.CrawlerIntegration.attach(context, scope, features, tools, crawlerProfiles, platform, networkClient, gatewayWebClient, chat) {
+        val attached = dev.chungjungsoo.gptmobile.data.crawl.CrawlerIntegration.attach(context, scope, features, tools, crawlerProfiles, platform, networkClient, gatewayWebClient, chat, messageText = message.content) {
             val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chat?.github)
             val currentProfiles = settingRepository.fetchPlatformV2s()
             currentProfiles.firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chat?.github) } == platform &&

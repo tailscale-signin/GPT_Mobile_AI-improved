@@ -1274,7 +1274,9 @@
     "gateway/tests/test_gateway_capabilities.py",
     "gateway/tests/test_gateway_package_runtime.py",
     "scripts/android_pipeline.py",
-    "scripts/tests/test_android_compile_boundaries.py"
+    "scripts/tests/test_android_compile_boundaries.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerWebSelection.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerWebSelectionTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

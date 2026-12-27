@@ -26,6 +26,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue
 import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
@@ -311,6 +313,32 @@ class ChatPromptQueueTest {
         activeRuns.value = emptyMap()
         runCurrent()
         assertEquals(listOf("Save for later"), submissions.map { it.userMessage.content })
+    }
+
+    @Test fun queuedForcedSearchKeepsItsKeywordsWhenTheDraftChangesDuringSave() = runTest(dispatcher) {
+        val queue = mockk<DurablePromptQueue>(relaxed = true)
+        val accepted = mutableListOf<PendingPromptPayload>()
+        val saved = CompletableDeferred<Unit>()
+        every { queue.observe(7) } returns flowOf(emptyList())
+        every { queue.gatewayStates } returns MutableStateFlow(emptyMap())
+        every { queue.pausedProfiles(7) } returns emptySet()
+        coEvery { queue.enqueue(7, any(), capture(accepted), any()) } coAnswers { saved.await() }
+        val model = createViewModel(queue = queue)
+        runCurrent()
+        val web = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "library hours")
+        model.question.setTextAndPlaceCursorAtEnd("When does it open?")
+        model.setComposerWebSearch(web)
+        model.requestComposerSend(false)
+        model.choosePromptDelivery(requireNotNull(model.promptDelivery.value), followUp = false)
+        runCurrent()
+        assertEquals(web, accepted.single().tools.webSearch)
+        assertEquals(web, model.composerWebSearch.value)
+        model.question.setTextAndPlaceCursorAtEnd("A different draft")
+        saved.complete(Unit)
+        runCurrent()
+        assertEquals("A different draft", model.question.text.toString())
+        assertEquals(null, model.composerWebSearch.value)
+        assertEquals(web, accepted.single().tools.webSearch)
     }
 
     @Test fun oneFollowUpTargetsOnlyTheLiveRunAndAStaleChoiceLeavesTheDraftIntact() = runTest(dispatcher) {

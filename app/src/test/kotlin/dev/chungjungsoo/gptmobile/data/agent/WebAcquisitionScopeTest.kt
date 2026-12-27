@@ -52,6 +52,19 @@ class WebAcquisitionScopeTest {
         }
     }
 
+    @Test fun pageExclusionsAndLinkedRequestsRespectSeparateActions() {
+        for (request in listOf(
+            "Search for film news without crawling.",
+            "Search the web, but do not follow these links.",
+            "Search for articles, don't open the supplied URLs."
+        )) {
+            assertEquals(request, WebAcquisitionScope(true, false, false), WebAcquisitionScope.from(request))
+        }
+        for (link in listOf("<https://example.org/>", "[Details](https://example.org/)", "https://example.org/")) {
+            assertEquals(WebAcquisitionScope(false, true, false), WebAcquisitionScope.from("Read $link without searching."))
+        }
+    }
+
     @Test fun separateInstructionsRetainOnlyTheRequestedOperation() {
         assertEquals(WebAcquisitionScope(false, true, false), WebAcquisitionScope.from("Do not search. Read the supplied URL only."))
         assertEquals(WebAcquisitionScope(true, false, false), WebAcquisitionScope.from("Do not browse. Search for titles only."))

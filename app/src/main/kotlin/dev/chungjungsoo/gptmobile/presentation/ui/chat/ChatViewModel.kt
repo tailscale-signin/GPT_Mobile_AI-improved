@@ -2374,20 +2374,20 @@ class ChatViewModel @Inject constructor(
             }
             return
         }
+        val translationOnly = attempt.voiceResponsePolicy?.translationOnly == true
+        val webSelection = ComposerWebSelection(_composerWebSearch, translationOnly)
         val acceptedTools = try {
-            val tools = if (attempt.voiceResponsePolicy?.translationOnly == true) {
+            val tools = if (translationOnly) {
                 _chatToolConfig.value.withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             } else {
                 captureCombinedTools(questionText, combinedPrior?.userMessages.orEmpty()).withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             }
             val settings = featureSettings.value
-            val web = _composerWebSearch.value?.takeUnless { attempt.voiceResponsePolicy?.translationOnly == true }
-            web?.validationError()?.let { throw IllegalArgumentException(it) }
+            webSelection.options?.validationError()?.let { throw IllegalArgumentException(it) }
+            val linksOnlyProfile = settings.profileBehavior.values.any { it.webSearch.mode == dev.chungjungsoo.gptmobile.data.model.WebSearchMode.LINKS_ONLY }
             tools.copy(
-                webSearch = web,
-                webLinks = if (web?.mode == dev.chungjungsoo.gptmobile.data.model.WebSearchMode.LINKS_ONLY ||
-                    settings.profileBehavior.values.any { it.webSearch.mode == dev.chungjungsoo.gptmobile.data.model.WebSearchMode.LINKS_ONLY }
-                ) {
+                webSearch = webSelection.options,
+                webLinks = if (webSelection.includeLinks(linksOnlyProfile)) {
                     dev.chungjungsoo.gptmobile.data.repository.WebTurnBindings.messageLinks(questionText).toList()
                 } else {
                     emptyList()
@@ -2718,7 +2718,7 @@ class ChatViewModel @Inject constructor(
                         attempt.finish("DURABLY_QUEUED")
                         markStartupTurnAccepted(roomId)
                         if (nextMessageProfileUid.value == oneMessageUid) savedStateHandle["nextMessageProfileUid"] = null
-                        _composerWebSearch.compareAndSet(acceptedTools.webSearch, null)
+                        webSelection.accepted()
                         if (question.text.toString() == questionText) {
                             savedStateHandle["photoTextOnly"] = false
                             question.clearText()
@@ -2742,7 +2742,7 @@ class ChatViewModel @Inject constructor(
                 }
                 return
             }
-            _composerWebSearch.compareAndSet(acceptedTools.webSearch, null)
+            webSelection.accepted()
             savedStateHandle["photoTextOnly"] = false
             queuedPrompts.addLast(QueuedPrompt(questionText, attachments.toList(), oneMessageUid, acceptedTools, githubModel, attempt))
             savedStateHandle["nextMessageProfileUid"] = null
@@ -2756,7 +2756,7 @@ class ChatViewModel @Inject constructor(
             return
         }
         savedStateHandle["nextMessageProfileUid"] = null
-        sendQuestion(questionText, attachments, profileUid = oneMessageUid, acceptedTools = acceptedTools, githubModel = githubModel, attempt = attempt, combinedPrior = combinedPrior)
+        sendQuestion(questionText, attachments, profileUid = oneMessageUid, acceptedTools = acceptedTools, githubModel = githubModel, attempt = attempt, combinedPrior = combinedPrior, webSelection = webSelection)
     }
 
     /** Read-only configuration preview; it neither reserves work nor dispatches a provider request. */
@@ -6886,6 +6886,7 @@ class ChatViewModel @Inject constructor(
         acceptedTools: ChatMcpToolConfig,
         githubModel: String?,
         combinedPrior: GroupedMessages? = null,
+        webSelection: ComposerWebSelection? = null,
         attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace()
     ) {
         MessageV2(
@@ -6904,11 +6905,11 @@ class ChatViewModel @Inject constructor(
             queued = queued,
             onSaved = {
                 if (queued == null) {
+                    webSelection?.accepted()
                     pendingResearchContinuation = null
                     approvedResearchPlan = null
                 }
                 if (queued == null && _voiceAdmission.value?.requestId != attempt.requestId) {
-                    _composerWebSearch.compareAndSet(acceptedTools.webSearch, null)
                     if (question.text.toString() == questionText) {
                         savedStateHandle["photoTextOnly"] = false
                         question.clearText()

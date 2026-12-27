@@ -1151,8 +1151,13 @@ class WebIntelligence:
                and job["physicalRequests"] < job["maxPhysicalRequests"]
                and job["downloadedBytes"] + job["reservedBytes"] < job["maxBytes"]):
             batch, busy_hosts = [], set()
-            capacity = min(job.get("maxWorkers", 4), stop.max_sources - job["uniqueSources"], job["maxPages"] - job["attemptedPages"],
-                           job["maxPhysicalRequests"] - job["physicalRequests"])
+            remaining = job["maxPhysicalRequests"] - job["physicalRequests"]
+            # A cold public host needs robots.txt and a page. Avoid using the final
+            # transport slots entirely on parallel policy checks. One slot can
+            # still suffice for an origin whose policy is already cached.
+            slots = max(1, remaining // 2) if isinstance(self.reader, PublicReader) else remaining
+            capacity = min(job.get("maxWorkers", 4), stop.max_sources - job["uniqueSources"],
+                           job["maxPages"] - job["attemptedPages"], slots)
             rest = []
             for candidate, level in job["frontier"]:
                 key = crawl_identity(candidate)

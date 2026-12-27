@@ -98,6 +98,7 @@ def main():
         'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ClaimEvidenceGraph.kt',
         'agent/tool/SearchServiceHealth.kt', 'agent/tool/ProResearchPresentation.kt',
         'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt',
+        'model/WebSearchOptions.kt', 'repository/WebTurnBindings.kt',
         'agent/ObservedExecutionOutcome.kt', 'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt', 'agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt',
         'context/ProfileReasoningPreference.kt',
         'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
@@ -118,6 +119,7 @@ def main():
     classes = []
     tests = ['crawl/CrawlerIntelligenceTest.kt', 'crawl/CrawlerCompanionTest.kt', 'crawl/CrawlerProfileResolverTest.kt', 'crawl/CrawlCacheIsolationTest.kt', 'agent/tool/SearchCrawlStageTest.kt']
     acquisition_tests = ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchCrawlStageTest.kt', 'crawl/CrawlerAcquisitionTest.kt', 'crawl/CrawlCacheIsolationTest.kt']
+    acquisition_tests += ['agent/WebAcquisitionScopeTest.kt', 'repository/WebSearchDeliveryTest.kt']
     if args.suite == 'acquisition':
         tests = acquisition_tests
     elif args.suite == 'all':
@@ -131,6 +133,8 @@ def main():
             raise SystemExit('Required production test is missing: ' + path)
 
     declarations = {
+        'GatewayEffort.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n' +
+            selected('network/gateway/GatewayExclusivePolicy.kt', 'internal fun IntelligenceEffort?.gatewayExclusiveLevel()', 'internal const val GATEWAY_WEB_ULTRA'),
         'GatewaySession.kt': header('network.gateway') +
             selected('network/gateway/GatewayWebClient.kt', 'internal class GatewayWebSession(', '\nclass GatewayWebClient') +
             selected('network/gateway/GatewayAPIImpl.kt', 'internal class GatewayCapabilityDiscoveryException(', '\nprivate data class GatewayCapabilityDecodeIssue'),
@@ -208,15 +212,19 @@ class SecretVault {
     suspend fun read(reference: String): ByteArray? = error("Android secret storage is outside the crawler host scope")
 }
 ''',
+        'AndroidContextPort.kt': 'package android.content\nclass Context\n',
         'FeatureModelPorts.kt': header('model') + '''
 data class AppFeatureSettings(val pluginExecution: Map<String, PluginExecutionSettings> = emptyMap(), val profileBehavior: Map<String, ProfileBehaviorSettings> = emptyMap())
-data class PluginExecutionSettings(val crawlerIntelligence: CrawlerIntelligenceSettings = CrawlerIntelligenceSettings(), val crawlerMaxPages: Int = 100) {
+data class PluginExecutionSettings(val crawlerIntelligence: CrawlerIntelligenceSettings = CrawlerIntelligenceSettings(), val crawlerMaxPages: Int = 100, val searchSafeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE) {
     fun normalized(): PluginExecutionSettings = this
 }
-data class ProfileBehaviorSettings(val crawlerIntelligence: CrawlerIntelligenceSettings? = null, val maxCrawlPages: Int = 100) {
+data class ProfileBehaviorSettings(val crawlerIntelligence: CrawlerIntelligenceSettings? = null, val maxCrawlPages: Int = 100, val webSearch: WebSearchOptions = WebSearchOptions()) {
     fun normalized(): ProfileBehaviorSettings = this
 }
-object ToolPluginId { const val CRAWLERS = "crawlers" }
+object ToolPluginId { const val CRAWLERS = "crawlers"; const val WEB_SEARCH = "web_search" }
+data class ChatMcpToolConfig(val webSearch: WebSearchOptions? = null)
+fun WebSearchOptions.deviceLimited(context: android.content.Context): Boolean =
+    error("Device power and connectivity detection are outside the crawler host scope")
 object GeminiSafetySettings { const val BLOCK_NONE = "BLOCK_NONE" }
 ''',
         'DelegationEnumPort.kt': header('delegation') + 'enum class ScopedPermission { INHERIT, ALLOW, DENY }\n',

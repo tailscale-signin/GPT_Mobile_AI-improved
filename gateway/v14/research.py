@@ -55,7 +55,7 @@ def sources(value, depth=0):
             pass
 
 
-def merge(outcomes, order, contribution=10, total=50, *, accept=None):
+def merge(outcomes, order, contribution=10, total=50, *, accept=None, page_identity=None):
     grouped, engine_lists = {}, {}
     for engine in order:
         outcome = outcomes.get(engine, {})
@@ -64,6 +64,11 @@ def merge(outcomes, order, contribution=10, total=50, *, accept=None):
         for rank, (identity, source) in enumerate(candidates[:500], 1):
             if accept is not None and not accept(source):
                 continue
+            if page_identity is not None:
+                # Discovery counts fetchable pages. Desktop snippets keep their original fragments.
+                identity = page_identity(source["url"])
+                if not identity:
+                    continue
             if identity not in grouped:
                 grouped[identity] = dict(source, foundBy=[], providerRanks={})
             record = grouped[identity]

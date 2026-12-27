@@ -271,6 +271,88 @@ class CrawlerAcquisitionTest {
         }
     }
 
+    @Test fun resumedJobUsesCurrentDeadlineAndConcurrencyWithoutRewritingSavedLimits() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-resume-current-limits").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val id = crawlHash("current-limits")
+            val urls = (1..2).map { "https://resume-$it.example.org/page" }
+            store.update(id) {
+                CrawlJob(id, scope, listOf("native"), "deep", 2, 0, urls.map { java.net.URI(it).host }.toSet(), urls.map(::CrawlTarget), acquisitionWorkers = 2)
+            }
+            val active = AtomicInteger()
+            val peak = AtomicInteger()
+            val engine = reader { url ->
+                val now = active.incrementAndGet()
+                peak.updateAndGet { maxOf(it, now) }
+                try {
+                    kotlinx.coroutines.delay(30)
+                    evidence(url)
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+            val tool = MultiCrawlerTool(store, scope, listOf(CrawlEngine("native", "Native", engine)), robots, 2, 0, { true }, acquisitionWorkers = 2).withChildBudget { it }
+            val resume = buildJsonObject {
+                put("action", "resume")
+                put("jobId", id)
+            }
+            kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(0)) {
+                tool.execute("expired", resume)
+            }
+            assertEquals(0, peak.get())
+            assertEquals("PAUSED", store.read(id)?.state)
+            val instant = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT))
+            kotlinx.coroutines.withContext(instant) { tool.execute("narrow", resume) }
+            assertEquals(1, peak.get())
+            val job = requireNotNull(store.read(id))
+            assertEquals(2, job.acquisitionWorkers)
+            assertEquals(2, job.pageIds.size)
+            assertEquals("COMPLETED", job.state)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun noSearchRequestsRequireSeedsAndDisableDepthExpansion() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-no-search").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val engine = CrawlEngine("native", "Native", reader { evidence(it) })
+            val tool = MultiCrawlerTool(store, scope, listOf(engine), robots, 2, 2, { true }).withChildBudget { it }
+            val effort = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch(
+                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
+                0,
+                2,
+                3,
+                6000,
+                searchAllowed = false,
+                pagesAllowed = true
+            )
+            kotlinx.coroutines.withContext(effort) {
+                val empty = buildJsonObject {
+                    put("action", "start")
+                    put("query", "forbidden discovery")
+                }
+                assertTrue(tool.execute("empty", empty).isError)
+                assertTrue(store.list(scope).isEmpty())
+                val request = buildJsonObject {
+                    put("action", "start")
+                    put("mode", "deep")
+                    put("maxDepth", 2)
+                    put("seeds", JsonArray(listOf(JsonPrimitive("https://example.org/only"))))
+                }
+                val result = tool.execute("supplied", request)
+                assertFalse(result.content.toString(), result.isError)
+            }
+            val job = store.list(scope).single()
+            assertEquals(0, job.maxDepth)
+            assertEquals(setOf("https://example.org/only"), job.visited)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun restartResumesOnlyTheUncommittedFrontierAndDoesNotRepeatACapturedRead() = runBlocking {
         val directory = Files.createTempDirectory("crawler-exact-resume").toFile()
         try {

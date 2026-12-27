@@ -58,16 +58,18 @@ def limits(options, operation, *, explicit_seeds=False):
     from v14.web_filters import normalize
     web = normalize(options.get("webFilters"))
     pages = min(pages, web.get("maxPages", pages))
-    workers = min(8 if level == "ultra" else 4, web.get("maxWorkers", 8))
+    sources = cap("maxSources", sources, min(pages, sources), 100)
+    requests = cap("maxPhysicalRequests", pages * 5 if legacy else requests, requests, 500)
+    workers = min(8 if level == "ultra" else 4, web.get("maxWorkers", 8), sources, requests)
     if "allowedLinks" in web:
         depth = 0
     initial_depth = 0 if single else int(operation == "web_crawl") if legacy else depth
     return {
         "automatic": automatic, "background": background, "level": level, "webFilters": web,
-        "maxPages": pages, "maxSources": cap("maxSources", sources, min(pages, sources), 100),
-        "maxPhysicalRequests": cap("maxPhysicalRequests", pages * 5 if legacy else requests, requests, 500),
+        "maxPages": pages, "maxSources": sources,
+        "maxPhysicalRequests": requests,
         "maxDepth": cap("maxDepth", initial_depth, depth, 5, 0),
-        "maxWorkers": cap("maxWorkers", workers, min(workers, pages), 8),
+        "maxWorkers": cap("maxWorkers", workers, workers, 8),
         "maxBytes": cap("maxBytes", 128 * 1024**2, 128 * 1024**2, 128 * 1024**2),
         "timeSeconds": cap("timeSeconds", 30 if legacy else seconds, seconds, 900),
         "maxCostMicrousd": cap("maxCostMicrousd", 0, 500000, 500000, 0),

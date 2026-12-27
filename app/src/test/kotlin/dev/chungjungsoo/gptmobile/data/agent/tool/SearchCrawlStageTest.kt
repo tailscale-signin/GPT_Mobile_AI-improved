@@ -18,6 +18,54 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchCrawlStageTest {
+    @Test fun completeUrlOnlyCapturesAreSharedAcrossConcurrentQueryVariantsAtEveryLevel() = runTest {
+        IntelligenceEffort.entries.forEach { level ->
+            val calls = mutableListOf<String>()
+            val stage = SearchCrawlStage(listOf(crawler(calls)), 2)
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            kotlinx.coroutines.withContext(policy) {
+                val tasks = listOf("topic one", "topic two").map { query ->
+                    async { stage.execute(query, listOf(source("https://example.org/a")), query) }
+                }
+                tasks.forEach { assertEquals(JsonPrimitive(1), it.await()["completedPages"]) }
+            }
+            assertEquals(level.name, 1, calls.size)
+        }
+    }
+
+    @Test fun passageSelectionCannotReuseEvidenceFromADifferentQuestion() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls)), 2)
+        listOf("first", "second").forEach { question ->
+            kotlinx.coroutines.withContext(PassageSelection(question)) {
+                stage.execute(question, listOf(source("https://example.org/a")))
+            }
+        }
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun expiredRetrievalDeadlineCannotSpendTheOnlyPageSlot() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls)), 1)
+        kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline.after(0)) {
+            val expired = stage.execute("expired", listOf(source("https://example.org/expired")))
+            assertEquals(JsonPrimitive(0), expired["attemptedPages"])
+        }
+        stage.execute("allowed", listOf(source("https://example.org/allowed")))
+        assertEquals(listOf("https://example.org/allowed"), calls)
+    }
+
+    @Test fun directExternalReaderHonoursDurablePageAdmission() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls).copy(connectionUid = "external")), 2)
+        var approvals = 0
+        kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission { ++approvals == 1 }) {
+            stage.execute("direct", listOf(source("https://example.org/a"), source("https://example.org/b")))
+        }
+        assertEquals(2, approvals)
+        assertEquals(1, calls.size)
+    }
+
     @Test fun searchWithoutPagePermissionSkipsTheCrawler() = runTest {
         val calls = mutableListOf<String>()
         val stage = SearchCrawlStage(listOf(crawler(calls)), 5)

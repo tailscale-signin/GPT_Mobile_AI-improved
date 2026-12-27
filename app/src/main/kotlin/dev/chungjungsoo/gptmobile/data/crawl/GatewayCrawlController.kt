@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.crawl
 
 import dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebFilters
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
 import kotlinx.coroutines.CancellationException
@@ -33,17 +34,25 @@ internal class GatewayCrawlController(
     suspend fun start(args: JsonObject, callId: String, single: Boolean, dispatched: () -> Unit): CrawlJob? {
         // Research owns separate physical and byte reservations through its single-page adapter.
         if (currentCoroutineContext()[ResearchAcquisitionContext] != null) return null
+        val active = currentCoroutineContext()[AdaptiveWebSearch]
+        check(active?.pagesAllowed != false && webFilters?.allowRead != false) { "Page reads are disabled for this turn." }
         val id = crawlHash("gateway-crawl:v1:${scope.evidenceScope}:${scope.turnId}:$callId:$args")
         store.read(id)?.let { return action(it, "status") }
-        val remote = session() ?: return null
         val seeds = if (single) {
             listOf(CrawlPolicy.url(args.crawlString("url")))
         } else {
             (args["seeds"] as? JsonArray).orEmpty().map { CrawlPolicy.url((it as JsonPrimitive).content) }.distinct()
         }
+        val discovery = searchAllowed &&
+            active?.searchAllowed != false &&
+            active?.rules?.allowedLinks == null &&
+            webFilters?.allowSearch != false &&
+            webFilters?.allowedLinks == null
+        require(seeds.isNotEmpty() || discovery) { "Provide public URLs or allow web search for this request." }
+        require(seeds.all { active?.rules?.acceptsLink(it) != false }) { "Use links permitted for this message." }
         seeds.forEach { CrawlerOriginCooldown.requireAvailable(it) }
-        val deep = !single && args.crawlString("mode") == "deep"
-        check(webFilters?.allowRead != false) { "Page reads are disabled for this turn." }
+        val remote = session() ?: return null
+        val deep = !single && args.crawlString("mode") == "deep" && active?.rules?.allowedLinks == null
         val filters = webFilters?.negotiated(remote.filterCapabilities, seeded = seeds.isNotEmpty())
         val limits = plan.bounded(webFilters?.maxPages ?: plan.pages, plan.depth, webFilters?.maxWorkers?.coerceIn(1, 8) ?: plan.workers).bounded(
             if (single) 1 else args.crawlInt("maxPages") ?: plan.pages,
@@ -54,7 +63,7 @@ internal class GatewayCrawlController(
             id,
             seeds,
             question,
-            searchAllowed && remote.searchConfigured && webFilters?.allowSearch != false && webFilters?.allowedLinks == null,
+            discovery && remote.searchConfigured,
             webFilters = filters
         )
         val job = CrawlJob(

@@ -15,7 +15,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
 import kotlin.math.roundToInt
 
 internal object CrawlerIntegration {
-    fun attach(context: Context, scope: CrawlScope, features: AppFeatureSettings, tools: List<ResolvedAgentTool>, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2> = emptyList(), primary: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null, network: dev.chungjungsoo.gptmobile.data.network.NetworkClient? = null, gatewayWeb: GatewayWebClient? = null, chat: ChatMcpToolConfig? = null, allowed: suspend () -> Boolean): List<ResolvedAgentTool> {
+    fun attach(context: Context, scope: CrawlScope, features: AppFeatureSettings, tools: List<ResolvedAgentTool>, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2> = emptyList(), primary: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null, network: dev.chungjungsoo.gptmobile.data.network.NetworkClient? = null, gatewayWeb: GatewayWebClient? = null, chat: ChatMcpToolConfig? = null, messageText: String? = null, allowed: suspend () -> Boolean): List<ResolvedAgentTool> {
         if (!features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.CRAWLERS)) return tools
         val config = (features.pluginExecution[ToolPluginId.CRAWLERS] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).normalized()
         val retrievalSettings = config.retrievalIntelligence.normalized()
@@ -66,7 +66,7 @@ internal object CrawlerIntegration {
             val searchAllowed = features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.WEB_SEARCH) &&
                 chat?.isToolEnabled(listOf("web_search", ToolPluginId.WEB_SEARCH)) != false &&
                 tools.any { it.realToolName == "web_search" && it.connectionUid == null }
-            val webTurn = dev.chungjungsoo.gptmobile.data.repository.WebTurnBindings.capture(context, features, scope.profileUid, chat, chat?.webLinks.orEmpty().joinToString(" "))
+            val webTurn = dev.chungjungsoo.gptmobile.data.repository.WebTurnBindings.capture(context, features, scope.profileUid, chat, messageText ?: chat?.webLinks.orEmpty().joinToString(" "))
             GatewayCrawlController(
                 store,
                 acceptedScope,

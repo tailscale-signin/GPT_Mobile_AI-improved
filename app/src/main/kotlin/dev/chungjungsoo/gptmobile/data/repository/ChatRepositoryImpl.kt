@@ -2524,7 +2524,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         if (exclusive) {
             val level = tools?.intelligenceEffort.gatewayExclusiveLevel()
-            val webTurn = WebTurnBindings.capture(context, gatewaySettings, platform.uid, acceptedTools, AppAssistedSearch.question(userMessages))
+            val webTurn = WebTurnBindings.capture(context, gatewaySettings, platform.uid, acceptedTools, AppAssistedSearch.question(userMessages), userMessages.lastOrNull()?.content.orEmpty())
             // A photo grant covers this turn only. Keep the original messages in Room for explicit reuse.
             val photoCount = userMessages.lastOrNull()?.attachments.orEmpty().size
             val marketplace = if (photoCount == 0 && acceptedTools?.photoTextOnly != true && room?.privacyModeLocked == false) {
@@ -4245,7 +4245,7 @@ class ChatRepositoryImpl @Inject constructor(
         flow {
             val lease = dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.enter()
             try {
-                val web = WebTurnBindings.capture(context, settingRepository.getFeatureSettings(), platform.uid, chatToolConfig, AppAssistedSearch.question(userMessages))
+                val web = WebTurnBindings.capture(context, settingRepository.getFeatureSettings(), platform.uid, chatToolConfig, AppAssistedSearch.question(userMessages), userMessages.lastOrNull()?.content.orEmpty())
                 val offlineGitHub = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(userMessages.lastOrNull()?.content.orEmpty())
                 val policy = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(
                     chatToolConfig?.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED.takeIf {

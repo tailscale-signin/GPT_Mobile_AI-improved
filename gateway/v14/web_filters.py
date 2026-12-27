@@ -27,6 +27,14 @@ def _zone(name):
     return timezone.utc if name in ('UTC', 'Etc/UTC', 'Z') else ZoneInfo(name)
 
 
+def _link(url):
+    # Android normalizes the host, drops fragments and supplies the root path.
+    # Do not use crawl_identity as the lookup key, as it removes tracking parameters.
+    parsed = urlsplit(url)
+    base = url.split('#', 1)[0]
+    return 'https://' + parsed.netloc.lower() + (parsed.path or '/') + ('?' + parsed.query if '?' in base else '')
+
+
 def normalize(filters):
     if filters is None:
         return {}
@@ -65,7 +73,7 @@ def normalize(filters):
                     any(not crawl_identity(x) for x in links) or sum(map(len, links)) > 16000):
                 raise ValueError
             result['allowSearch'] = False
-            result['allowedLinks'] = list(dict.fromkeys(x.split('#', 1)[0] for x in links))
+            result['allowedLinks'] = list(dict.fromkeys(_link(x) for x in links))
         if result.get('forceSearch') and not result.get('allowSearch', True):
             raise ValueError
         if 'queryOverride' in result:
@@ -80,7 +88,7 @@ def normalize(filters):
 
 
 def site_allowed(url, filters):
-    if 'allowedLinks' in filters and url.split('#', 1)[0] not in filters['allowedLinks']:
+    if 'allowedLinks' in filters and (not crawl_identity(url) or _link(url) not in filters['allowedLinks']):
         return False
     if not (filters.get('includeDomains') or filters.get('excludeDomains')):
         return True

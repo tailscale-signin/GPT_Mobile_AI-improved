@@ -129,6 +129,14 @@ internal class MultiCrawlerTool(
                 val effort = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
                 check(effort?.pagesAllowed != false) { "This request excludes page reads." }
                 val rules = effort?.rules
+                if (effort?.searchAllowed == false) {
+                    val seeded = if (action == "fetch") {
+                        !(arguments["url"] as? JsonPrimitive)?.content.isNullOrBlank()
+                    } else {
+                        !(arguments["seeds"] as? JsonArray).isNullOrEmpty()
+                    }
+                    require(creating && seeded) { "Supply a page link for a read-only turn." }
+                }
                 if (rules != null && (rules.allowedLinks != null || rules.include.isNotEmpty() || rules.exclude.isNotEmpty())) {
                     val links = listOfNotNull((arguments["url"] as? JsonPrimitive)?.content) +
                         (arguments["seeds"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.content.orEmpty() }
@@ -239,7 +247,7 @@ internal class MultiCrawlerTool(
         val requestedPages = if (single) 1 else ((args["maxPages"] as? JsonPrimitive)?.intOrNull ?: if (mode == "deep") pageLimit else minOf(pageLimit, 10)).also { require(it in 1..pageLimit.coerceIn(1, 100)) }
         val pages = minOf(requestedPages, effort?.pages ?: requestedPages)
         require(pages > 0) { "This level has no page allowance." }
-        val depth = if (mode == "deep" && effort?.rules?.allowedLinks == null && effort?.rules?.include.isNullOrEmpty() && effort?.rules?.exclude.isNullOrEmpty()) ((args["maxDepth"] as? JsonPrimitive)?.intOrNull ?: minOf(depthLimit, 2)).also { require(it in 0..depthLimit.coerceIn(0, 5)) } else 0
+        val depth = if (mode == "deep" && effort?.searchAllowed != false && effort?.rules?.allowedLinks == null && effort?.rules?.include.isNullOrEmpty() && effort?.rules?.exclude.isNullOrEmpty()) ((args["maxDepth"] as? JsonPrimitive)?.intOrNull ?: minOf(depthLimit, 2)).also { require(it in 0..depthLimit.coerceIn(0, 5)) } else 0
         val workers = minOf(effectiveWorkers(mode), effort?.parallelism ?: acquisitionWorkers)
         val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
         require(query.length <= 4000) { "Crawler query is too long" }
@@ -272,7 +280,15 @@ internal class MultiCrawlerTool(
         try {
             store.update(original.id) { requireNotNull(it).copy(state = "RUNNING", inFlight = emptySet(), notice = "") }
             val finished = try {
-                withTimeoutOrNull(if (intelligence == null) 25_000L else 90_000L) {
+                // A resumed job keeps its saved ceilings but cannot widen a narrower current turn.
+                val context = kotlinx.coroutines.currentCoroutineContext()
+                val effort = context[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+                val timeSlice = minOf(
+                    if (intelligence == null) 25_000L else 90_000L,
+                    effort?.remainingAcquisitionMillis(start = false) ?: Long.MAX_VALUE,
+                    context[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE
+                )
+                withTimeoutOrNull(timeSlice) {
                     workers[original.id] = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
                     while (!cancelled.get() && allowed()) {
                         val job = requireNotNull(store.read(original.id))
@@ -299,7 +315,7 @@ internal class MultiCrawlerTool(
                             break
                         }
                         val failures = job.failures.takeLast(4).size
-                        val configuredWorkers = minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers, effectiveWorkers(job.mode))
+                        val configuredWorkers = minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers, effectiveWorkers(job.mode), effort?.parallelism ?: job.acquisitionWorkers)
                         val runtime = Runtime.getRuntime()
                         val lowMemory = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()) < 32L * 1024 * 1024
                         val workerLimit = if (lowMemory) 1 else (configuredWorkers - failures).coerceAtLeast(1)
@@ -387,7 +403,12 @@ internal class MultiCrawlerTool(
                 check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
                 val policy = CrawlerRequestPolicy(
                     job.hosts,
-                    minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers, effectiveWorkers(job.mode)),
+                    minOf(
+                        job.acquisitionWorkers,
+                        intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers,
+                        effectiveWorkers(job.mode),
+                        kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.parallelism ?: job.acquisitionWorkers
+                    ),
                     allowed = { allowed() && !cancelled.get() },
                     allowSeedCanonicalRedirect = target.depth == 0,
                     robots = { destination -> robots(destination, "$callId:robots") }

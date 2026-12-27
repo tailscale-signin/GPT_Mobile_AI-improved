@@ -39,6 +39,16 @@ import kotlinx.coroutines.withContext
 
 internal enum class MeshReview { STUDIO, GATEWAY, OPENROUTER, TRIPO }
 
+/** A queued cloud record uses its full title as the approved prompt. Edit metadata only. */
+internal fun MeshRecord.editDetails(name: String? = null, group: String? = null, favourite: Boolean? = null): MeshRecord {
+    val renamed = name?.trim()?.takeIf { !active && it.isNotBlank() && it != title }?.take(180)
+    return copy(
+        title = renamed ?: title,
+        collection = group?.trim()?.take(48) ?: collection,
+        favourite = favourite ?: this.favourite
+    )
+}
+
 /** Keep local viewing independent of any account or background worker. */
 internal class MeshJobs(
     store: () -> MeshLibrary,
@@ -464,10 +474,10 @@ internal class MeshSession(
         engines = emptyList()
     }
 
-    fun update(row: MeshRecord, name: String = row.title, group: String = row.collection, favourite: Boolean = row.favourite) = action {
+    fun update(row: MeshRecord, name: String? = null, group: String? = null, favourite: Boolean? = null) = action {
         val library = requireNotNull(store)
         withContext(Dispatchers.IO) {
-            library.change(row.id) { it.copy(title = name.trim().ifBlank { it.title }.take(180), collection = group.trim().take(48), favourite = favourite) }
+            library.change(row.id) { it.editDetails(name, group, favourite) }
         }
     }
 

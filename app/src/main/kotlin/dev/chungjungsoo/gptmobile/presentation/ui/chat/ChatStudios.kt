@@ -5,18 +5,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioHost
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
@@ -63,6 +67,28 @@ internal class ChatStudios(
     val settings: (@Composable () -> Unit)?,
     val send: () -> Unit
 )
+
+internal sealed class StudioItem(val key: String, val afterTurn: Int, val created: Long) {
+    class Image(val job: StudioJob) : StudioItem("image-" + job.id, job.afterTurn, job.created)
+    class Model(val job: MeshRecord) : StudioItem("mesh-" + job.id, job.afterTurn, job.created)
+}
+
+/** Preserve the creation order across both journals. Equal timestamps put the source image first. */
+internal fun studioTimeline(images: List<StudioJob>, models: List<MeshRecord>): List<StudioItem> =
+    (images.asReversed().map { StudioItem.Image(it) } + models.asReversed().map { StudioItem.Model(it) }).sortedBy { it.created }
+
+@Composable
+internal fun StudioReply(entry: StudioItem, studios: ChatStudios, privateMode: Boolean) {
+    when (entry) {
+        is StudioItem.Model -> MeshCard(entry.job, studios.mesh, inChat = true)
+        is StudioItem.Image -> androidx.compose.runtime.CompositionLocalProvider(
+            LocalMakeMesh provides studios.makeMesh,
+            LocalTripoImages provides studios.tripo
+        ) {
+            StudioCard(entry.job, studios.studio, onEditPrompt = studios.editImagePrompt, privateMode = privateMode)
+        }
+    }
+}
 
 /** Both studios follow the same Hilt owner, room identity and privacy boundary as the transcript. */
 @Composable
@@ -189,6 +215,7 @@ internal fun chatStudios(
         }
     }
 
+    var pendingInline by remember(mesh, privateImages) { mutableStateOf<String?>(null) }
     val meshPanel: @Composable ((() -> Unit)?) -> Unit = { sendText ->
         if (isLoaded && mesh.privateMode == privateImages) {
             MeshStudio(
@@ -205,7 +232,10 @@ internal fun chatStudios(
                 }
             ) { row, form ->
                 chatViewModel.studioAccepted(row.roomId, row.title)
-                if (row.engine?.tripo == true) mesh.returnToChat(row)
+                if (row.engine?.tripo == true) {
+                    mesh.returnToChat(row)
+                    pendingInline = row.id
+                }
                 if (form.composer && chatViewModel.question.text.toString() == form.original) {
                     chatViewModel.question.edit { replace(0, length, "") }
                     studio.composer.clear()
@@ -241,13 +271,17 @@ internal fun chatStudios(
     }
     val latestImage = chatImages.firstOrNull()
     val latestMesh = chatMeshes.firstOrNull()
-    LaunchedEffect(studio.selectedJob, latestImage?.stage, latestImage?.id, mesh.detail, latestMesh?.id, latestMesh?.phase) {
+    LaunchedEffect(studio.selectedJob, latestImage?.stage, latestImage?.id, mesh.detail, latestMesh?.id, latestMesh?.phase, pendingInline, hasNewerHistory) {
         val showingImage = studio.selectedJob != null && latestImage?.id == studio.selectedJob
         val showingMesh = mesh.detail != null && latestMesh?.id == mesh.detail
-        if ((showingImage || showingMesh) && !hasNewerHistory) {
+        val showingInline = pendingInline != null && pendingInline == mesh.inlineModel && pendingInline == latestMesh?.id
+        if ((showingImage || showingMesh || showingInline) && !hasNewerHistory) {
             androidx.compose.runtime.withFrameNanos { }
             val index = listState.layoutInfo.totalItemsCount - 1
-            if (index >= 0) listState.scrollToItem(index)
+            if (index >= 0) {
+                listState.scrollToItem(index)
+                if (showingInline) pendingInline = null
+            }
         }
     }
     val meshShortcut: @Composable (ComposerOverlayAnchor) -> Unit = { anchor ->

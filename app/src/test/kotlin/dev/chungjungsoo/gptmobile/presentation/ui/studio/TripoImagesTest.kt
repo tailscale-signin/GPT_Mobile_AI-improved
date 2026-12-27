@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.meshPrompt
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.reviewMeshInChat
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.studioTimeline
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.editDetails
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
@@ -90,6 +92,30 @@ class TripoImagesTest {
         for (invalid in listOf(listOf("Back", "Left"), listOf("Front", "Front"), listOf("Front"), listOf("Front", "Top"))) {
             assertThrows(IllegalArgumentException::class.java) { two.copy(tripoViews = invalid).tripoBody(tokens) }
         }
+    }
+
+    @Test
+    fun favouriteCannotRewriteAnApprovedPromptOrUnrelatedMetadata() {
+        val prompt = "brushed bronze ".repeat(60).trim()
+        val queued = MeshRecord(title = prompt, engine = engine, operation = "generate", collection = "Props")
+        val saved = queued.editDetails(favourite = true)
+        assertEquals(queued.copy(favourite = true), saved)
+        assertEquals(prompt, saved.editDetails(name = "changed").tripoBody(emptyList()).str("prompt"))
+        val done = saved.copy(phase = "done")
+        assertEquals("New title", done.editDetails(name = " New title ").title)
+        assertEquals(prompt, done.editDetails(group = "Objects").title)
+    }
+
+    @Test
+    fun sourcePrecedesModelEvenWithoutTextMessagesAndAfterProgressUpdates() {
+        val first = job.copy(id = "same", afterTurn = 0, created = 10)
+        val second = job.copy(id = "second", afterTurn = 0, created = 12)
+        val model = MeshRecord(id = "same", title = "Result", engine = engine, afterTurn = 0, created = 11)
+        val next = model.copy(id = "next", afterTurn = 42, created = 15)
+        val order = studioTimeline(listOf(second, first), listOf(next, model))
+        assertEquals(listOf("image-same", "mesh-same", "image-second", "mesh-next"), order.map { it.key })
+        assertEquals(listOf(0, 0, 0, 42), order.map { it.afterTurn })
+        assertEquals("image-same", studioTimeline(listOf(first), listOf(model.copy(created = 10, phase = "done"))).first().key)
     }
 
     @Test

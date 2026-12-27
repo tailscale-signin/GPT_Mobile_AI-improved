@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.studio
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,37 @@ class StudioRedesignTest {
     private var submitted: StudioRequest? = null
     private var opened: StudioImage? = null
     private var stopped = false
+
+    @Test
+    fun tripoSelectionPreservesTapOrderAndIsClearedByPrivateMode() {
+        val front = image.copy(jobId = job.id)
+        val right = front.copy(id = "two", path = "/right.png")
+        val choices = listOf(right, front)
+        var reviewed = emptyList<StudioImage>()
+        val tripo = TripoImages(choices) { reviewed = it }
+        val privateChat = mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalTripoImages provides tripo) {
+                    StudioLibrary(choices, privateChat.value, {}, { opened = it }, {})
+                }
+            }
+        }
+        compose.onNodeWithTag("tripo.select").performClick()
+        compose.onNodeWithTag("tripo.review").assertIsNotEnabled()
+        compose.onNodeWithTag("studio.image.one").performClick()
+        compose.onNodeWithTag("studio.image.two").performClick()
+        assertTrue(reviewed.isEmpty())
+        assertNull(opened)
+        compose.onNodeWithTag("tripo.review").performClick()
+        assertEquals(listOf(front, right), reviewed)
+        compose.runOnIdle { privateChat.value = true }
+        compose.onNodeWithTag("tripo.select").assertDoesNotExist()
+        compose.onNodeWithTag("tripo.review").assertDoesNotExist()
+        compose.runOnIdle { privateChat.value = false }
+        compose.onNodeWithTag("tripo.select").performClick()
+        compose.onNodeWithTag("tripo.review").assertIsNotEnabled()
+    }
 
     private fun showJob(job: StudioJob) {
         compose.setContent {

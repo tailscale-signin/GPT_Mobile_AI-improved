@@ -178,12 +178,9 @@ import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubAwareChatScaffold
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.rememberStandaloneGitHubHeader
-import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
@@ -871,11 +868,9 @@ private fun ChatScreenContent(
         followChatBottom = ::followChatBottom
     )
     val studio = studios.studio
-    val mesh = studios.mesh
     val chatImages = studios.chatImages
-    val chatMeshes = studios.chatMeshes
-    val editImagePrompt = studios.editImagePrompt
-    val makeMesh = studios.makeMesh
+    val studioItems = remember(chatImages, studios.chatMeshes) { studioTimeline(chatImages, studios.chatMeshes) }
+    val studioTurns = remember(studioItems) { studioItems.groupBy { it.afterTurn } }
     val researchLanding = studios.researchLanding
     var historyAnchor by remember(chatRoom.id) { mutableStateOf<Triple<String, Int, List<Int>>?>(null) }
     LaunchedEffect(groupedMessages.userMessages, historyAnchor) {
@@ -1189,11 +1184,8 @@ private fun ChatScreenContent(
                     }
                 }
                 if (visibleUserMessages.isEmpty() && !hasOlderHistory) {
-                    chatMeshes.asReversed().forEach { job ->
-                        item(key = "mesh-" + job.id) { MeshCard(job, mesh, inChat = true) }
-                    }
-                    chatImages.asReversed().forEach { job ->
-                        item(key = "image-" + job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages provides studios.tripo) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
+                    studioItems.forEach { entry ->
+                        item(key = entry.key) { StudioReply(entry, studios, privateImages) }
                     }
                 }
                 itemsIndexed(
@@ -1205,11 +1197,8 @@ private fun ChatScreenContent(
                 ) { visibleIndex, message ->
                     val index = firstVisibleTurn + visibleIndex
                     if (index == 0 && !hasOlderHistory) {
-                        chatMeshes.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
-                            key(job.id) { MeshCard(job, mesh, inChat = true) }
-                        }
-                        chatImages.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
-                            key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages provides studios.tripo) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
+                        studioTurns[0].orEmpty().forEach { entry ->
+                            key(entry.key) { StudioReply(entry, studios, privateImages) }
                         }
                     }
                     val pairKey = chatMessagePairKey(message, index)
@@ -1481,11 +1470,8 @@ private fun ChatScreenContent(
                             debugMode = debugMode
                         )
                     }
-                    chatMeshes.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
-                        key(job.id) { MeshCard(job, mesh, inChat = true) }
-                    }
-                    chatImages.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
-                        key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh, dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages provides studios.tripo) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
+                    studioTurns[message.id].orEmpty().forEach { entry ->
+                        key(entry.key) { StudioReply(entry, studios, privateImages) }
                     }
                 }
                 if (hasNewerHistory) {

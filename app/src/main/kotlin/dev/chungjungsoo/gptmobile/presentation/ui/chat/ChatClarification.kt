@@ -35,23 +35,24 @@ private val multipleChoice = Regex(
 )
 
 // A number in the question (for example, "Which 3D tools?") is never a selection rule.
-private val countedChoice = Regex(
+private val countedChoices = listOf(
     """(?:please )?(?:choose|pick|select) (up to |at most |exactly |any )?([2-6]|two|three|four|five|six)(?: options?| of the following)?""",
-    RegexOption.IGNORE_CASE
-)
+    """(?:elige|elija|escoge|selecciona|seleccione|marca) (hasta |como máximo |exactamente )?([2-6]|dos|tres|cuatro|cinco|seis)(?: opciones)?""",
+    """(?:escolha|escolhe|selecione|seleciona|marque) (até |no máximo |exatamente )?([2-6]|dois|duas|três|quatro|cinco|seis)(?: opções)?"""
+).map { Regex(it, RegexOption.IGNORE_CASE) }
 
 private fun choiceCount(cue: String): IntRange? {
-    val (modifier, number) = countedChoice.matchEntire(cue)?.destructured ?: return null
+    val (modifier, number) = countedChoices.firstNotNullOfOrNull { it.matchEntire(cue) }?.destructured ?: return null
     val count = when (number.lowercase()) {
-        "two" -> 2
-        "three" -> 3
-        "four" -> 4
-        "five" -> 5
-        "six" -> 6
-        else -> number.toInt()
+        "two", "dos", "dois", "duas" -> 2
+        "three", "tres", "três" -> 3
+        "four", "cuatro", "quatro" -> 4
+        "five", "cinco" -> 5
+        "six", "seis" -> 6
+        else -> number.toIntOrNull() ?: return null
     }
     return when (modifier.trim().lowercase()) {
-        "up to", "at most" -> 1..count
+        "up to", "at most", "hasta", "como máximo", "até", "no máximo" -> 1..count
         else -> count..count
     }
 }
@@ -72,7 +73,7 @@ internal fun parseChatClarification(text: String): ChatClarification? {
     if ('?' !in header || lines.size !in 3..9) return null
     val title = header.substringBefore('?').trim()
     val parenthetical = title.substringAfterLast(" (", "").removeSuffix(")").takeIf {
-        title.endsWith(')') && (singleChoice.matches(it) || multipleChoice.matches(it) || countedChoice.matches(it))
+        title.endsWith(')') && (singleChoice.matches(it) || multipleChoice.matches(it) || choiceCount(it) != null)
     }
     val question = (if (parenthetical == null) title else title.substringBeforeLast(" (")) + "?"
     if (question.length !in 4..240 || !question.removePrefix("¿").first().isLetter() || ". " in question || ": " in question || "! " in question) return null

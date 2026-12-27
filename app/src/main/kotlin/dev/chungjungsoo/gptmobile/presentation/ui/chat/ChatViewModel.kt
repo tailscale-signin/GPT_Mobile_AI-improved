@@ -1789,12 +1789,12 @@ class ChatViewModel @Inject constructor(
             config.voiceResponsePolicy?.translationOnly == true ||
             config.photoTextOnly ||
             config.githubDraftRepair != null ||
-            pendingResearchContinuation != null ||
             savedStateHandle.get<Boolean>("photoTextOnly") == true
         ) {
             return false
         }
         val text = question.text.toString()
+        if (continuationFor(text) != null) return false
         val frequency = featureSettings.value.questionFrequency
         val preference = draftClarification(
             text,
@@ -1810,7 +1810,7 @@ class ChatViewModel @Inject constructor(
         _draftQuestion.value = DraftQuestion(_chatRoom.value.id, text, preference, voice, beforeResearchReview) {
             selection() &&
                 (!voice || voiceReplyPolicy == spokenPolicy) &&
-                pendingResearchContinuation == null &&
+                continuationFor(text) == null &&
                 featureSettings.value.questionFrequency == frequency &&
                 _groupedMessages.value.userMessages.lastOrNull() == previous &&
                 !newerHistoryAvailable.value
@@ -2785,7 +2785,7 @@ class ChatViewModel @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(text) -> current.copy(research = selected.copy(researchToggle = false, continuation = null))
                 else -> {
                     val effort = selected.effortPreset ?: researchPresetForDepth(selected.depth)
-                    val link = pendingResearchContinuation?.takeIf { it.questionDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(text.trim()) }
+                    val link = continuationFor(text)
                     current.copy(research = selected.withEffortPreset(effort).copy(continuation = link), intelligenceEffort = effort)
                 }
             }
@@ -3065,7 +3065,7 @@ class ChatViewModel @Inject constructor(
         if (!_chatRoom.value.acceptsClarification(current, _activePlatformUids.value, _disabledPlatformUids.value, nextMessageProfileUid.value)) return
         if (actionableClarification(current.content, combined) != offer.prompt) return
         val research = researchPanelsVisible(true, _chatToolConfig.value)
-        if (research != (onReview != null) || pendingResearchContinuation != null) return
+        if (research != (onReview != null)) return
         val request = if (research) {
             offer.researchBrief(indices, custom)
         } else {
@@ -3077,7 +3077,8 @@ class ChatViewModel @Inject constructor(
         }
         offer.open = false
         if (onReview != null) {
-            // Review the complete brief before accepting a new study or requesting consent.
+            // canSendReply requires an empty composer. A cleared report draft no longer owns this reply.
+            pendingResearchContinuation = null
             question.edit { append(request) }
             onReview()
         } else {
@@ -4030,6 +4031,11 @@ class ChatViewModel @Inject constructor(
                 savedStateHandle["pendingResearchContinuation"] = kotlinx.serialization.json.Json.encodeToString(value)
             }
         }
+
+    // A saved continuation only applies to its original brief, even after process restoration.
+    private fun continuationFor(text: String) = pendingResearchContinuation?.takeIf {
+        it.chatId == _chatRoom.value.id && it.questionDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(text.trim())
+    }
 
     internal suspend fun loadResearchReport(rootWorkId: String): dev.chungjungsoo.gptmobile.data.research.SavedResearchReport? {
         val room = _chatRoom.value

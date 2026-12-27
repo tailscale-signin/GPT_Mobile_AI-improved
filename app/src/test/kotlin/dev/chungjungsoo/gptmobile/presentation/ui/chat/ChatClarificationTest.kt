@@ -128,6 +128,19 @@ class ChatClarificationTest {
         ).forEach { assertNull(parseChatClarification(header + it)) }
     }
 
+    @Test fun localizedLimitsAndMalformedNumberWordsAreHandledWithoutGuessing() {
+        val choices = "\n1. Azul\n2. Verde\n3. Rosa"
+        assertEquals(1..2, parseChatClarification("¿Qué colores? Selecciona hasta dos opciones:$choices")?.allowedCounts)
+        assertEquals(2..2, parseChatClarification("¿Qué colores (elige exactamente 2)?$choices")?.allowedCounts)
+        assertEquals(1..2, parseChatClarification("Quais cores? Escolha até 2 opções:$choices")?.allowedCounts)
+        assertEquals(2..2, parseChatClarification("Quais cores? Selecione exatamente duas:$choices")?.allowedCounts)
+        val six = "$choices\n4. Gold\n5. Grey\n6. Black"
+        assertEquals(6..6, parseChatClarification("Which colours? SELECT SIX:$six")?.allowedCounts)
+        for (word in listOf("ſix", "SİX")) {
+            assertNull(parseChatClarification("Which colours? Select $word:$six"))
+        }
+    }
+
     @Test fun exactAndCappedSelectionsRequireACompleteAndConsistentList() {
         val options = "\n1. Layout\n2. Colour\n3. Animation"
         for (cue in listOf("Choose exactly two", "Select 2 options", "Pick any two", "Choose two of the following")) {

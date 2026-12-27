@@ -179,7 +179,15 @@ class ChatPromptQueueTest {
     }
 
     @Test fun laterResearchQuestionsReturnToReviewWithoutStartingAnotherStudy() = runTest(dispatcher) {
-        val model = createViewModel()
+        val savedBrief = "Research the fastest smartphones"
+        val continuation = dev.chungjungsoo.gptmobile.data.model.ResearchContinuation(
+            "report",
+            7,
+            "work",
+            dev.chungjungsoo.gptmobile.data.research.researchHash(savedBrief)
+        )
+        val state = SavedStateHandle(mapOf("pendingResearchContinuation" to kotlinx.serialization.json.Json.encodeToString(continuation)))
+        val model = createViewModel(state = state)
         runCurrent()
         completePersistedRuns()
         val body = "Which phones? Choose one:\n1. Android only — Include GPU benchmarks\n2. iPhones only"
@@ -187,6 +195,9 @@ class ChatPromptQueueTest {
         activeRuns.value = emptyMap()
         runCurrent()
         model.setConversationResearch(dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(researchToggle = true, depth = 50))
+        model.question.setTextAndPlaceCursorAtEnd(savedBrief)
+        assertTrue(!model.offerDraftQuestion(voice = false, beforeResearchReview = true))
+        model.question.setTextAndPlaceCursorAtEnd("")
         val latest = model.groupedMessages.value
         val offer = ReplyQuestion(
             latest.userMessages.last(),
@@ -203,7 +214,8 @@ class ChatPromptQueueTest {
         runCurrent()
         assertEquals(listOf("Study smartphone performance\n\nResearch preference: Android only\nLast year"), reviews)
         assertTrue(submissions.isEmpty())
-        model.question.setTextAndPlaceCursorAtEnd("Research the fastest smartphones")
+        assertEquals(null, state.get<String>("pendingResearchContinuation"))
+        model.question.setTextAndPlaceCursorAtEnd(savedBrief)
         assertTrue(model.offerDraftQuestion(voice = false, beforeResearchReview = true))
     }
 
@@ -676,7 +688,7 @@ class ChatPromptQueueTest {
         }
     }
 
-    private fun createViewModel(queue: DurablePromptQueue? = null, combined: Boolean = false, availableProfileCount: Int = if (combined) 2 else 1, groupingDispatcher: CoroutineDispatcher = dispatcher, paletteGate: CompletableDeferred<Unit>? = null, freeProvider: dev.chungjungsoo.gptmobile.data.model.FreeAiProvider? = null): ChatViewModel {
+    private fun createViewModel(queue: DurablePromptQueue? = null, combined: Boolean = false, availableProfileCount: Int = if (combined) 2 else 1, groupingDispatcher: CoroutineDispatcher = dispatcher, paletteGate: CompletableDeferred<Unit>? = null, freeProvider: dev.chungjungsoo.gptmobile.data.model.FreeAiProvider? = null, state: SavedStateHandle = SavedStateHandle()): ChatViewModel {
         val profiles = (1..availableProfileCount).map { index ->
             PlatformV2(
                 uid = "profile-$index",
@@ -808,9 +820,10 @@ class ChatPromptQueueTest {
         val completions = mockk<dev.chungjungsoo.gptmobile.data.chat.GenerationCompletionStore>(relaxed = true)
         every { completions.items } returns MutableStateFlow(emptyList())
         return ChatViewModel(
-            savedStateHandle = SavedStateHandle(
-                mapOf("chatRoomId" to 7, "enabledPlatforms" to members.joinToString(",") { it.uid })
-            ),
+            savedStateHandle = state.apply {
+                this["chatRoomId"] = 7
+                this["enabledPlatforms"] = members.joinToString(",") { it.uid }
+            },
             context = ApplicationProvider.getApplicationContext(),
             chatRepository = repository,
             settingRepository = settings,

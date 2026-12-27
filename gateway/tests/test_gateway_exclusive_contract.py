@@ -44,6 +44,8 @@ class ExclusiveContractTests(unittest.TestCase):
             verify(changed, principal='local:single-user', installation='gateway', model='local')
 
     def test_text_round_preserves_explicit_controls_and_uses_level_defaults(self):
+        self.assertEqual({'instant', 'medium', 'high', 'extra_high', 'pro', 'ultra'}, set(DEFAULT_REASONING))
+        self.assertEqual(DEFAULT_REASONING['pro'], DEFAULT_REASONING['ultra'])
         self.assertEqual(5, len(set(DEFAULT_REASONING.values())))
         for level, effort in DEFAULT_REASONING.items():
             data = payload()
@@ -190,7 +192,8 @@ class ExclusiveHTTPTests(unittest.TestCase):
                 saved = requests.get(base + '/gateway/jobs/' + response.headers['X-Gateway-Job-ID'] + '/result', timeout=5).json()
                 controls = saved['job']['model_invocations'][0]['serialized_reasoning_controls']
                 self.assertEqual(effort, controls.get('reasoning_effort'))
-            self.assertEqual(5, backend.model_requests)
+                self.assertEqual(1, len(saved['job']['model_invocations']), level)
+            self.assertEqual(6, backend.model_requests)
 
     def test_real_gateway_routes_only_text_to_backend(self):
         with running_capability_gateway() as (base, backend):

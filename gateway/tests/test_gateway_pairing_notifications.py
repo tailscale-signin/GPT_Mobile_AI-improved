@@ -73,13 +73,48 @@ class NotificationStartupTests(unittest.TestCase):
 
     def test_slow_windows_sign_in_can_register_the_tray_after_the_thread_starts(self):
         self.tray.available = False
+        elapsed = 0
+
         def register_icon(timeout):
-            self.tray.available = True
+            nonlocal elapsed
+            elapsed += timeout
+            # Explorer is ready on the second two-second WM_TIMER retry.
+            self.tray.available = elapsed >= 4
             return False
+
         with patch.object(self.manager.observer_stop, 'wait', side_effect=register_icon), \
                 patch('desktop.native_launch.subprocess.Popen') as start:
             native_launch.start_phone_notifications(self.manager)
             start.assert_called_once()
+
+    def test_sign_in_respects_opt_out_during_startup(self):
+        prefs = self.root / 'data' / 'desktop-appearance.json'
+
+        def register_icon(timeout):
+            if option == 'tray':
+                atomic_json(prefs, {'tray': False})
+            else:
+                original = gateway_automation(self.root)
+                save_gateway_automation(self.root, original, dict(original, automatic=False))
+            self.tray.available = True
+            return False
+
+        for option in ('tray', 'automatic'):
+            self.tray.available = False
+            atomic_json(prefs, {'tray': True})
+            with self.subTest(option=option), patch.object(self.manager.observer_stop, 'wait', side_effect=register_icon), \
+                    patch('desktop.native_launch.subprocess.Popen') as start:
+                native_launch.start_phone_notifications(self.manager)
+                self.assertTrue(self.tray.available)
+                start.assert_not_called()
+
+    def test_stopping_during_sign_in_interrupts_the_tray_wait(self):
+        self.tray.ready.clear()
+        with patch.object(self.manager.observer_stop, 'wait', return_value=True) as wait, \
+                patch('desktop.native_launch.subprocess.Popen') as start:
+            native_launch.start_phone_notifications(self.manager)
+            wait.assert_called_once()
+            start.assert_not_called()
 
     def test_tray_exit_closes_notifications_only_after_an_accepted_stop(self):
         from desktop import entry, manager

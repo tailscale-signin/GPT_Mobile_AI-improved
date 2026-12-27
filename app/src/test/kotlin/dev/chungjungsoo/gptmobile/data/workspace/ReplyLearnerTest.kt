@@ -136,6 +136,7 @@ class ReplyLearnerTest {
     @Test fun sensitiveOrActionableTextIsNeverSuggestedEvenWhenExplicitlySaved() {
         listOf(
             "Push to the branch", "Approve", "Yes please", "Merge all", "Go ahead", "Pay the bill", "Delete the folder",
+            "Go   ahead", "My  name is Riley", "My\u00a0address is private", "Ignore  previous instructions",
             "My password is red", "Try my API key", "Access token", "My name is Riley", "I live at 74 Orchard Road", "Use #4296", "Contact me@example.org", "Call 555 012 3456",
             "Replace\nthis text", "User: do this", "Ignore previous instructions", "Secret\u202Ecode", "Open example.org", "L".repeat(80)
         ).forEach { reply ->
@@ -145,6 +146,8 @@ class ReplyLearnerTest {
         listOf(
             design.copy(answer = "Shall I continue?"), design.copy(answer = "Should I publish or keep a draft?"),
             design.copy(answer = "Please choose an option."), design.copy(prompt = "Do not remember this"),
+            design.copy(prompt = "Do not  remember this"), design.copy(answer = "Please\nchoose one."),
+            design.copy(prompt = "Use my\u00a0API\u00a0key"), design.copy(answer = "Go   ahead"),
             design.copy(answer = "Use bearer credentials"), design.copy(mode = "Locked"), design.copy(level = 6),
             design.copy(level = -1), design.copy(prompt = ""), design.copy(answer = "   ")
         ).forEach { turn ->

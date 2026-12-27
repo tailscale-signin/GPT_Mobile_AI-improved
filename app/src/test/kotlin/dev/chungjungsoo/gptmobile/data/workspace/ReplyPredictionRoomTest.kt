@@ -3,12 +3,15 @@ package dev.chungjungsoo.gptmobile.data.workspace
 import android.app.Application
 import androidx.room.Room
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine
@@ -56,6 +59,18 @@ class ReplyPredictionRoomTest {
             assertEquals(checked, reader().checked(chat, answer, sent, 2, 0L, now, checked.source))
             assertNull(reader().turn(chat, answer, 2))
             assertNull(reader(listOf("colour picker")).checked(chat, answer, sent, 2, 0L, now))
+            // A new privacy receipt invalidates the entire example even if its text and IDs are unchanged.
+            for (id in listOf(prompt, answer, sent)) {
+                val row = requireNotNull(db.messageDao().rawMessage(id))
+                val notice = AssistantTimelineItem(
+                    AssistantTimelineItemType.NOTICE,
+                    privacyProtection = PrivacyProtectionReceipt.create(row.content, emptyList())
+                )
+                db.messageDao().editMessages(row.copy(timeline = listOf(notice)))
+                assertNull(reader().checked(chat, answer, sent, 2, 0L, now, checked.source))
+                db.messageDao().editMessages(row)
+            }
+            assertEquals(checked, reader().checked(chat, answer, sent, 2, 0L, now, checked.source))
             val later = insert("Try a different design")
             assertNull(reader().checked(chat, answer, later, 2, 0L, now))
             val original = requireNotNull(db.messageDao().rawMessage(sent))

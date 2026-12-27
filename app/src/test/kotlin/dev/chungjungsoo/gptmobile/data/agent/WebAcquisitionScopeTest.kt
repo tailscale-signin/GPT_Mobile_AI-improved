@@ -15,7 +15,21 @@ class WebAcquisitionScopeTest {
             "Look it up without using the web.",
             "Never search online for this.",
             "Please use only the attached documents. Latest headlines?",
+            "Only use the attached documents. Latest headlines?",
+            "Only use the supplied text. Search for today's headlines.",
             "Offline only. Test websearch and crawler."
+        )) {
+            assertEquals(request, WebAcquisitionScope(false, false, false), WebAcquisitionScope.from(request))
+            assertFalse(request, SourceAcquisitionIntent.from(request).required)
+        }
+    }
+
+    @Test fun aSharedNegationAppliesToBothAlternatives() {
+        for (request in listOf(
+            "Don't browse or search for news.",
+            "Don’t search or read https://example.org",
+            "Do not search the web or open the supplied links.",
+            "Find the date without crawling or searching online."
         )) {
             assertEquals(request, WebAcquisitionScope(false, false, false), WebAcquisitionScope.from(request))
             assertFalse(request, SourceAcquisitionIntent.from(request).required)
@@ -67,7 +81,9 @@ class WebAcquisitionScopeTest {
 
     @Test fun separateInstructionsRetainOnlyTheRequestedOperation() {
         assertEquals(WebAcquisitionScope(false, true, false), WebAcquisitionScope.from("Do not search. Read the supplied URL only."))
+        assertEquals(WebAcquisitionScope(false, true, false), WebAcquisitionScope.from("Do not search. Read https://example.org."))
         assertEquals(WebAcquisitionScope(true, false, false), WebAcquisitionScope.from("Do not browse. Search for titles only."))
+        assertEquals(WebAcquisitionScope(true, false, false), WebAcquisitionScope.from("Do not browse, but search for news."))
         val mixed = WebAcquisitionScope.from("Search my notes for the report and search the web for the release date.")
         assertTrue(mixed.searchAllowed)
         assertFalse(mixed.automatic)

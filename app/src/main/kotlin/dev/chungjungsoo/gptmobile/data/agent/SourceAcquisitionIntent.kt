@@ -13,11 +13,16 @@ internal data class WebAcquisitionScope(
         private const val NEGATIVE = """\b(?:do\s+not|don['’]?t|never|without|avoid|no)\s+(?:(?:use|using|run|running|perform|performing|call|calling|access|accessing)\s+)?(?:(?:a|an|the|any)\s+)?"""
         private val offline = Regex(
             """(?iu)$NEGATIVE(?:(?:web|internet|online)(?![ _-]search)|(?:live|external|network)\s+(?:tools?|access|browsing)|tools?)\b""" +
-                """|\b(?:stay offline|offline only|supplied (?:evidence|sources) only|use only (?:the )?(?:supplied|provided|attached) (?:text|evidence|documents?|files?|sources?))\b""" +
+                """|\b(?:stay offline|offline only|supplied (?:evidence|sources) only|(?:use only|only use) (?:the )?(?:supplied|provided|attached) (?:text|evidence|documents?|files?|sources?))\b""" +
                 """|\b(?:do not|don['’]t|never) research (?:on|using) the (?:web|internet)\b"""
         )
-        private val noSearch = Regex("""(?iu)$NEGATIVE(?:(?:web|internet|online|external|live)[ _-]?)?(?:search(?:ing|es)?|look(?:ing)? (?:it |this |that )?up)\b""")
-        private val noPages = Regex("""(?iu)$NEGATIVE(?:brows(?:e|ing)|crawl(?:ing)?|(?:open|read|visit|fetch|follow)(?:ing)?\s+(?:(?:the|these|any|this|those|supplied|provided)\s+){0,3}(?:pages?|links?|urls?|https?://))\b""")
+        private const val SEARCH_ACTION = """(?:(?:web|internet|online|external|live)[ _-]?)?(?:search(?:ing|es)?|look(?:ing)? (?:it |this |that )?up)\b"""
+        private const val PAGE_ACTION = """(?:brows(?:e|ing)|crawl(?:ing)?|(?:open|read|visit|fetch|follow)(?:ing)?\s+(?:(?:the|these|any|this|those|supplied|provided)\s+){0,3}(?:pages?|links?|urls?|https?://))\b"""
+
+        // Carry a denial across "or" alternatives, never across a separate instruction.
+        private const val ALTERNATIVE = """(?:\s+(?:the\s+)?(?:web|internet|online))?\s+(?:or|nor)\s+"""
+        private val noSearch = Regex("""(?iu)$NEGATIVE(?:$PAGE_ACTION$ALTERNATIVE)?$SEARCH_ACTION""")
+        private val noPages = Regex("""(?iu)$NEGATIVE(?:$SEARCH_ACTION$ALTERNATIVE)?$PAGE_ACTION""")
         private val wantsPage = Regex("""(?iu)\b(?:read_url|(?:read|open|fetch|crawl|visit)\s+(?:(?:\[([^\]\r\n]{0,512})\]\(|[<(\x60])?https?://|(?:(?:the|a|this|that|supplied|given|provided|linked)\s+){0,3}(?:pages?|links?|urls?)\b))""")
         private val wantsSearch = Regex("""(?iu)\b(?:web[ _-]?search|search\s+(?:for|online|the web|the internet))\b""")
 

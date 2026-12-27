@@ -183,6 +183,7 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
     from v14.web_crawl_policy import LEVELS
     sources_left, pages_left, requests_left, _, _ = LEVELS[contract['level']]
     filters = contract.get('webFilters', {})
+    search_pending = filters.get('forceSearch', False)
     pages_left = min(pages_left, filters.get('maxPages', pages_left))
     cost_left = filters.get('maxCostMicrousd')
     bytes_left = 128 * 1024**2
@@ -207,11 +208,11 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             request['tool_choice'] = 'none'
         settings = text_round_settings(request)
         settings['client_tool_choice'] = 'auto' if definitions else 'none'
+        if search_pending and 'web_search' not in definitions:
+            fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'No approved search provider supports these web options.', 503)
         message = requested_web_call(messages, definitions, contract) if round_number == 1 else None
         if message is None:
-            if round_number == 1 and filters.get('forceSearch'):
-                if 'web_search' not in definitions:
-                    fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'No approved search provider supports these web options.', 503)
+            if search_pending:
                 # Let the model form concise terms. Never submit the full chat as search text.
                 instruction = {'role': 'system', 'content': (
                     'The user requested a web search for this turn. Search with web_search before answering. '
@@ -230,6 +231,8 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             fail('EXCLUSIVE_INVALID_RESPONSE', 'The model returned an invalid response.', 502)
         calls = message.get('tool_calls') or []
         if not calls:
+            if search_pending:
+                fail('EXCLUSIVE_SEARCH_REQUIRED', 'The model skipped the requested web search. Retry with reviewed search terms.', 502)
             if count and contract['level'] in {'extra_high', 'pro', 'ultra'}:
                 result = specialist_synthesis(runtime, payload, messages, result, contract, persist,
                                               authorized, cancel, hard_cancel, progress)
@@ -280,6 +283,9 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                 receipt['execution_owner'] = 'GATEWAY'
                 receipt['plugin_error'] = bool(result.get('isError'))
             elif web:
+                # Research with seeds reads only those pages, even if the model also supplied a query.
+                search_call = name == 'web_search' or (name == 'web_research' and 'query' in args
+                                                       and not args.get('seeds') and not args.get('jobId'))
                 try:
                     web_request = tool_request(name, args)
                     web_request.setdefault('options', {})['level'] = contract['level']
@@ -310,6 +316,8 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                         lambda: not authorized() or any(e is not None and e.is_set() for e in (cancel, hard_cancel)))
                     if not authorized():
                         fail('EXCLUSIVE_AUTHORITY_REVOKED', 'Gateway execution authority was revoked.', 403)
+                    if search_call:
+                        search_pending = False
                     if cost_left is not None:
                         cost_left = max(0, cost_left - result.get('providerReservedMicrousd', 0) - result.get('reservedCostMicrousd', 0))
                     receipt.update({key: result[key] for key in ('providerReservedMicrousd', 'providerCostUnknown',
@@ -333,6 +341,9 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                 except WebError as error:
                     requests_left -= getattr(error, 'physical_requests', 0)
                     metrics = getattr(error, 'search_metrics', {})
+                    # A failed provider attempt is reportable. Invalid arguments never count as a search.
+                    if search_call and (metrics.get('searchRequests') or error.code.startswith('SEARCH_')):
+                        search_pending = False
                     receipt.update(metrics)
                     if cost_left is not None:
                         cost_left = max(0, cost_left - metrics.get('providerReservedMicrousd', 0))

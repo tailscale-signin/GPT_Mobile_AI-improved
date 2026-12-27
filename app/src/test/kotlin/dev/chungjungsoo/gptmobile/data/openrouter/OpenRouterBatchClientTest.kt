@@ -116,6 +116,49 @@ class OpenRouterBatchClientTest {
     }
 
     @Test
+    fun duplicateOrAmbiguousRowsCannotMaskMissingResults() {
+        val client = OpenRouterBatchClient(apiKey = "fixture")
+        val first = """{"custom_id":"row-1","response":{"text":"ok"}}"""
+        for (invalid in listOf(
+            first,
+            """{"custom_id":null,"error":"failed"}""",
+            """{"custom_id":2,"error":"failed"}""",
+            """{"custom_id":"  ","error":"failed"}""",
+            """{"custom_id":"row-3","response":{},"error":"failed"}""",
+            """{"custom_id":"row-3","response":null,"error":null}"""
+        )) {
+            val status = client.parseBatchStatus(
+                """{"id":"job","status":"completed","request_counts":{"total":2},"results":[$first,$invalid]}"""
+            )
+            assertFalse(invalid, status.readyToExport("job"))
+        }
+    }
+
+    @Test
+    fun exportUsesListedTotalsAndPreservesMixedOutOfOrderResults() {
+        val status = OpenRouterBatchClient(apiKey = "fixture").parseBatchStatus(
+            """{"id":"job","status":"completed","results":[
+                {"custom_id":"row-3","response":null,"error":"123"},
+                {"custom_id":"row-1","response":{"text":"ok"},"error":null}
+            ]}"""
+        )
+        val listed = BatchMeta("job", "completed", totalRequests = 2)
+        assertNull(status.exportJson(listed.copy(totalRequests = 3)))
+        assertNull(status.exportJson(listed.copy(id = "other")))
+        assertNull(status.exportJson(listed.copy(status = "in_progress")))
+        val exported = JSONObject(requireNotNull(status.exportJson(listed)))
+        assertEquals("job", exported.getString("id"))
+        val rows = exported.getJSONArray("results")
+        assertEquals(2, rows.length())
+        assertEquals("row-3", rows.getJSONObject(0).getString("custom_id"))
+        assertEquals("123", rows.getJSONObject(0).get("error"))
+        assertFalse(rows.getJSONObject(0).has("response"))
+        assertEquals("row-1", rows.getJSONObject(1).getString("custom_id"))
+        assertEquals("ok", rows.getJSONObject(1).getJSONObject("response").getString("text"))
+        assertFalse(rows.getJSONObject(1).has("error"))
+    }
+
+    @Test
     fun `parseBatchMeta parses batch creation and metadata JSON`() {
         val client = OpenRouterBatchClient(apiKey = "sk-test")
         val json = """

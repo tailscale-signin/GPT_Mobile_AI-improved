@@ -8,6 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,7 +21,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.workspace.PredictedReply
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
@@ -34,7 +34,9 @@ internal fun rememberNextReply(
     effort: IntelligenceEffort,
     empty: Boolean
 ): NextReply? {
-    if (session == null || source == null) return null
+    if (session == null) return null
+    if (empty) SideEffect { session.clearDraft() }
+    if (source == null) return null
     val store = session.store
     val settings by store.settings.collectAsStateWithLifecycle()
     LaunchedEffect(store) { store.load() }
@@ -79,10 +81,7 @@ internal fun RememberSentWording(session: ReplyPredictionSession?, chat: Int, la
     val settings by session.store.settings.collectAsStateWithLifecycle()
     val allowed by session.store.available.collectAsStateWithLifecycle(false)
     if (!allowed || !settings.learning || !settings.enabled || settings.revision != current.revision) return
-    LaunchedEffect(current) {
-        delay(15_000)
-        session.finish(current, false)
-    }
+    if (current.grant != session.store.learningGrant()) return
     Row(Modifier.fillMaxWidth().testTag("next_reply_remember"), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = { session.finish(current, false) }) { Text("Dismiss") }
         TextButton(onClick = { session.finish(current, true) }) { Text("Remember wording") }

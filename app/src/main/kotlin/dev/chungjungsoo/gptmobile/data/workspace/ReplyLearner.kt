@@ -51,7 +51,7 @@ internal object ReplyLearner {
     private val decision = Regex("""(?i)\b(?:should I|shall I|may I|do you want|would you like|please (?:choose|select)|which (?:one|option)|aguardando autorização)\b""")
     private val badContent = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}@#<>`"“”{}\[\]_/\\]|\b\w{26,}\b|\w+\.\w{2,}\b|(?:\d[ .()+-]*){7}""")
     private val instruction = Regex("""(?i)^(?:user|assistant|system|example|hypothetical|transcript)\s*:|\b(?:ignore previous|forget|just this once|only this time|instead of me)\b""")
-    private val spaces = Regex("""\s+""")
+    private val spaces = Regex("""[\s\p{Z}]+""")
     private val word = Regex("""[\p{L}\p{M}]{3,}""")
     private val stop = setOf("the", "and", "for", "are", "have", "was", "that", "with", "this", "your", "can", "you", "what", "from", "now", "how", "please", "make", "here", "will", "done", "all", "uma", "que", "como", "para", "por")
     private val topics = listOf(
@@ -80,22 +80,25 @@ internal object ReplyLearner {
 
     fun normalize(text: String): String = text.trim().trimEnd('.', '!', '?', '…').replace(spaces, " ").lowercase(Locale.ROOT)
 
-    fun eligible(text: String): Boolean =
-        text.length in 3..72 &&
-            text.any(Char::isLetter) &&
-            !sensitive.containsMatchIn(text) &&
-            !badContent.containsMatchIn(text) &&
-            !consent.containsMatchIn(text) &&
-            !instruction.containsMatchIn(text) &&
-            normalize(text) !in setOf("no", "não", "sure", "agreed")
+    fun eligible(text: String): Boolean {
+        // Reject control characters before folding whitespace for multi-word privacy and action checks.
+        if (text.length !in 3..72 || text.none(Char::isLetter) || badContent.containsMatchIn(text)) return false
+        val wording = text.trim().replace(spaces, " ")
+        return !sensitive.containsMatchIn(wording) &&
+            !consent.containsMatchIn(wording) &&
+            !instruction.containsMatchIn(wording) &&
+            normalize(wording) !in setOf("no", "não", "sure", "agreed")
+    }
 
     fun canLearn(context: ReplyContext): Boolean {
         val (prompt, answer, mode, level) = context
         if (level !in windows.indices || mode.isBlank() || mode.lowercase(Locale.ROOT) in excluded) return false
         if (prompt.length !in 1..8_192 || answer.length !in 1..65_536 || prompt.isBlank() || answer.isBlank()) return false
-        if (sensitive.containsMatchIn(prompt) || sensitive.containsMatchIn(answer) || instruction.containsMatchIn(prompt)) return false
-        val end = answer.takeLast(600).trimEnd()
-        return !decision.containsMatchIn(answer) && !end.endsWith('?') && !consent.containsMatchIn(end)
+        val question = prompt.trim().replace(spaces, " ")
+        val response = answer.trim().replace(spaces, " ")
+        if (sensitive.containsMatchIn(question) || sensitive.containsMatchIn(response) || instruction.containsMatchIn(question)) return false
+        val end = response.takeLast(600)
+        return !decision.containsMatchIn(response) && !end.endsWith('?') && !consent.containsMatchIn(end)
     }
 
     private data class Features(val words: Set<String>, val intents: Set<String>, val language: String?, val unfinished: Boolean)

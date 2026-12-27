@@ -105,6 +105,18 @@ internal class ReplyPredictionSources(
 
     private fun body(message: MessageV2, limit: Int): String? {
         if (message.hasHistoricalRevisionSelected() || message.attachments.isNotEmpty()) return null
+        // A privacy or failure notice may arrive after the text was stored, on any link in the turn.
+        if (message.timeline.any {
+                it.personalData.isNotEmpty() ||
+                    it.privacyProtection != null ||
+                    it.voiceResponsePolicy?.translationOnly == true ||
+                    it.runError != null ||
+                    it.profileFailure != null ||
+                    it.taskVerificationFailure != null
+            }
+        ) {
+            return null
+        }
         val raw = message.content
         if (raw.startsWith(ArchivedTextCodec.PREFIX)) {
             val length = raw.removePrefix(ArchivedTextCodec.PREFIX).substringBefore(':').toIntOrNull() ?: return null
@@ -129,7 +141,6 @@ internal class ReplyPredictionSources(
         val scope = scopes.getOrPut(chat) { memory.scopeForChat(chat) }
         if (!facts.allowsReplySource(room, scope, answerId)) return null
         val answer = answer(answerId, chat) ?: return null
-        if (answer.timeline.any { it.personalData.isNotEmpty() || it.voiceResponsePolicy?.translationOnly == true }) return null
         val run = answer.currentRunId?.let { database.agentRunDao().rawGetById(it) }
         val profile = answer.replyWriter(run, room) ?: return null
         if (!features.isToolPluginEnabledForProfile(profile, ToolPluginId.LOCAL_MEMORY)) return null

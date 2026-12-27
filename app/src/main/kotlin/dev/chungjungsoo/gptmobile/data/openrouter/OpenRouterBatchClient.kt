@@ -8,6 +8,10 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -181,13 +185,20 @@ class OpenRouterBatchClient(
         return BatchMeta(
             id = requireNotNull(json.opt("id") as? String).also { require(it.isNotBlank() && it != "null") },
             status = requireNotNull(json.opt("status") as? String).also { require(it.isNotBlank() && it != "unknown" && it != "null") },
-            endpoint = json.optString("endpoint", null),
-            model = json.optString("model", null),
+            endpoint = json.opt("endpoint") as? String,
+            model = json.opt("model") as? String,
             createdAt = json.optLong("created_at", 0L),
             totalRequests = countsObj?.optInt("total", 0) ?: 0,
             completedRequests = countsObj?.optInt("completed", 0) ?: 0,
             failedRequests = countsObj?.optInt("failed", 0) ?: 0
         )
+    }
+
+    // Keep strings such as "null" or "123" distinct from JSON null and numbers on export.
+    private fun JSONObject.encodedValue(key: String): String? {
+        if (isNull(key)) return null
+        val value = get(key)
+        return if (value is String) JSONObject.quote(value) else value.toString()
     }
 
     fun parseBatchStatus(jsonString: String): BatchStatusResponse {
@@ -198,10 +209,8 @@ class OpenRouterBatchClient(
             val list = mutableListOf<BatchResultEntry>()
             for (i in 0 until resultsArray.length()) {
                 val resObj = resultsArray.getJSONObject(i)
-                val customId = resObj.optString("custom_id", "")
-                val resp = if (resObj.isNull("response")) null else resObj.get("response").toString()
-                val err = if (resObj.isNull("error")) null else resObj.get("error").toString()
-                list.add(BatchResultEntry(customId = customId, response = resp, error = err))
+                val customId = resObj.opt("custom_id") as? String ?: ""
+                list.add(BatchResultEntry(customId, resObj.encodedValue("response"), resObj.encodedValue("error")))
             }
             list
         } else {
@@ -278,12 +287,38 @@ data class BatchStatusResponse(
     val meta: BatchMeta,
     val results: List<BatchResultEntry>? = null
 ) {
-    internal fun readyToExport(id: String): Boolean =
-        meta.id == id &&
-            meta.status == "completed" &&
-            !results.isNullOrEmpty() &&
-            (meta.totalRequests == 0 || results.size == meta.totalRequests) &&
-            results.all { it.customId.isNotBlank() && (it.response != null || it.error != null) }
+    internal fun readyToExport(id: String, expectedTotal: Int = 0): Boolean {
+        if (meta.id != id || meta.status != "completed" || results.isNullOrEmpty()) return false
+        // Some status responses omit counts that were available in the job list.
+        if (expectedTotal != 0 && results.size != expectedTotal) return false
+        if (meta.totalRequests != 0 && results.size != meta.totalRequests) return false
+        val ids = HashSet<String>()
+        return results.all { row ->
+            row.customId.isNotBlank() && ids.add(row.customId) && ((row.response != null) xor (row.error != null))
+        }
+    }
+
+    internal fun exportJson(job: BatchMeta): String? {
+        if (job.status != "completed" || !readyToExport(job.id, job.totalRequests)) return null
+        return buildJsonObject {
+            put("id", JsonPrimitive(meta.id))
+            put("status", JsonPrimitive(meta.status))
+            put(
+                "results",
+                buildJsonArray {
+                    for (row in results.orEmpty()) {
+                        add(
+                            buildJsonObject {
+                                put("custom_id", JsonPrimitive(row.customId))
+                                row.response?.let { put("response", Json.parseToJsonElement(it)) }
+                                row.error?.let { put("error", Json.parseToJsonElement(it)) }
+                            }
+                        )
+                    }
+                }
+            )
+        }.toString()
+    }
 }
 
 data class BatchResultEntry(

@@ -28,12 +28,14 @@ import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -660,33 +662,26 @@ class OpenRouterSettingsViewModel @Inject constructor(
     }
     suspend fun exportBatch(id: String): String? {
         val before = _state.value
-        if (!before.unlocked || before.batches.none { it.id == id }) return null
+        if (!before.unlocked) return null
+        val connection = before.connection ?: return null
+        val job = before.batches.singleOrNull { it.id == id } ?: return null
+        if (job.status != "completed") return null
+        val ticket = attempt
+        fun current(state: OpenRouterWorkspaceState) = ticket == attempt &&
+            state.unlocked &&
+            state.revision == before.revision &&
+            state.connection?.uid == connection.uid &&
+            job in state.batches
         return try {
-            val result = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient(activeKey, baseUrl = before.connection!!.apiUrl).status(id)
-            if (_state.value.revision != before.revision || !result.readyToExport(id)) {
-                null
-            } else {
-                kotlinx.serialization.json.buildJsonObject {
-                    put("id", kotlinx.serialization.json.JsonPrimitive(result.meta.id))
-                    put("status", kotlinx.serialization.json.JsonPrimitive(result.meta.status))
-                    put(
-                        "results",
-                        kotlinx.serialization.json.JsonArray(
-                            result.results.orEmpty().map { row ->
-                                kotlinx.serialization.json.buildJsonObject {
-                                    put("custom_id", kotlinx.serialization.json.JsonPrimitive(row.customId))
-                                    row.response?.let { put("response", runCatching { json.parseToJsonElement(it) }.getOrDefault(kotlinx.serialization.json.JsonPrimitive(it))) }
-                                    row.error?.let { put("error", runCatching { json.parseToJsonElement(it) }.getOrDefault(kotlinx.serialization.json.JsonPrimitive(it))) }
-                                }
-                            }
-                        )
-                    )
-                }.toString()
-            }
+            val client = OpenRouterBatchClient(activeKey, baseUrl = connection.apiUrl)
+            val result = client.status(id)
+            if (!current(_state.value)) return null
+            val output = withContext(Dispatchers.Default) { result.exportJson(job) }
+            output.takeIf { current(_state.value) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            _state.update { it.copy(batchError = true) }
+            _state.update { if (current(it)) it.copy(batchError = true) else it }
             null
         }
     }

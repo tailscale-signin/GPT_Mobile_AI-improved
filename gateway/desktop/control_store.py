@@ -809,8 +809,10 @@ class ControlStore:
             raise ControlError('invalid_pairing_confirmation')
         with self.tx() as db:
             row = db.execute('SELECT * FROM gateway_control_pairing WHERE id=? AND expires>?', (pairing_id, self.now())).fetchone()
+            # A stale dialog must never revoke a trusted phone. Nearby code
+            # and popup requests both consume the owner's first decision.
             if (not row or row['state'] not in {'awaiting_confirmation', 'approved'}
-                    or row['id'].endswith('_popup') and row['state'] != 'awaiting_confirmation'):
+                    or row['id'].startswith('ask_') and row['state'] != 'awaiting_confirmation'):
                 raise ControlError('pairing_not_pending', 409)
             db.execute('UPDATE gateway_control_pairing SET state=? WHERE id=?', ('approved' if approved else 'denied', pairing_id))
             if not approved and row['device_id']:

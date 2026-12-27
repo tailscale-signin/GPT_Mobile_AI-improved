@@ -40,6 +40,7 @@ class ReplyPredictionVaultTest {
         assertFalse(vault.update { it.copy(enabled = true) }.active)
         val full = vault.update { it.copy(learning = true).add(source(1)) }
         val stored = requireNotNull(secrets.record).decodeToString()
+        assertFalse(ReplyWording(1, "Double check and enhance", true, 1).toString().contains("Double check"))
         assertFalse(stored.contains("Double check"))
         assertFalse(stored.contains("personal"))
         val reopened = ReplyPredictionVault(secrets)
@@ -52,6 +53,25 @@ class ReplyPredictionVaultTest {
         reopened.reset()
         assertEquals(ReplyPatterns(), ReplyPredictionVault(secrets).read())
         assertFalse(reopened.settings.value.enabled)
+    }
+
+    @Test
+    fun queuedLearningSurvivesOtherSendsButNeverClearOrReenable() = runBlocking {
+        val vault = ReplyPredictionVault(FakeSecrets())
+        vault.update { it.copy(enabled = true, learning = true) }
+        val original = vault.settings.value.learningRevision
+        vault.update { it.add(source(1)) }
+        assertEquals(original, vault.settings.value.learningRevision)
+        vault.update { it.copy(learning = false) }
+        vault.update { it.copy(learning = true) }
+        val renewed = vault.settings.value.learningRevision
+        assertNotEquals(original, renewed)
+        vault.update(cleared = true) { it.copy(sources = emptyList(), since = now) }
+        val cleared = vault.settings.value.learningRevision
+        assertNotEquals(renewed, cleared)
+        // Two clears in the same clock tick still invalidate any send captured between them.
+        vault.update(cleared = true) { it.copy(sources = emptyList(), since = now) }
+        assertNotEquals(cleared, vault.settings.value.learningRevision)
     }
 
     @Test

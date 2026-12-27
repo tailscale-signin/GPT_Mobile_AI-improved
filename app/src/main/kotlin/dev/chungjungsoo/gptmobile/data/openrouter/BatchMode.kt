@@ -25,7 +25,11 @@ internal fun batchModeModels(catalog: List<OpenRouterModelItem>): List<BatchMode
             inputPrice = perMillion(model.pricing?.prompt) ?: return@mapNotNull null,
             outputPrice = perMillion(model.pricing?.completion) ?: return@mapNotNull null
         )
-    }.distinctBy { it.id }
+    }.groupBy { it.id }.values.mapNotNull { offers ->
+        // Do not choose a price by catalog order when a paid variant has conflicting rates.
+        val first = offers.first()
+        first.takeIf { offers.all { it.inputPrice == first.inputPrice && it.outputPrice == first.outputPrice } }
+    }
 
 /** Preserve line numbers for out-of-order provider results. Never submit a truncated subset. */
 internal fun batchModeRequests(text: String, limit: Int): List<NativeBatchRequest> {

@@ -14,9 +14,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-data class ReplyPredictionSettings(val enabled: Boolean = false, val learning: Boolean = false, val revision: Long = 0)
+data class ReplyPredictionSettings(
+    val enabled: Boolean = false,
+    val learning: Boolean = false,
+    val revision: Long = 0,
+    internal val learningRevision: Long = 0
+)
 
-internal data class ReplyWording(val id: Int, val text: String, val remembered: Boolean, val count: Int)
+internal data class ReplyWording(val id: Int, val text: String, val remembered: Boolean, val count: Int) {
+    override fun toString() = "ReplyWording(remembered=$remembered, count=$count)"
+}
 
 /** References and change detectors only. The original messages remain the authority for every lookup. */
 @Serializable
@@ -97,9 +104,13 @@ class ReplyPredictionVault @Inject constructor(private val vault: SecretVault) {
     internal val settings = mutable.asStateFlow()
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun publish(value: ReplyPatterns) {
+    private fun publish(value: ReplyPatterns, cleared: Boolean = false) {
+        val prior = mutable.value
+        val revision = prior.revision + 1
+        // Other replies may arrive while a send is queued. Only a changed grant revokes its receipt.
+        val changed = cleared || current != null && (prior.enabled != value.enabled || prior.learning != value.learning)
         current = value
-        mutable.value = ReplyPredictionSettings(value.enabled, value.learning, mutable.value.revision + 1)
+        mutable.value = ReplyPredictionSettings(value.enabled, value.learning, revision, if (changed) revision else prior.learningRevision)
     }
 
     private suspend fun readLocked(): ReplyPatterns {
@@ -117,16 +128,16 @@ class ReplyPredictionVault @Inject constructor(private val vault: SecretVault) {
     internal suspend fun read() = withContext(Dispatchers.IO) { mutex.withLock { readLocked() } }
 
     /** Only short vault operations hold this lock. Room reads and ranking happen outside it. */
-    internal suspend fun update(change: (ReplyPatterns) -> ReplyPatterns): ReplyPatterns = withContext(Dispatchers.IO) {
+    internal suspend fun update(cleared: Boolean = false, change: (ReplyPatterns) -> ReplyPatterns): ReplyPatterns = withContext(Dispatchers.IO) {
         mutex.withLock {
             val previous = readLocked()
             val next = change(previous)
-            if (next == previous) return@withLock previous
+            if (next == previous && !cleared) return@withLock previous
             val bytes = json.encodeToString(next).encodeToByteArray()
             try {
                 withContext(NonCancellable) {
                     vault.put(KEY, bytes)
-                    publish(next)
+                    publish(next, cleared)
                 }
             } finally {
                 bytes.fill(0)
@@ -139,7 +150,7 @@ class ReplyPredictionVault @Inject constructor(private val vault: SecretVault) {
         mutex.withLock {
             withContext(NonCancellable) {
                 vault.delete(KEY)
-                publish(ReplyPatterns())
+                publish(ReplyPatterns(), cleared = true)
             }
         }
     }

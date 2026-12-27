@@ -232,6 +232,12 @@ class PairedControlTlsTests(unittest.TestCase):
 
         return identity, offer, post, phone
 
+    def assert_stale_decisions_rejected(self, pairing_id):
+        from desktop.control_store import ControlError
+        for approved in (False, True):
+            with self.assertRaisesRegex(ControlError, 'pairing_not_pending'):
+                self.control.local('control-pairing-confirm', dict(pairing_id=pairing_id, approved=approved))
+
     def test_nearby_popup_only_when_listening_and_after_signed_request(self):
         import os
         identity, offer, post, phone = self.nearby_clients()
@@ -300,6 +306,7 @@ class PairedControlTlsTests(unittest.TestCase):
         self.assertEqual(self.control.fingerprint, grant['fingerprint'])
         self.assertEqual(grant, post(ticket, 'finish', finish).json())
         self.assertEqual('pairing_already_completed', post(ticket, 'cancel', finish).json()['error']['code'])
+        self.assert_stale_decisions_rejected(request_id)
         self.assertEqual(grant['device_id'], self.control.store.authenticate(grant['token'])['id'])
         self.control.store.revoke(grant['device_id'])
         self.assertEqual(401, post(ticket, 'finish', finish).status_code)
@@ -489,6 +496,8 @@ class PairedControlTlsTests(unittest.TestCase):
         self.assertTrue(grant['engineering_connection'])
         self.assertEqual('owner', grant['role'])
         self.assertEqual(grant['token'], post(ticket, 'finish', finish).json()['token'])
+        self.assert_stale_decisions_rejected(finish['pairing_id'])
+        self.assertEqual(grant['device_id'], self.control.store.authenticate(grant['token'])['id'])
         self.control.store.revoke(grant['device_id'])
         self.assertEqual(401, post(ticket, 'finish', finish).status_code)
         original = gateway_automation(self.root)

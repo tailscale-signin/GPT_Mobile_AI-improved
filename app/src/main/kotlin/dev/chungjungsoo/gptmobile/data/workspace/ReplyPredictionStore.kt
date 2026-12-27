@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
+internal data class ReplyLearningGrant(val revision: Long, val clearedAt: Long, val privacyRevision: Long, val chatOnly: Boolean)
+
 /** The predictor has no provider or network dependency. It can observe a committed reply, never submit one. */
 @Singleton
 class ReplyPredictionStore @Inject constructor(
@@ -28,6 +30,25 @@ class ReplyPredictionStore @Inject constructor(
     private val appSettings: SettingRepository
 ) {
     val settings = patterns.settings
+
+    /** Freeze consent at send time without touching Room or the encrypted vault on the UI thread. */
+    internal fun learningGrant(): ReplyLearningGrant? {
+        val prefs = settings.value
+        val learning = feed.state.value
+        val facts = memory.state.value
+        val policy = privacy.state.value
+        if (!prefs.enabled ||
+            !prefs.learning ||
+            !assistant.options.value.enabled ||
+            !learning.preferences.learning ||
+            !facts.allowsReplyPatterns() ||
+            policy.enabled ||
+            PrivacyModeStore.active()
+        ) {
+            return null
+        }
+        return ReplyLearningGrant(prefs.learningRevision, learning.clearedAt, policy.revision, facts.settings.sameChatOnly)
+    }
 
     val available: Flow<Boolean> = combine(assistant.options, feed.state, memory.state, privacy.state) { options, state, facts, policy ->
         options.enabled && state.preferences.learning && facts.allowsReplyPatterns() && !policy.enabled
@@ -69,7 +90,7 @@ class ReplyPredictionStore @Inject constructor(
     }
 
     suspend fun clear() {
-        patterns.update { it.copy(sources = emptyList(), dismissed = emptyList(), since = System.currentTimeMillis()) }
+        patterns.update(cleared = true) { it.copy(sources = emptyList(), dismissed = emptyList(), since = System.currentTimeMillis()) }
     }
 
     suspend fun forget(id: Int) {
@@ -140,7 +161,15 @@ class ReplyPredictionStore @Inject constructor(
     }
 
     /** Exact and punctuation-only accepts do not count as fresh examples. An edited reply replaces its old vote. */
-    suspend fun record(chatId: Int, answerId: Int, replyId: Int, accepted: String? = null, remember: Boolean = false): Boolean = optional(false) {
+    internal suspend fun record(
+        chatId: Int,
+        answerId: Int,
+        replyId: Int,
+        accepted: String? = null,
+        remember: Boolean = false,
+        grant: ReplyLearningGrant? = learningGrant()
+    ): Boolean = optional(false) {
+        if (grant == null || grant != learningGrant()) return@optional false
         val access = access() ?: return@optional false
         val data = access.data
         val checked = access.reader.checked(
@@ -152,7 +181,7 @@ class ReplyPredictionStore @Inject constructor(
             access.now
         )
         val eligible = checked != null && (accepted == null || ReplyLearner.normalize(accepted) != ReplyLearner.normalize(checked.example.text))
-        if (!access.valid()) return@optional false
+        if (!access.valid() || grant != learningGrant()) return@optional false
         val saved = patterns.update { live ->
             when {
                 live !== data -> live

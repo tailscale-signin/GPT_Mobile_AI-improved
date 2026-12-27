@@ -58,6 +58,16 @@ class BatchModeSubmissionTest {
         assertEquals(0, calls)
     }
 
+    @Test fun conflictingRatesNeverReachPaidSubmissionInEitherOrder() {
+        val higher = offer.copy(pricing = OpenRouterPricing("0.000001", "0.000003"))
+        assertThrows(IllegalArgumentException::class.java) { submit(catalog = listOf(offer, higher)) }
+        assertThrows(IllegalArgumentException::class.java) { submit(catalog = listOf(higher, offer)) }
+        assertEquals(0, calls)
+        val equivalent = offer.copy(pricing = OpenRouterPricing("0.0000010", "0.0000020"))
+        assertEquals("job", submit(catalog = listOf(offer, equivalent)).id)
+        assertEquals(1, calls)
+    }
+
     @Test fun noRetryOrFalseSuccessWhenAcknowledgementIsMissing() {
         assertThrows(IllegalStateException::class.java) { submit(receipt = BatchMeta("", "unknown")) }
         assertEquals(1, calls)

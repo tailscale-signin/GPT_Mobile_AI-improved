@@ -36,36 +36,40 @@ def launch_installed_dashboard(root):
     return 0
 
 
-def start_phone_notifications(manager):
-    """Start the installed notification window once on local tray startup only."""
+def _phone_notifications_enabled(manager):
     from desktop.configuration import gateway_automation, private_lan_ip
     from v14.account_connection import overlay
     if (sys.platform != 'win32' or not getattr(sys, 'frozen', False) or manager.headless
             or getattr(manager, 'service', None) or not manager.tray or not manager.owner_controls
             or manager.cfg['access'] != 'network' or not native_executable().is_file()):
-        return
+        return False
     controls = manager.owner_controls
     host = urlsplit(controls.endpoint).hostname
     if (not private_lan_ip(host) or overlay(host) or not controls.connection_port()
             or not gateway_automation(manager.root)['automatic']):
-        return
+        return False
     prefs = manager.root / 'data' / 'desktop-appearance.json'
     if prefs.exists():
         if prefs.is_symlink() or prefs.stat().st_size > 8 * 1024 * 1024:
-            return
+            return False
         value = json.loads(prefs.read_text(encoding='utf-8-sig'))
         if not isinstance(value, dict) or value.get('tray', True) is not True:
-            return
-    if not manager.tray.ready.wait(3):
+            return False
+    return True
+
+
+def start_phone_notifications(manager):
+    """Start the installed notification window once on local tray startup only."""
+    if not _phone_notifications_enabled(manager):
         return
-    # At sign-in, Explorer can finish starting after the tray thread. Wait
-    # briefly for the icon and TLS together, away from engine startup.
-    for _ in range(30):
-        if manager.tray.available and controls.description()['enabled']:
+    # Explorer can lag behind the tray thread at sign-in. Allow several of
+    # the icon's two-second retries, with a single interruptible 10s budget.
+    for _ in range(100):
+        if manager.tray.ready.is_set() and manager.tray.available and manager.owner_controls.description()['enabled']:
             break
         if manager.observer_stop.wait(.1):
             return
-    if manager.observer_stop.is_set() or not manager.tray.available or not controls.description()['enabled']:
+    else:
         return
     # A normal foreground launch already owns the native lock. Avoid starting
     # a second frozen interpreter while its supervisor is coming up.
@@ -75,6 +79,10 @@ def start_phone_notifications(manager):
     except StateDirectoryAlreadyOwned:
         return
     lock.release()
+    # The owner can disable Automatic or tray startup while Explorer loads.
+    if (not _phone_notifications_enabled(manager) or not manager.tray.available
+            or not manager.owner_controls.description()['enabled'] or manager.observer_stop.is_set()):
+        return
     subprocess.Popen([sys.executable, 'dashboard', '--background', '--root', str(manager.root)],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

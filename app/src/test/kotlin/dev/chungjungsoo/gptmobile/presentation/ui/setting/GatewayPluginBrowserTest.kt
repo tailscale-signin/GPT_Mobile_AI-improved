@@ -10,9 +10,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginPack
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -184,5 +186,91 @@ class GatewayPluginBrowserTest {
         compose.onNodeWithText("List operations").assertIsNotEnabled()
         compose.onNodeWithText("Enable").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("install", "enable"), commands) }
+    }
+
+    @Test fun installingFromPackSearchKeepsItsToolsAndDoesNotEraseTheExploreSearch() {
+        val pack = GatewayPluginPack("starter", "Quick start", "Everyday tools", listOf(offline.id))
+        val other = GatewayPluginPack("art", "Art tools", "Creative work", listOf("colour"))
+        val extra = offline.copy(id = "colour", title = "Colour picker")
+        var plugin = offline
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        assertEquals("starter", request.id)
+                        plugin = offline.copy(state = "enabled")
+                    }
+                    GatewayPluginCatalog(1, listOf(plugin, extra), listOf(pack, other))
+                }
+            }
+        }
+        val search = compose.onNodeWithTag("gateway_plugin_search")
+        search.performTextInput("picker")
+        compose.onNodeWithTag("gateway_install_colour").assertExists()
+        compose.onNodeWithText("Packs · 2").performClick()
+        search.performTextInput("quick count")
+        compose.onNodeWithText("Art tools").assertDoesNotExist()
+        compose.onNodeWithText("Install 1").performScrollTo().performClick()
+        val tool = compose.onNodeWithTag("gateway_pack_starter_word-count")
+        tool.performScrollTo().performClick()
+        compose.onNodeWithText("Run on PC").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Back to plugins").performClick()
+        tool.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Explore · 2").performClick()
+        compose.onNodeWithTag("gateway_open_word-count").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        compose.onNodeWithTag("gateway_open_word-count").assertExists()
+        compose.runOnIdle { assertEquals(listOf("install_pack"), commands) }
+    }
+
+    @Test fun resultSurvivesReadbackAndReopeningButIsClearedByDesktopDisable() {
+        var plugin = offline.copy(state = "enabled")
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        GatewayPluginOutput(1, plugin.id, "Words · 1")
+                    } else {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    }
+                }
+            }
+        }
+        val open = compose.onNodeWithTag("gateway_open_word-count")
+        val refresh = compose.onNodeWithContentDescription("Refresh plugins")
+        open.performClick()
+        compose.onNodeWithText("Run on PC").performScrollTo().performClick()
+        val result = compose.onNodeWithText("Words · 1")
+        result.performScrollTo().assertIsDisplayed()
+        refresh.performClick()
+        result.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Back to plugins").performClick()
+        open.performClick()
+        result.performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { plugin = plugin.copy(state = "disabled") }
+        refresh.performClick()
+        result.assertDoesNotExist()
+        compose.onNodeWithText("Run on PC").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(listOf("run"), commands) }
+    }
+
+    @Test fun noMatchesCanBeClearedAndEmptyInstalledOpensPacks() {
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) commands += request.action
+                    GatewayPluginCatalog(1, listOf(offline), listOf(GatewayPluginPack("starter", "Quick start", "Everyday tools", listOf(offline.id))))
+                }
+            }
+        }
+        compose.onNodeWithTag("gateway_plugin_search").performTextInput("unrelated")
+        compose.onNodeWithText("No matches · Clear filters").performClick()
+        compose.onNodeWithTag("gateway_install_word-count").assertExists()
+        compose.onNodeWithText("Installed · 0").performClick()
+        compose.onNodeWithText("Browse starter packs").performClick()
+        compose.onNodeWithText("Quick start").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<String>(), commands) }
     }
 }

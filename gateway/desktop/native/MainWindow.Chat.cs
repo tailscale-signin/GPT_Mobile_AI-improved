@@ -25,13 +25,19 @@ public partial class MainWindow
         var value = await Call("connect");
         var observed = value.Object("identity");
         var scope=(observed.Text("gateway_id"),observed.Text("principal_id"));
-        if (loadedScope is not null && loadedScope.Value != scope)
-        { openedConversation = null; transcript = []; previews.Clear(); jobTurns.Clear(); readingPositions.Clear(); eventCursors.Clear(); activityGaps.Clear(); knownJobs.Clear(); jobs.Clear(); selectedJobs.Clear(); jobCounts=[];catalogObserved=default; views.Clear(); }
+        bool changed = loadedScope is not null && loadedScope.Value != scope;
+        if (changed)
+        {
+            openedConversation = null; transcript = []; flushComposer = null; bookmarkTarget = null;
+            previews.Clear(); jobTurns.Clear(); readingPositions.Clear(); eventCursors.Clear(); activityGaps.Clear();
+            knownJobs.Clear(); jobs.Clear(); selectedJobs.Clear(); jobCounts=[];catalogObserved=default; views.Clear();
+        }
         loadedScope=scope;
         identity = (JsonObject)observed.DeepClone();
         models = value.Array("models").Select(item => item?.ToString() ?? "").Where(item => item.Length > 0).ToArray();
         draft = (JsonObject)value.Object("draft").DeepClone();
         status.Text = value.Text("privacy", "Connected to Gateway.");
+        if (changed && selectedPage is "Chat" or "Marketplace") Navigate(route);
     }
 
     private string? PromptText(string title, string label, string initial = "")

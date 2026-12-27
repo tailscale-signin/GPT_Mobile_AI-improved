@@ -873,7 +873,10 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositorySecretMigrationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/StartupDisplayTest.kt",
     "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/AppPerformanceBenchmark.kt",
-    "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/OptimizedPerformanceBenchmark.kt"
+    "macrobenchmark/src/main/kotlin/dev/chungjungsoo/gptmobile/benchmark/OptimizedPerformanceBenchmark.kt",
+    ".github/workflows/gateway-windows-installer.yml",
+    "gateway/desktop/native/MainWindow.Chat.cs",
+    "gateway/desktop/public_activity.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

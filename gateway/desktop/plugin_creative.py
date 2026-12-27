@@ -1,5 +1,6 @@
 """Pure calculations for game art, media production, colour and local AI."""
 import colorsys
+from decimal import Decimal
 import math
 import re
 
@@ -54,9 +55,22 @@ def sprites(text):
             f'Unused edges: {x % width} × {y % height} px')
 
 
+def _measurement(text):
+    # Preserve decimal units when scaling a per-frame time or grid spacing.
+    if len(text) > 30:
+        raise ValueError
+    value = Decimal(text)
+    if not value.is_finite() or not Decimal('1e-100') <= value <= 10**12:
+        raise ValueError
+    return value
+
+
 def terrain(text):
-    x, y, size = numbers(text, 3, integer=True)
-    return f'{x * size} × {y * size} m\n{(x + 1) * (y + 1):,} vertices\n{2 * x * y:,} triangles'
+    columns, rows, edge = text.split()
+    x, y = numbers(f'{columns} {rows}', 2, integer=True)
+    size = _measurement(edge)
+    return (f'{(x * size).normalize():f} × {(y * size).normalize():f} m\n'
+            f'{(x + 1) * (y + 1):,} vertices\n{2 * x * y:,} triangles')
 
 
 def unit_vector(text):
@@ -75,9 +89,12 @@ def fov(text):
 
 
 def render_time(text):
-    frames, seconds, machines = numbers(text, 3, integer=True)
-    total = ((frames + machines - 1) // machines) * seconds
-    return f'{total // 3600} h {total // 60 % 60} min {total % 60} s'
+    count, seconds, workers = text.split()
+    frames, machines = numbers(f'{count} {workers}', 2, integer=True)
+    total = ((frames + machines - 1) // machines) * _measurement(seconds)
+    hours, remainder = divmod(total, 3600)
+    minutes, seconds_left = divmod(remainder, 60)
+    return f'{hours} h {minutes} min {seconds_left.normalize():f} s'
 
 
 def texture_blocks(text):

@@ -195,7 +195,7 @@ def chat_send(root, args, output):
         if receipt.get('command_id') != command or not receipt.get('conversation_id'):
             raise ValueError('The response needs reconciliation. Check the original send.')
         journal.append(command, 'answer', 'final', '', conversation=receipt['conversation_id'], job=receipt.get('job_id'))
-        journal.save_draft(pending['draft_conversation'], '', model)
+        journal.save_draft(pending['draft_conversation'], '', '')
         state.save(draft='', pending=None, last_conversation_id=receipt['conversation_id'])
         return receipt
     finally:

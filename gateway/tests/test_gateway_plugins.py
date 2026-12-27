@@ -97,6 +97,9 @@ class GatewayPluginTests(unittest.TestCase):
                 ('word-count', 'Olá mundo', 'UTF-8 bytes: 10'),
                 ('mip-chain', '4 4 4', '84 bytes'),
                 ('sprite-sheet', '1024 1024 128 256', '32 frames'),
+                ('terrain-grid', '128 3 0.125', '16 × 0.375 m'),
+                ('render-time', '99 2.5 4', '0 h 1 min 2.5 s'),
+                ('render-time', '600 0.1 1', '0 h 1 min 0 s'),
                 ('timecode', '0 24', '00:00:00:00'),
                 ('subtitles', '2.5\nHello\nWorld', '00:00:02,500 --> 00:00:05,000\nWorld'),
                 ('contrast', '#000000 #ffffff', '21.00:1'),
@@ -140,6 +143,10 @@ class GatewayPluginTests(unittest.TestCase):
                 ('gradient', '#ffffff #000000 50000000', 422),
                 ('weighted-mean', '0 0\n0 0', 422),
                 ('frame-budget', '1e-320 1', 422),
+                ('render-time', '2.5 3 1', 422),
+                ('render-time', '24 0.5 2.5', 422),
+                ('render-time', '24 1e1000000 1', 422),
+                ('terrain-grid', '2 4 NaN', 422),
                 ('normalize', '2 2 2', 422)):
             with self.subTest(plugin=key):
                 self.call('install', key)

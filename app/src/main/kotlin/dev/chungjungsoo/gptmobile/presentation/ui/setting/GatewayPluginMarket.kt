@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +86,22 @@ internal fun GatewayPluginMarket(
     }
 }
 
+// Kept only for the lifetime of this owner's dialog. Tab changes and tool launches
+// should preserve filters and list position without persisting private search terms.
+private class PluginPage {
+    val position = LazyListState()
+    var query by mutableStateOf("")
+        private set
+    var category by mutableStateOf<String?>(null)
+        private set
+
+    fun filter(text: String = query, group: String? = category) {
+        query = text.take(100)
+        category = group
+        position.requestScrollToItem(0)
+    }
+}
+
 @Composable
 internal fun GatewayPluginBrowser(
     name: String,
@@ -102,21 +119,30 @@ internal fun GatewayPluginBrowser(
     var notice by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf<String?>(null) }
+    var lastTool by remember { mutableStateOf<String?>(null) }
+    val pages = remember { listOf("Explore", "Packs", "Installed").associateWith { PluginPage() } }
     var tab by remember { mutableStateOf("Explore") }
+    val page = pages.getValue(tab)
+    var expandedPack by remember { mutableStateOf<String?>(null) }
     var carried by remember { mutableStateOf<String?>(null) }
     var needsRead by remember { mutableStateOf(true) }
     var revision by remember { mutableLongStateOf(0L) }
     val ready = live && !busy && !needsRead
     fun accept(reply: GatewayPluginCatalog) {
+        val previous = catalog?.plugins?.find { it.id == lastTool }
+        val current = reply.plugins.find { it.id == lastTool }
         catalog = reply
         needsRead = false
-        val current = reply.plugins.find { it.id == selected }
-        if (current?.state != "enabled") result = null
+        if (current != previous || current?.state != "enabled") {
+            result = null
+            carried = null
+        }
         if (current == null) {
             selected = null
+            lastTool = null
             input = ""
+        } else if (previous?.state == "enabled" && current.state != "enabled") {
+            input = current.example
         }
     }
     fun submit(request: GatewayPluginRequest?) {
@@ -125,7 +151,7 @@ internal fun GatewayPluginBrowser(
         val started = revision
         busy = true
         notice = null
-        result = null
+        if (request?.action == "run") result = null
         scope.launch {
             try {
                 val reply = latestExchange(request)
@@ -144,10 +170,8 @@ internal fun GatewayPluginBrowser(
                         } else if (request?.action == "remove" && reply.plugins.any { it.id == request.id && it.skipAutoInstall }) {
                             notice = "Removed from this PC. Automatic sync won’t reinstall it."
                         } else if (request?.action == "install_pack") {
-                            tab = "Installed"
-                            category = null
-                            query = ""
-                            notice = "Pack installed. Previously disabled tools stay off."
+                            expandedPack = request.id
+                            notice = "Pack installed. Choose a tool below. Disabled tools stay off."
                         }
                     }
                 }
@@ -203,10 +227,19 @@ internal fun GatewayPluginBrowser(
             dismiss()
         } else if (!busy) {
             selected = null
-            input = ""
-            result = null
             if (!needsRead) notice = null
         }
+    }
+    fun open(item: GatewayPlugin) {
+        if (busy) return
+        if (lastTool != item.id || carried != null) {
+            input = carried ?: item.example
+            result = null
+        }
+        selected = item.id
+        lastTool = item.id
+        carried = null
+        if (!needsRead) notice = null
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val list = catalog
@@ -241,68 +274,110 @@ internal fun GatewayPluginBrowser(
                     }, ::submit) { output ->
                         carried = output
                         back()
-                        query = ""
-                        category = null
                         tab = "Installed"
+                        pages.getValue(tab).filter("", null)
                     }
                 } else if (list != null) {
                     val installed = list.plugins.count { it.state != "available" }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Explore", "Packs", "Installed").forEach { label ->
+                        pages.keys.forEach { label ->
                             val count = when (label) {
                                 "Explore" -> list.plugins.size
                                 "Packs" -> list.packs.size
                                 else -> installed
                             }
-                            FilterChip(tab == label, {
-                                tab = label
-                                query = ""
-                                category = null
-                            }, { Text("$label · $count") }, enabled = !busy)
+                            FilterChip(tab == label, { tab = label }, { Text("$label · $count") }, enabled = !busy)
                         }
                     }
                     if (carried != null) {
                         TextButton(onClick = { carried = null }) { Text("Next tool will use your result · Clear") }
                     }
+                    OutlinedTextField(
+                        page.query,
+                        { page.filter(text = it) },
+                        Modifier.fillMaxWidth().testTag("gateway_plugin_search"),
+                        label = { Text(if (tab == "Packs") "Find a pack or included tool" else "Find a tool") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        trailingIcon = if (page.query.isNotEmpty()) {
+                            { IconButton(onClick = { page.filter(text = "") }) { Icon(Icons.Rounded.Close, "Clear search") } }
+                        } else {
+                            null
+                        },
+                        singleLine = true
+                    )
                     if (tab == "Packs") {
                         val index = remember(list) { list.plugins.associateBy { it.id } }
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val packs = remember(list, page.query) {
+                            val words = page.query.trim().split(Regex("\\s+"))
+                            list.packs.filter { pack ->
+                                val fields = listOf(pack.id, pack.title, pack.description) + pack.plugins.flatMap { listOf(it, index.getValue(it).title) }
+                                words.all { term -> fields.any { it.contains(term, ignoreCase = true) } }
+                            }
+                        }
+                        if (packs.isEmpty()) Text("No packs found. Try a tool name or a shorter search.")
+                        LazyColumn(state = page.position, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             item { Text("Add a collection in one tap. Plugins you turned off will stay off.") }
-                            items(list.packs, key = { it.id }) { pack ->
+                            items(packs, key = { it.id }) { pack ->
                                 val entries = pack.plugins.map(index::getValue)
                                 val count = entries.count { it.state == "available" }
+                                val expanded = expandedPack == pack.id
                                 OutlinedCard(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(pack.title, style = MaterialTheme.typography.titleMedium)
                                         Text(pack.description)
-                                        Text(entries.joinToString(" · ") { it.title }, style = MaterialTheme.typography.bodySmall)
-                                        OutlinedButton({ submit(GatewayPluginRequest("install_pack", pack.id)) }, enabled = ready && count > 0) {
-                                            Text(if (count > 0) "Install $count" else "Installed")
+                                        if (!expanded) Text(entries.joinToString(" · ") { it.title }, style = MaterialTheme.typography.bodySmall)
+                                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (count > 0) {
+                                                OutlinedButton({ submit(GatewayPluginRequest("install_pack", pack.id)) }, enabled = ready) {
+                                                    Text("Install $count")
+                                                }
+                                            }
+                                            TextButton({ expandedPack = if (expanded) null else pack.id }) {
+                                                Text(if (expanded) "Hide tools" else "Show tools · ${entries.size}")
+                                            }
+                                        }
+                                        if (expanded) {
+                                            entries.forEach { member ->
+                                                TextButton(
+                                                    { open(member) },
+                                                    enabled = !busy,
+                                                    modifier = Modifier.fillMaxWidth().testTag("gateway_pack_${pack.id}_${member.id}")
+                                                ) {
+                                                    Text(member.title, Modifier.weight(1f))
+                                                    Text(
+                                                        when {
+                                                            !live || needsRead -> "Details"
+                                                            member.state == "enabled" -> "Open"
+                                                            member.state == "disabled" -> "Off"
+                                                            else -> "Preview"
+                                                        },
+                                                        style = MaterialTheme.typography.labelMedium
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     } else {
-                        OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth().testTag("gateway_plugin_search"), label = { Text("Find a tool") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(category == null, { category = null }, { Text("All") })
+                            FilterChip(page.category == null, { page.filter(group = null) }, { Text("All") })
                             list.plugins.map { it.category }.distinct().sorted().forEach { name ->
-                                FilterChip(category == name, { category = name }, { Text(name) })
+                                FilterChip(page.category == name, { page.filter(group = name) }, { Text(name) })
                             }
                         }
-                        val matches = remember(list, query, category, tab) { list.filter(query, category, tab == "Installed") }
+                        val matches = remember(list, page.query, page.category, tab) { list.filter(page.query, page.category, tab == "Installed") }
                         if (matches.isEmpty()) {
-                            Text(if (tab == "Installed" && installed == 0) "Try Quick start in Packs to install your first tools." else "No matches. Try another category or a shorter search.")
+                            if (tab == "Installed" && installed == 0) {
+                                TextButton({ tab = "Packs" }) { Text("Browse starter packs") }
+                            } else {
+                                TextButton({ page.filter("", null) }) { Text("No matches · Clear filters") }
+                            }
                         }
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LazyColumn(state = page.position, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(matches, key = { it.id }) { item ->
-                                PluginCard(item, instant, live && !needsRead, !busy, ::submit) {
-                                    selected = item.id
-                                    input = carried ?: item.example
-                                    carried = null
-                                    if (!needsRead) notice = null
-                                }
+                                PluginCard(item, instant, live && !needsRead, !busy, ::submit) { open(item) }
                             }
                         }
                     }
@@ -458,11 +533,11 @@ private fun PluginWorkbench(
             }
             TextButton({ edit(plugin.example) }, enabled = ready) { Text("Use example") }
         }
-        if (result != null) {
+        if (result != null && enabled) {
             Text("Result", style = MaterialTheme.typography.titleMedium)
             SelectionContainer { Text(result.ifEmpty { "Empty result" }) }
             if (result.isNotBlank() && result.toByteArray().size <= PLUGIN_INPUT_BYTES) {
-                OutlinedButton({ carry(result) }) { Text("Use in another tool") }
+                OutlinedButton({ carry(result) }, enabled = ready) { Text("Use in another tool") }
             }
         }
     }

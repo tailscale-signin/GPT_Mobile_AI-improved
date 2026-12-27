@@ -59,6 +59,42 @@ void CheckPhoneAndMarketplace()
         "Draft contains tool title and output only");
     MustReject(() => PluginCatalog.ForDraft(wordCount, new string('X', 32000)), "Draft should include heading in its limit");
     MustReject(() => PluginCatalog.ForDraft(wordCount, " "), "Empty plugin output offered for drafting");
+    var session = new PluginWorkspace();
+    session.Remember(wordCount, "one two", "Words: 2");
+    var refreshed = listing.DeepClone().AsObject();
+    refreshed["plugins"]![1]!["state"] = "enabled";
+    var current = new PluginCatalog(refreshed);
+    session.Reconcile(current);
+    Check(session.Restore(current.Plugins.Single(row => row.Text("id") == "word-count")) == ("one two", "Words: 2"),
+        "Unrelated install does not discard a result");
+    Check(session.Restore(current.Plugins.Single(row => row.Text("id") == "contrast")).Output == null,
+        "An unrelated plugin cannot display the previous result");
+    session.Remember(wordCount, "three");
+    Check(session.Restore(wordCount) == ("three", null), "Editing input invalidates the previous result");
+    session.Remember(wordCount, "three", "Words: 1");
+    refreshed["plugins"]![0]!["state"] = "disabled";
+    session.Reconcile(new PluginCatalog(refreshed));
+    session.Reconcile(plugins);
+    Check(session.Restore(wordCount) == ("", null), "Disabling and re-enabling cannot resurrect private data");
+    session.Remember(wordCount, "private", "Words: 1");
+    refreshed["plugins"]![0]!["state"] = "enabled";
+    refreshed["plugins"]![0]!["managed_by"] = "another-owner";
+    session.Reconcile(new PluginCatalog(refreshed));
+    Check(session.Restore(wordCount) == ("", null), "A management change clears page-local data");
+    const string listCommand = """{"action":"list"}""";
+    var operations = JsonNode.Parse("""
+        {"operations":["search"],"example":{"name":"search","arguments":{"query":"Toronto"}}}
+        """)!.AsObject();
+    var lookup = PluginCatalog.LookupExample(listCommand, operations);
+    Check(lookup is { } sample && JsonNode.DeepEquals(JsonNode.Parse(sample.Input), operations["example"]) &&
+        sample.Hint.Contains("provider"), "Example can be reviewed before sending a public query");
+    Check(PluginCatalog.LookupExample("""{"name":"search"}""", operations) == null,
+        "Never convert a live provider reply into the next command");
+    operations["example"]!.AsObject().Remove("arguments");
+    Check(PluginCatalog.LookupExample(listCommand, operations)?.Label == "Inspect fields",
+        "Name-only sample opens a field inspection");
+    operations["example"]!["name"] = "other";
+    Check(PluginCatalog.LookupExample(listCommand, operations) == null, "Example requires an advertised operation");
     Check(PluginCatalog.RunRequest(wordCount, "Nexus AI").Text("input") == "Nexus AI", "Run preserves text");
     MustReject(() => PluginCatalog.RunRequest(plugins.Filter(false, true, "Colour", "").Single(), "text"),
         "Disabled plugin ran");

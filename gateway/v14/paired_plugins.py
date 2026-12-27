@@ -154,8 +154,9 @@ def _manager(command, owner):
     return owner
 
 
-def listings(root):
-    rows = state(root)
+def listings(root, *, rows=None):
+    if rows is None:
+        rows = state(root)
     for provider, entry in PROVIDERS.items():
         saved = rows.get(provider)
         row = dict(id=PREFIX + provider, title=entry['title'], category='Public connections',
@@ -229,13 +230,15 @@ def _invoke(provider, name, arguments, check, *, describe=False, expected=None, 
     try:
         if name not in operations(provider):
             raise ValueError
-        if provider in paired_catalog.PROVIDERS:
-            result = paired_catalog.call(provider, name, arguments, send)
-        elif describe:
-            tool = next((t for t in paired_mcp.discover(provider, send) if t['name'] == name), None)
+        if describe:
+            tools = (paired_catalog.PROVIDERS[provider]['tools'] if provider in paired_catalog.PROVIDERS
+                     else paired_mcp.discover(provider, send))
+            tool = next((t for t in tools if t['name'] == name), None)
             if not tool:
                 raise ValueError
             result = {'content': [{'type': 'text', 'text': json.dumps(tool['inputSchema'])}], 'isError': False}
+        elif provider in paired_catalog.PROVIDERS:
+            result = paired_catalog.call(provider, name, arguments, send)
         else:
             result = paired_mcp.call(provider, name, arguments, send, expected_tool=expected)
     except (ExecutionBindingError, InterruptedError):
@@ -265,8 +268,10 @@ def run_owner(root, command, owner, authorize):
     check()
     try:
         text = command['input']
-        if not isinstance(text, str) or len(text.encode()) > 16384:
-            raise ValueError
+        if not isinstance(text, str):
+            raise ControlError('invalid_plugin_input', 400, 'Enter text to run this plugin.')
+        if len(text.encode()) > 16384:
+            raise ControlError('plugin_input_too_large', 413, 'Shorten the input to 16 KiB or less.')
         data = json.loads(text, object_pairs_hook=_unique)
         if data == {'action': 'list'}:
             result = {'operations': sorted(operations(provider)), 'example': {

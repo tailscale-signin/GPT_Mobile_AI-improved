@@ -33,8 +33,10 @@ public partial class MainWindow
     private async Task OpenConversation(string id,string? bookmark=null)
     {
         if(preparingSend)return;
+        int before=epoch;
         if(flushComposer!=null)await flushComposer();
-        await EnsureConnected();int before=epoch;
+        await EnsureConnected();
+        if(before!=epoch)return;
         var opened=await Call("conversation-read",WithIdentity(new JsonObject{["conversation_id"]=id}));
         if(before!=epoch)return;
         openedConversation=(JsonObject)opened.Object("conversation").DeepClone();transcript=(JsonArray)opened.Array("messages").DeepClone();
@@ -59,10 +61,11 @@ public partial class MainWindow
             if (view != epoch || closed) return;
             if (scope != null && scope != loadedScope || chat != CID(openedConversation))
                 throw new InvalidOperationException("The active chat changed. Review the destination and try again.");
+            scope = loadedScope;
             if (flushComposer != null) await flushComposer();
-            if (view != epoch || closed || chat != CID(openedConversation)) return;
+            if (view != epoch || closed || scope != loadedScope || chat != CID(openedConversation)) return;
             var result = await Call("draft-append", WithIdentity(new JsonObject { ["draft"] = value, ["conversation_id"] = chat }));
-            if (view != epoch || closed || chat != CID(openedConversation)) return;
+            if (view != epoch || closed || scope != loadedScope || chat != CID(openedConversation)) return;
             if (!result.Flag("saved")) throw new InvalidOperationException("Open Chat to check the draft before trying again.");
             Navigate("Chat");
             status.Text = "Added to the draft. Review it before sending.";
@@ -120,7 +123,7 @@ public partial class MainWindow
         var head=Ui.Column(Ui.Text(openedConversation?.Text("title","New conversation")??"New conversation",22,bold:true));var headActions=new WrapPanel();
         var toggleHistory=Ui.Button("History",()=>{bool show=rail.Visibility!=Visibility.Visible;rail.Visibility=show?Visibility.Visible:Visibility.Collapsed;layout.ColumnDefinitions[0].Width=new GridLength(show?190:0);});
         headActions.Children.Add(toggleHistory);
-        var model = new ComboBox { MaxWidth = 255, MinWidth = 122, Margin = new Thickness(0, 0, 8, 8) };
+        var model = new ComboBox { MaxWidth = 255, MinWidth = 122, IsEnabled = false, Margin = new Thickness(0, 0, 8, 8) };
         AutomationProperties.SetName(model, "Exact conversation model");
         headActions.Children.Add(model);
         var welcomeTitle = Ui.Text("Start a conversation", 19, bold: true);
@@ -131,16 +134,28 @@ public partial class MainWindow
         welcome.Padding = new Thickness(16);
         welcome.Visibility = transcript.Count == 0 && cid.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         string original=openedConversation?.Text("model","")??"";
+        var draftScope = loadedScope;
+        string preferredModel = original;
+        bool bindingModels = false, draftReady = false;
+        bool CurrentDraft() => draftReady && draftScope == loadedScope && cid == CID(openedConversation);
         void Models()
         {
-            model.ItemsSource = models.Concat(original.Length > 0 ? new[] { original } : Array.Empty<string>()).Distinct().ToArray();
-            model.SelectedItem = original.Length > 0 ? original : draft.Text("model", "");
-            if (model.SelectedIndex < 0 && model.Items.Count > 0) model.SelectedIndex = 0;
-            model.IsEnabled = original.Length == 0 && !sending && model.Items.Count > 0;
+            bindingModels = true;
+            try
+            {
+                model.ItemsSource = models.Concat(original.Length > 0 ? new[] { original } : Array.Empty<string>()).Distinct().ToArray();
+                if (preferredModel.Length == 0 && model.Items.Count > 0) preferredModel = (string)model.Items[0];
+                // A saved model that disappeared must never silently fall back to a different engine.
+                model.SelectedItem = preferredModel;
+            }
+            finally { bindingModels = false; }
+            model.IsEnabled = CurrentDraft() && original.Length == 0 && !sending && model.Items.Count > 0;
             model.Visibility = model.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             welcomeTitle.Text = model.Items.Count > 0 ? "Start a conversation" : "Connect a model to chat";
             welcomeHint.Text = model.Items.Count > 0 ? "Write a message, attach text or add a plugin result to your draft."
                 : "Open Models to check the server, then reconnect. Offline plugins work without a model.";
+            if (model.Items.Count > 0 && model.SelectedIndex < 0)
+                welcomeHint.Text = "Your previous model is unavailable. Choose a model above or reconnect.";
         }
         var modes=new ComboBox{ItemsSource=engineering?new[]{"Engineering"}:new[]{"Chat","Search","Engineering"},SelectedItem=engineering?"Engineering":chatMode};
         AutomationProperties.SetName(modes,"Conversation mode");headActions.Children.Add(modes);modes.SelectionChanged+=(_,_)=>chatMode=modes.SelectedItem?.ToString()??"Chat";
@@ -248,18 +263,50 @@ public partial class MainWindow
                 stream.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{int n=Math.Max(1,stream.LineCount);if(n>lastLines){follow.Added(n-lastLines);lastLines=n;}}));}
             Redraw();
         }
-        updateLive=Live;updatePreviews=Redraw;Redraw();Live();Models();
-        bool loadingDraft=false;
+        updateLive=Live;updatePreviews=Redraw;Redraw();Live();
+        composer.IsReadOnly = true;
+        var previousFlush = flushComposer;
         var saveTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(650)};bool dirty=false;long edit=0;
         Task priorSave=Task.CompletedTask;
-        async Task Save(){saveTimer.Stop();await priorSave;if(!dirty || sending || preparingSend || draft["pending"]!=null)return;
-            string value=composer.Text,exact=model.SelectedItem?.ToString()??"";long version=edit;dirty=false;
-            async Task Write(){try{await Call("draft-save",WithIdentity(new JsonObject{["draft"]=value,["model"]=exact,["conversation_id"]=cid}));if(version==edit){draft["draft"]=value;draft["model"]=exact;hint.Text="Draft saved";}}
-                catch{if(version==edit)dirty=true;throw;}}
-            priorSave=Write();try{await priorSave;}finally{priorSave=Task.CompletedTask;}
+        async Task Save()
+        {
+            saveTimer.Stop();
+            while (!priorSave.IsCompleted) await priorSave;
+            if (!dirty || !CurrentDraft() || sending || preparingSend || draft["pending"] != null) return;
+            string value = composer.Text, exact = preferredModel;
+            long version = edit;
+            dirty = false;
+            async Task Write()
+            {
+                try
+                {
+                    await Call("draft-save", WithIdentity(new JsonObject { ["draft"] = value, ["model"] = exact, ["conversation_id"] = cid }));
+                    if (CurrentDraft() && version == edit && viewEpoch == epoch)
+                    {
+                        draft["draft"] = value;
+                        draft["model"] = exact;
+                        hint.Text = "Draft saved";
+                    }
+                }
+                catch { if (version == edit) dirty = true; throw; }
+            }
+            priorSave = Write();
+            await priorSave;
         }
         flushComposer=Save;saveTimer.Tick+=(_,_)=>Run(Save);
-        composer.TextChanged+=(_,_)=>{if(loadingDraft)return;dirty=true;edit++;saveTimer.Stop();saveTimer.Start();};
+        void Changed()
+        {
+            if (!CurrentDraft()) return;
+            dirty = true; edit++; saveTimer.Stop(); saveTimer.Start();
+        }
+        composer.TextChanged += (_, _) => Changed();
+        model.SelectionChanged += (_, _) =>
+        {
+            if (bindingModels || !CurrentDraft() || original.Length > 0 || model.SelectedItem is not string selected) return;
+            preferredModel = selected;
+            welcomeHint.Text = "Write a message, attach text or add a plugin result to your draft.";
+            Changed();
+        };
         composer.Unloaded+=(_,_)=>{saveTimer.Stop();if(dirty&&!sending)Run(Save);};
         Button? send=null;
         bool searchReady=false;
@@ -277,14 +324,17 @@ public partial class MainWindow
         }
         modes.SelectionChanged+=(_,_)=>Run(Availability);
         async Task Send(){
-            if(sending||preparingSend)return;
+            if(sending||preparingSend||!CurrentDraft())return;
+            long sendingEdit = edit;
             string prompt=composer.Text,selected=model.SelectedItem?.ToString()??"",mode=modes.SelectedItem?.ToString()??"Chat";
             if(mode=="Search"&&!searchReady){hint.Text="Open Tools to configure Web search.";return;}
             if(string.IsNullOrWhiteSpace(prompt)||string.IsNullOrWhiteSpace(selected))throw new InvalidOperationException("Choose a model and enter a message.");
-            await Save();if(sending||preparingSend||epoch!=viewEpoch)return;
+            await Save();if(sending||preparingSend||epoch!=viewEpoch||!CurrentDraft()||sendingEdit!=edit)return;
             preparingSend=true;if(send!=null)send.IsEnabled=false;
             try{
-                await EnsureConnected();if(draft["pending"]!=null)throw new InvalidOperationException("Check the original send first.");
+                await EnsureConnected();
+                if (epoch != viewEpoch || !CurrentDraft() || sendingEdit != edit || mode != modes.SelectedItem?.ToString()) return;
+                if(draft["pending"]!=null)throw new InvalidOperationException("Check the original send first.");
                 string turn="desktop-"+Guid.NewGuid().ToString("N");var args=WithIdentity(new JsonObject{["command_id"]=turn,["model"]=selected,["prompt"]=prompt,["mode"]=mode});
                 if(cid.Length>0)args["conversation_id"]=cid;
                 if(mode=="Engineering"){await StartEngineering(args,engineering?openedConversation:null);return;}
@@ -315,14 +365,23 @@ public partial class MainWindow
         }
         send=Ui.Button("Send",()=>Run(Send),true);sendBar.Children.Add(send);
         composer.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter && (Keyboard.Modifiers==ModifierKeys.Control||preferences.Flag("enterSend")&&Keyboard.Modifiers==ModifierKeys.None)){e.Handled=true;Run(Send);}};
-        sendBar.Children.Add(Ui.Button("Attach text",()=>Run(async()=>{var f=new OpenFileDialog{Filter="Text or Markdown|*.txt;*.md;*.csv;*.json"};if(f.ShowDialog(this)!=true)return;
+        sendBar.Children.Add(Ui.Button("Attach text",()=>Run(async()=>{if(!CurrentDraft()||composer.IsReadOnly)return;var f=new OpenFileDialog{Filter="Text or Markdown|*.txt;*.md;*.csv;*.json"};if(f.ShowDialog(this)!=true)return;
             if(new FileInfo(f.FileName).Length>30000)throw new InvalidOperationException("Choose a text file under 30 KB.");
             string add="\n"+System.IO.Path.GetFileName(f.FileName)+"\n"+await File.ReadAllTextAsync(f.FileName);
             if(composer.Text.Length+add.Length>32000)throw new InvalidOperationException("The attachment exceeds the remaining message length.");composer.AppendText(add);})));
         sendBar.Children.Add(Ui.Button("Latest",follow.Jump));
         sendBar.Children.Add(Ui.Button("Check send",()=>Run(async()=>{var r=await Call("chat-reconcile");
             if(r["opened"] is JsonObject o){openedConversation=o.Object("conversation");transcript=o.Array("messages");draft=[];Navigate("Chat");}else ShowDetails("Original send",r);})));
-        sendBar.Children.Add(Ui.Button("Reconnect",()=>Run(async()=>{await Save();await EnsureConnected(true);await RefreshChatActivity();Models();hint.Text="Reconnected";})));
+        sendBar.Children.Add(Ui.Button("Reconnect", () => Run(async () =>
+        {
+            await Save();
+            await EnsureConnected(true);
+            if (epoch != viewEpoch) return;
+            if (!CurrentDraft()) { Navigate("Chat"); return; }
+            Models();
+            hint.Text = model.SelectedIndex >= 0 ? "Reconnected" : "Choose an available model to send.";
+            await RefreshChatActivity();
+        })));
         var stop=Ui.Button("Stop",()=>Run(async()=>{if(activeJobForStop.Length>0&&Confirm("Request cancellation of this response?")){
             await Call("job-cancel",WithIdentity(new JsonObject{["job_id"]=activeJobForStop}));status.Text="Cancellation requested.";}}));
         stop.Visibility=Visibility.Collapsed;sendBar.Children.Add(stop);
@@ -331,9 +390,20 @@ public partial class MainWindow
         FillWindow(layout);
         reader.Loaded+=(_,_)=>{if(bookmarkTarget is {} id && rendered.TryGetValue(id,out var node)){follow.Restore(false,0);node.BringIntoView();bookmarkTarget=null;}
             else if(readingPositions.TryGetValue(readingKey,out var saved))follow.Restore(saved.Follow,saved.Offset);else follow.Jump();};
-        Run(async()=>{await EnsureConnected();if(epoch!=viewEpoch)return;Models();var stored=await Call("draft-context",WithIdentity(new JsonObject{["conversation_id"]=cid}));
-            if(epoch!=viewEpoch)return;
-            if(!dirty){loadingDraft=true;try{draft=stored;composer.Text=stored.Text("draft","");Models();}finally{loadingDraft=false;}}
+        Run(async()=>{
+            if (previousFlush != null) await previousFlush();
+            previousFlush = null;
+            await EnsureConnected();
+            if (epoch != viewEpoch) return;
+            draftScope = loadedScope;
+            var stored = await Call("draft-context", WithIdentity(new JsonObject { ["conversation_id"] = cid }));
+            if (epoch != viewEpoch || draftScope != loadedScope || cid != CID(openedConversation)) return;
+            draft = stored;
+            composer.Text = stored.Text("draft", "");
+            if (original.Length == 0) preferredModel = stored.Text("model", "");
+            draftReady = true;
+            composer.IsReadOnly = sending;
+            Models();
             await Availability();
             await History();await RefreshChatActivity();if(activityGaps.Contains(cid))hint.Text="Earlier public activity is outside retention.";});
     }

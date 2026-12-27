@@ -14,7 +14,8 @@ permissions:
   contents: read
 concurrency:
   group: gateway-installer-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Finish the active installer smoke test while the newest revision waits.
+  cancel-in-progress: false
 jobs:
   native-cross-build:
     runs-on: ubuntu-latest

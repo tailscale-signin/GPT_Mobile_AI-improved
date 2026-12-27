@@ -39,8 +39,8 @@ public partial class MainWindow
         string? preferred = requestedPlugin;
         requestedPlugin = null;
         PluginCatalog? catalog = null;
-        // Keep unsaved input while filtering this view. Never put plugin input in preferences.
-        var drafts = new Dictionary<string, string>();
+        var session = new PluginWorkspace();
+        JsonObject? displayed = null;
         bool writing = false, rebuilding = false, observing = false;
         int revision = 0;
         DateTime nextCheck = DateTime.UtcNow.AddSeconds(20);
@@ -102,6 +102,10 @@ public partial class MainWindow
 
         void ShowDetail()
         {
+            var active = (list.SelectedItem as ListBoxItem)?.Tag as JsonObject;
+            // Keep focus, selection and scroll position when only another tool changed.
+            if (!packs && active != null && JsonNode.DeepEquals(active, displayed)) return;
+            displayed = active;
             detail.Children.Clear();
             Present(detail);
             scroller.ScrollToTop();
@@ -200,7 +204,8 @@ public partial class MainWindow
                 return;
             }
 
-            var input = Editor("Plugin input", drafts.GetValueOrDefault(id, example), 72);
+            var saved = session.Restore(selected);
+            var input = Editor("Plugin input", saved.Input, 72);
             input.AcceptsTab = false;
             var result = Editor("Plugin result", "", 84);
             result.IsReadOnly = true;
@@ -215,26 +220,60 @@ public partial class MainWindow
                 runStatus.Text = "Result copied.";
                 return Task.CompletedTask;
             }));
+            string? draftText = null;
             var toChat = Ui.Button("Add to chat draft", () => Run(async () =>
             {
-                if (!Active() || writing) return;
-                try { await AppendDraft(PluginCatalog.ForDraft(selected, result.Text)); }
+                if (!Active() || writing || draftText == null) return;
+                try { await AppendDraft(draftText); }
                 catch (Exception error) { runStatus.Text = error.Message; runStatus.BringIntoView(); }
             }), true);
             toChat.ToolTip = "Append to your current chat for review. Nothing is sent.";
-            output.Children.Add(Ui.Actions(toChat, copy));
+            var actions = Ui.Actions(toChat, copy);
+            output.Children.Add(actions);
             output.Visibility = Visibility.Collapsed;
             void Invalidate()
             {
+                session.Remember(selected, input.Text);
+                draftText = null;
+                while (actions.Children.Count > 2) actions.Children.RemoveAt(2);
                 output.Visibility = Visibility.Collapsed;
                 result.Clear();
                 runStatus.Text = "";
             }
-            input.TextChanged += (_, _) =>
+            input.TextChanged += (_, _) => Invalidate();
+            void Display(string value)
             {
-                drafts[id] = input.Text;
-                Invalidate();
-            };
+                var data = publicConnection ? JsonNode.Parse(value) as JsonObject : null;
+                bool failed = data.Flag("isError");
+                result.Text = value;
+                copy.IsEnabled = result.Text.Length > 0;
+                output.Visibility = Visibility.Visible;
+                if (failed) runStatus.Text = "Lookup failed. See the result below.";
+                else if (string.IsNullOrWhiteSpace(result.Text)) runStatus.Text = "Finished with an empty result.";
+                else
+                {
+                    try
+                    {
+                        draftText = PluginCatalog.ForDraft(selected, result.Text);
+                        runStatus.Text = "Ready. Add the result to a draft to review it before sending.";
+                    }
+                    catch (InvalidOperationException error) { runStatus.Text = error.Message; }
+                    if (data != null && PluginCatalog.LookupExample(input.Text, data) is { } next)
+                    {
+                        actions.Children.Add(Ui.Button(next.Label, () =>
+                        {
+                            input.Text = next.Input;
+                            input.Focus();
+                            input.BringIntoView();
+                            runStatus.Text = next.Hint;
+                        }));
+                        runStatus.Text = "Operations available. Load a sample to review or edit it before running.";
+                    }
+                    session.Remember(selected, input.Text, value);
+                }
+                toChat.IsEnabled = draftText != null;
+            }
+            if (saved.Output is { } previous) Display(previous);
             async Task Execute()
             {
                 if (writing || !Active()) return;
@@ -249,16 +288,7 @@ public partial class MainWindow
                     var request = PluginCatalog.RunRequest(selected, input.Text);
                     var reply = await Call("gateway-plugins", request);
                     if (!Active()) return;
-                    result.Text = PluginCatalog.ReadOutput(reply, id);
-                    copy.IsEnabled = result.Text.Length > 0;
-                    output.Visibility = Visibility.Visible;
-                    bool lookupFailed = publicConnection && JsonNode.Parse(result.Text) is JsonObject data &&
-                        data["isError"] is JsonValue flag && flag.TryGetValue<bool>(out var failed) && failed;
-                    toChat.IsEnabled = !lookupFailed && !string.IsNullOrWhiteSpace(result.Text) && result.Text.Length <= 32000;
-                    runStatus.Text = lookupFailed ? "Lookup failed. See the result below."
-                        : !copy.IsEnabled ? "Finished with an empty result."
-                        : result.Text.Length > 32000 ? "Too long for a draft. Copy a shorter selection."
-                        : "Ready. Add the result to a draft to review it before sending.";
+                    Display(PluginCatalog.ReadOutput(reply, id));
                     result.BringIntoView();
                 }
                 catch (Exception error)
@@ -310,8 +340,7 @@ public partial class MainWindow
 
         void Apply(PluginCatalog current)
         {
-            foreach (var inactive in current.Plugins.Where(entry => entry.Text("state") != "enabled"))
-                drafts.Remove(inactive.Text("id"));
+            session.Reconcile(current);
             string? selected = category.SelectedItem?.ToString();
             rebuilding = true;
             catalog = current;
@@ -386,6 +415,7 @@ public partial class MainWindow
                 }
                 lastResponse = null;
                 catalog = null;
+                displayed = null;
                 list.Items.Clear();
                 detail.Children.Clear();
                 count.Text = "Status unavailable";

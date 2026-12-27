@@ -361,30 +361,59 @@ public partial class MainWindow : Window
     // No network plugin or inference command is involved.
     private async Task ExerciseMarketplaceDraft()
     {
-        async Task ActivateButton(string name)
+        // Refresh and install can rebuild the detail pane. Find the current control
+        // each time, and verify the nested viewport actually exposes it at 900×600.
+        async Task<T> Reach<T>(string name) where T : FrameworkElement
         {
             UpdateLayout();
-            var button = Ui.Descendants<Button>(pageScroll).SingleOrDefault(item =>
+            var control = Ui.Descendants<T>(pageScroll).SingleOrDefault(item =>
                 System.Windows.Automation.AutomationProperties.GetName(item) == name && item.IsEnabled && item.IsVisible)
-                ?? throw new InvalidOperationException("Unavailable Marketplace action: " + name);
-            button.BringIntoView();
+                ?? throw new InvalidOperationException("Unavailable Marketplace control: " + name);
+            control.BringIntoView();
+            UpdateLayout();
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            UpdateLayout();
+            if (!Ui.FullyWithinRenderBounds(control, pageScroll, out string rejection))
+                throw new InvalidOperationException("Clipped Marketplace control: " + name + ". " + rejection);
+            return control;
+        }
+        async Task ActivateButton(string name)
+        {
+            var button = await Reach<Button>(name);
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await SettleSmokeReads();
             UpdateLayout();
         }
-        TextBox Field(string name) => Ui.Descendants<TextBox>(pageScroll).Single(box =>
-            System.Windows.Automation.AutomationProperties.GetName(box) == name);
+        const string prior = "Review this count before publishing.";
+        const string model = "offline-density-fixture";
+        await EnsureConnected();
+        var seed = await Call("draft-save", WithIdentity(new JsonObject
+        {
+            ["conversation_id"] = "", ["draft"] = prior, ["model"] = model
+        }));
+        if (!seed.Flag("saved")) throw new InvalidOperationException("Could not seed the disposable chat draft.");
+
         await ActivateButton("Install · Word counter");
-        Field("Plugin input").Text = "Nexus AI";
+        (await Reach<TextBox>("Plugin input")).Text = "Nexus AI";
         await ActivateButton("Run");
-        if (!Field("Plugin result").Text.StartsWith("Words: 2", StringComparison.Ordinal))
+        string output = (await Reach<TextBox>("Plugin result")).Text;
+        if (output.ReplaceLineEndings("\n") != "Words: 2\nCharacters: 8\nLines: 1\nUTF-8 bytes: 8")
             throw new InvalidOperationException("Word counter did not run on the disposable installation.");
+        await ActivateButton("Refresh");
+        if ((await Reach<TextBox>("Plugin input")).Text != "Nexus AI" ||
+            (await Reach<TextBox>("Plugin result")).Text != output)
+            throw new InvalidOperationException("Refreshing Marketplace lost the plugin input or result.");
         Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-result.png"));
         await ActivateButton("Add to chat draft");
         await SettleSmokeReads();
-        UpdateLayout();
-        if (route != "Chat" || !Field("Your message").Text.Contains("Words: 2", StringComparison.Ordinal) || sending)
-            throw new InvalidOperationException("The result did not reach the unsent draft.");
+        string expected = prior + "\n\nGateway result · Word counter\n" + output;
+        var stored = await Call("draft-context", WithIdentity(new JsonObject { ["conversation_id"] = "" }));
+        if (route != "Chat" || sending || stored["pending"] != null || stored.Text("model") != model ||
+            stored.Text("draft") != expected)
+            throw new InvalidOperationException("The unsent draft must retain its model, prior text and exactly one plugin result.");
+        var composer = await Reach<TextBox>("Your message");
+        if (composer.Text.ReplaceLineEndings("\n") != expected.ReplaceLineEndings("\n"))
+            throw new InvalidOperationException("Chat did not display the complete saved draft.");
         Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-draft.png"));
         Navigate("Marketplace/Plugins");
         await SettleSmokeReads();

@@ -45,7 +45,7 @@ def _read(path):
     return data['installed']
 
 
-def _listing(installed, root):
+def _listing(installed, root, *, paired_rows=None):
     from v14.paired_plugins import listings
     return {
         'version': 1,
@@ -54,7 +54,7 @@ def _listing(installed, root):
                  category=tool.category, example=tool.example,
                  state='available' if key not in installed else 'enabled' if installed[key] else 'disabled')
             for key, tool in CATALOG.items()
-        ] + list(listings(root)),
+        ] + list(listings(root, rows=paired_rows)),
         'packs': list(PACKS.values())
     }
 
@@ -109,8 +109,10 @@ def plugins(root, command, *, owner=None, authorize=None):
             # Acquire the catalog lock before committing, so contention
             # cannot turn a completed install into a "busy" response.
             from v14.paired_plugins import state
-            state(root, command, owner=owner, authorize=authorize)
-            return _listing(installed, root)
+            # state() already verified the committed ledger. A further read
+            # could report an error after a successful change.
+            rows = state(root, command, owner=owner, authorize=authorize)
+            return _listing(installed, root, paired_rows=rows)
         if authorize:
             authorize()
         if not command:

@@ -178,6 +178,37 @@ class PairedPluginIntegrationTests(unittest.TestCase):
                 self.assertEqual('enabled', self.command('install_enable', provider)['state'])
                 result = self.command('run', provider, data={'action': 'list'})
                 self.assertEqual(sorted(paired_plugins.operations(provider)), result['operations'])
+                if provider in paired_catalog.PROVIDERS:
+                    for tool in result['tools']:
+                        details = self.command('run', provider, data={'name': tool['name']})
+                        self.assertFalse(details['isError'])
+                        self.assertEqual(tool['inputSchema'], json.loads(details['content'][0]['text']))
+        self.assertFalse(self.network)
+
+    def test_verified_public_install_returns_its_snapshot_and_retries_without_rewriting(self):
+        read = paired_plugins._read
+        with patch.object(paired_plugins, '_read', wraps=read) as reads:
+            installed = self.command('install_enable', 'clockcrest')
+            self.assertEqual(2, reads.call_count)  # Initial read and verification.
+        self.assertEqual('enabled', installed['state'])
+        with patch.object(paired_plugins, 'atomic_json') as write:
+            self.assertEqual(installed, self.command('install_enable', 'clockcrest'))
+            write.assert_not_called()
+        self.assertIn(installed, plugins(self.root, {})['plugins'])
+        self.assertFalse(self.network)
+
+    def test_public_input_limit_uses_utf8_bytes_and_reports_the_same_errors_as_local_tools(self):
+        self.command('install_enable', 'clockcrest')
+        command = {'id': 'paired.clockcrest', 'action': 'run', 'managed_by': OWNER}
+        text = '{"action":"list"}'.ljust(16384)
+        self.assertIn('get_current_time', plugins(self.root, dict(command, input=text), owner=OWNER)['output'])
+        for value, status, code in [(text + ' ', 413, 'plugin_input_too_large'),
+                                    ('é' * 8193, 413, 'plugin_input_too_large'),
+                                    (None, 400, 'invalid_plugin_input'),
+                                    ('{}', 422, 'invalid_plugin_input')]:
+            with self.assertRaises(ControlError) as error:
+                plugins(self.root, dict(command, input=value), owner=OWNER)
+            self.assertEqual((status, code), (error.exception.status, error.exception.code))
         self.assertFalse(self.network)
 
     def test_stale_install_cannot_reenable_or_take_over_manual_connections(self):

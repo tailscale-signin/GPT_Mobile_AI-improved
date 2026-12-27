@@ -65,6 +65,21 @@ class NativeBridgeTest(unittest.TestCase):
             self.assertEqual(actual, self.native_frame('draft-context', chosen))
             send.assert_not_called()
 
+    def test_model_only_choice_survives_plugin_round_trip_and_is_scoped_to_owner(self):
+        target = {'identity': IDENTITY, 'conversation_id': ''}
+        other = dict(target, identity=dict(IDENTITY, principal_id='other'))
+        with patch.object(native_bridge, 'connected'):
+            self.native_frame('draft-save', dict(target, draft='', model='my-render-model'))
+            self.native_frame('draft-save', dict(target, conversation_id='studio', draft='', model='studio'))
+            self.assertEqual('', self.native_frame('draft-context', other)['model'])
+            self.assertEqual('my-render-model', self.native_frame('draft-context', target)['model'])
+            self.native_frame('draft-append', dict(target, draft='Frame count'))
+            self.assertEqual({'draft': 'Frame count', 'model': 'my-render-model', 'pending': None},
+                             self.native_frame('draft-context', target))
+            self.native_frame('draft-save', dict(target, draft='', model=''))
+            self.assertEqual('', self.native_frame('draft-context', target)['model'])
+            self.assertEqual('studio', self.native_frame('draft-context', dict(target, conversation_id='studio'))['model'])
+
     def test_append_preserves_legacy_draft_and_never_overwrites_an_unresolved_send(self):
         fields = {'identity': IDENTITY, 'conversation_id': ''}
         ChatState(self.root).save(draft='Legacy', model='local-model')

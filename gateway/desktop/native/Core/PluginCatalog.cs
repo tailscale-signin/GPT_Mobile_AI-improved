@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Gateway.Desktop.Core;
@@ -74,6 +75,24 @@ public sealed class PluginCatalog
         return value;
     }
 
+    // A locally generated list may suggest an editable next step. Never interpret
+    // data returned by a live lookup as another command.
+    public static (string Label, string Input, string Hint)? LookupExample(string input, JsonObject listing)
+    {
+        if (JsonNode.Parse(input) is not JsonObject request || request.Count != 1 || request.Text("action") != "list" ||
+            listing["example"] is not JsonObject example || example["name"] is not JsonValue name ||
+            !name.TryGetValue<string>(out var operation) || string.IsNullOrWhiteSpace(operation) ||
+            !listing.Array("operations").Any(op => JsonNode.DeepEquals(op, name)) ||
+            example.Any(pair => pair.Key is not ("name" or "arguments"))) return null;
+        bool lookup = example.ContainsKey("arguments");
+        if (lookup && example["arguments"] is not JsonObject) return null;
+        string text = example.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        if (Encoding.UTF8.GetByteCount(text) > 16384) return null;
+        return lookup
+            ? ("Edit sample lookup", text, "Review the public input. Run sends it to the provider through this PC.")
+            : ("Inspect fields", text, "Run contacts the provider to inspect the fields for this operation.");
+    }
+
     public static string InstallAction(JsonObject entry) =>
         entry.Text("id").StartsWith("paired.", StringComparison.Ordinal) ? "install_enable" : "install";
 
@@ -129,5 +148,29 @@ public sealed class PluginCatalog
             output is null || Encoding.UTF8.GetByteCount(output) > 65536)
             throw new InvalidOperationException("Gateway could not confirm this plugin’s result. Refresh the catalog.");
         return output;
+    }
+}
+
+// Scoped to one open Marketplace page. Neither plugin inputs nor results go into preferences.
+internal sealed class PluginWorkspace
+{
+    private readonly Dictionary<string, (JsonObject Plugin, string Input, string? Output)> entries = new();
+
+    public void Remember(JsonObject plugin, string input, string? output = null) =>
+        entries[plugin.Text("id")] = (plugin, input, output);
+
+    public (string Input, string? Output) Restore(JsonObject plugin)
+    {
+        if (entries.TryGetValue(plugin.Text("id"), out var entry) && JsonNode.DeepEquals(entry.Plugin, plugin))
+            return (entry.Input, entry.Output);
+        return (plugin.Text("example", ""), null);
+    }
+
+    public void Reconcile(PluginCatalog catalog)
+    {
+        var enabled = catalog.Plugins.Where(item => item.Text("state") == "enabled").ToDictionary(item => item.Text("id"));
+        foreach (var (id, saved) in entries.ToArray())
+            if (!enabled.TryGetValue(id, out var current) || !JsonNode.DeepEquals(current, saved.Plugin))
+                entries.Remove(id);
     }
 }

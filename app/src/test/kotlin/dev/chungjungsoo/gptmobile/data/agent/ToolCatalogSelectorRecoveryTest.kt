@@ -135,6 +135,44 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(malformed, catalog.canonicalArguments(malformed))
     }
 
+    @Test fun localSavedQueryBatchProjectsEveryExactReadSchemaAndNeverAcquiresAConnection() = runTest {
+        val definitions = listOf("github_pr", "github_search").map { GitHubOperationTool.definition(it, "${it}__selected") }
+        var coldCalls = 0
+        val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, acquireCold = { _, _ ->
+            coldCalls++
+            emptyList()
+        })
+        val original = Json.parseToJsonElement(
+            """{"names":["github_pr__selected","github_search__selected"],"action":"saved_query","repository_hint":{"feature_ids":["review"],"symbols":["Reader"],"paths":[]}}"""
+        ).jsonObject
+        val budgeted = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 8)).bind(catalog.withRunContext("saved-query-selector"))
+        assertTrue(ToolArgumentValidator.errors(original, catalog.definition.inputSchema).isEmpty())
+        val result = budgeted.execute("local-batch", original)
+        assertFalse(result.toString(), result.isError)
+        assertFalse(result.dispatched)
+        val selected = (result.content as ToolResultContent.Json).value.jsonObject.getValue("selected_actions").jsonObject
+        assertEquals(definitions.associate { it.name to JsonPrimitive("saved_query") }, selected)
+        // A proof phase must not retire another member of the same discovery request.
+        val checkpoint = Json.parseToJsonElement(
+            """{"acceptance_ledger":{"requirements":[{"id":"github_pr:list","state":"NOT_TESTED","required":true}]}}"""
+        ).jsonObject
+        catalog.focusRequirement(checkpoint)
+        val remaining = catalog.selected(listOf(definitions.last(), catalog.definition))
+        assertTrue(remaining.none { it.name == definitions.first().name })
+        assertEquals(definitions.last().name, catalog.focusedOperation(remaining))
+        for (tool in definitions) {
+            val shown = catalog.selected(definitions + catalog.definition).single { it.name == tool.name }
+            assertEquals(requireNotNull(GitHubActionSchema.project(tool, "saved_query")).inputSchema, shown.inputSchema)
+        }
+        val unknown = JsonObject(original + ("names" to JsonArray(listOf(JsonPrimitive(definitions.first().name), JsonPrimitive("missing__selected")))))
+        for ((index, arguments) in listOf(unknown, JsonObject(original + ("catalog_only" to JsonPrimitive(false)))).withIndex()) {
+            val rejected = catalog.execute("invalid-batch-$index", arguments)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+        }
+        assertEquals(0, coldCalls)
+    }
+
     @Test fun splitOneSupportedLocalActionAcrossExactNamesWithoutDispatchingAnyRepositoryOperation() = runTest {
         val definitions = listOf("github_pr__first", "github_pr__second").map { GitHubOperationTool.definition("github_pr", it) }
         var coldCalls = 0

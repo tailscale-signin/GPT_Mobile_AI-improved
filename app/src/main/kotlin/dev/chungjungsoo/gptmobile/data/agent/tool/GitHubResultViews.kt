@@ -94,7 +94,11 @@ internal class GitHubResultViews(
         if (upstream.isError &&
             display == value &&
             continuations.isEmpty() &&
-            (upstream.errorCode in dev.chungjungsoo.gptmobile.data.github.GitHubTransportRecovery.codes || upstream.errorCode == "OUTPUT_LIMIT")
+            (
+                upstream.errorCode in dev.chungjungsoo.gptmobile.data.github.GitHubTransportRecovery.codes ||
+                    upstream.errorCode == "OUTPUT_LIMIT" ||
+                    rejectedSourceRead(operation, value)
+                )
         ) {
             val visible = buildJsonObject {
                 put("schema", SCHEMA)
@@ -1144,9 +1148,19 @@ internal class GitHubResultViews(
         )
     )
 
+    // Validation is guidance, not an immutable file observation. Keep its scoped
+    // corrective_actions and never recommend replaying the rejected source call.
+    private fun rejectedSourceRead(operation: String, value: JsonElement): Boolean = operation == "github_read" &&
+        value is JsonObject &&
+        value["schema"] == JsonPrimitive("github.read_validation.v1") &&
+        value["status"] == JsonPrimitive("PRECHECK_REJECTED") &&
+        value["read_dispatched"] == JsonPrimitive(false) &&
+        value["retry_unchanged"] == JsonPrimitive(false)
+
     /** Persisted result/checkpoint envelopes carry this recipe beyond the in-memory cache. */
     private fun immutableRecovery(operation: String, name: String, request: JsonObject, value: JsonElement): JsonObject? {
         val root = value as? JsonObject ?: return null
+        if (rejectedSourceRead(operation, root)) return null
         val allowed = operation in setOf("github_read", "github_search") || operation == "github_ci" && request["action"] == JsonPrimitive("definitions") || operation == "github_context" && request["action"] == JsonPrimitive("commit")
         if (!allowed) return null
         val sha = (root["commit_sha"] ?: request["commit_sha"] ?: root["sha"].takeIf { operation == "github_context" }) as? JsonPrimitive ?: return null

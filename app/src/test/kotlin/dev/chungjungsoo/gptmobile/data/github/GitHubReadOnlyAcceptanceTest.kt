@@ -92,6 +92,37 @@ class GitHubReadOnlyAcceptanceTest {
         assertFalse(missing["status"] == JsonPrimitive("PASSED"))
     }
 
+    @Test fun representativeRevisionReadsUseTheAcceptedCommitDespiteAnAvailablePullList() {
+        fun revisionTool(name: String, action: String) = AgentToolDefinition(
+            name,
+            name,
+            json("""{"properties":{"action":{"enum":["status","$action"]},"commit_sha":{"type":"string"},"per_page":{"type":"integer"}}}""")
+        )
+        for ((name, action) in listOf("github_context" to "checks", "github_ci" to "runs")) {
+            val selected = if (name == "github_context") {
+                listOf(revisionTool(name, action)) + tools().drop(1)
+            } else {
+                tools() + revisionTool(name, action)
+            }
+            val available = selected + tool("github_pr", "list")
+            val sample = task + "\n" + GitHubRepresentativeScope.marker(32)
+            val other = "b".repeat(40)
+            val listed = record(
+                "unselected-pr",
+                available.last(),
+                json("""{"action":"list"}"""),
+                json("""{"pull_requests":[{"number":17,"state":"open","head_sha":"$other"}],"has_more":false}""")
+            )
+            val observed = records(available)
+            for (history in listOf(observed, observed + ("unselected-pr" to listed))) {
+                val read = requireNotNull(GitHubTestChecklist.nextCall(sample, available, history, 32))
+                assertEquals(name, read.name)
+                assertEquals(JsonPrimitive(action), read.arguments["action"])
+                assertEquals(JsonPrimitive(sha), read.arguments["commit_sha"])
+            }
+        }
+    }
+
     @Test fun completedReadOnlyPresetCanPassWithoutCreatingAnyFixture() {
         val available = tools()
         val observed = checkpoint(available, records(available))

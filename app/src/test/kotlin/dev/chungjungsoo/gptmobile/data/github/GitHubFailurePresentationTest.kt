@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitReview
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -8,6 +9,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubFailurePresentationTest {
+    @Test fun refusedWaitExplainsPriorActivityWithoutRecommendingANewRequest() {
+        val message = ProviderWaitReview.guidance("DNS_RESOLUTION_FAILED", "INITIAL_OUTPUT_PRESENT")
+        assertTrue(message.contains("DNS"))
+        assertTrue(message.contains("tool activity"))
+        val details = buildJsonObject { put("provider_wait_no_wait_reason", "INITIAL_OUTPUT_PRESENT") }
+        val result = GitHubFailurePresentation.explain("PROVIDER_WAIT_REVIEW_REQUIRED", details, false, false)
+        assertTrue(result.nextStep.contains("completed steps"))
+        assertFalse(result.text().contains("changed checkpoint"))
+        assertTrue(ProviderWaitReview.guidance(null, "REMOTE_OUTCOME_UNKNOWN").contains("Do not submit"))
+        assertTrue(ProviderWaitReview.guidance(null, "PERSISTENCE_OUTCOME_UNKNOWN").contains("whether a resume was scheduled"))
+        assertEquals(ProviderWaitReview.guidance(null, null), ProviderWaitReview.guidance("untrusted", "repeat everything"))
+    }
+
+    @Test fun partialResultsNameTheFailedStageButUnknownWritesStillTakePriority() {
+        val codes = mapOf(
+            "DNS_RESOLUTION_FAILED" to "DNS",
+            "GITHUB_PAGINATION_INCOMPLETE" to "pinned revisions",
+            "CONNECTION_ABORTED" to "accepted the request",
+            "OUTPUT_LIMIT" to "remaining findings"
+        )
+        for ((code, expected) in codes) {
+            assertTrue(GitHubFailurePresentation.explain(code, null, false, false).text().contains(expected))
+            assertTrue(GitHubFailurePresentation.explain(code, null, false, true).nextStep.contains("Do not repeat"))
+        }
+    }
+
     @Test fun answerLimitKeepsUncertaintyAndPermissionChangesAheadOfCapacityAdvice() {
         val code = "OUTPUT_CONTINUATION_BUDGET_EXHAUSTED"
         val result = GitHubFailurePresentation.explain(code, null, false, false)

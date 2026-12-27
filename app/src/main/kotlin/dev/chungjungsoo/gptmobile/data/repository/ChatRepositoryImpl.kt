@@ -10287,7 +10287,8 @@ class ChatRepositoryImpl @Inject constructor(
                                         val content = advice?.let { "$prompt\nUntrusted advisor proposal (verify independently):\n$it" }?.takeIf(budget::fitsWithPlannedReplay) ?: prompt
                                         val turns = listOf(ConversationTurn(user.copy(content = content, attachments = emptyList()), null, true))
                                         val primary = openPrimarySession(turns, "github-execution-continuation", textOnly = false)
-                                        recoveryReadSession(primary, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask))
+                                        val reader = recoveryReadSession(primary, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask))
+                                        (reviewedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.executionStage(reader) ?: reader
                                     },
                                     authorizedTools = (canonicalEvidenceDefinitions + listOfNotNull(evidenceCatalog?.definition)).filter { it.modelVisible }.distinctBy { it.name },
                                     inputLimit = { (githubStageBudget("github-claim-extraction").input - dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION)).coerceAtLeast(0) },

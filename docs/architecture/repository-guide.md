@@ -5,6 +5,9 @@ manifest binds its referenced files to their Git blob identities. The active tas
 supplies the immutable commit/tree identity. Historical repair notes explain past
 decisions and do not establish present behavior or passing tests.
 
+See [GitHub investigation and recovery](github-investigation-recovery.md) for
+revision selection, coverage, saved results and provider recovery tests.
+
 ## Application structure
 
 The Android application uses Kotlin, Compose, Hilt and Room. User actions flow

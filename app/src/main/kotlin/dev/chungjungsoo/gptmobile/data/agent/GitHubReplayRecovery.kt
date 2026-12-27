@@ -1191,6 +1191,7 @@ internal object GitHubReplayRecovery {
 
     fun repeated(call: ProviderEvent.ToolCall, exchanges: List<AgentToolExchange>, message: String, deliveredResultDigests: Map<String, String> = emptyMap()): AgentToolResult? {
         val operation = GitHubOperationTool.operationName(call.name) ?: return null
+        GitHubDeliveredPage.reuse(call, exchanges, deliveredResultDigests)?.let { return it }
         val key = toolRepeatKey(call)
         val candidates = exchanges.asReversed().mapNotNull { exchange ->
             val ids = exchange.calls.filter { toolRepeatKey(it) == key }.mapTo(mutableSetOf()) { it.callId }

@@ -46,6 +46,12 @@ internal object GitHubRepresentativeScope {
         return values.toSet().takeIf { it.size == values.size && it.isNotEmpty() && it.all(known::contains) && "github_context:status" in it }
     }
 
+    /** A PR receipt outside the accepted sample cannot silently redirect checks on the selected branch. */
+    fun includesPull(task: String): Boolean {
+        val operations = operations(task) ?: return true
+        return GitHubInspectionPlan.includesPull(operations, GitHubReviewComparison.latestPullRequested(task))
+    }
+
     fun includes(task: String, family: String, action: String): Boolean = operations(task)?.contains("$family:$action") ?: true
 
     /** Continue uses the saved selection. An older accepted contract is never downgraded by a new marker. */

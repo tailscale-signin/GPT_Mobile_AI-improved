@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.network
 
+import dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -20,14 +22,22 @@ internal class ProviderContinuationConnectivity(private val now: () -> Long = { 
         state.value = previous.copy(responses = responses)
     }
 
-    suspend fun awaitUsable(host: String, maximumWaitMillis: Long): Boolean {
+    suspend fun awaitUsable(host: String, maximumWaitMillis: Long, gate: ResearchConnectivityGate = ResearchConnectivityGate.shared): Boolean {
         fun usable(value: State): Boolean = value.validation == "VALIDATED" ||
             value.validation != "DISCONNECTED" &&
             value.responses[host.lowercase()]?.let { now() - it in 0..30_000L } == true
-        if (usable(state.value)) return true
+        if (usable(state.value) && gate.available(host)) return true
         if (maximumWaitMillis <= 0L) return false
         return withTimeoutOrNull(maximumWaitMillis.coerceAtMost(30_000L)) {
+            // Android can still report VALIDATED during a host DNS outage. A
+            // premature wake would consume the sole continuation at preflight.
+            // Recheck both signals under one deadline without taking the probe
+            // lease owned by withAvailability at physical dispatch.
             state.first(::usable)
+            while (!gate.available(host)) {
+                delay(gate.recoveryDelayMillis(host).coerceIn(50L, 1_000L))
+                state.first(::usable)
+            }
             true
         } ?: false
     }

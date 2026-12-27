@@ -1731,7 +1731,8 @@ class AgentRunCoordinator @Inject constructor(
                         AgentRunTerminalUpdate(AgentRunStatus.EVIDENCE_MISSING, "SEARCH_EVIDENCE_UNAVAILABLE: The response was delivered but the requested evidence is missing.")
                     }
                 } else if (limit?.mayWait == true) {
-                    AgentRunTerminalUpdate(AgentRunStatus.BLOCKED, "PROVIDER_WAIT_REVIEW_REQUIRED: Saved work needs review before it can resume.")
+                    val guidance = ProviderWaitReview.guidance(limit.category, providerWaitScheduling?.noWaitReason?.name)
+                    AgentRunTerminalUpdate(AgentRunStatus.BLOCKED, "PROVIDER_WAIT_REVIEW_REQUIRED: $guidance")
                 } else if (update.status == AgentRunStatus.FAILED && assistantMessage.timeline.lastOrNull { it.profileFailure != null }?.profileFailure?.isUnsentSetup == true) {
                     update.copy(status = AgentRunStatus.BLOCKED)
                 } else {

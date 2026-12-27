@@ -23,6 +23,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubResultViewsStressTest {
+    @Test fun unresolvedReadIsNotReissuedAsSourceEvidenceOrSavedPageReplay() {
+        val head = "a".repeat(40)
+        val query = Json.parseToJsonElement("""{"tool":"github_search__selected","arguments":{"owner":"o","repo":"r","commit_sha":"$head","mode":"paths","query":"Missing.kt"}}""").jsonObject
+        val request = Json.parseToJsonElement("""{"owner":"o","repo":"r","commit_sha":"$head","ranges":[{"path":"src/Missing.kt"}]}""").jsonObject
+        val failure = buildJsonObject {
+            put("schema", "github.read_validation.v1")
+            put("status", "PRECHECK_REJECTED")
+            put("read_dispatched", false)
+            put("retry_unchanged", false)
+            put("error_code", "GITHUB_TREE_INCOMPLETE")
+            put("commit_sha", head)
+            put("corrective_actions", kotlinx.serialization.json.JsonArray(listOf(query)))
+        }
+        val result = AgentToolResult("rejected", ToolResultContent.Json(failure), true, errorCode = "GITHUB_TREE_INCOMPLETE", dispatched = false)
+        val views = GitHubResultViews(pageBytes = 2048)
+        val shown = views.present("scope", "github_read", "github_read__selected", result, request)
+        assertTrue(shown.isError)
+        assertFalse(shown.dispatched)
+        val body = data(shown)
+        assertEquals(failure, body["data"])
+        assertFalse("source_recovery_call" in body)
+        assertFalse("recovery_call" in body)
+        assertFalse("recovery_options" in body)
+        assertFalse(body["saved_query_available"] == JsonPrimitive(true))
+    }
+
     @Test fun overflowingCompactCommitPageNeverExpandsBackIntoRawSignatures() {
         val views = GitHubResultViews(pageBytes = 2048)
         fun rows(raw: Boolean) = kotlinx.serialization.json.JsonArray(

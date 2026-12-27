@@ -610,6 +610,28 @@ class PhoneRepositoryGraphSessionTest {
         assertEquals(JsonPrimitive(true), result["has_more"])
     }
 
+    @Test fun namedSampleFinishesOnPartialTreeAndKeepsSourceReadableWithoutAnotherIndexCall() = runTest {
+        treeSize = 2
+        truncated = true
+        val status = session().repositoryMap("owner", "repo", arguments("status"))
+        assertEquals(JsonPrimitive(false), status["index_required_for_targeted_read"])
+        val paths = status.getValue("qualification_candidate_paths")
+        val options = mapOf("qualification_scope" to JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE), "paths" to paths)
+        val sample = session().repositoryMap("owner", "repo", JsonObject(arguments("index") + options))
+        assertEquals(JsonPrimitive(false), sample["has_more"])
+        assertFalse("index_cursor" in sample)
+        assertEquals(paths, sample["qualification_candidate_paths"])
+        val architecture = session("resume").repositoryMap("owner", "repo", JsonObject(arguments("architecture") + options))
+        for (result in listOf(sample, architecture)) {
+            val graph = result.getValue("graph").jsonObject
+            assertEquals(JsonPrimitive(true), result["qualification_complete"])
+            assertEquals(JsonPrimitive(true), graph["processing_complete"])
+            assertEquals(JsonPrimitive(false), graph["tree_complete"])
+            assertEquals(JsonPrimitive(false), graph["coverage_complete"])
+        }
+        assertEquals(2, blobs)
+    }
+
     @Test fun boundedQualificationDoesNotAdvanceOrCompleteTheWholeRepositoryCursor() = runTest {
         val status = session().repositoryMap("owner", "repo", arguments("status"))
         val paths = status.getValue("qualification_candidate_paths")

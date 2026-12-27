@@ -1007,11 +1007,14 @@ internal object GitHubTestChecklist {
             val hasPrListObservation = observations.any {
                 it.text("tool").githubOperationFamily() == "github_pr" && (it["arguments"] as? JsonObject)?.text("action") == "list"
             }
-            if (hasPrListTool && !hasPrListObservation) {
-                return null
-            }
+            val includesPull = GitHubRepresentativeScope.includesPull(task)
+            if (GitHubInspectionPlan.awaitingPull(includesPull, hasPrListTool, hasPrListObservation)) return null
             val scope = GitHubSelfTestPrerequisites.selected(observations) ?: return null
-            GitHubSelfTestWorkflowJobs.target(scope) ?: return null
+            if (includesPull) {
+                GitHubSelfTestWorkflowJobs.target(scope) ?: return null
+            } else {
+                scope.head
+            }
         } else {
             head
         }

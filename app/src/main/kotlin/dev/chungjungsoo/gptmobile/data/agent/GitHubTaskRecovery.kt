@@ -25,17 +25,40 @@ internal object GitHubTaskRecovery {
             isConnectionUnavailable(failure.message)
     }
 
+    /**
+     * A typed interruption can prohibit replaying its POST yet allow one new
+     * generation from confirmed receipts. Use the same decision when saving
+     * the draft and when the runner considers waking it.
+     */
+    fun permitsContinuation(failure: ProviderEvent.Failed): Boolean {
+        val details = failure.failureDetails
+        if (failure.taskOutcome in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL") ||
+            failure.errorCode == "WAITING_FOR_APPROVAL" ||
+            details?.get("resume_allowed") == JsonPrimitive(false) ||
+            details?.get("requires_reconciliation") == JsonPrimitive(true) ||
+            details?.get("user_input_required") == JsonPrimitive(true)
+        ) {
+            return false
+        }
+        val interruption = failure.errorCode?.uppercase() in connectionCodes || interruptedSecureConnection(failure)
+        if (interruption && (failure.transportComplete || details?.get("generation_completed") == JsonPrimitive(true))) return false
+        // A typed rate limit owns a separate deferred request. Live
+        // interruption recovery must always respect the transport veto.
+        val limit = failure.providerLimit
+        if (limit != null && !interruption) {
+            return (limit.knownNotAccepted || limit.checkpointContinuationAllowed) && details?.get("retryable") != JsonPrimitive(false)
+        }
+        if (details?.get("logical_continuation_allowed") == JsonPrimitive(false)) return false
+        if (details?.get("retryable") != JsonPrimitive(false)) return true
+        return interruption &&
+            limit == null &&
+            details["logical_continuation_allowed"] == JsonPrimitive(true) &&
+            details["request_replay_allowed"] == JsonPrimitive(false)
+    }
+
     /** Permission to continue saved work is independent from permission to repeat its HTTP request. */
     fun delayMillis(failure: ProviderEvent.Failed, recoveries: Int, hasUnknownOutcome: Boolean = false): Long? {
-        if (hasUnknownOutcome ||
-            failure.providerLimit != null ||
-            failure.failureDetails?.get("logical_continuation_allowed") == JsonPrimitive(false) ||
-            failure.taskOutcome in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL") ||
-            failure.errorCode == "WAITING_FOR_APPROVAL" ||
-            failure.failureDetails?.get("requires_reconciliation") == JsonPrimitive(true)
-        ) {
-            return null
-        }
+        if (hasUnknownOutcome || failure.providerLimit != null || !permitsContinuation(failure)) return null
         if (GatewayOutcomeRecovery.requiresReconciliation(failure.message, failure.errorCode) || failure.errorCode in ToolResultEnvelope.unknownOutcomeCodes) return null
         val code = failure.errorCode?.uppercase()
         // A structured rejection wins over transport words in its display text.

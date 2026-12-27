@@ -329,11 +329,42 @@ class GitHubSavedPageResizeTest {
         put("arguments", buildJsonObject { put("view_cursor", "$view:$offset:$bytes") })
     }
 
-    private fun page(id: String, start: Int, end: Int, capacity: Int, bodyBytes: Int = 3000, source: String = "a".repeat(64), scope: String = "c".repeat(64)): AgentToolExchange {
+    @Test fun smallerIssuedPageAtTheSameOffsetReusesOnlyProvenTerminalDelivery() {
+        val exchange = page("prior", 27, 86, 8192, total = 86)
+        val call = exchange.calls.single()
+        val prior = exchange.results.single()
+        val request = call.copy(callId = "smaller", arguments = recipe(27, 1536).getValue("arguments").jsonObject)
+        val proof = ToolResultDeliveryProof.capture(listOf(prior))
+        val history = listOf(exchange)
+        val state = GitHubSavedReadProgress()
+        state.observe(history, proof)
+        val resolved = state.advance(request, tools.single(), repairRepeatedProviderRead = true)
+        assertEquals("ALREADY_DELIVERED_RANGE", resolved.localReadReason)
+        val reused = requireNotNull(GitHubReplayRecovery.repeated(resolved, history, "reuse", proof))
+        assertFalse(reused.dispatched)
+        assertTrue(reused.sharedResult)
+        val body = (reused.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive("prior"), body["previous_call_id"])
+        assertEquals(JsonPrimitive(86), body.getValue("covered_range").jsonObject["end"])
+        assertFalse("recovery_call" in body)
+        assertNull(GitHubSavedEvidence.page(resolved, reused))
+        assertNull(GitHubDeliveredPage.reuse(request, history, proof))
+        assertNull(GitHubDeliveredPage.reuse(resolved.copy(localReadReason = "EXPLICIT_REREAD"), history, proof))
+        assertNull(GitHubDeliveredPage.reuse(resolved, history, emptyMap()))
+        assertNull(GitHubDeliveredPage.reuse(resolved, history, mapOf("prior" to "f".repeat(64))))
+        assertNull(GitHubDeliveredPage.reuse(resolved.copy(name = "github_context__other"), history, proof))
+        assertNull(GitHubDeliveredPage.reuse(resolved.copy(arguments = recipe(27, 2048).getValue("arguments").jsonObject), history, proof))
+        val partial = page("prior", 27, 86, 8192)
+        assertNull(GitHubDeliveredPage.reuse(resolved, listOf(partial), ToolResultDeliveryProof.capture(partial.results)))
+        val expired = prior.copy(executionReceipt = JsonObject(requireNotNull(prior.executionReceipt) + ("saved_view_expired" to JsonPrimitive(true))))
+        assertNull(GitHubDeliveredPage.reuse(resolved, listOf(exchange.copy(results = listOf(expired))), proof))
+    }
+
+    private fun page(id: String, start: Int, end: Int, capacity: Int, bodyBytes: Int = 3000, source: String = "a".repeat(64), scope: String = "c".repeat(64), total: Int = 1303): AgentToolExchange {
         fun body(padding: String) = buildJsonObject {
             put("schema", "github.operation.v1")
             put("operation", name)
-            put("local_page_complete", false)
+            put("local_page_complete", end == total)
             put(
                 "fragments",
                 JsonArray(
@@ -347,12 +378,14 @@ class GitHubSavedPageResizeTest {
             )
             put("fragment_offset", start)
             put("fragment_end", end)
-            put("total_fragments", 1303)
+            put("total_fragments", total)
             put("source_sha256", source)
             put("recovery_call", recipe(start, 1536))
             put("recovery_options", JsonArray(listOf(1536, 4096, 8192).map { recipe(start, it) }))
-            put("continuation_call", recipe(end, capacity))
-            put("continuation_options", JsonArray(listOf(1536, 4096, 8192).map { recipe(end, it) }))
+            if (end != total) {
+                put("continuation_call", recipe(end, capacity))
+                put("continuation_options", JsonArray(listOf(1536, 4096, 8192).map { recipe(end, it) }))
+            }
         }
         val native = body("x".repeat(bodyBytes - body("").toString().encodeToByteArray().size))
         val content = ToolResultContent.Json(native)
@@ -368,7 +401,13 @@ class GitHubSavedPageResizeTest {
             put("saved_view_body_bytes", bodyBytes)
             put("saved_view_body_sha256", ToolResultDeliveryProof.digest(content))
             put("saved_view_page_range", requireNotNull(GitHubSavedPageRange.fromPage(native)).receipt())
+            if (end == total) {
+                put("saved_view_source_action", "changes")
+                put("saved_view_source_arguments", buildJsonObject { put("action", "changes") })
+                put("saved_view_evidence_kind", "OBSERVATION")
+            }
             for (kind in listOf("recovery", "continuation")) {
+                if ("${kind}_call" !in native) continue
                 put("saved_view_${kind}_call", native.getValue("${kind}_call"))
                 put("saved_view_${kind}_options", native.getValue("${kind}_options"))
             }

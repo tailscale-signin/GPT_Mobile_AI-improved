@@ -56,7 +56,11 @@ internal object PhoneRepositoryGraph {
         val parserPartial = if (statusOnly) status.number("phone_partial_supported_files", shards.count { (_, shard) -> shard["supported"] == JsonPrimitive(true) && shard["complete"] != JsonPrimitive(true) }).coerceIn(0, scanned) else shards.count { (_, shard) -> shard["supported"] == JsonPrimitive(true) && shard["complete"] != JsonPrimitive(true) }
         val collected = status["complete"] == JsonPrimitive(true)
         val processingComplete = status["preparation_finished"] == JsonPrimitive(true) || collected
-        val fullCoverage = !treeIncomplete && scanned == eligible && parserPartial == 0 && status["cached_sources_truncated"] != JsonPrimitive(true)
+        val fullCoverage = status["qualification_scope"] != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE) &&
+            !treeIncomplete &&
+            scanned == eligible &&
+            parserPartial == 0 &&
+            status["cached_sources_truncated"] != JsonPrimitive(true)
         val retryableFiles = status.number("phone_retryable_files").coerceIn(0, (eligible - scanned + parserPartial).coerceAtLeast(0))
         fun metadata(nodes: Int? = null, edges: Int? = null, graphTruncated: Boolean = false, unresolved: Int = 0) = buildJsonObject {
             put("repository", "${context.owner}/${context.repo}")

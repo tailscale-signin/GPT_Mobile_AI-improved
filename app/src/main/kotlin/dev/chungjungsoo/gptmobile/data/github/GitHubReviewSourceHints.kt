@@ -28,14 +28,20 @@ internal object GitHubReviewSourceHints {
      * candidates even when the phone index has no source. The caller supplies and
      * validates the repository/head; a location is neither source nor cause proof.
      */
-    fun exactSourceLocations(result: JsonObject): List<JsonObject> {
+    fun exactSourceLocations(result: JsonObject, ciObservation: Boolean = false): List<JsonObject> {
         val extensions = "(?:kt|kts|java|py|js|jsx|ts|tsx|rs|go|c|cc|cpp|h|hpp|swift|sh|bash|yml|yaml|toml|json|gradle)"
-        val literal = Regex("(?<![A-Za-z0-9_./:~\\\\-])(?:\\./)?([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.$-]+)+\\.$extensions)(?:[:(]([1-9][0-9]{0,8}))?")
+        // Require a complete path token. For example .js must not match the start
+        // of .json or .jsx, and a source map is not its associated source file.
+        val literal = Regex("(?<![A-Za-z0-9_./:~\\\\-])(?:\\./)?([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.$-]+)+\\.$extensions)(?![\\p{L}\\p{N}_/$\\\\-]|\\.[\\p{L}\\p{N}_$.-])(?:[:(]([1-9][0-9]{0,8}))?")
         val rootScript = Regex("(?:^|\\s)(?:python[23]?|bash|sh|node|ruby)\\s+(?:\\./)?([A-Za-z0-9_.$-]+\\.$extensions)(?=\\s|$)")
         val locations = linkedMapOf<String, Int>()
         var visited = 0
         var inspectedCharacters = 0
-        fun add(path: String, line: Int = 1) {
+        fun add(path: String, line: Int = 1, bare: Boolean = false) {
+            // CI upload manifests and redirects often list generated files. Only
+            // use a location in that directory when an annotation or line points
+            // to source. Explicit requests outside CI keep the exact path.
+            if (ciObservation && bare && path.startsWith("artifacts/")) return
             if (locations.size >= 16 ||
                 path.length > 1024 ||
                 path.startsWith('/') ||
@@ -52,15 +58,22 @@ internal object GitHubReviewSourceHints {
             if (depth > 12 || visited++ >= 2048 || locations.size >= 16 || inspectedCharacters >= 64 * 1024) return
             when (value) {
                 is JsonObject -> {
-                    val line = value.number("start_line") ?: value.number("line") ?: 1
-                    for (key in listOf("source_path", "path", "filename")) value.text(key).takeIf(String::isNotBlank)?.let { add(it, line) }
+                    val line = value.number("start_line") ?: value.number("line")
+                    for (key in listOf("source_path", "path", "filename")) {
+                        value.text(key).takeIf(String::isNotBlank)?.let {
+                            add(it, line ?: 1, bare = key == "path" && line == null)
+                        }
+                    }
                     for ((key, child) in value) {
                         if (child is JsonObject || child is JsonArray) {
                             walk(child, depth + 1)
                         } else if (key in setOf("text", "excerpt", "command", "command_line", "run", "script", "message") && child is JsonPrimitive && child.isString) {
                             val text = child.content.take(minOf(8192, 64 * 1024 - inspectedCharacters))
                             inspectedCharacters += text.length
-                            literal.findAll(text).take(16).forEach { add(it.groupValues[1], it.groupValues[2].toIntOrNull() ?: 1) }
+                            literal.findAll(text).take(32).forEach {
+                                val sourceLine = it.groupValues[2].toIntOrNull()
+                                add(it.groupValues[1], sourceLine ?: 1, bare = sourceLine == null)
+                            }
                             if (key in setOf("command", "command_line", "run", "script")) rootScript.findAll(text).take(4).forEach { add(it.groupValues[1]) }
                         }
                     }

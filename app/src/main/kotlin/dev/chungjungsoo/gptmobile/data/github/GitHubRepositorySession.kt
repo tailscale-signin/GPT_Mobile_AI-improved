@@ -418,6 +418,9 @@ internal class GitHubRepositorySession(
             require(args.s("base").isNotBlank()) {
                 "CHANGES_BASE_REQUIRED: Supply base_sha to github_context(action=changes), or base to changed_since. Use github_pr(action=context, include_files=true) for a pull request's changed files, or github_context(action=status) for repository status."
             }
+            if (GitHubComparisonPage.conflictingPins(args)) {
+                throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison contains conflicting pinned revisions. Supply one exact base and one exact head.") })
+            }
         }
         if (action == "read_ranges" && args.s("evidence_id").isNotEmpty()) {
             val retained = retainedEvidence(args.s("evidence_id")) ?: error("EVIDENCE_UNAVAILABLE: This source handle is unavailable in the current account, connection and conversation. Use github_context action=recovery to find retained source handles, or read exact ranges at the observed commit_sha. Do not repeat the unavailable handle.")
@@ -433,11 +436,14 @@ internal class GitHubRepositorySession(
         }
         val requested = if (action == "changed_since" && args.s("head").isNotBlank()) {
             val headRef = args.s("head")
-            val head = request("${root(owner, repo)}/commits/${GitHubWorkspaceClient.segment(headRef)}").jsonObject.s("sha")
-            if (!head.sha() || headRef.sha() && !headRef.equals(head, true) || args.s("commit_sha").let { it.isNotBlank() && !it.equals(head, true) }) {
+            val head = GitHubInventoryQuery.commitSha(args["head"])?.content ?: commitMetadata(root(owner, repo), headRef).s("sha")
+            if (!head.sha() || args.s("commit_sha").let { it.isNotBlank() && !it.equals(head, true) } || GitHubComparisonPage.conflictingPins(args, buildJsonObject { put("head_sha", head) })) {
                 throw GitHubReadValidation("EVIDENCE_REVISION_MISMATCH", buildJsonObject { put("message", "The comparison head does not match its requested revision.") })
             }
             JsonObject(args + ("commit_sha" to JsonPrimitive(head)))
+        } else if (action == "changed_since" && adaptiveReview && args.s("base").sha()) {
+            // Use the same immutable tree checkpoints for a full ref and its commit_sha continuation.
+            GitHubComparisonPage.pinnedHead(args)?.let { JsonObject(args + ("commit_sha" to it)) } ?: args
         } else {
             args
         }
@@ -587,7 +593,7 @@ internal class GitHubRepositorySession(
                 }
             }
             "commit_staged_patch" -> commitStage(context, args)
-            "changed_since" -> changed(context, args)
+            "changed_since" -> changed(context, requested)
             else -> error("Unknown repository session action: $action")
         }
     }
@@ -665,6 +671,7 @@ internal class GitHubRepositorySession(
                 if (args["allow_cached_source"] == JsonPrimitive(true)) cachedSource(blobScope(context), "blob:$sha") else null
             }
         }
+        val requestedSample = args["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         val tree = budget.run {
             if (action == "task_context_bundle") {
                 taskContextPhase(PhoneTaskContextPhase.TREE_SELECTION) {
@@ -674,7 +681,7 @@ internal class GitHubRepositorySession(
             } else if (cachedOnly) {
                 retainedTree(context) ?: throw PhoneRepositoryCachedSourceUnavailable()
             } else {
-                tree(context, continueDiscovery = action == "index", retryDiscovery = args["retry_failed"] == JsonPrimitive(true))
+                tree(context, continueDiscovery = action == "index" && !requestedSample, retryDiscovery = args["retry_failed"] == JsonPrimitive(true))
             }
         } ?: throw readBudgetExpired(context, "phone_index_tree")
         if (action == "task_context_bundle") return@withContext taskContextBundle(context, tree, args)
@@ -682,7 +689,6 @@ internal class GitHubRepositorySession(
         val focusSelection = RepositorySourcePriority.selection(store, accountId, owner, repo, context.commitSha)
         val focusedPaths = RepositorySourcePriority.resolve(entries.map { it.s("path") }, focusSelection.paths, tree["truncated"] != JsonPrimitive(true)).toSet()
         val allEligible = RepositorySourcePriority.ordered(indexableSourceEntries(entries), focusedPaths)
-        val requestedSample = args["qualification_scope"] == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE)
         require(args["qualification_scope"] == null || requestedSample) { "Unknown phone graph qualification scope." }
         val samplePaths = if (requestedSample) {
             val requested = (args["paths"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.distinct()
@@ -864,10 +870,21 @@ internal class GitHubRepositorySession(
         }
         inventoryComplete = inventoryComplete && inspected == true
         val treeComplete = tree["truncated"] != JsonPrimitive(true)
-        val selectionComplete = inventoryComplete && indexed == eligible.size && treeComplete
-        val coverageComplete = selectionComplete && !requestedSample
         val treeCanContinue = !treeComplete && tree["tree_capacity_reached"] != JsonPrimitive(true) && tree["tree_discovery_blocked"] != JsonPrimitive(true)
-        val more = !selectionComplete && (position < eligible.size || !cachedOnly && treeCanContinue)
+        val coverage = GitHubInspectionPlan.coverage(
+            sampleSize = samplePaths.size.takeIf { requestedSample },
+            eligible = eligible.size,
+            position = position,
+            observed = inventoryComplete,
+            indexed = indexed,
+            supported = indexedSupported,
+            partial = partialSupported,
+            truncated = shardsTruncated || inspect && cached.size != eligible.size,
+            treeComplete = treeComplete,
+            canDiscover = !cachedOnly && treeCanContinue
+        )
+        val coverageComplete = coverage.repositoryComplete
+        val more = coverage.continueIndex
         val status = buildJsonObject {
             batch?.filterKeys { it in setOf("prepared_through", "fetched_this_batch", "parsed_cached_this_batch", "reused_this_batch", "missing_cached_this_batch", "attempted_this_batch", "skipped_this_batch", "prepared_bytes_this_batch", "read_deadline_reached", "deferred_files", "stop_reason") }?.forEach { (name, value) -> put(name, value) }
             put("commit_sha", context.commitSha)
@@ -895,12 +912,14 @@ internal class GitHubRepositorySession(
                 put("network_pending", !coverageComplete || missingFocusedSources > 0)
             }
             put("bounded_qualification_supported", true)
-            put("qualification_candidate_paths", JsonArray(RepositorySourcePriority.sample(allEligible).map(::JsonPrimitive)))
+            // Source reads still pass through the pinned reader and its authorization checks.
+            put("index_required_for_targeted_read", false)
+            put("qualification_candidate_paths", JsonArray((if (requestedSample) samplePaths else RepositorySourcePriority.sample(allEligible)).map(::JsonPrimitive)))
             if (requestedSample) {
                 put("qualification_scope", RepositorySourcePriority.BOUNDED_SAMPLE)
                 put("qualification_paths", JsonArray(samplePaths.map(::JsonPrimitive)))
                 put("qualification_expected_files", eligible.size)
-                put("qualification_complete", selectionComplete && indexedSupported == eligible.size && partialSupported == 0)
+                put("qualification_complete", coverage.sampleComplete)
             }
             put("indexed_blobs", indexed)
             put("indexed_eligible_blobs", indexed)
@@ -922,7 +941,7 @@ internal class GitHubRepositorySession(
             put("complete", coverageComplete)
             put("coverage_complete", coverageComplete)
             put("processing_complete", coverageComplete || position == eligible.size)
-            put("preparation_finished", position == eligible.size && treeComplete)
+            put("preparation_finished", coverage.preparationFinished)
             put("has_more", more)
             if (more) put("index_cursor", cursorPrefix + position)
             put("cached_sources_truncated", !inventoryComplete || shardsTruncated || inspect && unparsedCached > 0)

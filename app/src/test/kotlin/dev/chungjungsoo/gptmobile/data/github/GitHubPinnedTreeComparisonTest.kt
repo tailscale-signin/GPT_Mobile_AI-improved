@@ -70,6 +70,30 @@ class GitHubPinnedTreeComparisonTest {
         adaptiveReview = enabled
     )
 
+    @Test fun shaInRefReusesTheSameCompletedTreeWithoutASecondRecursiveOrPatchRead() = runTest {
+        val requests = mutableListOf<String>()
+        val client = session { path ->
+            requests += path
+            when (path) {
+                "$root/git/trees/$left?recursive=1" -> throw GitHubResponseTooLarge()
+                "$root/git/trees/$left" -> tree(left, emptyList())
+                "$root/git/trees/$right" -> tree(right, (1..3).map { entry("File$it.kt", id(it)) })
+                else -> error("Unexpected target or patch request: $path")
+            }
+        }
+        val first = client.execute("changed_since", "owner", "repo", args).jsonObject
+        val alias = JsonObject(args - "commit_sha" + ("ref" to JsonPrimitive(head.uppercase())))
+        val second = client.execute("changed_since", "owner", "repo", alias).jsonObject
+        assertEquals(JsonPrimitive("PINNED_TREE_PAIR"), second["comparison_method"])
+        assertEquals(JsonPrimitive(3), second["files_total"])
+        assertEquals(first, second)
+        assertEquals(3, requests.size)
+        val conflict = JsonObject(args + ("ref" to JsonPrimitive(id(5))))
+        val failure = runCatching { client.execute("changed_since", "owner", "repo", conflict) }.exceptionOrNull()
+        assertEquals("EVIDENCE_REVISION_MISMATCH", (failure as? GitHubReadValidation)?.code)
+        assertEquals(3, requests.size)
+    }
+
     @Test fun oversizedPatchKeepsThePinnedInventoryAndDoesNotRetryOnAnotherPage() = runTest {
         var attempts = 0
         val client = session { path ->

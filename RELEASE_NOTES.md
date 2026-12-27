@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Keep GitHub checks on the selected revision, resume large comparisons and preserve verified work when a connection drops or an answer reaches its length limit.
 - Create and edit images in chat with Image Studio. Choose the destination before sending a prompt or an image. Image-only conversations keep their own history.
 - Browse 26 optional marketplace integrations. Compatible paired Gateways can sync these connections and run approved lookups on the PC. Amazon and Smartwatch Health Connect start off and require permission.
 - Enable Virtual Assist in Voice Chat for greetings and spoken reminders. Turn on recurring topics in Memory to rank interests based on repeated questions.

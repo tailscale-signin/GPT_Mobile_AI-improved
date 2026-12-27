@@ -113,7 +113,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 }
                 if (arguments.text("action") in setOf("logs", "failure", "jobs", "job")) {
                     val hintData = if (arguments.text("action") == "jobs") JsonObject(data + ("jobs" to JsonArray((data["jobs"] as? JsonArray).orEmpty().filter { (it as? JsonObject)?.text("conclusion") in FAILED_CONCLUSIONS }))) else JsonObject(data)
-                    val hints = dev.chungjungsoo.gptmobile.data.github.GitHubReviewSourceHints.exactSourceLocations(hintData)
+                    val hints = dev.chungjungsoo.gptmobile.data.github.GitHubReviewSourceHints.exactSourceLocations(hintData, ciObservation = true)
                     if (hints.isNotEmpty()) put("exact_source_locations", JsonArray(hints))
                 }
                 for (collection in listOf("workflow_runs", "jobs", "workflows")) {

@@ -179,6 +179,7 @@ internal class StudioTransport(
             PrivacyModeStore.requireUnprotectedTransport()
             val key = ApiCredentialRotator.parseKeys(profile?.token).firstOrNull()
             val longRequest = verb == HttpMethod.Post && route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER)
+            val gatewayUpload = route == StudioRoute.GATEWAY && verb == HttpMethod.Post && encoded.length > 1_048_576
             try {
                 (signed?.http ?: http).prepareRequest(signed?.endpoint ?: origin + path) {
                     method = verb
@@ -204,11 +205,12 @@ internal class StudioTransport(
                     timeout {
                         connectTimeoutMillis = 5_000L
                         requestTimeoutMillis = when {
-                            longRequest -> 900_000L
+                            longRequest -> STUDIO_PAID_TIMEOUT_MS
+                            gatewayUpload -> 210_000L
                             path.endsWith("/models") || path.endsWith("/endpoints") -> 9_000L
                             else -> 45_000L
                         }
-                        socketTimeoutMillis = if (longRequest) 900_000L else 45_000L
+                        socketTimeoutMillis = if (longRequest) STUDIO_PAID_TIMEOUT_MS else 45_000L
                     }
                     if (body != null) {
                         contentType(ContentType.Application.Json)

@@ -214,12 +214,56 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
         HttpClient(engine) { install(HttpTimeout) }.use { http ->
             val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
             val events = mutableListOf<StudioProgress>()
-            val output = client.renderRouter(StudioRequest(model, "Film set"), policy, null, StudioInputs()) { events += it }.single()
+            val output = client.renderRouter(StudioRequest(model, "Film set", quality = StudioQuality.INSTANT), policy, null, StudioInputs()) { events += it }.single()
             assertEquals("data", events.last().preview!!.decodeToString())
             assertEquals("done", output.bytes.decodeToString())
             assertEquals(0.12, output.receipt.costUsd)
         }
         assertEquals(2, engine.requestHistory.size)
+    }
+
+    @Test fun resumableTextRenderSavesTaskIdBeforePollingEvenWhenTheEndpointCanStream() = runTest {
+        val events = mutableListOf<StudioProgress>()
+        var submitted = 0
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/images/models/vendor/image/endpoints" -> respond("""{"endpoints":[{"provider_slug":"vendor","supports_streaming":true}]}""")
+                "/api/v1/images/jobs" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    submitted++
+                    respond("""{"id":"paid-task-123"}""")
+                }
+                "/api/v1/images/jobs/paid-task-123" -> {
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertEquals("paid-task-123", events.last().remoteId)
+                    respond("""{"id":"paid-task-123","status":"failed"}""")
+                }
+                else -> error("Unexpected request")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER)
+            assertTrue(runCatching { client.renderRouter(StudioRequest(model, "Film set"), policy, null, StudioInputs()) { events += it } }.isFailure)
+        }
+        assertEquals(1, submitted)
+        assertEquals(3, engine.requestHistory.size)
+    }
+
+    @Test fun unavailableGatewayDoesNotMarkSubmissionOrSendImages() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/v1/gateway/images/models", request.url.encodedPath)
+            throw IOException("offline")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+            val events = mutableListOf<StudioProgress>()
+            val result = runCatching {
+                client.renderGateway(StudioRequest(checkpoint, "Test"), "12345678", null, StudioInputs()) { events += it }
+            }
+            assertTrue(result.exceptionOrNull() is IOException)
+            assertTrue(events.isEmpty())
+        }
     }
 
     @Test fun asyncSubmissionIsNeverRetriedAfterUncertainDelivery() = runTest {

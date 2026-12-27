@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-enum class StudioStage { QUEUED, RUNNING, COMPLETE, FAILED, STOPPED }
+enum class StudioStage { QUEUED, RUNNING, COMPLETE, FAILED, STOPPED, DAMAGED, PAUSED }
 
 @Serializable
 data class StudioJob(
@@ -46,17 +46,41 @@ internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
     }
 
     suspend fun load() = gate.withLock {
-        if (loaded) return@withLock
+        if (!loaded) readLibrary()
+    }
+
+    suspend fun reload() = gate.withLock {
+        check(!ephemeral)
+        readLibrary()
+    }
+
+    private fun readLibrary() {
         if (!ephemeral) {
             state.value = root.listFiles().orEmpty().mapNotNull { dir ->
-                runCatching {
-                    val file = File(dir, "job.json")
-                    if (file.length() !in 1..1_048_576) return@runCatching null
-                    val job = json.decodeFromString<StudioJob>(file.readText())
+                if (!dir.isDirectory ||
+                    runCatching { directory(dir.name) }.getOrNull() != dir ||
+                    dir.canonicalFile != File(root.canonicalFile, dir.name)
+                ) {
+                    return@mapNotNull null
+                }
+                File(dir, "job.json").readStudioRecord { text ->
+                    val job = json.decodeFromString<StudioJob>(text)
                     require(directory(job.id) == dir)
+                    (job.request.references + listOfNotNull(job.request.mask, job.preview)).forEach {
+                        require(File(it).canonicalFile.parentFile == dir.canonicalFile)
+                    }
                     job.images.forEach { require(File(it.path).canonicalFile.parentFile == dir.canonicalFile) }
                     job
-                }.getOrNull()
+                } ?: StudioJob(
+                    id = dir.name,
+                    roomId = 0,
+                    roomCreated = 0,
+                    afterTurn = 0,
+                    created = dir.lastModified(),
+                    stage = StudioStage.DAMAGED,
+                    status = "Damaged item",
+                    request = StudioRequest(StudioModel(StudioRoute.DEVICE, "damaged", ""), "")
+                )
             }.sortedByDescending { it.created }
         }
         loaded = true
@@ -73,7 +97,10 @@ internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
                 out.write(data)
                 out.fd.sync()
             }
-            check(partial.renameTo(File(dir, "job.json"))) { "Image history could not be saved." }
+            val record = File(dir, "job.json")
+            record.invalidateStudioMirror()
+            check(partial.renameTo(record)) { "Image history could not be saved." }
+            record.mirrorStudioRecord(data)
         }
         state.value = (state.value.filterNot { it.id == job.id } + job).sortedByDescending { it.created }
     }
@@ -90,6 +117,14 @@ internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
         require(next.id == current.id && next.request == current.request)
         if (next != current) write(next)
         next
+    }
+
+    /** Never transition a remote job back to queued. This path can only poll an existing ID. */
+    suspend fun resumeRemote(id: String): StudioJob = gate.withLock {
+        val job = checkNotNull(state.value.singleOrNull { it.id == id && it.stage == StudioStage.PAUSED })
+        check(!ephemeral && job.remoteId?.matches(studioJobId) == true && job.request.model.route != StudioRoute.DEVICE)
+        check(state.value.count { it.active } < 8) { "Finish or cancel a render before resuming another." }
+        job.copy(stage = StudioStage.RUNNING, status = "Reconnecting").also(::write)
     }
 
     suspend fun update(image: StudioImage) = gate.withLock {

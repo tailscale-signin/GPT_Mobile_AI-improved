@@ -67,6 +67,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.photoOutputSize
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -257,7 +258,7 @@ internal fun StudioDetail(
                 onHistory = { history = true },
                 privateMode = privateMode
             ) { close ->
-                StudioAction(Icons.Rounded.AspectRatio, "Upscale") {
+                StudioAction(Icons.Rounded.AspectRatio, "Upscale", enabled = photoOutputSize(image.width, image.height, StudioOperation.UPSCALE) != null) {
                     close()
                     onDraft(image.draft(StudioOperation.UPSCALE).changeModel(StudioRoute.DEVICE))
                 }

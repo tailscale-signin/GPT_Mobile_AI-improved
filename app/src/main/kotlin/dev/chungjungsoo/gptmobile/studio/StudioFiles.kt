@@ -11,50 +11,90 @@ import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
-import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.BitSet
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+/** Preserve the original grid. Never quietly downsample in order to advertise an upscale. */
+internal fun photoOutputSize(width: Int, height: Int, operation: StudioOperation): Pair<Int, Int>? {
+    val pixels = width.toLong() * height
+    if (width !in 1..8192 || height !in 1..8192 || pixels > 16_777_216L) return null
+    if (operation != StudioOperation.UPSCALE) return width to height
+    val factor = minOf(2.0, sqrt(16_777_216.0 / pixels), 8192.0 / maxOf(width, height))
+    val w = (width * factor).toInt()
+    val h = (height * factor).toInt()
+    return if (w > width && h > height) w to h else null
+}
+
 internal object StudioPixels {
-    /** Only flood colours connected to a border, preserving isolated matching areas. */
-    fun cutout(pixels: IntArray, width: Int) {
-        require(width > 0 && pixels.size >= width && pixels.size % width == 0)
-        val queue = IntArray(pixels.size)
+    /** Flood across tile boundaries with two bit masks. Never allocate full-image pixel or queue arrays. */
+    fun background(width: Int, height: Int, corners: IntArray, read: (Int, IntArray) -> Unit): BitSet {
+        val count = width * height
+        val candidates = BitSet(count)
+        val connected = BitSet(count)
+        val row = IntArray(width)
+        for (y in 0 until height) {
+            read(y, row)
+            for (x in 0 until width) {
+                val pixel = row[x]
+                if (pixel ushr 24 != 0 &&
+                    corners.any { bg ->
+                        abs((pixel shr 16 and 255) - (bg shr 16 and 255)) +
+                            abs((pixel shr 8 and 255) - (bg shr 8 and 255)) + abs((pixel and 255) - (bg and 255)) < 52
+                    }
+                ) {
+                    candidates.set(y * width + x)
+                }
+            }
+        }
+        var queue = IntArray(maxOf(4, 2 * width + 2 * height))
         var head = 0
         var tail = 0
-        val corners = intArrayOf(pixels.first(), pixels[width - 1], pixels[pixels.size - width], pixels.last())
         fun visit(index: Int) {
-            val pixel = pixels[index]
-            if (pixel ushr 24 == 0) return
-            if (corners.none { bg ->
-                    abs((pixel shr 16 and 255) - (bg shr 16 and 255)) +
-                        abs((pixel shr 8 and 255) - (bg shr 8 and 255)) + abs((pixel and 255) - (bg and 255)) < 52
+            if (!candidates[index]) return
+            candidates.clear(index)
+            connected.set(index)
+            if (tail == queue.size) {
+                if (head < tail / 2) {
+                    queue = queue.copyOf(queue.size * 2)
+                } else {
+                    queue.copyInto(queue, 0, head, tail)
+                    tail -= head
+                    head = 0
                 }
-            ) {
-                return
             }
-            pixels[index] = 0
             queue[tail++] = index
         }
         for (x in 0 until width) {
             visit(x)
-            visit(pixels.size - width + x)
+            visit(count - width + x)
         }
-        for (row in pixels.indices step width) {
-            visit(row)
-            visit(row + width - 1)
+        for (y in 0 until count step width) {
+            visit(y)
+            visit(y + width - 1)
         }
         while (head < tail) {
             val index = queue[head++]
             if (index >= width) visit(index - width)
-            if (index + width < pixels.size) visit(index + width)
+            if (index + width < count) visit(index + width)
             if (index % width != 0) visit(index - 1)
             if (index % width != width - 1) visit(index + 1)
         }
-        require(tail in 1 until pixels.size) { "Try a photo with a distinct, solid background." }
+        require(connected.cardinality() in 1 until count) { "Try a photo with a distinct, solid background." }
+        return connected
+    }
+
+    fun cutout(pixels: IntArray, width: Int) {
+        require(width > 0 && pixels.size >= width && pixels.size % width == 0)
+        val corners = intArrayOf(pixels.first(), pixels[width - 1], pixels[pixels.size - width], pixels.last())
+        val background = background(width, pixels.size / width, corners) { y, row ->
+            pixels.copyInto(row, 0, y * width, (y + 1) * width)
+        }
+        for (i in pixels.indices) if (background[i]) pixels[i] = 0
     }
 
     fun blend(source: Int, generated: Int, weight: Int): Int {
@@ -101,22 +141,37 @@ internal object StudioFiles {
         file.outputStream().buffered().use { check(compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
-    private fun decode(context: Context, value: String): Bitmap {
-        val source = if (value.startsWith("content://")) {
-            ImageDecoder.createSource(context.contentResolver, Uri.parse(value))
-        } else {
-            val file = File(if (value.startsWith("file://")) requireNotNull(Uri.parse(value).path) else value).canonicalFile
-            require(
-                listOf(context.filesDir, context.cacheDir, context.noBackupFilesDir).any {
-                    file.path.startsWith(it.canonicalPath + File.separator)
-                }
-            ) { "Choose this image again with the photo picker." }
-            ImageDecoder.createSource(file)
-        }
-        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+    private fun source(context: Context, value: String): ImageDecoder.Source = if (value.startsWith("content://")) {
+        ImageDecoder.createSource(context.contentResolver, Uri.parse(value))
+    } else {
+        val file = File(if (value.startsWith("file://")) requireNotNull(Uri.parse(value).path) else value).canonicalFile
+        require(
+            listOf(context.filesDir, context.cacheDir, context.noBackupFilesDir).any {
+                file.path.startsWith(it.canonicalPath + File.separator)
+            }
+        ) { "Choose this image again with the photo picker." }
+        ImageDecoder.createSource(file)
+    }
+
+    fun photoSize(context: Context, value: String, operation: StudioOperation): Pair<Int, Int>? {
+        var size: Pair<Int, Int>? = null
+        ImageDecoder.decodeBitmap(source(context, value)) { decoder, info, _ ->
+            size = photoOutputSize(info.size.width, info.size.height, operation)
+            decoder.setTargetSize(1, 1)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }.recycle()
+        return size
+    }
+
+    private fun decode(context: Context, value: String, localTool: StudioOperation?): Bitmap {
+        return ImageDecoder.decodeBitmap(source(context, value)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
             val (w, h) = info.size.width to info.size.height
+            if (localTool != null) {
+                require(photoOutputSize(w, h, localTool) != null) { "Photo too large for this tool. Choose a smaller image." }
+                return@decodeBitmap
+            }
             val scale = minOf(1.0, 2048.0 / maxOf(w, h))
             decoder.setTargetSize(maxOf(1, (w * scale).toInt()), maxOf(1, (h * scale).toInt()))
         }
@@ -129,11 +184,12 @@ internal object StudioFiles {
         suspend fun copy(source: String, name: String): String {
             currentCoroutineContext().ensureActive()
             val file = File(dir, name)
-            val bitmap = decode(context, source)
+            val tool = request.operation.takeIf { request.model == tools }
+            val bitmap = decode(context, source, tool)
             try {
                 bitmap.png(file)
                 total += file.length()
-                require(total <= 40L * 1024 * 1024) { "Choose fewer or smaller references." }
+                require(total <= (if (tool != null) 72 else 40) * STUDIO_MIB) { "Choose fewer or smaller references." }
             } finally {
                 bitmap.recycle()
             }
@@ -167,9 +223,10 @@ internal object StudioFiles {
 
     suspend fun photoTools(request: StudioRequest): StudioOutput {
         val input = requireNotNull(BitmapFactory.decodeFile(request.references.single()))
-        val factor = if (request.operation == StudioOperation.UPSCALE) 2 else 1
-        val w = input.width * factor
-        val h = input.height * factor
+        val (w, h) = checkNotNull(photoOutputSize(input.width, input.height, request.operation)) {
+            input.recycle()
+            "Photo too large for this tool. Choose a smaller image."
+        }
         val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         try {
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -183,10 +240,20 @@ internal object StudioFiles {
             Canvas(output).drawBitmap(input, null, Rect(0, 0, w, h), paint)
             input.recycle()
             if (request.operation == StudioOperation.REMOVE_BACKGROUND) {
-                val pixels = IntArray(w * h)
-                output.getPixels(pixels, 0, w, 0, 0, w, h)
-                StudioPixels.cutout(pixels, w)
-                output.setPixels(pixels, 0, w, 0, 0, w, h)
+                val corners = intArrayOf(output.getPixel(0, 0), output.getPixel(w - 1, 0), output.getPixel(0, h - 1), output.getPixel(w - 1, h - 1))
+                val context = currentCoroutineContext()
+                val background = StudioPixels.background(w, h, corners) { y, row ->
+                    context.ensureActive()
+                    output.getPixels(row, 0, w, 0, y, w, 1)
+                }
+                val tile = IntArray(w * 32)
+                for (y in 0 until h step 32) {
+                    context.ensureActive()
+                    val rows = minOf(32, h - y)
+                    output.getPixels(tile, 0, w, 0, y, w, rows)
+                    for (i in 0 until w * rows) if (background[y * w + i]) tile[i] = 0
+                    output.setPixels(tile, 0, w, 0, y, w, rows)
+                }
             } else {
                 val rows = Array(3) { IntArray(w) }
                 val result = IntArray(w)
@@ -199,9 +266,10 @@ internal object StudioFiles {
                     }
                 }
             }
-            val data = ByteArrayOutputStream()
-            check(output.compress(Bitmap.CompressFormat.PNG, 100, data))
-            return StudioOutput(data.toByteArray(), StudioReceipt(tools.id, "Android photo tools", "CPU", costUsd = 0.0))
+            // Stream the PNG into this job's staging directory instead of retaining two large byte arrays.
+            val file = File(File(request.references.single()).parentFile, "photo-output.part")
+            output.png(file)
+            return StudioOutput(ByteArray(0), StudioReceipt(tools.id, "Android photo tools", "CPU", costUsd = 0.0), file)
         } finally {
             input.recycle()
             output.recycle()
@@ -240,9 +308,15 @@ internal object StudioFiles {
 
     suspend fun materialize(dir: File, job: StudioJob, working: StudioRequest, output: StudioOutput, millis: Long): StudioImage {
         val data = output.bytes
-        require(data.size in 1..48 * 1024 * 1024)
+        val photo = output.stagedPhoto
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+        if (photo != null) {
+            require(working.model == tools && working.mask == null && photo == File(dir, "photo-output.part") && photo.length() in 1..72 * STUDIO_MIB)
+            BitmapFactory.decodeFile(photo.path, opts)
+        } else {
+            require(data.size in 1..48 * 1024 * 1024)
+            BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+        }
         require(opts.outWidth > 0 && opts.outHeight > 0 && opts.outWidth.toLong() * opts.outHeight <= 16_777_216L) { "Invalid image or unsupported dimensions." }
         val ext = when (opts.outMimeType) {
             "image/png" -> "png"
@@ -252,7 +326,9 @@ internal object StudioFiles {
         }
         val id = UUID.randomUUID().toString()
         val dest = File(dir, id + if (working.mask != null) ".png" else ".$ext")
-        if (working.mask != null) {
+        if (photo != null) {
+            check(photo.renameTo(dest))
+        } else if (working.mask != null) {
             composite(working, data, dest)
             BitmapFactory.decodeFile(dest.path, opts)
         } else {

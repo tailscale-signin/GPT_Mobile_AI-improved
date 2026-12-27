@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.studio.mesh
 
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.data.security.SecretVaultException
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,6 +52,33 @@ class TripoProfileTest {
         assertNull(reopened.key())
         assertNull(reopened.revision())
         assertEquals(setOf("unrelated"), vault.records.keys)
+    }
+
+    @Test
+    fun bothSettingsAndStudioCanRecoverLegacyReceiptsWithoutAuthorizingADifferentKey() = runBlocking {
+        val root = Files.createTempDirectory("tripo-recovery").toFile()
+        try {
+            val store = MeshLibrary(root)
+            store.load()
+            val local = TripoProfile(vault) { store }
+            local.save(fixture)
+            val reviewed = tripoEngine(requireNotNull(local.revision()))
+            val row = MeshRecord(title = "Mug", operation = "generate", engine = reviewed, phase = "running", remote = "paid-123")
+            store.insert(row)
+            local.save(fixture)
+            store.reload()
+            val bound = store.records.value.single()
+            assertTrue(bound.tripoKeyBinding.isNotEmpty())
+            assertEquals(fixture, local.key(bound))
+            local.save(fixture + "2")
+            assertTrue(runCatching { local.key(bound) }.isFailure)
+            local.clear()
+            assertNull(local.key(bound))
+            local.save(fixture)
+            assertEquals(fixture, local.key(bound))
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

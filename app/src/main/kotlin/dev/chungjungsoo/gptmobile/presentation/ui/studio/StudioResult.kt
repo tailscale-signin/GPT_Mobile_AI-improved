@@ -76,16 +76,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioStage
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 
@@ -106,6 +109,7 @@ internal fun StudioResult(
     onUpdate: (StudioImage) -> Unit,
     onDraft: (StudioForm) -> Unit,
     privateMode: Boolean = false,
+    onResume: (() -> Unit)? = null,
     versions: (StudioImage) -> List<StudioImage> = { listOf(it) }
 ) {
     val colours = MaterialTheme.colorScheme
@@ -193,7 +197,11 @@ internal fun StudioResult(
                             Modifier.padding(top = 12.dp),
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        TextButton(onClick = { onEditPrompt(job.request) }) { Text("Edit prompt") }
+                        if (job.stage == StudioStage.PAUSED && onResume != null && !privateMode) {
+                            TextButton(onClick = onResume) { Text(stringResource(R.string.retry)) }
+                        } else {
+                            TextButton(onClick = { onEditPrompt(job.request) }) { Text("Edit prompt") }
+                        }
                     }
                     IconButton(onClick = { dismissed = true }) { Icon(Icons.Rounded.Close, "Dismiss request") }
                 }

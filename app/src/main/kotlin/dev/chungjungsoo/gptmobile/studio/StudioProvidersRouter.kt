@@ -9,10 +9,12 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -226,7 +228,9 @@ internal suspend fun StudioTransport.renderRouter(
         val selected = request.copy(model = routerEndpoint(request, policy))
         val payload = routerPayload(selected, policy, inputs)
         val stream = selected.model.supportsStream && selected.count == 1
-        val async = !stream && !policy.noStorage && inputs.images.isEmpty()
+        // Prefer a recoverable ID for text renders. Preserve Instant previews, reference
+        // handling and every profile restriction on remote storage.
+        val async = !policy.noStorage && inputs.images.isEmpty() && !(stream && request.quality == StudioQuality.INSTANT)
         progress(StudioProgress("Rendering with OpenRouter"))
         if (!async) {
             val body = JsonObject(payload + ("stream" to JsonPrimitive(stream)))
@@ -237,14 +241,16 @@ internal suspend fun StudioTransport.renderRouter(
         } catch (failure: StudioHttpFailure) {
             // A rejected request (e.g. account disallows signed URLs) never created a job.
             if (failure.code != 400) throw failure
-            return exchange("/images", payload) { readRouterImages(it, selected, progress) }
+            val body = JsonObject(payload + ("stream" to JsonPrimitive(stream)))
+            return exchange("/images", body) { readRouterImages(it, selected, progress) }
         }
         requireNotNull(accepted.textAt("id"))
     } else {
         resume
     }
     require(studioJobId.matches(id))
-    progress(StudioProgress("Queued on OpenRouter", remoteId = id))
+    // A worker stop must not interrupt persistence between acknowledgement and the first poll.
+    withContext(NonCancellable) { progress(StudioProgress("Queued on OpenRouter", remoteId = id)) }
     for (attempt in 0 until 480) {
         val state = retryStudioRead { json("/images/jobs/$id") }
         check(state.textAt("id") == null || state.textAt("id") == id)

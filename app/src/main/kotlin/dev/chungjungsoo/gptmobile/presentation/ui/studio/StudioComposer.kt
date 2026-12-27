@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,17 +49,44 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.studio.StudioFiles
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private data class PhotoPlan(val problem: String? = null, val size: String? = null)
+
+@Composable
+private fun StudioForm.photoPlan(model: StudioModel?): PhotoPlan {
+    if (model == null || model != StudioFiles.tools || references.size != 1 || operation !in model.operations) return PhotoPlan()
+    val context = LocalContext.current
+    val source = references.single()
+    var plan by remember(context, source, operation) { mutableStateOf(PhotoPlan(context.getString(R.string.studio_photo_check))) }
+    LaunchedEffect(context, source, operation) {
+        val size = withContext(Dispatchers.IO) {
+            runCatching { StudioFiles.photoSize(context, source, operation) }.getOrNull()
+        }
+        plan = if (size == null) {
+            PhotoPlan(context.getString(R.string.studio_photo_limit))
+        } else {
+            PhotoPlan(size = context.getString(R.string.studio_photo_size, size.first, size.second))
+        }
+    }
+    return plan
+}
 
 @Composable
 internal fun StudioComposer(
@@ -73,7 +101,8 @@ internal fun StudioComposer(
 ) {
     val options = remember(models, form.route, privateMode) { form.available(models, privateMode) }
     val current = form.select(options)
-    val problem = form.problem(current)
+    val photo = form.photoPlan(current)
+    val problem = form.problem(current) ?: photo.problem
     var selectModel by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<StudioRequest?>(null) }
     val colours = MaterialTheme.colorScheme
@@ -142,7 +171,7 @@ internal fun StudioComposer(
                             if (enabled) Icon(Icons.Rounded.ExpandMore, "Choose model")
                         }
                         val explanation = when {
-                            tools -> "Automatic CPU tools support 2× resize with sharpening, light and colour correction, and flat-background cutout. Inputs are limited to 2,048 px on the longest side."
+                            tools -> stringResource(R.string.studio_photo_limits)
                             current == null && !loading -> when (form.route) {
                                 StudioRoute.OPENROUTER, StudioRoute.GEMINI -> "Enable a profile with a compatible model, then refresh."
                                 StudioRoute.GATEWAY -> "Connect your Gateway and enable Image Rendering, then refresh."
@@ -176,6 +205,7 @@ internal fun StudioComposer(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                photo.size?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
                 if (!loading && problem != null) Text(problem, style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant)
                 Button(
                     onClick = {
@@ -346,7 +376,8 @@ internal fun StudioReview(
     onSendAsText: ((String) -> Unit)?
 ) {
     val model = form.select(form.available(models, privateMode))
-    val problem = form.problem(model)
+    val photo = form.photoPlan(model)
+    val problem = form.problem(model) ?: photo.problem
     val title = if (form.operation == StudioOperation.EDIT) "Review edit" else form.operation.title + " image"
     val colours = MaterialTheme.colorScheme
     StudioPanel(title, onClose, privateMode) {
@@ -395,6 +426,7 @@ internal fun StudioReview(
         } else if (privateMode) {
             Text("Private session · Device only", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
         }
+        photo.size?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
         val warning = error ?: problem.takeUnless { loading }
         if (!warning.isNullOrBlank()) Text(warning, Modifier.padding(top = 12.dp), color = colours.error, style = MaterialTheme.typography.bodyMedium)
         Button(

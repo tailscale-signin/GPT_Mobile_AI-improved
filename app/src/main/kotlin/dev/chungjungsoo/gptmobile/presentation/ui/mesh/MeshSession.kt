@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.studio.exportDamagedMedia
 import dev.chungjungsoo.gptmobile.studio.mesh.GLB_LIMIT
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudBlocked
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
@@ -23,6 +24,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
 import dev.chungjungsoo.gptmobile.studio.mesh.meshError
 import dev.chungjungsoo.gptmobile.studio.privateStudio
+import dev.chungjungsoo.gptmobile.studio.requireStudioSpace
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -459,6 +461,7 @@ internal class MeshSession(
         withContext(Dispatchers.IO) {
             library.load()
             val file = library.artifact(row)
+            if (uri != null) requireStudioSpace(file, GLB_LIMIT.toLong(), mesh = true)
             check(requireNotNull(file.parentFile).mkdirs())
             try {
                 if (uri == null) {
@@ -496,6 +499,16 @@ internal class MeshSession(
         val library = requireNotNull(store)
         withContext(Dispatchers.IO) {
             library.change(row.id) { it.editDetails(name, group, favourite) }
+        }
+    }
+
+    fun exportDamaged(row: MeshRecord, destination: Uri) = action(row = row) {
+        val library = requireNotNull(store)
+        check(!privateMode && !library.ephemeral && visible && detail == row.id && row.phase == "damaged" && row in library.records.value)
+        withContext(Dispatchers.IO) {
+            requireNotNull(context.contentResolver.openOutputStream(destination, "wt")).use { output ->
+                library.directory(row.id).exportDamagedMedia(mesh = true, output = output)
+            }
         }
     }
 

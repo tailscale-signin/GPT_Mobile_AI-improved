@@ -92,7 +92,7 @@ internal fun MeshTripoProfile(
                 when {
                     action == TripoAction.Remove -> "Remove this key? Unfinished jobs will lose tracking. Revoke the key separately in Tripo."
                     action == TripoAction.Overview -> "Key saved on this device. Saving does not verify it with Tripo."
-                    configured -> "Replacing this key stops tracking unfinished jobs, even if you enter the same key. Tripo may still charge for them."
+                    configured -> "Submitted jobs stay linked to the original key. Re-enter that key to resume tracking. Tripo may still charge for unfinished jobs."
                     else -> "Save one encrypted key on this device. Saving won’t contact Tripo or start a job."
                 },
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },

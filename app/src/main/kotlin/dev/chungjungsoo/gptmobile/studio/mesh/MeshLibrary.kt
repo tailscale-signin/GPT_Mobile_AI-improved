@@ -4,8 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.util.AtomicFile
 import androidx.work.WorkManager
+import dev.chungjungsoo.gptmobile.studio.invalidateStudioMirror
+import dev.chungjungsoo.gptmobile.studio.mirrorStudioRecord
+import dev.chungjungsoo.gptmobile.studio.privateStudioCleanup
+import dev.chungjungsoo.gptmobile.studio.readStudioRecord
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
@@ -76,7 +79,7 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
     )
 
     fun purgeInputs(row: MeshRecord) {
-        if (row.phase != "queued") {
+        if (row.phase !in setOf("queued", "unsent")) {
             for (i in 0..3) File(directory(row.id), "ref-$i").delete()
         }
     }
@@ -86,7 +89,7 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
         val dir = directory(row.id)
         require(row.refs in 0..4)
         val restored = when {
-            row.phase == "queued" && (0 until row.refs).any { File(dir, "ref-$it").length() == 0L } ->
+            row.phase in setOf("queued", "unsent") && (0 until row.refs).any { File(dir, "ref-$it").length() == 0L } ->
                 row.copy(phase = "failed", status = "Input file missing. Select it again.")
             row.file.isNotEmpty() && !artifact(row).isFile -> {
                 val remote = row.remote.isNotBlank() && row.engine != null
@@ -103,39 +106,61 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
     }
 
     suspend fun load() = withContext(Dispatchers.IO) {
+        lock.withLock { if (!loaded) readLibrary() }
+    }
+
+    suspend fun reload() = withContext(Dispatchers.IO) {
         lock.withLock {
-            if (loaded) return@withLock
-            if (!ephemeral) {
-                rows.value = root.listFiles().orEmpty().mapNotNull { dir ->
-                    if (!dir.isDirectory || runCatching { directory(dir.name) }.getOrNull() != dir) return@mapNotNull null
-                    val row = runCatching {
-                        val doc = AtomicFile(File(dir, "asset.json")).readFully()
-                        val saved = codec.decodeFromString<MeshRecord>(doc.decodeToString())
-                        require(dir == directory(saved.id))
-                        recover(saved)
-                    }.getOrNull()
-                    // A crash while copying inputs or streaming output can precede the atomic journal update.
-                    dir.listFiles().orEmpty().forEach { file ->
-                        if (file.name.startsWith("receiving.") || (row == null && file.name.startsWith("ref-"))) file.delete()
-                    }
-                    row
-                }.sortedByDescending { it.created }
-            }
-            loaded = true
+            check(!ephemeral)
+            readLibrary()
         }
+    }
+
+    private fun readLibrary() {
+        if (!ephemeral) {
+            rows.value = root.listFiles().orEmpty().mapNotNull { dir ->
+                if (!dir.isDirectory ||
+                    runCatching { directory(dir.name) }.getOrNull() != dir ||
+                    dir.canonicalFile != File(root.canonicalFile, dir.name)
+                ) {
+                    return@mapNotNull null
+                }
+                val row = File(dir, "asset.json").readStudioRecord { text ->
+                    val saved = codec.decodeFromString<MeshRecord>(text)
+                    require(dir == directory(saved.id))
+                    recover(saved)
+                }
+                // Only a fully committed manifest can authorize resumed work.
+                dir.listFiles().orEmpty().forEach { file ->
+                    if (file.name.startsWith("receiving.") || (row == null && file.name.startsWith("ref-"))) file.delete()
+                }
+                row ?: MeshRecord(
+                    id = dir.name,
+                    title = "Damaged item",
+                    phase = "damaged",
+                    status = "Open to recover files or remove this item.",
+                    created = dir.lastModified()
+                )
+            }.sortedByDescending { it.created }
+        }
+        loaded = true
     }
 
     private fun save(row: MeshRecord) {
         if (!ephemeral) {
-            val file = AtomicFile(File(directory(row.id), "asset.json"))
-            val stream = file.startWrite()
-            try {
-                stream.write(codec.encodeToString(MeshRecord.serializer(), row).encodeToByteArray())
-                file.finishWrite(stream)
-            } catch (e: Exception) {
-                file.failWrite(stream)
-                throw e
+            val dir = directory(row.id)
+            check(dir.isDirectory || dir.mkdirs())
+            val file = File(dir, "asset.json")
+            val data = codec.encodeToString(MeshRecord.serializer(), row).encodeToByteArray()
+            require(data.size <= 1_048_576)
+            val partial = File(dir, "asset.part")
+            partial.outputStream().use { out ->
+                out.write(data)
+                out.fd.sync()
             }
+            file.invalidateStudioMirror()
+            check(partial.renameTo(file)) { "3D · Could not save the model record." }
+            file.mirrorStudioRecord(data)
         }
         rows.value = (rows.value.filterNot { it.id == row.id } + row).sortedByDescending { it.created }
     }
@@ -167,7 +192,6 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
 
     companion object {
         private val stores = mutableMapOf<File, MeshLibrary>()
-        private val privateRoots = mutableSetOf<File>()
 
         @Synchronized
         fun open(context: Context): MeshLibrary {
@@ -178,7 +202,7 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
         @Synchronized
         fun privateSession(context: Context): MeshLibrary {
             val dir = File(context.cacheDir, "mesh-private")
-            if (privateRoots.add(dir)) dir.deleteRecursively()
+            privateStudioCleanup.run(context.cacheDir)
             return MeshLibrary(File(dir, UUID.randomUUID().toString()), true)
         }
 

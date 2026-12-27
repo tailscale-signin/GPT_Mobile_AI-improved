@@ -73,6 +73,36 @@ class StudioPhotoPipelineTest {
         Unit
     }
 
+    @Test fun deviceToolsKeepTheOriginalPixelGridAndShowTheActualOutputSize() = runBlocking {
+        val dir = File(context.cacheDir, "studio-large-test").apply { mkdirs() }
+        try {
+            val photo = File(dir, "wide.png")
+            val bitmap = Bitmap.createBitmap(4096, 64, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.WHITE)
+            bitmap.setPixel(2019, 31, Color.RED)
+            photo.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+            for (action in StudioFiles.tools.operations) {
+                val request = StudioRequest(StudioFiles.tools, "Photo edit", action, listOf(photo.path))
+                val job = StudioJob(roomId = 0, roomCreated = 0, afterTurn = 0, request = request)
+                val working = StudioFiles.stage(context, dir, request)
+                val expected = if (action == StudioOperation.UPSCALE) 8192 to 128 else 4096 to 64
+                assertEquals(expected, StudioFiles.photoSize(context, photo.path, action))
+                val saved = StudioFiles.materialize(dir, job, working, StudioFiles.photoTools(working), 10)
+                assertEquals(expected, saved.width to saved.height)
+                if (action == StudioOperation.REMOVE_BACKGROUND) {
+                    val decoded = requireNotNull(BitmapFactory.decodeFile(saved.path))
+                    assertEquals(Color.RED, decoded.getPixel(2019, 31))
+                    assertEquals(Color.TRANSPARENT, decoded.getPixel(2019, 32))
+                    decoded.recycle()
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+        Unit
+    }
+
     @Test fun regionAndExpansionKeepUnselectedPixelsAfterRendererReturns() = runBlocking {
         val dir = File(context.cacheDir, "edit-test").apply { mkdirs() }
         try {

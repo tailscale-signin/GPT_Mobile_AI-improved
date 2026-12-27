@@ -3,8 +3,10 @@ package dev.chungjungsoo.gptmobile.studio.mesh
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.Operation
 import androidx.work.WorkManager
@@ -21,6 +23,7 @@ import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.studio.STUDIO_MIB
 import dev.chungjungsoo.gptmobile.studio.StudioDownloads
 import dev.chungjungsoo.gptmobile.studio.StudioHttpFailure
 import dev.chungjungsoo.gptmobile.studio.StudioJob
@@ -33,6 +36,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioRouterPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioStage
 import dev.chungjungsoo.gptmobile.studio.StudioTransport
 import dev.chungjungsoo.gptmobile.studio.privateStudio
+import dev.chungjungsoo.gptmobile.studio.requireStudioSpace
 import dev.chungjungsoo.gptmobile.studio.studioProfileMatches
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
@@ -264,9 +268,14 @@ class MeshManager @Inject constructor(
     }
 
     private fun enqueue(id: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP): Operation {
+        val cloud = library.records.value.singleOrNull { it.id == id }?.engine?.cloud == true
         val work = OneTimeWorkRequestBuilder<MeshWorker>()
+            .apply {
+                // Local-only Wi-Fi can reach a paired PC without a validated Internet connection.
+                if (cloud) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            }
             .setInputData(workDataOf("mesh" to id))
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 12, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         return WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
     }
@@ -292,25 +301,27 @@ class MeshManager @Inject constructor(
         return tripoOffer()
     }
 
-    private suspend fun checkTripoAccess(row: MeshRecord) {
+    private suspend fun checkTripoAccess(row: MeshRecord): String {
         allowTripo()
         owner(row)
-        row.checkTripo(tripo.revision())
+        val key = checkNotNull(tripo.key(row)) { TRIPO_CHANGED }
         if (row.remote.isEmpty() && row.tripoSources.isNotEmpty()) {
             val studio = StudioLibrary.get(context)
             studio.load()
             row.checkTripoSources(studio.jobs.value, rooms::getChatRoom)
         }
+        return key
     }
 
     private suspend fun authorizeTripo(row: MeshRecord): String {
-        checkTripoAccess(row)
-        val key = checkNotNull(tripo.key()) { TRIPO_CHANGED }
         val live = library.records.value.singleOrNull { it.id == row.id }
-        check(live != null && live.active && live.engine == row.engine && live.roomId == row.roomId && live.roomCreated == row.roomCreated) {
+        check(live != null && live.active && live.engine == row.engine && live.remote == row.remote && live.roomId == row.roomId && live.roomCreated == row.roomCreated) {
             "3D · Tracking changed. Open the job again."
         }
-        checkTripoAccess(live)
+        val key = checkTripoAccess(live)
+        check(library.records.value.any { it.id == row.id && it.active && it.remote == row.remote && it.engine == row.engine }) {
+            "3D · Tracking changed. Open the job again."
+        }
         return key
     }
 
@@ -411,6 +422,7 @@ class MeshManager @Inject constructor(
         }
         val parent = if (engine.cloud) null else owner(row)
         val dir = library.directory(row.id)
+        requireStudioSpace(dir, 96 * STUDIO_MIB, mesh = true)
         check(dir.mkdirs())
         try {
             inputs.forEachIndexed { index, input ->
@@ -443,7 +455,7 @@ class MeshManager @Inject constructor(
         library.records.value.singleOrNull { it.id == id && it.engine?.tripo == true }?.let { checkTripoAccess(it) }
         val row = library.change(id) {
             require(it.canResume)
-            it.copy(phase = "running", status = "Resuming")
+            if (it.phase == "unsent") it.copy(phase = "queued", status = "Waiting to send") else it.copy(phase = "running", status = "Resuming")
         }
         // The previous worker may still be winding down when the user resumes.
         library.confirmQueue(row) { enqueue(id, ExistingWorkPolicy.REPLACE).await() }
@@ -473,6 +485,7 @@ class MeshManager @Inject constructor(
         val id = row.id
         val dir = library.directory(id)
         val ext = meshExtensions.getValue(row.operation)
+        requireStudioSpace(dir, if (ext == "glb") GLB_LIMIT.toLong() else 96 * STUDIO_MIB, mesh = true)
         val tmp = File.createTempFile("receiving.", ".$ext", dir)
         try {
             val receipt = download(tmp, ext)
@@ -495,9 +508,10 @@ class MeshManager @Inject constructor(
         val client = TripoClient { authorizeTripo(row) }
         if (row.phase == "queued") {
             val remote = client.submit(row, library.directory(id)) {
+                val binding = row.bindTripoKey(authorizeTripo(row))
                 row = active(id) {
                     check(it.phase == "queued")
-                    it.copy(phase = "sending", status = "Submitting once to Tripo")
+                    it.copy(phase = "sending", status = "Submitting once to Tripo", tripoKeyBinding = binding)
                 }
             }
             row = withContext(NonCancellable) {
@@ -533,6 +547,7 @@ class MeshManager @Inject constructor(
     private suspend fun runRemote(id: String): Boolean {
         var row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
         val engine = requireNotNull(row.engine)
+        if (row.phase == "queued") requireStudioSpace(library.directory(id), 96 * STUDIO_MIB, mesh = true)
         if (engine.tripo) return runTripo(row)
         val (client, provider) = bind(row)
         val base = if (engine.cloud) ROUTER_3D else "$MESH_PATH/jobs"

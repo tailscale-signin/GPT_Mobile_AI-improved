@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,9 +59,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.DamagedStudioItem
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPreview
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioUsage
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.TripoReferenceStrip
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
@@ -187,7 +191,10 @@ internal fun MeshStudio(
                                     item { MeshLabel("Your library") }
                                     item { Text("Open the sample or import a self-contained GLB to inspect its materials, lighting and geometry.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 } else {
-                                    item { MeshLabel("Your library", visible.size.toString()) }
+                                    item {
+                                        MeshLabel("Your library", visible.size.toString())
+                                        if (!privateMode) StudioUsage(records.map { it.id + it.file }, mesh = true)
+                                    }
                                     item {
                                         OutlinedTextField(
                                             query,
@@ -499,7 +506,7 @@ private fun MeshGpuTest(session: MeshSession, uid: String, ready: Boolean) {
     if (test != null) {
         MeshCard(test, session)
         if (test.active) TextButton(onClick = { session.stop(test) }, enabled = !session.busy) { Text("Cancel test") }
-        if (test.canResume) TextButton(onClick = { session.resume(test) }, enabled = !session.busy) { Text("Resume tracking") }
+        if (test.canResume) TextButton(onClick = { session.resume(test) }, enabled = !session.busy) { Text(if (test.phase == "unsent") stringResource(R.string.studio_retry_unsent) else "Resume tracking") }
     }
     if (test?.active != true && test?.canResume != true) {
         OutlinedButton(onClick = session::testGateway, enabled = !session.busy, modifier = Modifier.testTag("mesh.test")) {
@@ -511,6 +518,10 @@ private fun MeshGpuTest(session: MeshSession, uid: String, ready: Boolean) {
 @Composable
 private fun MeshDetail(session: MeshSession, row: MeshRecord) {
     val store = session.store ?: return
+    if (row.phase == "damaged" && !session.privateMode) {
+        DamagedStudioItem(row.id, { session.exportDamaged(row, it) }) { session.remove(row) }
+        return
+    }
     var name by remember { mutableStateOf(row.title) }
     var collection by remember { mutableStateOf(row.collection) }
     var confirm by remember { mutableStateOf(false) }
@@ -533,7 +544,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         if (row.engine?.tripo == true && !session.tripoAvailable) {
             Text("Enable Tripo 3D in Plugins & Tools to resume tracking.")
         } else {
-            Button(onClick = { session.resume(row) }, enabled = !session.busy) { Text("Resume tracking") }
+            Button(onClick = { session.resume(row) }, enabled = !session.busy) { Text(if (row.phase == "unsent") stringResource(R.string.studio_retry_unsent) else "Resume tracking") }
         }
     }
     if (row.file.isNotEmpty()) {

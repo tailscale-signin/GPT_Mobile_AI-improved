@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +20,8 @@ import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.StudioStage
+import dev.chungjungsoo.gptmobile.studio.exportDamagedMedia
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.studio.studioFailure
 import java.io.File
@@ -196,8 +199,20 @@ internal class StudioSession @Inject constructor(
         }
     }
 
+    fun exportDamaged(id: String, destination: Uri) = modify { store ->
+        check(!store.ephemeral && store.jobs.value.any { it.id == id && it.stage == StudioStage.DAMAGED })
+        requireNotNull(context.contentResolver.openOutputStream(destination, "wt")).use { output ->
+            store.directory(id).exportDamagedMedia(mesh = false, output = output)
+        }
+    }
+
     fun update(image: StudioImage) = modify { it.update(image) }
     fun delete(jobId: String, imageId: String? = null) = modify { it.remove(jobId, imageId) }
+    fun resume(id: String) = modify { store ->
+        check(!store.ephemeral)
+        manager.resume(id)
+    }
+
     fun stop(id: String) {
         renders.remove(id)?.cancel()
         modify { manager.stop(it, id) }

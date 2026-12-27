@@ -67,7 +67,7 @@ data class StudioReceipt(
     val seed: Long? = null
 )
 
-data class StudioOutput(val bytes: ByteArray, val receipt: StudioReceipt)
+data class StudioOutput(val bytes: ByteArray, val receipt: StudioReceipt, val stagedPhoto: java.io.File? = null)
 
 data class StudioProgress(
     val status: String,

@@ -28,9 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
@@ -148,7 +150,7 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                         row.active -> TextButton(onClick = { session.stop(row) }, enabled = canAct && !row.pauseAfterSubmit) {
                             Text(if (row.pauseAfterSubmit) "Stopping…" else "Stop tracking")
                         }
-                        row.canResume && session.tripoAvailable -> Button(onClick = { session.resume(row) }, enabled = canAct) { Text("Resume tracking") }
+                        row.canResume && session.tripoAvailable -> Button(onClick = { session.resume(row) }, enabled = canAct) { Text(if (row.phase == "unsent") stringResource(R.string.studio_retry_unsent) else "Resume tracking") }
                     }
                     OutlinedButton(
                         onClick = { session.show(id = row.id) },

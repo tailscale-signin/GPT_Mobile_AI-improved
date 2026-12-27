@@ -147,10 +147,12 @@ internal data class MeshRecord(
     // Older journals used the first N Studio views. Never infer a new angle after a restart.
     val tripoViews: List<String> = emptyList(),
     val pauseAfterSubmit: Boolean = false,
-    val tripoSources: List<TripoSource> = emptyList()
+    val tripoSources: List<TripoSource> = emptyList(),
+    // Per-job key binding, never the credential itself. Legacy rows require their vault revision.
+    val tripoKeyBinding: String = ""
 ) {
     val active: Boolean get() = phase in setOf("queued", "sending", "running", "downloading")
-    val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty()
+    val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty() || phase == "unsent" && remote.isEmpty()
     val extension: String get() = file.substringAfterLast('.', "")
 }
 
@@ -313,7 +315,12 @@ internal fun MeshRecord.afterFailure(code: Int?, interrupted: Boolean, attempt: 
         rejected -> copy(phase = "failed", remote = "", status = message)
         phase == "sending" && remote.isBlank() ->
             copy(phase = "failed", status = "Submission uncertain. Check ${if (engine?.tripo == true) "Tripo" else "OpenRouter"} activity before repeating.")
-        transient && attempt < 5 && (phase == "queued" || remote.isNotBlank()) ->
+        transient && phase == "queued" && remote.isEmpty() -> if (attempt < 12) {
+            copy(status = "Waiting for a connection before sending")
+        } else {
+            copy(phase = "unsent", status = "Not sent. Inputs saved. Retry when connected.")
+        }
+        transient && attempt < 5 && remote.isNotBlank() ->
             copy(status = "Waiting to reconnect")
         remote.isNotBlank() && code !in setOf(400, 404, 410, 413, 422) ->
             copy(phase = "paused", status = message)

@@ -1,10 +1,17 @@
 package dev.chungjungsoo.gptmobile.studio
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -12,6 +19,7 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -104,7 +112,7 @@ class StudioManager @Inject constructor(
     private var recovered = false
     private val sessionRoot by lazy {
         File(context.cacheDir, "studio-private").also {
-            it.deleteRecursively()
+            privateStudioCleanup.run(context.cacheDir)
             check(it.mkdirs() || it.isDirectory)
         }
     }
@@ -114,7 +122,7 @@ class StudioManager @Inject constructor(
             if (recovered) return@withLock
             sessionRoot
             library.load()
-            library.jobs.value.filter { it.active }.forEach { schedule(it.id) }
+            library.jobs.value.filter { it.active }.forEach { schedule(it) }
             recovered = true
         }
     }
@@ -159,6 +167,7 @@ class StudioManager @Inject constructor(
             resolve(request.model)
             val fresh = StudioJob(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0, afterTurn = turn, request = request)
             val dir = store.directory(fresh.id)
+            request.checkStorage(dir)
             var recorded = false
             try {
                 val job = fresh.copy(request = StudioFiles.stage(context, dir, request))
@@ -169,7 +178,7 @@ class StudioManager @Inject constructor(
                     recorded = true
                     if (!store.ephemeral) {
                         try {
-                            schedule(job.id)
+                            schedule(job)
                         } catch (e: Exception) {
                             store.active(job.id) { it.copy(stage = StudioStage.FAILED, status = "Could not queue this image.") }
                             throw e
@@ -183,19 +192,33 @@ class StudioManager @Inject constructor(
             }
         }
 
-    private fun schedule(id: String) {
+    private fun schedule(job: StudioJob, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+        val id = job.id
         val request = OneTimeWorkRequestBuilder<StudioWorker>()
+            .apply {
+                if (job.request.model.cloud) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            }
             .setInputData(workDataOf("studioJob" to id))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(workName(id), ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(id), policy, request)
             .result.get(15, TimeUnit.SECONDS)
+    }
+
+    internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
+        val row = library.resumeRemote(id)
+        try {
+            schedule(row, ExistingWorkPolicy.REPLACE)
+        } catch (e: Exception) {
+            library.active(id) { if (it == row) it.copy(stage = StudioStage.PAUSED, status = "Could not resume. Try again.") else it }
+            throw e
+        }
     }
 
     internal suspend fun stop(store: StudioJournal, id: String) = withContext(Dispatchers.IO) {
         val stopped = store.active(id) {
             it.copy(
-                stage = StudioStage.STOPPED,
+                stage = if (it.remoteId != null && it.request.model.route.paidRender) StudioStage.PAUSED else StudioStage.STOPPED,
                 status = if (it.request.model.cloud) "Stopped here. A submitted cloud render may still finish and incur a charge." else "Stopped",
                 preview = null
             )
@@ -222,14 +245,20 @@ class StudioManager @Inject constructor(
         try {
             check(initial.resumable) { "The previous submission was interrupted. Check your provider before generating again." }
             if (!store.ephemeral) verifyOwner(initial)
+            initial.request.checkStorage(dir)
             val request = StudioFiles.prepare(dir, initial.request)
             val profile = resolve(request.model)
             val started = System.currentTimeMillis()
             suspend fun generate(): List<StudioOutput> {
-                store.active(id) { it.copy(stage = StudioStage.RUNNING, status = if (it.remoteId == null) "Rendering" else "Reconnecting") } ?: return emptyList()
+                // Keep network preflight queued until the provider reports its first submission.
+                if (request.model.route == StudioRoute.DEVICE || initial.remoteId != null) {
+                    store.active(id) { it.copy(stage = StudioStage.RUNNING, status = if (it.remoteId == null) "Rendering" else "Reconnecting") } ?: return emptyList()
+                }
                 if (request.model == StudioFiles.tools) return listOf(StudioFiles.photoTools(request))
                 return providers.render(request, profile, id, initial.remoteId, authorize = {
                     verifyOwner(initial)
+                    request.checkStorage(dir)
+                    check(store.jobs.value.any { it.id == id && it.active }) { "Render stopped" }
                     check(!privacy.state.value.enabled && resolve(request.model) == profile) { "Image privacy or profile changed. Select the renderer again." }
                 }) { progress ->
                     currentCoroutineContext().ensureActive()
@@ -239,6 +268,7 @@ class StudioManager @Inject constructor(
                     val previous = store.jobs.value.find { it.id == id }?.preview
                     val updated = store.active(id) { job ->
                         job.copy(
+                            stage = StudioStage.RUNNING,
                             remoteId = progress.remoteId ?: job.remoteId,
                             percent = progress.percent?.coerceIn(0, 100),
                             eta = progress.etaSeconds?.takeIf { it >= 0 },
@@ -252,16 +282,22 @@ class StudioManager @Inject constructor(
             }
             val outputs = if (request.model.route == StudioRoute.DEVICE) deviceGate.withLock { generate() } else generate()
             require(outputs.size in 1..request.count) { "No usable images were returned." }
-            if (!store.ephemeral) verifyOwner(initial)
-            outputs.forEach { output ->
-                currentCoroutineContext().ensureActive()
-                materialized += StudioFiles.materialize(dir, initial, request, output, System.currentTimeMillis() - started)
-            }
-            withContext(NonCancellable) {
+            suspend fun saveOutputs() {
+                if (!store.ephemeral) verifyOwner(initial)
+                outputs.forEach { output ->
+                    currentCoroutineContext().ensureActive()
+                    if (store.jobs.value.none { it.id == id && it.active }) return
+                    requireStudioSpace(dir, output.bytes.size.toLong())
+                    materialized += StudioFiles.materialize(dir, initial, request, output, System.currentTimeMillis() - started)
+                }
+                if (!store.ephemeral) verifyOwner(initial)
                 published = store.active(id) {
                     it.copy(stage = StudioStage.COMPLETE, images = materialized.toList(), status = "Ready", preview = null, percent = 100, eta = null)
                 } != null
             }
+            // The paid response is already in memory. Finish the local write if Android stops
+            // the worker now, but never publish after the user stopped or removed this job.
+            if (request.model.route.paidRender) withContext(NonCancellable) { saveOutputs() } else saveOutputs()
         } catch (_: TimeoutCancellationException) {
             // A nested renderer deadline is a terminal failure. Worker cancellation still propagates.
             store.renderTimedOut(id)
@@ -269,14 +305,20 @@ class StudioManager @Inject constructor(
             throw e
         } catch (e: Exception) {
             val current = store.jobs.value.find { it.id == id } ?: return true
-            if (current.active && current.remoteId != null && e is IOException && attempt < 4) {
+            if (current.waitForNetwork(e, attempt)) {
                 store.active(id) { it.copy(status = "Waiting to reconnect", preview = null) }
                 return false
             }
-            store.active(id) { it.copy(stage = StudioStage.FAILED, status = studioFailure(e), preview = null) }
+            val status = if (e is IOException && !current.resumable && current.request.model.route.paidRender) {
+                context.getString(R.string.studio_charge_uncertain)
+            } else {
+                studioFailure(e)
+            }
+            val canPoll = current.remoteId != null && (e is StudioSpaceUnavailable || current.waitForNetwork(e, 0))
+            store.active(id) { it.copy(stage = if (canPoll) StudioStage.PAUSED else StudioStage.FAILED, status = status, preview = null) }
         } finally {
             if (!published) materialized.forEach { File(it.path).delete() }
-            dir.listFiles()?.filter { it.name.startsWith("preview-") || it.name in setOf("canvas.png", "border.png") }?.forEach { it.delete() }
+            dir.listFiles()?.filter { it.name.startsWith("preview-") || it.name in setOf("canvas.png", "border.png", "photo-output.part") }?.forEach { it.delete() }
         }
         return true
     }
@@ -291,6 +333,46 @@ class StudioWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate.await()
         val id = inputData.getString("studioJob") ?: return@withContext Result.failure()
-        if (manager.execute(manager.library, id, runAttemptCount)) Result.success() else Result.retry()
+        val library = manager.library
+        library.load()
+        val job = library.jobs.value.singleOrNull { it.id == id && it.active } ?: return@withContext Result.success()
+        if (job.request.model.route.paidRender && job.resumable) {
+            try {
+                setForeground(renderNotification())
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // Android may disallow foreground promotion while the app is in the background.
+                // Do not start paid work until promotion succeeded.
+                val retry = runAttemptCount < 5
+                library.active(id) {
+                    it.copy(
+                        stage = when {
+                            retry -> it.stage
+                            it.remoteId != null -> StudioStage.PAUSED
+                            else -> StudioStage.FAILED
+                        },
+                        status = applicationContext.getString(R.string.studio_foreground_denied)
+                    )
+                }
+                return@withContext if (retry) Result.retry() else Result.failure()
+            }
+        }
+        if (manager.execute(library, id, runAttemptCount)) Result.success() else Result.retry()
+    }
+
+    private fun renderNotification(): ForegroundInfo {
+        val channel = "studio-renders"
+        val title = applicationContext.getString(R.string.studio_rendering)
+        val manager = applicationContext.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(channel, title, NotificationManager.IMPORTANCE_LOW))
+        val notification = NotificationCompat.Builder(applicationContext, channel)
+            .setContentTitle(title)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(0, 0, true)
+            .build()
+        return ForegroundInfo(id.hashCode(), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 }

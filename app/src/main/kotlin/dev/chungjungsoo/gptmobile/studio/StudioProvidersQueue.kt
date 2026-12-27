@@ -86,6 +86,8 @@ internal suspend fun StudioTransport.renderGateway(
     require(studioJobId.matches(jobId) && (resume == null || resume == jobId))
     val path = "$STUDIO_GATEWAY/jobs/$jobId"
     if (resume == null) {
+        val models = gatewayImageModels(json("$STUDIO_GATEWAY/models"), request.model.profileUid)
+        check(models.any { it.id == request.model.id }) { "Select an installed image model on the PC." }
         val body = gatewayImagePayload(request, jobId, inputs)
         progress(StudioProgress("Submitting to Gateway", remoteId = jobId))
         val response = try {
@@ -122,7 +124,7 @@ internal suspend fun StudioTransport.renderGateway(
                     StudioOutput(bytes, receipt)
                 }
             }
-            "failed" -> error("Gateway rendering failed. Check ComfyUI and available GPU memory on the PC.")
+            "failed" -> error(gatewayImageMessage(state.textAt("message")) ?: "Gateway rendering failed. Check ComfyUI and available GPU memory on the PC.")
             "cancelled" -> error("Rendering cancelled on the Gateway.")
             "queued", "running" -> {
                 val percent = state.intAt("progress")?.takeIf { it in 0..100 }
@@ -142,7 +144,7 @@ internal suspend fun StudioTransport.renderGateway(
                 }
                 progress(
                     StudioProgress(
-                        if (status == "queued") "Queued on Gateway" else "Rendering on Gateway",
+                        gatewayImageMessage(state.textAt("message")) ?: if (status == "queued") "Queued on Gateway" else "Rendering on Gateway",
                         percent,
                         state.intAt("etaSeconds")?.takeIf { it >= 0 },
                         jobId,
@@ -162,6 +164,7 @@ internal suspend fun StudioTransport.renderHorde(
     resume: String?,
     progress: suspend (StudioProgress) -> Unit
 ): List<StudioOutput> {
+    if (resume == null) progress(StudioProgress("Submitting to AI Horde"))
     val id = resume ?: requireNotNull(json("$STUDIO_HORDE/async", hordeImagePayload(request)).textAt("id"))
     require(studioJobId.matches(id))
     progress(StudioProgress("Queued on AI Horde", remoteId = id))

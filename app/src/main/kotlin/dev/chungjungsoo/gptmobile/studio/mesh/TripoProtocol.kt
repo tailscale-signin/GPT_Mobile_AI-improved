@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.studio.mesh
 
+import java.security.MessageDigest
+import java.util.Base64
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -30,9 +32,34 @@ internal fun tripoEngine(revision: String): MeshEngine {
     )
 }
 
-internal fun MeshRecord.checkTripo(revision: String?) {
+/** The random UUID salts the binding. A vault revision change cannot silently switch accounts. */
+internal fun MeshRecord.bindTripoKey(key: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    digest.update("nexus/tripo/v1/$id/".encodeToByteArray())
+    val bytes = key.encodeToByteArray()
+    return try {
+        Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest(bytes))
+    } finally {
+        bytes.fill(0)
+    }
+}
+
+internal fun MeshRecord.checkTripo(revision: String?, key: String? = null) {
     val selected = requireNotNull(engine)
-    check(revision != null && selected == tripoEngine(revision)) { TRIPO_CHANGED }
+    check(revision != null && selected.tripo && selected.cloud && selected.uid == "studio-tripo") { TRIPO_CHANGED }
+    if (remote.isNotEmpty()) {
+        check(phase !in setOf("queued", "unsent") && operation == "generate" && refs in 0..4)
+        tripoId(remote)
+        check(
+            if (tripoKeyBinding.isEmpty()) {
+                revision == selected.authority
+            } else {
+                key != null && MessageDigest.isEqual(tripoKeyBinding.encodeToByteArray(), bindTripoKey(key).encodeToByteArray())
+            }
+        ) { TRIPO_CHANGED }
+        return
+    }
+    check(selected == tripoEngine(revision)) { TRIPO_CHANGED }
     require(operation == "generate" && parent.isEmpty() && options.validFor(selected, operation))
     require(refs in 0..4 && (refs != 0 || title.isNotBlank() && title.length <= 1024))
     val labels = selectedTripoViews()
@@ -90,7 +117,10 @@ internal fun MeshRecord.acceptTripoTask(taskId: String): MeshRecord {
 internal fun MeshRecord.tripoProgress(data: JsonObject): MeshRecord {
     check(engine?.tripo == true && data.str("task_id") == tripoId(remote) && data.str("type") == tripoType)
     val version = data.obj("input").str("model_version")
-    require(version.isEmpty() || version == TRIPO_MODEL)
+    // Accept another valid Tripo release only for the exact task ID and operation above.
+    require(version.isEmpty() || version.matches(Regex("v[0-9]+[.][0-9]+(?:[.][0-9]+)?(?:-[0-9]{8})?")))
+    val requested = engine.reviewedRouting?.str("model").orEmpty().ifEmpty { TRIPO_MODEL }
+    val changed = version.isNotEmpty() && version != requested
     val progress = data.str("progress").toIntOrNull()?.coerceIn(0, 100)
     return when (data.str("status")) {
         "queued" -> copy(phase = "running", status = "Queued at Tripo", percent = progress)
@@ -99,7 +129,7 @@ internal fun MeshRecord.tripoProgress(data: JsonObject): MeshRecord {
         "cancelled" -> copy(phase = "failed", status = "Cancelled by Tripo")
         "expired" -> copy(phase = "failed", status = "Tripo file expired", receipt = tripoReceipt(data, receipt))
         "success" -> {
-            val billed = tripoReceipt(data, receipt)
+            val billed = tripoReceipt(data, receipt) + if (changed) " · Returned version differs from request ($version)" else ""
             when {
                 data.str("files_expired") == "true" -> copy(phase = "failed", status = "Tripo file expired", receipt = billed)
                 data.obj("output").str("model_url").isBlank() ->

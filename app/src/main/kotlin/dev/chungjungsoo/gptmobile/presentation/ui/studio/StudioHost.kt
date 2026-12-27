@@ -37,6 +37,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.StudioStage
 
 @Composable
 internal fun StudioEntry(home: Boolean) {
@@ -132,10 +133,19 @@ internal fun StudioHost(
                 null
             },
             jobsContent = {
+                if (!privateMode && jobs.isNotEmpty()) StudioUsage(jobs.map { it.id + it.images.size }, mesh = false)
                 val recent = jobs.filter { it.active || it.images.isEmpty() }
                 if (recent.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
-                        recent.forEach { StudioCard(it, session, compact = true, privateMode = privateMode) }
+                        recent.forEach { job ->
+                            key(job.id) {
+                                if (job.stage == StudioStage.DAMAGED && !privateMode) {
+                                    DamagedStudioItem(job.id, { session.exportDamaged(job.id, it) }) { session.delete(job.id) }
+                                } else {
+                                    StudioCard(job, session, compact = true, privateMode = privateMode)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -157,6 +167,7 @@ internal fun StudioCard(
         privateMode = privateMode,
         versions = { image -> session.jobs.value.flatMap { it.images }.versionsOf(image) },
         onStop = { session.stop(job.id) },
+        onResume = { session.resume(job.id) },
         onDismiss = { session.delete(job.id) },
         onEditPrompt = onEditPrompt ?: { request ->
             session.show(StudioLaunch(initialForm = request.retryForm()))

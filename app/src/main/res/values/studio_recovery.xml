@@ -1,0 +1,16 @@
+<resources>
+    <string name="studio_rendering">Rendering image</string>
+    <string name="studio_foreground_denied">Android could not start background rendering. Open Image Studio to continue.</string>
+    <string name="studio_charge_uncertain">Connection lost during submission. Check your provider for a charge before generating again.</string>
+    <string name="studio_damaged">Damaged item</string>
+    <string name="studio_damaged_info">The record cannot be read. You can export any remaining finished files or delete this item.</string>
+    <string name="studio_damage_export">Export files</string>
+    <string name="studio_damage_delete">Delete item</string>
+    <string name="studio_damage_confirm">Permanently delete this item?</string>
+    <string name="studio_retry_unsent">Send when connected</string>
+    <string name="studio_usage">%1$s stored in this library</string>
+    <string name="studio_photo_limits">Enhance and cutout keep the original size. Upscale adds up to 2×, with a 16 megapixel output limit.</string>
+    <string name="studio_photo_check">Checking photo dimensions…</string>
+    <string name="studio_photo_limit">This photo exceeds the tool limit or cannot be enlarged. Choose a smaller image.</string>
+    <string name="studio_photo_size">Output · %1$d × %2$d px</string>
+</resources>

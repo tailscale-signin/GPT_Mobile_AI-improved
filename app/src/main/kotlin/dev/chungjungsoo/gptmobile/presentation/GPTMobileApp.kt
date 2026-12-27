@@ -141,6 +141,7 @@ class GPTMobileApp :
         StartupRecoveryGate.start(applicationScope) {
             val gateStartTime = SystemClock.elapsedRealtime()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dev.chungjungsoo.gptmobile.studio.privateStudioCleanup.run(cacheDir)
                 dev.chungjungsoo.gptmobile.data.network.FreeQuotaIdentity.initialize(java.io.File(noBackupFilesDir, "free-quota-device-key-v1"))
                 dev.chungjungsoo.gptmobile.data.network.FreeAiRequestLimiter.shared.loadState()
             }
@@ -186,6 +187,7 @@ class GPTMobileApp :
                 }
             }
             val startup = startupDependencies()
+            conversationDeletion.get().recoverMediaDeletion()
             val temporary = conversationDatabase.get().chatRoomDao().temporaryChats()
             if (temporary.isNotEmpty()) {
                 temporary.forEach { androidx.work.WorkManager.getInstance(this@GPTMobileApp).cancelAllWorkByTag("memory-chat-${it.id}") }

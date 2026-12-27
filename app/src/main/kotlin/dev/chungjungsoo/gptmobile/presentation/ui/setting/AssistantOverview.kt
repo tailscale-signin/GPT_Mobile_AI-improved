@@ -55,12 +55,12 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.rag.MemoryDepth
-import dev.chungjungsoo.gptmobile.data.rag.MemoryEligibility
-import dev.chungjungsoo.gptmobile.data.rag.MemoryRecallPolicy
-import dev.chungjungsoo.gptmobile.data.rag.VaultFact
 import dev.chungjungsoo.gptmobile.data.workspace.AssistDestination
+import dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryAccess
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPreview
 import dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPublicBriefing
 import dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation
@@ -69,10 +69,21 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSlider
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.IntelligenceSliderLabels
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUltraEnabled
 
+private fun accessFor(vault: FactVaultSnapshot, profile: PlatformV2?, p: AssistPreferences, settings: AppFeatureSettings) =
+    AssistMemoryAccess.resolve(
+        vault,
+        selected = profile != null,
+        phone = profile?.compatibleType == ClientType.LITERT_LM,
+        permitted = profile != null && AssistProfileResolver.permitsMemory(profile, p, settings)
+    )
+
 @Composable
-internal fun AssistMemoryHeader(vm: VirtualAssistViewModel) {
+internal fun AssistMemoryHeader(vm: VirtualAssistViewModel, p: AssistPreferences) {
     val vault by vm.vault.collectAsStateWithLifecycle()
-    val connected = vault.enabled && vault.settings.useInAssistant && vault.settings.recallEnabled
+    val profiles by vm.savedProfiles.collectAsStateWithLifecycle(emptyList())
+    val settings by vm.features.collectAsStateWithLifecycle(AppFeatureSettings())
+    val profile = AssistProfileResolver.resolve(profiles, p, settings)
+    val access = accessFor(vault, profile, p, settings)
     val nav = LocalMemoryNavigation.current
     val now = System.currentTimeMillis()
     val saved = vault.facts.count {
@@ -92,9 +103,9 @@ internal fun AssistMemoryHeader(vm: VirtualAssistViewModel) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("NEXUS MEMORY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDED5FF))
-            Text(if (connected) "Connected" else "Disconnected", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(if (connected) "$saved saved · $review to review" else "Personalization paused", color = Color(0xFFE1DDF9), style = MaterialTheme.typography.bodySmall)
-            Text(if (connected) "Manage memory  →" else "Connect memory  →", Modifier.padding(top = 8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
+            Text(access.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(if (access.canPreview) "$saved saved · $review to review" else access.detail, color = Color(0xFFE1DDF9), style = MaterialTheme.typography.bodySmall)
+            Text(if (access == AssistMemoryAccess.DISCONNECTED) "Connect memory  →" else "Manage memory  →", Modifier.padding(top = 8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
         Canvas(Modifier.size(106.dp)) {
             val r = size.minDimension * .45f
@@ -143,13 +154,25 @@ internal fun AssistProfileDropdown(vm: VirtualAssistViewModel, p: AssistPreferen
         GatewayAvailabilityStatus.ACCESS_DENIED -> "Access denied"
         GatewayAvailabilityStatus.MODEL_UNAVAILABLE -> "Model unavailable"
         GatewayAvailabilityStatus.INCOMPATIBLE -> "Incompatible"
+        GatewayAvailabilityStatus.CONFIGURATION_REQUIRED -> "Setup required"
+        GatewayAvailabilityStatus.NOT_READY -> "Not ready"
+        GatewayAvailabilityStatus.DRAINING -> "Shutting down"
         else -> null
     }
-    fun subtitle(profile: PlatformV2) = listOfNotNull(
-        profile.model,
-        AssistProfileResolver.destination(profile, settings).title,
-        problem(profile) ?: "Search off".takeUnless { AssistProfileResolver.canSearch(profile, settings) }
-    ).joinToString(" · ")
+    fun subtitle(profile: PlatformV2): String {
+        val status = problem(profile) ?: when (statuses[profile.uid]?.status) {
+            GatewayAvailabilityStatus.BUSY_QUEUE -> "Queued"
+            GatewayAvailabilityStatus.MODEL_LOADING -> "Loading model"
+            GatewayAvailabilityStatus.CHECKING -> "Checking"
+            else -> null
+        }
+        return listOfNotNull(
+            profile.model.takeIf { it.isNotBlank() },
+            AssistProfileResolver.destination(profile, settings).title,
+            status,
+            "Search off".takeUnless { AssistProfileResolver.canSearch(profile, settings) }
+        ).joinToString(" · ")
+    }
     Text("AI profile & model", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
     Box(Modifier.fillMaxWidth()) {
         Surface(
@@ -182,6 +205,7 @@ internal fun AssistProfileDropdown(vm: VirtualAssistViewModel, p: AssistPreferen
         DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.widthIn(min = 260.dp, max = 380.dp).heightIn(max = 440.dp)) {
             profiles.forEach { profile ->
                 DropdownMenuItem(
+                    modifier = Modifier.testTag("assistant_profile_option_" + profile.uid),
                     text = { ProfileIdentity(profile, subtitle(profile)) },
                     leadingIcon = { Icon(AssistProfileResolver.destination(profile, settings).icon(), null) },
                     trailingIcon = { if (profile == selected) Icon(Icons.Rounded.Check, "Selected") },
@@ -204,6 +228,11 @@ internal fun AssistProfileDropdown(vm: VirtualAssistViewModel, p: AssistPreferen
             TextButton(onClick = { nav.profiles() }) { Text("Public checks paused · Review search access") }
         }
     }
+    if ((p.cloudMemory || p.gatewayMemory) && (selected == null || !AssistProfileResolver.permitsMemory(selected, p, settings))) {
+        TextButton(onClick = { vm.preferences { it.copy(gatewayMemory = false, cloudMemory = false) } }) {
+            Text("Revoke saved memory access")
+        }
+    }
 }
 
 @Composable
@@ -219,8 +248,17 @@ private fun AssistSharing(vm: VirtualAssistViewModel, p: AssistPreferences, prof
     val allowed = vault.enabled && vault.settings.useInAssistant && vault.settings.allowCloudRecall && vault.settings.recallEnabled
     val permitted = AssistProfileResolver.permitsMemory(profile, p, settings)
     val canGrant = allowed && AssistProfileResolver.permitsMemory(profile, AssistProfileResolver.select(p, profile).copy(gatewayMemory = gateway, cloudMemory = !gateway), settings)
-    var dialog by remember(profile, p.profile) { mutableStateOf(false) }
-    TextButton(onClick = { dialog = true }) { Text(if (permitted && allowed) "Memory sharing on" else "Memory sharing off") }
+    val approved = if (gateway) p.gatewayMemory else p.cloudMemory
+    var dialog by remember(profile, p.profile, destination, allowed, permitted, approved) { mutableStateOf(false) }
+    TextButton(onClick = { dialog = true }, modifier = Modifier.testTag("assistant_sharing")) {
+        Text(
+            when {
+                permitted && allowed -> "Memory sharing on"
+                approved -> "Memory sharing paused"
+                else -> "Memory sharing off"
+            }
+        )
+    }
     if (dialog) {
         AlertDialog(
             onDismissRequest = { dialog = false },
@@ -228,7 +266,7 @@ private fun AssistSharing(vm: VirtualAssistViewModel, p: AssistPreferences, prof
             text = {
                 Text(
                     when {
-                        permitted -> "Stop sharing saved details with ${profile.name}?"
+                        approved -> "Stop sharing saved details with ${profile.name}?"
                         canGrant -> "Allow eligible memories in replies from ${profile.name} · ${profile.model} via ${destination.title}? Phone-only details always stay on this device."
                         !allowed -> "Review Memory, recall and off-device access first."
                         else -> "This profile does not have access to Memory. Check the profile’s tool settings."
@@ -238,10 +276,8 @@ private fun AssistSharing(vm: VirtualAssistViewModel, p: AssistPreferences, prof
             confirmButton = {
                 TextButton(onClick = {
                     dialog = false
-                    if (permitted || canGrant) {
-                        vm.preferences {
-                            AssistProfileResolver.select(it, profile).copy(gatewayMemory = !permitted && gateway, cloudMemory = !permitted && !gateway)
-                        }
+                    if (approved || canGrant) {
+                        vm.setSharing(profile, p, destination, !approved)
                     } else if (!allowed) {
                         nav.library()
                     } else {
@@ -249,7 +285,7 @@ private fun AssistSharing(vm: VirtualAssistViewModel, p: AssistPreferences, prof
                     }
                 }) {
                     Text(
-                        if (permitted) {
+                        if (approved) {
                             "Stop sharing"
                         } else if (canGrant) {
                             "Allow sharing"
@@ -290,9 +326,10 @@ internal fun AssistBriefingControls(vm: VirtualAssistViewModel, p: AssistPrefere
     val settings by vm.features.collectAsStateWithLifecycle(AppFeatureSettings())
     val current = AssistProfileResolver.resolve(profiles, p, settings, search = true)
     val enabled = current != null && AssistPublicBriefing.enabled(current, p)
+    val destination = current?.let { AssistProfileResolver.destination(it, settings) }
     val blocked = settings.spendBudget.enforced
     val output = dev.chungjungsoo.gptmobile.data.workspace.AssistRefreshLimit.forEffort(p.intelligence.availableWhen(settings.ultraIntelligenceEnabled)).outputTokens
-    var confirm by remember(current, blocked) { mutableStateOf(false) }
+    var confirm by remember(current, destination, blocked, output) { mutableStateOf(false) }
     AssistToggle("Public checks", "Check followed topics with Web Search", p.publicChecks) { enabled ->
         vm.preferences { it.copy(publicChecks = enabled, aiBriefingRoute = "", aiBriefingProfile = "", aiBriefingModel = "") }
     }
@@ -302,9 +339,12 @@ internal fun AssistBriefingControls(vm: VirtualAssistViewModel, p: AssistPrefere
         enabled,
         enabled || (!blocked && current != null && current.compatibleType != ClientType.FREE)
     ) {
-        if (it) confirm = true else vm.allowBriefing(null)
+        if (it) confirm = true else vm.stopBriefing()
     }
-    if (confirm && current != null) {
+    if (!enabled && p.aiBriefingRoute.isNotBlank()) {
+        TextButton(onClick = { vm.stopBriefing() }) { Text("Revoke saved briefing access") }
+    }
+    if (confirm && current != null && destination != null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Allow AI-written briefings?") },
@@ -312,13 +352,7 @@ internal fun AssistBriefingControls(vm: VirtualAssistViewModel, p: AssistPrefere
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    vm.preferences {
-                        AssistProfileResolver.select(it, current).copy(
-                            aiBriefingProfile = current.uid,
-                            aiBriefingModel = current.model,
-                            aiBriefingRoute = dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority.routeRevision(current)
-                        )
-                    }
+                    vm.approveBriefing(current, p, destination)
                 }) { Text("Allow") }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
@@ -334,14 +368,7 @@ private fun AssistRequestPreview(vm: VirtualAssistViewModel, p: AssistPreference
     val vault by vm.vault.collectAsStateWithLifecycle()
     val profiles by vm.savedProfiles.collectAsStateWithLifecycle(emptyList())
     val profile = AssistProfileResolver.resolve(profiles, p, settings)
-    val phone = profile?.compatibleType == ClientType.LITERT_LM
-    val enabled = profile != null &&
-        AssistProfileResolver.permitsMemory(profile, p, settings) &&
-        vault.enabled &&
-        vault.settings.useInAssistant &&
-        vault.settings.recallEnabled &&
-        !vault.settings.sameChatOnly &&
-        (phone || vault.settings.allowCloudRecall)
+    val access = accessFor(vault, profile, p, settings)
     var question by remember { mutableStateOf("Compare granite versus marble for a material demo.") }
     val prompt = question.trim()
     val nav = LocalMemoryNavigation.current
@@ -365,33 +392,47 @@ private fun AssistRequestPreview(vm: VirtualAssistViewModel, p: AssistPreference
                     }
                 }) { Text(if (prompt.endsWith("in one sentence.")) "Remove override" else "Ask for one sentence") }
                 if (profile != null) {
-                    Text("${profile.name} · ${AssistProfileResolver.destination(profile, settings).title} · ${effort.title}", style = MaterialTheme.typography.titleSmall)
+                    Text("${profile.name} · ${profile.model} · ${AssistProfileResolver.destination(profile, settings).title} · ${effort.title}", style = MaterialTheme.typography.titleSmall)
                 }
                 AssistNote("Shows personal matches for a new chat. Project history and meaning-based search are excluded from this preview.")
                 when {
-                    !enabled -> Text("No shared context. Check the selected profile, Memory and sharing settings.")
+                    !access.canPreview -> Text(access.detail)
                     prompt.isEmpty() -> Text("Enter a question to see which memories apply.")
-                    else -> androidx.compose.runtime.key(prompt, profile, vault, effort) {
-                        val result by produceState<List<VaultFact>?>(null) {
+                    else -> androidx.compose.runtime.key(prompt, profile, vault, effort, access) {
+                        val result by produceState<AssistPreview?>(null) {
                             kotlinx.coroutines.delay(200)
-                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                                val now = System.currentTimeMillis()
-                                val allowed = vault.facts.filter {
-                                    it.scope == "personal" &&
-                                        MemoryEligibility.accepts(it, vault.settings, 0, 0, phone, phone, now)
+                            while (true) {
+                                val preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    access.preview(vault, prompt, effort, System.currentTimeMillis())
                                 }
-                                MemoryRecallPolicy.selectTurn(prompt, allowed, vault.settings, "", now, emptyMap(), effort)
+                                val refresh = preview.refreshAt
+                                if (refresh != null && refresh <= System.currentTimeMillis()) continue
+                                value = preview
+                                if (refresh == null) break
+                                kotlinx.coroutines.delay((refresh - System.currentTimeMillis()).coerceAtLeast(1L))
+                                value = null
                             }
                         }
-                        val matches = result
-                        if (matches == null) {
+                        val preview = result
+                        if (preview == null) {
                             Text("Checking…")
-                        } else if (matches.isEmpty()) {
+                        } else if (preview.matches.isEmpty()) {
                             Text("No relevant memories. Your question stands on its own.")
                         } else {
-                            matches.forEach { fact ->
+                            Text(
+                                "${preview.matches.size} of ${MemoryDepth.forEffort(effort).constrain(vault.settings.normalized()).maxRecall} memories · ~${preview.estimatedTokens} tokens",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.testTag("assistant_preview_count")
+                            )
+                            preview.matches.forEach { fact ->
                                 Text(fact.fact.target.name, style = MaterialTheme.typography.bodyMedium)
-                                AssistNote("${fact.memoryType.lowercase().replace('_', ' ')} · v${fact.revision}")
+                                val reason = when {
+                                    fact.memoryType == "QUESTION_STYLE" -> "Matches this type of question"
+                                    fact.pinned -> "Relevant pinned detail"
+                                    fact.source == "manual" -> "Saved by you"
+                                    else -> fact.memoryType.lowercase().replace('_', ' ')
+                                }
+                                AssistNote(if (fact.localOnly) "$reason · Phone only" else "$reason · v${fact.revision}")
                             }
                         }
                     }

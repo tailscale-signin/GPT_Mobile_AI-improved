@@ -56,7 +56,7 @@ class AssistFeedStore @Inject constructor(
             try {
                 val saved = codec.decodeFromString<AssistFeedState>(bytes.decodeToString())
                 // Notification taps also resolve directly against this snapshot.
-                data.value = saved.copy(highlights = saved.highlights.mapNotNull(AssistStories::cleanCached))
+                data.value = saved.copy(highlights = saved.highlights.mapNotNull(AssistStories::cleanCached).map(AssistPublicBriefing::restore))
             } finally {
                 bytes.fill(0)
             }
@@ -93,16 +93,8 @@ class AssistFeedStore @Inject constructor(
     private suspend fun saveLocked(next: AssistFeedState, activityOnly: Boolean = false) {
         require(next.follows.size <= 20 && next.muted.size <= 100)
         val now = System.currentTimeMillis()
-        val p = next.preferences
         val reset = next.clearedAt > data.value.clearedAt
-        val patterns = if (!p.learning || reset) {
-            emptyList()
-        } else {
-            next.patterns.asSequence()
-                .filter { it.at > next.clearedAt && now - it.at in 0..(40 * ASSIST_DAY) }
-                .map { it.copy(styles = if (p.learnQuestionStyles) it.styles else emptyList(), task = if (p.suggestRoutines) it.task else "") }
-                .filter { it.styles.isNotEmpty() || it.task.isNotEmpty() }.toList().takeLast(96)
-        }
+        val patterns = if (reset) emptyList() else AssistPersonalizationPolicy.retained(next, now)
         var snapshot = next.copy(
             patterns = patterns,
             declinedPatterns = next.declinedPatterns.toList().takeLast(100).toSet(),
@@ -228,23 +220,15 @@ class AssistFeedStore @Inject constructor(
         val facts = memory.state.value
         if (policy.enabled || !snapshot.preferences.learning || !facts.permitsAssist() || !facts.assistConnected()) return@withContext emptyList()
         val now = System.currentTimeMillis()
-        val lifetime = facts.settings.retentionDays.takeIf { it > 0 }?.coerceAtMost(40) ?: 40
         val allowed = mutableMapOf<Int, Boolean>()
-        val events = snapshot.patterns.filter { event ->
-            if (event.chat in facts.suppressedChats ||
-                "personal:${event.chat}:${event.message}" in facts.suppressedMessages ||
-                event.at <= snapshot.clearedAt ||
-                now - event.at !in 0..(lifetime * ASSIST_DAY)
-            ) {
-                return@filter false
-            }
-            if (!allowed.getOrPut(event.chat) { memory.scopeForChat(event.chat).let { !it.isTemporary && it.key == "personal" && !it.privacyLocked } }) return@filter false
+        val events = AssistPersonalizationPolicy.retained(snapshot, now, facts).filter { event ->
+            if (!allowed.getOrPut(event.chat) { memory.scopeForChat(event.chat).let { !it.isTemporary && it.key == "personal" && !it.privacyLocked && event.chat !in it.privateChatIds } }) return@filter false
             val text = originalQuestion(event.chat, event.message) ?: return@filter false
             val checked = AssistPersonalizationPolicy.observe(text, event.chat, event.message, event.at, snapshot.preferences)
             checked != null && event.styles.all { it in checked.styles } && (event.task.isBlank() || checked.task == event.task)
         }
         if (!current(token, policy.revision) || memory.state.value !== facts) return@withContext emptyList()
-        events.map { event -> if (facts.settings.learnPreferences) event else event.copy(styles = emptyList()) }
+        events
     }
 
     /** Called only from accepted, personal user-message capture. Never dispatch a prompt to a model. */
@@ -267,13 +251,15 @@ class AssistFeedStore @Inject constructor(
             } else {
                 null
             }
-            if (team == null && topic == null && pattern == null || originalQuestion(chat, message) != query) return
+            val priorPattern = snapshot.patterns.any { it.chat == chat && it.message == message }
+            if (team == null && topic == null && pattern == null && !priorPattern) return
+            if (originalQuestion(chat, message) != query) return
             mutex.withLock {
                 if (!valid(token, policy)) return@withLock
                 var current = memory?.let { data.value.withoutForgottenSources(it) } ?: data.value
-                if (pattern != null || current.patterns.any { it.chat == chat && it.message == message }) {
-                    val retained = current.patterns.filterNot { it.chat == chat && it.message == message }
-                    current = current.copy(patterns = retained + listOfNotNull(pattern))
+                val votes = AssistPersonalizationPolicy.replacePattern(current.patterns, chat, message, pattern)
+                if (votes != data.value.patterns) {
+                    current = current.copy(patterns = votes)
                     saveLocked(current, activityOnly = true)
                 }
                 val name = team?.name ?: topic ?: return@withLock

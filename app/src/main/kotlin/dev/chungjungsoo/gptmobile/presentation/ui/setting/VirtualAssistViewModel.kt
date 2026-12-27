@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayAvailabilityTarget
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.workspace.AssistDestination
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -70,8 +72,8 @@ class VirtualAssistViewModel @Inject constructor(
 
     val items = store.items.combine(privacy.state) { tasks, policy -> if (policy.enabled) emptyList() else tasks }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     internal val vault = memory.state
-    internal val savedProfiles = settings.observePlatformV2s()
-    internal val features = settings.observeFeatureSettings()
+    internal val savedProfiles = settings.observePlatformV2s().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), replay = 1)
+    internal val features = settings.observeFeatureSettings().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), replay = 1)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal val connections = combine(savedProfiles, features) { profiles, current ->
@@ -84,14 +86,55 @@ class VirtualAssistViewModel @Inject constructor(
 
     internal fun selectProfile(profile: PlatformV2) = preferences { AssistProfileResolver.select(it, profile) }
 
-    internal fun allowBriefing(profile: PlatformV2?) = preferences { current ->
-        if (profile == null) {
-            current.copy(aiBriefingProfile = "", aiBriefingModel = "", aiBriefingRoute = "")
+    internal fun stopBriefing() = preferences { it.copy(aiBriefingProfile = "", aiBriefingModel = "", aiBriefingRoute = "") }
+
+    internal fun setSharing(profile: PlatformV2, shown: AssistPreferences, destination: AssistDestination, enable: Boolean) {
+        if (!enable) {
+            // Revoking an existing grant must also work while the profile or a plugin is unavailable.
+            preferences { it.copy(cloudMemory = false, gatewayMemory = false) }
         } else {
-            require(profile.uid == current.profile && profile.model == current.profileModel)
-            current.copy(aiBriefingProfile = profile.uid, aiBriefingModel = profile.model, aiBriefingRoute = CapturedProviderAuthority.routeRevision(profile))
+            approve(profile, shown, destination, briefing = false)
         }
     }
+
+    internal fun approveBriefing(profile: PlatformV2, shown: AssistPreferences, destination: AssistDestination) =
+        approve(profile, shown, destination, briefing = true)
+
+    private fun approve(profile: PlatformV2, shown: AssistPreferences, destination: AssistDestination, briefing: Boolean) = perform {
+        val policy = privacy.snapshot()
+        if (policy.enabled || !options.value.enabled) return@perform
+        val profiles = settings.fetchPlatformV2s()
+        val features = settings.getFeatureSettings()
+        val vault = if (briefing) null else memory.recallConsent()
+        updates.edit(refresh = briefing) { state ->
+            val current = state.preferences
+            val reviewed = AssistProfileResolver.reviewStillCurrent(profile, shown, current, profiles, features, destination, briefing)
+            val selected = AssistProfileResolver.select(current, profile)
+            val updated = if (briefing) {
+                selected.copy(aiBriefingProfile = profile.uid, aiBriefingModel = profile.model, aiBriefingRoute = selected.profileRevision)
+            } else {
+                selected.copy(gatewayMemory = destination == AssistDestination.GATEWAY, cloudMemory = destination == AssistDestination.REMOTE)
+            }
+            val permitted = if (briefing) {
+                !features.spendBudget.enforced && dev.chungjungsoo.gptmobile.data.workspace.AssistPublicBriefing.enabled(profile, updated)
+            } else {
+                vault != null &&
+                    vault.enabled &&
+                    vault.settings.useInAssistant &&
+                    vault.settings.recallEnabled &&
+                    vault.settings.allowCloudRecall &&
+                    destination != AssistDestination.PHONE &&
+                    AssistProfileResolver.permitsMemory(profile, updated, features)
+            }
+            if (!reviewed || !permitted || policy != privacy.snapshot() || !options.value.enabled) {
+                error = "Access or model changed. Review the selected AI profile and try again."
+                state
+            } else {
+                state.withPreferences(updated)
+            }
+        }
+    }
+
     val topics = combine(memory.state, privacy.state, feed) { snapshot, policy, current ->
         if (!current.preferences.learning || !snapshot.permitsAssist() || policy.enabled) {
             emptyList()

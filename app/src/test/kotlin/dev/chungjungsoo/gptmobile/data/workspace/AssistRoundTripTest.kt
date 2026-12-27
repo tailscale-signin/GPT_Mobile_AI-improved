@@ -9,6 +9,9 @@ import androidx.work.workDataOf
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeState
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
@@ -76,6 +79,10 @@ class AssistRoundTripTest {
 
     @Test fun revokedSearchConsentBlocksScheduledTopicsBeforeNetworkAccess() = runScenario(true, revoked = true)
 
+    @Test fun revokedAndRestoredAccessDuringDeliveryCannotPublishEarlierSearchResults() = runScenario(true, revokedAtDelivery = true)
+
+    @Test fun tighteningSafeSearchDropsTheResultAlreadyInFlight() = runScenario(true, tightenFilter = true)
+
     @Test fun changedModelBlocksPublicSearchBeforeAnyNetworkOrChatCreation() = runScenario(true, changedModel = true)
 
     @Test fun inaccessibleTopicPausesOneTimeTask() = runScenario(false, Failure.VAULT)
@@ -86,7 +93,15 @@ class AssistRoundTripTest {
 
     private enum class Failure { VAULT, SETTINGS, PERIODIC }
 
-    private fun runScenario(search: Boolean, failure: Failure? = null, homeOnly: Boolean = false, revoked: Boolean = false, changedModel: Boolean = false) = runBlocking {
+    private fun runScenario(
+        search: Boolean,
+        failure: Failure? = null,
+        homeOnly: Boolean = false,
+        revoked: Boolean = false,
+        changedModel: Boolean = false,
+        revokedAtDelivery: Boolean = false,
+        tightenFilter: Boolean = false
+    ) = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
         val calls = AtomicInteger()
@@ -111,7 +126,10 @@ class AssistRoundTripTest {
             every { params.inputData } returns workDataOf("id" to id)
             every { params.runAttemptCount } returns 0
             coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
-            coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(backgroundGeneration = true)
+            coEvery { settings.getFeatureSettings() } coAnswers {
+                val filter = if (tightenFilter && calls.get() > 0) SearchSafeSearch.STRICT else SearchSafeSearch.MODERATE
+                AppFeatureSettings(backgroundGeneration = true, pluginExecution = mapOf(ToolPluginId.WEB_SEARCH to PluginExecutionSettings(searchSafeSearch = filter)))
+            }
             coEvery { network.searchClient() } returns client
             every { privacy.snapshot() } returns PrivacyModeState(enabled = true)
             val repo = WorkspaceRepository(db, vault)
@@ -128,8 +146,18 @@ class AssistRoundTripTest {
             if (changedModel) coEvery { settings.fetchPlatformV2s() } returns listOf(profile.copy(model = "replacement"))
             repo.dao.save(WorkspaceRecord(id, AssistStore.KIND, "Virtual Assist", repo.json.encodeToString(spec)))
             val feed = mockk<AssistFeedStore>()
-            coEvery { feed.read() } returns (1L to AssistFeedState(preferences = AssistPreferences(publicChecks = !revoked)))
-            coEvery { feed.current(any(), any()) } returns true
+            val access = AssistFeedState(preferences = AssistPreferences(publicChecks = !revoked))
+            coEvery { feed.read() } returns (1L to access)
+            val live = MutableStateFlow(access)
+            every { feed.state } returns live
+            coEvery { feed.current(any(), any()) } coAnswers {
+                if (revokedAtDelivery && calls.get() > 0) {
+                    // Revoke just after the worker checked access, before it acquires the task lock.
+                    live.value = access.copy(preferences = access.preferences.copy(publicChecks = false))
+                    live.value = access.copy(preferences = access.preferences.copy())
+                }
+                true
+            }
             suspend fun runWorker() = AssistWorker(
                 app, params, store, repo, settings, network, privacy, alerts, mockk(), javax.inject.Provider { feed }
             ).doWork()
@@ -162,7 +190,7 @@ class AssistRoundTripTest {
             }
             val result = runWorker()
             val state = store.decode(repo.dao.get(id)!!)!!
-            if (homeOnly || revoked || changedModel) {
+            if (homeOnly || revoked || changedModel || revokedAtDelivery || tightenFilter) {
                 if (homeOnly) {
                     assertTrue(result is ListenableWorker.Result.Success)
                     assertTrue(state.completed && state.unread && state.deliveredAt > 0)
@@ -173,7 +201,7 @@ class AssistRoundTripTest {
                     assertFalse(state.completed || state.unread)
                 }
                 assertTrue(state.chat == null && db.chatRoomDao().getChatRooms().isEmpty())
-                assertEquals(0, calls.get())
+                assertEquals(if (revokedAtDelivery || tightenFilter) 1 else 0, calls.get())
                 verify(exactly = 0) { alerts.showAIResponseNotification(any(), any(), any(), any()) }
                 return@runBlocking
             }

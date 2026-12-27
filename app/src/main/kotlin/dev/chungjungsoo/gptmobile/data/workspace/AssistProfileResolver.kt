@@ -69,6 +69,23 @@ internal object AssistProfileResolver {
             issue(it, profiles) == null && (revision.isEmpty() || revision == CapturedProviderAuthority.routeRevision(it))
         }
 
+    /** An open confirmation belongs to the displayed route, including the implicit first profile. */
+    fun reviewStillCurrent(
+        reviewed: PlatformV2,
+        shown: AssistPreferences,
+        current: AssistPreferences,
+        profiles: List<PlatformV2>,
+        settings: AppFeatureSettings,
+        destination: AssistDestination,
+        briefing: Boolean
+    ): Boolean {
+        if (shown.profile != current.profile || shown.profileModel != current.profileModel || shown.profileRevision != current.profileRevision) return false
+        if (briefing && (shown.aiBriefingRoute != current.aiBriefingRoute || !shown.publicChecks || !current.publicChecks)) return false
+        if (!briefing && (shown.cloudMemory != current.cloudMemory || shown.gatewayMemory != current.gatewayMemory)) return false
+        val resolved = resolve(profiles, current, settings, search = briefing) ?: return false
+        return resolved == reviewed && this.destination(resolved, settings) == destination
+    }
+
     fun select(previous: AssistPreferences, profile: PlatformV2): AssistPreferences {
         val revision = CapturedProviderAuthority.routeRevision(profile)
         val same = previous.profile == profile.uid && previous.profileModel == profile.model && previous.profileRevision == revision

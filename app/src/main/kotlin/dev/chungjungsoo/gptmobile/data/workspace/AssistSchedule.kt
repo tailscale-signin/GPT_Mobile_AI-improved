@@ -28,6 +28,21 @@ internal object AssistSchedule {
             status = "Scheduled · Home only"
         )
 
+    fun reschedule(task: AssistTask, weekday: Int, minuteOfDay: Int, now: Long, zone: ZoneId = ZoneId.systemDefault()): AssistTask {
+        require(task.routineDay > 0)
+        // The routine editor labels this action Resume for a paused routine. Start at the
+        // next local occurrence, without replaying the old unread or snoozed event.
+        return routine(weekday, minuteOfDay, now, zone).copy(
+            profile = task.profile,
+            profileRevision = task.profileRevision,
+            routineMemoryId = task.routineMemoryId
+        )
+    }
+
+    /** Checking ahead keeps the scheduled slot. An overdue manual check consumes that slot once. */
+    fun afterCheck(task: AssistTask, now: Long, manual: Boolean): Long =
+        if (manual && task.hours > 0 && task.due > now) task.due else now + java.util.concurrent.TimeUnit.HOURS.toMillis(task.hours)
+
     /** Re-anchor a future event after travel. Snoozes remain relative and an overdue event is delivered once. */
     fun rebase(task: AssistTask, now: Long, zone: ZoneId = ZoneId.systemDefault()): AssistTask {
         if (task.routineDay == 0 || task.routineZone == zone.id || task.due <= now || task.snoozed) return task

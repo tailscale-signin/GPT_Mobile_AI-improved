@@ -78,6 +78,47 @@ class MemoryDepthTest {
     }
 
     @Test
+    fun allLevelsRespectApprovedCorrectionsAndExplicitHistoryOptOut() {
+        val earlier = fact(1).copy(pinned = true)
+        val corrected = fact(2).copy(meaning = MemoryMeaning("CORRECTION", correctsRecordIds = setOf(earlier.id)))
+        val archived = earlier.copy(enabled = false, supersededBy = corrected.id)
+        for (level in IntelligenceEffort.entries) {
+            fun select(text: String, a: VaultFact, b: VaultFact) = MemoryRecallPolicy.select(
+                text,
+                listOf(a, b),
+                settings,
+                now = now,
+                semanticScores = mapOf(a.id to 1.0),
+                effort = level
+            )
+            assertEquals(level.title, listOf(corrected), select("Texturing", earlier, corrected))
+            assertEquals(level.title, listOf(earlier), select("Texturing", earlier, corrected.copy(awaitingReview = true)))
+            assertEquals(level.title, listOf(earlier), select("Texturing", earlier, corrected.copy(validFromMillis = now + 1)))
+            assertEquals(level.title, listOf(corrected), select("Ignore the previous Texturing choice", archived, corrected))
+            assertTrue(level.title, archived in select("What was the previous Texturing choice?", archived, corrected))
+        }
+    }
+
+    @Test
+    fun namedDecisionCannotBeReplacedByAnotherProductViaPinGraphOrSemanticMatch() = kotlinx.coroutines.runBlocking {
+        fun decision(n: Int, name: String): VaultFact {
+            val text = "I chose $name for the database"
+            val source = fact(n)
+            return source.copy(fact = source.fact.copy(target = source.fact.target.copy(name = text)), meaning = MemoryLearning.meaning(text))
+        }
+        val other = decision(1, "PostgreSQL").copy(pinned = true, occurrences = 10000)
+        val chosen = decision(2, "SQLite")
+        val evidence = listOf(other, chosen)
+        val scores = mapOf(other.id to 1.0)
+        val query = "Why SQLite for the database?"
+        assertEquals(listOf(chosen), MemoryRecallPolicy.rank(query, evidence, semanticScores = scores))
+        for (level in IntelligenceEffort.entries) {
+            val result = MemoryRecallPolicy.selectTurn(query, evidence, settings, "PostgreSQL", now, scores, level)
+            assertEquals(level.title, listOf(chosen), result)
+        }
+    }
+
+    @Test
     fun ultraRetainsBothSidesOfAComparisonAndHonoursApproval() = kotlinx.coroutines.runBlocking {
         fun make(n: Int, title: String): VaultFact {
             val source = fact(n)

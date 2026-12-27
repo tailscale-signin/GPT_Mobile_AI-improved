@@ -12,12 +12,18 @@ data class AssistInterest(val at: Long, val chat: Int = 0, val message: Int = 0,
 private fun AssistInterest.forgotten(memory: FactVaultSnapshot) =
     chat > 0 && (chat in memory.suppressedChats || "personal:$chat:$message" in memory.suppressedMessages)
 
-internal fun AssistFollow.withoutForgottenInterest(memory: FactVaultSnapshot): AssistFollow =
-    if (interest.any { it.forgotten(memory) }) copy(interest = interest.filterNot { it.forgotten(memory) }) else this
+internal fun AssistFollow.withoutForgottenInterest(memory: FactVaultSnapshot, now: Long): AssistFollow {
+    if (interest.isEmpty()) return this
+    val days = memory.settings.retentionDays.takeIf { it in 1..29 } ?: 30
+    val remaining = interest.filter {
+        it.at >= started && it.at in (now - days * ASSIST_DAY + 1)..now && !it.forgotten(memory)
+    }
+    return if (interest == remaining) this else copy(interest = remaining)
+}
 
 /** Keep the follow's original permission, game limit and expiry independent of recent activity. */
 internal fun AssistFollow.recordInterest(event: AssistInterest, preferences: AssistPreferences): AssistFollow {
-    if (!preferences.learning || !eligible(preferences, event.at)) return this
+    if (!preferences.learning || event.at < started || !eligible(preferences, event.at)) return this
     if (event.chat > 0 && interest.any { it.chat == event.chat && it.message == event.message }) return this
     // Accepted messages can finish processing out of order. A delayed event cannot erase newer evidence.
     val ordered = (interest + event).sortedBy { it.at }
@@ -76,6 +82,12 @@ internal fun AssistFeedState.openHighlight(item: AssistHighlight, now: Long, mem
 /** Re-evaluate the live Memory evidence when a source is removed or a review decision changes. */
 internal fun FactVaultSnapshot.personalInterests(now: Long, source: String? = null): List<MemoryTopicEvidence> {
     if (!permitsAssist() || !settings.learnInterests) return emptyList()
+    fun validSource(key: String): Boolean {
+        val chat = key.substringBefore(':').toIntOrNull() ?: return false
+        val message = key.substringAfter(':', "").toIntOrNull() ?: return false
+        return chat > 0 && message > 0 && key == "$chat:$message" && chat !in suppressedChats && "personal:$key" !in suppressedMessages
+    }
+    if (source != null && !validSource(source)) return emptyList()
     val labels = facts.asSequence().filter { fact ->
         fact.scope == "personal" &&
             fact.source == "recurring_topic" &&
@@ -85,9 +97,7 @@ internal fun FactVaultSnapshot.personalInterests(now: Long, source: String? = nu
     return topics.mapNotNull { topic ->
         if (topic.scope != "personal") return@mapNotNull null
         val fact = labels["Recurring conversation topic: ${topic.label}"] ?: return@mapNotNull null
-        val keys = topic.messageKeys.filterTo(mutableSetOf()) {
-            it.substringBefore(':').toIntOrNull() !in suppressedChats && "personal:$it" !in suppressedMessages
-        }
+        val keys = topic.messageKeys.filterTo(mutableSetOf(), ::validSource)
         if (keys.size < settings.topicRepetitions) return@mapNotNull null
         // A frequently discussed topic rotates its 16 most recent message keys.
         // Keep the original approved fact source valid while that record survives.

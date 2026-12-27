@@ -212,7 +212,7 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
         it.eligible(p, System.currentTimeMillis()) && (!it.learned || memoryReady)
     }
     val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
-    AssistMemoryHeader(vm)
+    AssistMemoryHeader(vm, p)
     AssistProfileDropdown(vm, p)
     AssistPersonalization(vm, feed) { navigation.source(it, null) }
     AssistIntelligence(vm, p)

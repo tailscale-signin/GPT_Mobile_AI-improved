@@ -1288,7 +1288,13 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistMemoryGrant.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryIntelligenceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/MemoryPreviewFallbackTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistMemoryGrantTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistMemoryGrantTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGoldenEvaluation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryQualitySuite.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistMemoryAccess.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningBehaviorTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistMemoryAccessTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/VirtualAssistPersistenceTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

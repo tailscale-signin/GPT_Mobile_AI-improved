@@ -205,9 +205,7 @@ class AssistStore @Inject constructor(
     }
 
     suspend fun rescheduleRoutine(id: String, weekday: Int, minuteOfDay: Int) = change(id) { old ->
-        require(old.routineDay > 0)
-        AssistSchedule.routine(weekday, minuteOfDay, System.currentTimeMillis())
-            .copy(profile = old.profile, routineMemoryId = old.routineMemoryId)
+        AssistSchedule.reschedule(old, weekday, minuteOfDay, System.currentTimeMillis())
     }
 
     suspend fun snoozeRoutine(id: String) = change(id) { old ->
@@ -270,7 +268,14 @@ class AssistStore @Inject constructor(
             val row = workspace.dao.get(id) ?: return@withTransaction null
             val old = decode(row) ?: return@withTransaction null
             val task = update(old)
-            if (task == null) workspace.dao.delete(id) else workspace.dao.save(row.copy(payload = workspace.json.encodeToString(task), updatedAt = System.currentTimeMillis()))
+            // A stale UI action returning the unchanged task must not invalidate a delivery in flight.
+            if (task == old) return@withTransaction null
+            if (task == null) {
+                workspace.dao.delete(id)
+            } else {
+                val changedAt = maxOf(System.currentTimeMillis(), row.updatedAt + 1L)
+                workspace.dao.save(row.copy(payload = workspace.json.encodeToString(task), updatedAt = changedAt))
+            }
             old to task
         } ?: return@withLock
         val result = next.second
@@ -282,11 +287,20 @@ class AssistStore @Inject constructor(
         }
     }
 
-    internal suspend fun publish(entry: WorkspaceRecord, updated: AssistTask, subject: String, body: String?, model: String, expected: AssistOptions): Int? = mutex.withLock {
+    internal suspend fun publish(
+        entry: WorkspaceRecord,
+        updated: AssistTask,
+        subject: String,
+        body: String?,
+        model: String,
+        expected: AssistOptions,
+        valid: () -> Boolean = { true }
+    ): Int? = mutex.withLock {
         if (state.value != expected || !expected.enabled) return@withLock null
         val db = workspace.database
         db.withTransaction {
             if (workspace.dao.get(entry.id) != entry) return@withTransaction null
+            check(valid())
             val chat = if (body == null) {
                 null
             } else {
@@ -304,6 +318,8 @@ class AssistStore @Inject constructor(
             }
             val task = if (chat == null) updated else updated.copy(chat = chat, unread = true, deliveredAt = System.currentTimeMillis())
             workspace.dao.save(entry.copy(payload = workspace.json.encodeToString(task), updatedAt = System.currentTimeMillis()))
+            // Roll back the complete chat and receipt if access changed while waiting on Room.
+            check(valid())
             chat
         }
     }
@@ -443,10 +459,11 @@ class AssistWorker @AssistedInject constructor(
                 if (!task.search || task.paused || task.completed || task.hours == 0L || manual) return Result.success()
                 if (now + TimeUnit.MINUTES.toMillis(15) < task.due) return Result.retry()
             }
-            if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
+            val policy = privacy.snapshot()
+            if (policy.enabled) return deferred("Paused by Privacy Mode")
             if (task.homeOnly) {
                 val ready = task.copy(unread = true, completed = true, deliveredAt = now, status = "Ready on Home")
-                store.publish(entry, ready, "", null, "", options)
+                store.publish(entry, ready, "", null, "", options) { privacy.snapshot() == policy }
                 return Result.success()
             }
             val subject = try {
@@ -457,30 +474,32 @@ class AssistWorker @AssistedInject constructor(
             val profiles = settings.fetchPlatformV2s()
             val profile = AssistProfileResolver.taskProfile(profiles, task.profile, task.profileRevision)
                 ?: return deferred("Review the task’s AI profile and model")
-            val policy = privacy.snapshot()
-            if (policy.enabled) return deferred("Paused by Privacy Mode")
+            if (privacy.snapshot() != policy) return deferred("Privacy settings changed")
             val access = if (task.search) feed.get().read() else null
-            suspend fun searchAllowed(): Boolean = access != null &&
-                access.second.preferences.publicChecks &&
-                feed.get().current(access.first, policy.revision) &&
-                store.options.value == options &&
-                workspace.dao.get(id) == entry &&
-                settings.fetchPlatformV2s().singleOrNull { it.uid == task.profile } == profile &&
-                AssistProfileResolver.canSearch(profile, settings.getFeatureSettings())
-            val sources = if (task.search) {
+
+            // Never acquire the feed mutex inside the task lock. A new preferences instance
+            // invalidates old results even when public checks were switched off and back on.
+            fun liveGrant() = privacy.snapshot() == policy &&
+                (access == null || access.second.preferences.publicChecks && feed.get().state.value.preferences === access.second.preferences)
+            val sources = if (access != null) {
                 val features = settings.getFeatureSettings()
-                if (profile.disableAllTools ||
-                    profile.disableRemoteTools ||
-                    !features.backgroundGeneration ||
-                    !features.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)
-                ) {
-                    return deferred("Check Web Search, background work and profile access")
-                }
+                if (!AssistProfileResolver.canSearch(profile, features)) return deferred("Check Web Search, background work and profile access")
                 val safe = (features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
+                val effort = access.second.preferences.intelligence.availableWhen(features.ultraIntelligenceEnabled)
+                suspend fun searchAllowed(): Boolean {
+                    if (!access.second.preferences.publicChecks || !feed.get().current(access.first, policy.revision)) return false
+                    val latest = settings.getFeatureSettings()
+                    return store.options.value == options &&
+                        workspace.dao.get(id) == entry &&
+                        AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) == profile &&
+                        AssistProfileResolver.canSearch(profile, latest) &&
+                        (latest.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch == safe &&
+                        access.second.preferences.intelligence.availableWhen(latest.ultraIntelligenceEnabled) == effort &&
+                        liveGrant()
+                }
                 val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
                 if (store.options.value != options || workspace.dao.get(id) != entry) return Result.success()
                 if (!searchAllowed()) return deferred("Review search permission")
-                val effort = checkNotNull(access).second.preferences.intelligence.availableWhen(features.ultraIntelligenceEnabled)
                 val limit = AssistRefreshLimit.forEffort(effort)
                 val result = withTimeoutOrNull(18_000L) {
                     search.execute(
@@ -494,35 +513,38 @@ class AssistWorker @AssistedInject constructor(
                 } ?: return deferred("Search unavailable · retry later")
                 val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
                 if (result.isError || payload == null) return deferred("Search unavailable · retry later")
+                if (!searchAllowed()) return deferred("Check search permissions")
                 AssistBriefing.sources(payload, task.seen)
             } else {
+                if (AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) != profile) return deferred("Profile changed")
                 emptyList()
             }
-            if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
-            if (AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) != profile) return deferred("Profile changed")
-            if (task.search) {
-                val latest = settings.getFeatureSettings()
-                if (!latest.backgroundGeneration || !latest.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)) return deferred("Check Web Search and background work")
-            }
-            if (privacy.snapshot() != policy || task.search && !searchAllowed()) return deferred("Check search permissions")
+            if (!liveGrant()) return deferred("Privacy settings changed")
             val deliver = !task.search || sources.isNotEmpty()
             val next = task.copy(
                 profileRevision = CapturedProviderAuthority.routeRevision(profile),
                 completed = task.hours == 0L,
                 seen = (sources.map { it.identity } + task.seen).distinct().take(60),
-                due = if (manual && task.hours > 0) task.due else now + TimeUnit.HOURS.toMillis(task.hours),
+                due = AssistSchedule.afterCheck(task, now, manual),
                 status = if (deliver) "Delivered" else "No new results"
             )
-            val chat = store.publish(entry, next, subject, if (deliver) AssistBriefing.compose(subject, sources) else null, profile.model, options)
+            val chat = store.publish(entry, next, subject, if (deliver) AssistBriefing.compose(subject, sources) else null, profile.model, options, ::liveGrant)
+            suspend fun currentDelivery(chatId: Int): Boolean {
+                val latest = workspace.dao.get(id)?.let(store::decode) ?: return false
+                return latest.chat == chatId &&
+                    latest.unread &&
+                    !latest.paused &&
+                    latest.profile == next.profile &&
+                    latest.profileRevision == next.profileRevision &&
+                    store.options.value == options &&
+                    liveGrant()
+            }
             val quiet = options.quietAt(System.currentTimeMillis())
             if (chat != null &&
                 !quiet &&
                 options.notifications &&
-                store.options.value == options &&
-                privacy.snapshot() == policy &&
-                (!task.search || store.reserveDigest(options, System.currentTimeMillis())) &&
-                privacy.snapshot() == policy &&
-                store.options.value == options
+                currentDelivery(chat) &&
+                (!task.search || store.reserveDigest(options, System.currentTimeMillis()) && currentDelivery(chat))
             ) {
                 try {
                     notifications.showAIResponseNotification(chat.toString(), title = "Virtual Assist", content = if (task.search) "Your update is ready." else "You have a reminder.")

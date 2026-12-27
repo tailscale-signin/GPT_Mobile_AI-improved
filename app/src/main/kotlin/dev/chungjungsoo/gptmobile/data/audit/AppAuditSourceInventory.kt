@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f83de24b541cf8c93cf10d10466333ae752ece2b9cb372b11684d15c4610f830"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "eeab0c3a0b14fec17d65ca44d573e119fa7a85582869214eb88800155a16fd1f"
-    val fileCount: Int = 4581
-    val lineCount: Int = 815458
+    val sourceDigest: String = "2e56a196c2eb288ad5500e57ccfc48e7653bf54b11c15eeb0a81bddc7d0c058e"
+    val fileCount: Int = 4582
+    val lineCount: Int = 815782
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,9 +46,9 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 73, 9262),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 914, 172269),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 914, 172353),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8418),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 398, 78627),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 398, 78631),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 35577),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),
@@ -57,9 +57,9 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 122, 15527),
         AppAuditSourceArea("gateway_client", "Android gateway client", 60, 11041),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14640),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 548, 106820),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 549, 106993),
         AppAuditSourceArea("research", "Research and source acquisition", 189, 25749),
-        AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 54, 5818),
+        AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 54, 5881),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 118, 20015),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 153, 24844),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 199, 35838),

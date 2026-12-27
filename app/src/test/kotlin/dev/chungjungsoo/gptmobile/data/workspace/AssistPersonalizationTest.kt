@@ -140,6 +140,56 @@ class AssistPersonalizationTest {
     }
 
     @Test
+    fun retentionRemovesForgottenAndInvalidVotesBeforeTheyCanCount() {
+        val now = monday(4)
+        val item = requireNotNull(policy.observe("Prepare a material demo in a table", 1, 1, now, opted))
+        val valid = item.copy(message = 2, at = now - ASSIST_DAY)
+        val feed = AssistFeedState(
+            preferences = opted,
+            patterns = listOf(
+                item,
+                valid,
+                item.copy(chat = 0),
+                item.copy(chat = 2),
+                item.copy(chat = 3),
+                item.copy(chat = 4, at = now + 1),
+                item.copy(chat = 5, at = now - 2 * ASSIST_DAY),
+                item.copy(at = now - 100)
+            )
+        )
+        val facts = FactVaultSnapshot(
+            enabled = true,
+            settings = FactVaultSettings(retentionDays = 1),
+            suppressedChats = setOf(2),
+            suppressedMessages = setOf("personal:3:1")
+        )
+        assertEquals(listOf(valid, item), policy.retained(feed, now, facts))
+        assertEquals(listOf(item), policy.retained(feed.copy(clearedAt = valid.at), now, facts))
+        assertTrue(policy.retained(feed.copy(preferences = opted.copy(learning = false)), now, facts).isEmpty())
+        val tasks = policy.retained(feed, now, facts.copy(settings = facts.settings.copy(learnPreferences = false)))
+        assertEquals(listOf(valid, item).map { it.copy(styles = emptyList()) }, tasks)
+        assertTrue(tasks.all { it.task.isNotBlank() })
+        val styles = policy.retained(feed.copy(preferences = opted.copy(suggestRoutines = false)), now, facts)
+        assertTrue(styles.all { it.task.isEmpty() && it.styles.isNotEmpty() })
+        assertNull(policy.observe("Prepare a lesson plan and a material demo", 1, 1, now, opted))
+    }
+
+    @Test
+    fun lateAndReplayedEventsCannotEvictRecentHabitEvidence() {
+        val now = monday(4)
+        val event = requireNotNull(policy.observe("Prepare a material demo", 1, 1, now, opted))
+        val newest = (1..96).map { event.copy(message = it, at = now - 96 + it) }
+        val stale = event.copy(message = 97, at = now - ASSIST_DAY)
+        val feed = AssistFeedState(preferences = opted, patterns = newest.reversed() + stale + newest.first())
+        assertEquals(newest, policy.retained(feed, now))
+        val replayed = policy.replacePattern(newest, 1, 1, event.copy(at = monday(5)))
+        assertEquals(newest, replayed)
+        assertEquals(newest.drop(1), policy.replacePattern(newest, 1, 1, null))
+        val tie = feed.copy(patterns = listOf(event, event.copy(message = 2)))
+        assertEquals(tie.patterns, policy.retained(tie, now))
+    }
+
+    @Test
     fun weeklyEvidenceCountsDistinctDaysAndLocalTimeAcrossDst() {
         val events = listOf(0L, 1L, 3L, 4L).map {
             requireNotNull(policy.observe("Prepare a material demo", 2, it.toInt() + 1, monday(it), opted))

@@ -234,6 +234,39 @@ class AssistFeedRulesTest {
         assertNull(AssistFeedRules.recurringInterest(question, 71, 42, rotated.copy(suppressedChats = setOf(71)), now))
     }
 
+    @Test fun disabledLearningAndForgottenChatsCannotResurfaceOldSignals() {
+        val preferences = auto.copy(suggestRoutines = true, learnQuestionStyles = true)
+        val pattern = requireNotNull(AssistPersonalizationPolicy.observe("Prepare a material demo", 7, 99, now, preferences))
+        val old = AssistInterest(now - 2 * ASSIST_DAY, 2, 3)
+        val active = AssistInterest(now, 7, 99)
+        val manual = AssistFollow("manual", "Topic", now - 3 * ASSIST_DAY, interest = listOf(old, active))
+        val feed = state.copy(preferences = preferences, follows = listOf(manual), patterns = listOf(pattern))
+        val facts = FactVaultSnapshot(enabled = true, suppressedChats = setOf(7))
+        val clean = feed.withoutForgottenSources(facts, now)
+        assertTrue(clean.patterns.isEmpty())
+        assertEquals(listOf(old), clean.follows.single().interest)
+        val shorter = facts.copy(settings = facts.settings.copy(retentionDays = 1))
+        assertTrue(feed.visible(now, shorter).follows.single().interest.isEmpty())
+        val disabled = feed.withPreferences(preferences.copy(learning = false)).preferences
+        assertFalse(disabled.suggestRoutines || disabled.learnQuestionStyles)
+    }
+
+    @Test fun invalidOrRedactedSourcesCannotStartARecurringFollow() {
+        val observation = MemoryLearning.observation("Recurring conversation topic: blender")
+        val fact = VaultFact("accepted", observation.copy(relation = observation.relation.copy(relationType = "DISCUSSES")), source = "recurring_topic")
+        val evidence = MemoryTopicEvidence("blender", "personal", setOf("1:1", "2:2", "3:3"), now)
+        val saved = FactVaultSnapshot(enabled = true, facts = listOf(fact), topics = listOf(evidence))
+        for (key in listOf("0:2", "2:0", "2:02", "2", "1:1:1")) {
+            assertTrue(saved.copy(topics = listOf(evidence.copy(messageKeys = setOf("1:1", "2:2", key)))).personalInterests(now).isEmpty())
+        }
+        val forgotten = saved.copy(facts = listOf(fact.copy(evidenceSources = setOf("7:8"))), suppressedChats = setOf(7))
+        assertTrue(forgotten.personalInterests(now, source = "7:8").isEmpty())
+        for (prefix in listOf("My password is hidden. ", "Off the record, ", "This time only, ")) {
+            assertNull(AssistFeedRules.recurringInterest(prefix + "What changed in Blender?", 3, 3, saved, now))
+            assertNull(AssistFeedRules.candidate(prefix + "What is the Raptors score?"))
+        }
+    }
+
     @Test fun extendedLabelsAreRecognizedOnlyAfterUpdatedApproval() {
         val legacy = Json.decodeFromString<AssistPreferences>("""{"learning":true,"autoTopics":true}""")
         assertTrue(legacy.voiceGreeting)

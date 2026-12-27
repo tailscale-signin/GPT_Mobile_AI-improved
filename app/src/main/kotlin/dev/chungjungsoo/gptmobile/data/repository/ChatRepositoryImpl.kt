@@ -6367,12 +6367,16 @@ class ChatRepositoryImpl @Inject constructor(
         platform: PlatformV2,
         features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
     ): Boolean {
-        if (preferences == null || !dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.permitsMemory(platform, preferences, features)) return false
+        if (preferences == null) return false
+        val permitted = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.permitsMemory(platform, preferences, features)
+        if (!permitted) return false
         val snapshot = factVault?.recallConsent() ?: return false
-        return snapshot.enabled &&
-            snapshot.settings.useInAssistant &&
-            snapshot.settings.recallEnabled &&
-            (platform.compatibleType == ClientType.LITERT_LM || snapshot.settings.allowCloudRecall)
+        return dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryAccess.resolve(
+            snapshot,
+            selected = true,
+            phone = platform.compatibleType == ClientType.LITERT_LM,
+            permitted = permitted
+        ).canRecall
     }
 
     private suspend fun stillShared(grant: AssistMemoryGrant?, platform: PlatformV2): Boolean {

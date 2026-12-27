@@ -54,4 +54,36 @@ class AssistPublicBriefingTest {
         assertNull(AssistPublicBriefing.checked("**Blender 5 was released on Monday.**", item))
         assertNull(AssistPublicBriefing.checked("Blender 5 was...", item))
     }
+
+    @Test fun inventedNamesReversedResultsAndStrongerClaimsKeepTheOriginalExcerpt() {
+        assertNull(AssistPublicBriefing.checked("Unity 5 was released on Monday.", item))
+        assertNull(AssistPublicBriefing.checked("Blender was released on Tuesday.", item))
+        assertNull(AssistPublicBriefing.checked("Blender was released. The project released version 5.", item))
+        val uncertain = item.copy(title = "Blender may add an exporter", detail = "The release date is not confirmed.")
+        assertNull(AssistPublicBriefing.checked("Blender may add an exporter and the release date is confirmed.", uncertain))
+        assertNull(AssistPublicBriefing.checked("Blender has an exporter.", uncertain))
+        val cautious = "Blender may add an exporter and the date is not confirmed."
+        assertEquals(cautious, AssistPublicBriefing.checked(cautious, uncertain))
+        val result = item.copy(title = "Toronto beat Chicago", detail = "The score was 103 to 97.")
+        assertNull(AssistPublicBriefing.checked("Chicago beat Toronto 103 to 97.", result))
+        assertNull(AssistPublicBriefing.checked("Toronto beat Chicago 97 to 103.", result))
+        assertEquals("Toronto beat Chicago 103 to 97.", AssistPublicBriefing.checked("Toronto beat Chicago 103 to 97.", result))
+    }
+
+    @Test fun quantitiesStayAttachedToTheirCurrencyOrPercentageAndOnlySentEvidenceCanBeUsed() {
+        val update = item.copy(title = "Transit fares drop 5%", detail = "The new fare is $3.20.")
+        assertNull(AssistPublicBriefing.checked("Transit fares drop 5.", update))
+        assertNull(AssistPublicBriefing.checked("Transit fares drop $5.", update))
+        assertNull(AssistPublicBriefing.checked("Transit fares drop 5% to €3.20.", update))
+        val matching = "Transit fares drop 5% to $3.20."
+        assertEquals(matching, AssistPublicBriefing.checked(matching, update))
+        assertNull(AssistPublicBriefing.checked("Blender 5 was released in Oslo.", item.copy(detail = "word ".repeat(80) + "released in Oslo")))
+    }
+
+    @Test fun invalidCachedSummaryFallsBackWithoutLosingItsDeliveryOrProfile() {
+        val saved = item.copy(briefing = "Unity 5 was released on Monday.", aiWritten = true, deliveryId = "card-4", replyRevision = "original")
+        assertEquals(saved.copy(briefing = item.detail, aiWritten = false), AssistPublicBriefing.restore(saved))
+        val supported = saved.copy(briefing = "Blender 5 was released on Monday.")
+        assertEquals(supported, AssistPublicBriefing.restore(supported))
+    }
 }

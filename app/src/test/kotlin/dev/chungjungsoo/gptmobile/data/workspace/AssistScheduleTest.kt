@@ -46,6 +46,45 @@ class AssistScheduleTest {
         assertEquals(moved.due, delivered.due)
     }
 
+    @Test fun resumingAPausedRoutineKeepsTheLinkAndSkipsOldUnreadAndSnoozedOccurrences() {
+        val now = at("2027-03-12T11:00")
+        val paused = AssistSchedule.routine(1, 480, now, zone).copy(
+            profile = "work",
+            profileRevision = "approved",
+            routineMemoryId = "memory",
+            paused = true,
+            unread = true,
+            snoozed = true,
+            due = now - 1L,
+            status = "Review the linked memory"
+        )
+        assertEquals(paused, AssistSchedule.advance(paused, now, zone))
+        val revised = AssistSchedule.reschedule(paused, 2, 540, now, zone)
+        assertEquals(at("2027-03-16T09:00"), revised.due)
+        assertEquals(paused.profile, revised.profile)
+        assertEquals(paused.profileRevision, revised.profileRevision)
+        assertEquals(paused.routineMemoryId, revised.routineMemoryId)
+        assertFalse(revised.paused || revised.unread || revised.snoozed)
+        assertEquals(revised, AssistSchedule.advance(revised, now, zone))
+        val late = revised.due + 3_600_000L
+        val delivered = AssistSchedule.advance(revised, late, zone)
+        assertTrue(delivered.unread)
+        assertEquals(delivered, AssistSchedule.advance(delivered, late, zone))
+    }
+
+    @Test fun checkingAnOverdueSearchConsumesOneSlotAndCheckingEarlyPreservesTheNextOne() {
+        val now = at("2027-03-12T11:00")
+        for (hours in listOf(6L, 24L, 168L)) {
+            val overdue = AssistTask("work", now - 1, hours, search = true)
+            val next = AssistSchedule.afterCheck(overdue, now, manual = true)
+            assertEquals(now + hours * 3_600_000L, next)
+            val scheduled = overdue.copy(due = next)
+            assertFalse(scheduled.eligible(now, manual = false))
+            assertEquals(next, AssistSchedule.afterCheck(scheduled, now + 1L, manual = true))
+            assertEquals(next, AssistSchedule.afterCheck(overdue, now, manual = false))
+        }
+    }
+
     @Test fun delayedWorkersDoNotFloodHomeWithMissedWeeks() {
         val task = AssistSchedule.routine(1, 480, at("2027-01-01T12:00"), zone)
         val now = at("2027-03-16T13:00")

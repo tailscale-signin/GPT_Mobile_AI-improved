@@ -14,6 +14,9 @@ internal object MemoryRecallPolicy {
 
     // Generic task words cannot make an unrelated personal fact relevant by themselves.
     private val generic = setOf("answer", "response", "reply", "question", "topic", "project", "work", "working", "help", "information", "history", "research", "explain", "write", "create", "make", "use", "using", "thing", "time")
+
+    // Only general questions ask for a profile overview.
+    private val profileOverview = Regex("""(?i)(?:\b(?:remember|know|saved|facts|profile)\b.{0,80}\bme|\bmy (?:memories|preferences|profile|saved facts))\b(?:,?\s+please)?[.!?\s]*$""")
     private val priceIntent = Regex("""(?i)\b(?:prices?|priced|pricing|costs?|budget|affordable|how much|cheapest|deals?|currency)\b""")
     private val currencies = Regex("""(?i)\b(?:CAD|USD|EUR|GBP|AUD|NZD|INR|JPY|CHF|BRL|CNY|euros?|canadian dollars?|us dollars?|pounds? sterling)\b""")
     private val nearMe = Regex("""(?i)\b(?:near me|nearby|in my (?:area|city|neighbou?rhood)|where I live)\b""")
@@ -42,9 +45,32 @@ internal object MemoryRecallPolicy {
         "renderer" to setOf("cycles", "eevee", "arnold", "redshift", "renderman"),
         "language" to setOf("kotlin", "python", "typescript", "javascript", "java", "rust", "swift")
     )
+    private val productNames = decisionSubjects.values.flatten().toSet()
     private val tokenPattern = Regex("""[\p{L}\p{N}]+""")
     private fun tokens(text: String): Set<String> = tokenPattern.findAll(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).lowercase(Locale.ROOT))
-        .map { it.value }.filter { (it.length > 2 || it == "ai") && it !in stop }.map { if (it.endsWith("s") && it.length > 4) it.dropLast(1) else it }.toSet()
+        .map { it.value }.filter { (it.length > 2 || it == "ai") && it !in stop }.map {
+            when {
+                it == "postgres" -> "postgresql"
+                it in productNames -> it
+                it.endsWith("s") && it.length > 4 -> it.dropLast(1)
+                else -> it
+            }
+        }.toSet()
+
+    /** A shared category, a high similarity score or a graph edge cannot substitute another choice.
+     * Keep comparisons and multi-part evidence that actually mention a requested product. */
+    private fun matchDecisions(queryTerms: Set<String>, facts: List<VaultFact>): List<VaultFact> {
+        val named = queryTerms.intersect(productNames)
+        if (named.isEmpty()) return facts
+        val categories = decisionSubjects.values.filter { category -> named.any { it in category } }.flatten().toSet()
+        return facts.filterNot { fact ->
+            val meaning = fact.meaning ?: return@filterNot false
+            if (meaning.kind != "DECISION" && !(meaning.kind == "CORRECTION" && meaning.intent != null)) return@filterNot false
+            val evidence = tokens(listOfNotNull(fact.fact.target.name, meaning.intent, meaning.rationale).joinToString(" "))
+            evidence.any { it in categories } && evidence.none { it in named }
+        }
+    }
+
     private fun expanded(text: String, document: Boolean = false): Set<String> {
         val terms = tokens(text + " " + RecurringTopicLearning.topics(text).joinToString(" ")).toMutableSet()
         if (document && terms.any { it in setOf("kotlin", "python", "typescript", "javascript", "java", "rust") }) terms += "programming"
@@ -52,7 +78,9 @@ internal object MemoryRecallPolicy {
     }
     fun isFollowUp(query: String): Boolean = tokens(query).size <= 10 && Regex("(?i)\\b(?:it|that|those|them|continue|earlier|previous|again|why)\\b").containsMatchIn(query)
 
-    fun requestsHistory(query: String): Boolean = Regex("(?i)\\b(?:previous|earlier|history|used to|what changed|why did .+ change)\\b").containsMatchIn(query)
+    private val historyRequest = Regex("""(?i)\b(?:previous|earlier|history|used to|what changed|why did .+ change)\b""")
+    private val omitHistory = Regex("""(?i)\b(?:ignore|skip|exclude|disregard|omit|without|don['’]t use|do not use)\s+(?:(?:the|my|any|all)\s+){0,2}(?:previous|earlier|history)\b""")
+    fun requestsHistory(query: String): Boolean = historyRequest.containsMatchIn(query) && !omitHistory.containsMatchIn(query)
 
     private val compareParts = Regex("""(?i)\s+(?:vs\.?|versus|compared (?:to|with)|contra|ou|or)\s+""")
 
@@ -104,14 +132,21 @@ internal object MemoryRecallPolicy {
         }
         val scores = if (policy.semanticRecall && effort != IntelligenceEffort.INSTANT) semanticScores else emptyMap()
         val (styles, remaining) = AssistPersonalizationPolicy.forQuestion(query, eligible, policy.useInAssistant)
-        val candidates = if (!history && effort?.isProOrUltra == true) {
-            // A newer, explicitly linked correction wins even if a stale index still has both versions.
-            val corrections = remaining.flatMap { fact -> fact.meaning?.correctsRecordIds.orEmpty().map { fact.scope to it } }.toSet()
-            remaining.filterNot { (it.scope to it.id) in corrections }
+        // Retire explicitly corrected versions before ranking and graph expansion, even on Instant.
+        val corrections = if (history) {
+            emptySet()
         } else {
-            remaining
+            buildSet {
+                for (fact in remaining) {
+                    val meaning = fact.meaning ?: continue
+                    if (meaning.status == "ACTIVE") meaning.correctsRecordIds.forEach { add(fact.scope to it) }
+                }
+            }
         }
-        val ranked = rank(query, candidates, previousContext, policy.rankByRecency, policy.rankByFrequency, now, scores)
+        val current = if (corrections.isEmpty()) remaining else remaining.filterNot { (it.scope to it.id) in corrections }
+        val queryTerms = tokens(query)
+        val candidates = matchDecisions(queryTerms, current)
+        val ranked = rankMatches(query, queryTerms, candidates, previousContext, policy.rankByRecency, policy.rankByFrequency, now, scores)
         val limit = depth?.neighbors ?: 8
         val anchors = if (effort == IntelligenceEffort.ULTRA) {
             // Prefer distinct subjects for ambiguous follow-ups. Resolve only against this authorized set.
@@ -145,6 +180,19 @@ internal object MemoryRecallPolicy {
 
     fun rank(query: String, facts: List<VaultFact>, previousContext: String = "", useRecency: Boolean = true, useFrequency: Boolean = true, now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap()): List<VaultFact> {
         val queryTerms = tokens(query)
+        return rankMatches(query, queryTerms, matchDecisions(queryTerms, facts), previousContext, useRecency, useFrequency, now, semanticScores)
+    }
+
+    private fun rankMatches(
+        query: String,
+        queryTerms: Set<String>,
+        facts: List<VaultFact>,
+        previousContext: String,
+        useRecency: Boolean,
+        useFrequency: Boolean,
+        now: Long,
+        semanticScores: Map<String, Double>
+    ): List<VaultFact> {
         val asksWhy = queryTerms.any { it in setOf("why", "reason", "rationale", "motivation", "motivated", "because", "porquê", "motivo") }
         val decisionTerms = if (asksWhy || queryTerms.any { it in setOf("choice", "chose", "choose", "selected", "decision", "decided") }) {
             decisionSubjects.filterKeys { it in queryTerms }.values.filter { products -> products.none { it in queryTerms } }.flatten().toSet()
@@ -154,7 +202,7 @@ internal object MemoryRecallPolicy {
         val asksExpected = queryTerms.any { it in setOf("expect", "expected", "requirement", "supposed", "should") }
         val asksFailure = queryTerms.any { it in setOf("fail", "failed", "failure", "broken", "bug", "issue", "problem", "wrong") }
         val asksCorrection = queryTerms.any { it in setOf("correction", "corrected", "changed", "change", "updated", "instead") }
-        val broad = Regex("(?i)\\b(?:remember|know|saved|facts|profile)\\b.*\\b(?:me|my|about me)\\b|\\b(?:my memories|my preferences)\\b").containsMatchIn(query)
+        val broad = profileOverview.containsMatchIn(query)
         val personal = Regex("(?i)\\b(?:I|me|my|mine)\\b").containsMatchIn(query)
         val useCurrency = priceIntent.containsMatchIn(query) && !currencies.containsMatchIn(query)
         val useLocation = nearMe.containsMatchIn(query)

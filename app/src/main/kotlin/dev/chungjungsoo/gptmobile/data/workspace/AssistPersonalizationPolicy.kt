@@ -132,13 +132,16 @@ internal object AssistPersonalizationPolicy {
         return selected to others
     }
 
-    fun observe(text: String, chat: Int, message: Int, at: Long, p: AssistPreferences): AssistPatternEvent? {
-        if (!p.learning || chat <= 0 || message <= 0 || text.length !in 5..500 || disallowed.containsMatchIn(text)) return null
-        if (negative.containsMatchIn(text) || standalone.containsMatchIn(text)) return null
-        // A rejected fragment (for example a credential) must not turn the rest into an accepted request.
+    /** A rejected fragment, quoted question or credential invalidates the whole learning source. */
+    fun sourceStatement(text: String): String? {
+        if (text.length !in 3..500 || disallowed.containsMatchIn(text) || negative.containsMatchIn(text) || standalone.containsMatchIn(text)) return null
         val normalized = RecurringTopicLearning.normalizeAcronyms(text).replace('?', '.').trim()
-        val statement = MemoryLearning.statements(normalized).singleOrNull() ?: return null
-        if (statement != normalized.trimEnd('.', '!')) return null
+        return MemoryLearning.statements(normalized).singleOrNull()?.takeIf { it == normalized.trimEnd('.', '!') }
+    }
+
+    fun observe(text: String, chat: Int, message: Int, at: Long, p: AssistPreferences): AssistPatternEvent? {
+        if (!p.learning || chat <= 0 || message <= 0 || at <= 0 || text.length < 5) return null
+        val statement = sourceStatement(text) ?: return null
         val kind = AssistQuestion.entries.firstOrNull { it.cue.containsMatchIn(statement) }
         val styles = if (p.learnQuestionStyles && kind != null) {
             AssistFormat.entries.filter {
@@ -148,8 +151,35 @@ internal object AssistPersonalizationPolicy {
         } else {
             emptyList()
         }
-        val task = if (p.suggestRoutines && action.containsMatchIn(statement)) tasks.entries.firstOrNull { it.value.containsMatchIn(statement) }?.key.orEmpty() else ""
+        val task = if (p.suggestRoutines && action.containsMatchIn(statement)) tasks.entries.singleOrNull { it.value.containsMatchIn(statement) }?.key.orEmpty() else ""
         return if (task.isEmpty() && styles.isEmpty()) null else AssistPatternEvent(chat, message, at, styles, task)
+    }
+
+    /** A retry or edit replaces the source's vote without moving it to a different weekday. */
+    fun replacePattern(events: List<AssistPatternEvent>, chat: Int, message: Int, pattern: AssistPatternEvent?): List<AssistPatternEvent> {
+        val prior = events.firstOrNull { it.chat == chat && it.message == message }
+        val vote = pattern?.copy(at = prior?.at ?: pattern.at)
+        if (prior == vote) return events
+        return events.filterNot { it.chat == chat && it.message == message } + listOfNotNull(vote)
+    }
+
+    /** Keep the newest distinct accepted sources even when background captures finish out of order. */
+    fun retained(feed: AssistFeedState, now: Long, memory: FactVaultSnapshot? = null): List<AssistPatternEvent> {
+        val p = feed.preferences
+        if (!p.learning || (!p.learnQuestionStyles && !p.suggestRoutines)) return emptyList()
+        val days = memory?.settings?.retentionDays?.takeIf { it in 1..39 } ?: 40
+        val stylesAllowed = p.learnQuestionStyles && memory?.settings?.learnPreferences != false
+        return feed.patterns.filter { event ->
+            event.chat > 0 &&
+                event.message > 0 &&
+                event.at > feed.clearedAt &&
+                event.at in (now - days * ASSIST_DAY)..now &&
+                (memory == null || (event.chat !in memory.suppressedChats && "personal:${event.chat}:${event.message}" !in memory.suppressedMessages))
+        }.sortedBy { it.at }.asReversed().distinctBy { it.chat to it.message }.mapNotNull { event ->
+            val styles = if (stylesAllowed) event.styles.filter { it in byKey }.distinct() else emptyList()
+            val task = event.task.takeIf { p.suggestRoutines && it in tasks }.orEmpty()
+            if (styles.isEmpty() && task.isEmpty()) null else event.copy(styles = styles, task = task)
+        }.take(96).asReversed()
     }
 
     fun proposals(events: List<AssistPatternEvent>, declined: Set<String>): List<AssistStyleSuggestion> =

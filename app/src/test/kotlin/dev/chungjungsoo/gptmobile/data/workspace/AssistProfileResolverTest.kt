@@ -88,4 +88,23 @@ class AssistProfileResolverTest {
         assertEquals("", switched.aiBriefingRoute)
         assertEquals("", switched.aiBriefingModel)
     }
+
+    @Test fun aConfirmationCannotMoveToAnotherProfileOrReinstateRevokedAccess() {
+        val automatic = AssistPreferences()
+        fun valid(
+            shown: AssistPreferences = automatic,
+            current: AssistPreferences = shown,
+            profiles: List<PlatformV2> = listOf(a, b),
+            destination: AssistDestination = AssistDestination.REMOTE
+        ) = AssistProfileResolver.reviewStillCurrent(a, shown, current, profiles, settings, destination, briefing = false)
+        assertTrue(valid())
+        assertTrue(valid(current = automatic.copy(compact = true)))
+        assertFalse(valid(profiles = listOf(b, a)))
+        assertFalse(valid(profiles = listOf(a.copy(model = "different"))))
+        assertFalse(valid(profiles = listOf(a.copy(apiUrl = "https://other.example"))))
+        assertFalse(valid(destination = AssistDestination.GATEWAY))
+        assertFalse(valid(shown = consent, current = pinned))
+        assertFalse(valid(shown = pinned, current = AssistProfileResolver.select(pinned, b)))
+        assertFalse(AssistProfileResolver.reviewStillCurrent(a, pinned, pinned.copy(publicChecks = false), listOf(a), settings, AssistDestination.REMOTE, briefing = true))
+    }
 }

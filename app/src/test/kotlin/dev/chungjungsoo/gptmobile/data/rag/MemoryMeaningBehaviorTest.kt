@@ -131,7 +131,9 @@ class MemoryMeaningBehaviorTest {
         val report = MemoryGoldenEvaluation.run()
         assertEquals(0, report.semanticQueries)
         assertEquals(0, report.policyViolations)
-        assertTrue(report.queries >= 14)
+        assertEquals(2, report.version)
+        assertTrue(report.queries >= 24)
+        assertEquals(report.queries, report.correct)
         assertEquals(report.abstentionQueries, report.abstentionsCorrect)
     }
 

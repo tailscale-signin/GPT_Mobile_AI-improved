@@ -9,6 +9,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClaimCitationCheckTest {
+    @Test fun equivalentTensePreservesNumbersAndNegation() {
+        val evidence = listOf(record("S1", "https://news.example/report", "Orion died aged 71."))
+        assertTrue(ClaimCitationCheck.inspect("Orion dies aged 71 [S1]", evidence).isEmpty())
+        assertTrue(ClaimCitationCheck.inspect("Orion dies aged 72 [S1]", evidence).isNotEmpty())
+        assertTrue(ClaimCitationCheck.inspect("Orion did not die aged 71 [S1]", evidence).isNotEmpty())
+    }
+
     private val medical = "https://wire.example/medical"
     private val inquiry = "https://wire.example/inquiry"
     private val first = "The examiner reported a heart attack."

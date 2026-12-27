@@ -31,7 +31,9 @@ internal object SearchAnswerGuidance {
 
     fun forAnswer(focusedFact: Boolean, effort: IntelligenceEffort?, detail: ResponseDetail? = null): String {
         val shape = when {
-            focusedFact || detail == ResponseDetail.CONCISE -> SHORT
+            detail == ResponseDetail.CONCISE && effort != IntelligenceEffort.FAST -> SHORT
+            effort == IntelligenceEffort.FAST && detail != ResponseDetail.DETAILED -> SHORT + "Add one useful supporting fact when available. "
+            focusedFact && detail != ResponseDetail.DETAILED -> SHORT
             effort?.isProOrUltra == true -> COMPREHENSIVE
             effort == IntelligenceEffort.DEEP -> DEEP
             effort == IntelligenceEffort.BALANCED -> HIGH

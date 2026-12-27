@@ -1419,6 +1419,54 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun correctionMustMatchTheDraftBeforeCompletionAndRetryIsDurable() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        var attempts = 0
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                    val before = if (++attempts == 1) "mistyped passage" else "draft answer"
+                    answer(replacement(packet, before, "corrected answer"), "repair-call")
+                }
+                else -> answer(verdict(instruction, if (reviewPacket(instruction).text("candidate") == "draft answer") "REVISE" else "CONSISTENT"))
+            }
+        }
+        repeat(2) {
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(listOf("corrected answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+            assertEquals(1, session.receipt().correctionsApplied)
+            assertEquals(2, attempts)
+            assertTrue("PATCH_TARGET_INVALID" in fixture.saved.toString())
+            assertFalse("mistyped passage" in fixture.saved.toString())
+        }
+    }
+
+    @Test
+    fun proReconcilesContradictoryVerdictOnceAndRestoresIt() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        var checks = 0
+        fixture.response = { role, instruction ->
+            when {
+                role == IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                ++checks == 1 -> answer(verdict(instruction, "REVISE").replace("REVISE", "CONSISTENT"))
+                else -> {
+                    assertTrue("Return consistent JSON" in instruction)
+                    answer(verdict(instruction))
+                }
+            }
+        }
+        repeat(2) {
+            val session = fixture.session()
+            assertEquals(ProviderEvent.Completed, session.streamRound(emptyList(), emptyList()).toList().last())
+            assertEquals("CONSISTENT", session.receipt().reviewStatus)
+            assertEquals(2, checks)
+        }
+    }
+
+    @Test
     fun proReviewRepairsSettledJsonSyntaxOnceAndRestoresWithoutRedispatch() = runBlocking {
         val fixture = Fixture(task = "Research the published findings and explain the sources")
         var checks = 0

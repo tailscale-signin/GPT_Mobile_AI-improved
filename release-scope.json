@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Instant answers directly. Higher levels add useful background, consequences and differing accounts when supported. Short factual questions skip optional progress calls. Reviews can recover from inconsistent verdicts and mismatched edits.",
     "Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.",
     "Ultra searches across topics in parallel, keeps citations stable as new pages arrive and gives each helper a focused set of passages. Researchers can use only search connections approved for both profiles.",
     "Encrypted backups can include finished Studio images, 3D results and reply highlights. Private sessions, pending jobs and original input photos stay out. Chat deletion waits for the database before clearing media.",
@@ -591,6 +592,7 @@
       "IntelligenceEffort.kt",
       "IntelligenceExecutionPolicy.kt",
       "IntelligenceHelperMessages.kt",
+      "IntelligenceResearchPacket.kt",
       "IntelligenceTurnExecution.kt",
       "IntelligenceTurnRoute.kt",
       "IntelligenceWorkflowSession.kt",
@@ -608,11 +610,13 @@
       "SourceRetrievalProgress.kt",
       "StatusAnswerPolicy.kt",
       "StudioLookup.kt",
+      "SubjectContext.kt",
       "TaskObjectiveLineage.kt",
       "ToolArgumentValidator.kt",
       "ToolExecutionBudget.kt",
       "ToolProgressTracker.kt",
-      "UiDemoGeneration.kt"
+      "UiDemoGeneration.kt",
+      "UltraAdvisoryTeam.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider": [
       "GitHubReasoningPolicy.kt",
@@ -873,6 +877,7 @@
       "LocalPhotoDescription.kt",
       "OpenRouterModelRepository.kt",
       "ResearchProviderSessions.kt",
+      "SearchAnswerGuidance.kt",
       "SearchEvidenceScope.kt",
       "SearchTaskRecovery.kt",
       "SettingRepository.kt",
@@ -1393,6 +1398,7 @@
       "ProtocolAndUsageRecoveryTest.kt",
       "ReviewedAnswerRevisionTest.kt",
       "StatusAnswerPolicyTest.kt",
+      "SubjectContextTest.kt",
       "ToolCatalogSelectorRecoveryTest.kt",
       "UiDemoGenerationTest.kt",
       "VisibleAnswerProjectionTest.kt",

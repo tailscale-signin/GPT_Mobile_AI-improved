@@ -256,10 +256,13 @@ internal object IntelligenceResearchPacket {
             compareByDescending<Source> { it.cited }.thenByDescending { it.conflict }.thenByDescending { it.score }
         )
         val selected = mutableListOf<Source>()
+        val retained = hashSetOf<String>()
         var used = head.length
         for (source in ordered) {
             val bound = if (source.cited || source.conflict || selected.isEmpty()) limit else soft
             if (source.value.length <= bound - used) {
+                // Only collapse identical uncited records. Never discard cited IDs or conflicts.
+                if (focused && !source.cited && !source.conflict && !retained.add(source.value.substringAfter("] ").trim())) continue
                 selected += source
                 used += source.value.length
             }

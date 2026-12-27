@@ -117,6 +117,8 @@ class ReadUrlToolTest {
         assertTrue(first.dispatched)
 
         val nextReader = tool(allowTestLoopback = true)
+        assertTrue(nextReader.coolingDown(page.url("fixture.test", "/paid")))
+        assertFalse(nextReader.coolingDown(page.url("fixture.test", "/public")))
         val cached = nextReader.execute("paid-cached", arguments)
         assertEquals("SOURCE_PAYMENT_REQUIRED", cached.errorCode)
         assertFalse(cached.dispatched)

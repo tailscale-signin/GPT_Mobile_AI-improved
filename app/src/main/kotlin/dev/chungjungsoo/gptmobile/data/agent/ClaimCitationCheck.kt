@@ -28,7 +28,13 @@ internal object ClaimCitationCheck {
 
     private data class Passage(val terms: Set<String>, val negative: Boolean)
 
-    private fun terms(value: String) = word.findAll(value.lowercase()).map { it.value }.filterNot { it in common }.toSet()
+    // Match common reporting variants without weakening polarity, number or source checks.
+    private val variants = mapOf(
+        "announces" to "announced", "confirms" to "confirmed", "dies" to "died",
+        "closes" to "closed", "concludes" to "concluded"
+    )
+
+    private fun terms(value: String) = word.findAll(value.lowercase()).map { variants[it.value] ?: it.value }.filterNot { it in common }.toSet()
 
     fun inspect(answer: String, sources: List<SearchEvidenceSource>): List<Gap> {
         if (sources.isEmpty() || answer.isBlank()) return emptyList()

@@ -995,7 +995,7 @@ internal object AppAssistedSearch {
                 }
             }
             val capacity = maxCharacters.coerceAtLeast(0)
-            val deliveryGuidance = SearchAnswerGuidance.forAnswer(contract.focusedFact || contract.narrowLookup, policy?.effort, policy?.answerDetail)
+            val deliveryGuidance = SearchAnswerGuidance.forAnswer(contract.focusedFact, policy?.effort, policy?.answerDetail)
             val fitted = fitEvidence(
                 task, ordered, capacity, contract.sourceLimit, guidance, receipt.unresolvedReasons,
                 required = partialGuidance + budgetGuidance,
@@ -1255,6 +1255,14 @@ internal object AppAssistedSearch {
         return distinct.filter { key(it) !in opened }.take(contract.sourceLimit)
     }
 
+    private fun eligiblePages(reader: ResolvedAgentTool, sources: List<JsonObject>, ranked: List<Int>): MutableList<Int> {
+        val native = reader.tool as? dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlTool
+        if (native == null || reader.connectionUid != null) return ranked.toMutableList()
+        return ranked.filterNotTo(mutableListOf()) { index ->
+            native.coolingDown((sources[index]["url"] as? JsonPrimitive)?.content.orEmpty())
+        }
+    }
+
     private suspend fun acquirePageWaves(
         usable: List<JsonObject>,
         reader: ResolvedAgentTool,
@@ -1292,7 +1300,7 @@ internal object AppAssistedSearch {
         val width = minOf(initial.concurrency, limit, policy.parallelism).coerceAtLeast(1)
         val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
         fun remainingMillis() = minOf(policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
-        val pending = pageReadOrder(usable, task, contract).toMutableList()
+        val pending = eligiblePages(reader, usable, pageReadOrder(usable, task, contract))
         val updated = usable.toMutableList()
         val lock = Mutex()
         val graph = ClaimEvidenceGraph(task)
@@ -1606,7 +1614,8 @@ internal object AppAssistedSearch {
                 policy?.effort?.isProOrUltra == true
             // Keep reserve leads available when a higher-ranked URL is suppressed
             // before dispatch. Only actual attempts consume the selected read limit.
-            val pendingReads = ordered.toMutableList()
+            val pendingReads = eligiblePages(reader, usable, ordered)
+            if (ordered.isNotEmpty() && pendingReads.isEmpty()) stopReason = "HOST_COOLDOWN"
             val history = ResearchAcquisitionPlan.ReadHistory(usable)
             val deadline = kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]
             while (pendingReads.isNotEmpty() && attemptedReads < readLimit) {

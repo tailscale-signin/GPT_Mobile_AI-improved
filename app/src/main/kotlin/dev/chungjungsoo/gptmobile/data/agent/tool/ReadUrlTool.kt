@@ -68,6 +68,14 @@ class ReadUrlTool(
     dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
     override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
 
+    /** Scheduling hint only. Execution still checks permissions, DNS, redirects and expiry. */
+    internal fun coolingDown(raw: String): Boolean {
+        val url = runCatching { URI(raw).toASCIIString() }.getOrNull() ?: return false
+        return url in unavailableUrls ||
+            missingUntil[url]?.let { it.until > System.currentTimeMillis() } == true ||
+            timedOutUntil[url]?.let { it > System.nanoTime() } == true
+    }
+
     fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses, timedOutUntil)
 
     override val definition: AgentToolDefinition = AgentToolDefinition(

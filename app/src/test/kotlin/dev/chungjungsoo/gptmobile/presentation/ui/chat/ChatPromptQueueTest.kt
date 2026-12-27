@@ -368,6 +368,32 @@ class ChatPromptQueueTest {
         assertEquals("Update the validation rules too", model.question.text.toString())
     }
 
+    @Test fun gatewayBindingWhileTheChoiceIsOpenPreservesTheDraftAndOnlyAllowsQueue() = runTest(dispatcher) {
+        val queue = mockk<DurablePromptQueue>(relaxed = true)
+        val saved = mutableListOf<PendingPromptPayload>()
+        every { queue.observe(7) } returns flowOf(emptyList())
+        every { queue.gatewayStates } returns MutableStateFlow(emptyMap())
+        every { queue.pausedProfiles(7) } returns emptySet()
+        coEvery { queue.enqueue(7, any(), capture(saved), any()) } returns Unit
+        val model = createViewModel(queue = queue)
+        runCurrent()
+        val text = "Include examples"
+        model.question.setTextAndPlaceCursorAtEnd(text)
+        model.requestComposerSend(false)
+        val original = requireNotNull(model.promptDelivery.value)
+        assertTrue(original.canFollowUp)
+        runs.value = runs.value.map { it.copy(gatewayJobId = "remote") }
+        runCurrent()
+        model.choosePromptDelivery(original, true)
+        runCurrent()
+        assertTrue(saved.isEmpty())
+        assertEquals(text, model.question.text.toString())
+        model.requestComposerSend(false)
+        val updated = requireNotNull(model.promptDelivery.value)
+        assertFalse(updated.canFollowUp)
+        assertTrue(updated.canQueue)
+    }
+
     @Test fun changingOrDismissingTheChoiceKeepsTheLatestDraft() = runTest(dispatcher) {
         val model = createViewModel()
         runCurrent()

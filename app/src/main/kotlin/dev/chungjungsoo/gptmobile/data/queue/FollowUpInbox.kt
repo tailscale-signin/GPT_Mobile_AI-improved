@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.queue
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -24,8 +25,15 @@ class FollowUpInbox(
     private val eligible: suspend (PendingPrompt) -> Boolean,
     private val accept: suspend (PendingPrompt) -> Boolean,
     private val progress: (PendingPrompt, FollowUpPhase?, Long?) -> Unit = { _, _, _ -> },
-    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L }
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    deferUntilDelivery: Boolean = false
 ) {
+    // Preparation can end in a cached response, a blocked report or an error.
+    // Start the editing grace period immediately, but keep the row in Room until
+    // a provider session exists to receive it.
+    private val delivery = CompletableDeferred<Unit>().apply { if (!deferUntilDelivery) complete(Unit) }
+    private val awaitingDelivery = MutableStateFlow(false)
+    private val pendingAddition = MutableStateFlow(false)
     private val deadlines = mutableMapOf<String, Long>()
     private val drafts = mutableMapOf<String, PendingPrompt>()
     private val accepted = MutableStateFlow<List<PendingPrompt>>(emptyList())
@@ -40,7 +48,10 @@ class FollowUpInbox(
                     drafts.remove(id)?.let { progress(it, null, null) }
                     deadlines.remove(id)
                 }
-                val candidates = prompts.take((3 - accepted.value.size).coerceAtLeast(0)).takeWhile { !it.paused && canAccept(it) }
+                val admitted = accepted.value
+                val candidates = prompts.filterNot { row -> admitted.any { it.id == row.id } }
+                    .take((3 - admitted.size).coerceAtLeast(0)).takeWhile { !it.paused && canAccept(it) }
+                pendingAddition.value = candidates.isNotEmpty()
                 drafts.keys.filter { id -> candidates.none { it.id == id } }.toList().forEach { id ->
                     drafts.remove(id)?.let { progress(it, null, null) }
                     deadlines.remove(id)
@@ -53,6 +64,14 @@ class FollowUpInbox(
                 waiting.value = candidates.isNotEmpty()
                 for (prompt in candidates) {
                     delay((deadlines.getValue(prompt.id) - nowMs()).coerceAtLeast(0L))
+                    if (!delivery.isCompleted) {
+                        awaitingDelivery.value = true
+                        try {
+                            delivery.await()
+                        } finally {
+                            awaitingDelivery.value = false
+                        }
+                    }
                     currentCoroutineContext().ensureActive()
                     // Never lose an admitted message if Room invalidates the pending flow
                     // between committing the transaction and publishing the handoff.
@@ -72,6 +91,7 @@ class FollowUpInbox(
                         }
                     }
                 }
+                pendingAddition.value = false
                 waiting.value = false
             }
         } finally {
@@ -86,6 +106,18 @@ class FollowUpInbox(
         throw cancelled
     } catch (_: Exception) {
         false
+    }
+
+    internal fun hasPendingAddition(): Boolean = pendingAddition.value || accepted.value.isNotEmpty()
+
+    internal suspend fun beginDelivery() {
+        val ready = awaitingDelivery.value
+        delivery.complete(Unit)
+        if (ready) awaitCountdown()
+    }
+
+    internal suspend fun awaitAddition(after: Int) {
+        accepted.first { it.size > after }
     }
 
     fun snapshot(): List<PendingPrompt> = accepted.value

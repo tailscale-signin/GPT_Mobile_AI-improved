@@ -137,7 +137,13 @@ interface PendingPromptDao {
     @Query("SELECT COUNT(*) FROM agent_runs WHERE chat_id = :chatId AND status IN ('RUNNING', 'QUEUED')")
     suspend fun activeRunCount(chatId: Int): Int
 
-    @Query("SELECT COUNT(*) FROM agent_runs WHERE run_id = :runId AND user_message_id = :messageId AND status = 'RUNNING'")
+    // The Gateway can bind a job or a retry can replace the reply during the edit countdown.
+    @Query(
+        """SELECT COUNT(*) FROM agent_runs r
+           JOIN messages_v2 m ON m.message_id = r.assistant_message_id AND m.chat_id = r.chat_id
+           WHERE r.run_id = :runId AND r.user_message_id = :messageId AND r.status = 'RUNNING'
+           AND r.gateway_job_id IS NULL AND m.current_run_id = r.run_id AND m.ownership_fence = r.ownership_fence"""
+    )
     suspend fun isRunningTurn(runId: String, messageId: Int): Int
 
     @Query("UPDATE messages_v2 SET content = content || :suffix WHERE message_id = :messageId AND chat_id = :chatId AND platform_type IS NULL")
@@ -156,7 +162,7 @@ interface PendingPromptDao {
     suspend fun consumeFollowUp(chatId: Int, messageId: Int, runId: String, profileUid: String, model: String, maxCharacters: Int, tools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig()): String? {
         val pending = firstFollowUp(chatId, runId) ?: return null
         if (!canAcceptFollowUp(pending, messageId, runId, profileUid, model, maxCharacters, tools)) return null
-        val suffix = "\n\nFollow-up from user:\n${pending.text}"
+        val suffix = "\n\nFollow-up from user:\n${pending.followUpText()}"
         check(appendFollowUp(messageId, chatId, suffix) == 1)
         check(markFollowUpConsumed(pending.id, messageId) == 1)
         return suffix
@@ -168,10 +174,25 @@ interface PendingPromptDao {
         val payload = pending.details()
         if (pending.userMessageId != null || runId.isBlank() || payload.followUpRunId != runId) return false
         if (payload.tools.voiceResponsePolicy != null || tools.voiceResponsePolicy != null) return false
+        // A new reviewed brief has its own question digest. Only its text joins
+        // the answer. A saved report continuation must keep a separate turn.
+        val reviewed = payload.tools.reviewedResearchPlan
+        if (reviewed != null) {
+            if (tools.research?.researchToggle != true || payload.tools.research?.continuation != null) return false
+            if (runCatching { reviewed.contract(pending.text) }.isFailure || pending.followUpText(payload).length > maxCharacters.coerceIn(0, 8000)) return false
+        }
+        // Sending clears one-message web options. Plain text can join the same
+        // search without replacing its query or widening access.
+        val inheritSearch = payload.tools.webSearch == null && payload.tools.webLinks.isEmpty()
+        val compatibleTools = payload.tools.copy(
+            reviewedResearchPlan = tools.reviewedResearchPlan,
+            webSearch = if (inheritSearch) tools.webSearch else payload.tools.webSearch,
+            webLinks = if (inheritSearch) tools.webLinks else payload.tools.webLinks
+        )
         return payload.gateway == null &&
             payload.gatewayHandoff == null &&
             payload.recovery == null &&
-            payload.tools == tools &&
+            compatibleTools == tools &&
             payload.attachments.isEmpty() &&
             !payload.localOnly &&
             !payload.requiresSpendAllowance &&
@@ -184,7 +205,7 @@ interface PendingPromptDao {
     suspend fun acceptPreparedFollowUp(expected: PendingPrompt, messageId: Int, runId: String, profileUid: String, model: String, maxCharacters: Int, tools: dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig): Boolean {
         val current = firstFollowUp(expected.chatId, runId) ?: return false
         if (current != expected || !canAcceptFollowUp(current, messageId, runId, profileUid, model, maxCharacters, tools)) return false
-        check(appendFollowUp(messageId, expected.chatId, "\n\nFollow-up from user:\n${expected.text}") == 1)
+        check(appendFollowUp(messageId, expected.chatId, "\n\nFollow-up from user:\n${expected.followUpText()}") == 1)
         check(markFollowUpConsumed(expected.id, messageId) == 1)
         return true
     }

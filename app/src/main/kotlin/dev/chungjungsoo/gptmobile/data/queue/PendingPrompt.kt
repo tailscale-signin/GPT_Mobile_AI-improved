@@ -26,6 +26,18 @@ data class PendingPrompt(
     val userMessageId: Int? = null
 ) {
     fun details(): PendingPromptPayload = payloadJson.decodeFromString(payload)
+
+    // A reviewed addition is still user input. Preserve its questions and format
+    // in both history and the writer request without changing the active tool plan.
+    internal fun followUpText(payload: PendingPromptPayload = details()): String {
+        val plan = payload.tools.reviewedResearchPlan ?: return text
+        return buildString {
+            append(text)
+            append("\nRequested format: ").append(plan.format.label)
+            plan.questions.forEach { append("\n- ").append(it.text) }
+        }
+    }
+
     fun targetsRun(runId: String): Boolean =
         userMessageId == null && runId.isNotBlank() && runCatching { details().followUpRunId == runId }.getOrDefault(false)
 

@@ -213,6 +213,34 @@ class DurableExecutionIntegrationTest {
         assertEquals("Original\n\nFollow-up from user:\nInclude examples", database.messageDao().loadMessages(1).first { it.id == first.userMessage.id }.content)
     }
 
+    @Test fun followUpStaysQueuedIfGatewayTakesOwnershipDuringCountdown() = runBlocking {
+        val turn = database.agentPersistenceDao().persistAgentTurn(request("Original").copy(queuedPromptId = null))
+        val runs = database.agentRunDao()
+        runs.updateStatus("r", "RUNNING", 1, null, null)
+        val dao = database.pendingPromptDao()
+        dao.enqueue(addition("Add examples"))
+        val pending = dao.pendingForChat(1).single()
+        val tools = ChatMcpToolConfig()
+        assertTrue(dao.canAcceptFollowUp(pending, turn.userMessage.id, "r", "p", "model", 8000, tools))
+        assertEquals(1, runs.bindGatewayJob("r", "job", "https://gateway.example"))
+        assertFalse(dao.acceptPreparedFollowUp(pending, turn.userMessage.id, "r", "p", "model", 8000, tools))
+        assertEquals(pending, dao.pendingForChat(1).single())
+        assertEquals("Original", database.agentPersistenceDao().rawRecoveryMessage(turn.userMessage.id)?.content)
+    }
+
+    @Test fun followUpCannotAppendAfterTheReplyChangesOwner() = runBlocking {
+        val persistence = database.agentPersistenceDao()
+        val turn = persistence.persistAgentTurn(request("Original").copy(queuedPromptId = null))
+        database.agentRunDao().updateStatus("r", "RUNNING", 1, null, null)
+        val dao = database.pendingPromptDao()
+        dao.enqueue(addition("Add examples"))
+        val reply = turn.assistantMessages.single()
+        persistence.rawUpdateMessage(reply.copy(ownershipFence = reply.ownershipFence + 1))
+        assertEquals(null, dao.consumeFollowUp(1, turn.userMessage.id, "r", "p", "model", 8000))
+        assertEquals("Add examples", dao.pendingForChat(1).single().text)
+        assertEquals("Original", persistence.rawRecoveryMessage(turn.userMessage.id)?.content)
+    }
+
     @Test fun `deadline locks edits stop and pause before atomic append`() = runBlocking {
         val first = database.agentPersistenceDao().persistAgentTurn(request("Original question").copy(queuedPromptId = null))
         database.agentRunDao().updateStatus("r", "RUNNING", 1, null, null)

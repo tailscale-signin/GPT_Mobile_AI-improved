@@ -1795,6 +1795,59 @@ class ChatRepositoryImplTest {
         }
     }
 
+    @Test fun followUpRedirectsAnOpenChatStreamWithoutTakingTheQueuedQuestion() = runBlocking {
+        val platform = customPlatform().copy(disableAllTools = true, disableLocalTools = true)
+        val tools = ChatMcpToolConfig(allToolsDisabled = true)
+        val original = MessageV2(id = 12, chatId = 1, platformType = null, content = "Explain how a glass prism separates light.")
+        val runId = "live-prism"
+        val later = dev.chungjungsoo.gptmobile.data.queue.PendingPrompt("next", 1, "Discuss sound waves next", "{}", 1)
+        val addition = dev.chungjungsoo.gptmobile.data.queue.PendingPrompt(
+            "live",
+            1,
+            "Also explain why violet bends more than red.",
+            kotlinx.serialization.json.Json.encodeToString(dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload(followUpRunId = runId)),
+            2
+        )
+        val pending = MutableStateFlow(listOf(later))
+        val queued = mockk<dev.chungjungsoo.gptmobile.data.queue.PendingPromptDao>(relaxed = true)
+        every { queued.observePending() } returns pending
+        coEvery { queued.canAcceptFollowUp(addition, original.id, runId, platform.uid, platform.model, any(), tools) } returns true
+        coEvery { queued.acceptPreparedFollowUp(addition, original.id, runId, platform.uid, platform.model, any(), tools) } coAnswers {
+            pending.value = listOf(later)
+            true
+        }
+        val first = "White light contains a range of wavelengths. A glass prism refracts each wavelength at a slightly different angle. "
+        val second = "Violet bends more because glass has a higher refractive index for violet light than for red light."
+        var closed = false
+        val stream = kotlinx.coroutines.flow.flow {
+            try {
+                emit(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = first)))))
+                pending.value = listOf(later, addition)
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                closed = true
+            }
+        }
+        val updated = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = second), finishReason = "stop"))))
+        val api = RecordingOpenAIAPI(ArrayDeque(listOf(stream, updated)))
+        val settings = mockk<SettingRepository>(relaxed = true)
+        coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
+        coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(queuedFollowUps = true)
+        val states = withTimeout(20_000) {
+            createRepository(openAIAPI = api, settingsOverride = settings, pendingOverride = queued)
+                .completeChat(listOf(original), emptyList(), platform, runId, tools).toList()
+        }
+        assertTrue(closed)
+        assertEquals(2, api.requests.size)
+        val request = api.requests.last().toString()
+        assertTrue(request.contains(original.content) && request.contains(addition.text))
+        assertFalse(request.contains(later.text))
+        assertEquals(listOf(later), pending.value)
+        assertTrue(states.toString(), states.none { it is ApiState.Error })
+        assertTrue(states.filterIsInstance<ApiState.Success>().joinToString("") { it.textChunk }.contains(second))
+        assertEquals(1, states.count { it is ApiState.Done })
+    }
+
     @Test
     fun queuedResearchFollowUpIsCheckedAsPartOfTheWholeReportAndReceipt() = runBlocking {
         for ((unsupported, referencesHeading) in listOf(false to false, true to false, true to true)) {

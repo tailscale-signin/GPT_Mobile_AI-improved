@@ -3644,12 +3644,12 @@ class ChatRepositoryImpl @Inject constructor(
                             connectedMemoryTools.isEmpty()
                         ) {
                             val exact = dev.chungjungsoo.gptmobile.data.agent.AdaptiveAnswer.calculate(latestUser.content)
-                            if (exact != null) {
+                            if (exact != null && followUps?.hasPendingAddition() != true) {
                                 deliverCalculation(exact)
                                 return@preparedDispatch
                             }
                         }
-                        if (!verificationOnlyRequested && AppAssistedSearch.inventoryRequest(latestUser?.content.orEmpty()) && !synthesisRun) {
+                        if (!verificationOnlyRequested && AppAssistedSearch.inventoryRequest(latestUser?.content.orEmpty()) && !synthesisRun && followUps?.hasPendingAddition() != true) {
                             deliverToolInventory()
                             return@preparedDispatch
                         }
@@ -3707,7 +3707,8 @@ class ChatRepositoryImpl @Inject constructor(
                                 connectedMemoryTools.isEmpty() &&
                                 effectiveUserMessages.all { it.content == latestUser?.content && it.attachments.isEmpty() } &&
                                 assistantMessages.flatten().none { it.attachments.isNotEmpty() } &&
-                                evidenceCache.canReuse()
+                                evidenceCache.canReuse() &&
+                                followUps?.hasPendingAddition() != true
                             ) {
                                 deliverSearchedAnswer(searchState, cachedAnswer)
                                 return@preparedDispatch
@@ -9729,6 +9730,7 @@ class ChatRepositoryImpl @Inject constructor(
                     instruction: String,
                     textOnly: Boolean,
                     baseTurns: List<ConversationTurn> = contextPlan.turns,
+                    writerTask: String = originalUserRequest,
                     requestKind: String? = null
                 ): AgentProviderSession {
                     val role = requestKind ?: when {
@@ -9750,7 +9752,7 @@ class ChatRepositoryImpl @Inject constructor(
                         researchWriterBlocker()?.let { throw dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected(it) }
                         val target = frozenResearchPolicy.writer.currentProfile(settingRepository.fetchPlatformV2s())
                             ?: throw dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected("RESEARCH_WRITER_UNAVAILABLE")
-                        val prompt = "Accepted task:\n$originalUserRequest\n\n$writerInstruction"
+                        val prompt = "Accepted task:\n$writerTask\n\n$writerInstruction"
                         val envelope = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.compileReport(
                             target,
                             prompt,
@@ -9882,11 +9884,18 @@ class ChatRepositoryImpl @Inject constructor(
                                     // The report validator surrounds all admitted follow-ups, so an
                                     // accepted receipt describes the whole delivered answer.
                                     dev.chungjungsoo.gptmobile.data.queue.FollowUpAgentSession(initial, followUps) { handoff, draft, exchanges ->
-                                        val turns = dev.chungjungsoo.gptmobile.data.queue.appendFollowUpContext(contextPlan.turns, handoff, draft, exchanges)
+                                        // A separate report writer receives only the approved task, additions,
+                                        // draft and research packet. Do not send it the primary chat history.
+                                        val turns = if (frozenResearchPolicy == null) {
+                                            dev.chungjungsoo.gptmobile.data.queue.appendFollowUpContext(contextPlan.turns, handoff, draft, exchanges)
+                                        } else {
+                                            emptyList()
+                                        }
                                         openResearchDelivery(
                                             instruction,
                                             textOnly = false,
                                             baseTurns = turns,
+                                            writerTask = dev.chungjungsoo.gptmobile.data.queue.followUpRequestText(originalUserRequest, handoff, draft),
                                             requestKind = if (instruction.isBlank()) "follow_up_synthesis" else "research-report-follow-up"
                                         )
                                     }
@@ -10987,14 +10996,15 @@ class ChatRepositoryImpl @Inject constructor(
             accept = { prompt ->
                 val consumed = !dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(prompt.text).conversational && allowed() && dao.acceptPreparedFollowUp(prompt, latestUser.id, runId, platform.uid, platform.model, allowance(), chatToolConfig ?: ChatMcpToolConfig())
                 if (consumed) {
-                    admittedCharacters += prompt.text.length
+                    admittedCharacters += prompt.followUpText().length
                     val deadline = dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore.state.value[prompt.id]?.deadlineMs
                     val admissionMs = deadline?.let { 3000L + System.nanoTime() / 1_000_000L - it }
-                    AppLogRecorder.record("FollowUp", "Accepted · run=$runId · prompt=${prompt.id} · inputChars=${prompt.text.length} · graceMs=3000 · admissionMs=${admissionMs ?: -1} · originalPreserved=true · applyAt=request_boundary")
+                    AppLogRecorder.record("FollowUp", "Accepted · run=$runId · prompt=${prompt.id} · inputChars=${prompt.text.length} · graceMs=3000 · admissionMs=${admissionMs ?: -1} · originalPreserved=true · applyAt=safe_stream_or_tool_boundary")
                 }
                 consumed
             },
-            progress = dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore::update
+            progress = dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore::update,
+            deferUntilDelivery = true
         )
     }
 

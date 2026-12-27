@@ -233,7 +233,7 @@ class ComposerControlsInstrumentedTest {
                 }
             }
         }
-        for (tag in listOf("chat_attach", "chat_stop")) {
+        for (tag in listOf("chat_attach", "chat_send", "chat_stop")) {
             composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             assertInsideComposer(tag)
         }
@@ -501,6 +501,35 @@ class ComposerControlsInstrumentedTest {
     }
 
     @Test
+    fun compactDraftCanOpenDeliveryWithoutFocusingOrStoppingTheRun() {
+        var stopped = 0
+        var sent = 0
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp)) {
+                    ChatInputBox(
+                        inputState = rememberTextFieldState("Also compare the battery life"),
+                        isRunning = true,
+                        webSearchAction = { Box(Modifier.width(48.dp).height(48.dp)) },
+                        onCancelButtonClick = { stopped++ },
+                        onSendButtonClick = { sent++ }
+                    )
+                }
+            }
+        }
+        val editor = composeRule.onNodeWithTag("chat_message_input").assertIsNotFocused().getUnclippedBoundsInRoot()
+        val send = composeRule.onNodeWithTag("chat_send").assertIsDisplayed().assertIsEnabled()
+        val stop = composeRule.onNodeWithTag("chat_stop").assertIsDisplayed().assertIsEnabled()
+        assertTrue(editor.right <= send.getUnclippedBoundsInRoot().left)
+        assertTrue(send.getUnclippedBoundsInRoot().right <= stop.getUnclippedBoundsInRoot().left)
+        send.performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(1, sent)
+            assertEquals(0, stopped)
+        }
+    }
+
+    @Test
     fun typingFollowUpKeepsStopAndSendIndependent() {
         var stopped = 0
         var sent = 0
@@ -529,6 +558,7 @@ class ComposerControlsInstrumentedTest {
         composeRule.onNodeWithTag("chat_stop").assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithTag("chat_send").assertIsDisplayed().assertIsEnabled().performClick()
         composeRule.onNodeWithContentDescription("Message input").assertIsNotFocused()
+        composeRule.onNodeWithTag("chat_send").assertIsDisplayed().assertIsEnabled()
         composeRule.runOnIdle {
             assertTrue(diagnosticEvents.contains("EDITOR_FOCUSED"))
             assertEquals(0, stopped)

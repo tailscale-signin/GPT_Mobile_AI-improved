@@ -6,6 +6,8 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.ResearchContinuation
+import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
 import kotlinx.coroutines.flow.Flow
@@ -274,6 +276,46 @@ class PendingPromptContinuationTest {
         assertEquals(22, rows.getValue("extra").userMessageId)
         assertEquals(listOf("first", "previous"), dao.pendingForChat(7).map { it.id })
         assertEquals(listOf("\n\nFollow-up from user:\nAdd a table"), dao.additions)
+    }
+
+    @Test fun plainAdditionKeepsActiveSearchRestrictionsButCannotChangeThem() = runBlocking {
+        val dao = MemoryDao(linkedMapOf())
+        val active = ChatMcpToolConfig(webSearch = WebSearchOptions(mode = WebSearchMode.SEARCH, query = "library hours"))
+        val payload = PendingPromptPayload(profileUids = listOf("profile"), followUpRunId = "live")
+        fun addition(tools: ChatMcpToolConfig) =
+            PendingPrompt("extra", 7, "Include weekends", Json.encodeToString(payload.copy(tools = tools)), 1)
+        suspend fun allowed(tools: ChatMcpToolConfig) =
+            dao.canAcceptFollowUp(addition(tools), 22, "live", "profile", "model", 200, active)
+        assertTrue(allowed(ChatMcpToolConfig()))
+        assertTrue(allowed(active))
+        assertFalse(allowed(ChatMcpToolConfig(webSearch = WebSearchOptions(mode = WebSearchMode.OFF))))
+        assertFalse(allowed(ChatMcpToolConfig(webLinks = listOf("https://example.org"))))
+        assertFalse(allowed(ChatMcpToolConfig(allToolsDisabled = true)))
+        assertFalse(allowed(ChatMcpToolConfig(maxToolCalls = 100)))
+    }
+
+    @Test fun reviewedAdditionPreservesQuestionsWithoutReplacingTheActiveResearchScope() = runBlocking {
+        val original = ReviewedResearchPlan.approve("Compare prices", listOf(ResearchQuestion("Q1", "Which stores have public prices?")), "Full report")
+        val addition = "Include Canadian prices"
+        val question = "Which stores list prices in Canadian dollars?"
+        val plan = ReviewedResearchPlan.approve(addition, listOf(ResearchQuestion("Q1", question)), "Comparison table")
+        for (effort in IntelligenceEffort.entries) {
+            val dao = MemoryDao(linkedMapOf())
+            val selection = MultiSearchResearchSelection().withEffortPreset(effort)
+            val tools = ChatMcpToolConfig(research = selection, intelligenceEffort = effort, reviewedResearchPlan = original)
+            val payload = PendingPromptPayload(profileUids = listOf("profile"), followUpRunId = "live", tools = tools.copy(reviewedResearchPlan = plan))
+            dao.enqueue(PendingPrompt("extra", 7, addition, Json.encodeToString(payload), 1))
+            val pending = requireNotNull(dao.firstFollowUp(7, "live"))
+            suspend fun allowed(row: PendingPrompt, config: ChatMcpToolConfig = tools, limit: Int = 3000) =
+                dao.canAcceptFollowUp(row, 22, "live", "profile", "model", limit, config)
+            assertFalse(allowed(pending.copy(text = "Different goal")))
+            assertFalse(allowed(pending, limit = addition.length))
+            assertFalse(allowed(pending, tools.copy(research = selection.copy(depth = selection.depth + 1))))
+            assertTrue(dao.acceptPreparedFollowUp(pending, 22, "live", "profile", "model", 3000, tools))
+            val saved = dao.additions.single()
+            assertTrue(saved.contains(addition) && saved.contains(question) && saved.contains("Comparison table"))
+            assertTrue(saved.endsWith(pending.followUpText()))
+        }
     }
 
     @Test fun queueDoesNotJoinAnAnswerAfterRestorationOrWhenThePayloadCannotBeRead() {

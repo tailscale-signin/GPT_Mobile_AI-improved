@@ -1908,6 +1908,7 @@ class ChatViewModel @Inject constructor(
 
     private fun isCurrentFollowUpTarget(runId: String): Boolean =
         featureSettings.value.queuedFollowUps &&
+            _agentRunsById.value[runId]?.gatewayJobId == null &&
             agentRunCoordinator.activeRuns.value.values.singleOrNull { it.chatId == _chatRoom.value.id }?.runId == runId
 
     fun askQuestion() = submitComposer(null)
@@ -2678,7 +2679,7 @@ class ChatViewModel @Inject constructor(
         }
         attempt.stage(SendAttemptTrace.Stage.READY_TO_SUBMIT)
         val githubModel = githubUid?.takeIf { acceptedTools.combined == null }?.let(acceptedModels::getValue)
-        if (gatewayQueued || pendingGatewayHandoff != null || isGenerationBusy() || !hasUnpausedProfile() || _pendingPrompts.value.isNotEmpty()) {
+        if (checks.followUpRunId != null || gatewayQueued || pendingGatewayHandoff != null || isGenerationBusy() || !hasUnpausedProfile() || _pendingPrompts.value.isNotEmpty()) {
             if (privateChat) {
                 _attachmentNotice.value = "Private messages cannot be queued. Your draft is kept until the chat is ready."
                 attempt.finish("PRIVATE_QUEUE_UNAVAILABLE")

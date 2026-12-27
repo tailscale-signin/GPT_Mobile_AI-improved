@@ -4280,6 +4280,9 @@ fun ChatInputBox(
     val composerColors = rememberComposerColors()
     val mergedStyle = MaterialTheme.typography.bodyLarge.merge(localStyle).merge(TextStyle(color = composerColors.text))
     val hasQuestionText = inputState.text.isNotBlank()
+    val hasDraft = hasQuestionText || selectedAttachments.isNotEmpty() || isPreparingSend
+    val showStop = isRunning && !stopInProgress
+    val showSend = hasDraft || (!isRunning && !showWorkflow)
     val inputFocus = remember(inputState) { androidx.compose.ui.focus.FocusRequester() }
     val composerContainerFocus = remember(inputState) { androidx.compose.ui.focus.FocusRequester() }
     val composerFocusManager = LocalFocusManager.current
@@ -4449,8 +4452,7 @@ fun ChatInputBox(
                 FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry, offerPhotoTools = true)
             }
             if (privacyAction != null) {
-                val hasDraft = hasQuestionText || selectedAttachments.isNotEmpty()
-                val besideStop = !showWorkflow && isRunning && composerSelected && expansion >= 0.99f && hasDraft
+                val besideStop = !showWorkflow && showStop && showSend
                 val trailingSlots = listOf(outsideAction != null, besideStop).count { it }
                 Row(
                     // Centre the 52 dp switch on the 48 dp Send target, which has an 8 dp inset.
@@ -4548,9 +4550,9 @@ fun ChatInputBox(
                         }
                     }
                     val trailingActions: @Composable () -> Unit = {
-                        val hasDraft = hasQuestionText || selectedAttachments.isNotEmpty() || isPreparingSend
-                        if (isRunning && !stopInProgress) {
-                            if (!showWorkflow && composerSelected && expansion >= 0.99f && hasDraft) sendControl()
+                        // A draft remains actionable throughout focus changes and the one-second expansion.
+                        if (showSend && !showWorkflow) sendControl()
+                        if (showStop) {
                             FilledIconButton(
                                 onClick = onCancelButtonClick,
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = composerColors.button, contentColor = composerColors.onButton),
@@ -4562,7 +4564,7 @@ fun ChatInputBox(
                                 inputState.edit { replace(0, length, workflow.prompt) }
                                 sendAction()
                             }
-                        } else if (!isRunning || showWorkflow) {
+                        } else if (showWorkflow) {
                             sendControl()
                         }
                     }
@@ -4584,7 +4586,11 @@ fun ChatInputBox(
                             text = inputState.text.toString(),
                             textStyle = mergedStyle,
                             maxHeight = availableHeight * 0.40f,
-                            extraTrailingWidth = if (imageSettings != null && chatEnabled && !isPreparingSend && !isRunning) imageActionWidth else 0,
+                            // The compact layout already reserves one action. Keep the editor clear of the second.
+                            extraTrailingWidth = with(density) {
+                                val secondAction = if (showStop && (showSend || showWorkflow)) 48.dp.roundToPx() else 0
+                                secondAction + if (showSend && imageSettings != null && chatEnabled && !isPreparingSend) imageActionWidth else 0
+                            },
                             attachmentsEnabled = attachmentsEnabled,
                             webSearchEnabled = webSearchAction != null,
                             editor = {

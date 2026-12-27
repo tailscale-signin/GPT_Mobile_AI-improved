@@ -35,7 +35,8 @@ internal class QuietStarField(
     private val height: Float,
     private val header: Boolean,
     accent: Color,
-    light: Boolean
+    light: Boolean,
+    seed: Int
 ) {
     private val stars = mutableListOf<Star>()
     private val core = lerp(accent, if (light) Color(0xFF0E0B1A) else Color.White, .58f)
@@ -56,7 +57,10 @@ internal class QuietStarField(
         val rich = Color(channel(accent.red), channel(accent.green), channel(accent.blue))
         halo = Brush.radialGradient(0f to rich, .36f to rich.copy(alpha = .39f), 1f to rich.copy(alpha = 0f), center = Offset.Zero, radius = 3.1f)
         val colors = listOf(accent, lerp(accent, rich, .52f), accent, lerp(accent, core, .43f), core, rich, accent)
-        val random = Random(if (header) 7090437 else 7090438)
+        val random = Random(seed xor if (header) 7090437 else 7090438)
+
+        // Vary adjacent replies while keeping the two clusters and generous reading clearance.
+        fun scatter(fraction: Float) = width * (fraction + (random.nextFloat() - .5f) * .055f)
         fun place(x: Float, y: Float, radius: Float) {
             val center = Offset(x, y)
             if (minOf(x, width - x, y, height - y) < radius * .7f + 1f) return
@@ -71,17 +75,17 @@ internal class QuietStarField(
             stars += Star(center, radius, colors.random(random), random)
         }
         if (header) {
-            place(width * .12f, height * .48f, 4.75f)
-            place(width * .27f, height * .22f, 2.52f)
-            place(width * .7f, height * .75f, 3.45f)
-            place(width * .84f, height * .4f, 2f)
+            place(scatter(.12f), height * .48f, 4.75f)
+            place(scatter(.27f), height * .22f, 2.52f)
+            place(scatter(.7f), height * .75f, 3.45f)
+            place(scatter(.84f), height * .4f, 2f)
         } else {
-            place(width * .79f, height - 3.5f, 3.55f)
-            place(4f, height * .71f, 2.65f)
-            place(width - 4f, height * .29f, 3.2f)
-            place(width * .07f, 3.5f, 3.1f)
-            place(width * .55f, 3f, 2.25f)
-            place(width * .92f, height - 3f, 2.1f)
+            place(scatter(.79f), height - 3.5f, 3.55f)
+            place(4f, height * (.6f + .22f * random.nextFloat()), 2.65f)
+            place(width - 4f, height * (.18f + .22f * random.nextFloat()), 3.2f)
+            place(scatter(.07f), 3.5f, 3.1f)
+            place(scatter(.55f), 3f, 2.25f)
+            place(scatter(.92f), height - 3f, 2.1f)
             repeat((height / 190f).toInt().coerceAtMost(8)) {
                 place(if (random.nextBoolean()) 4.5f else width - 4.5f, height * random.nextFloat(), 2f + random.nextFloat())
             }

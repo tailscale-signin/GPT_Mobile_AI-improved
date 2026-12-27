@@ -26,7 +26,7 @@ class ChatModeReplyPresentationTest {
 
     @Config(sdk = [34, 36])
     @Test
-    fun quietStarsFollowSavedRepliesAcrossAllModes() = ChatModeReplyScenarios(compose).quietStarsFollowSavedRepliesAcrossAllModes(cycleThemes = true)
+    fun quietStarsFollowSavedRepliesAcrossAllModes() = ChatModeReplyScenarios(compose).quietStarsAcrossThemeAndModeMatrix()
 
     // Real taps briefly open the Android magnifier. Supply Robolectric's missing SDK 34
     // surface and bitmap lifecycle only for those taps. The sweep still reads native pixels.

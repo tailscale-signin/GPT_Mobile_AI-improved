@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f22eddf32ea437e11c0d06f8770ae02f6cca9c9edda1674e9de06048ad8eb656",
+  "source_digest": "a9a6b081a78cbb25f0d68a15d024bc30831fe433e22a41aa14007c620914f22b",
   "file_count": 4708,
-  "indexed_line_count": 839901,
+  "indexed_line_count": 839942,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 973,
-      "indexed_line_count": 186468
+      "indexed_line_count": 186509
     },
     {
       "id": "accessibility_and_localization",
@@ -22508,15 +22508,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/QuietStarField.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "01b86787e553b655086a1afdfd97b80b8229608d70685d32d3b18ae2226f3196",
-      "indexed_lines": 161
+      "sha256": "ac7c8b4199d139bdda73f385aab9062bca74d49d5160648091a870b2c0bba10d",
+      "indexed_lines": 165
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/QuietStars.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fd302db93a6566812859e6c08affed1e12e77c9408a6a8df86dc36f6b90c3596",
-      "indexed_lines": 164
+      "sha256": "40d6696670187921464001c23cc6612476185d74b7a51db37094e01756a4e08f",
+      "indexed_lines": 201
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReadinessDiagnosticsCard.kt",

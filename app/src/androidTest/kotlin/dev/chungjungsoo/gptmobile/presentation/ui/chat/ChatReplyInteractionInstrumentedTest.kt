@@ -261,7 +261,7 @@ class ChatReplyInteractionInstrumentedTest {
 
     @Test fun finishedRepliesReturnToPromptAndSweepAcrossAllModes() = ChatModeReplyScenarios(compose).finishedRepliesReturnToPromptAndSweepAcrossAllModes()
 
-    @Test fun quietStarsFollowSavedRepliesAcrossAllModes() = ChatModeReplyScenarios(compose).quietStarsFollowSavedRepliesAcrossAllModes()
+    @Test fun quietStarsFollowSavedRepliesAcrossAllModes() = ChatModeReplyScenarios(compose).quietStarsAcrossThemeAndModeMatrix()
 
     @Test fun singleReplyUsesItsRunAndTimeline() = ChatModeReplyScenarios(compose).singleReplyUsesItsRunAndTimeline()
 

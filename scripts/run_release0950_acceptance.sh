@@ -225,7 +225,8 @@ if [ "$navigation_setup_status" -eq 0 ]; then
   navigation_motion_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-prompt-motion-instrumentation.txt"
   github_prompt_motion_status=${PIPESTATUS[0]}
-  timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-reply-interaction-instrumentation.txt"
+  # The existing chat suite took up to 112 s before the 19-theme, nine-route matrix.
+  timeout 300s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-reply-interaction-instrumentation.txt"
   chat_reply_interaction_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/highlight-isolation-instrumentation.txt"
   highlight_isolation_status=${PIPESTATUS[0]}

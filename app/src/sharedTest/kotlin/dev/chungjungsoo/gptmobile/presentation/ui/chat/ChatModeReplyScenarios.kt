@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -52,6 +54,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.dto.SavedThemeProfile
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
@@ -66,6 +69,7 @@ import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageControls
+import kotlin.math.abs
 
 /** Exercise the same per-turn routing as ChatScreen, without injecting a feed or elapsed time. */
 @OptIn(ExperimentalTestApi::class)
@@ -288,8 +292,10 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         )
     }
 
-    fun quietStarsFollowSavedRepliesAcrossAllModes(cycleThemes: Boolean = false) {
+    fun quietStarsAcrossThemeAndModeMatrix() {
         val themes = NexusPalettes.profiles
+        val routes = replyRoutes()
+        check(themes.distinctBy { it.id }.size == 19 && routes.distinctBy { it.name }.size == 9)
         var theme by mutableStateOf(themes.first())
         val temporary = Route("Temporary")
         var current by mutableStateOf<Route?>(null)
@@ -309,7 +315,7 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                         LocalUniversalProgressInHeader provides false,
                         LocalVoiceMessageControls provides route.voice
                     ) {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Column(Modifier.fillMaxSize().background(scheme.background).verticalScroll(rememberScrollState())) {
                             Reply(
                                 route.profiles,
                                 route.combined,
@@ -327,9 +333,10 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         val stars = compose.onNodeWithTag("quiet_stars", useUnmergedTree = true)
         val add = compose.onNodeWithContentDescription("Favorite")
         val remove = compose.onNodeWithContentDescription("Remove from favorites")
-        for (route in replyRoutes() + temporary) {
+        for (route in routes + temporary) {
             compose.runOnIdle {
                 current = route
+                theme = themes.first()
                 source = null
                 selected = if (route.combined) 0 else route.row.lastIndex
                 // Even a stale favorite flag must not decorate an unsavable temporary reply.
@@ -344,24 +351,38 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                 stars.assertDoesNotExist()
                 continue
             }
+            val answer = compose.onNodeWithText(route.answer.content, useUnmergedTree = true)
+            val control = favoriteControl("Remove from favorites")
+            val bounds = answer.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            // Keep the same saved answer mounted. A new palette must repaint the
+            // visible stars without moving the answer or losing its action.
+            val savedInk = themes.map { profile ->
+                compose.runOnUiThread { theme = profile }
+                compose.mainClock.advanceTimeBy(64)
+                control.assertIsDisplayed()
+                check(answer.fetchSemanticsNode().boundsInRoot == bounds) { "${route.name} moved on ${profile.name}" }
+                stars.gutterInk(route.name, profile)
+            }.last()
+
+            // The first composition and the first animation frame follow the tap.
+            // Bracket the 1,500 ms boundary and sample the dim part in both directions.
+            favoriteControl("Remove from favorites", openOverflow = true).performClick()
+            compose.mainClock.advanceTimeBy(1_152)
+            check(stars.gutterInk(route.name, theme) in 1 until savedInk) { "${route.name} did not fade out" }
+            compose.mainClock.advanceTimeBy(320)
             stars.assertIsDisplayed()
-            if (cycleThemes) {
-                for (profile in themes) {
-                    compose.runOnIdle { theme = profile }
-                    compose.mainClock.advanceTimeBy(64)
-                    stars.assertIsDisplayed()
-                    remove.assertIsDisplayed()
-                }
-            }
-            remove.performClick()
-            compose.mainClock.advanceTimeBy(1_440)
-            stars.assertIsDisplayed()
-            compose.mainClock.advanceTimeBy(160)
+            compose.mainClock.advanceTimeBy(96)
             stars.assertDoesNotExist()
-            add.performClick()
-            compose.mainClock.advanceTimeBy(1_600)
-            stars.assertIsDisplayed()
-            compose.runOnIdle { check(messages.single { it.isFavorite }.id == route.answer.id) { route.name } }
+            check(answer.fetchSemanticsNode().boundsInRoot == bounds) { "${route.name} moved when unfavorited" }
+            favoriteControl("Favorite", openOverflow = true).performClick()
+            compose.mainClock.advanceTimeBy(384)
+            val appearingInk = stars.gutterInk(route.name, theme)
+            compose.mainClock.advanceTimeBy(1_184)
+            check(appearingInk in 1 until stars.gutterInk(route.name, theme)) { "${route.name} did not fade in" }
+            check(answer.fetchSemanticsNode().boundsInRoot == bounds) { "${route.name} moved when favorited" }
+            compose.runOnIdle {
+                check(messages.single { it.isFavorite }.id == route.answer.id) { route.name }
+            }
             if (route.combined) {
                 // Alpha's original reply was replaced by the synthesis. Its projected
                 // source inherits the saved flag, but has no independent favorite action.
@@ -375,13 +396,54 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                 add.assertDoesNotExist()
                 compose.runOnIdle { source = second.platformType }
                 awaitAnswer(second)
-                add.assertIsDisplayed()
                 stars.assertDoesNotExist()
-                compose.runOnIdle { source = null }
+                favoriteControl("Favorite", openOverflow = true).performClick()
+                compose.mainClock.advanceTimeBy(1_568)
+                stars.assertIsDisplayed()
+                compose.runOnIdle {
+                    check(messages.single { it.id == second.id }.isFavorite)
+                    source = null
+                }
                 awaitAnswer(synthesis)
                 stars.assertIsDisplayed()
             }
         }
+    }
+
+    private fun favoriteControl(label: String, openOverflow: Boolean = false): SemanticsNodeInteraction {
+        if (compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()) {
+            return compose.onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed()
+        }
+        val overflow = compose.onNodeWithTag("response_action_overflow").performScrollTo().assertIsDisplayed()
+        if (!openOverflow) return overflow
+        overflow.performClick()
+        compose.mainClock.advanceTimeBy(320)
+        return compose.onNodeWithText(label).assertIsDisplayed()
+    }
+
+    // PixelCopy includes the reply behind the transparent stars. Sample only the
+    // empty top and bottom gutters, accounting for density and antialiasing.
+    private fun SemanticsNodeInteraction.gutterInk(route: String, theme: SavedThemeProfile): Int {
+        val image = captureToImage()
+        val height = with(compose.density) { 7.dp.roundToPx() }
+        val strip = IntArray(image.width * height)
+        val background = theme.palette.background.toInt()
+        var ink = 0
+        var marked = 0
+        for (top in intArrayOf(0, image.height - height)) {
+            image.readPixels(strip, 0, top, image.width, height)
+            for (pixel in strip) {
+                val difference = abs((pixel shr 16 and 255) - (background shr 16 and 255)) +
+                    abs((pixel shr 8 and 255) - (background shr 8 and 255)) +
+                    abs((pixel and 255) - (background and 255))
+                if (difference > 8) {
+                    ink += difference
+                    marked++
+                }
+            }
+        }
+        check(marked in 2 until strip.size) { "$route / ${theme.name} had unexpected star coverage ($marked pixels)" }
+        return ink
     }
 
     private fun toggleFavorite(chatId: Int, messageId: Int) {

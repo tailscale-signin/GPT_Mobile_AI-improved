@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
@@ -16,7 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
@@ -200,6 +204,73 @@ class QuietStarsTest {
         count(0)
     }
 
+    @Test
+    fun aReplyKeepsItsOwnScatterWhenRestoredAndWhileChangingThemes() {
+        var identity by mutableStateOf("reply-a")
+        var theme by mutableStateOf(NexusPalettes.profiles.first())
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val scheme = resolveThemeColorScheme(DynamicTheme.OFF, theme.mode == ThemeMode.DARK, null, theme.palette)
+            MaterialTheme(colorScheme = scheme) {
+                CompositionLocalProvider(LocalReadingComfort provides ReadingComfortSettings(reduceDecorativeEffects = true)) {
+                    val stars = rememberQuietStars(identity, favorite = true, eligible = true)
+                    QuietStarsLayer(stars, Modifier.width(300.dp).height(150.dp))
+                }
+            }
+        }
+        fun sample(): IntArray {
+            settle()
+            return pixels("quiet_stars")
+        }
+        val original = sample()
+        compose.runOnIdle { identity = "reply-b" }
+        assertTrue(!original.contentEquals(sample()))
+        compose.runOnIdle { identity = "reply-a" }
+        assertTrue(original.contentEquals(sample()))
+        compose.runOnIdle { theme = NexusPalettes.profiles.last() }
+        assertTrue(!original.contentEquals(sample()))
+        compose.runOnIdle { theme = NexusPalettes.profiles.first() }
+        assertTrue(original.contentEquals(sample()))
+    }
+
+    @Test
+    fun oneClockRunsWhileEitherLayerIsVisibleAndSleepsOffscreen() {
+        var scroll by mutableStateOf(0)
+        var theme by mutableStateOf(NexusPalettes.profiles.first())
+        lateinit var clock: QuietStarClock
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val scheme = resolveThemeColorScheme(DynamicTheme.OFF, theme.mode == ThemeMode.DARK, null, theme.palette)
+            MaterialTheme(colorScheme = scheme) {
+                val stars = requireNotNull(rememberQuietStars("reply", favorite = true, eligible = true))
+                clock = stars.clock
+                Box(Modifier.width(300.dp).height(180.dp).clipToBounds()) {
+                    Column(Modifier.offset(y = (-scroll).dp)) {
+                        QuietStarsLayer(stars, Modifier.fillMaxWidth().height(48.dp), header = true)
+                        QuietStarsLayer(stars, Modifier.fillMaxWidth().height(132.dp))
+                    }
+                }
+            }
+        }
+        fun sample(): Long {
+            settle()
+            compose.mainClock.advanceTimeBy(160)
+            return compose.runOnIdle { clock.elapsed }
+        }
+        val initial = sample()
+        assertTrue(initial > 0)
+        compose.runOnIdle { scroll = 60 }
+        val bodyOnly = sample()
+        assertTrue(bodyOnly > initial)
+        compose.runOnIdle { theme = NexusPalettes.profiles.last() }
+        assertTrue(sample() > bodyOnly)
+        compose.runOnIdle { scroll = 200 }
+        val paused = sample()
+        assertEquals(paused, sample())
+        compose.runOnIdle { scroll = 0 }
+        assertTrue(sample() > paused)
+    }
+
     @Config(qualifiers = "w420dp-h800dp-xxhdpi")
     @Test
     fun compactTextKeepsItsLayoutAndOnlyFaintStillDotsAppearInTheEmptyTail() {
@@ -238,6 +309,51 @@ class QuietStarsTest {
         settle()
         compose.mainClock.advanceTimeBy(1600)
         assertTrue(clean.contentEquals(pixels("line")))
+    }
+
+    @Test
+    fun wrappedVoiceAndMarkdownTailsStayInsideTheirPaddedColumnInBothDirections() {
+        var saved by mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalQuietStars provides rememberQuietStars(41, saved, true)
+            ) {
+                Column(Modifier.width(320.dp)) {
+                    listOf("voice:spoken", "prose:0", "fallback:1").forEach { page ->
+                        for (direction in LayoutDirection.entries) {
+                            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                                val prose = requireNotNull(rememberQuietStarsProse(page))
+                                val tag = "$page-$direction"
+                                Column(Modifier.fillMaxWidth().testTag(tag).padding(horizontal = 24.dp)) {
+                                    BasicText(
+                                        if (direction == LayoutDirection.Ltr) "Short." else "رد.",
+                                        Modifier.testTag("word-$tag").then(prose.modifier),
+                                        onTextLayout = prose::measure
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        settle()
+        val tags = listOf("voice:spoken", "prose:0", "fallback:1").flatMap { page -> LayoutDirection.entries.map { "$page-$it" } }
+        val before = tags.associateWith { pixels(it) }
+        val bounds = tags.associateWith { compose.onNodeWithTag("word-$it").fetchSemanticsNode().boundsInRoot }
+        compose.runOnIdle { saved = true }
+        settle()
+        compose.mainClock.advanceTimeBy(1600)
+        for (tag in tags) {
+            val after = pixels(tag)
+            val original = before.getValue(tag)
+            val word = bounds.getValue(tag)
+            assertEquals(word, compose.onNodeWithTag("word-$tag").fetchSemanticsNode().boundsInRoot)
+            val changed = after.indices.filter { after[it] != original[it] }
+            assertTrue(tag, changed.isNotEmpty())
+            assertTrue(tag, changed.all { it % 320 in 24 until 296 && (it % 320).toFloat() !in (word.left - 10)..(word.right + 10) })
+        }
     }
 
     @Test

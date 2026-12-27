@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0134d1263379517295012e68727da34c90cc98773b4033ddfb13b673d85f1b9c",
+  "source_digest": "3487b597e628428cb52b3b9858f1c173fac1feca17624bca75d6d832fb1c9fbd",
   "file_count": 4578,
-  "indexed_line_count": 813711,
+  "indexed_line_count": 813717,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 912,
-      "indexed_line_count": 171477
+      "indexed_line_count": 171478
     },
     {
       "id": "accessibility_and_localization",
@@ -151,7 +151,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 153,
-      "indexed_line_count": 24839
+      "indexed_line_count": 24844
     },
     {
       "id": "benchmark",
@@ -18014,8 +18014,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/sharing/ShareInbox.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "e7ddfbc3282caba10cf68df958e8c2c529265d9526d0d7d5ab289de5c71d9eb1",
-      "indexed_lines": 107
+      "sha256": "67e2f8f7899d0115d32002eb168df32140b579327b8578fbbf4cd355e132abc3",
+      "indexed_lines": 112
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/telemetry/tool/ObservedTool.kt",
@@ -24111,8 +24111,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayPluginMarket.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "792010022ea0b51180d21db2c832586998634aa1d450fb0cf2bbce535f9ac565",
-      "indexed_lines": 1014
+      "sha256": "1a599fa00bbb3a1f3d9b86d8b980ec9c433bf285af74381409c80c19b60b2682",
+      "indexed_lines": 1015
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayTranscriptDialog.kt",

@@ -1243,7 +1243,8 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistStoryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/MemoryExclusionsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/AssistWelcomeTest.kt",
-    "gateway/tests/test_gateway_exclusive_contract.py"
+    "gateway/tests/test_gateway_exclusive_contract.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/sharing/ShareInbox.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

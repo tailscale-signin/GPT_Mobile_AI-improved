@@ -21,10 +21,14 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginPack
+import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.data.sharing.ShareInbox
 import dev.chungjungsoo.gptmobile.presentation.ui.main.ShareIncomingActivity
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -496,13 +500,39 @@ class GatewayPluginBrowserTest {
         compose.runOnIdle { assertEquals(null, app.peekNextStartedActivity()) }
         val review = compose.onNodeWithText("Review in chat")
         review.performScrollTo().performClick()
-        compose.runOnIdle {
-            val intent = requireNotNull(app.nextStartedActivity)
-            assertEquals(ShareIncomingActivity::class.java.name, intent.component?.className)
-            assertEquals(Intent.ACTION_SEND, intent.action)
-            assertEquals("text/plain", intent.type)
-            assertEquals(prefix + limit, intent.getStringExtra(Intent.EXTRA_TEXT))
-            assertEquals(listOf("run"), commands)
+        val intent = compose.runOnIdle { requireNotNull(app.nextStartedActivity) }
+        assertEquals(ShareIncomingActivity::class.java.name, intent.component?.className)
+        assertEquals(Intent.ACTION_SEND, intent.action)
+        assertEquals("text/plain", intent.type)
+        assertEquals(prefix + limit, intent.getStringExtra(Intent.EXTRA_TEXT))
+        assertEquals(listOf("run"), commands)
+        runTest {
+            val context = RuntimeEnvironment.getApplication()
+            val root = File(context.filesDir, "share-inbox")
+            val before = root.list().orEmpty().toSet()
+            val entries = mutableMapOf<String, ByteArray>()
+            val inbox = ShareInbox(
+                context,
+                object : SecretVault {
+                    override suspend fun put(secretRef: String, secret: ByteArray) {
+                        entries[secretRef] = secret.copyOf()
+                    }
+
+                    override suspend fun read(secretRef: String) = entries[secretRef]?.copyOf()
+
+                    override suspend fun delete(secretRef: String) {
+                        entries.remove(secretRef)
+                    }
+                }
+            )
+            val share = inbox.import(intent)
+            assertEquals(prefix + limit, share.text)
+            assertTrue(share.files.isEmpty())
+            val token = inbox.stage(share)
+            assertEquals(share, inbox.consume(token))
+            inbox.acknowledge(token)
+            assertEquals(null, inbox.consume(token))
+            assertEquals(before, root.list().orEmpty().toSet())
         }
         run.performScrollTo().performClick()
         review.assertDoesNotExist()

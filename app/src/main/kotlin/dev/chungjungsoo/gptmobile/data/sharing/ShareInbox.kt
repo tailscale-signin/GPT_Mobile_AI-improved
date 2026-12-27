@@ -16,6 +16,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+internal const val INCOMING_SHARE_TEXT_LIMIT = 16_000
+
 @Serializable
 data class IncomingShare(val text: String, val files: List<String> = emptyList(), val expiresAt: Long = System.currentTimeMillis() + 600_000L)
 
@@ -24,13 +26,17 @@ class ShareInbox @Inject constructor(@ApplicationContext private val context: Co
     suspend fun import(intent: Intent): IncomingShare = withContext(Dispatchers.IO) {
         require(intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_PROCESS_TEXT)) { "Unsupported sharing action." }
         val text = intent.getCharSequenceExtra(if (intent.action == Intent.ACTION_PROCESS_TEXT) Intent.EXTRA_PROCESS_TEXT else Intent.EXTRA_TEXT)?.toString().orEmpty()
-        require(text.length <= 16000) { "Share at most 16,000 characters at a time." }
+        require(text.length <= INCOMING_SHARE_TEXT_LIMIT) { "Share at most 16,000 characters at a time." }
         val uris = buildList {
             IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let(::add)
             addAll(IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty())
             intent.clipData?.let { clips -> for (i in 0 until minOf(clips.itemCount, 11)) clips.getItemAt(i).uri?.let(::add) }
         }.distinct()
         require(uris.size <= 10) { "Share at most 10 files at a time." }
+        if (uris.isEmpty()) {
+            require(text.isNotBlank()) { "Nothing was shared." }
+            return@withContext IncomingShare(text)
+        }
         val root = File(context.filesDir, "share-inbox").also { it.mkdirs() }
         val folder = File(root, UUID.randomUUID().toString()).also { it.mkdirs() }
         var total = 0L
@@ -64,7 +70,6 @@ class ShareInbox @Inject constructor(@ApplicationContext private val context: Co
                 }
                 file.path
             }
-            require(text.isNotBlank() || files.isNotEmpty()) { "Nothing was shared." }
             IncomingShare(text, files)
         } catch (error: Throwable) {
             folder.deleteRecursively()

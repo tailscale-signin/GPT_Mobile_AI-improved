@@ -93,6 +93,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginResponse
 import dev.chungjungsoo.gptmobile.data.network.gateway.PLUGIN_INPUT_BYTES
 import dev.chungjungsoo.gptmobile.data.network.gateway.offersInstallAndEnable
+import dev.chungjungsoo.gptmobile.data.sharing.INCOMING_SHARE_TEXT_LIMIT
 import dev.chungjungsoo.gptmobile.presentation.ui.main.ShareIncomingActivity
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -836,7 +837,7 @@ private fun GatewayResultActions(plugin: GatewayPlugin, visible: String, ready: 
     val context = LocalContext.current
     // Match ShareInbox's character limit, including attribution. Never trim a result silently.
     val draft = "Gateway result · ${plugin.title}\n$visible"
-    val fits = draft.length <= 16_000
+    val fits = draft.length <= INCOMING_SHARE_TEXT_LIMIT
     var unavailable by remember(visible) { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (fits) {

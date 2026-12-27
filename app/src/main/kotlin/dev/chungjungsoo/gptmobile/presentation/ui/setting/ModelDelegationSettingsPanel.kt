@@ -312,7 +312,7 @@ private fun UltraOptions(
                 config.copy(reservedGatewayConnections = config.reservedGatewayConnections + settings?.gatewayExclusiveConnections.orEmpty())
             }
             DelegationPlanEditor(editingPolicy, profiles, onChange)
-            DelegationTemplatePanel(config, onChange)
+            DelegationTemplatePanel(config, onChange, enabled = !busy)
         }
         UltraDivider()
         UltraSectionRow("Activity", "Active runs, history and statistics", activity, { activity = !activity }, Modifier.testTag("ultra_activity"))

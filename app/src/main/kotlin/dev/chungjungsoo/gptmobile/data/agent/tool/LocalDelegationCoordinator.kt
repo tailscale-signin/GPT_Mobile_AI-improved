@@ -288,7 +288,13 @@ internal class LocalDelegationCoordinator(
                 if (estimatedInput.toLong() + systemTokens > hardInputTokenCap) return "[REVIEW_INPUT_TOO_LARGE][UNVERIFIED] The full task and retained evidence exceed reviewer capacity. No shortened review was dispatched.\n\n$delegateOutput"
                 var observedInputTokens = 0L
                 val runtimeSeconds = adaptiveRuntimeSeconds(estimatedInput, config)
+                val admission = awaitWorkerAdmission(reviewer, DelegationRole.REVIEWER)
+                if (admission == null) {
+                    lastIssue = "The reviewer is no longer available under the current limits or permissions."
+                    break
+                }
                 val response = invokeWorkerWithWatchdog(
+                    admission = admission,
                     profile = reviewer,
                     prompt = boundedPrompt,
                     outputTokens = reviewCap,
@@ -297,11 +303,19 @@ internal class LocalDelegationCoordinator(
                     hardRuntimeSeconds = config.maxDelegateRuntimeSeconds,
                     firstProgressSeconds = minOf(config.timeToFirstTokenTimeoutSeconds, config.maxDelegateRuntimeSeconds),
                     idleSeconds = minOf(config.idleTokenTimeoutSeconds, config.maxDelegateRuntimeSeconds),
-                    allowTools = false,
-                    reviewer = true
+                    allowTools = false
                 ) { usage -> observedInputTokens = maxOf(observedInputTokens, usage) }
 
                 if (delegationCanceledByUser.get()) return primaryOnlyHandoff()
+                // A request may finish after a stop, a profile edit or withdrawal of cloud access.
+                // Discard the response before scoring, retaining corrections or attempting repairs.
+                if (researchStopped() || !beforeDispatch() || reviewerTarget(config, delegate) != reviewer) {
+                    return "[REVIEW_REJECTED] Review access changed before completion. No review was retained."
+                }
+                val current = settings().normalized()
+                if (!current.enabled || (!current.remoteWorkersAllowed() && !reviewer.isPrivateDestination())) {
+                    return "[REVIEW_REJECTED] Review access was withdrawn. No review was retained."
+                }
                 if (response.isNullOrBlank()) {
                     lastIssue = "Reviewer returned no text."
                     continue
@@ -463,11 +477,13 @@ internal class LocalDelegationCoordinator(
             null
         }
     }
+    private suspend fun batteryBlocksWork(config: ModelDelegationSettings): Boolean =
+        config.processingOwnership < 65 && batteryPercent()?.let { it <= config.lowBatteryThresholdPercent } == true
+
     private suspend fun localTarget(config: ModelDelegationSettings): PlatformV2? {
         if (config.selectionMode == dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.FIXED && config.targetProfileUid.isBlank()) return null
         if (!config.enabled || config.processingOwnership >= 100 || source.disableAllTools || source.disableLocalTools || source.excludesMemory()) return null
-        val battery = batteryPercent()
-        if (battery != null && battery <= config.lowBatteryThresholdPercent && config.processingOwnership < 65) return null
+        if (batteryBlocksWork(config)) return null
         val availableProfiles = profiles()
         val reserved = reservedReviewer(config, availableProfiles, source)
         val eligible = mutableListOf<PlatformV2>()
@@ -515,8 +531,7 @@ internal class LocalDelegationCoordinator(
         if (!config.enabled || config.processingOwnership >= 100 || source.disableAllTools || source.disableLocalTools || source.excludesMemory()) return emptyList()
         if (localCalls.get() >= config.effectiveLocalModelCalls()) return emptyList()
         if (failedLocalTokens.get() + canceledLocalTokens.get() >= config.effectiveWastedLocalTokens()) return emptyList()
-        val battery = batteryPercent()
-        if (battery != null && battery <= config.lowBatteryThresholdPercent && config.processingOwnership < 65) return emptyList()
+        if (batteryBlocksWork(config)) return emptyList()
         val availableProfiles = profiles()
         val reserved = reservedReviewer(config, availableProfiles, source)
         return dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.ranked(availableProfiles, config, source, reserved).filter { candidate ->
@@ -874,7 +889,25 @@ internal class LocalDelegationCoordinator(
         )
     }
 
+    private data class WorkerAdmission(val stepId: String, val role: DelegationRole, val queuedAt: Long, val live: ModelDelegationSettings)
+
+    // A paused request can reach the battery threshold while queued. Check after the
+    // wait and before reserving a call so a pause never looks like a failed attempt.
+    private suspend fun awaitWorkerAdmission(profile: PlatformV2, role: DelegationRole): WorkerAdmission? {
+        val stepId = java.util.UUID.randomUUID().toString()
+        val queuedAt = nowMs()
+        observe(DelegationEvent(DelegationEventKind.STEP_QUEUED, stepId = stepId, role = role, profileUid = profile.uid))
+        val admitted = !delegationCanceledByUser.get() && beforeDispatch()
+        val live = settings().normalized()
+        if (!admitted || delegationCanceledByUser.get() || !live.enabled || batteryBlocksWork(live) || (!live.remoteWorkersAllowed() && !profile.isPrivateDestination()) || profiles().none { it == profile }) {
+            observe(DelegationEvent(DelegationEventKind.STEP_FINISHED, stepId = stepId, role = role, profileUid = profile.uid, status = DelegationStepStatus.CANCELED))
+            return null
+        }
+        return WorkerAdmission(stepId, role, queuedAt, live)
+    }
+
     private suspend fun invokeWorkerWithWatchdog(
+        admission: WorkerAdmission,
         profile: PlatformV2,
         prompt: String,
         outputTokens: Int,
@@ -884,20 +917,11 @@ internal class LocalDelegationCoordinator(
         firstProgressSeconds: Int,
         idleSeconds: Int,
         allowTools: Boolean,
-        reviewer: Boolean = false,
         onObservedOutput: (Long) -> Unit = {},
         onObservedUsage: (Long) -> Unit
     ): String? {
-        val stepId = java.util.UUID.randomUUID().toString()
-        val role = if (reviewer) DelegationRole.REVIEWER else DelegationRole.HELPER
-        val queuedAt = nowMs()
-        observe(DelegationEvent(DelegationEventKind.STEP_QUEUED, stepId = stepId, role = role, profileUid = profile.uid))
-        val admitted = !delegationCanceledByUser.get() && beforeDispatch()
-        val live = settings().normalized()
-        if (!admitted || delegationCanceledByUser.get() || !live.enabled || (!live.remoteWorkersAllowed() && !profile.isPrivateDestination()) || profiles().none { it == profile }) {
-            observe(DelegationEvent(DelegationEventKind.STEP_FINISHED, stepId = stepId, role = role, profileUid = profile.uid, status = DelegationStepStatus.CANCELED))
-            return null
-        }
+        val (stepId, role, queuedAt, live) = admission
+        val reviewer = role == DelegationRole.REVIEWER
         if (!planReservation()) return null
         val ledger = sharedLedger()
         val reviewReserve = if (!reviewer && live.reviewerEnabled) 1 else 0
@@ -907,6 +931,7 @@ internal class LocalDelegationCoordinator(
             specialist.reserveAnswer = {
                 specialist.progress.claimAnswer() &&
                     beforeDispatch() &&
+                    !batteryBlocksWork(settings().normalized()) &&
                     profiles().any { it == profile } &&
                     !delegationCanceledByUser.get() &&
                     planReservation() &&
@@ -1056,6 +1081,7 @@ internal class LocalDelegationCoordinator(
     }
 
     private data class WorkerDispatchPlan(
+        val admission: WorkerAdmission,
         val profile: PlatformV2,
         val effectiveCallLimit: Int,
         val callNumber: Int,
@@ -1104,7 +1130,7 @@ internal class LocalDelegationCoordinator(
                 retrySameTarget = retrySameTarget
             )
         }
-        if (delegationCanceledByUser.get()) return WorkerPreparation()
+        if (delegationCanceledByUser.get() || batteryBlocksWork(latest)) return WorkerPreparation()
         if (physicalRequests.get() >= 48) {
             lastFailure.set("DELEGATE_PHYSICAL_REQUEST_LIMIT: 48 physical requests used; continue with primary evidence.")
             return WorkerPreparation(resolvedProfileUid = target.uid, retrySameTarget = false)
@@ -1191,10 +1217,12 @@ internal class LocalDelegationCoordinator(
             logComputeTotals()
             return WorkerPreparation(resolvedProfileUid = profile.uid)
         }
+        val admission = awaitWorkerAdmission(profile, DelegationRole.HELPER) ?: return WorkerPreparation(resolvedProfileUid = profile.uid)
         val callNumber = if (sameTargetRetryAttempt > 0) {
             localCalls.get().coerceAtLeast(1)
         } else {
             reserveWorkerCall(effectiveCallLimit) ?: run {
+                observe(DelegationEvent(DelegationEventKind.STEP_FINISHED, stepId = admission.stepId, role = admission.role, profileUid = profile.uid, status = DelegationStepStatus.CANCELED))
                 AppLogRecorder.record("Delegation", "Worker rejected · call budget exhausted · target=${profile.uid} · calls=${localCalls.get()}/$effectiveCallLimit", "W")
                 return WorkerPreparation(resolvedProfileUid = profile.uid)
             }
@@ -1207,6 +1235,7 @@ internal class LocalDelegationCoordinator(
         }
         return WorkerPreparation(
             plan = WorkerDispatchPlan(
+                admission = admission,
                 profile = profile,
                 effectiveCallLimit = effectiveCallLimit,
                 callNumber = callNumber,
@@ -1372,6 +1401,7 @@ internal class LocalDelegationCoordinator(
                 kotlinx.coroutines.currentCoroutineContext()[DelegationRouteObserver]?.dispatched?.invoke(profile)
                 val response = try {
                     invokeWorkerWithWatchdog(
+                        plan.admission,
                         profile,
                         boundedPrompt,
                         requestedOutputCap,
@@ -1617,6 +1647,27 @@ internal class LocalDelegationCoordinator(
             var checkpoint = saved?.takeIf { it.fingerprint == fingerprint }?.also { it.validate(plan) }?.interrupted()
                 ?: dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanCheckpoint(fingerprint = fingerprint, deadlineEpochMs = System.currentTimeMillis() + config.preparationTimeoutSeconds * 1000L, steps = plan.ordered().map { dev.chungjungsoo.gptmobile.data.delegation.DelegationStepCheckpoint(it.id) })
             val requiredPlanReview = !plan.ultra && config.requiresIndependentReview
+            suspend fun canUsePlan(): Boolean {
+                if (delegationCanceledByUser.get() || researchStopped() || !beforeDispatch()) return false
+                val live = settings().normalized()
+                if (!live.enabled) return false
+                val completed = checkpoint.steps.filter { it.satisfied() && it.workerIdentity.isNotBlank() }
+                if (completed.isEmpty()) return true
+                val available = profiles().filter {
+                    it.enabled && !it.excludesMemory() && !live.reservedForGateway(it) && (live.remoteWorkersAllowed() || it.isPrivateDestination())
+                }.groupBy { dev.chungjungsoo.gptmobile.data.delegation.CanonicalModelIdentity.resolve(it).deployment }
+                return completed.all { step ->
+                    val pinned = plan.steps.first { it.id == step.id }.workerUid
+                    available[step.workerIdentity].orEmpty().any { pinned.isBlank() || pinned == it.uid }
+                }
+            }
+            fun interruptedPlan() = if (requiredPlanReview) {
+                LocalResearchResult("[REVIEW_REJECTED][INTERRUPTED] Access to the reviewed plan changed.", 0, 0, 0, LocalResearchOutcome.FAILED)
+            } else {
+                LocalResearchResult("[UNVERIFIED][INTERRUPTED] Team stopped. Discard any earlier drafts.", 0, 0, 0, LocalResearchOutcome.NO_USEFUL_OUTPUT)
+            }
+            // Completed steps skip dispatch. Verify a resumed run before touching its journal.
+            if (saved != null && !canUsePlan()) return interruptedPlan()
             // Older custom checkpoints may contain completed, never-reviewed text. Do not
             // replay the work, replenish its allowance, or treat that text as approved.
             if (requiredPlanReview && checkpoint.steps.any { it.satisfied() && it.reason != "INDEPENDENT_REVIEW_PASSED" }) {
@@ -1666,7 +1717,7 @@ internal class LocalDelegationCoordinator(
                     persist()
                     continue
                 }
-                if (step.id !in prepared && (checkpoint.reservedCalls >= config.effectiveLocalModelCalls() || nowMs() >= deadline)) break
+                if (step.id !in prepared && (checkpoint.reservedCalls >= config.effectiveLocalModelCalls() || nowMs() >= deadline || batteryBlocksWork(config))) break
                 if (!beforeDispatch() || researchStopped()) {
                     revoked = true
                     break
@@ -1937,16 +1988,15 @@ internal class LocalDelegationCoordinator(
                 persist()
             }
             val complete = checkpoint.steps.all { it.satisfied() }
-            if (requiredPlanReview && (!complete || revoked || delegationCanceledByUser.get() || researchStopped() || !beforeDispatch())) {
+            if (revoked || !canUsePlan()) return interruptedPlan()
+            if (requiredPlanReview && !complete) {
                 return LocalResearchResult("[REVIEW_REJECTED] Required plan review did not complete. Continue independently.", 0, 0, 0, LocalResearchOutcome.FAILED)
             }
             val partialBrief = plan.ultra &&
                 !complete &&
-                !revoked &&
                 checkpoint.steps.last().satisfied() &&
                 checkpoint.steps.single { it.id == "analyst" }.satisfied()
             val handoff = when {
-                plan.ultra && revoked -> "[UNVERIFIED] Team stopped. Do not reuse any discarded drafts."
                 partialBrief && config.reviewerEnabled -> checkpoint.steps.last().output + "\nOptional stages failed. Disclose missing evidence from " +
                     checkpoint.steps.filterNot { it.satisfied() }.joinToString { it.id }
                 plan.ultra && config.reviewerEnabled && !complete -> "[UNVERIFIED] ULTRA 1.0 could not finish the team review. Do not use or repeat the drafts."
@@ -2004,6 +2054,7 @@ internal class LocalDelegationCoordinator(
             AppLogRecorder.record("Delegation", "Research skipped · automatic=$automatic · enabled=${config.researchEnabled} · target=null")
             return LocalResearchResult("", 0, 0, 0, LocalResearchOutcome.NO_RESEARCH_NEEDED)
         }
+        if (targetOverride != null && batteryBlocksWork(config)) return LocalResearchResult("", 0, 0, 0, LocalResearchOutcome.NO_USEFUL_OUTPUT)
         val target = targetOverride ?: localTarget(config) ?: run {
             AppLogRecorder.record("Delegation", "Research skipped · automatic=$automatic · enabled=${config.researchEnabled} · target=null")
             return LocalResearchResult("", 0, 0, 0, LocalResearchOutcome.NO_USEFUL_OUTPUT)
@@ -2164,7 +2215,7 @@ internal class LocalDelegationCoordinator(
         if (researchAvailable() && !isGitHubTask(task) && !(isAmazonShoppingTask(task) && tools.any { it.isAmazonProductTool() })) {
             val result = prepare(task, tools, callId, targetOverride = turnTarget)
             if (delegationCanceledByUser.get()) return primaryOnlyHandoff()
-            if (result.handoff.startsWith("[DELEGATE_INPUT_TOO_LARGE]")) return result.handoff
+            if (result.handoff.startsWith("[DELEGATE_INPUT_TOO_LARGE]") || result.handoff.startsWith("[UNVERIFIED][INTERRUPTED]")) return result.handoff
             if (config.requiresIndependentReview && result.handoff.startsWith("[REVIEW_REJECTED]")) return result.handoff
             if (result.outcome in setOf(LocalResearchOutcome.SUCCESS, LocalResearchOutcome.PARTIAL_USEFUL) && result.handoff.isNotBlank()) return result.handoff
             AppLogRecorder.record(

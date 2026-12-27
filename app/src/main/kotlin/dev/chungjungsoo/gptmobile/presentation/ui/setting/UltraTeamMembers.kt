@@ -215,13 +215,12 @@ private fun HelperFallback(
             )
         }
     }
-    if (fallback == DelegationFallback.ASK) {
-        Text(
-            "Choose a replacement in chat when prompted. Otherwise, change Preferred helper here and retry.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    val hint = when {
+        config.fallbackPolicy == null -> "The selected rule applies to unattended runs. Chat may ask first until you choose a rule."
+        fallback == DelegationFallback.ASK -> "Choose a replacement in chat when prompted. Otherwise, change Preferred helper here and retry."
+        else -> null
     }
+    if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

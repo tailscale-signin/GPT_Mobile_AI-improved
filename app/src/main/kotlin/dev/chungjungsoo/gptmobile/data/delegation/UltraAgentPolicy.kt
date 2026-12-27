@@ -251,12 +251,25 @@ internal object UltraAgentPolicy {
             admitted.preparationTimeoutSeconds <= minOf(team.timeoutSeconds, live.preparationTimeoutSeconds) &&
             admitted.maxLocalModelCalls <= live.effectiveLocalModelCalls() &&
             admitted.maxConcurrentDelegates <= live.maxConcurrentDelegates &&
+            admitted.maxInputCharacters <= live.maxInputCharacters &&
             admitted.maxInputTokensPerDelegate <= live.maxInputTokensPerDelegate &&
+            admitted.handoffTokens <= live.handoffTokens &&
             admitted.maxDelegateRuntimeSeconds <= live.maxDelegateRuntimeSeconds &&
+            admitted.timeToFirstTokenTimeoutSeconds <= live.timeToFirstTokenTimeoutSeconds &&
+            admitted.idleTokenTimeoutSeconds <= live.idleTokenTimeoutSeconds &&
+            admitted.effectiveWastedLocalTokens() <= live.effectiveWastedLocalTokens() &&
+            admitted.lowBatteryThresholdPercent >= live.lowBatteryThresholdPercent &&
+            (!admitted.reviewerEnabled || reviewStillAllowed(admitted, live)) &&
             admitted.reviewerProfileUid == live.reviewerProfileUid &&
             admitted.reviewMode == live.reviewMode &&
             (live.reviewerEnabled == admitted.reviewerEnabled || admitted.processingOwnership == 0 && live.processingOwnership > 0 && admitted.reviewerEnabled)
     }
+
+    private fun reviewStillAllowed(admitted: ModelDelegationSettings, live: ModelDelegationSettings): Boolean =
+        admitted.reviewTimeoutSeconds <= live.reviewTimeoutSeconds &&
+            admitted.reviewerOutputTokens <= live.reviewerOutputTokens &&
+            admitted.reviewerMinimumScore >= live.reviewerMinimumScore &&
+            (!admitted.reviewerAutoCorrect || live.reviewerAutoCorrect)
 
     fun handoff(steps: List<DelegationStepCheckpoint>, maxCharacters: Int, findings: String = ""): String {
         val complete = steps.all { it.satisfied() }

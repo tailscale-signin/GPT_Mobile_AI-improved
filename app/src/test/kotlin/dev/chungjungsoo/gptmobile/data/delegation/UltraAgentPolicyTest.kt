@@ -121,6 +121,31 @@ class UltraAgentPolicyTest {
         assertFalse(UltraAgentPolicy.resolve(policy.copy(enabled = false), settings, primary, pool).policy.enabled)
     }
 
+    @Test fun tighterLimitsAndStricterReviewStopTheAdmittedPlan() {
+        val original = policy.copy(reviewerEnabled = true, reviewerProfileUid = reviewer.uid)
+        val active = UltraAgentPolicy.resolve(original, settings, primary, pool).policy
+        assertTrue(active.enabled)
+        assertTrue(UltraAgentPolicy.stillAllowed(active, original, settings))
+        listOf(
+            original.copy(maxInputCharacters = 1000),
+            original.copy(handoffTokens = 128),
+            original.copy(timeToFirstTokenTimeoutSeconds = 10),
+            original.copy(idleTokenTimeoutSeconds = 5),
+            original.copy(maxWastedLocalTokensPerTurn = 1000),
+            original.copy(lowBatteryThresholdPercent = 25),
+            original.copy(reviewerMinimumScore = 95),
+            original.copy(reviewerOutputTokens = 128),
+            original.copy(reviewerAutoCorrect = false),
+            original.copy(reviewTimeoutSeconds = 15)
+        ).forEachIndexed { index, live ->
+            assertFalse("Tighter policy $index", UltraAgentPolicy.stillAllowed(active, live.normalized(), settings))
+        }
+        val relaxed = original.copy(maxInputCharacters = 8000, lowBatteryThresholdPercent = 10, reviewerMinimumScore = 50, reviewerOutputTokens = 1024)
+        assertTrue(UltraAgentPolicy.stillAllowed(active, relaxed, settings))
+        val noReview = UltraAgentPolicy.resolve(policy, settings, primary, pool).policy
+        assertTrue(UltraAgentPolicy.stillAllowed(noReview, policy.copy(reviewerAutoCorrect = false, reviewerMinimumScore = 95), settings))
+    }
+
     @Test fun optionalPlannerFeedsBothAgentsAndInheritsLowerGlobalLimits() {
         val capped = policy.copy(maxOutputTokens = 256, preparationTimeoutSeconds = 60)
         val admitted = UltraAgentPolicy.resolve(capped, settings.copy(plannerUid = planner.uid), primary, pool).policy

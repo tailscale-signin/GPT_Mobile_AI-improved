@@ -12,14 +12,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
@@ -118,6 +121,50 @@ class DelegationSettingsContentTest {
         compose.onNodeWithTag("ultra_confirm_action").performClick()
         compose.runOnIdle { assertEquals(before, state) }
         compose.onNodeWithText("Reset limits").assertIsNotEnabled()
+    }
+
+    @Test fun templatePreviewMatchesSavedLimitsAndClearingOnlyRemovesTheRole() {
+        val original = ModelDelegationSettings(
+            enabled = true,
+            targetProfileUid = "helper",
+            approvedWorkerUids = listOf("alternative"),
+            maxOutputTokens = 64,
+            reviewerProfileUid = "reviewer",
+            reviewMode = DelegationReviewMode.REQUIRED
+        ).withRemoteWorkersAllowed(false).normalized()
+        var state by mutableStateOf(original)
+        var busy by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    DelegationTemplatePanel(state, { change -> state = change(state).normalized() }, enabled = !busy)
+                }
+            }
+        }
+        val export = compose.onNodeWithText("Export / import template JSON")
+        export.performScrollTo().performClick()
+        val json = compose.onNodeWithTag("ultra_template_json")
+        json.assertTextContains(""""outputTokens":64""", substring = true)
+        val template = DelegationTemplate(role = DelegationTemplate.Role.STRUCTURED_COMPARISON, inputTokens = 1500, outputTokens = 127, reviewRequested = false)
+        json.performTextReplacement(DelegationTemplate.encode(template))
+        compose.onNodeWithText("Validate and preview").performClick()
+        compose.onNodeWithTag("ultra_template_changes")
+            .assertTextContains("Chunk size 5000 → 1500", substring = true)
+            .assertTextContains("Retry size 2500 → 1500", substring = true)
+            .assertTextContains("Review · Required", substring = true)
+        compose.runOnIdle {
+            assertEquals(original, state)
+            busy = true
+        }
+        val apply = compose.onNodeWithText("Apply")
+        apply.assertIsNotEnabled()
+        compose.runOnIdle { busy = false }
+        apply.performClick()
+        val expected = template.applyTo(original)
+        compose.runOnIdle { assertEquals(expected, state) }
+        compose.onNodeWithText("Active template · Structured comparison").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Clear template and keep limits").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(expected.copy(templateRole = null), state) }
     }
 
     @Test fun savedServiceDenialsCanBeRestoredSeparatelyWithoutChangingOtherProfiles() {

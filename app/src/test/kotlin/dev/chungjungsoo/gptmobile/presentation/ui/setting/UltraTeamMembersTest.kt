@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -241,6 +242,28 @@ class UltraTeamMembersTest {
         compose.onNode(hasText("Automatic") and hasAnyAncestor(hasScrollToIndexAction())).performClick()
         compose.runOnIdle { assertEquals(WorkerSelectionMode.AUTOMATIC, config.selectionMode) }
         compose.onNodeWithText("Select Automatic or choose a preferred helper.").assertDoesNotExist()
+    }
+
+    @Test fun inheritedFallbackExplainsChatPromptsUntilAnExplicitChoiceIsSaved() {
+        config = config.copy(targetProfileUid = helper.uid, fallbackPolicy = null, fallbackToAnotherProfile = false)
+        val restore = show()
+        click("ultra_helpers")
+        val hint = compose.onNodeWithText("Chat may ask first", substring = true)
+        hint.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No switch").assertIsSelected()
+        compose.runOnIdle { config = config.copy(fallbackToAnotherProfile = true) }
+        compose.onNodeWithText("Use list order").assertIsSelected()
+        hint.assertExists()
+        choose("Use list order")
+        restore.emulateSavedInstanceStateRestore()
+        hint.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(DelegationFallback.APPROVED_ORDER, config.fallbackPolicy) }
+        choose("Ask first")
+        hint.assertDoesNotExist()
+        compose.onNodeWithText("Choose a replacement in chat", substring = true).assertExists()
+        choose("No switch")
+        hint.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(DelegationFallback.NONE, config.fallbackPolicy) }
     }
 
     @Test fun fallbackChoicesAndApprovalOrderMatchDispatchPolicy() {

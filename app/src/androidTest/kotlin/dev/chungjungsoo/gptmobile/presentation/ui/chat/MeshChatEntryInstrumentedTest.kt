@@ -1,7 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.net.Uri
-import androidx.activity.compose.setContent
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +25,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -39,8 +38,6 @@ import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost
-import dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity
-import dev.chungjungsoo.gptmobile.presentation.ui.main.MainViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatDestinations
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageControls
@@ -62,7 +59,10 @@ import org.junit.Test
 
 /** Exercises the real chat and Hilt session. No account, repository credentials or engine are needed. */
 class MeshChatEntryInstrumentedTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    // Shared androidTest also compiles against nativeSmoke. Only debug installs this Hilt host.
+    @get:Rule val compose = createAndroidComposeRule(
+        Class.forName("dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatFixtureActivity").asSubclass(ComponentActivity::class.java)
+    )
     private var pausedForStudio = false
 
     @Test fun single() = exercise(NewChatType.SINGLE)
@@ -90,55 +90,51 @@ class MeshChatEntryInstrumentedTest {
         val mode = if (gateway) ConversationMode.GATEWAY else type.executionMode(profiles.size)
         val ready = AtomicReference<Pair<ChatViewModel, MeshSession>>()
         val scenario = mutableStateOf<MeshStageScenario?>(null)
-        val main = compose.runOnUiThread { ViewModelProvider(compose.activity)[MainViewModel::class.java] }
-        compose.waitUntil(30000) { main.isReady.value }
-        compose.waitForIdle()
-        // Retain the application's Hilt owner, replacing only the navigation destination.
-        compose.runOnUiThread {
-            compose.activity.setContent {
-                MaterialTheme {
-                    GlassBackdropHost {
-                        NavHost(rememberNavController(), startDestination = "mesh-fixture") {
-                            composable(
-                                route = "mesh-fixture",
-                                arguments = listOf(
-                                    navArgument("chatRoomId") {
-                                        this.type = NavType.IntType
-                                        defaultValue = 0
-                                    },
-                                    navArgument("enabledPlatforms") {
-                                        this.type = NavType.StringType
-                                        defaultValue = profiles.joinToString(",") { it.uid }
-                                    },
-                                    navArgument("conversationMode") {
-                                        this.type = NavType.StringType
-                                        defaultValue = mode
-                                    },
-                                    navArgument("emptyDraftPrivate") {
-                                        this.type = NavType.BoolType
-                                        defaultValue = privateChat
-                                    }
-                                )
-                            ) {
-                                val model = hiltViewModel<ChatViewModel>()
-                                val mesh = hiltViewModel<MeshSession>(key = "mesh-chat-" + System.identityHashCode(model))
-                                var configured by remember { mutableStateOf(false) }
-                                LaunchedEffect(model) {
-                                    model.isLoaded.first { it }
-                                    configure(model, profiles, type)
-                                    if (landing) {
-                                        // Present this empty draft as a research room without changing saved settings.
-                                        val offline = model.featureSettings.value.copy(researchChatIds = setOf(model.chatRoom.value.id))
-                                        ChatViewModel::class.java.getDeclaredField("featureSettings").apply { isAccessible = true }
-                                            .set(model, MutableStateFlow(offline))
-                                    }
-                                    configured = true
-                                    ready.set(model to mesh)
+        // Install the real chat on an empty activity. Replacing the launcher composition can
+        // cancel its first-draw splash release while the test is waiting for Compose to idle.
+        compose.setContent {
+            MaterialTheme {
+                GlassBackdropHost {
+                    NavHost(rememberNavController(), startDestination = "mesh-fixture") {
+                        composable(
+                            route = "mesh-fixture",
+                            arguments = listOf(
+                                navArgument("chatRoomId") {
+                                    this.type = NavType.IntType
+                                    defaultValue = 0
+                                },
+                                navArgument("enabledPlatforms") {
+                                    this.type = NavType.StringType
+                                    defaultValue = profiles.joinToString(",") { it.uid }
+                                },
+                                navArgument("conversationMode") {
+                                    this.type = NavType.StringType
+                                    defaultValue = mode
+                                },
+                                navArgument("emptyDraftPrivate") {
+                                    this.type = NavType.BoolType
+                                    defaultValue = privateChat
                                 }
-                                if (configured) {
-                                    if (voice) Transcript(model, mesh) else ChatScreen(chatViewModel = model, onBackAction = {})
-                                    scenario.value?.Panel()
+                            )
+                        ) {
+                            val model = hiltViewModel<ChatViewModel>()
+                            val mesh = hiltViewModel<MeshSession>(key = "mesh-chat-" + System.identityHashCode(model))
+                            var configured by remember { mutableStateOf(false) }
+                            LaunchedEffect(model) {
+                                model.isLoaded.first { it }
+                                configure(model, profiles, type)
+                                if (landing) {
+                                    // Present this empty draft as a research room without changing saved settings.
+                                    val offline = model.featureSettings.value.copy(researchChatIds = setOf(model.chatRoom.value.id))
+                                    ChatViewModel::class.java.getDeclaredField("featureSettings").apply { isAccessible = true }
+                                        .set(model, MutableStateFlow(offline))
                                 }
+                                configured = true
+                                ready.set(model to mesh)
+                            }
+                            if (configured) {
+                                if (voice) Transcript(model, mesh) else ChatScreen(chatViewModel = model, onBackAction = {})
+                                scenario.value?.Panel()
                             }
                         }
                     }

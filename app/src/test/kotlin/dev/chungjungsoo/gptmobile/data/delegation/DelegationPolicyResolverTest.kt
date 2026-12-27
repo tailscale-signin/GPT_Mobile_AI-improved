@@ -111,6 +111,29 @@ class DelegationPolicyResolverTest {
         assertNull(bestEffort.reviewer)
     }
 
+    @Test fun templatesRoundTripAllGlobalOutputLimitsAndRetainReviewPolicy() {
+        val defaults = ModelDelegationSettings(
+            enabled = true,
+            targetProfileUid = "chosen",
+            reviewerProfileUid = "reviewer",
+            approvedWorkerUids = listOf("another"),
+            reviewMode = DelegationReviewMode.REQUIRED,
+            templateRole = DelegationTemplate.Role.DOCUMENT_EXTRACTION
+        ).withRemoteWorkersAllowed(false).normalized()
+        for (output in listOf(64, 65, 127, 128, 4096)) {
+            val original = defaults.copy(maxOutputTokens = output)
+            val template = DelegationTemplate.decode(DelegationTemplate.encode(DelegationTemplate.from(original)))
+            assertEquals(original, template.applyTo(original))
+            val applied = template.copy(inputTokens = 1500, reviewRequested = false).applyTo(original)
+            assertEquals(original.copy(maxInputTokensPerDelegate = 1500, chunkSizeTokens = 1500, retryChunkSizeTokens = 1500), applied)
+            val off = original.copy(reviewerEnabled = false, reviewMode = DelegationReviewMode.OFF)
+            assertEquals(off, template.copy(reviewRequested = true).applyTo(off))
+        }
+        for (invalid in listOf(63, 4097)) {
+            assertTrue(runCatching { DelegationTemplate.decode("""{"role":"RESEARCH","outputTokens":$invalid}""") }.isFailure)
+        }
+    }
+
     @Test fun importedTemplateIsStrictAndCannotCarryPermissions() {
         val template = DelegationTemplate(role = DelegationTemplate.Role.RESEARCH)
         val original = ModelDelegationSettings(enabled = false, targetProfileUid = "fixed", cloudPermission = ScopedPermission.DENY)

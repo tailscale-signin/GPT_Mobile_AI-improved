@@ -5,12 +5,16 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
@@ -31,6 +35,13 @@ class ResearchReportInstrumentedTest {
         return SavedResearchReport("Cost comparison", "root", 1, "run", 1, ResearchSnapshot("Cost comparison"), text, receipt, 100)
     }
 
+    private fun scrollToReportVisual() {
+        // A phone may initially compose only the title and partial-coverage notice.
+        val list = hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("research_report"))
+        compose.waitUntil(10_000) { compose.onAllNodes(list).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(list).performScrollToNode(hasTestTag("research_report_visual"))
+    }
+
     @Test
     fun nativeChartKeepsAllViewsAndRespectsDisabledDownloads() {
         val body = """
@@ -40,7 +51,8 @@ class ResearchReportInstrumentedTest {
         """.trimIndent()
         val report = sample(body)
         compose.setContent { MaterialTheme { ResearchReportDialog(report, onDismiss = {}, allowDownloads = false) } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Overview").fetchSemanticsNodes().isNotEmpty() }
+        scrollToReportVisual()
+        compose.onNodeWithText("Overview").assertExists()
         compose.onNodeWithTag("chart_view_overview").assertIsSelected()
         compose.onNodeWithTag("chart_palette").assertExists()
         for (tag in listOf("chart_view_spotlight", "chart_view_head_to_head", "chart_view_overview")) {
@@ -63,7 +75,8 @@ class ResearchReportInstrumentedTest {
                 ResearchReportDialog(report, onDismiss = {}, onContinue = { continued = true }, allowDownloads = false)
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Chart").fetchSemanticsNodes().isNotEmpty() }
+        scrollToReportVisual()
+        compose.onNodeWithText("Chart").assertExists()
         compose.onNodeWithText("Diagram").performScrollTo().performClick()
         compose.onNodeWithText("Circle area represents the value.").assertExists()
         compose.onNodeWithText("Table").performScrollTo().performClick()

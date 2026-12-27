@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "21407e501ccc47e7925bd090e1aec6e9741f2023e0d196151da44b590dcd0f46",
+  "source_digest": "2a8f4f740a6340de1ba67952c5aab4c35cca6750fa688e5e80d558ad73631570",
   "file_count": 4679,
-  "indexed_line_count": 833945,
+  "indexed_line_count": 833952,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 401,
-      "indexed_line_count": 79344
+      "indexed_line_count": 79351
     },
     {
       "id": "agent_tools",
@@ -16649,8 +16649,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "8bd4d7d0a63e59a0ca9f877f259c5741e8b0a0d8094e022e10a2a238ddbed6fd",
-      "indexed_lines": 12661
+      "sha256": "91285017d9f1953032405bf8d976bcf0e8342e278d63502232de37c0bb647ade",
+      "indexed_lines": 12668
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

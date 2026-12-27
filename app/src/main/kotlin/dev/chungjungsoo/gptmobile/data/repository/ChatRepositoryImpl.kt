@@ -6378,6 +6378,37 @@ class ChatRepositoryImpl @Inject constructor(
         factVault?.validateRecall(recalled, chatId, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM)
     }
 
+    private suspend fun prepareDispatchMemoryReceipt(
+        recalled: FactRecall,
+        chatId: Int?,
+        invocationPlatform: PlatformV2,
+        turns: List<ConversationTurn>,
+        sourceHistoryLocalOnly: Boolean
+    ): List<dev.chungjungsoo.gptmobile.data.rag.RecalledFactRef> {
+        validateLiveRecall(recalled, chatId ?: 0, invocationPlatform)
+        require(
+            localOnlyDispatchAllowed(
+                privateDestination = invocationPlatform.compatibleType == ClientType.LITERT_LM,
+                recalledLocalOnly = recalled.facts.any { it.localOnly },
+                historyLocalOnly = sourceHistoryLocalOnly || turns.any { turn -> turn.assistantMessage?.containsLocalOnlyMemory() == true }
+            )
+        ) { "This history contains local-only memory. Continue with a local AI profile or start a conversation without that history." }
+        if (recalled.facts.isEmpty()) return emptyList()
+        val destination = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.destination(invocationPlatform, settingRepository.getFeatureSettings())
+        return recalled.references.zip(recalled.facts) { ref, fact ->
+            ref.copy(
+                destination = destination.title,
+                reason = when {
+                    fact.memoryType == "QUESTION_STYLE" -> "Matching question style"
+                    fact.pinned -> "Relevant pinned detail"
+                    fact.sourceChatId == chatId -> "From this chat"
+                    fact.supersededBy != null -> "Requested history"
+                    else -> "Related context"
+                }
+            )
+        }
+    }
+
     private suspend fun preparePrimaryRecall(
         input: PrimaryPreparationInput,
         admission: PrimaryRunAdmission,
@@ -8688,31 +8719,7 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.requireSelected(platform, invocationPlatform, github.mainProfileUid)
             }
             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.CombinedWriterDispatchGuard]?.validatePreparedRequest(invocationPlatform, turns)
-            validateLiveRecall(recalled, latestUser?.chatId ?: 0, invocationPlatform)
-            require(
-                localOnlyDispatchAllowed(
-                    privateDestination = invocationPlatform.compatibleType == ClientType.LITERT_LM,
-                    recalledLocalOnly = recalled.facts.any { it.localOnly },
-                    historyLocalOnly = sourceHistoryLocalOnly || turns.any { turn -> turn.assistantMessage?.containsLocalOnlyMemory() == true }
-                )
-            ) { "This history contains local-only memory. Continue with a local AI profile or start a conversation without that history." }
-            val receipt = if (recalled.facts.isEmpty()) {
-                emptyList()
-            } else {
-                val destination = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.destination(invocationPlatform, settingRepository.getFeatureSettings())
-                recalled.references.zip(recalled.facts) { ref, fact ->
-                    ref.copy(
-                        destination = destination.title,
-                        reason = when {
-                            fact.memoryType == "QUESTION_STYLE" -> "Matching question style"
-                            fact.pinned -> "Relevant pinned detail"
-                            fact.sourceChatId == latestUser?.chatId -> "From this chat"
-                            fact.supersededBy != null -> "Requested history"
-                            else -> "Related context"
-                        }
-                    )
-                }
-            }
+            val receipt = prepareDispatchMemoryReceipt(recalled, latestUser?.chatId, invocationPlatform, turns, sourceHistoryLocalOnly)
             if (receipt.isNotEmpty()) send(ApiState.MemoryRecalled(receipt))
             val receiptSent = java.util.concurrent.atomic.AtomicBoolean(false)
             val passCombined = prepareCombinedDeliveryWork(combinedOverride ?: chatToolConfig?.combined, kind, runId, platform.uid, turns, invocationPlatform.systemPrompt.orEmpty(), listOfNotNull(passOutputTokens, requestConstraints.maxOutputTokens).minOrNull())

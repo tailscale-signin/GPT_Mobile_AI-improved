@@ -545,6 +545,9 @@
       "ResponseActionsInstrumentedTest.kt",
       "VoiceHighlightInstrumentedTest.kt"
     ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile": [
+      "RuntimePlugin.kt"
+    ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
       "AdaptiveIntelligenceController.kt",
       "AgentRunCoordinator.kt",
@@ -594,6 +597,7 @@
       "SourceAcquisitionIntent.kt",
       "SourceRetrievalProgress.kt",
       "StatusAnswerPolicy.kt",
+      "StudioLookup.kt",
       "TaskObjectiveLineage.kt",
       "ToolArgumentValidator.kt",
       "ToolExecutionBudget.kt",
@@ -675,6 +679,9 @@
       "MarketplaceBrowse.kt",
       "McpPresetCatalog.kt"
     ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/chat": [
+      "ConversationDebugRecords.kt"
+    ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context": [
       "CapturedProviderAuthority.kt",
       "ConfiguredDispatchAuthority.kt",
@@ -712,6 +719,7 @@
       "BackupTrace.kt",
       "DatabaseOperationTiming.kt",
       "DebugSession.kt",
+      "DiagnosticDatabaseSource.kt",
       "IssueReportCodes.kt",
       "IssueReportDiagnostics.kt",
       "IssueReportIncidentCapsule.kt",
@@ -1010,6 +1018,9 @@
       "IntelligenceSliderLabels.kt",
       "IntelligenceSliderTitle.kt",
       "InteractiveAnswerChart.kt",
+      "LegacyImagePreview.kt",
+      "LegacyImageProjection.kt",
+      "LegacySvgRaster.kt",
       "MeasuredMarkdownTableRow.kt",
       "MemoryReceipt.kt",
       "MeshComposerControl.kt",
@@ -1051,6 +1062,8 @@
       "StartupChatSelection.kt",
       "StatisticalAnswerChart.kt",
       "StudioComposerControl.kt",
+      "StudioQuestion.kt",
+      "StudioTurn.kt",
       "UiDemoCard.kt",
       "UiDemoExport.kt",
       "UiDemoHost.kt",
@@ -1181,6 +1194,8 @@
       "SettingScreen.kt",
       "SettingViewModelV2.kt",
       "SettingsSearchRegistry.kt",
+      "StudioDefaultsEditor.kt",
+      "StudioPluginGroup.kt",
       "ThemeSettingsScreen.kt",
       "ToolConnectionsScreen.kt",
       "ToolConnectionsViewModel.kt",
@@ -1214,6 +1229,8 @@
       "StudioFocusedEditor.kt",
       "StudioForm.kt",
       "StudioHost.kt",
+      "StudioImageControls.kt",
+      "StudioImageViewer.kt",
       "StudioLibrary.kt",
       "StudioPopupWindow.kt",
       "StudioPreview.kt",
@@ -1226,6 +1243,9 @@
       "StudioSession.kt",
       "StudioSettings.kt",
       "TripoImages.kt"
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/universalmarketplace": [
+      "ImageStudioPanel.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
       "VoiceAnswerPresentation.kt",
@@ -1248,11 +1268,15 @@
       "VoiceTranscriptScreen.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio": [
+      "ImageStudioClient.kt",
+      "StudioCaption.kt",
+      "StudioConversation.kt",
       "StudioFiles.kt",
       "StudioJournal.kt",
       "StudioManager.kt",
       "StudioModels.kt",
       "StudioPolicy.kt",
+      "StudioPreferences.kt",
       "StudioProviders.kt",
       "StudioProvidersGemini.kt",
       "StudioProvidersProtocol.kt",
@@ -1279,6 +1303,9 @@
       "NotificationManager.kt",
       "OfflinePhotoOcr.kt",
       "OnDevicePhotoText.kt"
+    ],
+    "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile": [
+      "PlayPluginDelivery.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
       "AgentRunnerTest.kt",
@@ -1369,6 +1396,7 @@
       "AndroidLogReaderTest.kt",
       "BackupTraceTest.kt",
       "DebugSessionTest.kt",
+      "DiagnosticDatabaseSourceTest.kt",
       "DiagnosticTrackingPreferenceTest.kt",
       "GitHubPolicyReportSubmissionTest.kt",
       "IssueReportIncidentCapsuleTest.kt",
@@ -1479,6 +1507,7 @@
       "KokoroModelVariantTest.kt",
       "KokoroStreamingOutputTest.kt",
       "VoiceConversationListeningTest.kt",
+      "VoiceSessionTest.kt",
       "VoiceSpeechBufferTest.kt",
       "VoiceStreamingPhrasePlanTest.kt",
       "VoiceSynthesisPerformanceTest.kt"
@@ -1551,6 +1580,8 @@
       "HighlightEditingTest.kt",
       "InferenceOriginTest.kt",
       "IntelligenceSliderTest.kt",
+      "LegacyImageProjectionTest.kt",
+      "LegacySvgRasterTest.kt",
       "PreviewTaskFeedViewTest.kt",
       "PreviewTaskMotionTest.kt",
       "PromptDeliveryPolicyTest.kt",
@@ -1571,6 +1602,7 @@
       "SourceReviewTest.kt",
       "StartupChatSelectionTest.kt",
       "StudioPhotoPathsTest.kt",
+      "StudioTurnMatrixTest.kt",
       "UiDemoCardRenderTest.kt",
       "UiDemoStateTest.kt",
       "UltraPromptTrailTest.kt",
@@ -1589,6 +1621,7 @@
       "SharedMultiChatCreationTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
+      "MeshDefaultsSessionTest.kt",
       "MeshDraftTest.kt",
       "MeshQuickPopupTest.kt",
       "MeshTripoProfileTest.kt",
@@ -1615,6 +1648,8 @@
       "PluginSettingsUiTest.kt",
       "ResearchPluginDiscoveryTest.kt",
       "RetainedLogShareTest.kt",
+      "StudioControlsTest.kt",
+      "StudioPreferencesTest.kt",
       "ToolConnectionsViewModelTest.kt",
       "TripoPluginDiscoveryTest.kt",
       "UltraLimitControlsTest.kt",
@@ -1633,6 +1668,7 @@
       "StudioChatDraftTest.kt",
       "StudioComposerRenderTest.kt",
       "StudioFormTest.kt",
+      "StudioImageControlsTest.kt",
       "StudioQuickPanelTest.kt",
       "StudioRedesignTest.kt",
       "TripoImagesTest.kt"
@@ -1648,6 +1684,7 @@
       "VoiceTranslationRevealTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio": [
+      "StudioCaptionTest.kt",
       "StudioIntegrationTest.kt",
       "StudioIntentTest.kt",
       "StudioPhotoPipelineTest.kt",

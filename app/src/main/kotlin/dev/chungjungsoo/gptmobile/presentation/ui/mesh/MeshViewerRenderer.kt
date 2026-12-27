@@ -21,6 +21,7 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.coroutines.coroutineContext
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.ensureActive
 
@@ -36,13 +37,29 @@ internal enum class MeshShading(val label: String, val code: Int, val lit: Boole
     Checker("UV checker", 8)
 }
 
+internal val MeshShading.reference: MeshShading
+    get() = if (this == MeshShading.Material) MeshShading.Clay else MeshShading.Material
+
 internal data class MeshCamera(
     val yaw: Float = 0f,
     val tilt: Float = 10f,
     val zoom: Float = 1f,
     val light: Float = -40f,
-    val shading: MeshShading = MeshShading.Material
-)
+    val shading: MeshShading = MeshShading.Material,
+    val split: Float? = null
+) {
+    // Share the full projection so the same vertex stays under the divider in both passes.
+    inline fun forEachPass(width: Int, draw: (MeshShading, Int, Int) -> Unit) {
+        if (width <= 0) return
+        if (split == null || width == 1) {
+            draw(shading, 0, width)
+            return
+        }
+        val seam = (width * split).roundToInt().coerceIn(1, width - 1)
+        draw(shading, 0, seam)
+        draw(shading.reference, seam, width - seam)
+    }
+}
 
 internal data class MeshPreview(val scene: GlbScene, val images: List<Bitmap>, val layout: GlbPreviewLayout)
 
@@ -84,6 +101,8 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
     private val parts = scene.parts
     private var program = 0
     private var aspect = 1f
+    private var viewportWidth = 0
+    private var viewportHeight = 0
 
     private fun location(name: String) = uniforms.getOrPut(name) { GL.glGetUniformLocation(program, name) }
 
@@ -157,6 +176,8 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        viewportWidth = width
+        viewportHeight = height
         GL.glViewport(0, 0, width, height)
         aspect = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
     }
@@ -165,7 +186,6 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         if (program == 0) return
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
         val view = camera
-        val wire = view.shading == MeshShading.Wireframe
         val spread = 1.24f / view.zoom
         val w = spread / min(1f, 1f / aspect)
         val h = spread / min(1f, aspect)
@@ -177,15 +197,30 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         Matrix.multiplyMM(viewProjection, 0, projection, 0, transform, 0)
         GL.glUniformMatrix4fv(location("mvp"), 1, false, viewProjection, 0)
         GL.glUniformMatrix4fv(location("mv"), 1, false, transform, 0)
-        GL.glUniform1i(location("mode"), view.shading.code)
         val azimuth = Math.toRadians(view.light.toDouble())
         GL.glUniform3f(location("key"), sin(azimuth).toFloat(), 0.7f, cos(azimuth).toFloat())
-        for (i in preview.layout.drawOrder(transform, materials = !wire && view.shading != MeshShading.Clay)) {
+        if (view.split != null) GL.glEnable(GL.GL_SCISSOR_TEST)
+        view.forEachPass(viewportWidth) { shading, left, width ->
+            if (view.split != null) GL.glScissor(left, 0, width, viewportHeight)
+            drawScene(shading)
+        }
+        if (view.split != null) GL.glDisable(GL.GL_SCISSOR_TEST)
+        if (GL.glGetError() != GL.GL_NO_ERROR) {
+            program = 0
+            failed()
+        }
+    }
+
+    private fun drawScene(shading: MeshShading) {
+        GL.glUniform1i(location("mode"), shading.code)
+        val wire = shading == MeshShading.Wireframe
+        val materials = !wire && shading != MeshShading.Clay
+        for (i in preview.layout.drawOrder(transform, materials)) {
             val part = parts[i]
             val material = part.surface
-            if (!wire && view.shading != MeshShading.Clay) {
+            if (materials) {
                 bindSurface(material)
-                if (view.shading == MeshShading.Checker) GL.glUniform1i(location("hasUv"), if (part.hasUv) 1 else 0)
+                if (shading == MeshShading.Checker) GL.glUniform1i(location("hasUv"), if (part.hasUv) 1 else 0)
             }
             val offset = i * 3
             GL.glBindBuffer(GL.GL_ARRAY_BUFFER, buffers[offset])
@@ -203,10 +238,6 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         }
         GL.glDepthMask(true)
         GL.glDisable(GL.GL_BLEND)
-        if (GL.glGetError() != GL.GL_NO_ERROR) {
-            program = 0
-            failed()
-        }
     }
 
     private fun bindSurface(surface: GlbSurface) {

@@ -3,8 +3,12 @@ package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 import android.app.ActivityManager
 import android.opengl.GLSurfaceView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Layers
@@ -40,10 +46,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -57,7 +65,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,18 +76,24 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -113,7 +129,9 @@ internal fun MeshViewer(file: File, modifier: Modifier = Modifier) {
                 preview == null -> ViewportFrame {
                     CircularProgressIndicator()
                 }
-                else -> MeshControls(preview) { failed = true }
+                else -> MeshControls(preview) { placement, camera ->
+                    MeshSurface(preview, placement, camera) { failed = true }
+                }
             }
         }
     }
@@ -121,6 +139,7 @@ internal fun MeshViewer(file: File, modifier: Modifier = Modifier) {
 
 private enum class ModelView(val yaw: Float, val tilt: Float) {
     Front(0f, 0f),
+    Isometric(-45f, 35.26439f),
     Back(180f, 0f),
     Left(90f, 0f),
     Right(-90f, 0f),
@@ -129,7 +148,8 @@ private enum class ModelView(val yaw: Float, val tilt: Float) {
 }
 
 @Composable
-private fun MeshControls(preview: MeshPreview, onFailure: () -> Unit) {
+internal fun MeshControls(preview: MeshPreview, surface: @Composable (Modifier, MeshCamera) -> Unit) {
+    var comparing by rememberSaveable { mutableStateOf(false) }
     var shading by rememberSaveable { mutableStateOf(MeshShading.Material) }
     var light by rememberSaveable { mutableFloatStateOf(-40f) }
     var playing by rememberSaveable { mutableStateOf(false) }
@@ -141,7 +161,7 @@ private fun MeshControls(preview: MeshPreview, onFailure: () -> Unit) {
         border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Column {
-            MeshViewport(preview, shading, light, playing, reset, onFailure) { playing = false }
+            MeshViewport(shading, light, playing, reset, comparing, surface) { playing = false }
             Column(Modifier.padding(horizontal = 12.dp)) {
                 MeshOptionRow("Surface", Icons.Rounded.Layers) {
                     for (mode in MeshShading.entries.take(3)) {
@@ -170,7 +190,17 @@ private fun MeshControls(preview: MeshPreview, onFailure: () -> Unit) {
                         color = colors.onSurfaceVariant
                     )
                 }
-                MeshLighting(light, shading.lit) { light = it }
+                Row(
+                    Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp).testTag("mesh.compare")
+                        .toggleable(comparing, role = Role.Switch) { comparing = it }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Compare with " + shading.reference.label.lowercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = comparing, onCheckedChange = null)
+                }
+                MeshLighting(light, shading.lit || comparing) { light = it }
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = { playing = !playing },
@@ -188,6 +218,7 @@ private fun MeshControls(preview: MeshPreview, onFailure: () -> Unit) {
                     OutlinedButton(
                         onClick = {
                             playing = false
+                            comparing = false
                             light = -40f
                             shading = MeshShading.Material
                             reset++
@@ -324,33 +355,21 @@ private fun ViewportFrame(content: @Composable BoxScope.() -> Unit) {
 
 @Composable
 private fun MeshViewport(
-    preview: MeshPreview,
     mode: MeshShading,
     angle: Float,
     playing: Boolean,
     reset: Int,
-    onFailure: () -> Unit,
+    comparing: Boolean,
+    surface: @Composable (Modifier, MeshCamera) -> Unit,
     stop: () -> Unit
 ) {
-    val context = LocalContext.current
+    val split = rememberSaveable(reset) { mutableFloatStateOf(.5f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by lifecycle.currentStateFlow.collectAsState()
     val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
     var yaw by rememberSaveable(reset) { mutableFloatStateOf(0f) }
     var tilt by rememberSaveable(reset) { mutableFloatStateOf(10f) }
     var zoom by rememberSaveable(reset) { mutableFloatStateOf(1f) }
-    val renderer = remember(preview) { MeshViewerRenderer(preview, onFailure) }
-    val surface = remember(renderer, context) {
-        GLSurfaceView(context).apply {
-            setEGLContextClientVersion(3)
-            setRenderer(renderer)
-            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-        }
-    }
-    DisposableEffect(surface, resumed) {
-        if (resumed) surface.onResume() else surface.onPause()
-        onDispose { if (resumed) surface.onPause() }
-    }
     LaunchedEffect(playing, resumed) {
         if (playing && resumed) {
             var last = withFrameNanos { it }
@@ -367,14 +386,8 @@ private fun MeshViewport(
         derivedStateOf { ModelView.entries.firstOrNull { it.yaw == yaw && it.tilt == tilt } }
     }
     ViewportFrame {
-        AndroidView(
-            factory = { surface },
-            modifier = Modifier.matchParentSize(),
-            update = {
-                renderer.camera = MeshCamera(yaw, tilt, zoom, angle, mode)
-                it.requestRender()
-            }
-        )
+        val camera = MeshCamera(yaw, tilt, zoom, angle, mode, if (comparing) split.floatValue else null)
+        surface(Modifier.matchParentSize(), camera)
         Box(
             Modifier.matchParentSize().pointerInput(reset) {
                 detectTransformGestures { _, pan, factor, _ ->
@@ -415,13 +428,14 @@ private fun MeshViewport(
                 )
             }
         )
+        if (comparing) MeshDivider(split)
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                mode.label,
+                if (comparing) mode.label + "  |  " + mode.reference.label else mode.label,
                 Modifier.weight(1f, fill = false).background(Color.Black.copy(alpha = .62f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,
@@ -434,15 +448,21 @@ private fun MeshViewport(
                 color = Color.White
             )
         }
-        Text(
-            "Drag to orbit  ·  Pinch to zoom",
-            modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp)
-                .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp).clearAndSetSemantics {},
-            style = MaterialTheme.typography.labelSmall,
-            textAlign = TextAlign.Center,
-            color = Color.White
-        )
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MeshAxes(yaw, tilt)
+            Text(
+                if (comparing) "Drag the handle to compare" else "Drag to orbit  ·  Pinch to zoom",
+                modifier = Modifier.weight(1f, fill = false).background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp).clearAndSetSemantics {},
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                color = Color.White
+            )
+        }
     }
     Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
         MeshOptionRow("Camera", Icons.Rounded.PhotoCamera) {
@@ -455,5 +475,95 @@ private fun MeshViewport(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MeshSurface(preview: MeshPreview, modifier: Modifier, camera: MeshCamera, onFailure: () -> Unit) {
+    val context = LocalContext.current
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
+    val renderer = remember(preview) { MeshViewerRenderer(preview, onFailure) }
+    val surface = remember(renderer, context) {
+        GLSurfaceView(context).apply {
+            setEGLContextClientVersion(3)
+            setRenderer(renderer)
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        }
+    }
+    DisposableEffect(surface, resumed) {
+        if (resumed) surface.onResume() else surface.onPause()
+        onDispose { if (resumed) surface.onPause() }
+    }
+    AndroidView(
+        factory = { surface },
+        modifier = modifier,
+        update = {
+            renderer.camera = camera
+            it.requestRender()
+        }
+    )
+}
+
+@Composable
+private fun BoxScope.MeshDivider(position: MutableFloatState) {
+    val range = 0.12f..0.88f
+    BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+        val width = constraints.maxWidth.coerceAtLeast(1)
+        val accent = Color(0xFF91FCEC)
+        Canvas(Modifier.matchParentSize()) {
+            val x = size.width * position.floatValue
+            drawLine(Color.Black.copy(alpha = .55f), Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+            drawLine(accent, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+        }
+        Canvas(
+            Modifier.absoluteOffset { IntOffset(((position.floatValue - .5f) * width).roundToInt(), 0) }
+                .size(48.dp).testTag("mesh.divider")
+                .draggable(
+                    state = rememberDraggableState { delta -> position.floatValue = (position.floatValue + delta / width).coerceIn(range) },
+                    orientation = Orientation.Horizontal
+                )
+                .semantics {
+                    contentDescription = "Comparison divider"
+                    progressBarRangeInfo = ProgressBarRangeInfo(position.floatValue, range)
+                    setProgress {
+                        if (!it.isFinite()) return@setProgress false
+                        val next = it.coerceIn(range)
+                        val changed = position.floatValue != next
+                        position.floatValue = next
+                        changed
+                    }
+                }
+        ) {
+            drawCircle(Color.Black.copy(alpha = .55f), 16.dp.toPx())
+            drawCircle(accent, 14.dp.toPx())
+            for (side in listOf(-1, 1)) {
+                val tip = center + Offset(side * 8.dp.toPx(), 0f)
+                val base = center + Offset(side * 4.dp.toPx(), 0f)
+                val rise = Offset(0f, 4.dp.toPx())
+                drawLine(Color.Black, base - rise, tip, 2.dp.toPx(), StrokeCap.Round)
+                drawLine(Color.Black, base + rise, tip, 2.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+}
+
+// Project the positive X, Y and Z axes with the model's X-tilt × Y-yaw transform.
+// Android screen coordinates increase downwards, unlike the GL viewport.
+@Composable
+private fun MeshAxes(yaw: Float, tilt: Float) {
+    Canvas(Modifier.size(48.dp)) {
+        drawCircle(Color.Black.copy(alpha = .62f))
+        val y = Math.toRadians(yaw.toDouble())
+        val t = Math.toRadians(tilt.toDouble())
+        fun axis(x: Double, up: Double, color: Color) {
+            val arm = Offset(x.toFloat(), -up.toFloat()) * 17.dp.toPx()
+            drawLine(color.copy(alpha = .38f), center - arm, center, 1.dp.toPx())
+            drawLine(color, center, center + arm, 2.dp.toPx())
+            drawCircle(color, 3.dp.toPx(), center + arm)
+        }
+        axis(cos(y), sin(t) * sin(y), Color(0xFFFF8289))
+        axis(0.0, cos(t), Color(0xFF8DEFAD))
+        axis(sin(y), -sin(t) * cos(y), Color(0xFF79BBFF))
     }
 }

@@ -23,7 +23,6 @@ import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
 import dev.chungjungsoo.gptmobile.studio.mesh.meshError
 import dev.chungjungsoo.gptmobile.studio.privateStudio
-import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +70,9 @@ internal class MeshSession(
     var pendingGatewayCheck by mutableStateOf(false)
         private set
     var draft by mutableStateOf<MeshDraft?>(null)
+
+    // Only while this dialog is open. Keep no authorization, engine or ready-to-send request.
+    private var creationDraft: MeshDraft? = null
     var detail by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
@@ -158,9 +160,19 @@ internal class MeshSession(
         return visible && !privateMode && !busy && draft != null && !cloudEnabled
     }
 
+    fun openCreation() {
+        if (!visible || busy || privateMode || draft?.operation == "generate") return
+        show(creationDraft ?: MeshDraft(options = composerOptions))
+    }
+
+    private fun keepCreation() {
+        if (visible && !privateMode) draft?.takeIf { it.operation == "generate" }?.let { creationDraft = it }
+    }
+
     fun show(form: MeshDraft? = null, id: String? = null) {
         if (busy) return
         pendingGatewayCheck = false
+        keepCreation()
         visible = true
         cloudNotice = null
         cloudEnabled = false
@@ -180,6 +192,7 @@ internal class MeshSession(
             checking = false
             busy = false
         }
+        creationDraft = null
         visible = false
         pendingGatewayCheck = false
         cloudNotice = null
@@ -319,6 +332,7 @@ internal class MeshSession(
             return@action
         }
         currentCoroutineContext().ensureActive()
+        if (form.operation == "generate") creationDraft = null
         showResult(row.id)
         accepted(row, form)
     }
@@ -354,6 +368,7 @@ internal class MeshSession(
                 throw e
             }
         }
+        keepCreation()
         showResult(row.id)
         accepted(row, MeshDraft())
     }
@@ -392,7 +407,14 @@ internal class MeshSession(
         manager.resume(row.id)
     }
 
-    fun export(file: File, destination: Uri) = action {
+    fun canExport(row: MeshRecord): Boolean = !privateMode &&
+        visible &&
+        detail == row.id &&
+        records.value.any { it.id == row.id && it.phase == "done" && it.file.isNotEmpty() && it.file == row.file }
+
+    fun export(row: MeshRecord, destination: Uri) = action {
+        check(canExport(row)) { "3D · Reopen this asset in a regular chat to save it." }
+        val file = manager.library.artifact(row)
         withContext(Dispatchers.IO) {
             file.inputStream().use { input ->
                 requireNotNull(context.contentResolver.openOutputStream(destination, "wt")).use { output ->

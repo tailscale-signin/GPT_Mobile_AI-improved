@@ -9,6 +9,9 @@ namespace Gateway.Desktop.Core;
 /// <summary>Local engine receipts determine which tools and results can be used.</summary>
 internal static class RenderStudio
 {
+    internal enum Quality { Quick, Balanced, Detail }
+    internal sealed record Output(int Faces = 20000, int Size = 1024, int Frames = 24, int Samples = 16, string Device = "auto");
+
     internal sealed record Tool(string Id, string Group, string Title)
     {
         public override string ToString() => Title;
@@ -16,6 +19,43 @@ internal static class RenderStudio
         public bool UsesCycles => Id is "render" or "turntable";
         public bool UsesSize => UsesCycles || Id is "generate" or "bake";
         public string[] Sizes => Id == "turntable" ? ["512", "1024"] : ["512", "1024", "2048"];
+        public bool HasPresets => UsesFaces || UsesSize;
+
+        // A preset changes only this operation's quality settings. It never chooses a device.
+        public Output Apply(Quality level, Output current)
+        {
+            var preset = level switch
+            {
+                Quality.Quick => new Output(3000, 512, 8, 4),
+                Quality.Balanced => new Output(),
+                Quality.Detail => new Output(100000, Id == "turntable" ? 1024 : 2048, 48, 32),
+                _ => throw new ArgumentOutOfRangeException(nameof(level))
+            };
+            return current with
+            {
+                Faces = UsesFaces ? preset.Faces : current.Faces,
+                Size = UsesSize ? preset.Size : current.Size,
+                Frames = Id == "turntable" ? preset.Frames : current.Frames,
+                Samples = UsesCycles ? preset.Samples : current.Samples
+            };
+        }
+
+        public string Describe(Output output)
+        {
+            var details = new List<string>();
+            if (UsesFaces) details.Add($"{output.Faces:N0} target " + (Id == "generate" ? "faces" : "triangles"));
+            if (UsesSize) details.Add($"{output.Size} px" + (UsesCycles ? "" : " texture"));
+            if (Id == "turntable") details.Add($"{output.Frames} frames");
+            if (UsesCycles)
+            {
+                details.Add($"{output.Samples} samples");
+                details.Add("Cycles " + (output.Device == "auto" ? "auto" : output.Device.ToUpperInvariant()));
+            }
+            return string.Join("   ·   ", details);
+        }
+
+        public JsonObject Request(string? path, Output output) =>
+            Request(path, output.Faces, output.Size, output.Device, output.Frames, output.Samples);
 
         public JsonObject Request(string? path, int faces, int size, string device, int frames, int samples)
         {
@@ -89,6 +129,34 @@ internal static class RenderStudio
 
     internal static bool WatchRenderer(JsonObject status) =>
         status.Text("state") == "waiting" && status.Text("mode") is "managed" or "external";
+
+    internal static string SavedFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "Documents", "NexusAI-3D");
+
+    internal static bool MatchesSavedPath(JsonObject job, string path, string artifact)
+    {
+        var id = job.Text("id");
+        var name = Path.GetFileName(path);
+        return Guid.TryParseExact(id, "D", out _) && Path.IsPathFullyQualified(path) &&
+            !path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith("//", StringComparison.Ordinal) &&
+            string.Equals(Path.GetDirectoryName(path), SavedFolder, StringComparison.OrdinalIgnoreCase) &&
+            name.Length == 18 + artifact.Length && name.StartsWith(id[..8] + "-", StringComparison.OrdinalIgnoreCase) &&
+            name.EndsWith("-" + artifact, StringComparison.OrdinalIgnoreCase) && name.Substring(9, 8).All(char.IsAsciiHexDigit);
+    }
+
+    // Prefill only. The user must still confirm a file in the picker, and the bridge checks it anew.
+    internal static bool CanSuggestModel(JsonObject job, string path)
+    {
+        string? expected = job.Text("operation") switch
+        {
+            "generate" or "smoke" => "model.glb",
+            "lod" or "remesh" or "bake" => job.Text("operation") + ".glb",
+            _ => null
+        };
+        if (expected == null || !CanSave(job) || !MatchesSavedPath(job, path, expected)) return false;
+        var file = job.Array("artifacts")[0];
+        return file.Text("name") == expected && file.Text("mime") == "model/gltf-binary" && file.Number("bytes") <= 32 * 1048576;
+    }
 
     internal static DateTimeOffset? Expiry(JsonObject? job) =>
         job.Number("expires") is >= 0 and < 253402300800 and double seconds

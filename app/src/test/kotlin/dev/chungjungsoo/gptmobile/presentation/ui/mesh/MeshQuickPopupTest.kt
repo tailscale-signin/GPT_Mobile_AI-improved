@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.trackComposerAnchor
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudBlocked
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudRestriction
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
 import java.io.File
 import java.util.UUID
@@ -170,6 +172,30 @@ class MeshQuickPopupTest {
         assertEquals(0, jobs)
     }
 
+    @Test fun createTabAndLibraryRoundTripRetainOnlyDraftData() {
+        mount()
+        tap("faces.50000")
+        tap("cloud")
+        val reviewed = requireNotNull(session.draft)
+        compose.onNodeWithText("Create").performClick()
+        compose.runOnIdle { assertEquals(reviewed, session.draft) }
+        compose.onNodeWithText("Library").performClick()
+        compose.runOnIdle {
+            assertNull(session.draft)
+            assertFalse(session.cloudEnabled)
+            assertNull(session.engine)
+        }
+        compose.onNodeWithText("Create").performClick()
+        compose.runOnIdle { assertEquals(reviewed, session.draft) }
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithText("Close").performClick()
+        compose.runOnIdle { session.show() }
+        compose.onNodeWithText("Create").performClick()
+        compose.runOnIdle { assertEquals("", session.draft?.text) }
+        assertEquals(listOf(true), probes)
+        assertEquals(0, jobs)
+    }
+
     @Test fun focusedComposerWithKeyboardSizedSpaceKeepsCubeTouchable() {
         mount(compact = true, constrainedComposer = true)
         compose.onNodeWithTag("mesh.open").assertIsDisplayed().assertHeightIsAtLeast(44.dp).performTouchInput { click() }
@@ -254,6 +280,35 @@ class MeshQuickPopupTest {
         assertFalse(session.cloudEnabled)
         assertNull(session.engine)
         assertEquals(listOf(true), probes)
+        assertEquals(0, jobs)
+    }
+
+    @Test fun presetsPhotosAndLibraryPreserveTheOriginalPromptWithoutPosting() {
+        mount()
+        tap("review")
+        compose.onNodeWithTag("mesh.preset.DETAIL").performScrollTo().performTouchInput { click() }
+        compose.onNodeWithTag("mesh.preset.DETAIL").assertIsSelected()
+        val front = MeshInput(path = "/fixture/front.png")
+        val back = MeshInput(path = "/fixture/back.png")
+        compose.runOnIdle {
+            val form = requireNotNull(session.draft)
+            assertEquals(100000, form.options.faces)
+            assertEquals(2048, form.options.texture)
+            session.draft = form.copy(photos = listOf(back, front))
+        }
+        compose.onNodeWithTag("mesh.photo.name").performScrollTo().performTextReplacement("Personal label")
+        compose.onNodeWithTag("mesh.photo.move.1").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.library").performClick()
+        compose.onNodeWithTag("mesh.create").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(front, back), session.draft?.photos)
+            assertEquals("Personal label", session.draft?.displayName)
+        }
+        compose.onNodeWithTag("mesh.photo.remove.1").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.photo.remove.0").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.prompt").assertExists()
+        compose.runOnIdle { assertEquals("A brass camera", session.draft?.text) }
+        assertTrue(probes.isEmpty())
         assertEquals(0, jobs)
     }
 }

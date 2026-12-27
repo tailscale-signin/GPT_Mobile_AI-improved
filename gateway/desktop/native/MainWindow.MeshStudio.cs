@@ -4,11 +4,13 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Gateway.Desktop.Core;
 using Microsoft.Win32;
+using ShapePath = System.Windows.Shapes.Path;
 
 namespace Gateway.Desktop;
 
@@ -27,6 +29,22 @@ public partial class MainWindow
         badge.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         return badge;
     }
+
+    private static void MeshChoice(Button button, bool selected)
+    {
+        button.SetResourceReference(BackgroundProperty, selected ? "PrimaryBrush" : "RaisedBrush");
+        button.SetResourceReference(ForegroundProperty, selected ? "PrimaryTextBrush" : "TextBrush");
+        AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
+    }
+
+    // Use a different silhouette for each output family. Keep the actual format in the text label.
+    private static Geometry MeshOutputMark(RenderStudio.Tool tool) => Geometry.Parse(tool.Id switch
+    {
+        "turntable" => "M 5,24 A 19,8 0 1 1 12,30 M 5,24 L 2,18 M 5,24 L 11,20 M 24,9 L 34,14 34,25 24,30 14,25 14,14 Z M 14,14 L 24,19 34,14 M 24,19 V 30",
+        "render" => "M 4,8 H 44 V 40 H 4 Z M 4,35 L 17,21 27,32 34,25 44,35 M 35,16 A 4,4 0 1 0 27,16 A 4,4 0 1 0 35,16",
+        _ when tool.Group == "Export" => "M 6,24 V 40 H 42 V 24 M 24,31 V 5 M 13,16 L 24,5 35,16",
+        _ => "M 24,4 L 42,14 42,34 24,44 6,34 6,14 Z M 6,14 L 24,24 42,14 M 24,24 V 44 M 6,34 L 24,24 42,34 M 24,4 V 24"
+    });
 
     private void BuildMeshStudio()
     {
@@ -64,6 +82,13 @@ public partial class MainWindow
         var settings = Ui.Column(Ui.Text("01    /    WORKSPACE", 12, "PrimaryBrush", true),
             Ui.Text("New local job", 20, bold: true), groups);
         var operation = Ui.Select(settings, "Tool", []);
+        var presets = Ui.Actions();
+        var presetLabel = Ui.Text("Quality", 14, "MutedBrush", true);
+        var quality = Ui.Column(presetLabel, presets);
+        quality.Visibility = Visibility.Collapsed;
+        settings.Children.Add(quality);
+        var choices = new Dictionary<string, RenderStudio.Output>();
+        bool adjusting = false;
         var fields = new WrapPanel();
         (StackPanel Field, ComboBox Input) Choice(string label, string[] options, string initial)
         {
@@ -76,7 +101,16 @@ public partial class MainWindow
         var device = Choice("Cycles device", ["auto", "cpu", "gpu"], "auto");
         var frames = Choice("Frames", ["8", "16", "24", "48"], "24");
         var samples = Choice("Samples", ["4", "8", "16", "32"], "16");
-        var route = Ui.Text("", 14, "SecondaryBrush", true);
+        var mark = new ShapePath { Width = 40, Height = 40, Stretch = Stretch.Uniform, StrokeThickness = 1.8,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            Margin = new Thickness(0, 0, 14, 8), IsHitTestVisible = false };
+        mark.SetResourceReference(ShapePath.StrokeProperty, "PrimaryBrush");
+        var route = Ui.Text("", 16, "SecondaryBrush", true);
+        var output = Ui.Text("", 14);
+        AutomationProperties.SetLiveSetting(output, AutomationLiveSetting.Polite);
+        var plan = new DockPanel();
+        plan.Children.Add(mark);
+        plan.Children.Add(Ui.Column(route, output));
         var hint = Ui.Text("", 14, "MutedBrush");
         var jobs = new ListBox { MaxHeight = 240 };
         AutomationProperties.SetName(jobs, "3D Studio jobs on this PC");
@@ -89,7 +123,12 @@ public partial class MainWindow
         var cancel = StudioButton("Cancel job");
         var forget = StudioButton("Remove");
         settings.Children.Add(fields);
-        var format = Ui.Card(Ui.Column(route, hint));
+        var source = Ui.Text("", 14, "SecondaryBrush", true);
+        string? savedModel = null;
+        var suggested = Ui.Column(source);
+        suggested.Children.Add(Ui.Actions(Ui.Button("Clear selection", () => suggested.Visibility = Visibility.Collapsed)));
+        suggested.Visibility = Visibility.Collapsed;
+        var format = Ui.Card(Ui.Column(plan, hint, suggested));
         format.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
         format.Padding = new Thickness(14, 12, 14, 4);
         format.Margin = new Thickness(0, 10, 0, 4);
@@ -104,7 +143,10 @@ public partial class MainWindow
             try { Clipboard.SetText(savedPath.Text); statusLine.Text = "Saved path copied."; }
             catch (System.Runtime.InteropServices.ExternalException) { statusLine.Text = "Clipboard busy. Try again."; }
         });
-        var saved = Ui.Column(Ui.Text("Last saved on this PC", 15, bold: true), preview, savedPath, Ui.Actions(copy));
+        var nextTools = Ui.Actions();
+        var nextStep = Ui.Column(Ui.Text("Continue in Blender", 15, bold: true), nextTools);
+        nextStep.Visibility = Visibility.Collapsed;
+        var saved = Ui.Column(Ui.Text("Last saved on this PC", 15, bold: true), preview, savedPath, Ui.Actions(copy), nextStep);
         saved.Visibility = Visibility.Collapsed;
         var jobPanel = Ui.Column(Ui.Text("02    /    QUEUE", 12, "PrimaryBrush", true),
             Ui.Text("Local jobs", 20, bold: true), statusLine, jobs, progress, detail,
@@ -119,6 +161,54 @@ public partial class MainWindow
         forget.Click += (_, _) => Run(() => Selected("forget"));
 
         RenderStudio.Tool? Current() => operation.SelectedItem as RenderStudio.Tool;
+        RenderStudio.Output Values() => new(int.Parse((string)faces.Input.SelectedItem), int.Parse((string)size.Input.SelectedItem),
+            int.Parse((string)frames.Input.SelectedItem), int.Parse((string)samples.Input.SelectedItem), (string)device.Input.SelectedItem);
+
+        void UpdateOutput()
+        {
+            if (adjusting || Current() is not { } tool) return;
+            var values = choices[tool.Id] = Values();
+            output.Text = tool.Describe(values);
+            output.Visibility = tool.HasPresets ? Visibility.Visible : Visibility.Collapsed;
+            presetLabel.Text = "Quality   /   Custom";
+            foreach (Button button in presets.Children)
+            {
+                var level = (RenderStudio.Quality)button.Tag;
+                var preset = tool.Apply(level, values);
+                bool selected = tool.HasPresets && values == preset;
+                MeshChoice(button, selected);
+                if (selected) presetLabel.Text = "Quality   /   " + level;
+                button.ToolTip = tool.Describe(preset);
+                AutomationProperties.SetHelpText(button, (string)button.ToolTip);
+            }
+        }
+        void ShowValues(RenderStudio.Output values, string[]? sizes = null)
+        {
+            adjusting = true;
+            try
+            {
+                if (sizes != null) size.Input.ItemsSource = sizes;
+                faces.Input.SelectedItem = values.Faces.ToString();
+                size.Input.SelectedItem = values.Size.ToString();
+                frames.Input.SelectedItem = values.Frames.ToString();
+                samples.Input.SelectedItem = values.Samples.ToString();
+            }
+            finally { adjusting = false; }
+            UpdateOutput();
+        }
+        foreach (var level in Enum.GetValues<RenderStudio.Quality>())
+        {
+            var button = Ui.Button(level.ToString(), () =>
+            {
+                if (Current() is { HasPresets: true } tool) ShowValues(tool.Apply(level, Values()));
+            });
+            button.Tag = level;
+            button.Padding = new Thickness(12, 6, 12, 6);
+            presets.Children.Add(button);
+        }
+        foreach (var control in new[] { faces.Input, size.Input, frames.Input, samples.Input, device.Input })
+            control.SelectionChanged += (_, _) => UpdateOutput();
+
         void Controls()
         {
             var tool = Current();
@@ -126,6 +216,7 @@ public partial class MainWindow
             refresh.IsEnabled = settings.IsEnabled = !busy;
             submit.IsEnabled = ready && !busy;
             jobs.IsEnabled = currentJobs && !busy;
+            nextStep.IsEnabled = currentJobs && !busy;
             var row = Ui.Selected(jobs);
             save.IsEnabled = currentJobs && !busy && RenderStudio.CanSave(row);
             cancel.IsEnabled = currentJobs && !busy && RenderStudio.Pending(row);
@@ -134,15 +225,19 @@ public partial class MainWindow
         void Adjust()
         {
             var tool = Current();
+            quality.Visibility = tool?.HasPresets == true ? Visibility.Visible : Visibility.Collapsed;
+            if (tool?.Group == "Create") suggested.Visibility = Visibility.Collapsed;
             faces.Field.Visibility = tool?.UsesFaces == true ? Visibility.Visible : Visibility.Collapsed;
             size.Field.Visibility = tool?.UsesSize == true ? Visibility.Visible : Visibility.Collapsed;
             frames.Field.Visibility = tool?.Id == "turntable" ? Visibility.Visible : Visibility.Collapsed;
             samples.Field.Visibility = device.Field.Visibility = tool?.UsesCycles == true ? Visibility.Visible : Visibility.Collapsed;
-            if (tool != null)
+            mark.Data = tool == null ? null : MeshOutputMark(tool);
+            mark.Visibility = tool == null ? Visibility.Collapsed : Visibility.Visible;
+            if (tool == null) output.Visibility = Visibility.Collapsed;
+            else
             {
-                var previous = size.Input.SelectedItem as string;
-                size.Input.ItemsSource = tool.Sizes;
-                size.Input.SelectedItem = previous != null && tool.Sizes.Contains(previous) ? previous : "1024";
+                // Never carry a turntable cap into a still render, or a decimation target into generation.
+                ShowValues(choices.GetValueOrDefault(tool.Id) ?? new RenderStudio.Output(), tool.Sizes);
             }
             var label = tool?.Id switch
             {
@@ -170,6 +265,9 @@ public partial class MainWindow
                 "smoke" => "Test generation with a built-in mug. No personal files needed.",
                 "generate" => "Choose a PNG up to 32 MiB. TRELLIS.2 creates a textured GLB on this PC.",
                 "turntable" => "Choose an embedded GLB up to 32 MiB. Save the result to play or scrub through the full orbit here.",
+                "remesh" => "Choose a GLB up to 32 MiB. Retopology produces static geometry without the original materials.",
+                "lod" => "Choose a GLB up to 32 MiB. Reduce the triangle count for a lighter, static copy.",
+                "bake" => "Choose a GLB up to 32 MiB. Blender unwraps the UVs and bakes the material into a texture.",
                 "stl" or "3mf" => "Choose a GLB up to 32 MiB. Check scale and geometry before printing.",
                 null => "Check the local engines to unlock compatible tools.",
                 _ => "Choose a GLB with embedded assets, up to 32 MiB. Blender runs on this PC."
@@ -180,17 +278,36 @@ public partial class MainWindow
         operation.SelectionChanged += (_, _) => Adjust();
         void SelectGroup(string? group, RenderStudio.Tool? keep = null)
         {
-            foreach (Button button in groups.Children)
-            {
-                bool selected = (string)button.Content == group;
-                button.SetResourceReference(BackgroundProperty, selected ? "PrimaryBrush" : "RaisedBrush");
-                button.SetResourceReference(ForegroundProperty, selected ? "PrimaryTextBrush" : "TextBrush");
-            }
+            foreach (Button button in groups.Children) MeshChoice(button, (string)button.Content == group);
             operation.ItemsSource = available.Where(tool => tool.Group == group).ToArray();
             if (keep != null && operation.Items.Contains(keep)) operation.SelectedItem = keep;
             else if (operation.Items.Count > 0) operation.SelectedIndex = 0;
             operation.IsEnabled = operation.Items.Count > 0;
             Adjust();
+        }
+
+        void PresentNextSteps()
+        {
+            nextTools.Children.Clear();
+            suggested.Visibility = Visibility.Collapsed;
+            if (savedModel is string path)
+            {
+                foreach (string group in available.Where(tool => tool.Group != "Create").Select(tool => tool.Group).Distinct())
+                {
+                    var button = Ui.Button(group, () =>
+                    {
+                        if (!Active() || busy || !currentJobs || savedModel != path || !available.Any(tool => tool.Group == group)) return;
+                        SelectGroup(group);
+                        source.Text = $"Review {Path.GetFileName(path)} in the file picker or choose a different GLB.";
+                        suggested.Visibility = Visibility.Visible;
+                        operation.Focus();
+                        settings.BringIntoView();
+                    });
+                    AutomationProperties.SetName(button, group + " saved GLB");
+                    nextTools.Children.Add(button);
+                }
+            }
+            nextStep.Visibility = nextTools.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void EngineBadges()
@@ -219,6 +336,7 @@ public partial class MainWindow
                 groups.Children.Add(button);
             }
             SelectGroup(keep?.Group ?? available.FirstOrDefault()?.Group, keep);
+            PresentNextSteps();
             EngineBadges();
             headline.Text = available.Length switch
             {
@@ -404,6 +522,7 @@ public partial class MainWindow
                 available = [];
                 groups.Children.Clear();
                 SelectGroup(null);
+                PresentNextSteps();
                 headline.Text = "Start Gateway and check the engines";
                 EngineBadges();
                 engineDetails.Visibility = Visibility.Visible;
@@ -428,11 +547,16 @@ public partial class MainWindow
             {
                 var picker = new OpenFileDialog { CheckFileExists = true, Multiselect = false,
                     Filter = tool.Id == "generate" ? "Reference PNG|*.png" : "Binary glTF|*.glb" };
+                if (tool.Group != "Create" && savedModel != null && suggested.Visibility == Visibility.Visible)
+                {
+                    picker.InitialDirectory = RenderStudio.SavedFolder;
+                    picker.FileName = savedModel;
+                }
                 if (picker.ShowDialog(this) != true || !Active()) return;
                 path = picker.FileName;
+                suggested.Visibility = Visibility.Collapsed;
             }
-            var request = tool.Request(path, int.Parse((string)faces.Input.SelectedItem), int.Parse((string)size.Input.SelectedItem),
-                (string)device.Input.SelectedItem, int.Parse((string)frames.Input.SelectedItem), int.Parse((string)samples.Input.SelectedItem));
+            var request = tool.Request(path, Values());
             var id = request.Text("id");
             watch.Submitted = id;
             statusLine.Text = $"Submitting {id[..8]} on this PC…";
@@ -487,6 +611,8 @@ public partial class MainWindow
             if (action == "save" && response.Text("path", "") is { Length: > 0 } path)
             {
                 savedPath.Text = path;
+                savedModel = RenderStudio.CanSuggestModel(row, path) ? path : null;
+                PresentNextSteps();
                 saved.Visibility = Visibility.Visible;
                 preview.Children.Clear();
                 if (row.Text("operation") is "render" or "turntable")
@@ -524,21 +650,17 @@ public partial class MainWindow
             };
             await LoadJobs();
         });
-        Controls();
+        Adjust();
         Run(Refresh);
     }
 
     private static BitmapImage[] SavedFrames(JsonObject job, string path, CancellationToken cancellation)
     {
         // Only this job's saved local output is eligible for an inline preview.
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "NexusAI-3D");
         var turntable = job.Text("operation") == "turntable";
-        var name = Path.GetFileName(path);
-        var suffix = turntable ? "-turntable.zip" : "-preview.png";
-        if (!string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase) ||
-            name.Length != 17 + suffix.Length || !name.StartsWith(job.Text("id")[..8] + "-", StringComparison.OrdinalIgnoreCase) ||
-            !name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) || !name.Substring(9, 8).All(char.IsAsciiHexDigit) ||
-            File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+        if (!RenderStudio.MatchesSavedPath(job, path, turntable ? "turntable.zip" : "preview.png") ||
+            File.GetAttributes(RenderStudio.SavedFolder).HasFlag(FileAttributes.ReparsePoint) ||
+            File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
             throw new InvalidDataException();
         using var input = File.OpenRead(path);
         if (turntable) return RenderStudio.ReadTurntable(job, input, DecodePreview, cancellation);

@@ -17,6 +17,8 @@ internal static class RenderStudioTests
         observation["qualified"] = true;
         var tools = RenderStudio.Available(observation);
         check(tools.Length == 13, "All supported local operations remain reachable");
+        CheckOutputSettings(tools, check);
+        CheckSavedModel(check);
         observation["blender"] = false;
         check(RenderStudio.Available(observation).Length == 2, "Missing Blender disables its render, editing and conversion tools");
         observation["comfyui"] = false;
@@ -115,6 +117,84 @@ internal static class RenderStudioTests
         check(RenderStudio.Hardware(image) == "", "No guessed GPU or memory details");
         image["freeVramMiB"] = 0;
         check(RenderStudio.Hardware(image).Contains("VRAM"), "Zero memory and unmeasured memory stay distinct");
+    }
+
+    private static void CheckOutputSettings(RenderStudio.Tool[] tools, Action<bool, string> check)
+    {
+        var edited = new RenderStudio.Output(50000, 512, 16, 8, "cpu");
+        foreach (var tool in tools)
+        {
+            if (tool.Id is not ("generate" or "render" or "turntable" or "lod" or "remesh" or "bake"))
+            {
+                check(!tool.HasPresets && tool.Describe(edited) == "", "No irrelevant quality controls for " + tool.Id);
+                continue;
+            }
+            check(tool.HasPresets, "Quality presets available for " + tool.Id);
+            foreach (var (level, faces, size, frames, samples) in new[]
+            {
+                (RenderStudio.Quality.Quick, 3000, 512, 8, 4),
+                (RenderStudio.Quality.Balanced, 20000, 1024, 24, 16),
+                (RenderStudio.Quality.Detail, 100000, 2048, 48, 32)
+            })
+            {
+                var chosen = tool.Apply(level, edited);
+                var request = tool.Request(tool.Id == "generate" ? "photo.png" : "model.glb", chosen);
+                var opts = request.Object("options");
+                int resolution = tool.Id == "turntable" ? Math.Min(size, 1024) : size;
+                check(chosen.Device == "cpu" && tool.Apply(level, chosen) == chosen, "Presets preserve device and are idempotent");
+                check(tool.Describe(chosen).Length > 0, "Preset selection has a visible summary");
+                check(tool.Id switch
+                {
+                    "generate" => request.Number("texture_size") == size && request.Number("faces") == faces && opts.Count == 0,
+                    "render" or "turntable" => opts.Number("size") == resolution && opts.Text("device") == "cpu" &&
+                        opts.Number("samples") == samples && (tool.Id == "render" ? !opts.ContainsKey("frames") : opts.Number("frames") == frames),
+                    "bake" => opts.Number("size") == size && opts.Count == 1,
+                    _ => opts.Number("targetTriangles") == faces && opts.Count == 1
+                }, $"{level} settings reach the {tool.Id} request");
+            }
+        }
+        var orbit = tools.Single(t => t.Id == "turntable");
+        check(Enum.GetValues<RenderStudio.Quality>().All(level => orbit.Apply(level, edited) != edited), "Manual orbit is custom");
+        check(orbit.Describe(edited).Contains("16 frames") && orbit.Describe(edited).Contains("8 samples")
+            && orbit.Describe(edited).Contains("CPU"), "Summary describes the selected values");
+    }
+
+    private static void CheckSavedModel(Action<bool, string> check)
+    {
+        var id = Guid.NewGuid().ToString("D");
+        var file = new JsonObject { ["name"] = "model.glb", ["mime"] = "model/gltf-binary", ["bytes"] = 2048,
+            ["sha256"] = new string('a', 64) };
+        var job = new JsonObject { ["operation"] = "generate", ["status"] = "completed", ["id"] = id,
+            ["expires"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(), ["artifacts"] = new JsonArray(file) };
+        string Local(string name) => Path.Combine(RenderStudio.SavedFolder, $"{id[..8]}-aabbccdd-{name}");
+        var path = Local("model.glb");
+        check(RenderStudio.CanSuggestModel(job, path), "Saved model can prefill the Blender file picker");
+        check(RenderStudio.MatchesSavedPath(job, Local("preview.png"), "preview.png") &&
+            RenderStudio.MatchesSavedPath(job, Local("turntable.zip"), "turntable.zip") &&
+            !RenderStudio.MatchesSavedPath(job, Local("other.zip"), "turntable.zip"), "Only expected preview paths are accepted");
+        job["status"] = "running";
+        check(!RenderStudio.CanSuggestModel(job, path), "Pending jobs cannot prefill a saved file");
+        job["status"] = "completed";
+        job["expires"] = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+        check(!RenderStudio.CanSuggestModel(job, path), "An expired receipt cannot suggest an input");
+        job["expires"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        check(!RenderStudio.CanSuggestModel(job, Local("lod.glb")) && !RenderStudio.CanSuggestModel(job, Path.GetFileName(path)),
+            "Reject unrelated names and paths");
+        check(!RenderStudio.CanSuggestModel(job, path.Replace("aabbccdd", "zzzzzzzz")), "Invalid transfer prefix");
+        file["bytes"] = 32 * 1048576 + 1;
+        check(!RenderStudio.CanSuggestModel(job, path), "Results larger than the input cap cannot become Blender inputs");
+        file["bytes"] = 2048;
+        file["mime"] = "application/zip";
+        check(!RenderStudio.CanSuggestModel(job, path), "Archive cannot prefill a model picker");
+        file["mime"] = "model/gltf-binary";
+        job["operation"] = "obj";
+        check(!RenderStudio.CanSuggestModel(job, path), "Only compatible operations can supply GLB inputs");
+        foreach (var edit in new[] { "lod", "bake", "remesh" })
+        {
+            job["operation"] = edit;
+            file["name"] = edit + ".glb";
+            check(RenderStudio.CanSuggestModel(job, Local(edit + ".glb")), "Saved edits can continue to Blender");
+        }
     }
 
     private static void CheckTurntable(Action<bool, string> check)

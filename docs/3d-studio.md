@@ -23,15 +23,29 @@ Type `/3d` or mention a 3D asset, mesh or GLB. Tap the cube beside Send to open 
 ## 1. Import, inspect and organize on Android
 
 1. Open the chat attachment menu and choose **3D Studio Alpha**, or choose **Open 3D Studio Alpha** from Studio. Use `/3d` in the composer, including the Research start screen.
-2. Select **Open sample** to try the Orbit knot on your device, or select **Import GLB** and pick a self-contained binary glTF 2.0 file. Drag to orbit, pinch to zoom, adjust **Light**, or tap **Spin** and **Reset**. Switch between **Material**, **Clay** and **Wireframe**. Use the six preset views to check the silhouette and underside.
+2. Select **Open sample** to try the Orbit knot on your device, or select **Import GLB** and pick a self-contained binary glTF 2.0 file. Drag to orbit, pinch to zoom, adjust **Light**, or tap **Spin** and **Reset**. Switch between **Material**, **Clay** and **Wireframe**. Use the seven camera positions, including **Isometric**, to check the silhouette and underside. The coloured axes rotate with the model.
 3. Check the triangle and vertex counts, materials, textures and dimensions in metres. Dimensions describe the file. A single picture cannot establish real-world scale.
-4. In **Library**, edit the name and collection, add favourites and search titles or collections. Processed copies link back to the source through **Related versions**. Use **Save GLB** or **Share** to keep an independent copy before deleting the chat or clearing app data.
+4. In **Library**, edit the name and collection, add favourites and search titles, collections or extensions. Narrow the list to Models, Renders, Exports or Jobs. A turntable ZIP appears under Renders and an OBJ ZIP under Exports. Jobs includes active work, resumable downloads and failures. Processed copies link back to the source through **Related versions**. Use **Save GLB** or **Share** to keep an independent copy before deleting the chat or clearing app data.
+
+To compare surfaces, choose an inspection mode and switch on **Compare**. Drag the handle across the model to compare the selected view with Material. When Material is selected, the second view is Clay. Both sides use the same camera, so you can orbit, zoom or spin without losing alignment. **Reset** restores the initial view.
 
 For a material check, choose **Base colour** to see the surface without scene lighting. **Normals** includes the normal map in view space. In **Roughness**, lighter areas are rougher. In **Metallic**, white means metal. **Occlusion** darkens recessed areas where the map specifies it. Switch to **UV checker** to find stretched squares. Orange marks parts without UV coordinates.
 
 Use static triangles, the first UV set and embedded PNG or JPEG textures. The phone accepts GLBs up to 64 MiB, 500,000 vertices and 500,000 triangles, with additional limits on materials, textures and scene complexity. Export without animation, skinning, morph targets, sparse accessors, Draco, Meshopt or external resources. The interactive preview approximates materials. Check important assets in the target application under fresh lighting.
 
-Private and temporary chats allow local viewing only. Their session library is separate. Photos imported for local extraction stay out of both Studio forms when you switch chats. Files saved or shared outside the session can persist.
+Private and temporary chats allow local viewing only. Their session library is separate. Photos imported for local extraction stay out of both Studio forms when you switch chats. Private models have no Save, Share or PC processing actions. To export an original file, open it separately in a regular chat.
+
+## Choose output settings
+
+**Quick**, **Balanced** and **Detail** update the output summary before you start a job. Use the individual controls for a custom target. Changing presets leaves the render device and generation seed alone. The faceted sphere illustrates the requested detail level.
+
+| Preset | Generation target | PC texture or still image | Cycles samples | Turntable |
+| --- | --- | --- | --- | --- |
+| Quick | 3,000 faces | 512 px | 4 | 8 frames at 512 px |
+| Balanced | 20,000 faces | 1,024 px | 16 | 24 frames at 1,024 px |
+| Detail | 100,000 faces | 2,048 px | 32 | 48 frames at 1,024 px |
+
+Only settings used by the selected tool change. OpenRouter presets change the face target within the selected model’s limits. On Android, visiting **Library** and returning to **Create** restores the draft, including reference order, until you close Studio. Recheck the connection before submitting. Closing Studio clears its draft and leaves the original chat message intact.
 
 ## 2. Create with OpenRouter on Android
 
@@ -42,7 +56,7 @@ Use a normal chat. Select **Create → OpenRouter** to opt in for this form and 
 If you see **OpenRouter unavailable**, check whether your key can use the Global region and the 3D model. A 403 can also indicate a workspace restriction. If a profile becomes ineligible before the job enters the queue, Studio keeps the draft and clears the paid selection. Choose an eligible profile or use Gateway. You can leave your privacy settings unchanged.
 
 - **Text** — Describe a single object in up to 1,024 characters. For example, “A glazed blue ceramic mug with a wide handle and a plain cream interior.”
-- **Images** — Add front, back, left and right references in that order, keeping the subject and proportions consistent. With pictures attached, the text field names the asset locally. To use only a description, remove the photos. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
+- **Images** — Add front, back, left and right references in that order, keeping the subject and proportions consistent. Use the move controls to put a photo in the preceding slot. Check the view labels after removing an image. With pictures attached, the text field names the asset locally. Removing all photos restores the original text prompt and keeps the local label separate. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
 
 Choose a face target, enable PBR if offered and review the displayed base price in USD. Extra views and options can change the final charge. **Send to OpenRouter · Paid** sends the selected input to OpenRouter. Android checks the current offer again before uploading. If the base price or required options changed, review the new offer and start a new request. Local Gateway processing never switches to this paid route automatically. The alpha API uses the Global region and does not offer zero data retention. Profiles requiring it are blocked.
 
@@ -108,7 +122,7 @@ On Android open any eligible GLB and select a **Local Gateway tool**. On Windows
 | USDZ | Blender USD export where available, with a geometry-only fallback when Blender lacks USD support. |
 | STL or 3MF | Geometry in millimetres. Verify scale, watertightness and wall thickness in a slicer before printing. |
 
-On Windows use **Check engines and jobs**, select a completed result and choose **Save result**. The desktop verifies the byte count and SHA-256 digest and writes a new file under `%USERPROFILE%\Documents\NexusAI-3D`. On Android the result appears in the library after its verified download. Original assets stay separate from new derivatives.
+On Windows use **Check engines and jobs**, select a completed result and choose **Save result**. The desktop verifies the byte count and SHA-256 digest and writes a new file under `%USERPROFILE%\Documents\NexusAI-3D`. For a saved, eligible GLB of up to 32 MiB, **Continue in Blender** opens the available Render, Edit or Export tool group. Review the suggested file in the picker or select another model. Picking a group alone starts no job. On Android the result appears in the library after its verified download. Original assets stay separate from new derivatives.
 
 ## Privacy, recovery and verification
 
@@ -119,7 +133,7 @@ On Windows use **Check engines and jobs**, select a completed result and choose 
 
 ### Developer checks
 
-The API 34 and 36 acceptance jobs require a successful `MeshChatEntryInstrumentedTest` result for Single, Multi, Combined, GitHub, Research, the Research start screen, Gateway, private chat and Voice transcript. Inspect `mesh-chat-instrumentation.txt` in each emulator artifact. Missing or skipped cases fail the receipt check.
+The API 34 and 36 acceptance jobs require a successful `MeshChatEntryInstrumentedTest` result for Single, Multi, Combined, GitHub, Research, the Research start screen, Gateway, private chat and Voice transcript. Inspect `mesh-chat-progress.txt` and the nine `mesh-chat-<route>-instrumentation.txt` files in each emulator artifact. Missing or skipped cases fail the receipt check.
 
 Each case opens the chat's Studio, imports a GLB, checks the settings popup and reviews the command draft. Public cases also verify that the selected target, texture size and material option survive closing and reopening the popup. The test uses an isolated library and offline job responses to check provider selection, a privacy change between price review and submission, GPU qualification, staged photo and GLB payloads, parent links and a returned PNG. Private chat verifies on-device import and rejects external processing. These tests do not charge a provider or measure physical GPU execution.
 

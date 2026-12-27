@@ -328,6 +328,10 @@ class MeshChatEntryInstrumentedTest {
             // replace its loading placeholder before scrolling to a tool.
             val loaded = hasTestTag("mesh.view.Front") or hasText("3D preview requires OpenGL ES", substring = true)
             compose.waitUntil(10000) { compose.onAllNodes(loaded).fetchSemanticsNodes().isNotEmpty() }
+            for (action in listOf("mesh.save", "mesh.share")) {
+                val button = compose.onNodeWithTag(action)
+                if (privateChat) button.assertDoesNotExist() else button.assertIsEnabled()
+            }
             for (operation in meshOps.keys - setOf("generate", "smoke")) {
                 val button = compose.onNodeWithTag("mesh.tool.$operation")
                 if (privateChat) button.assertDoesNotExist() else button.assertIsEnabled()

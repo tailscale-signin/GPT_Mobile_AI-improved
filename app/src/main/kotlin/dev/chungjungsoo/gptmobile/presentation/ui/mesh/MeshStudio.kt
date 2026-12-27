@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -44,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +71,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal enum class MeshShelf(val label: String) {
+    ALL("All"),
+    MODELS("Models"),
+    RENDERS("Renders"),
+    EXPORTS("Exports"),
+    JOBS("Jobs");
+
+    fun includes(row: MeshRecord): Boolean = when (this) {
+        ALL -> true
+        MODELS -> row.extension == "glb"
+        RENDERS -> row.file.isNotBlank() && row.operation in setOf("render", "turntable")
+        EXPORTS -> row.file.isNotBlank() && !MODELS.includes(row) && !RENDERS.includes(row)
+        JOBS -> row.active || row.canResume || row.phase == "failed"
+    }
+}
+
 internal val LocalMakeMesh = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 @Composable
@@ -77,11 +97,20 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession) {
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        val tint = MaterialTheme.colorScheme.primary
+        val tint = if (row.phase == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(48.dp).background(tint.copy(alpha = .11f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.ViewInAr, null, tint = tint)
+            val badge = when {
+                MeshShelf.RENDERS.includes(row) -> Icons.Rounded.PhotoCamera
+                MeshShelf.EXPORTS.includes(row) -> Icons.Rounded.Layers
+                else -> Icons.Rounded.ViewInAr
             }
+            Box(
+                Modifier.size(52.dp).background(
+                    Brush.linearGradient(listOf(tint.copy(alpha = .24f), tint.copy(alpha = .05f))),
+                    RoundedCornerShape(16.dp)
+                ),
+                contentAlignment = Alignment.Center
+            ) { Icon(badge, null, tint = tint) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("3D Studio  ·  " + (row.engine?.name ?: "On device"), color = tint, style = MaterialTheme.typography.labelMedium)
                 Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -108,6 +137,12 @@ internal fun MeshStudio(
     val selected = records.firstOrNull { it.id == session.detail }
     val draft = session.draft
     val privateMode = session.privateMode
+    // Keep filters and scroll position while inspecting a result. No queries go into saved state.
+    var favourites by remember(session, privateMode) { mutableStateOf(false) }
+    var query by remember(session, privateMode) { mutableStateOf("") }
+    var shelf by remember(session, privateMode) { mutableStateOf(MeshShelf.ALL) }
+    val scroll = rememberLazyListState()
+    LaunchedEffect(query, shelf, favourites) { scroll.scrollToItem(0) }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) session.importFile(uri, owner, accepted)
     }
@@ -121,19 +156,22 @@ internal fun MeshStudio(
                 if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 key(selected?.id, draft != null) {
                     if (selected == null && draft == null) {
-                        var favourites by remember { mutableStateOf(false) }
-                        var query by remember { mutableStateOf("") }
-                        val visible = remember(records, query, favourites) {
-                            records.filter { (!favourites || it.favourite) && (it.title + " " + it.collection).contains(query, true) }
+                        val visible = remember(records, query, favourites, shelf) {
+                            records.filter {
+                                shelf.includes(it) &&
+                                    (!favourites || it.favourite) &&
+                                    (it.title + " " + it.collection + " " + it.extension).contains(query.trim(), true)
+                            }
                         }
                         androidx.compose.foundation.lazy.LazyColumn(
                             Modifier.fillMaxSize(),
+                            state = scroll,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             item {
                                 session.error?.let { MeshNote(it, warning = true) }
-                                if (privateMode) MeshNote("Private session · On-device viewing only. Exported copies remain outside this session.")
+                                if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
                             }
                             if (records.isEmpty()) {
                                 item { MeshSampleCard(!session.busy) { session.openSample(owner, accepted) } }
@@ -151,8 +189,31 @@ internal fun MeshStudio(
                                         singleLine = true
                                     )
                                 }
-                                item { FilterChip(favourites, { favourites = !favourites }, { Text("Favourites") }) }
-                                if (visible.isEmpty()) item { Text("No matching assets. Try another search or clear Favourites.") }
+                                item {
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(favourites, { favourites = !favourites }, { Text("Favourites") })
+                                        if (!privateMode) {
+                                            for (category in MeshShelf.entries) {
+                                                FilterChip(
+                                                    shelf == category,
+                                                    { shelf = category },
+                                                    { Text(category.label + " · " + records.count(category::includes)) },
+                                                    modifier = Modifier.testTag("mesh.shelf." + category.name)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (visible.isEmpty()) {
+                                    item {
+                                        Text("No matching assets.")
+                                        TextButton(onClick = {
+                                            shelf = MeshShelf.ALL
+                                            query = ""
+                                            favourites = false
+                                        }) { Text("Clear filters") }
+                                    }
+                                }
                                 items(visible.size, key = { visible[it].id }) { MeshCard(visible[it], session) }
                                 item { TextButton({ session.openSample(owner, accepted) }, enabled = !session.busy) { Text("Open sample") } }
                             }
@@ -163,7 +224,7 @@ internal fun MeshStudio(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             session.error?.let { MeshNote(it, warning = true) }
-                            if (privateMode) MeshNote("Private session · On-device viewing only. Exported copies remain outside this session.")
+                            if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
                             if (selected != null) MeshDetail(session, selected)
                             if (draft != null && !privateMode) MeshForm(session, draft, owner, onText, onConcept, accepted)
                         }
@@ -220,23 +281,44 @@ private fun MeshForm(
             session.draft = form.copy(photos = photos + MeshInput(uri = uri))
         }
     }
-    Text(meshOps.getValue(form.operation), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    MeshPlan(form, engine, editable) { session.draft = form.copy(options = it) }
     if (generate) {
         OutlinedTextField(
-            form.text,
-            { session.draft = form.copy(text = it.take(1024)) },
-            Modifier.fillMaxWidth(),
+            if (photos.isEmpty()) form.text else form.displayName,
+            { value ->
+                session.draft = if (photos.isEmpty()) form.copy(text = value.take(1024)) else form.copy(photoName = value.take(180))
+            },
+            Modifier.fillMaxWidth().testTag(if (photos.isEmpty()) "mesh.prompt" else "mesh.photo.name"),
             label = { Text(if (photos.isEmpty()) "Describe one object" else "Asset name · stays on this device") },
             enabled = editable,
             shape = RoundedCornerShape(18.dp),
-            minLines = 3,
-            maxLines = 5
+            minLines = if (photos.isEmpty()) 3 else 1,
+            maxLines = if (photos.isEmpty()) 5 else 2
         )
         photos.forEachIndexed { index, photo ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StudioPreview(photo.uri?.toString() ?: photo.path, meshViews[index], Modifier.weight(1f).height(92.dp), edge = 256)
-                Text(meshViews[index])
-                TextButton(onClick = { session.draft = form.copy(photos = photos.filterIndexed { i, _ -> i != index }) }, enabled = editable) { Text("Remove") }
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StudioPreview(photo.uri?.toString() ?: photo.path, meshViews[index], Modifier.size(80.dp), edge = 256)
+                Column(Modifier.weight(1f)) {
+                    Text(meshViews[index], color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        if (index > 0) {
+                            TextButton(
+                                onClick = { session.draft = form.movePhoto(index, index - 1) },
+                                enabled = editable,
+                                modifier = Modifier.testTag("mesh.photo.move.$index")
+                            ) { Text("Move to " + meshViews[index - 1].lowercase()) }
+                        }
+                        TextButton(
+                            onClick = { session.draft = form.copy(photos = photos.filterIndexed { i, _ -> i != index }) },
+                            enabled = editable,
+                            modifier = Modifier.testTag("mesh.photo.remove.$index")
+                        ) { Text("Remove") }
+                    }
+                }
             }
         }
         if (photos.size < 4) OutlinedButton(onClick = { picker.launch("image/*") }, enabled = editable) { Text("Add ${meshViews[photos.size].lowercase()} image") }
@@ -246,7 +328,9 @@ private fun MeshForm(
             }, enabled = !session.busy) { Text("Create a reference in Image Studio") }
         }
     } else {
-        Text(form.source?.title.orEmpty(), maxLines = 2)
+        form.source?.let { source ->
+            TextButton({ session.show(id = source.id) }, enabled = editable) { Text("Back to model") }
+        }
     }
     MeshConnections(session, generate, ::checkGateway)
     if (session.engines.size > 1) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
@@ -274,7 +358,7 @@ private fun MeshForm(
         if (generate || form.operation in setOf("lod", "remesh")) {
             val targets = engine.faceChoices(settings.faces)
             if (targets.isEmpty()) Text("This model has no compatible face target. Choose another connection.")
-            Choices("Target faces", targets, settings.faces, {
+            Choices(if (generate) "Target faces" else "Target triangles", targets, settings.faces, {
                 session.draft = form.copy(options = settings.copy(faces = it))
             }, editable) { if (it % 1000 == 0) "${it / 1000}k" else it.toString() }
         }
@@ -369,7 +453,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
             "png" -> StudioPreview(file.path, row.title, Modifier.fillMaxWidth().height(240.dp), edge = 1024)
         }
         Text(row.receipt, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-        MeshExport(file, session, row)
+        if (session.canExport(row)) MeshExport(file, session, row)
         if (row.extension == "glb" && !session.privateMode) {
             MeshLabel("Local Gateway tools")
             listOf(
@@ -426,12 +510,13 @@ private fun MeshExport(file: File, session: MeshSession, row: MeshRecord) {
         else -> "application/octet-stream"
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)) { uri ->
-        if (uri != null) session.export(file, uri)
+        if (uri != null && session.canExport(row)) session.export(row, uri)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { save.launch("Nexus-${row.id.take(8)}.${file.extension}") }, enabled = !session.busy) { Text("Save ${file.extension.uppercase()}") }
-        OutlinedButton(onClick = {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { save.launch("Nexus-${row.id.take(8)}.${file.extension}") }, enabled = !session.busy, modifier = Modifier.testTag("mesh.save")) { Text("Save ${file.extension.uppercase()}") }
+        OutlinedButton(modifier = Modifier.testTag("mesh.share"), enabled = !session.busy, onClick = {
             scope.launch {
+                if (!session.canExport(row)) return@launch
                 try {
                     val uri = withContext(Dispatchers.IO) {
                         val dir = File(context.cacheDir, "chat-exports/mesh")
@@ -441,6 +526,7 @@ private fun MeshExport(file: File, session: MeshSession, row: MeshRecord) {
                         file.inputStream().use { input -> copy.outputStream().use { check(input.copyTo(it) == file.length()) } }
                         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
                     }
+                    if (!session.canExport(row)) return@launch
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = mime
                         clipData = ClipData.newUri(context.contentResolver, "3D Studio", uri)

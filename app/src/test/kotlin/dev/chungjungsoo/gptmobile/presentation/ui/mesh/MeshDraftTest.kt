@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
+import dev.chungjungsoo.gptmobile.studio.mesh.obj
 import dev.chungjungsoo.gptmobile.studio.mesh.payload
 import dev.chungjungsoo.gptmobile.studio.mesh.str
 import org.junit.Assert.assertEquals
@@ -99,5 +100,55 @@ class MeshDraftTest {
         val render = MeshDraft(source = model, operation = "render", options = unused.copy(texture = 1024, samples = 16, device = "cpu"))
         assertTrue(render.canSubmit(pc))
         assertEquals("render", render.proposal(pc, 0).payload(listOf("bytes")).str("operation"))
+    }
+
+    @Test
+    fun presetsReachTheWireWithoutChangingDeviceSeedOrProviderLimits() {
+        val prefs = MeshOptions(seed = 91, device = "cpu", pbr = false)
+        for (preset in MeshPreset.entries) {
+            for (op in listOf("generate", "render", "turntable", "bake", "remesh", "lod")) {
+                val base = if (op == "generate") MeshDraft(photos = listOf(photo), options = prefs) else MeshDraft(source = model, operation = op, options = prefs)
+                val chosen = requireNotNull(preset.applyTo(base, pc))
+                assertEquals("cpu", chosen.device)
+                assertEquals(91, chosen.seed)
+                assertFalse(chosen.pbr)
+                val body = base.copy(options = chosen).proposal(pc, 1).payload(listOf("Z2xi"))
+                val options = body.obj("options")
+                when (op) {
+                    "generate" -> {
+                        assertEquals(preset.faces.toString(), body.str("faces"))
+                        assertEquals(preset.pixels.toString(), body.str("texture_size"))
+                        assertEquals("91", body.str("seed"))
+                    }
+                    "render", "turntable" -> {
+                        val expected = if (op == "turntable") minOf(1024, preset.pixels) else preset.pixels
+                        assertEquals(expected.toString(), options.str("size"))
+                        assertEquals(preset.samples.toString(), options.str("samples"))
+                        assertEquals("cpu", options.str("device"))
+                        if (op == "turntable") assertEquals(preset.frames.toString(), options.str("frames"))
+                    }
+                    "bake" -> assertEquals(preset.pixels.toString(), options.str("size"))
+                    else -> assertEquals(preset.faces.toString(), options.str("targetTriangles"))
+                }
+            }
+        }
+        val form = MeshDraft("A mug", options = prefs)
+        assertEquals(null, MeshPreset.DETAIL.applyTo(form, paid.copy(maxFaces = 50000)))
+        assertEquals(prefs.copy(faces = 100000), MeshPreset.DETAIL.applyTo(form, paid))
+        assertEquals(null, MeshPreset.QUICK.applyTo(MeshDraft(source = model, operation = "fbx"), pc))
+    }
+
+    @Test
+    fun shelvesDistinguishTurntablesFromObjArchivesAndPendingJobs() {
+        val render = model.copy(file = "model.zip", operation = "turntable")
+        val export = render.copy(operation = "obj")
+        val pending = MeshRecord(title = "Queued")
+        val paused = pending.copy(phase = "paused", remote = "existing")
+        val failed = pending.copy(phase = "failed")
+        val rows = listOf(render, export, model, pending, paused, failed)
+        assertEquals(listOf(model), rows.filter(MeshShelf.MODELS::includes))
+        assertEquals(listOf(render), rows.filter(MeshShelf.RENDERS::includes))
+        assertEquals(listOf(export), rows.filter(MeshShelf.EXPORTS::includes))
+        assertEquals(listOf(pending, paused, failed), rows.filter(MeshShelf.JOBS::includes))
     }
 }

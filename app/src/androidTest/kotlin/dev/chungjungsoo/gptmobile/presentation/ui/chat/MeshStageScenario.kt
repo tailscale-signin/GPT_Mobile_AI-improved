@@ -5,8 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -131,6 +133,8 @@ internal class MeshStageScenario(
                     assertTrue(qualified)
                     assertEquals("generate", payload.str("operation"))
                     assertEquals("42", payload.str("seed"))
+                    assertEquals("3000", payload.str("faces"))
+                    assertEquals("512", payload.str("texture_size"))
                     assertFalse("prompt" in payload)
                     val decoded = Base64.decode(payload.str("input"), Base64.DEFAULT)
                     assertEquals(128, BitmapFactory.decodeByteArray(decoded, 0, decoded.size).width)
@@ -138,6 +142,8 @@ internal class MeshStageScenario(
                 "render" -> {
                     assertEquals("render", payload.str("operation"))
                     assertEquals("auto", payload.obj("options").str("device"))
+                    assertEquals("2048", payload.obj("options").str("size"))
+                    assertEquals("32", payload.obj("options").str("samples"))
                     assertArrayEquals(model, Base64.decode(payload.str("input"), Base64.DEFAULT))
                 }
                 else -> error("Unexpected operation $stage")
@@ -158,6 +164,11 @@ internal class MeshStageScenario(
 
     fun run(rule: ComposeTestRule, privateChat: Boolean) = with(rule) {
         fun click(tag: String) = onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
+        fun choosePreset(tag: String) {
+            val preset = onNodeWithTag("mesh.preset.$tag")
+            preset.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+            preset.assertIsSelected()
+        }
         fun settled() {
             waitUntil(15000) {
                 waitForIdle()
@@ -252,6 +263,9 @@ internal class MeshStageScenario(
             !session.busy && session.testId == null && session.engine?.operations?.contains("generate") == true
         }
         assertEquals(listOf("cloud", "smoke"), operations)
+        choosePreset("QUICK")
+        assertEquals(listOf("cloud", "smoke"), operations)
+        assertEquals(reference.photos, session.draft?.photos)
         val local = submit("generate")
         val ready = hasTestTag("mesh.view.Front") or hasText("3D preview requires OpenGL ES", substring = true)
         waitUntil(10000) { onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
@@ -259,6 +273,8 @@ internal class MeshStageScenario(
         onNodeWithTag("mesh.cloud").assertDoesNotExist()
         click("mesh.gateway")
         settled()
+        choosePreset("DETAIL")
+        assertEquals(listOf("cloud", "smoke", "generate"), operations)
         val render = submit("render")
         assertEquals(local.id, render.parent)
         assertArrayEquals(model, library.artifact(local).readBytes())

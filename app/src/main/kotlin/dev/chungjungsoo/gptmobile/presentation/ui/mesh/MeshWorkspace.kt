@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,12 +22,12 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,8 +66,8 @@ internal fun MeshHeader(session: MeshSession, onImport: () -> Unit) {
         }
         TextButton(onClick = session::dismiss, enabled = !session.busy || session.checking) { Text("Close") }
     }
-    val creation = session.draft != null
-    val library = !creation && session.detail == null
+    val creation = session.draft?.operation == "generate"
+    val library = session.draft == null && session.detail == null
     Row(
         Modifier.fillMaxWidth().background(colors.surfaceContainer, RoundedCornerShape(18.dp))
             .wrapContentWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 2.dp),
@@ -86,9 +87,9 @@ internal fun MeshHeader(session: MeshSession, onImport: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = color(selected), contentColor = if (selected) colors.onPrimary else colors.onSurface)
             ) { Text(label, fontWeight = FontWeight.SemiBold) }
         }
-        if (!session.privateMode) Tab("Create", creation) { session.show(MeshDraft()) }
+        if (!session.privateMode) Tab("Create", creation, Modifier.testTag("mesh.create"), session::openCreation)
         Tab("Import GLB", false, Modifier.testTag("mesh.import"), onImport)
-        Tab("Library", library) { session.show() }
+        Tab("Library", library, Modifier.testTag("mesh.library")) { if (!library) session.show() }
     }
 }
 
@@ -192,46 +193,58 @@ internal fun MeshSampleCard(enabled: Boolean, onOpen: () -> Unit) {
 @Composable
 internal fun MeshConnections(session: MeshSession, generate: Boolean, gateway: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val local = session.engine?.cloud == false
+    val engine = session.engine
     MeshLabel(
         "Processing",
-        if (local) {
-            "Local PC"
-        } else if (session.cloudEnabled) {
-            "Cloud"
-        } else {
-            null
+        when {
+            session.checking -> "Checking…"
+            engine == null -> null
+            engine.cloud -> "Paid cloud"
+            else -> "Local PC"
         }
     )
-    Column(
-        Modifier.fillMaxWidth().background(colors.surfaceContainer, panel).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        session.cloudNotice?.let {
+    session.cloudNotice?.let {
+        Column(
+            Modifier.fillMaxWidth().background(colors.surfaceContainer, panel).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Text("OpenRouter unavailable", color = colors.primary, style = MaterialTheme.typography.titleSmall)
             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mesh.privacy"))
         }
-        OutlinedButton(
-            onClick = gateway,
+    }
+    for (cloud in if (generate) listOf(false, true) else listOf(false)) {
+        val selected = engine?.cloud == cloud
+        val label = when {
+            cloud -> if (session.cloudEnabled) "OpenRouter on" else "OpenRouter"
+            session.cloudNotice != null -> "Use Gateway"
+            selected -> "Refresh Gateway"
+            else -> "Check Gateway"
+        }
+        val caption = when {
+            cloud -> "Paid · Text or up to four photos"
+            generate -> "Local PC · One photo · TRELLIS.2"
+            else -> "Local PC · Blender"
+        }
+        Surface(
+            selected = selected,
+            onClick = if (cloud) session::toggleCloud else gateway,
             enabled = !session.busy,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().testTag("mesh.gateway")
-        ) { Text(if (session.cloudNotice != null) "Use Gateway" else "Check Gateway") }
-        Text(
-            if (generate) "One image · TRELLIS.2 on your PC" else "Blender on your paired PC",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant
-        )
-        if (generate) {
-            FilterChip(
-                selected = session.cloudEnabled,
-                onClick = session::toggleCloud,
-                enabled = !session.busy,
-                modifier = Modifier.fillMaxWidth().testTag("mesh.cloud"),
-                shape = RoundedCornerShape(14.dp),
-                label = { Text(if (session.cloudEnabled) "OpenRouter on" else "OpenRouter") }
-            )
-            Text("Text or up to four images · Paid cloud job", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            modifier = Modifier.fillMaxWidth().testTag(if (cloud) "mesh.cloud" else "mesh.gateway"),
+            color = if (selected) colors.primary.copy(alpha = .11f) else colors.surfaceContainer,
+            contentColor = colors.onSurface,
+            border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+            shape = RoundedCornerShape(17.dp)
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(if (cloud) Icons.Rounded.Cloud else Icons.Rounded.Computer, null, tint = colors.primary)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (selected) {
+                        Text(engine.name, color = colors.primary, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
     }
 }

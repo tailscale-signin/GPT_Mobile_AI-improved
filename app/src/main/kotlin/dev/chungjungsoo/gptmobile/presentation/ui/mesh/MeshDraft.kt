@@ -14,8 +14,17 @@ internal data class MeshDraft(
     val operation: String = "generate",
     val options: MeshOptions = MeshOptions(),
     val composer: Boolean = false,
-    val original: String = ""
+    val original: String = "",
+    // A name typed in image mode must never turn into a prompt when the last photo is removed.
+    val photoName: String? = null
 ) {
+    val displayName: String get() = photoName ?: text.take(180)
+
+    fun movePhoto(index: Int, to: Int): MeshDraft {
+        if (index !in photos.indices || to !in photos.indices || index == to) return this
+        return copy(photos = photos.toMutableList().apply { add(to, removeAt(index)) })
+    }
+
     /** Shared by the button and the last check before creating a chat or staging a file. */
     fun canSubmit(target: MeshEngine): Boolean {
         if (operation == "smoke" || !options.validFor(target, operation)) return false
@@ -31,7 +40,7 @@ internal data class MeshDraft(
     fun proposal(target: MeshEngine, afterTurn: Int): MeshRecord {
         require(canSubmit(target)) { "3D · Review the input and selected engine before sending." }
         return MeshRecord(
-            title = text.trim().ifEmpty { if (source == null) "Reference model" else "${meshOps[operation]} · ${source.title.take(70)}" },
+            title = (if (photos.isEmpty()) text else displayName).trim().ifEmpty { if (source == null) "Reference model" else "${meshOps[operation]} · ${source.title.take(70)}" },
             afterTurn = afterTurn,
             engine = target,
             options = options,
@@ -47,4 +56,25 @@ internal fun MeshEngine.faceChoices(current: Int): List<Int> {
     val standard = listOf(3000, 10000, 20000, 50000, 100000, 200000)
     val choices = if (cloud) standard + listOf(minFaces, maxFaces, current) else standard
     return choices.filter { it in minFaces..maxFaces }.distinct().sorted()
+}
+
+internal enum class MeshPreset(val label: String, val faces: Int, val pixels: Int, val samples: Int, val frames: Int) {
+    QUICK("Quick", 3000, 512, 4, 8),
+    BALANCED("Balanced", 20000, 1024, 16, 24),
+    DETAIL("Detail", 100000, 2048, 32, 48);
+
+    /** Preserve device, seed and material choices. Never silently substitute a different face count. */
+    fun applyTo(form: MeshDraft, engine: MeshEngine?): MeshOptions? {
+        val current = form.options
+        val target = when (form.operation) {
+            "generate" -> current.copy(faces = faces, texture = if (engine?.cloud == true) current.texture else pixels)
+            "render" -> current.copy(texture = pixels, samples = samples)
+            "turntable" -> current.copy(texture = minOf(1024, pixels), samples = samples, frames = frames)
+            "lod", "remesh" -> current.copy(faces = faces)
+            "bake" -> current.copy(texture = pixels)
+            else -> return null
+        }
+        if (engine != null && form.operation in setOf("generate", "lod", "remesh") && faces !in engine.minFaces..engine.maxFaces) return null
+        return target
+    }
 }

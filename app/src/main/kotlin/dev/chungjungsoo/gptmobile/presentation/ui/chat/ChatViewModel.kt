@@ -1737,15 +1737,16 @@ class ChatViewModel @Inject constructor(
     private val _promptDelivery = MutableStateFlow<PromptDelivery?>(null)
     internal val promptDelivery = _promptDelivery.asStateFlow()
 
-    private val _designPrompt = MutableStateFlow<DesignPrompt?>(null)
-    internal val designPrompt = _designPrompt.asStateFlow()
+    private val _draftQuestion = MutableStateFlow<DraftQuestion?>(null)
+    internal val draftQuestion = _draftQuestion.asStateFlow()
 
-    internal fun dismissDesignPrompt(offer: DesignPrompt) {
-        _designPrompt.compareAndSet(offer, null)
+    internal fun dismissDraftQuestion(offer: DraftQuestion) {
+        _draftQuestion.compareAndSet(offer, null)
     }
 
-    internal fun chooseDesignPrompt(offer: DesignPrompt, indices: List<Int>?) {
-        if (!_designPrompt.compareAndSet(offer, null)) return
+    internal fun chooseDraftQuestion(offer: DraftQuestion, indices: List<Int>?, custom: String = "") {
+        val choice = if (indices == null) null else offer.preference.prompt.choiceText(indices, custom) ?: return
+        if (!_draftQuestion.compareAndSet(offer, null)) return
         if (!offer.stillCurrent() ||
             isGenerationBusy() ||
             _gatewayQueueState.value != null ||
@@ -1756,9 +1757,8 @@ class ChatViewModel @Inject constructor(
             _attachmentNotice.value = "Your draft or chat settings changed. Review and send again."
             return
         }
-        if (indices != null) {
-            val selected = offer.prompt.selectedOptions(indices) ?: return
-            question.edit { append("\n\nDesign direction: " + selected.joinToString(", ") { it.label }) }
+        if (choice != null) {
+            question.edit { append("\n\n${offer.preference.field}: $choice") }
         }
         askQuestion()
     }
@@ -1774,7 +1774,7 @@ class ChatViewModel @Inject constructor(
             _promptDelivery.value = null
             val config = _chatToolConfig.value
             val frequency = featureSettings.value.questionFrequency
-            val design = if (!voice &&
+            val preference = if (!voice &&
                 !control &&
                 attachments.isEmpty() &&
                 !gitHubApprovalPending &&
@@ -1786,15 +1786,15 @@ class ChatViewModel @Inject constructor(
                 !newerHistoryAvailable.value &&
                 savedStateHandle.get<Boolean>("photoTextOnly") != true
             ) {
-                designClarification(text, frequency)
+                draftClarification(text, frequency, firstTurn = _groupedMessages.value.userMessages.isEmpty())
             } else {
                 null
             }
-            if (design != null) {
-                if (_designPrompt.value?.let { it.draft == text && it.stillCurrent() } == true) return
+            if (preference != null) {
+                if (_draftQuestion.value?.let { it.draft == text && it.stillCurrent() } == true) return
                 val selection = captureSendSelection()
                 val previous = _groupedMessages.value.userMessages.lastOrNull()
-                _designPrompt.value = DesignPrompt(_chatRoom.value.id, text, design) {
+                _draftQuestion.value = DraftQuestion(_chatRoom.value.id, text, preference) {
                     selection() &&
                         featureSettings.value.questionFrequency == frequency &&
                         _groupedMessages.value.userMessages.lastOrNull() == previous &&
@@ -1802,7 +1802,7 @@ class ChatViewModel @Inject constructor(
                 }
                 return
             }
-            _designPrompt.value = null
+            _draftQuestion.value = null
             if (voice) askVoiceQuestion() else askQuestion()
             return
         }
@@ -1828,7 +1828,7 @@ class ChatViewModel @Inject constructor(
                 CurrentRequestContract.from(text).conversational -> PromptDelivery.Restriction.SEPARATE_TURN
             else -> null
         }
-        _designPrompt.value = null
+        _draftQuestion.value = null
         _promptDelivery.value = PromptDelivery(room.id, voice, active?.runId, restriction, text, captureSendSelection())
     }
 
@@ -2965,7 +2965,7 @@ class ChatViewModel @Inject constructor(
         submitComposer(voiceResponsePolicy = if (voice) voiceReplyPolicy else null, fromSuggestion = true)
     }
 
-    internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>) {
+    internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>, custom: String = "") {
         if (!offer.open || !canSendReply(offer.user) || leavingConversation) return
         val messages = _groupedMessages.value
         val tab = _indexStates.value.getOrElse(messages.userMessages.lastIndex) { 0 }
@@ -2977,7 +2977,7 @@ class ChatViewModel @Inject constructor(
             combined,
             _agentRunsById.value
         )
-        if (current == null || current != offer.answer || _promptDelivery.value != null || _designPrompt.value != null) return
+        if (current == null || current != offer.answer || _promptDelivery.value != null || _draftQuestion.value != null) return
         // A clarification belongs to the answering profile. Never forward its text to other tabs.
         val uid = current.platformType ?: return
         if (!combined &&
@@ -2989,7 +2989,7 @@ class ChatViewModel @Inject constructor(
         ) {
             return
         }
-        val request = offer.prompt.answerText(indices) ?: return
+        val request = offer.prompt.answerText(indices, custom) ?: return
         if (!combined && _activePlatformUids.value.size > 1) {
             selectNextMessageProfile(uid)
             if (nextMessageProfileUid.value != uid) return

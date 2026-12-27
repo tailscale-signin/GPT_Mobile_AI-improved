@@ -34,6 +34,24 @@ class QuestionFrequencyPolicyTest {
     }
 
     @Test
+    fun selectedAndCustomRepliesAskTheWriterToUseTheAnswerInsteadOfAskingAgain() {
+        for (request in listOf(
+            "For the previous question, I choose CPU, GPU",
+            "For the previous question, my answer is Art Deco",
+            "Make a study plan\n\nPlan priorities: Weekly schedule",
+            "Compare phones\n\nComparison scope: iPhone vs Android"
+        )) {
+            for (frequency in QuestionFrequency.entries) {
+                val instruction = frequency.instruction(8192, request)
+                assertTrue(instruction.contains("Do not repeat"))
+                assertTrue(instruction.contains("Required approvals always apply"))
+                assertFalse(instruction.contains("Choose one:"))
+                assertTrue(frequency.instruction(1024, request).length <= 34)
+            }
+        }
+    }
+
+    @Test
     fun compactModelsKeepTheThreePoliciesDistinctAndWithinBudget() {
         for (capacity in listOf(1024, 2048)) {
             val prompts = QuestionFrequency.entries.map { it.instruction(capacity) }

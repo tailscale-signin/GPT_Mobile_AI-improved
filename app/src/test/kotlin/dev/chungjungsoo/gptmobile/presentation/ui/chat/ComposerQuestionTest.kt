@@ -3,7 +3,10 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,6 +49,48 @@ class ComposerQuestionTest {
         val synthesis = answer.copy(currentRunId = "combined-synthesis:run")
         val combined = mapOf("combined-synthesis:run" to completed.copy(runId = "combined-synthesis:run"))
         assertEquals(synthesis, clarificationSource(user, listOf(rows[1], synthesis), 0, true, combined))
+    }
+
+    @Test fun replacedFailedAndUnlinkedRepliesRemainOrdinaryText() {
+        for (run in listOf(completed.copy(runId = "replaced"), completed.copy(ownershipFence = 2), completed.copy(terminalError = "aborted"))) {
+            assertNull(clarificationSource(user, listOf(answer), 0, false, mapOf("run" to run)))
+        }
+        val issue = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, runError = "Response failed")
+        for (row in listOf(answer.copy(timeline = listOf(issue)), answer.copy(currentRunId = null, linkedMessageId = 0), answer.copy(id = 0))) {
+            assertNull(clarificationSource(user, listOf(row), 0, false, mapOf("run" to completed)))
+        }
+    }
+
+    @Test fun customAnswersRetainContextWithoutEchoingModelExplanations() {
+        val prompt = requireNotNull(parseChatClarification(answer.content))
+        assertEquals("For the previous question, I choose CPU, GPU\nUse recent scores", prompt.answerText(listOf(1, 0), " Use recent scores "))
+        assertEquals("For the previous question, my answer is Camera", prompt.answerText(emptyList(), " Camera "))
+        assertNull(prompt.answerText(emptyList(), "   "))
+        assertNull(prompt.answerText(listOf(8), "Camera"))
+        assertNull(prompt.answerText(listOf(0), "a".repeat(501)))
+    }
+
+    @Test fun broadFirstMessagesOfferRelevantChoicesWithoutInterruptingSpecificRequests() {
+        val phones = requireNotNull(draftClarification("Compare the fastest smartphones", QuestionFrequency.MORE, true))
+        assertEquals("Comparison scope", phones.field)
+        assertEquals("Android only", phones.prompt.choiceText(listOf(1), ""))
+        assertNull(phones.prompt.choiceText(listOf(0, 1), ""))
+        assertEquals("Overall comparison", phones.prompt.choiceText(listOf(3), ""))
+        val project = requireNotNull(draftClarification("Help me create a project plan.", QuestionFrequency.MORE, true))
+        assertEquals("Plan priorities", project.field)
+        assertEquals("Milestones, Risks and dependencies\nTwo weeks", project.prompt.choiceText(listOf(2, 0), "Two weeks"))
+        for (text in listOf("Compare phones", "Make a workshop plan", "Give me a study plan", "Show me benchmark stats for the fastest phones")) {
+            assertNull(draftClarification(text, QuestionFrequency.BALANCED, true))
+            assertNull(draftClarification(text, QuestionFrequency.FEWER, true))
+            assertNull(draftClarification(text, QuestionFrequency.MORE, false))
+            val item = requireNotNull(draftClarification(text, QuestionFrequency.MORE, true))
+            item.prompt.options.forEachIndexed { index, option ->
+                assertEquals(option.label, item.prompt.choiceText(listOf(index), ""))
+            }
+        }
+        for (text in listOf("Compare Android phones", "Compare iPhones only", "Compare phones by price", "Compare phones, no questions", "Create a study plan for May", "Compare phones\n\nComparison scope: Android only")) {
+            assertNull(text, draftClarification(text, QuestionFrequency.MORE, true))
+        }
     }
 
     @Test fun repliesIncludeOnlyVisibleLabelsAndRetainPriorContext() {

@@ -62,19 +62,19 @@ internal fun PromptDeliveryBar(
     composer: @Composable () -> Unit
 ) {
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
-    val design by model.designPrompt.collectAsStateWithLifecycle()
+    val draftQuestion by model.draftQuestion.collectAsStateWithLifecycle()
     val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId }
-        ?: design?.takeIf { it.chatId == chatId }
+        ?: draftQuestion?.takeIf { it.chatId == chatId }
         ?: replyQuestion?.takeIf { it.open && it.user.chatId == chatId }
     val currentOffer by rememberUpdatedState(offer)
     val focus = LocalFocusManager.current
-    LaunchedEffect(design, chatId) {
-        val current = design ?: return@LaunchedEffect
+    LaunchedEffect(draftQuestion, chatId) {
+        val current = draftQuestion ?: return@LaunchedEffect
         if (current.chatId == chatId) {
             focus.clearFocus()
             snapshotFlow { model.question.text.toString() }.first { it != current.draft }
         }
-        model.dismissDesignPrompt(current)
+        model.dismissDraftQuestion(current)
     }
     LaunchedEffect(choice, chatId) {
         val current = choice ?: return@LaunchedEffect
@@ -84,7 +84,7 @@ internal fun PromptDeliveryBar(
     fun dismiss(prompt: ComposerPrompt?) {
         when (prompt) {
             is PromptDelivery -> model.dismissPromptDelivery(prompt)
-            is DesignPrompt -> model.dismissDesignPrompt(prompt)
+            is DraftQuestion -> model.dismissDraftQuestion(prompt)
             is ReplyQuestion -> prompt.open = false
             null -> Unit
         }
@@ -111,20 +111,23 @@ internal fun PromptDeliveryBar(
                 },
                 onDismiss = { model.dismissPromptDelivery(displayedChoice) }
             )
-            is DesignPrompt -> key(chatId, displayedChoice.draft.hashCode()) {
+            is DraftQuestion -> key(chatId, displayedChoice.draft.hashCode()) {
                 ChatClarificationCard(
-                    prompt = displayedChoice.prompt,
+                    prompt = displayedChoice.preference.prompt,
                     maxHeight = maxHeight * 1.35f,
-                    onSend = { model.chooseDesignPrompt(displayedChoice, it) },
+                    onSend = { indices, detail -> model.chooseDraftQuestion(displayedChoice, indices, detail) },
                     onDismiss = { dismiss(displayedChoice) },
-                    onSendOriginal = { model.chooseDesignPrompt(displayedChoice, null) }
+                    onSendOriginal = { model.chooseDraftQuestion(displayedChoice, null) }
                 )
             }
             is ReplyQuestion -> key(chatId, displayedChoice.answer.id, displayedChoice.answer.currentRunId, displayedChoice.prompt.hashCode()) {
                 ChatClarificationCard(
                     prompt = displayedChoice.prompt,
                     maxHeight = maxHeight * 1.35f,
-                    onSend = { if (currentOffer === displayedChoice) model.answerClarification(displayedChoice, it) },
+                    input = displayedChoice.input,
+                    onSend = { indices, detail ->
+                        if (currentOffer === displayedChoice) model.answerClarification(displayedChoice, indices, detail)
+                    },
                     onDismiss = { dismiss(displayedChoice) }
                 )
             }

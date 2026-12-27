@@ -20,17 +20,24 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -52,17 +59,54 @@ internal fun ComposerPromptSurface(modifier: Modifier, content: @Composable () -
     )
 }
 
+internal const val MAX_CLARIFICATION_DETAIL = 500
+
+internal class ClarificationInput(selection: MutableIntState = mutableIntStateOf(0)) {
+    var checked by selection
+    var detail by mutableStateOf<String?>(null)
+}
+
+@Composable
+internal fun rememberClarificationInput(owner: Any): ClarificationInput {
+    // Keep selections while the same question is collapsed. Never serialize a typed reply.
+    val selection = rememberSaveable(owner) { mutableIntStateOf(0) }
+    return remember(owner) { ClarificationInput(selection) }
+}
+
+@Composable
+private fun ClarificationField(input: ClarificationInput) {
+    val focus = remember { FocusRequester() }
+    val text = input.detail.orEmpty()
+    OutlinedTextField(
+        value = text,
+        onValueChange = { input.detail = it },
+        label = { Text(if (input.checked == 0) "Your answer" else "Additional details") },
+        trailingIcon = {
+            IconButton(onClick = { input.detail = null }, modifier = Modifier.testTag("clarification_remove_text")) {
+                Icon(Icons.Rounded.Close, "Remove typed answer", Modifier.size(18.dp))
+            }
+        },
+        isError = text.length > MAX_CLARIFICATION_DETAIL,
+        maxLines = 2,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("clarification_text")
+    )
+    LaunchedEffect(focus) { focus.requestFocus() }
+}
+
 /** A recommendation is a hint, never a selection. Only the explicit send action can submit. */
 @Composable
 internal fun ChatClarificationCard(
     prompt: ChatClarification,
     maxHeight: Dp,
-    onSend: (List<Int>) -> Unit,
+    onSend: (List<Int>, String) -> Unit,
     onDismiss: () -> Unit,
-    onSendOriginal: (() -> Unit)? = null
+    onSendOriginal: (() -> Unit)? = null,
+    input: ClarificationInput = rememberClarificationInput(prompt)
 ) {
-    // The caller keys the card by its owning message. Never save the question or a private draft.
-    var checked by rememberSaveable(prompt) { mutableIntStateOf(0) }
+    val checked = input.checked
+    val detail = input.detail.orEmpty()
+    val tooLong = detail.length > MAX_CLARIFICATION_DETAIL
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     ComposerPromptSurface(Modifier.testTag("clarification_card")) {
@@ -74,6 +118,15 @@ internal fun ChatClarificationCard(
                     style = type.labelLarge,
                     color = colors.primary
                 )
+                if (input.detail == null) {
+                    TextButton(onClick = { input.detail = "" }, modifier = Modifier.testTag("clarification_write")) {
+                        Text(if (checked == 0) "Type instead" else "Add details", style = type.labelLarge)
+                    }
+                } else if (checked != 0) {
+                    TextButton(onClick = { input.checked = 0 }, modifier = Modifier.testTag("clarification_clear_choices")) {
+                        Text("Clear choices", style = type.labelLarge)
+                    }
+                }
                 IconButton(onClick = onDismiss, modifier = Modifier.testTag("clarification_close")) {
                     Icon(Icons.Rounded.Close, "Dismiss question", Modifier.size(18.dp))
                 }
@@ -95,9 +148,9 @@ internal fun ChatClarificationCard(
                         val bit = 1 shl index
                         val selected = checked and bit != 0
                         val select = if (prompt.multiple) {
-                            Modifier.toggleable(selected, role = Role.Checkbox) { checked = checked xor bit }
+                            Modifier.toggleable(selected, role = Role.Checkbox) { input.checked = input.checked xor bit }
                         } else {
-                            Modifier.selectable(selected, role = Role.RadioButton) { checked = bit }
+                            Modifier.selectable(selected, role = Role.RadioButton) { input.checked = bit }
                         }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -129,13 +182,17 @@ internal fun ChatClarificationCard(
                     Text(prompt.note, Modifier.padding(4.dp), style = type.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
+            if (input.detail != null) ClarificationField(input)
+            if (tooLong) {
+                Text("Use at most $MAX_CLARIFICATION_DETAIL characters", color = colors.error, style = type.labelMedium)
+            }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onSendOriginal ?: onDismiss, modifier = Modifier.weight(1f).testTag("clarification_alternative")) {
-                    Text(if (onSendOriginal != null) "Send as written" else "Type instead")
+                    Text(if (onSendOriginal != null) "Send as written" else "View as text")
                 }
                 Button(
-                    enabled = checked != 0,
-                    onClick = { onSend(prompt.options.indices.filter { checked and (1 shl it) != 0 }) },
+                    enabled = !tooLong && (checked != 0 || detail.isNotBlank()),
+                    onClick = { onSend(prompt.options.indices.filter { checked and (1 shl it) != 0 }, detail.trim()) },
                     modifier = Modifier.weight(1f).testTag("clarification_send")
                 ) {
                     Text(if (prompt.multiple && checked != 0) "Send (${checked.countOneBits()})" else "Send")

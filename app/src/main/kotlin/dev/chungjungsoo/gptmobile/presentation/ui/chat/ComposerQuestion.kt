@@ -14,15 +14,16 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
+import dev.chungjungsoo.gptmobile.data.model.ClarificationAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal sealed interface ComposerPrompt
 
-internal class DesignPrompt(
+internal class DraftQuestion(
     val chatId: Int,
     val draft: String,
-    val prompt: ChatClarification,
+    val preference: DraftClarification,
     val stillCurrent: () -> Boolean
 ) : ComposerPrompt
 
@@ -30,7 +31,8 @@ internal class ReplyQuestion(
     val user: MessageV2,
     val answer: MessageV2,
     val prompt: ChatClarification,
-    private val expanded: MutableState<Boolean>
+    private val expanded: MutableState<Boolean>,
+    val input: ClarificationInput = ClarificationInput()
 ) : ComposerPrompt {
     var open by expanded
 }
@@ -41,11 +43,21 @@ internal fun ChatClarification.selectedOptions(indices: List<Int>): List<Clarifi
     return indices.sorted().map(options::get)
 }
 
-internal fun ChatClarification.answerText(indices: List<Int>): String? {
+internal fun ChatClarification.choiceText(indices: List<Int>, custom: String): String? {
+    if (custom.length > MAX_CLARIFICATION_DETAIL) return null
+    val detail = custom.trim()
+    if (indices.isEmpty()) return detail.ifEmpty { null }
     val chosen = selectedOptions(indices) ?: return null
     if (chosen.any { ChatResponseActionParser.answerRequest(it.label) != it.label }) return null
+    val labels = chosen.joinToString(", ") { it.label }
+    return if (detail.isEmpty()) labels else "$labels\n$detail"
+}
+
+internal fun ChatClarification.answerText(indices: List<Int>, custom: String = ""): String? {
+    val selection = choiceText(indices, custom) ?: return null
     // Keep the previous request in scope, even for a short label such as "Android only".
-    return chosen.joinToString(", ", prefix = "For the previous question, I choose ") { it.label }
+    val lead = if (indices.isEmpty()) ClarificationAnswer.CUSTOM else ClarificationAnswer.CHOICE
+    return lead + selection
 }
 
 internal fun clarificationSource(
@@ -58,20 +70,24 @@ internal fun clarificationSource(
     user ?: return null
     val answer = (if (combined) replies.singleOrNull { it.isCombinedSynthesis() } else replies.getOrNull(tab)) ?: return null
     if (user.platformType != null ||
+        user.id <= 0 ||
+        answer.id <= 0 ||
         answer.chatId != user.chatId ||
         answer.platformType == null ||
         answer.hasHistoricalRevisionSelected() ||
         answer.content.length !in 10..4300 ||
         answer.attachments.isNotEmpty() ||
         answer.combinedManifest != null ||
-        answer.linkedMessageId != 0 &&
-        answer.linkedMessageId != user.id
+        answer.timeline.any { it.runError != null || it.profileFailure != null || it.taskVerificationFailure != null || it.privacyProtection != null } ||
+        answer.linkedMessageId != user.id &&
+        (answer.linkedMessageId != 0 || answer.currentRunId == null)
     ) {
         return null
     }
     val runId = answer.currentRunId
     if (runId != null) {
         val run = runs[runId] ?: return null
+        if (run.runId != runId || run.ownershipFence != answer.ownershipFence || run.terminalError != null) return null
         if (!combined && run.profileUid != answer.platformType) return null
         if (run.chatId != user.chatId || run.userMessageId != user.id || run.assistantMessageId != answer.id || run.status != AgentRunStatus.COMPLETED) return null
     }
@@ -91,7 +107,8 @@ internal fun rememberReplyQuestion(user: MessageV2?, answer: MessageV2?, visible
             }
         }
         val expanded = rememberSaveable { mutableStateOf(true) }
-        val offer = remember(user, answer, parsed) { parsed?.let { ReplyQuestion(user, answer, it, expanded) } }
+        val input = rememberClarificationInput(answer.content)
+        val offer = remember(user, answer, parsed) { parsed?.let { ReplyQuestion(user, answer, it, expanded, input) } }
         offer.takeIf { visible }
     }
 }

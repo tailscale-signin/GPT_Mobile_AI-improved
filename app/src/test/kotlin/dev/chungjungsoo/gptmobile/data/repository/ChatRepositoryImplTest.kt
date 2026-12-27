@@ -1152,7 +1152,7 @@ class ChatRepositoryImplTest {
         val platform = customPlatform().copy(enabled = true, maxTokens = 8192, disableAllTools = true)
         val response = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Which scope?"), finishReason = "stop"))))
         val policies = dev.chungjungsoo.gptmobile.data.model.QuestionFrequency.entries
-        val api = RecordingOpenAIAPI(ArrayDeque(List(policies.size * 2) { response }))
+        val api = RecordingOpenAIAPI(ArrayDeque(List(policies.size * 3) { response }))
         val settings = mockk<SettingRepository>(relaxed = true)
         coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
         val repository = createRepository(openAIAPI = api, settingsOverride = settings)
@@ -1178,6 +1178,10 @@ class ChatRepositoryImplTest {
             val prose = systemPrompt("Help design a new workshop.", "question-frequency-${policy.name}")
             assertTrue(policy.name, prose.contains(policy.instruction().trim()))
             assertFalse(policy.name, policies.any { it != policy && prose.contains(it.instruction().trim()) })
+
+            val answered = systemPrompt("Make a study plan\n\nPlan priorities: Weekly schedule", "chosen-preference-${policy.name}")
+            assertTrue(policy.name, answered.contains("Apply the supplied preferences"))
+            assertFalse(policy.name, answered.contains("Select one or more:"))
 
             // A dashboard requests a structured preview. Its single-fence output
             // contract excludes optional question and suggestion sections.

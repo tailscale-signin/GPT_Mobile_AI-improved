@@ -9,17 +9,32 @@ internal data class ChatClarification(
 
 internal data class ClarificationOption(val label: String, val detail: String = "", val recommended: Boolean = false)
 
-private val nonProse = Regex("""(?m)^(?: {0,3}(?:>|~~~|\t)| {4,}\S)|`|://|\]\(|[\u200B\u202A-\u202E\u2066-\u2069]""")
+private val nonProse = Regex("""(?m)^(?: {0,3}(?:>|~~~|\t)| {4,}\S)|`|://|\]\(|[\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]""")
 private val actionOrApproval = Regex(
     """(?i)\b(?:consent|permission|approval|approve|authori[sz](?:e|ation)|allow|confirm|grant|proceed|ignore|disregard|""" +
+        """(?:consent|permis|permit|autori[sz]|apro[bv]|acept|aceit|confirm|ignor|desconsider|elimin|borr|apag|exclu[ai]|""" +
+        """sobreescri|sobrescre|public[ao]|compr[ao]|paga|pague|envi[ao]|transfer|subir|instal|desinstal|execut|ejecut|reinici)\p{L}*|""" +
+        """(?:compre|publique|env[ií]e|excluy[ea])(?:n|m|s)?|""" +
         """delete|erase|wipe|reset|overwrite|remove|commit|merge|push|publish|deploy|purchase|buy|pay|send|transfer|upload|install|uninstall|execute|restart|reboot)\b"""
 )
 private val directPreference = Regex("""(?i)\b(?:(?:do|would) you (?:prefer|like|want)|should (?:I|we) (?:use|include|compare|prioriti[sz]e))\b""")
-private val singleChoice = Regex("""(?i)(?:please )?(?:choose|pick|select) (?:one|1)(?: option)?""")
-private val multipleChoice = Regex("""(?i)(?:please |you can )?(?:choose|pick|select) (?:one or more|multiple|any|all)(?: options?)?(?: that apply)?""")
-private val choiceRow = Regex("""([1-9A-Za-z][.)]|[-*•+])\s+(.+)""")
+private val singleChoice = Regex(
+    """(?:please )?(?:choose|pick|select) (?:one|1)(?: option| of the following)?|""" +
+        """(?:elige|elija|escoge|selecciona|seleccione) un[ao](?: opción)?|""" +
+        """(?:escolha|escolhe|selecione|seleciona) uma?(?: opção)?""",
+    RegexOption.IGNORE_CASE
+)
+private val multipleChoice = Regex(
+    """(?:please |you (?:can|may) )?(?:choose|pick|select) (?:as many as you like|(?:one or more|multiple|any|all)(?: options?)?(?: that apply)?)|""" +
+        """(?:elige|elija|escoge|selecciona|seleccione|marca) (?:una o (?:más|varias)(?: opciones)?|todas las que (?:correspondan|apliquen))|""" +
+        """(?:escolha|escolhe|selecione|seleciona|marque) (?:uma ou mais(?: opções)?|todas as que se aplicam)""",
+    RegexOption.IGNORE_CASE
+)
+private val choiceRow = Regex("""(\([1-9A-Za-z]\)|[1-9A-Za-z][.)]|[-*•+])\s+(.+)""")
+private val checkbox = Regex("""^\[[ xX]\](?:\s+|$)""")
+private val assent = Regex("""(?:yes|sí|sim|no|não|ok|accept|decline)[.!]?""", RegexOption.IGNORE_CASE)
 private val choiceDetail = Regex("""\s+[—–-]\s+|:\s+""")
-private val recommendedTag = Regex("""(?i)\(recommended\)|\[recommended]""")
+private val recommendedTag = Regex("""(?i)\*?(?:\((?:recommended|recomendad[oa])\)|\[(?:recommended|recomendad[oa])\])\*?""")
 
 /** Only a standalone, complete preference question can replace prose with a picker. Never salvage a partial list. */
 internal fun parseChatClarification(text: String): ChatClarification? {
@@ -29,12 +44,17 @@ internal fun parseChatClarification(text: String): ChatClarification? {
     val lines = plain.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
     val header = lines.first().removePrefix("### ").removePrefix("## ").removePrefix("# ")
     if ('?' !in header || lines.size !in 3..9) return null
-    val question = header.substringBefore('?').trim() + "?"
+    val title = header.substringBefore('?').trim()
+    val parenthetical = title.substringAfterLast(" (", "").removeSuffix(")").takeIf {
+        title.endsWith(')') && (singleChoice.matches(it) || multipleChoice.matches(it))
+    }
+    val question = (if (parenthetical == null) title else title.substringBeforeLast(" (")) + "?"
     if (question.length !in 4..240 || !question.removePrefix("¿").first().isLetter() || ". " in question || ": " in question || "! " in question) return null
 
     var index = 1
     val inline = header.substringAfter('?').trim()
     val cue = when {
+        parenthetical != null -> if (inline.isEmpty()) parenthetical else return null
         inline.isNotEmpty() -> inline
         !choiceRow.matches(lines[index]) -> lines[index++]
         else -> ""
@@ -48,26 +68,34 @@ internal fun parseChatClarification(text: String): ChatClarification? {
 
     val options = mutableListOf<ClarificationOption>()
     var firstMarker = ""
+    var hasCheckboxes = false
     while (index < lines.size) {
         val (marker, raw) = choiceRow.matchEntire(lines[index])?.destructured ?: break
-        if (options.isEmpty()) firstMarker = marker
+        val box = checkbox.find(raw)?.value
+        if (options.isEmpty()) {
+            firstMarker = marker
+            hasCheckboxes = box != null
+        }
+        if (hasCheckboxes != (box != null) || box != null && (!multiple || box.trim() != "[ ]")) return null
         val expected = if (firstMarker.length == 1) {
             firstMarker
         } else {
-            if (firstMarker.first() !in "1aA") return null
-            (firstMarker.first() + options.size).toString() + firstMarker.last()
+            val start = firstMarker.removePrefix("(").first()
+            if (start !in "1aA") return null
+            firstMarker.replace(start, start + options.size)
         }
         if (marker != expected || options.size == 6) return null
-        val fields = recommendedTag.replace(raw, "").trim().split(choiceDetail, limit = 2)
+        val fields = recommendedTag.replace(raw.removePrefix(box.orEmpty()), "").trim().split(choiceDetail, limit = 2)
         val label = fields.first().trim()
         val detail = fields.getOrNull(1)?.trim().orEmpty()
-        if (label.length !in 1..120 || detail.length > 280 || options.any { it.label.equals(label, ignoreCase = true) }) return null
+        if (label.length !in 1..120 || assent.matches(label) || detail.length > 280 || options.any { it.label.equals(label, ignoreCase = true) }) return null
         options += ClarificationOption(label, detail, recommendedTag.containsMatchIn(raw))
         index++
     }
     if (options.size < 2 || (!multiple && options.count { it.recommended } > 1)) return null
     // One short caveat is common for comparisons. Never fold another list or question into it.
     val note = lines.getOrNull(index).orEmpty()
-    if (lines.size - index > 1 || note.length > 360 || (note.isNotEmpty() && !note.first().isLetter()) || note.endsWith(':')) return null
+    if (lines.size - index > 1 || note.length > 360 || note.endsWith(':')) return null
+    if (note.isNotEmpty() && (!note.first().isLetter() || note.length == 2 && note.last() in ".)")) return null
     return ChatClarification(question, options, multiple, note)
 }

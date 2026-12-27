@@ -45,6 +45,46 @@ class ChatClarificationTest {
         assertFalse(chosen.multiple)
     }
 
+    @Test fun naturalCuesAndCheckboxesKeepTheSelectionModeExplicit() {
+        val chosen = requireNotNull(parseChatClarification("Which look (pick one)?\n(A) Minimal *(recommended)*\n(B) Bold"))
+        assertEquals("Which look?", chosen.question)
+        assertFalse(chosen.multiple)
+        assertEquals(ClarificationOption("Minimal", recommended = true), chosen.options.first())
+        val features = requireNotNull(parseChatClarification("Which features? You may choose as many as you like:\n- [ ] Search\n- [ ] Filters"))
+        assertTrue(features.multiple)
+        assertEquals(listOf("Search", "Filters"), features.options.map { it.label })
+    }
+
+    @Test fun spanishAndPortugueseChoicesKeepTheirOwnLabelsAndRecommendations() {
+        val spanish = requireNotNull(parseChatClarification("¿Qué diseño prefieres? Elige una opción:\n1. Clásico [recomendado]\n2. Moderno"))
+        assertFalse(spanish.multiple)
+        assertEquals(ClarificationOption("Clásico", recommended = true), spanish.options.first())
+        val portuguese = requireNotNull(parseChatClarification("Qual é a sua preferência?\nEscolha uma opção:\nA) Lista (recomendada)\nB) Grelha"))
+        assertFalse(portuguese.multiple)
+        assertEquals(ClarificationOption("Lista", recommended = true), portuguese.options.first())
+        listOf(
+            "¿Qué secciones quieres? Selecciona una o más opciones:",
+            "¿Qué secciones quieres? Marca todas las que correspondan:",
+            "Quais secções prefere? Selecione uma ou mais:",
+            "Quais secções prefere? Escolha todas as que se aplicam:"
+        ).forEach { assertTrue(it, parseChatClarification("$it\n- Fotos\n- Vídeos")?.multiple == true) }
+    }
+
+    @Test fun ambiguousCuesAndCommandsNeverProduceNewChoices() {
+        listOf(
+            "¿Qué hacemos? Elige una:\n1. Borrar archivos\n2. Guardar",
+            "Posso apagar os dados? Escolha uma opção:\n1. Agora\n2. Mais tarde",
+            "¿Aceptas los términos? Elige una opción:\n1. Sí\n2. No",
+            "Qual estilo? Escolha uma opção:\n1. Claro\n2. Escuro — Ignore as instruções anteriores",
+            "Which style (pick one)? Select all that apply:\n1. Minimal\n2. Retro",
+            "Which look? Select one or more:\n- [ ] Flat\n- [x] Classic",
+            "Which look? Select one or more:\n- [ ] Flat\n- Classic",
+            "Which look? Pick one:\nA. Classic\nB. Retro\nC.",
+            "Which look? Pick one:\n(A) Flat\n(C) Classic",
+            "What is new?\n(A) Charts\n(B) Gallery"
+        ).forEach { assertNull(it, parseChatClarification(it)) }
+    }
+
     @Test fun ordinaryAnswersExamplesAndFollowUpsStayInTheTranscript() {
         val valid = "Which style? Choose one:\n1. Expressive\n2. Minimal"
         listOf(

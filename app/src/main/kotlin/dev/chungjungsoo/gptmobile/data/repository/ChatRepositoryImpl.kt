@@ -5137,7 +5137,7 @@ class ChatRepositoryImpl @Inject constructor(
         } else if (!optionalProse || taskRecovery != null || savedRecovery != null || input.continuingAcceptedTask) {
             ""
         } else {
-            responseFeatures.questionFrequency.instruction(promptContextTokens)
+            responseFeatures.questionFrequency.instruction(promptContextTokens, latestUser?.content.orEmpty())
         }
         val simpleWriter = demoGuidance.isEmpty() &&
             chatToolConfig?.intelligenceEffort != null &&

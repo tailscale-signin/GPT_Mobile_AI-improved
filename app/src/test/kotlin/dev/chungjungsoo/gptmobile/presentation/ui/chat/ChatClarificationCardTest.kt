@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 import org.junit.Assert.assertEquals
@@ -38,7 +41,7 @@ class ChatClarificationCardTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             MaterialTheme {
-                ChatClarificationCard(question, 320.dp, { sent.add(it) }, { error("Unexpected dismissal") })
+                ChatClarificationCard(question, 320.dp, { indices, _ -> sent.add(indices) }, { error("Unexpected dismissal") })
             }
         }
         compose.onNodeWithText("Recommended").assertExists()
@@ -59,18 +62,63 @@ class ChatClarificationCardTest {
         val sent = mutableListOf<List<Int>>()
         var dismissed = 0
         compose.setContent {
-            MaterialTheme { ChatClarificationCard(question, 360.dp, { sent.add(it) }, { dismissed++ }) }
+            MaterialTheme { ChatClarificationCard(question, 360.dp, { indices, _ -> sent.add(indices) }, { dismissed++ }) }
         }
         compose.onNodeWithTag("clarification_option_2").performClick().assertIsOn()
         compose.onNodeWithTag("clarification_option_0").performClick().assertIsOn()
         compose.onNodeWithTag("clarification_option_1").performClick().performClick().assertIsOff()
         compose.runOnIdle { assertTrue(sent.isEmpty()) }
         compose.onNodeWithTag("clarification_send").performClick()
-        compose.onNodeWithText("Type instead").performClick()
+        compose.onNodeWithText("View as text").performClick()
         compose.onNodeWithTag("clarification_close").performClick()
         compose.runOnIdle {
             assertEquals(listOf(listOf(0, 2)), sent)
             assertEquals(2, dismissed)
+        }
+    }
+
+    @Test fun typingWithoutChoosingRequiresAnExplicitSendAndDoesNotPersistTheText() {
+        val prompt = requireNotNull(parseChatClarification("Which style? Choose one:\n1. Classic\n2. Modern"))
+        val sent = mutableListOf<Pair<List<Int>, String>>()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            MaterialTheme {
+                ChatClarificationCard(prompt, 300.dp, { indices, detail -> sent.add(indices to detail) }, { error("Unexpected dismissal") })
+            }
+        }
+        compose.onNodeWithText("Type instead").performClick()
+        compose.onNodeWithTag("clarification_text").assertIsFocused().performTextInput("  ")
+        compose.onNodeWithTag("clarification_send").assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_text").performTextReplacement("a".repeat(501))
+        compose.onNodeWithTag("clarification_send").assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_text").performTextReplacement("  Art Deco  ")
+        compose.runOnIdle { assertTrue(sent.isEmpty()) }
+        compose.onNodeWithTag("clarification_send").performClick()
+        compose.runOnIdle { assertEquals(listOf(emptyList<Int>() to "Art Deco"), sent) }
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("clarification_text").assertDoesNotExist()
+        compose.onNodeWithTag("clarification_send").assertIsNotEnabled()
+    }
+
+    @Test fun detailsCanAccompanySeveralChoicesOrReplaceThem() {
+        val prompt = requireNotNull(designClarification("Design a settings screen", QuestionFrequency.MORE))
+        val sent = mutableListOf<Pair<List<Int>, String>>()
+        compose.setContent {
+            MaterialTheme {
+                ChatClarificationCard(prompt, 340.dp, { indices, detail -> sent.add(indices to detail) }, {}, {})
+            }
+        }
+        compose.onNodeWithTag("clarification_option_2").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_option_0").performScrollTo().performClick()
+        compose.onNodeWithText("Add details").performClick()
+        compose.onNodeWithTag("clarification_text").performTextInput("Use large labels")
+        compose.onNodeWithText("Send (2)").performClick()
+        compose.onNodeWithTag("clarification_clear_choices").performClick()
+        compose.onNodeWithTag("clarification_send").performClick()
+        compose.onNodeWithTag("clarification_remove_text").performClick()
+        compose.onNodeWithTag("clarification_send").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(listOf(listOf(0, 2) to "Use large labels", emptyList<Int>() to "Use large labels"), sent)
         }
     }
 
@@ -79,7 +127,7 @@ class ChatClarificationCardTest {
         var original = 0
         compose.setContent {
             MaterialTheme {
-                ChatClarificationCard(prompt, 300.dp, { error("Unexpected choice") }, { error("Unexpected dismissal") }, { original++ })
+                ChatClarificationCard(prompt, 300.dp, { _, _ -> error("Unexpected choice") }, { error("Unexpected dismissal") }, { original++ })
             }
         }
         compose.onNodeWithTag("clarification_option_0").performClick()

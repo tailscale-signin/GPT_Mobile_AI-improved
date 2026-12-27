@@ -101,14 +101,35 @@ class ChatPromptQueueTest {
         val draft = "Design a settings screen"
         model.question.setTextAndPlaceCursorAtEnd(draft)
         model.requestComposerSend(false)
-        val offer = requireNotNull(model.designPrompt.value)
+        val offer = requireNotNull(model.draftQuestion.value)
         assertTrue(submissions.isEmpty())
         assertEquals(draft, model.question.text.toString())
-        model.chooseDesignPrompt(offer, listOf(2, 0))
-        model.chooseDesignPrompt(offer, null)
+        model.chooseDraftQuestion(offer, listOf(2, 0))
+        model.chooseDraftQuestion(offer, null)
         runCurrent()
         assertEquals(listOf("$draft\n\nDesign direction: Appearance, Privacy"), submissions.map { it.userMessage.content })
-        assertEquals(null, model.designPrompt.value)
+        assertEquals(null, model.draftQuestion.value)
+    }
+
+    @Test fun customDesignDetailsJoinTheSelectedOptionsOnlyAfterSend() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        completePersistedRuns()
+        activeRuns.value = emptyMap()
+        runCurrent()
+        val draft = "Design an onboarding screen"
+        model.question.setTextAndPlaceCursorAtEnd(draft)
+        model.requestComposerSend(false)
+        val offer = requireNotNull(model.draftQuestion.value)
+        model.chooseDraftQuestion(offer, emptyList(), "   ")
+        model.chooseDraftQuestion(offer, listOf(12), "Keep the layout compact")
+        assertEquals(offer, model.draftQuestion.value)
+        assertEquals(draft, model.question.text.toString())
+        assertTrue(submissions.isEmpty())
+        model.chooseDraftQuestion(offer, listOf(1, 0), "Keep the layout compact")
+        model.chooseDraftQuestion(offer, null)
+        runCurrent()
+        assertEquals(listOf("$draft\n\nDesign direction: Welcome message, Feature tour\nKeep the layout compact"), submissions.map { it.userMessage.content })
     }
 
     @Test fun designPopupPreservesChangedDraftAndAllowsSkippingTheChoice() = runTest(dispatcher) {
@@ -119,15 +140,15 @@ class ChatPromptQueueTest {
         runCurrent()
         model.question.setTextAndPlaceCursorAtEnd("Design a dashboard")
         model.requestComposerSend(false)
-        val old = requireNotNull(model.designPrompt.value)
+        val old = requireNotNull(model.draftQuestion.value)
         val updated = "Design a menu"
         model.question.setTextAndPlaceCursorAtEnd(updated)
-        model.chooseDesignPrompt(old, listOf(1))
+        model.chooseDraftQuestion(old, listOf(1))
         runCurrent()
         assertEquals(updated, model.question.text.toString())
         assertTrue(submissions.isEmpty())
         model.requestComposerSend(false)
-        model.chooseDesignPrompt(requireNotNull(model.designPrompt.value), null)
+        model.chooseDraftQuestion(requireNotNull(model.draftQuestion.value), null)
         runCurrent()
         assertEquals(listOf(updated), submissions.map { it.userMessage.content })
     }

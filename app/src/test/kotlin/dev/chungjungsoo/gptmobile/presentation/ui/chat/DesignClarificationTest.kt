@@ -39,12 +39,43 @@ class DesignClarificationTest {
         assertFalse(requireNotNull(designClarification("Design a voice settings panel", QuestionFrequency.MORE)).multiple)
     }
 
+    @Test fun asksForOnePurposeOrCombinableFeaturesAccordingToTheComponent() {
+        val examples = listOf(
+            Triple("Mock up a pop-up", "Confirmation dialog", false),
+            Triple("Can you preview a modal for my app?", "Feature tip", false),
+            Triple("Design a mobile menu", "Navigate between sections", false),
+            Triple("Demo an interactive dropdown", "Filter a list", false),
+            Triple("Create an onboarding screen for a music app", "Feature tour", true),
+            Triple("Design a new onboarding form", "Preference picker", true),
+            Triple("Design a toggle", "On and off labels", true),
+            Triple("Show me interactive switches", "Live feedback", true)
+        )
+        examples.forEach { (draft, example, multiple) ->
+            val prompt = requireNotNull(designClarification(draft, QuestionFrequency.MORE)) { draft }
+            assertEquals(draft, multiple, prompt.multiple)
+            assertTrue(draft, prompt.options.any { it.label == example })
+            assertEquals(draft, if (multiple) 0 else 1, prompt.options.count { it.recommended })
+            assertTrue(draft, prompt.options.all { it.detail.isNotBlank() })
+            val choices = if (multiple) listOf(prompt.options) else prompt.options.map { listOf(it) }
+            choices.forEach { selected ->
+                val answered = "$draft\n\nDesign direction: " + selected.joinToString(", ") { it.label }
+                assertTrue(answered, UiDemoIntent.requested(answered))
+                assertNull(answered, designClarification(answered, QuestionFrequency.MORE))
+            }
+            assertNull(draft, designClarification(draft, QuestionFrequency.BALANCED))
+            assertNull(draft, designClarification(draft, QuestionFrequency.FEWER))
+        }
+    }
+
     @Test fun avoidsRevisionsExplicitBriefsOptOutsAndOtherIntents() {
         listOf(
             "Design a neon dashboard", "Design a dark dashboard", "Make a mint settings popup", "Design a website with #123abc",
             "Create a minimalist landing page", "Create a new dashboard with the same layout",
             "Redesign this menu", "Make it a popup", "Create a menu like the previous one",
             "Design three landing pages", "Show me 2 different menus", "Design a few UI variations",
+            "Design a menu with icons", "Design an onboarding form including age and location",
+            "Create an interactive switch labeled Quiet hours", "Create a popup showing the remaining time",
+            "Preview a modal, skip questions", "Design a dashboard and a popup", "Demo a network switch",
             "Create a dashboard, no follow-up questions", "Design a menu and don't ask me anything",
             "Create a dashboard. You decide.", "Design a popup without a preview", "Design a UI and surprise me",
             "Create a website in React", "Design a menu and export the code", "Write docs for a website",

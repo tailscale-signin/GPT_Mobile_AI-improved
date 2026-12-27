@@ -945,6 +945,7 @@ private fun ChatScreenContent(
         latestTurn?.chatId == chatRoom.id &&
         voiceControls == null &&
         !inspectingCombinedSource &&
+        !awaitingGitHubTurn &&
         activeAgentRuns.values.none { it.chatId == chatRoom.id }
     ) {
         clarificationSource(
@@ -983,6 +984,7 @@ private fun ChatScreenContent(
                 )
     )
     val deeperTarget = if (effortEnabled &&
+        replyQuestion == null &&
         isIdle &&
         !chatRoom.isTemporary &&
         !chatRoom.privacyModeLocked &&

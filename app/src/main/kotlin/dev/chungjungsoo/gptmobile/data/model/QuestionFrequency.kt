@@ -7,7 +7,10 @@ enum class QuestionFrequency(val label: String, val summary: String) {
     BALANCED("Balanced", "Ask when a choice would materially change the result."),
     MORE("More", "Offer choices early for designs, comparisons, plans and other open questions.");
 
-    fun instruction(contextTokens: Int = Int.MAX_VALUE): String {
+    fun instruction(contextTokens: Int = Int.MAX_VALUE, request: String = ""): String {
+        if (ClarificationAnswer.provided(request)) {
+            return if (contextTokens <= 1024) "\nApply the stated preferences." else "\nApply the supplied preferences to the task. Do not repeat the question. Required approvals always apply."
+        }
         // Tool-free writers can express either kind of choice as ordinary text.
         val modes = "'? Choose one:' or '? Select one or more:'"
         if (contextTokens <= 2048) {
@@ -27,7 +30,23 @@ enum class QuestionFrequency(val label: String, val summary: String) {
         }
         return "\n$policy Honor clear requests, exact formats and previous answers. " +
             "When asking, use a matching decision tool if available. Otherwise ask one focused question in the user's language " +
-            "ending with $modes for compatible choices. List 2–4 numbered options, one per line. " +
+            "ending with $modes. Use multiple selection for compatible features or priorities. Give 2–4 concrete numbered options, one per line. " +
             "Optionally add ' — detail' or '(recommended)'. Wait for the reply, then proceed without re-asking. Required approvals always apply."
     }
+}
+
+/** Shared by the composer and writer. This changes only optional questions, never permissions. */
+internal object ClarificationAnswer {
+    const val CHOICE = "For the previous question, I choose "
+    const val CUSTOM = "For the previous question, my answer is "
+    const val DESIGN = "Design direction"
+    const val COMPARISON = "Comparison scope"
+    const val PLAN = "Plan priorities"
+
+    fun provided(request: String): Boolean =
+        request.startsWith(CHOICE) ||
+            request.startsWith(CUSTOM) ||
+            "\n\n$DESIGN: " in request ||
+            "\n\n$COMPARISON: " in request ||
+            "\n\n$PLAN: " in request
 }

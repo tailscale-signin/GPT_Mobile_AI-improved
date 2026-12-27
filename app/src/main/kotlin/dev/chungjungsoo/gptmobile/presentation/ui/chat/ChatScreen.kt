@@ -1380,7 +1380,7 @@ private fun ChatScreenContent(
                                     onContinueClick = { chatViewModel.sendContinueResponse() },
                                     onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt) },
                                     designLearningAllowed = !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
-                                    persistResponseHighlights = chatRoom.id > 0 && !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
+                                    persistResponseHighlights = chatRoom.id > 0 && !chatRoom.isTemporary && !chatRoom.privacyModeLocked && !chatRoom.privacyModeEnabled,
                                     gitHubDesignStates = chatViewModel.gitHubDesignStates,
                                     gitHubDesignRuns = designRuns,
                                     gitHubDesignResponses = designResponses,
@@ -2913,6 +2913,31 @@ internal fun ChatMessagePair(
     val responseInsetPx = with(LocalDensity.current) { 12.dp.roundToPx() }
     val synthesisStarted = isCombinedConversation && combinedSynthesisIndex >= 0
     val selectedRunId = selectedAssistantMessage?.effectiveRunId()
+    // A contributor can be a retained projection of the synthesis row or a
+    // standalone reply. Only the latter is eligible for that row's star and ink.
+    val storedReply = selectedAssistantMessage?.takeIf { reply ->
+        val stored = assistantMessages.getOrNull(displayPlatformIndex)
+        reply.id > 0 &&
+            reply.chatId == message.chatId &&
+            stored != null &&
+            stored.id == reply.id &&
+            (!isSourceResponse || !stored.isCombinedSynthesis() && stored.effectiveRunId() == selectedRunId)
+    }
+    val retainedSource = if (storedReply == null &&
+        selectedSource != null &&
+        synthesisMessage != null &&
+        synthesisMessage.chatId == message.chatId &&
+        synthesisMessage.id > 0
+    ) {
+        retainedHighlightIdentity(
+            synthesisMessage.id,
+            synthesisMessage.effectiveRunId() ?: "revision:${synthesisMessage.activeRevisionIndex}",
+            selectedSource.platformUid,
+            selectedSource.attemptId ?: selectedSource.originalDocument?.digest ?: selectedSource.sourceDigest
+        )
+    } else {
+        null
+    }
     val agentRun = selectedRunId?.let(agentRunsById::get)
     val waitingForProvider = agentRun?.status in setOf(AgentRunStatus.WAITING_PROVIDER_LIMIT, AgentRunStatus.WAITING_MEMORY)
     val waitingForApproval = agentRun?.status == AgentRunStatus.WAITING_FOR_APPROVAL
@@ -3377,7 +3402,10 @@ internal fun ChatMessagePair(
                             GitHubChoicePreview(githubChoices, busy = !isIdle, onContinue = onContinueGitHubChoice, onStop = onStopGitHubChoice, onPending = onOpenGitHubChoice)
                         },
                         conversationId = selectedAssistantMessage?.chatId,
-                        persistResponseHighlights = persistResponseHighlights && selectedAssistantMessage != null && selectedAssistantMessage.id > 0 && selectedAssistantMessage.chatId == message.chatId,
+                        persistResponseHighlights = persistResponseHighlights && (storedReply != null || retainedSource != null),
+                        highlightRunId = storedReply?.effectiveRunId(),
+                        highlightChatId = message.chatId,
+                        highlightStorageIdentity = retainedSource,
                         showSourceBar = !combinedMode,
                         combinedWording = if (hasCombinedTabs && selectedProfile == null) {
                             CombinedWordingPresentation(
@@ -3428,16 +3456,7 @@ internal fun ChatMessagePair(
                         },
                         onEditClick = { onEditAssistant(messageIndex, displayPlatformIndex) },
                         onFavoriteClick = onFavoriteClick?.let { save ->
-                            // A Combined source can be a projection of a different, stored synthesis.
-                            // Only offer a star when it will save the displayed reply.
-                            val stored = assistantMessages.getOrNull(displayPlatformIndex)
-                            selectedAssistantMessage?.takeIf {
-                                it.id > 0 &&
-                                    it.chatId == message.chatId &&
-                                    stored != null &&
-                                    stored.id == it.id &&
-                                    (!isSourceResponse || !stored.isCombinedSynthesis() && stored.effectiveRunId() == it.effectiveRunId())
-                            }?.let { reply -> { save(reply.chatId, reply.id) } }
+                            storedReply?.let { reply -> { save(reply.chatId, reply.id) } }
                         },
                         onFavoriteLongPress = onFavoriteLongPress,
                         onShowPreviousRevision = { onShowPreviousRevision(messageIndex, displayPlatformIndex) },

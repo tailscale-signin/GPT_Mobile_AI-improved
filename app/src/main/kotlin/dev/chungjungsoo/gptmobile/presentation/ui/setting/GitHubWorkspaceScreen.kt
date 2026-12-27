@@ -94,6 +94,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as Drop
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubFadeProfile
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.pendingGitHubTurnApproval
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -275,7 +276,7 @@ fun GitHubWorkspaceScreen(
         }
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalGitHubCompositionTiming provides GitHubCompositionTiming(navigationTrace, state.recentChatId != null || savedContext != null)) {
-        Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        GitHubWorkspaceDialog(visibleProgrammer.chatId, tab, onDismissRequest = { close() }) {
             if (inventoryOpen) {
                 val profileUid = commandContext?.mainProfileUid ?: visibleProgrammer.profileUid
                 val target = remember(profileUid, visibleProgrammer.profiles, visibleProgrammer.profileSettings.engineeringGatewayProfileUid, privateWorkspace) {
@@ -855,6 +856,14 @@ fun GitHubWorkspaceScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun GitHubWorkspaceDialog(chatId: Int?, tab: Int, onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // The workspace draws in its own window above the activity's isolation layer.
+        HighlightIsolationHost(sessionKey = chatId to tab, content = content)
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
+import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.chat.GenerationCompletionStore
 import dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationPage
 import dev.chungjungsoo.gptmobile.data.chat.search.FavoriteConversationSelection
@@ -11,12 +12,17 @@ import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelSelectionController
 import dev.chungjungsoo.gptmobile.data.context.ReasoningPolicy
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
+import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedManifest
 import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.domain.usecase.ManagePlatformsUseCase
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedInspectionLoader
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -46,17 +52,13 @@ enum class HomeTab {
     FAVORITES
 }
 
-internal data class FavoritePreview(val message: MessageV2, val persistHighlights: Boolean)
-
 /** completionMessage can fall back to the latest reply when the requested one has gone away. */
 internal fun MessageV2.matchesFavorite(request: MessageV2): Boolean =
     isFavorite &&
         id > 0 &&
         chatId > 0 &&
-        id == request.id &&
-        chatId == request.chatId &&
         platformType != null &&
-        platformType == request.platformType
+        matchesFavoriteVersion(request)
 
 internal fun automaticArchiveTargets(
     chats: List<ChatRoomV2>,
@@ -100,17 +102,33 @@ class HomeViewModel @Inject constructor(
     /** The search index returns snippets. Highlight offsets require the original response. */
     internal suspend fun loadFavoritePreview(message: MessageV2): FavoritePreview? = withContext(favoritePreviewDispatcher) {
         try {
-            chatRepository.completionMessage(message.chatId, message.id)
-                ?.takeIf { it.matchesFavorite(message) && serverOwnedChatIds.value?.contains(it.chatId) == false }
-                ?.let { full ->
-                    FavoritePreview(full, chatRepository.conversationPrivacyLocked(full.chatId) == false)
-                }
+            val attached = serverOwnedChatIds.value ?: return@withContext null
+            val room = database?.chatRoomDao()?.getChatRoom(message.chatId) ?: chatRepository.fetchChatRoom(message.chatId)
+            if (room == null || room.id != message.chatId || room.isTemporary) return@withContext null
+            if (room.id in attached && !room.permitsAttachedFavorite()) return@withContext null
+            val full = chatRepository.completionMessage(message.chatId, message.id)?.takeIf { it.matchesFavorite(message) }
+                ?: return@withContext null
+            val source = if (room.conversationMode == ConversationMode.COMBINED) favoriteSourceReader(full) else null
+            FavoritePreview(full, !room.privacyModeLocked && !room.privacyModeEnabled, source)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             null
         }
     }
+
+    private suspend fun favoriteSourceReader(message: MessageV2): CombinedOriginalSourceReader? {
+        if (database == null || message.linkedMessageId <= 0 || message.effectiveCombinedManifest() != null) return null
+        val final = database.agentPersistenceDao().combinedFinalMessage(message.chatId, message.linkedMessageId) ?: return null
+        if (final.finalMessageId == message.id) return null
+        val synthesis = database.messageDao().rawMessage(final.finalMessageId) ?: return null
+        val manifest = synthesis.effectiveCombinedManifest() ?: return null
+        val source = message.favoriteContributor(synthesis) ?: return null
+        return CombinedOriginalSourceReader(source, combinedInspectionLoader(manifest, chatRepository::combinedSourceBlocks))
+    }
+
+    internal suspend fun favoriteDocumentBlocks(manifest: CombinedManifestReference, first: Int, count: Int): List<CombinedDocumentBlock> =
+        chatRepository.combinedDocumentBlocks(manifest, first, count)
 
     private val gatewayModelSelection = GatewayModelSelectionController(gatewayPreparation, viewModelScope)
     val gatewayModelPreparation = gatewayModelSelection.states
@@ -295,11 +313,27 @@ class HomeViewModel @Inject constructor(
         if (tab == HomeTab.FAVORITES) favoriteSelection(query, group, groups) else null
     }.distinctUntilChanged()
 
-    internal val favoriteState = combine(favoriteController.state, requestedFavorites, serverOwnedChatIds) { state, requested, owned ->
+    // An attached Gateway conversation stays out of the ordinary chat list. A user's
+    // explicit favourites still belong here. Recheck privacy even if no snippet changed.
+    private val favoriteRoomChanges = database?.invalidationTracker?.createFlow("chats_v2") ?: flowOf(emptySet())
+    internal val favoriteState = combine(favoriteController.state, requestedFavorites, serverOwnedChatIds, favoriteRoomChanges) { state, requested, owned, _ ->
         if (owned == null || requested == null || state.selection != requested) {
             FavoriteConversationState(loading = requested != null)
         } else {
-            state.copy(page = state.page.copy(messages = state.page.messages.filterNot { it.chatId in owned }))
+            val messages = state.page.messages
+            val attached = messages.map { it.chatId }.distinct().filter { it in owned }
+            val rooms = if (attached.isEmpty()) {
+                emptyList()
+            } else {
+                try {
+                    database?.chatRoomDao()?.getChatRoomsByIds(attached).orEmpty()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            state.copy(page = state.page.copy(messages = messages.visibleFavorites(owned, rooms)))
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FavoriteConversationState())
 

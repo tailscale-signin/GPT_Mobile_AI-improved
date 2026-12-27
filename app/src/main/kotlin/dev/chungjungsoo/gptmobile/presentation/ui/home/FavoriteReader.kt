@@ -36,15 +36,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
+import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
-import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantChronologicalContent
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedWordingPresentation
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatRenderCacheRetentionAllowed
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.friendlyToolActivity
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.SavedSpokenHighlights
 import dev.chungjungsoo.gptmobile.util.SafeClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,21 +85,32 @@ internal suspend fun copyFavorite(context: android.content.Context, message: Mes
 }
 
 @Composable
-internal fun FavoriteReplyContent(message: MessageV2, persistent: Boolean, tools: List<ToolEvent>, startHighlight: Boolean, startTools: Boolean, initialIsolationColor: Int? = null) {
+internal fun FavoriteReplyContent(
+    message: MessageV2,
+    persistent: Boolean,
+    tools: List<ToolEvent>,
+    startHighlight: Boolean,
+    startTools: Boolean,
+    settings: AppFeatureSettings,
+    originalSource: CombinedOriginalSourceReader?,
+    loadCombinedBlocks: suspend (CombinedManifestReference, Int, Int) -> List<CombinedDocumentBlock>,
+    initialIsolationColor: Int? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val text = remember(message) { message.effectiveContent() }
+    val presentation = rememberFavoritePresentation(message, settings)
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
     val identity = message.favoriteResponseIdentity()
     val scroll = rememberScrollState()
     var showTools by rememberSaveable(identity) { mutableStateOf(startTools) }
     ResponseActionHost(
         identity = identity,
+        highlightRunId = message.effectiveRunId(),
         actions = emptyList(),
         persistentChatId = message.chatId.takeIf {
             persistent && it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed()
         },
-        allowHighlight = text.isNotBlank(),
+        allowHighlight = presentation.text.isNotBlank() || presentation.timeline.any { it.content.isNotBlank() } || presentation.manifest != null || originalSource != null,
         startHighlight = startHighlight,
         initialIsolationColor = initialIsolationColor,
         pinnedTools = {
@@ -131,20 +148,7 @@ internal fun FavoriteReplyContent(message: MessageV2, persistent: Boolean, tools
                     }
                 }
             }
-            AssistantChronologicalContent(
-                timeline = remember(message) { message.effectiveTimeline() },
-                toolEvents = emptyList(),
-                fallbackText = text,
-                fallbackThoughts = "",
-                contentIdentity = identity,
-                isLoading = false,
-                privacyProtectedValues = protectedValues,
-                animateResponse = false,
-                debugMode = false,
-                showReasoning = false,
-                expanded = false,
-                onExpandedChange = {}
-            )
+            FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks)
         }
     }
 }
@@ -154,6 +158,7 @@ internal fun FavoriteCardPreview(
     message: MessageV2,
     highlights: FavoriteHighlights? = null,
     onIsolate: ((Int) -> Unit)? = null,
+    settings: AppFeatureSettings = AppFeatureSettings(),
     load: suspend (MessageV2) -> FavoritePreview?
 ) {
     val preview = (highlights ?: rememberFavoriteHighlights(listOf(message), load)[message.id])?.preview
@@ -164,16 +169,17 @@ internal fun FavoriteCardPreview(
     if (preview == null) {
         Text(snippet.ifBlank { "Open saved reply" }, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
     } else {
-        FavoriteHighlightedPreview(preview, onIsolate)
+        FavoriteHighlightedPreview(preview, settings, onIsolate)
     }
 }
 
 @Composable
-private fun FavoriteHighlightedPreview(message: MessageV2, onIsolate: ((Int) -> Unit)?) {
+private fun FavoriteHighlightedPreview(message: MessageV2, settings: AppFeatureSettings, onIsolate: ((Int) -> Unit)?) {
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
     val identity = message.favoriteResponseIdentity()
     ResponseActionHost(
         identity = identity,
+        highlightRunId = message.effectiveRunId(),
         actions = emptyList(),
         persistentChatId = message.chatId.takeIf { it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
         allowHighlight = true,
@@ -185,13 +191,51 @@ private fun FavoriteHighlightedPreview(message: MessageV2, onIsolate: ((Int) -> 
             Modifier.fillMaxWidth().heightIn(max = 140.dp).clipToBounds()
                 .wrapContentHeight(align = Alignment.Top, unbounded = true)
         ) {
-            AssistantChronologicalContent(
-                timeline = remember(message) { message.effectiveTimeline() },
-                toolEvents = emptyList(), fallbackText = message.effectiveContent(), fallbackThoughts = "",
-                contentIdentity = identity, isLoading = false, privacyProtectedValues = protectedValues,
-                animateResponse = false, debugMode = false, showReasoning = false, expanded = false,
-                onExpandedChange = {}
-            )
+            FavoriteAnswer(message, rememberFavoritePresentation(message, settings), settings, identity, protectedValues)
         }
+    }
+}
+
+@Composable
+private fun rememberFavoritePresentation(message: MessageV2, settings: AppFeatureSettings): FavoritePresentation {
+    val github = message.chatId in settings.conversationGitHub
+    return remember(message, github) { message.favoritePresentation(github) }
+}
+
+@Composable
+private fun FavoriteAnswer(
+    message: MessageV2,
+    presentation: FavoritePresentation,
+    settings: AppFeatureSettings,
+    identity: String,
+    protectedValues: List<String>,
+    originalSource: CombinedOriginalSourceReader? = null,
+    loadCombinedBlocks: suspend (CombinedManifestReference, Int, Int) -> List<CombinedDocumentBlock> = { _, _, _ -> emptyList() }
+) {
+    // Inline Combined answers retain source lists. Use neutral prose in the saved
+    // reader so attribution links do not replace the highlight tap targets.
+    val wording = remember(presentation.combined, presentation.manifest) {
+        if (presentation.combined && presentation.manifest == null) CombinedWordingPresentation(emptyList(), emptyMap()) else null
+    }
+    SavedSpokenHighlights(message.effectiveContent(), identity, protectedValues) {
+        AssistantChronologicalContent(
+            timeline = presentation.timeline,
+            toolEvents = emptyList(),
+            fallbackText = presentation.text,
+            fallbackThoughts = "",
+            contentIdentity = identity,
+            isLoading = false,
+            privacyProtectedValues = protectedValues,
+            animateResponse = false,
+            debugMode = false,
+            debugSettings = settings,
+            showReasoning = false,
+            expanded = false,
+            onExpandedChange = {},
+            combinedWording = wording,
+            combinedManifest = presentation.manifest,
+            originalSource = originalSource,
+            loadCombinedBlocks = loadCombinedBlocks
+        )
     }
 }

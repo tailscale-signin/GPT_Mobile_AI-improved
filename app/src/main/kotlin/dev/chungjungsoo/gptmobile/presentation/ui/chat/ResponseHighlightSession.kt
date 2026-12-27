@@ -24,6 +24,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** The lead source and final answer can have the same database ID. Keep their annotations independent. */
+internal fun retainedHighlightIdentity(messageId: Int, synthesis: String, profile: String, attempt: String): String =
+    "combined-source:$messageId:${dev.chungjungsoo.gptmobile.data.conversation.responsePageKey(synthesis, profile, attempt)}"
+
 internal val LocalHighlightBlock = staticCompositionLocalOf { -1 }
 
 internal data class HighlightSelection(val key: String, val legacyKey: String, val text: String, val start: Int, val end: Int, val block: Int = -1) {
@@ -129,9 +133,10 @@ internal fun rememberResponseHighlights(
     enabled: Boolean,
     readOnly: Boolean,
     startHighlight: Boolean,
-    initialColor: Int?
+    initialColor: Int?,
+    runId: String? = null
 ): ResponseHighlights {
-    val state = remember(identity, chatId, enabled, readOnly) { ResponseHighlights(readOnly) }
+    val state = remember(identity, runId, chatId, enabled, readOnly) { ResponseHighlights(readOnly) }
     val overlay = LocalHighlightIsolation.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -146,7 +151,7 @@ internal fun rememberResponseHighlights(
         }
         try {
             val store = withContext(Dispatchers.IO) {
-                ResponseHighlightStore.forResponse(context.noBackupFilesDir, chatId, identity.toString())
+                ResponseHighlightStore.forResponse(context.noBackupFilesDir, chatId, identity.toString(), runId)
             }
             store.changes.collect {
                 // Both the chat and its favourite can be open. A stale editor must
@@ -178,8 +183,13 @@ internal fun rememberResponseHighlights(
             val opening = state.marks.filter { initialColor == null || it.color == initialColor }
             if (opening.isEmpty()) return@LaunchedEffect
             if (initialColor != null) {
-                overlay?.enter(initialColor)
-                state.jump(opening)
+                // A saved response can lose its exact layout after an edit or a
+                // renderer change. Never leave a reader dimmed with no passage.
+                if (state.jump(opening)) {
+                    overlay?.enter(initialColor)
+                } else {
+                    overlay?.feedback?.showSnackbar(context.getString(R.string.highlight_scroll_to_find))
+                }
             } else {
                 state.jump(opening)
                 state.editOrSelect()

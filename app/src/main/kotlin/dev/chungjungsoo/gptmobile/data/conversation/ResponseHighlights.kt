@@ -73,13 +73,17 @@ internal class ResponseHighlightStore private constructor(
     private val root: File,
     private val chatId: Int,
     identity: String,
-    legacyIdentity: String?
+    legacyIdentity: String?,
+    revisionOwner: String?
 ) {
-    constructor(root: File, chatId: Int, identity: String) : this(root, chatId, identity, null)
+    constructor(root: File, chatId: Int, identity: String) : this(root, chatId, identity, null, null)
 
-    private val file = File(directory(root, chatId), digest(identity))
-    private val legacy = legacyIdentity?.takeUnless { it == identity }?.let { File(directory(root, chatId), digest(it)) }
-    private val sharedOwner = identity.startsWith("message:") && identity.contains(":revision:")
+    private fun path(owner: String) = File(directory(root, chatId), digest(owner))
+
+    private val file = path(identity)
+    private val revision = revisionOwner?.let(::path)
+    private val legacy = legacyIdentity?.takeUnless { it == identity || it == revisionOwner }?.let(::path)
+    private val sharedOwner = revision != null || identity.startsWith("message:") && identity.contains(":revision:")
     private val signal = chatSignal(root, chatId)
     val changes: StateFlow<Long> get() = signal
     private var revoked = false
@@ -92,11 +96,14 @@ internal class ResponseHighlightStore private constructor(
     fun load(): List<ResponseMark> = synchronized(editors) {
         check(!revoked)
         if (file.exists()) return read(file)
-        if (legacy == null || !legacy.exists()) return emptyList()
-        // Validate the previous file before moving it. The move and the owner check share
-        // the same lock as save/delete so another reader cannot erase a just-migrated edit.
-        val marks = read(legacy)
-        Files.move(legacy.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        // A cleared shared revision takes precedence over all old per-source files.
+        val source = revision?.takeIf { it.exists() } ?: legacy?.takeIf { it.exists() } ?: return emptyList()
+        val marks = read(source)
+        if (marks.isEmpty()) return marks
+        // Only the first run can claim an older slot. Leave an empty header so a retry
+        // reusing that slot cannot pick up a second, stale per-source copy.
+        Files.move(source.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        if (revision != null) replace(emptyList(), revision)
         signal.value++
         marks
     }
@@ -141,16 +148,17 @@ internal class ResponseHighlightStore private constructor(
             if (next.isEmpty() && !sharedOwner) {
                 Files.deleteIfExists(file.toPath())
             } else {
-                // An explicitly cleared shared owner needs an empty header. A different
-                // source identity may still have a legacy file and must never revive it.
+                // An explicitly cleared shared owner needs an empty header even if it
+                // never migrated an old file. Other source identities may still have one.
+                if (next.isEmpty() && revision != null && !revision.exists()) replace(emptyList(), revision)
                 replace(next)
             }
             signal.value++
         }
     }
 
-    private fun replace(next: List<ResponseMark>) {
-        val parent = requireNotNull(file.parentFile)
+    private fun replace(next: List<ResponseMark>, target: File = file) {
+        val parent = requireNotNull(target.parentFile)
         check(parent.isDirectory || parent.mkdirs())
         val pending = File.createTempFile("mark", ".tmp", parent)
         try {
@@ -170,7 +178,7 @@ internal class ResponseHighlightStore private constructor(
                 output.flush()
                 stream.fd.sync()
             }
-            Files.move(pending.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(pending.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             pending.delete()
         }
@@ -194,8 +202,14 @@ internal class ResponseHighlightStore private constructor(
 
         fun changes(root: File, chatId: Int): StateFlow<Long> = chatSignal(root, chatId)
 
-        fun forResponse(root: File, chatId: Int, identity: String): ResponseHighlightStore =
-            ResponseHighlightStore(root, chatId, highlightOwner(identity), identity)
+        fun forResponse(root: File, chatId: Int, identity: String, runId: String? = null): ResponseHighlightStore {
+            val revision = highlightOwner(identity)
+            if (runId.isNullOrBlank()) return ResponseHighlightStore(root, chatId, revision, identity, null)
+            // A retry prepends the previous answer to history. Its run ID moves with it,
+            // while -1 is reused and every historical revision index can change.
+            val message = if (revision != identity) revision.substringBefore(":revision:") else "response:${identity.length}:$identity"
+            return ResponseHighlightStore(root, chatId, "$message:run:$runId", identity, revision)
+        }
 
         fun deleteChat(root: File, chatId: Int): Boolean = synchronized(editors) {
             editors.keys.filter { it.chatId == chatId && it.root == root }.forEach { it.revoked = true }

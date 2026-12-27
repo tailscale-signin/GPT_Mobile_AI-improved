@@ -79,6 +79,8 @@ internal fun ResponseActionHost(
     readOnlyHighlights: Boolean = false,
     startHighlight: Boolean = false,
     initialIsolationColor: Int? = null,
+    highlightRunId: String? = null,
+    highlightStorageIdentity: String? = null,
     onHighlightTap: ((Int) -> Unit)? = null,
     pinnedTools: (@Composable () -> Unit)? = null,
     timestamp: String = "",
@@ -97,7 +99,15 @@ internal fun ResponseActionHost(
     val enabled = actions.any { it.enabled } || sources != null || revision != null || highlightAction || timestamp.isNotBlank()
     val scope = rememberCoroutineScope()
     var revealed by remember(toolbarIdentity, enabled, reserveToolbar) { mutableStateOf(false) }
-    val highlights = rememberResponseHighlights(identity, persistentChatId, allowHighlight, readOnlyHighlights, startHighlight, initialIsolationColor)
+    val highlights = rememberResponseHighlights(
+        highlightStorageIdentity ?: identity,
+        persistentChatId,
+        allowHighlight,
+        readOnlyHighlights,
+        startHighlight,
+        initialIsolationColor,
+        highlightRunId
+    )
     highlights.previewTap = onHighlightTap
     val pinned = pinRevisions || reading.alwaysShowActions || pinnedTools != null
     val visible = revealed || pinned || highlights.editing

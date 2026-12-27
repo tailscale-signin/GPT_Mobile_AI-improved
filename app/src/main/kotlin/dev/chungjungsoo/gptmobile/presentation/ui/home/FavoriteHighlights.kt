@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedManifest
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
@@ -49,10 +50,7 @@ internal fun summarizeFavoriteHighlights(
     val full = reply?.message ?: return FavoriteHighlights()
     if (!reply.persistHighlights ||
         marks.isEmpty() ||
-        full.chatId != snippet.chatId ||
-        full.id != snippet.id ||
-        full.platformType != snippet.platformType ||
-        full.activeRevisionIndex != snippet.activeRevisionIndex ||
+        !full.matchesFavoriteVersion(snippet) ||
         full.effectivePrivacyProtectedValues().isNotEmpty()
     ) {
         return FavoriteHighlights()
@@ -66,7 +64,9 @@ internal fun summarizeFavoriteHighlights(
     )
     // Large replies still expose all their colours. Only the inline rendering is bounded.
     val timeline = full.effectiveTimeline()
-    val withinPreviewBudget = full.effectiveContent().length <= INLINE_RESPONSE_RENDER_CHARACTERS &&
+    val withinPreviewBudget = full.effectiveCombinedManifest() == null &&
+        reply.originalSource == null &&
+        full.effectiveContent().length <= INLINE_RESPONSE_RENDER_CHARACTERS &&
         timeline.size <= 32 &&
         timeline.sumOf { it.content.length.toLong() } <= INLINE_RESPONSE_RENDER_CHARACTERS
     return FavoriteHighlights(inks, full.takeIf { withinPreviewBudget })
@@ -81,9 +81,14 @@ internal suspend fun readFavoriteHighlights(
 ): FavoriteHighlights {
     if (message.id <= 0 || message.chatId <= 0 || !chatRenderCacheRetentionAllowed()) return FavoriteHighlights()
     return try {
-        val marks = ResponseHighlightStore.forResponse(root, message.chatId, message.favoriteResponseIdentity()).load()
+        // Search rows carry the current run only. An archived reply needs the selected
+        // revision's original run ID before opening its mark store.
+        val archived = if (message.activeRevisionIndex >= 0) load(message) ?: return FavoriteHighlights() else null
+        if (archived != null && (!archived.persistHighlights || !archived.message.matchesFavoriteVersion(message))) return FavoriteHighlights()
+        val owner = archived?.message ?: message
+        val marks = ResponseHighlightStore.forResponse(root, owner.chatId, owner.favoriteResponseIdentity(), runId = owner.effectiveRunId()).load()
         if (marks.isEmpty()) return FavoriteHighlights()
-        val full = load(message)
+        val full = archived ?: load(message)
         if (!chatRenderCacheRetentionAllowed()) return FavoriteHighlights()
         summarizeFavoriteHighlights(message, full, marks)
     } catch (cancelled: CancellationException) {

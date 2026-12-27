@@ -148,6 +148,72 @@ class ResponseHighlightsTest {
         assertEquals(marks, ResponseHighlightStore.forResponse(directory.root, 2, "opaque").load())
     }
 
+    @Test fun runFollowsTheReplyWhenRetriesReuseLatestAndShiftHistoricalPositions() {
+        val latest = "42:gateway:device:display:token:-1:source"
+        val run = "persisted:run:one"
+        val marks = listOf(ResponseMark(page, 0, 3, opacity = 62, block = 6))
+        val chat = ResponseHighlightStore.forResponse(directory.root, 2, latest, run)
+        chat.save(emptyList(), marks)
+        val saved = directory.root.walk().single { it.isFile }
+        assertFalse(saved.path.contains(run))
+        assertFalse(saved.readText().contains(run))
+        assertEquals(emptyList<ResponseMark>(), ResponseHighlightStore.forResponse(directory.root, 2, latest).load())
+        val retry = ResponseHighlightStore.forResponse(directory.root, 2, latest, "persisted:run:two")
+        assertEquals(emptyList<ResponseMark>(), retry.load())
+        retry.save(emptyList(), listOf(ResponseMark(page, 4, 9)))
+        val history = ResponseHighlightStore.forResponse(directory.root, 2, "42:::0:", run)
+        val favorite = ResponseHighlightStore.forResponse(directory.root, 2, "42:gateway:device::1:", run)
+        assertEquals(marks, history.load())
+        assertEquals(marks, favorite.load())
+        assertEquals(emptyList<ResponseMark>(), ResponseHighlightStore.forResponse(directory.root, 2, "43:::0:", run).load())
+        assertEquals(emptyList<ResponseMark>(), ResponseHighlightStore.forResponse(directory.root, 3, "42:::0:", run).load())
+        favorite.save(marks, emptyList())
+        assertThrows(IllegalStateException::class.java) { history.save(marks, marks) }
+        assertEquals(emptyList<ResponseMark>(), chat.load())
+        assertEquals(listOf(ResponseMark(page, 4, 9)), retry.load())
+        ResponseHighlightStore.deleteChat(directory.root, 2)
+        assertThrows(IllegalStateException::class.java) { chat.save(emptyList(), marks) }
+    }
+
+    @Test fun migratingSharedOrRawFilesRetiresTheOldSlotAndRejectsStaleEditors() {
+        listOf(false, true).forEach { shared ->
+            val root = directory.newFolder()
+            val original = "42:gateway:app:run:one:-1:original"
+            val alternate = "42:archive::stop:-1:"
+            val old = if (shared) ResponseHighlightStore.forResponse(root, 2, original) else ResponseHighlightStore(root, 2, original)
+            val marks = listOf(ResponseMark(page, 0, 3))
+            old.save(emptyList(), marks)
+            ResponseHighlightStore(root, 2, alternate).save(emptyList(), listOf(ResponseMark(page, 4, 9)))
+            val active = ResponseHighlightStore.forResponse(root, 2, original, "run:one")
+            val before = active.changes.value
+            assertEquals(marks, active.load())
+            assertEquals(before + 1, active.changes.value)
+            assertThrows(IllegalStateException::class.java) { old.save(marks, emptyList()) }
+            val favorite = ResponseHighlightStore.forResponse(root, 2, alternate, "run:one")
+            assertEquals(marks, favorite.load())
+            favorite.save(marks, emptyList())
+            assertEquals(emptyList<ResponseMark>(), ResponseHighlightStore.forResponse(root, 2, "42:::0:", "run:one").load())
+            assertEquals(emptyList<ResponseMark>(), ResponseHighlightStore.forResponse(root, 2, alternate, "run:two").load())
+            assertEquals(emptyList<ResponseMark>(), ResponseHighlightStore.forResponse(root, 2, alternate).load())
+        }
+    }
+
+    @Test fun runLookupRespectsEarlierErasureAndBlankRunIdsStillUseSharedOwner() {
+        val latest = "42:gateway:app:run:one:-1:original"
+        val alternate = "42:archive::stop:-1:"
+        val marks = listOf(ResponseMark(page, 0, 3))
+        ResponseHighlightStore(directory.root, 2, alternate).save(emptyList(), marks)
+        val original = ResponseHighlightStore.forResponse(directory.root, 2, latest, " ")
+        original.save(emptyList(), marks)
+        val reader = ResponseHighlightStore.forResponse(directory.root, 2, alternate)
+        assertEquals(marks, reader.load())
+        reader.save(marks, emptyList())
+        val stable = ResponseHighlightStore.forResponse(directory.root, 2, alternate, "run:one")
+        assertEquals(emptyList<ResponseMark>(), stable.load())
+        stable.save(emptyList(), marks)
+        assertEquals(emptyList<ResponseMark>(), ResponseHighlightStore.forResponse(directory.root, 2, latest, "run:two").load())
+    }
+
     @Test fun distinctReadersReceiveOnlyTheirChatsWritesAndDeletes() {
         val chat = ResponseHighlightStore.forResponse(directory.root, 3, "12:x:y:1:doc")
         val favorite = ResponseHighlightStore.forResponse(directory.root, 3, "12:::1:")

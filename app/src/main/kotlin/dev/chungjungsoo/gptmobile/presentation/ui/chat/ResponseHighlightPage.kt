@@ -43,6 +43,9 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 
+internal fun sharedHighlightPageKey(page: String, text: String): String =
+    responsePageKey("shared-response-v2", page, text)
+
 /** The modifier belongs directly on the final text, inside any padding and horizontal scroll. */
 @Composable
 internal fun ResponsePage(
@@ -58,7 +61,7 @@ internal fun ResponsePage(
         return
     }
     val block = LocalHighlightBlock.current
-    val pageKey = remember(page, text.text) { responsePageKey("shared-response-v2", page, text.text) }
+    val pageKey = remember(page, text.text) { sharedHighlightPageKey(page, text.text) }
     val legacy = remember(document, page, text.text) { responsePageKey(document, page, text.text) }
     val marks = remember(state.marks, pageKey, legacy, block) {
         state.marks.filter { (it.block == -1 || it.block == block) && (it.matches(pageKey, text.text) || it.matches(legacy, text.text)) }

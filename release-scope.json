@@ -607,7 +607,12 @@
     "app/src/main/res/values/highlight_isolation.xml",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/conversation/ResponseHighlightsTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HighlightEditingTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/FavoriteHighlightsTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/FavoriteHighlightsTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/VoiceHighlightInstrumentedTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceIsolationInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/FavoritePresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceScreen.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/FavoritePresentationTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

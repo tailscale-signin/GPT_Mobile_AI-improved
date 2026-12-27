@@ -22,9 +22,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalResponseHighlights
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseDocument
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponsePage
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatAnswerFeedback
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberPrivacyProtectedText
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.sharedHighlightPageKey
 
 /** The visible voice answer uses the exact speech projection; richer content stays explicitly available. */
 @Composable
@@ -39,27 +44,25 @@ internal fun VoiceAnswerPresentation(
     color: Color = MaterialTheme.colorScheme.onSurface,
     details: @Composable () -> Unit
 ) {
-    if (LocalVoiceMessageControls.current == null || !enabled) {
+    if (!enabled) {
         details()
         return
     }
+    if (LocalVoiceMessageControls.current == null) {
+        SavedSpokenHighlights(text, identity, privacyProtectedValues, details)
+        return
+    }
     val speech = remember(text, isLoading) { VoiceSpeechText.project(text, final = !isLoading) }
-    val hasDetails = hasAdditionalDetails || richText.isNotBlank() && (richText != speech || VoiceSpeechText.hasDetails(text))
-    var expanded by rememberSaveable(identity) { mutableStateOf(false) }
+    val marks = LocalResponseHighlights.current?.marks.orEmpty()
+    val hasRichMarks = remember(marks, speech) {
+        marks.isNotEmpty() && sharedHighlightPageKey(SPOKEN_PAGE, speech).let { key -> marks.any { it.page != key } }
+    }
+    val hasDetails = hasAdditionalDetails || hasRichMarks || richText.isNotBlank() && (richText != speech || VoiceSpeechText.hasDetails(text))
+    var expanded by rememberSaveable(identity, hasRichMarks) { mutableStateOf(hasRichMarks) }
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Spoken answer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (speech.isNotBlank()) {
-            // A transformation can assemble a new literal from disjoint source runs.
-            // Withhold receipt colour unless the displayed text is itself unchanged;
-            // the original rich view retains its existing verbatim-source proof.
-            val annotated = rememberPrivacyProtectedText(
-                AnnotatedString(speech),
-                values = privacyProtectedValues,
-                sourceText = text
-            )
-            SelectionContainer {
-                Text(annotated, Modifier.testTag("voice_spoken_answer").chatAnswerFeedback(), style = MaterialTheme.typography.bodyLarge, color = color)
-            }
+            SpokenPassage(speech, text, identity, privacyProtectedValues, color)
         } else if (!isLoading && hasDetails) {
             Text("This response contains visual details. Open them below.", style = MaterialTheme.typography.bodyMedium)
         } else if (!isLoading) {
@@ -75,5 +78,53 @@ internal fun VoiceAnswerPresentation(
             }
             if (expanded) details()
         }
+    }
+}
+
+private const val SPOKEN_PAGE = "voice:spoken"
+
+/** Spoken text can omit URLs and markup. Its character offsets never apply to raw Markdown. */
+@Composable
+private fun SpokenPassage(speech: String, text: String, identity: Any, privacyValues: List<String>, color: Color) {
+    val annotated = rememberPrivacyProtectedText(AnnotatedString(speech), values = privacyValues, sourceText = text)
+    val style = MaterialTheme.typography.bodyLarge.copy(color = color)
+    val surface = Modifier.testTag("voice_spoken_answer").chatAnswerFeedback()
+    if (LocalResponseHighlights.current == null) {
+        SelectionContainer { Text(annotated, surface, style = style) }
+    } else {
+        ResponseDocument(identity) {
+            ResponsePage(SPOKEN_PAGE, annotated, style) { value, ink, layout ->
+                Text(value, surface.then(ink), style = style, onTextLayout = layout)
+            }
+        }
+    }
+}
+
+/** A voice mark must keep its original speech projection when a saved reply opens in a text reader. */
+@Composable
+internal fun SavedSpokenHighlights(
+    text: String,
+    identity: Any,
+    privacyProtectedValues: List<String>,
+    content: @Composable () -> Unit
+) {
+    val marks = LocalResponseHighlights.current?.marks.orEmpty()
+    if (marks.isEmpty()) {
+        content()
+        return
+    }
+    val source = remember(text) { ConversationSubject.withoutMetadata(text) }
+    val spoken = remember(source) { VoiceSpeechText.project(source) }
+    val page = remember(spoken) { sharedHighlightPageKey(SPOKEN_PAGE, spoken) }
+    if (marks.none { it.matches(page, spoken) }) {
+        content()
+        return
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Spoken answer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SpokenPassage(spoken, source, identity, privacyProtectedValues, MaterialTheme.colorScheme.onSurface)
+        }
+        if (spoken != source || marks.any { it.page != page }) content()
     }
 }

@@ -751,7 +751,7 @@ fun HomeScreen(
                         }
                     }
 
-                    HomeTab.FAVORITES -> FavoritesTab(homeViewModel, platformState, openExistingChat)
+                    HomeTab.FAVORITES -> FavoritesTab(homeViewModel, platformState, onExistingChatClick)
                 }
             }
             ConversationOrganizationTargets(

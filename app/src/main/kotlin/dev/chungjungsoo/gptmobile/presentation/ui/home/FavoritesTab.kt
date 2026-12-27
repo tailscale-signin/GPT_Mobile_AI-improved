@@ -82,6 +82,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog as Dialog
@@ -141,6 +142,7 @@ private data class FavoriteDetail(val reply: FavoritePreview, val action: Favori
 @Composable
 internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onChat: (ChatRoomV2, Int?) -> Unit) {
     val state by model.favoriteState.collectAsStateWithLifecycle()
+    val settings by model.featureSettings.collectAsStateWithLifecycle()
     val groups by model.favoriteGroups.collectAsStateWithLifecycle()
     val selected by model.selectedFavoriteGroup.collectAsStateWithLifecycle()
     val assignments by model.messageGroups.collectAsStateWithLifecycle()
@@ -221,6 +223,7 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                         group = assignments[message.id],
                         groups = groups,
                         loadPreview = model::loadFavoritePreview,
+                        settings = settings,
                         highlights = highlights[message.id] ?: FavoriteHighlights(),
                         onIsolate = { act(message, FavoriteAction.OPEN, it) },
                         onOpen = { act(message, FavoriteAction.OPEN) },
@@ -275,6 +278,9 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                         FavoriteReplyContent(
                             message = message,
                             persistent = opened.reply.persistHighlights,
+                            settings = settings,
+                            originalSource = opened.reply.originalSource,
+                            loadCombinedBlocks = model::favoriteDocumentBlocks,
                             tools = tools,
                             startHighlight = opened.action == FavoriteAction.HIGHLIGHT,
                             startTools = opened.action == FavoriteAction.TOOLS,
@@ -427,6 +433,7 @@ internal fun FavoriteReplyCard(
     group: String?,
     groups: List<String>,
     loadPreview: suspend (MessageV2) -> FavoritePreview?,
+    settings: AppFeatureSettings = AppFeatureSettings(),
     highlights: FavoriteHighlights? = null,
     onIsolate: ((Int) -> Unit)? = null,
     onOpen: () -> Unit,
@@ -465,7 +472,7 @@ internal fun FavoriteReplyCard(
                 }
                 IconButton(onClick = onRemove) { Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite), tint = colors.primary) }
             }
-            FavoriteCardPreview(message, info, onIsolate = onIsolate, load = loadPreview)
+            FavoriteCardPreview(message, info, onIsolate = onIsolate, settings = settings, load = loadPreview)
             FavoriteInkRow(message.id, info.inks) { color -> onIsolate?.invoke(color) ?: onOpen() }
             HorizontalDivider(Modifier.padding(top = if (info.inks.isEmpty()) 14.dp else 2.dp), color = colors.outlineVariant.copy(alpha = .28f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

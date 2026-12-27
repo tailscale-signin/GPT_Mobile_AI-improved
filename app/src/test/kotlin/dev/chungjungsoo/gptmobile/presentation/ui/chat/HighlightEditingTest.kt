@@ -2,12 +2,33 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class HighlightEditingTest {
+    @get:Rule val files = TemporaryFolder()
+
+    @Test fun retainedCombinedSourceCannotReadOrEraseFinalAnswerOrAnotherProfile() {
+        val key = sharedHighlightPageKey("prose:0:0", "Hello")
+        val mark = ResponseMark(key, 0, 5)
+        fun source(profile: String, attempt: String) =
+            ResponseHighlightStore.forResponse(files.root, 9, retainedHighlightIdentity(39, "final:1", profile, attempt))
+        val final = ResponseHighlightStore.forResponse(files.root, 9, "39:lead:final:1:-1:", "final:1")
+        val lead = source("lead", "reply:1")
+        final.save(emptyList(), listOf(mark))
+        assertTrue(lead.load().isEmpty())
+        lead.save(emptyList(), listOf(mark))
+        assertTrue(source("lead:reply", "1").load().isEmpty())
+        assertTrue(source("lead", "reply:2").load().isEmpty())
+        source("lead", "reply:1").save(listOf(mark), emptyList())
+        assertEquals(listOf(mark), final.load())
+    }
+
     private val first = ResponseMark("prose", 0, 5)
     private val second = ResponseMark("code", 9, 12, opacity = 84)
     private val blue = first.copy(start = 6, end = 12, color = 0xFF64B5F6.toInt(), label = "Blue")

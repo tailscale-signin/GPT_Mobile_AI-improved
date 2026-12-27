@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import kotlinx.coroutines.async
@@ -660,6 +661,80 @@ class LocalDelegationCoordinatorTest {
         )
         assertEquals("Products supplied by the shopping tool.", coordinator.delegate(target, task, 256, tools, "amazon-task"))
         assertEquals(1, calls)
+    }
+
+    @Test fun requiredReviewWithholdsDraftAfterTransportFailureInvalidJsonOrTimeout() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val worker = writer.copy(uid = target.uid, model = "gpt-4.1-mini")
+        val reviewer = writer.copy(uid = "independent", model = "gpt-5-mini")
+        val policy = config.withRemoteWorkersAllowed(true).copy(
+            reviewerProfileUid = reviewer.uid,
+            reviewMode = DelegationReviewMode.REQUIRED,
+            reviewerRetryLimit = 0,
+            reviewTimeoutSeconds = 15
+        )
+        for (failure in listOf("dns", "malformed", "timeout", "correction disabled")) {
+            var reviews = 0
+            val coordinator = LocalDelegationCoordinator(
+                writer,
+                { policy.copy(reviewerAutoCorrect = failure != "correction disabled") },
+                { listOf(worker, reviewer) },
+                { _, _, _ -> "Unreviewed claim [S1]." },
+                generateReviewerWithProgress = { _, _, _, _, _ ->
+                    reviews++
+                    when (failure) {
+                        "dns" -> throw java.net.UnknownHostException("Unable to resolve host")
+                        "timeout" -> {
+                            delay(20_000)
+                            "late"
+                        }
+                        "correction disabled" -> """{"review_score":90,"verdict":"CORRECTED","issues":[],"corrections":"Replacement."}"""
+                        else -> "invalid verdict"
+                    }
+                },
+                nowMs = { testScheduler.currentTime }
+            )
+            val result = coordinator.executeTask(worker, "Check evidence", 512).orEmpty()
+            assertEquals(failure, 1, reviews)
+            assertTrue(result, result.startsWith("[REVIEW_REJECTED]"))
+            assertFalse("Unreviewed claim" in result)
+            assertEquals(if (failure == "correction disabled") listOf(90) else emptyList(), coordinator.reviewerScoresSnapshot())
+        }
+    }
+
+    @Test fun requiredReviewDiscardsCheckpointAtPreparationDeadline() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val worker = writer.copy(uid = target.uid, model = "gpt-4.1-mini")
+        val reviewer = writer.copy(uid = "independent", model = "gpt-5-mini")
+        val policy = config.withRemoteWorkersAllowed(true).copy(
+            processingOwnership = 0,
+            reviewerProfileUid = reviewer.uid,
+            reviewMode = DelegationReviewMode.REQUIRED,
+            preparationTimeoutSeconds = 30,
+            reviewTimeoutSeconds = 90,
+            timeToFirstTokenTimeoutSeconds = 60,
+            maxDelegateRuntimeSeconds = 120,
+            deepResearch = config.deepResearch.copy(enabled = false)
+        )
+        var reviews = 0
+        val coordinator = LocalDelegationCoordinator(
+            writer,
+            { policy },
+            { listOf(worker, reviewer) },
+            { _, _, _ -> "Unreviewed repository evidence." },
+            generateReviewerWithProgress = { _, _, _, _, _ ->
+                reviews++
+                delay(60_000)
+                "too late"
+            },
+            nowMs = { testScheduler.currentTime }
+        )
+        val result = coordinator.prepare("Check repository changes", emptyList(), "deadline", targetOverride = worker)
+        assertEquals(1, reviews)
+        assertEquals(LocalResearchOutcome.FAILED, result.outcome)
+        assertTrue(result.handoff, result.handoff.startsWith("[REVIEW_REJECTED][PREPARATION_TIMEOUT]"))
+        assertFalse("Unreviewed repository evidence" in result.handoff)
+        assertTrue(result.assistPackets.isEmpty())
     }
 
     @Test fun `reviewer DNS failure retains unverified evidence and stops identical retries`() = runTest {

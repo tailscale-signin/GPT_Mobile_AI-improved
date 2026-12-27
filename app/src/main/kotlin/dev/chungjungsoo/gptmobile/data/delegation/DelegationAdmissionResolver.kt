@@ -19,7 +19,7 @@ object DelegationAdmissionResolver {
         val candidates = DelegationPolicyResolver.ranked(profiles, policy, primary, reserved)
         val worker = DelegationPolicyResolver.preferredWorker(candidates, policy)
         val reviewer = reserved?.takeIf {
-            reviewerEligible(it, policy, primary) && worker != null && CanonicalModelIdentity.independence(it, worker) == ModelIndependence.DIFFERENT
+            worker != null && reviewerEligible(it, policy, primary, worker)
         }
         val required = policy.reviewerEnabled && policy.reviewMode == DelegationReviewMode.REQUIRED
         val reason = when {
@@ -40,7 +40,7 @@ object DelegationAdmissionResolver {
                                 it.model.isBlank() -> listOf("MISSING_MODEL")
                                 else -> emptyList()
                             }
-                        ).joinToString()
+                        ).distinct().joinToString()
                 }.orEmpty().ifBlank { "REVIEWER_MISSING_OR_CONFLICTING" }
                 "Independent reviewer unavailable: $details. ${if (required) "Preparation paused." else "Preparation may proceed with unverified evidence."}"
             }

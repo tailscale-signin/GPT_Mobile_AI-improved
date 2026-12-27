@@ -28,7 +28,9 @@ enum class DelegationBlockReason {
     CLOUD_DENIED,
     LOCAL_RUNTIME_BUSY,
     NOT_APPROVED,
-    MISSING_PROFILE
+    MISSING_PROFILE,
+    MISSING_MODEL,
+    MODEL_INDEPENDENCE_UNKNOWN
 }
 
 /** Metadata inspection only: no network, native load, or billable request. */
@@ -49,6 +51,15 @@ object DelegationPolicyResolver {
 
     fun reasons(candidate: PlatformV2, config: ModelDelegationSettings, primary: PlatformV2? = null, reviewer: PlatformV2? = null): List<DelegationBlockReason> = buildList {
         if (!candidate.enabled) add(DelegationBlockReason.DISABLED)
+        // Existing private LLAMA and Ollama profiles can ask their server for its default model.
+        val serverDefault = candidate.model.isEmpty() &&
+            (candidate.compatibleType == ClientType.LLAMA || candidate.compatibleType == ClientType.OLLAMA) &&
+            candidate.isPrivateDestination()
+        if (candidate.model.isBlank() && !serverDefault) {
+            add(DelegationBlockReason.MISSING_MODEL)
+        } else if (config.reviewerEnabled && config.reviewMode == DelegationReviewMode.REQUIRED && CanonicalModelIdentity.resolve(candidate).canonical == null) {
+            add(DelegationBlockReason.MODEL_INDEPENDENCE_UNKNOWN)
+        }
         if (candidate.uid == primary?.uid || sameModel(candidate, primary)) add(DelegationBlockReason.PRIMARY_CONFLICT)
         if (sameModel(candidate, reviewer)) add(DelegationBlockReason.REVIEWER_CONFLICT)
         if (candidate.excludesMemory() || config.reservedForGateway(candidate)) add(DelegationBlockReason.PRIVACY_RESTRICTED)

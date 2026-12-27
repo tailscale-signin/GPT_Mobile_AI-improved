@@ -14,6 +14,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -127,6 +130,46 @@ class UltraLimitControlsTest {
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
         compose.onNodeWithTag("ultra_number_set").performClick()
         compose.runOnIdle { assertEquals(initial.copy(crawlDepth = 2), settings) }
+    }
+
+    @Test fun steppedSlidersExposeTheirActualIncrementsAndAnnounceExactTypedValues() {
+        show()
+        compose.onNodeWithText("Preparation time").performClick()
+        val slider = compose.onNodeWithContentDescription("Preparation time")
+        val info = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(30f..3600f, info.range)
+        assertEquals(118, info.steps)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(info.current + 30f) }
+        val input = compose.onNodeWithTag("ultra_number_input")
+        input.assertTextContains("210").performTextReplacement("211")
+        assertEquals("3 min 31 s", slider.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        compose.onNodeWithTag("ultra_number_set").performClick()
+        compose.runOnIdle { assertEquals(211, settings.preparationTimeoutSeconds) }
+    }
+
+    @Test fun unevenAndTwoValueChunkRangesStayAdjustableAtBothEnds() {
+        settings = initial.copy(maxInputTokensPerDelegate = 1602, chunkSizeTokens = 1000).normalized()
+        show()
+        compose.onNodeWithTag("delegation_advanced").performClick()
+        compose.onNodeWithText("Calls and tokens").performScrollTo().performClick()
+        compose.onNodeWithText("Tokens per chunk").performScrollTo().performClick()
+        val slider = compose.onNodeWithContentDescription("Tokens per chunk")
+        val info = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(1000f..1602f, info.range)
+        assertEquals(1, info.steps)
+        val input = compose.onNodeWithTag("ultra_number_input")
+        for (target in listOf(1301, 1602, 1301, 1000)) {
+            slider.performSemanticsAction(SemanticsActions.SetProgress) { it(target.toFloat()) }
+            input.assertTextContains(target.toString())
+        }
+        compose.onNodeWithTag("ultra_number_cancel").performClick()
+        editNumber("Input tokens per specialist", 1001)
+        compose.onNodeWithText("Tokens per chunk").performScrollTo().performClick()
+        slider.assertDoesNotExist()
+        compose.onNode(hasText("1001") and hasAnyAncestor(isDialog())).performClick()
+        input.assertTextContains("1001")
+        compose.onNodeWithTag("ultra_number_set").performClick()
+        compose.runOnIdle { assertEquals(1001, settings.chunkSizeTokens) }
     }
 
     @Test fun pausedRunsStillClampDependentChunksWhenInputShrinks() {

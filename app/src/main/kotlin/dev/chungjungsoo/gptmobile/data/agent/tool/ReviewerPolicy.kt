@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.CanonicalModelIdentity
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.delegation.ModelIndependence
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
@@ -27,9 +28,10 @@ internal fun reservedReviewer(config: ModelDelegationSettings, profiles: List<Pl
     }
 }
 
-internal fun reviewerEligible(candidate: PlatformV2, config: ModelDelegationSettings, source: PlatformV2): Boolean =
+internal fun reviewerEligible(candidate: PlatformV2, config: ModelDelegationSettings, source: PlatformV2, worker: PlatformV2? = null): Boolean =
     candidate.enabled &&
         CanonicalModelIdentity.independence(candidate, source) == ModelIndependence.DIFFERENT &&
+        (worker == null || CanonicalModelIdentity.independence(candidate, worker) == ModelIndependence.DIFFERENT) &&
         candidate.model.isNotBlank() &&
         !config.reservedForGateway(candidate) &&
         !candidate.excludesMemory() &&
@@ -37,6 +39,20 @@ internal fun reviewerEligible(candidate: PlatformV2, config: ModelDelegationSett
         !(source.compatibleType == ClientType.LITERT_LM && candidate.compatibleType == ClientType.LITERT_LM)
 
 internal fun sameDelegationModel(candidate: PlatformV2, reserved: PlatformV2?): Boolean = DelegationPolicyResolver.sameModel(candidate, reserved)
+
+internal val ModelDelegationSettings.requiresIndependentReview: Boolean
+    get() = reviewerEnabled && reviewMode == DelegationReviewMode.REQUIRED
+
+/** Only coordinator-generated review results enter here. Never search inside untrusted draft text for a verdict. */
+internal fun ModelDelegationSettings.reviewHandoff(reviewed: String): String {
+    if (!requiresIndependentReview) return reviewed
+    return when {
+        reviewed.startsWith("[Reviewer Score:") || reviewed.startsWith("[REVIEW_REJECTED]") -> reviewed
+        reviewed.startsWith("[REVIEW_TIMEOUT]") -> "[REVIEW_REJECTED][REVIEW_TIMEOUT] Required review timed out. Continue independently."
+        reviewed.startsWith("[REVIEW_INPUT_TOO_LARGE]") -> "[REVIEW_REJECTED][REVIEW_INPUT_TOO_LARGE] The draft exceeded reviewer capacity. Continue independently."
+        else -> "[REVIEW_REJECTED][REVIEW_UNAVAILABLE] Required review could not be completed. Continue independently."
+    }
+}
 
 internal data class ReviewerAssessment(val score: Int, val verdict: String, val issues: List<String>, val corrections: String?)
 

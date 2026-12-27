@@ -45,4 +45,15 @@ class UsageMathTest {
         assertEquals("approved-remote", InferenceRouting.choose(candidates, "", true, false, true).profileId)
         assertEquals(null, InferenceRouting.choose(candidates.take(1), "", true, true, false).profileId)
     }
+
+    @Test fun explicitOrderAppliesOnlyAfterSelectionConsentAndHardwareChecks() {
+        val server = InferenceCandidate("server", false)
+        val phone = InferenceCandidate("phone", true)
+        val candidates = listOf(phone, server)
+        assertEquals(server.id, InferenceRouting.choose(candidates.reversed(), "", true, false, false, preserveOrder = true).profileId)
+        assertEquals(phone.id, InferenceRouting.choose(candidates, "", true, false, true, preserveOrder = true).profileId)
+        assertEquals(server.id, InferenceRouting.choose(candidates, "", true, true, false, preserveOrder = true).profileId)
+        assertEquals(null, InferenceRouting.choose(candidates, phone.id, false, true, false, preserveOrder = true).profileId)
+        assertEquals(null, InferenceRouting.choose(candidates, "missing", false, false, false, preserveOrder = true).profileId)
+    }
 }

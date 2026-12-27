@@ -80,6 +80,11 @@ def main():
         'crawl/CrawlerReaders.kt', 'crawl/CachedPageReader.kt', 'crawl/CrawlerCompanionEvidence.kt', 'crawl/CrawlerCompanionGrant.kt',
         'crawl/CrawlerIntelligenceEvidence.kt', 'crawl/CrawlerResourcePool.kt',
         'crawl/CrawlerIntelligenceController.kt', 'crawl/CrawlerProfileResolver.kt',
+        'crawl/GatewayCrawlController.kt', 'crawl/GatewayCrawlProtocol.kt', 'network/gateway/GatewayWebFilters.kt',
+        'agent/ToolContractFingerprint.kt', 'agent/StatusAnswerPolicy.kt', 'agent/DirectFactRoute.kt',
+        'agent/AdaptiveIntelligenceController.kt', 'agent/SafetyCriticalIntent.kt',
+        'agent/SourceAcquisitionIntent.kt', 'agent/tool/CurrentTemperature.kt', 'agent/tool/PublicSearchPage.kt', 'retrieval/RetrievalDeadline.kt',
+        'delegation/CanonicalModelIdentity.kt', 'github/GatewayChatProfilePolicy.kt',
         'model/CrawlerIntelligenceSettings.kt', 'model/ClientType.kt', 'model/FreeAiProvider.kt',
         'database/entity/PlatformV2.kt', 'research/ResearchStorageGate.kt', 'retrieval/RetrievalPageAdmission.kt',
         'network/gateway/GatewayCrawlerTransport.kt',
@@ -116,6 +121,14 @@ def main():
             raise SystemExit('Required production test is missing: ' + path)
 
     declarations = {
+        'GatewaySession.kt': header('network.gateway') +
+            selected('network/gateway/GatewayWebClient.kt', 'internal class GatewayWebSession(', '\nclass GatewayWebClient') +
+            selected('network/gateway/GatewayAPIImpl.kt', 'internal class GatewayCapabilityDiscoveryException(', '\nprivate data class GatewayCapabilityDecodeIssue'),
+        'IntelligenceLookup.kt': header('agent') +
+            selected('agent/IntelligenceExecutionPolicy.kt', 'internal enum class IntelligenceTaskKind', '\n\n/**') + '\n' +
+            'internal object IntelligenceExecutionPolicy {\n' +
+            selected('agent/IntelligenceExecutionPolicy.kt', '        private val greeting', '        private fun complex') +
+            selected('agent/IntelligenceExecutionPolicy.kt', '        private fun atomicVitalStatusLookup', '        private fun desiredReviews') + '}\n',
         'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
         'ContractVersion.kt': header('agent') + selected('agent/AgentContractValidation.kt', 'data class AgentContractVersion(', '\ninternal '),
         'ReasoningMode.kt': header('context') + 'import kotlinx.serialization.Serializable\n' + selected('context/ReasoningPolicy.kt', '@Serializable\nenum class ReasoningMode', '\n\n'),
@@ -129,17 +142,14 @@ def main():
         'SpecialUseAddress.kt': header('agent.tool') + 'import java.net.InetAddress\nimport java.net.Inet4Address\nimport java.net.Inet6Address\n' +
             selected('agent/tool/ReadUrlTool.kt', 'internal object SpecialUseAddress {', '\nprivate enum class RedirectRefusal'),
         'EndpointLocality.kt': header('model') + selected('model/ModelDelegationSettings.kt', 'fun ClientType.isLocalPlatform()', '\n/** UI workload presets'),
+        'GatewayProfileIdentity.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.research.researchHash\n' +
+            selected('network/gateway/GatewayExclusivePolicy.kt', 'internal fun gatewayExclusiveConnectionKey(', '\ninternal fun IntelligenceEffort') +
+            selected('network/gateway/GatewayAvailability.kt', 'internal fun validGatewayAvailabilityModel(', '\n') + '\n',
         'DelegationReasons.kt': header('delegation') + 'import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.model.*\n' +
+            selected('delegation/DelegationAdmissionResolver.kt', 'enum class DelegationReviewMode', '\n\n') + '\n' +
             selected('delegation/DelegationPolicyResolver.kt', 'enum class DelegationBlockReason {', '\n/** Metadata inspection') +
             'object DelegationPolicyResolver {\n' +
-            selected('delegation/DelegationPolicyResolver.kt', '    fun reasons(', '\n    /** Exact duplicate') +
-            '''
-    private fun sameModel(first: PlatformV2?, second: PlatformV2?): Boolean {
-        if (first == null || second == null) return false
-        error("Canonical model comparisons outside crawler resolver calls are not qualified by this harness")
-    }
-}
-''',
+            selected('delegation/DelegationPolicyResolver.kt', '    fun reasons(', '\n    /** An admitted self-check') + '}\n',
         'DelegationSettings.kt': header('model') + '''
 data class ModelDelegationSettings(
     val enabled: Boolean = false,
@@ -147,9 +157,13 @@ data class ModelDelegationSettings(
     val allowRemoteWorkers: Boolean = false,
     val cloudPermission: dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission = dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.INHERIT,
     val approvedWorkerUids: List<String>? = null,
+    val reviewerEnabled: Boolean = false,
+    val reviewMode: dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode = dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.BEST_EFFORT,
+    val reservedGatewayConnections: Set<String> = emptySet(),
     val targetProfileUid: String = ""
 ) {
-''' + selected('model/ModelDelegationSettings.kt', '    fun remoteWorkersAllowed()', '\n    /** Research depth') + '}\n',
+''' + selected('model/ModelDelegationSettings.kt', '    fun remoteWorkersAllowed()', '\n    /** Research depth') +
+            selected('model/ModelDelegationSettings.kt', '    internal fun reservedForGateway(', '\n    fun normalized()') + '}\n',
     }
     for name, body in declarations.items():
         (source / name).write_text(body)

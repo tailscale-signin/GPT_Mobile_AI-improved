@@ -31,6 +31,8 @@ import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import org.junit.Assert.assertEquals
@@ -127,6 +129,78 @@ class UltraTeamMembersTest {
         }
     }
 
+    @Test fun requiredReviewBlocksUnknownHelpersInEitherSelectionOrderAndBestEffortAllowsThem() {
+        val blank = local.copy(uid = "blank", name = "Empty", model = "")
+        show(profilesForTest + blank)
+        click("ultra_review")
+        choose("Required")
+        click("ultra_helpers")
+        val unknown = compose.onNodeWithTag("ultra_approved_local")
+        val missing = compose.onNodeWithTag("ultra_approved_blank")
+        unknown.assertIsNotEnabled().assertTextContains("Model identity unavailable for independent review.")
+        missing.assertIsNotEnabled().assertTextContains("Choose a model for this profile.")
+        click("ultra_reviewer_model")
+        candidate(reviewer, 91)
+        compose.onNodeWithText("Recorded score 91/100").performClick()
+        click("delegate_model_dropdown")
+        candidate(local, 74)
+        compose.onNodeWithText("Recorded score 74/100").assertIsNotEnabled()
+        candidate(helper, 82)
+        compose.onNodeWithText("Recorded score 82/100").performClick()
+        choose("Best effort")
+        unknown.assertIsEnabled()
+        missing.assertIsNotEnabled()
+        click("delegate_model_dropdown")
+        candidate(local, 74)
+        compose.onNodeWithText("Recorded score 74/100").performClick()
+        compose.runOnIdle {
+            val admission = DelegationAdmissionResolver.resolve(config, profilesForTest, writer)
+            assertEquals(local, admission.worker)
+            assertFalse(admission.blocked)
+            assertTrue(admission.warning != null)
+        }
+        choose("No switch")
+        choose("Required")
+        compose.onNodeWithTag("ultra_helpers").assertTextContains("Private · Unavailable")
+        compose.runOnIdle {
+            assertEquals(local.uid, config.targetProfileUid)
+            assertTrue(DelegationAdmissionResolver.resolve(config, profilesForTest, writer).blocked)
+        }
+    }
+
+    @Test fun customAndEmptyApprovalsRequireAnExplicitReturnToAllEligibleHelpers() {
+        val original = config
+        val restore = show()
+        click("ultra_helpers")
+        val reset = compose.onNodeWithText("Use all eligible helpers")
+        reset.assertDoesNotExist()
+        click("ultra_approved_helper")
+        compose.runOnIdle { assertEquals(listOf(helper.uid), config.approvedWorkerUids) }
+        reset.performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(original, config) }
+        click("ultra_approved_helper")
+        click("ultra_approved_helper")
+        restore.emulateSavedInstanceStateRestore()
+        val empty = original.copy(approvedWorkerUids = emptyList())
+        compose.runOnIdle {
+            assertEquals(empty, config)
+            assertTrue(DelegationPolicyResolver.ranked(profilesForTest, config, writer).isEmpty())
+            busy = true
+        }
+        reset.assertIsNotEnabled()
+        compose.runOnIdle { busy = false }
+        reset.performScrollTo().performClick()
+        reset.assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(original, config)
+            val start = AppFeatureSettings(delegation = original)
+            val restricted = start.copy(delegation = empty)
+            val stored = FeatureSettingsJson.merge(null, start, restricted)
+            val updated = FeatureSettingsJson.merge(stored, restricted, start.copy(delegation = config))
+            assertEquals(original, FeatureSettingsJson.decode(updated).delegation)
+        }
+    }
+
     @Test fun privacyAndAvailabilityUpdateLiveWithoutErasingSavedAssignments() {
         val disabled = local.copy(uid = "disabled", name = "Paused", enabled = false)
         val free = local.copy(uid = "free", name = "Free", model = "openrouter/free")
@@ -191,6 +265,25 @@ class UltraTeamMembersTest {
             assertTrue(DelegationPolicyResolver.allowsAutomaticFallback(config))
             assertEquals(listOf(reviewer, helper), DelegationPolicyResolver.ranked(profilesForTest, config, writer))
         }
+    }
+
+    @Test fun disablingReviewReleasesTheReviewerAndKeepsItsSavedAssignment() {
+        config = config.copy(reviewerProfileUid = reviewer.uid, reviewMode = DelegationReviewMode.REQUIRED).normalized()
+        val restore = show()
+        click("ultra_review")
+        choose("Off")
+        restore.emulateSavedInstanceStateRestore()
+        click("ultra_helpers")
+        compose.onNodeWithTag("ultra_approved_reviewer").assertIsEnabled()
+        compose.runOnIdle {
+            assertFalse(config.reviewerEnabled)
+            assertEquals(reviewer.uid, config.reviewerProfileUid)
+            assertTrue(DelegationAdmissionResolver.resolve(config, profilesForTest, writer).reviewer == null)
+        }
+        choose("Required")
+        compose.onNodeWithTag("ultra_approved_reviewer").assertIsNotEnabled()
+        compose.onNodeWithTag("ultra_reviewer_model").assertTextContains("Score 91/100", substring = true)
+        compose.runOnIdle { assertEquals(reviewer, DelegationAdmissionResolver.resolve(config, profilesForTest, writer).reviewer) }
     }
 
     @Test fun reviewLimitsRespectBoundsAndHelperLedLock() {

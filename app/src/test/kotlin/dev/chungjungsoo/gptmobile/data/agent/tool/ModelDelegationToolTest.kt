@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode
 import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareState
 import dev.chungjungsoo.gptmobile.data.localruntime.DeviceThermalState
@@ -56,9 +57,43 @@ class ModelDelegationToolTest {
     }
 
     private val source = PlatformV2(uid = "source", name = "Main", compatibleType = ClientType.OPENAI)
-    private val target = PlatformV2(uid = "target", name = "Local", compatibleType = ClientType.LLAMA, apiUrl = "http://192.168.1.20:8080/v1")
+    private val target = PlatformV2(uid = "target", name = "Local", compatibleType = ClientType.LLAMA, apiUrl = "http://192.168.1.20:8080/v1", model = "server-model")
     private val enabled = ModelDelegationSettings(enabled = true, processingOwnership = 50, targetProfileUid = target.uid, localPlatformsOnly = false, maxCallsPerTurn = 1)
     private val task = buildJsonObject { put("task", "Summarize this text") }
+
+    @Test
+    fun automaticAndFallbackDispatchHonorExplicitOrderAcrossDeviceTypes() = runTest {
+        val local = target.copy(uid = "phone", compatibleType = ClientType.LITERT_LM, model = "phone-model")
+        val hardware = { DeviceHardwareState(thermalState = DeviceThermalState.NORMAL, batteryPct = 80, isCharging = false, isPowerSaveMode = false) }
+        val serverFirst = enabled.copy(targetProfileUid = "", approvedWorkerUids = listOf(target.uid, local.uid))
+        val phoneFirst = serverFirst.copy(approvedWorkerUids = listOf(local.uid, target.uid))
+        val complex = buildJsonObject { put("task", "Compare the architecture options") }
+        val dispatched = mutableListOf<String>()
+        fun tool(config: ModelDelegationSettings) = ModelDelegationTool(source, { config }, { listOf(local, target) }, hardware) { profile, _, _ ->
+            dispatched += profile.uid
+            "Done"
+        }
+        assertFalse(tool(serverFirst).execute("automatic", task).isError)
+        assertFalse(tool(phoneFirst).execute("complex", complex).isError)
+        assertFalse(tool(serverFirst.copy(targetProfileUid = "removed", fallbackPolicy = DelegationFallback.APPROVED_ORDER)).execute("fallback", task).isError)
+        assertFalse(tool(serverFirst.copy(targetProfileUid = local.uid)).execute("pinned", task).isError)
+        assertFalse(tool(serverFirst.copy(approvedWorkerUids = null)).execute("default", task).isError)
+        assertEquals(listOf(target.uid, local.uid, target.uid, local.uid, local.uid), dispatched)
+    }
+
+    @Test
+    fun missingModelCannotReceiveATaskEvenWhenPinnedOrFirstInTheApprovedList() = runTest {
+        val blank = target.copy(uid = "empty", model = "  ")
+        val config = enabled.copy(targetProfileUid = blank.uid, approvedWorkerUids = listOf(blank.uid, target.uid), fallbackPolicy = DelegationFallback.NONE)
+        val dispatched = mutableListOf<String>()
+        fun tool(policy: ModelDelegationSettings) = ModelDelegationTool(source, { policy }, { listOf(blank, target) }) { profile, _, _ ->
+            dispatched += profile.uid
+            "Done"
+        }
+        assertTrue(tool(config).execute("fixed", task).isError)
+        assertFalse(tool(config.copy(targetProfileUid = "")).execute("automatic", task).isError)
+        assertEquals(listOf(target.uid), dispatched)
+    }
 
     @Test
     fun missingHardwareReadingsDoNotAdmitAnOptionalLocalWorkerOrAnUnapprovedReplacement() = runTest {
@@ -427,6 +462,29 @@ class ModelDelegationToolTest {
         assertEquals("DELEGATION_ATTEMPT_LIMIT", blocked.errorCode)
         assertFalse(blocked.dispatched)
         assertEquals(2, calls)
+    }
+
+    @Test fun requiredReviewWithoutReviewerStopsBeforeWorkerDispatch() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val worker = writer.copy(uid = target.uid, model = "gpt-4.1-mini")
+        val policy = enabled.withRemoteWorkersAllowed(true).copy(reviewMode = DelegationReviewMode.REQUIRED)
+        val tool = ModelDelegationTool(writer, { policy }, { listOf(worker) }) { _, _, _ -> error("Unexpected dispatch") }
+        val result = tool.execute("blocked", task)
+        assertEquals("DELEGATION_REVIEW_REQUIRED", result.errorCode)
+        assertFalse(result.dispatched)
+    }
+
+    @Test fun requiredReviewWithholdsPartialChildOutputOnProviderFailure() = runTest {
+        val writer = source.copy(model = "gpt-4.1", apiUrl = "https://api.openai.com")
+        val worker = writer.copy(uid = target.uid, model = "gpt-4.1-mini")
+        val reviewer = writer.copy(uid = "reviewer", model = "gpt-5-mini")
+        val policy = enabled.withRemoteWorkersAllowed(true).copy(reviewerProfileUid = reviewer.uid, reviewMode = DelegationReviewMode.REQUIRED)
+        val tool = ModelDelegationTool(writer, { policy }, { listOf(worker, reviewer) }) { _, _, _ ->
+            throw DelegateGenerationException(DelegateFailureKind.OUTPUT_LIMIT, "code=completion_repair_budget_exhausted", 20, 128, 148, false, partialText = "Unverified fragment.")
+        }
+        val result = tool.execute("limited", task)
+        assertEquals("OUTPUT_LIMIT", result.errorCode)
+        assertFalse(result.content.toString().contains("Unverified fragment."))
     }
 
     @Test fun providerBudgetExhaustionStopsUnchangedRetryAndRetainsPartialEvidence() = runTest {

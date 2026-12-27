@@ -2,7 +2,9 @@ package dev.chungjungsoo.gptmobile.data.context
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -12,12 +14,41 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConfiguredDispatchAuthorityCompositionTest {
+    @Test fun reservingAQueuedHelpersRouteBlocksNewRequestsAndSavedWaitsOnlyForThatRoute() = runTest {
+        val target = PlatformV2(
+            id = 7,
+            uid = "configured",
+            name = "Helper",
+            model = "accepted-model",
+            compatibleType = ClientType.LLAMA,
+            apiUrl = "http://192.168.1.11:8090/v1"
+        )
+        val fixture = Fixture(target)
+        val parent = ConfiguredDispatchAuthority.capture(fixture.settings, target)
+        val queued = ConfiguredDispatchAuthority.capture(fixture.settings, target, delegated = true)
+        val saved = Json.decodeFromString<CapturedProviderAuthority>(Json.encodeToString(requireNotNull(queued.authority)))
+        val other = gatewayExclusiveConnectionKey(target.uid, "http://192.168.1.12:8090/v1")
+        fixture.features = fixture.features.copy(gatewayExclusiveConnections = setOf(other))
+        queued.validate()
+        saved.validate(fixture.settings)
+
+        val reserved = gatewayExclusiveConnectionKey(target.uid, target.apiUrl)
+        fixture.features = fixture.features.copy(gatewayExclusiveConnections = setOf(reserved))
+        val failure = runCatching { queued.validate() }.exceptionOrNull()
+        assertEquals(listOf("delegation.gatewayExclusiveConnections"), (failure as? DispatchPolicyChangedException)?.fields)
+        assertTrue(runCatching { saved.validate(fixture.settings) }.exceptionOrNull() is ProviderWaitAuthorityChanged)
+        assertTrue(runCatching { ConfiguredDispatchAuthority.capture(fixture.settings, target, delegated = true) }.exceptionOrNull() is DispatchPolicyChangedException)
+        parent.validate()
+    }
+
     @Test fun parentPolicyChangedDuringSuspendedChildSettingsStopsPhysicalWork() = runTest {
         val fixture = Fixture()
         val parentAuthority = requireNotNull(ConfiguredDispatchAuthority.capture(fixture.settings, fixture.profile).authority)
@@ -106,8 +137,7 @@ class ConfiguredDispatchAuthorityCompositionTest {
         }
     }
 
-    private class Fixture {
-        val profile = PlatformV2(id = 7, uid = "configured", name = "Configured", model = "accepted-model")
+    private class Fixture(val profile: PlatformV2 = PlatformV2(id = 7, uid = "configured", name = "Configured", model = "accepted-model")) {
         var features = AppFeatureSettings()
         var featureReads = 0
         var onFeatureRead: suspend () -> Unit = {}

@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -207,19 +208,30 @@ private fun NumberSetting(label: String, value: Int, range: IntRange, step: Int,
                     enabled = enabled,
                     singleLine = true
                 )
-                if (range.first < range.last) {
+                val span = range.last - range.first
+                if (span == 1) {
+                    // A slider with only two positions is continuous in Material, so offer both values directly.
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        range.forEach { option ->
+                            TextButton(enabled = enabled && option != valid, onClick = { draft = option.toString() }) {
+                                Text(unit.display(option))
+                            }
+                        }
+                    }
+                } else if (span > 1) {
+                    val current = valid ?: value.coerceIn(range)
                     Slider(
-                        value = (valid ?: value.coerceIn(range)).toFloat(),
-                        onValueChange = { position ->
-                            val offset = ((position - range.first) / step).roundToInt()
-                            val next = if (position >= range.last) range.last else range.first + offset * step
-                            draft = next.coerceIn(range).toString()
-                        },
+                        value = current.toFloat(),
+                        onValueChange = { position -> draft = position.roundToInt().coerceIn(range).toString() },
                         valueRange = range.first.toFloat()..range.last.toFloat(),
-                        // Continuous keyboard increments are too small to change short integer ranges.
-                        steps = if (step == 1) range.last - range.first - 1 else 0,
+                        // Native ticks keep keys and accessibility actions in sync. Spread partial steps
+                        // evenly so custom chunk ceilings remain reachable in both directions.
+                        steps = maxOf(1, (span - 1) / step),
                         enabled = enabled,
-                        modifier = Modifier.semantics { contentDescription = label }
+                        modifier = Modifier.semantics {
+                            contentDescription = label
+                            stateDescription = unit.display(current)
+                        }
                     )
                 }
                 hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

@@ -1922,13 +1922,17 @@ class ChatRepositoryImpl @Inject constructor(
             validateGitHubEngineer(chatToolConfig, target, requestRole, turnKey, parentRunId)
         }
         val parentAuthority = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]
-        val dispatchAuthority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(settingRepository, target)
+        val ultraScope = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch]
+        val dispatchAuthority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(
+            settingRepository,
+            target,
+            delegated = ultraScope != null || requestRole == "delegate" || requestRole == "reviewer"
+        )
         if (requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE) {
             val registered = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == target.uid }
             check(registered == target && target.compatibleType == ClientType.LITERT_LM && !allowTools && parentAuthority != null)
             dispatchAuthority.validate()
         }
-        val ultraScope = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch]
         val ultra = ultraScope != null
         if (ultraScope != null) {
             check(
@@ -1937,7 +1941,6 @@ class ChatRepositoryImpl @Inject constructor(
                     (!allowTools || ultraScope.reads) &&
                     authorizedTools.all { dev.chungjungsoo.gptmobile.data.delegation.ultraToolAllowed(ultraScope, it) }
             ) { "ULTRA specialists may only use their assigned read-only tools." }
-            check(!dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(target, settingRepository.getFeatureSettings().gatewayExclusiveConnections))
         }
         val singleGeneration = ultra && !allowTools || requestRole.startsWith("research-") || kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope] != null || requestRole.startsWith("retrieval-") || requestRole == GitHubRecoveryConsult.ROLE || requestRole == GitHubRecoveryReadSession.ROLE || requestRole == GitHubPrimaryPatchReview.ROLE || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(requestRole)
         val reviewing = requestRole == "reviewer" || requestRole == GitHubPrimaryPatchReview.ROLE || requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.VERIFIER_ROLE
@@ -3222,7 +3225,7 @@ class ChatRepositoryImpl @Inject constructor(
                         val live = settingRepository.fetchPlatformV2s().associateBy { it.uid }
                         // A changed endpoint/model/credential is a revocation for this response,
                         // never permission to send an admitted task to a different destination.
-                        val exclusive = if (admittedPolicy.taskPlan.ultra) settingRepository.getFeatureSettings().gatewayExclusiveConnections else emptySet()
+                        val exclusive = admittedPolicy.reservedGatewayConnections + settingRepository.getFeatureSettings().gatewayExclusiveConnections
                         admittedProfiles.filter { pinned ->
                             live[pinned.uid] == pinned &&
                                 pinned.enabled &&

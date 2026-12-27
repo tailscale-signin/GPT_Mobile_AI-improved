@@ -358,16 +358,21 @@ class CrawlerAcquisitionTest {
             }
             val store = CrawlStore(directory)
             val tool = MultiCrawlerTool(store, scope, listOf(CrawlEngine("external-a", "First", engine), CrawlEngine("external-b", "Second", engine)), robots, 1, 0, { true }).withChildBudget { it }
-            val effort = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT, 2, 0, 3, 2800)
-            kotlinx.coroutines.withContext(effort) {
-                tool.execute(
-                    "exhausted",
-                    buildJsonObject {
-                        put("action", "start")
-                        put("seeds", JsonArray(listOf(JsonPrimitive("https://effort.example.org/page"))))
-                    }
-                )
+            val request = buildJsonObject {
+                put("action", "start")
+                put("seeds", JsonArray(listOf(JsonPrimitive("https://effort.example.org/page"))))
             }
+            // A zero ceiling prevents creating a job. A spent allowance pauses an otherwise valid job.
+            val level = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+            val disabled = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch(level, 2, 0, 3, 2800)
+            val denied = kotlinx.coroutines.withContext(disabled) { tool.execute("disabled", request) }
+            assertTrue(denied.isError)
+            assertTrue(store.list(scope).isEmpty())
+            assertEquals(0, reads)
+
+            val effort = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch(level, 2, 1, 3, 2800)
+            assertTrue(effort.reservePage())
+            kotlinx.coroutines.withContext(effort) { tool.execute("exhausted", request) }
             val job = store.list(scope).single()
             assertEquals(0, reads)
             assertEquals("PAUSED", job.state)

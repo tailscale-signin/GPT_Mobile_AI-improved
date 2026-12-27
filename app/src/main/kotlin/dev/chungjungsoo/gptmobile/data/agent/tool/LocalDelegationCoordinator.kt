@@ -186,7 +186,7 @@ internal class LocalDelegationCoordinator(
 
     private suspend fun reviewerTarget(config: ModelDelegationSettings, delegate: PlatformV2): PlatformV2? =
         reservedReviewer(config, profiles(), source)?.takeIf {
-            reviewerEligible(it, config, source) && dev.chungjungsoo.gptmobile.data.delegation.CanonicalModelIdentity.independence(delegate, it) == dev.chungjungsoo.gptmobile.data.delegation.ModelIndependence.DIFFERENT
+            reviewerEligible(it, config, source, delegate)
         }
 
     /** One independent benchmark assessment; no repairs or candidate rewriting. */
@@ -196,10 +196,13 @@ internal class LocalDelegationCoordinator(
         return reviewerScores.toList().drop(before).lastOrNull()
     }
 
-    private suspend fun runReviewer(delegate: PlatformV2, task: String, delegateOutput: String, config: ModelDelegationSettings): String =
-        withTimeoutOrNull(config.reviewTimeoutSeconds * 1000L) {
+    private suspend fun runReviewer(delegate: PlatformV2, task: String, delegateOutput: String, config: ModelDelegationSettings): String {
+        val reviewed = withTimeoutOrNull(config.reviewTimeoutSeconds * 1000L) {
             reviewWithinBudget(delegate, task, delegateOutput, config)
         } ?: "[REVIEW_TIMEOUT][UNVERIFIED] Review/correction time budget reached. Retained delegate claims are unverified; recover independently.\n\n$delegateOutput"
+        if (delegationCanceledByUser.get()) return primaryOnlyHandoff()
+        return config.reviewHandoff(reviewed)
+    }
 
     private suspend fun reviewWithinBudget(
         delegate: PlatformV2,
@@ -305,6 +308,9 @@ internal class LocalDelegationCoordinator(
                     "Delegation",
                     "REVIEWER_SCORE · score=${assessment.score} · verdict=${assessment.verdict} · reviewer=${reviewer.uid} · delegate=${delegate.uid} · validationAttempt=${attempt + 1}/${retryLimit + 1} · terminalVerdict=${assessment.verdict != "REJECT" && assessment.score >= config.reviewerMinimumScore || attempt == retryLimit || previousScore?.let { assessment.score <= it } == true} · inputTokens=$accountedInputTokens · inputEstimated=${observedInputTokens <= 0} · retryPolicy=delegate_repair_then_review"
                 )
+                if (config.requiresIndependentReview && assessment.verdict == "CORRECTED" && !config.reviewerAutoCorrect) {
+                    return "[REVIEW_REJECTED] The reviewer required changes, but applying corrections is off. Continue independently."
+                }
                 if (assessment.verdict == "REJECT" || assessment.score < config.reviewerMinimumScore) {
                     lastIssue = "Reviewer rejected the delegate evidence (${assessment.score}/100): ${assessment.issues.joinToString("; ")}"
                     val priorScore = previousScore
@@ -1531,7 +1537,17 @@ internal class LocalDelegationCoordinator(
         }
         val elapsed = nowMs() - preparationStartedAt.get()
         if (result != null && elapsed < config.preparationTimeoutSeconds * 1000L) return result
-        val saved = retained ?: result ?: savedResearchResult(task, config, "Preparation deadline reached; these passages are unverified.")
+        // A timed-out review must never promote the unreviewed checkpoint to a successful handoff.
+        val saved = retained ?: result ?: if (config.requiresIndependentReview) null else savedResearchResult(task, config, "Preparation deadline reached; these passages are unverified.")
+        if (config.requiresIndependentReview) {
+            return LocalResearchResult(
+                "[REVIEW_REJECTED][PREPARATION_TIMEOUT] Preparation ended before required review completed. Continue independently.",
+                saved?.rawBytes ?: 0,
+                saved?.pagesRead ?: 0,
+                saved?.searches ?: 0,
+                LocalResearchOutcome.FAILED
+            )
+        }
         return (saved ?: LocalResearchResult("", 0, 0, 0)).copy(
             handoff = "[PREPARATION_TIMEOUT][UNVERIFIED] Research/review time budget reached. Retained context is unverified; the primary must recover independently.\n" + saved?.handoff.orEmpty(),
             outcome = saved?.takeIf { it.outcome in setOf(LocalResearchOutcome.SUCCESS, LocalResearchOutcome.PARTIAL_USEFUL) && it.handoff.isNotBlank() }?.outcome ?: LocalResearchOutcome.FAILED
@@ -1924,7 +1940,7 @@ internal class LocalDelegationCoordinator(
             AppLogRecorder.record("Delegation", "Research skipped · automatic=$automatic · enabled=${config.researchEnabled} · target=null")
             return LocalResearchResult("", 0, 0, 0, LocalResearchOutcome.NO_USEFUL_OUTPUT)
         }
-        if (config.reviewerEnabled && config.reviewMode == dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode.REQUIRED && reviewerTarget(config, target) == null) {
+        if (config.requiresIndependentReview && reviewerTarget(config, target) == null) {
             return LocalResearchResult("[REVIEW_REQUIRED][UNVERIFIED] No eligible independent reviewer. Preparation paused before acquisition; choose an authorized reviewer with a verified distinct model identity.", 0, 0, 0, LocalResearchOutcome.FAILED)
         }
         val effectiveResearchLimit = config.effectiveResearchCalls()
@@ -2005,7 +2021,7 @@ internal class LocalDelegationCoordinator(
             )
         }
         retain(result)
-        if (delegationCanceledByUser.get()) return result.copy(handoff = primaryOnlyHandoff(), outcome = LocalResearchOutcome.NO_USEFUL_OUTPUT)
+        if (delegationCanceledByUser.get()) return result.copy(handoff = primaryOnlyHandoff(), outcome = LocalResearchOutcome.NO_USEFUL_OUTPUT, assistPackets = emptyList())
         val reviewedResult = if (result.outcome in setOf(LocalResearchOutcome.SUCCESS, LocalResearchOutcome.PARTIAL_USEFUL) && result.handoff.isNotBlank() && researchJournal?.stopRequested() != true) {
             val handoff = runReviewer(userSelectedRecoveryProfile.get() ?: target, task, result.handoff, config)
             result.copy(
@@ -2014,8 +2030,11 @@ internal class LocalDelegationCoordinator(
                     delegationCanceledByUser.get() -> LocalResearchOutcome.NO_USEFUL_OUTPUT
                     handoff.startsWith("[REVIEW_REJECTED]") -> LocalResearchOutcome.FAILED
                     else -> result.outcome
-                }
+                },
+                assistPackets = if (config.requiresIndependentReview && handoff.startsWith("[REVIEW_REJECTED]")) emptyList() else result.assistPackets
             )
+        } else if (config.requiresIndependentReview && (result.handoff.isNotBlank() || result.assistPackets.isNotEmpty())) {
+            result.copy(handoff = config.reviewHandoff(""), outcome = LocalResearchOutcome.FAILED, assistPackets = emptyList())
         } else {
             result
         }
@@ -2075,6 +2094,7 @@ internal class LocalDelegationCoordinator(
         if (researchAvailable() && !isGitHubTask(task) && !(isAmazonShoppingTask(task) && tools.any { it.isAmazonProductTool() })) {
             val result = prepare(task, tools, callId, targetOverride = turnTarget)
             if (delegationCanceledByUser.get()) return primaryOnlyHandoff()
+            if (config.requiresIndependentReview && result.handoff.startsWith("[REVIEW_REJECTED]")) return result.handoff
             if (result.outcome in setOf(LocalResearchOutcome.SUCCESS, LocalResearchOutcome.PARTIAL_USEFUL) && result.handoff.isNotBlank()) return result.handoff
             AppLogRecorder.record(
                 "Delegation",
@@ -2126,7 +2146,7 @@ internal class LocalDelegationCoordinator(
                 }
             }
         }
-        if (delegationCanceledByUser.get()) return primaryOnlyHandoff(summaries)
+        if (delegationCanceledByUser.get()) return primaryOnlyHandoff(if (config.requiresIndependentReview) emptyList() else summaries)
         if (summaries.isEmpty()) {
             error("CANCELED_NO_RESULT: oversized delegation produced no usable chunk results. Do not replay the original payload.")
         }

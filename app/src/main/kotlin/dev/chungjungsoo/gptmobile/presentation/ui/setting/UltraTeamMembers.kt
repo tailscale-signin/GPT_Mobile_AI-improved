@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -137,7 +138,7 @@ internal fun UltraTeamMembers(
                 )
                 reviewerIssue?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Text(
-                    if (required) "Preparation pauses if a separate reviewer is unavailable." else "If no independent reviewer is available, evidence may remain unverified.",
+                    if (required) "Only reviewed results reach the main model. If review fails or times out, the draft is withheld." else "If no independent reviewer is available, evidence may remain unverified.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -155,7 +156,7 @@ private fun modelIssue(
     reviewer: PlatformV2? = null,
     reviewing: Boolean = false
 ): String? {
-    if (candidate.model.isBlank()) return "Choose a model for this profile."
+    if (reviewing && candidate.model.isBlank()) return "Choose a model for this profile."
     if (gatewayConnections.isNotEmpty() && GatewayChatProfilePolicy.explicitlyExclusive(candidate, gatewayConnections)) {
         return "Reserved for its Gateway chat"
     }
@@ -171,6 +172,8 @@ private fun modelIssue(
                 DelegationBlockReason.LOCAL_RUNTIME_BUSY -> "Local runtime already in use"
                 DelegationBlockReason.NOT_APPROVED -> "Profile not approved"
                 DelegationBlockReason.MISSING_PROFILE -> "Missing profile"
+                DelegationBlockReason.MISSING_MODEL -> "Choose a model for this profile."
+                DelegationBlockReason.MODEL_INDEPENDENCE_UNKNOWN -> "Model identity unavailable for independent review."
             }
         }
     }
@@ -243,6 +246,12 @@ private fun ApprovedHelpers(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    if (approved != null) {
+        TextButton(
+            enabled = enabled,
+            onClick = { onChange { it.copy(approvedWorkerUids = null) } }
+        ) { Text("Use all eligible helpers") }
+    }
     order.forEachIndexed { index, uid ->
         val profile = byUid[uid]
         val name = profile?.name ?: stringResource(R.string.v0950_text_1cadbef7c7)
@@ -313,8 +322,7 @@ private fun ReviewModeControls(
                     onChange {
                         it.copy(
                             reviewerEnabled = choice != DelegationReviewMode.OFF,
-                            reviewMode = choice,
-                            reviewerProfileUid = if (choice == DelegationReviewMode.OFF) "" else it.reviewerProfileUid
+                            reviewMode = choice
                         )
                     }
                 }

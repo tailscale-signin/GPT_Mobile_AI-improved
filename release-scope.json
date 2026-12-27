@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Ultra follows your approved helper order and checks Gateway reservations before dispatch. Required review withholds unverified drafts. You can restore all eligible helpers and adjust limits with accessibility controls.",
     "Choose an AI profile and model in Virtual Assistant. Review what Memory recalls, tailor replies to different questions, resume projects, approve routines and control public updates.",
     "Ultra respects saved search limits and specialist permissions in profiles and chats. Helper and reviewer selection now identifies unavailable models and exclusive Gateways.",
     "Choose web search or link reading per message, review keywords and filters, and compare, pin or export sources. Search and crawling adapt to all six intelligence levels on Android and compatible Windows Gateways.",
@@ -1253,7 +1254,20 @@
     ".github/workflows/ui-review-apk.yml",
     "scripts/check_android_compile_memory.py",
     "scripts/tests/test_delivery_pipeline.py",
-    "gateway/desktop/development_profiles.py"
+    "gateway/desktop/development_profiles.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinator.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/CapturedProviderAuthority.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthority.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegationPlanEditor.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LocalDelegationCoordinatorTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReviewerPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthorityCompositionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerAcquisitionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolverTest.kt",
+    "core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/InferenceRouting.kt",
+    "core-domain/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/core/UsageMathTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

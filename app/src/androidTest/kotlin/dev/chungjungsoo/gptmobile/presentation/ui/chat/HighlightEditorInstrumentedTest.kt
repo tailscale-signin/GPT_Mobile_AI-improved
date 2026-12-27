@@ -330,19 +330,31 @@ class HighlightEditorInstrumentedTest {
         val across = glyph(0, start + "Orange".lastIndex)
         val between = glyph(1, 1)
         val target = glyph(2, last.indexOf("flowers") + 2)
-        viewport.performTouchInput {
-            down(anchor)
-            moveTo(across)
-            moveTo(between)
-            moveTo(target)
-            up()
+        fun dragPassage() {
+            viewport.performTouchInput {
+                down(anchor)
+                moveTo(across)
+                moveTo(between)
+                moveTo(target)
+                up()
+            }
         }
+        dragPassage()
         assertYellowMarks(
             reply,
             ResponseMark(sharedHighlightPageKey("prose:0:0", first), start, first.length),
             ResponseMark(sharedHighlightPageKey("prose:1:0", middle), 0, middle.length),
             ResponseMark(sharedHighlightPageKey("prose:2:0", last), 0, last.indexOf('.'))
         )
+        val mint = compose.runOnIdle {
+            reply.marks.map { it.copy(color = 0xFF138C78.toInt(), label = "Mint", opacity = 83) }.also {
+                reply.marks = it
+                reply.editing = true
+            }
+        }
+        dragPassage()
+        compose.onNodeWithTag("highlight_quick_138C78").assertIsDisplayed().assertIsSelected().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(mint, reply.marks) }
     }
 
     @Test fun sentenceActionIncludesPunctuationWithoutSurroundingSpaces() {

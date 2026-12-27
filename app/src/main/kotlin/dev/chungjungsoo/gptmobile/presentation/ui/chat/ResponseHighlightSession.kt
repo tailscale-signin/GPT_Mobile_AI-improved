@@ -72,6 +72,16 @@ internal data class HighlightSelection(
     }
 }
 
+/** Reopening a stroke should keep its pen only if every selected passage shares it. */
+internal fun List<HighlightSelection>.sharedInk(marks: List<ResponseMark>): ResponseMark? {
+    val first = firstOrNull()?.coveringMark(marks) ?: return null
+    for (i in 1 until size) {
+        val mark = this[i].coveringMark(marks) ?: return null
+        if (mark.color != first.color || mark.label != first.label || mark.opacity != first.opacity) return null
+    }
+    return first
+}
+
 /** Transform the complete gesture before a single save so undo also covers every paragraph. */
 internal fun List<HighlightSelection>.replacePassage(current: List<ResponseMark>, ink: ResponseMark?): List<ResponseMark> =
     fold(current) { marks, range -> range.replace(marks, ink) }
@@ -220,7 +230,7 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
         if (saving || readOnly || selection.isEmpty()) return
         val first = selection.first()
         if (selection.any { !ResponseMark(it.key, it.start, it.end).matches(it.key, it.text) }) return
-        val mark = selection.singleOrNull()?.coveringMark(marks)?.copy(
+        val mark = selection.sharedInk(marks)?.copy(
             page = first.key,
             start = first.start,
             end = first.end,

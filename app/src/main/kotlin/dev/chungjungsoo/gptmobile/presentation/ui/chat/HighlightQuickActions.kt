@@ -111,7 +111,7 @@ private fun HighlightPalette(
     val overlaps = state.marks.filter { mark ->
         ranges.any { range -> range.overlaps(mark) }
     }
-    val current = ranges.singleOrNull()?.coveringMark(overlaps)
+    val current = ranges.sharedInk(overlaps)
     // Keep the selected custom colour in reach even on a narrow screen.
     val selectedCustom = current?.takeIf { mark -> highlightPens.none { it.argb == mark.color } }
     val recent = state.marks.lastOrNull { mark ->

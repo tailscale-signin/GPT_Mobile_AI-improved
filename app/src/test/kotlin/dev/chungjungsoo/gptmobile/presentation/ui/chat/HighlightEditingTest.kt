@@ -85,6 +85,29 @@ class HighlightEditingTest {
         assertEquals(page.copy(start = text.indexOf("After")), page.copy(start = text.length - 1).sentences())
     }
 
+    @Test fun reopeningMatchingParagraphsKeepsCustomInkAndChangesOnlyTheRequestedOpacity() {
+        val top = field("top", "Orange").page
+        val bottom = field("bottom", "Spring").page
+        val ranges = listOf(top, bottom)
+        val mint = ResponseMark("top", 0, 6, 0xFF138C78.toInt(), "Mint", 83)
+        val next = mint.copy(page = "bottom")
+        val before = listOf(second, next, mint)
+        val state = ResponseHighlights(false).apply { marks = before }
+        state.create(ranges)
+        val request = checkNotNull(state.sheet)
+        val draft = request.entries.single().mark
+        assertEquals(mint, draft)
+        assertEquals(before, request.saved(listOf(draft)))
+        val changed = request.saved(listOf(draft.copy(opacity = 52)))
+        assertEquals(setOf(second, mint.copy(opacity = 52), next.copy(opacity = 52)), changed.toSet())
+        assertEquals(3, changed.size)
+        assertNull(ranges.sharedInk(listOf(mint)))
+        assertNull(ranges.sharedInk(listOf(mint, next.copy(end = 4))))
+        assertNull(ranges.sharedInk(listOf(mint, next.copy(color = blue.color))))
+        assertNull(ranges.sharedInk(listOf(mint, next.copy(label = "Sea"))))
+        assertNull(ranges.sharedInk(listOf(mint, next.copy(opacity = 52))))
+    }
+
     @Test fun adjustingPartOfASavedHighlightStartsWithItsInkAndAvoidsUnnecessarySplits() {
         val mint = first.copy(page = "older", color = 0xFF138C78.toInt(), label = "Mint", opacity = 83, block = 3)
         val other = first.copy(block = 4)

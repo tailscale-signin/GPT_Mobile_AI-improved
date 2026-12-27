@@ -16,6 +16,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshManager
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
 import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
@@ -33,6 +34,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal enum class MeshReview { STUDIO, GATEWAY, OPENROUTER }
 
 /** Keep local viewing independent of any account or background worker. */
 internal class MeshJobs(
@@ -64,6 +67,9 @@ internal class MeshSession(
     val records = MutableStateFlow<List<MeshRecord>>(emptyList())
     var afterTurn = 0
     var visible by mutableStateOf(false)
+    var composerOptions by mutableStateOf(MeshOptions())
+    var pendingGatewayCheck by mutableStateOf(false)
+        private set
     var draft by mutableStateOf<MeshDraft?>(null)
     var detail by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
@@ -101,6 +107,7 @@ internal class MeshSession(
         records.value = emptyList()
         release()
         privateMode = protectedChat
+        composerOptions = MeshOptions()
         watch = viewModelScope.launch {
             try {
                 val library = if (protectedChat) {
@@ -118,8 +125,27 @@ internal class MeshSession(
         }
     }
 
+    /** The popup carries only output options. A connection check is an explicit, one-shot action. */
+    fun review(form: MeshDraft?, target: MeshReview) {
+        if (busy || visible) return
+        show(form?.copy(options = composerOptions))
+        if (privateMode || draft == null) return
+        when (target) {
+            MeshReview.STUDIO -> Unit
+            MeshReview.GATEWAY -> pendingGatewayCheck = true
+            MeshReview.OPENROUTER -> toggleCloud()
+        }
+    }
+
+    fun consumeGatewayCheck(): Boolean {
+        if (!pendingGatewayCheck) return false
+        pendingGatewayCheck = false
+        return visible && !privateMode && !busy && draft != null && !cloudEnabled
+    }
+
     fun show(form: MeshDraft? = null, id: String? = null) {
         if (busy) return
+        pendingGatewayCheck = false
         visible = true
         cloudNotice = null
         cloudEnabled = false
@@ -140,6 +166,7 @@ internal class MeshSession(
             busy = false
         }
         visible = false
+        pendingGatewayCheck = false
         cloudNotice = null
         cloudEnabled = false
         testId = null
@@ -317,6 +344,7 @@ internal class MeshSession(
     }
 
     private fun showResult(id: String) {
+        pendingGatewayCheck = false
         cloudNotice = null
         detail = id
         draft = null

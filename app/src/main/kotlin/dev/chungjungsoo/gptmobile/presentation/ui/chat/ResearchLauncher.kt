@@ -82,7 +82,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -264,6 +263,7 @@ internal fun ResearchLauncher(
     gatewayBlocker: String?,
     onMeshes: (() -> Unit)?,
     meshPanel: @Composable ((() -> Unit)?) -> Unit,
+    meshShortcut: @Composable (ComposerOverlayAnchor) -> Unit,
     privateMode: Boolean,
     onSubmit: () -> Unit,
     onManageProfiles: () -> Unit,
@@ -271,6 +271,7 @@ internal fun ResearchLauncher(
     modifier: Modifier = Modifier
 ) {
     val input = model.question
+    val meshAnchor = remember(input) { ComposerOverlayAnchor() }
     val attachments by model.selectedAttachments.collectAsStateWithLifecycle()
     val preparing by model.sendPreparation.collectAsStateWithLifecycle()
     val enabled = preparing.isEmpty() && (!startup.visible || startup.interactive)
@@ -326,7 +327,7 @@ internal fun ResearchLauncher(
                 shape = RoundedCornerShape(26.dp),
                 border = BorderStroke(1.dp, colors.outlineVariant),
                 color = colors.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().trackComposerAnchor(meshAnchor)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (attachments.isNotEmpty()) FileThumbnailRow(attachments, model::removeSelectedFile, model::retrySelectedFile, offerPhotoTools = true)
@@ -354,7 +355,7 @@ internal fun ResearchLauncher(
                                 }
                             }
                         )
-                        if (openMesh != null && meshHint(input.text.toString())) MeshButton(openMesh)
+                        if (openMesh != null && meshHint(input.text.toString())) meshShortcut(meshAnchor)
                         ResearchAttachButton(model, enabled, openMesh)
                     }
                     ResearchRunOptions(

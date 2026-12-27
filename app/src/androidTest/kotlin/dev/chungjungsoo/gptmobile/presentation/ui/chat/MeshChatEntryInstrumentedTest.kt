@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -186,8 +188,47 @@ class MeshChatEntryInstrumentedTest {
         val shortcut = compose.onNodeWithTag("mesh.open")
         if (landing) shortcut.performScrollTo()
         shortcut.assertIsDisplayed().performClick()
+        fun popup() {
+            compose.waitUntil(10000) { compose.onAllNodes(hasTestTag("mesh.quick.panel")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("mesh.quick.panel").assertIsDisplayed()
+            compose.onNodeWithTag("mesh.studio").assertDoesNotExist()
+            compose.runOnIdle {
+                assertFalse(mesh.cloudEnabled)
+                assertFalse(mesh.busy)
+                assertNull(mesh.draft)
+                assertEquals(hint, model.question.text.toString())
+            }
+        }
+        popup()
+        if (privateChat) {
+            for (tag in listOf("faces.50000", "texture.2048", "pbr", "gateway", "cloud")) {
+                compose.onNodeWithTag("mesh.quick.$tag").assertDoesNotExist()
+            }
+        } else {
+            for (tag in listOf("faces.50000", "texture.2048", "pbr")) {
+                compose.onNodeWithTag("mesh.quick.$tag").performScrollTo().performClick()
+            }
+        }
+        compose.onNodeWithTag("mesh.quick.done").performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(hasTestTag("mesh.quick.panel")).fetchSemanticsNodes().isEmpty() }
+        shortcut.performClick()
+        popup()
+        if (!privateChat) {
+            compose.onNodeWithTag("mesh.quick.faces.50000").assertIsSelected()
+            compose.onNodeWithTag("mesh.quick.texture.2048").assertIsSelected()
+            compose.onNodeWithTag("mesh.quick.pbr").assertIsOff()
+        }
+        compose.onNodeWithTag("mesh.quick.review").performScrollTo().performClick()
         checkWorkspace()
         verifyReview(mesh, hint, hint, privateChat)
+        if (!privateChat) {
+            compose.runOnIdle {
+                val options = requireNotNull(mesh.draft).options
+                assertEquals(50000, options.faces)
+                assertEquals(2048, options.texture)
+                assertFalse(options.pbr)
+            }
+        }
         closeStudio()
         val command = if (landing) "/3D\nbrass camera" else "/3d brass camera"
         input.performTextReplacement(command)

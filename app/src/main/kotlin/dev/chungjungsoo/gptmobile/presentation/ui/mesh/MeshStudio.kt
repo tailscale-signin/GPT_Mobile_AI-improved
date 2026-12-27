@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -69,13 +68,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal val LocalMakeMesh = staticCompositionLocalOf<((String) -> Unit)?> { null }
-
-@Composable
-internal fun MeshButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag("mesh.open")) {
-        Icon(Icons.Rounded.ViewInAr, "3D Studio Alpha", tint = MaterialTheme.colorScheme.primary)
-    }
-}
 
 @Composable
 internal fun MeshCard(row: MeshRecord, session: MeshSession) {
@@ -208,9 +200,20 @@ private fun MeshForm(
     var seedText by remember(session.draft?.operation, session.engine?.uid) { mutableStateOf(settings.seed.toString()) }
     val permission = "android.permission.ACCESS_LOCAL_NETWORK"
     val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (session.visible && !session.privateMode && session.draft == form) {
+        if (session.visible && !session.privateMode && !session.cloudEnabled && !session.busy && session.draft == form) {
             if (it) session.discover(false) else session.error = "Allow local network access to reach Gateway."
         }
+    }
+    fun checkGateway() {
+        if (session.cloudEnabled) session.toggleCloud()
+        if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            grant.launch(permission)
+        } else {
+            session.discover(false)
+        }
+    }
+    LaunchedEffect(session, session.pendingGatewayCheck) {
+        if (session.consumeGatewayCheck()) checkGateway()
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && photos.size < 4 && !session.privateMode && session.draft == form && !session.busy) {
@@ -246,13 +249,7 @@ private fun MeshForm(
     } else {
         Text(form.source?.title.orEmpty(), maxLines = 2)
     }
-    MeshConnections(session, generate) {
-        if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
-            grant.launch(permission)
-        } else {
-            session.discover(false)
-        }
-    }
+    MeshConnections(session, generate, ::checkGateway)
     if (session.engines.size > 1) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
     if (engine == null) {
         if (session.cloudNotice == null) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)

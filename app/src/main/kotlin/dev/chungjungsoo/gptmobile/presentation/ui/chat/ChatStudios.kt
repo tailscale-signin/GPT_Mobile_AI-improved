@@ -12,8 +12,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.explicitMeshCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
@@ -48,6 +49,7 @@ internal class ChatStudios(
     val editImagePrompt: ((StudioRequest) -> Unit)?,
     val researchLanding: Boolean,
     val meshPanel: @Composable ((() -> Unit)?) -> Unit,
+    val meshShortcut: @Composable (ComposerOverlayAnchor) -> Unit,
     val onMeshes: (() -> Unit)?,
     val onImages: (() -> Unit)?,
     val settings: (@Composable () -> Unit)?,
@@ -110,7 +112,7 @@ internal fun chatStudios(
     val imageFiles = remember(chatViewModel, selectedAttachments) {
         chatViewModel.studioReferences(selectedAttachments)
     }
-    fun openMesh() {
+    fun reviewMesh(target: MeshReview) {
         val text = chatViewModel.question.text.toString()
         val form = MeshDraft(
             text = meshPrompt(text),
@@ -118,9 +120,10 @@ internal fun chatStudios(
             composer = true,
             original = text
         )
-        mesh.show(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() })
+        mesh.review(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() }, target)
         if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four eligible photos are included. Local-only photos and other attachments stay in the chat draft."
     }
+    fun openMesh() = reviewMesh(MeshReview.STUDIO)
     val canReviewImages = imageAllowed && imageFiles.size == selectedAttachments.size && imageFiles.size <= 8
     fun imageForm(explicit: Boolean): StudioForm? = studio.composer.resolve(
         text = chatViewModel.question.text.toString(),
@@ -164,9 +167,12 @@ internal fun chatStudios(
             }
         }
     }
-    LaunchedEffect(studio, chatViewModel.question) {
+    LaunchedEffect(studio, mesh, chatViewModel.question) {
         snapshotFlow { chatViewModel.question.text.isBlank() }.collect { empty ->
-            if (empty) studio.composer.clear()
+            if (empty) {
+                studio.composer.clear()
+                mesh.composerOptions = MeshOptions()
+            }
         }
     }
 
@@ -229,13 +235,22 @@ internal fun chatStudios(
             if (index >= 0) listState.scrollToItem(index)
         }
     }
+    val meshShortcut: @Composable (ComposerOverlayAnchor) -> Unit = { anchor ->
+        MeshComposerControl(
+            anchor = anchor,
+            session = mesh,
+            photoCount = imageFiles.size.coerceAtMost(4),
+            onPauseVoice = pauseVoice,
+            onReview = ::reviewMesh
+        )
+    }
     val settings: (@Composable () -> Unit)? = if (meshReady || canReviewImages) {
         {
             val hint by remember(chatViewModel) {
                 derivedStateOf { meshHint(chatViewModel.question.text.toString()) }
             }
             if (hint && meshReady && studio.composer.editingPrompt == null) {
-                MeshButton { openMesh() }
+                LocalComposerOverlayAnchor.current?.let { meshShortcut(it) }
             } else if (canReviewImages) {
                 StudioComposerControl(chatViewModel.question, studio, privateImages) { checkNotNull(imageForm(true)) }
             }
@@ -244,7 +259,7 @@ internal fun chatStudios(
         null
     }
     return ChatStudios(
-        studio, mesh, chatImages, chatMeshes, makeMesh, editImagePrompt, researchLanding, meshPanel,
+        studio, mesh, chatImages, chatMeshes, makeMesh, editImagePrompt, researchLanding, meshPanel, meshShortcut,
         onMeshes = if (meshReady) ::openMesh else null,
         onImages = if (imageAllowed) ({ openImages(true) }) else null,
         settings = settings,

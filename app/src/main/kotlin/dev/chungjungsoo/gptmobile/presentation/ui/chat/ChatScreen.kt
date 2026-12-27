@@ -1103,6 +1103,7 @@ private fun ChatScreenContent(
                     gatewayBlocker = gatewayWriteBlocker,
                     onMeshes = studios.onMeshes,
                     meshPanel = studios.meshPanel,
+                    meshShortcut = studios.meshShortcut,
                     privateMode = privateImages,
                     onSubmit = {
                         if (draft.effortPreset == null) {

@@ -11,6 +11,15 @@ Start with a static prop such as a ceramic mug. You can inspect an existing GLB 
 
 The four stages work independently. To try the viewer without any provider charges or PC setup, start at stage 1. For an existing prop and a local render, use stages 1 and 4.
 
+## Quick settings in chat
+
+Type `/3d` or mention a 3D asset, mesh or GLB. Tap the cube beside Send to open **3D settings**. Pick a target face count using the four detail previews. **Texture size** controls the Windows Gateway output. **PBR materials** applies to supported OpenRouter models. The illustrations compare mesh density and do not preview your result.
+
+- **Done**, Back or tapping outside keeps the settings for this draft. Clearing the composer resets them.
+- **Open 3D Studio** takes the current text and up to four eligible photos to review. The attachment menu still opens the full workspace directly.
+- **Gateway** and **OpenRouter** open the same review and check the chosen connection once. You can review pricing, choose a profile or supply a reference before you start a job. Opening the popup never uploads a file or submits a paid request.
+- In a private chat, the popup opens only the local library. The original message stays in the composer.
+
 ## 1. Import, inspect and organize on Android
 
 1. Open the chat attachment menu and choose **3D Studio Alpha**, or choose **Open 3D Studio Alpha** from Studio. Use `/3d` in the composer, including the Research start screen.
@@ -112,7 +121,7 @@ On Windows use **Check engines and jobs**, select a completed result and choose 
 
 The API 34 and 36 acceptance jobs require a successful `MeshChatEntryInstrumentedTest` result for Single, Multi, Combined, GitHub, Research, the Research start screen, Gateway, private chat and Voice transcript. Inspect `mesh-chat-instrumentation.txt` in each emulator artifact. Missing or skipped cases fail the receipt check.
 
-Each case opens the chat's actual Studio, imports a GLB and reviews the command draft. The test uses an isolated library and offline job responses to check provider selection, a privacy change between price review and submission, GPU qualification, staged photo and GLB payloads, parent links and a returned PNG. Private chat verifies on-device import and rejects external processing. These tests do not charge a provider or measure physical GPU execution.
+Each case opens the chat's Studio, imports a GLB, checks the settings popup and reviews the command draft. Public cases also verify that the selected target, texture size and material option survive closing and reopening the popup. The test uses an isolated library and offline job responses to check provider selection, a privacy change between price review and submission, GPU qualification, staged photo and GLB payloads, parent links and a returned PNG. Private chat verifies on-device import and rejects external processing. These tests do not charge a provider or measure physical GPU execution.
 
 From `gateway` in a Python environment with the Gateway test dependencies and Blender installed, run these PowerShell commands. The Blender opt-in runs actual local processes. ComfyUI traffic in the automated tests uses fixtures.
 

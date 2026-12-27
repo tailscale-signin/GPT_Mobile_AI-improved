@@ -56,6 +56,21 @@ class GatewayPluginCatalogTest {
         assertTrue(runCatching { receipt(item.copy(managedBy = owner, canLink = false), managed) }.isSuccess)
     }
 
+    @Test fun guidedSearchNeedsAnEnabledProviderAndABoundedDescriptor() {
+        val form = GatewayCatalogSearch("assets", "query", 100)
+        val provider = words.copy(id = "paired.polyhaven", state = "enabled", quickSearch = form)
+        fun read(entry: GatewayPlugin) = GatewayControlResponse(200, Json.encodeToString(GatewayPluginCatalog(1, listOf(entry), emptyList())))
+            .pluginResult(null, Json) as GatewayPluginCatalog
+        assertEquals(form, read(provider).plugins.single().quickSearch)
+        assertTrue(read(provider.copy(quickSearch = null)).plugins.single().quickSearch == null)
+        assertTrue(GatewayCatalogSearch("earthquakes", "coordinates", 0).valid())
+        assertFalse(form.copy(limit = 251).valid())
+        assertFalse(form.copy(mode = "coordinates").valid())
+        assertFalse(form.copy(operation = "../action").valid())
+        assertTrue(runCatching { read(provider.copy(state = "disabled")) }.isFailure)
+        assertTrue(runCatching { read(provider.copy(id = "word-count")) }.isFailure)
+    }
+
     @Test fun onlyRemovedPublicEntriesCanPauseAutomaticInstall() {
         val removed = words.copy(id = "paired.polyhaven", skipAutoInstall = true)
         val command = GatewayPluginRequest("remove", removed.id)

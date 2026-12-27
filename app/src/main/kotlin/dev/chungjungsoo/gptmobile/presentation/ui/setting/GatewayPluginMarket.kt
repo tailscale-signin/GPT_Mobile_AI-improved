@@ -57,6 +57,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCatalogSearch
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlSnapshot
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
@@ -71,6 +72,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /** This dialog is keyed to one owner and PC. Input and output never enter saved state. */
 @Composable
@@ -102,6 +111,137 @@ private class GatewayMarketTabState {
     }
 }
 
+private const val GATEWAY_LIST_OPERATIONS = """{"action":"list"}"""
+
+private data class GatewaySearchFields(
+    val spec: GatewayCatalogSearch,
+    val query: String = "",
+    val latitude: String = "",
+    val longitude: String = ""
+) {
+    fun coordinate(text: String, bound: Int) = text.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= -bound && it <= bound }
+
+    val validQuery: Boolean
+        get() = query.isNotBlank() &&
+            query.length <= spec.limit &&
+            query.none { it.code < 32 } &&
+            (spec.limit != 100 || query.trim().lowercase().length <= spec.limit)
+
+    fun command(): String? {
+        if (!spec.valid()) return null
+        val arguments = if (spec.mode == "query") {
+            if (!validQuery) return null
+            buildJsonObject { put("query", query.trim()) }
+        } else {
+            val lat = coordinate(latitude, 90) ?: return null
+            val lon = coordinate(longitude, 180) ?: return null
+            buildJsonObject {
+                put("latitude", lat)
+                put("longitude", lon)
+            }
+        }
+        return buildJsonObject {
+            put("name", spec.operation)
+            put("arguments", arguments)
+        }.toString()
+    }
+}
+
+private data class GatewayWorkbenchResult(
+    val text: String,
+    val failed: Boolean = false,
+    val sample: JsonObject? = null,
+    val summary: String? = null,
+    val legacyFields: GatewaySearchFields? = null
+)
+
+private fun String.gatewayResultObject(): JsonObject? = try {
+    Json.parseToJsonElement(this) as? JsonObject
+} catch (_: IllegalArgumentException) {
+    null
+}
+
+// Keep attribution, coverage and all primitive fields. The complete wire reply stays available.
+private fun JsonObject.catalogSummary(provider: String, failed: Boolean): String? {
+    fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    val block = (get("content") as? JsonArray)?.singleOrNull() as? JsonObject ?: return null
+    if (block.field("type") != "text") return null
+    val text = block.field("text") ?: return null
+    if (failed) return text
+    val evidence = text.gatewayResultObject() ?: return null
+    val rows = (evidence["data"] as? JsonObject)?.get("results") as? JsonArray ?: return null
+    if (evidence.field("provider") != provider || rows.size > 10) return null
+    val lines = mutableListOf(provider, evidence.field("attribution"), evidence.field("coverage"))
+    if (rows.isEmpty()) lines += "No matches. Try a different search."
+    for (record in rows) {
+        val row = record as? JsonObject ?: return null
+        if (row.field("id") == null) return null
+        val label = listOf("title", "name", "label").firstOrNull { row.field(it) != null } ?: "id"
+        lines += "\n${row.field(label)}"
+        for (key in row.keys) {
+            if (key != label && key != "url") row.field(key)?.let { lines += "$key · $it" }
+        }
+        lines += row.field("url") ?: return null
+    }
+    if (evidence["truncated"] == JsonPrimitive(true)) lines += evidence.field("continuation") ?: "Some results were omitted."
+    lines += evidence.field("source")
+    lines += evidence.field("retrievedAt")
+    return lines.filterNotNull().joinToString("\n")
+}
+
+// An operation example must come from an explicit local listing, never from live provider content.
+private fun GatewayPluginOutput.workbenchResult(localListing: Boolean, provider: String): GatewayWorkbenchResult {
+    if (!id.startsWith("paired.")) return GatewayWorkbenchResult(output)
+    val data = output.gatewayResultObject() ?: return GatewayWorkbenchResult(output)
+    val failed = data["isError"] == JsonPrimitive(true)
+    if (failed || !localListing) {
+        return GatewayWorkbenchResult(output, failed, summary = data.catalogSummary(provider, failed))
+    }
+    val example = data["example"] as? JsonObject
+    val name = example?.get("name") as? JsonPrimitive
+    val operations = data["operations"] as? JsonArray
+    val sample = example?.takeIf {
+        name?.isString == true &&
+            name.content.isNotBlank() &&
+            operations?.contains(name) == true &&
+            it.keys.all { key -> key == "name" || key == "arguments" } &&
+            ("arguments" !in it || it["arguments"] is JsonObject) &&
+            it.toString().toByteArray().size <= PLUGIN_INPUT_BYTES
+    }
+    return GatewayWorkbenchResult(output, sample = sample, legacyFields = sample?.let { data.legacyFields(it) })
+}
+
+// Older Gateways return the search schema only after List operations.
+private fun JsonObject.legacyFields(sample: JsonObject): GatewaySearchFields? {
+    val operation = (sample["name"] as? JsonPrimitive)?.content ?: return null
+    val args = sample["arguments"] as? JsonObject ?: return null
+    val tool = (get("tools") as? JsonArray)?.singleOrNull() as? JsonObject ?: return null
+    if (tool["name"] != sample["name"]) return null
+    val schema = tool["inputSchema"] as? JsonObject ?: return null
+    val properties = schema["properties"] as? JsonObject ?: return null
+    val required = schema["required"] as? JsonArray ?: return null
+    if (schema["type"] != JsonPrimitive("object") ||
+        schema["additionalProperties"] != JsonPrimitive(false) ||
+        properties.keys != args.keys ||
+        required.toSet() != args.keys.map(::JsonPrimitive).toSet()
+    ) {
+        return null
+    }
+    val spec = when (properties.keys) {
+        setOf("query") -> {
+            val field = properties["query"] as? JsonObject ?: return null
+            if (field["type"] != JsonPrimitive("string")) return null
+            GatewayCatalogSearch(operation, "query", (field["maxLength"] as? JsonPrimitive)?.intOrNull ?: return null)
+        }
+        setOf("latitude", "longitude") -> {
+            if (properties.values.any { (it as? JsonObject)?.get("type") != JsonPrimitive("number") }) return null
+            GatewayCatalogSearch(operation, "coordinates", 0)
+        }
+        else -> return null
+    }
+    return spec.takeIf { it.valid() }?.let { GatewaySearchFields(it) }
+}
+
 @Composable
 internal fun GatewayPluginBrowser(
     name: String,
@@ -117,14 +257,16 @@ internal fun GatewayPluginBrowser(
     var selected by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<GatewayWorkbenchResult?>(null) }
+    var fields by remember { mutableStateOf<GatewaySearchFields?>(null) }
+    var advanced by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var lastTool by remember { mutableStateOf<String?>(null) }
     val pages = remember { listOf("Explore", "Packs", "Installed").associateWith { GatewayMarketTabState() } }
     var tab by remember { mutableStateOf("Explore") }
     val page = pages.getValue(tab)
     var expandedPack by remember { mutableStateOf<String?>(null) }
-    var carried by remember { mutableStateOf<String?>(null) }
+    var choosingDestination by remember { mutableStateOf(false) }
     var needsRead by remember { mutableStateOf(true) }
     var revision by remember { mutableLongStateOf(0L) }
     val ready = live && !busy && !needsRead
@@ -135,13 +277,15 @@ internal fun GatewayPluginBrowser(
         needsRead = false
         if (current != previous || current?.state != "enabled") {
             result = null
-            carried = null
+            choosingDestination = false
+            fields = current?.quickSearch?.let { GatewaySearchFields(it) }
+            advanced = false
         }
         if (current == null) {
             selected = null
             lastTool = null
             input = ""
-        } else if (previous?.state == "enabled" && current.state != "enabled") {
+        } else if (previous?.state == "enabled" && previous != current) {
             input = current.example
         }
     }
@@ -149,6 +293,7 @@ internal fun GatewayPluginBrowser(
         if (!live || busy || request != null && needsRead) return
         revision++
         val started = revision
+        val localListing = (advanced || fields == null) && input == GATEWAY_LIST_OPERATIONS
         busy = true
         notice = null
         if (request?.action == "run") result = null
@@ -157,7 +302,13 @@ internal fun GatewayPluginBrowser(
                 val reply = latestExchange(request)
                 if (started != revision) return@launch
                 when (reply) {
-                    is GatewayPluginOutput -> result = reply.output
+                    is GatewayPluginOutput -> {
+                        check(request?.action == "run" && request.id == selected && reply.id == selected && reply.version == 1)
+                        val owner = catalog?.plugins?.single { it.id == selected && it.state == "enabled" } ?: return@launch
+                        val output = reply.workbenchResult(localListing, owner.title)
+                        result = output
+                        if (fields == null && localListing) fields = output.legacyFields
+                    }
                     is GatewayPluginCatalog -> {
                         accept(reply)
                         if (request?.action == "install" || request?.action == "install_enable") {
@@ -223,22 +374,26 @@ internal fun GatewayPluginBrowser(
         }
     }
     fun back() {
-        if (selected == null) {
+        if (choosingDestination) {
+            choosingDestination = false
+        } else if (selected == null) {
             dismiss()
         } else if (!busy) {
             selected = null
             if (!needsRead) notice = null
         }
     }
-    fun open(item: GatewayPlugin) {
+    fun open(item: GatewayPlugin, fromResult: String? = null) {
         if (busy) return
-        if (lastTool != item.id || carried != null) {
-            input = carried ?: item.example
+        if (lastTool != item.id || fromResult != null) {
+            input = fromResult ?: item.example
+            fields = item.quickSearch?.let { GatewaySearchFields(it) }
+            advanced = false
             result = null
         }
         selected = item.id
         lastTool = item.id
-        carried = null
+        choosingDestination = false
         if (!needsRead) notice = null
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -265,17 +420,38 @@ internal fun GatewayPluginBrowser(
                 notice?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = if (needsRead) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 }
-                if (plugin != null) {
+                if (choosingDestination && plugin != null) {
+                    TextButton(onClick = ::back) { Text("Cancel transfer") }
+                    Text("Choose another enabled offline tool. Review your result before running it.")
+                    var query by remember { mutableStateOf("") }
+                    OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Find a destination") }, singleLine = true)
+                    val targets = list.filter(query, null, true).filter { it.state == "enabled" && !it.publicConnection && it.id != plugin.id }
+                    if (targets.isEmpty()) Text(if (query.isBlank()) "Install or enable another offline tool first." else "No matching offline tools.")
+                    LazyColumn {
+                        items(targets, key = { it.id }) { target ->
+                            TextButton(
+                                onClick = {
+                                    val current = catalog?.plugins?.singleOrNull { it.id == target.id }
+                                    if (choosingDestination && ready && current == target) result?.let { open(target, it.text) }
+                                },
+                                enabled = ready,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(target.title) }
+                        }
+                    }
+                } else if (plugin != null) {
                     TextButton(onClick = ::back, enabled = !busy) { Text("Back to plugins") }
-                    PluginWorkbench(plugin, instant, ready, input, result, {
+                    PluginWorkbench(plugin, instant, ready, input, result, fields, advanced, edit = {
                         input = it
                         result = null
                         notice = null
-                    }, ::submit) { output ->
-                        carried = output
-                        back()
-                        tab = "Installed"
-                        pages.getValue(tab).filter("", null)
+                    }, update = {
+                        if (it != fields) input = it.command() ?: plugin.example
+                        fields = it
+                        result = null
+                        notice = null
+                    }, advancedMode = { advanced = it }, submit = ::submit) {
+                        choosingDestination = true
                     }
                 } else if (list != null) {
                     val installed = list.plugins.count { it.state != "available" }
@@ -288,9 +464,6 @@ internal fun GatewayPluginBrowser(
                             }
                             FilterChip(tab == label, { tab = label }, { Text("$label · $count") }, enabled = !busy)
                         }
-                    }
-                    if (carried != null) {
-                        TextButton(onClick = { carried = null }) { Text("Next tool will use your result · Clear") }
                     }
                     OutlinedTextField(
                         page.query,
@@ -460,15 +633,68 @@ private fun PluginCard(
 }
 
 @Composable
+private fun GatewayPublicSearch(
+    fields: GatewaySearchFields,
+    ready: Boolean,
+    update: (GatewaySearchFields) -> Unit,
+    advanced: () -> Unit,
+    search: (String) -> Unit
+) {
+    if (fields.spec.mode == "query") {
+        OutlinedTextField(
+            value = fields.query,
+            onValueChange = { if (it.length <= PLUGIN_INPUT_BYTES) update(fields.copy(query = it)) },
+            modifier = Modifier.fillMaxWidth().testTag("gateway_public_query"),
+            label = { Text("Search terms") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            isError = fields.query.isNotEmpty() && !fields.validQuery,
+            supportingText = { Text("${fields.query.length} / ${fields.spec.limit} characters") },
+            enabled = ready,
+            singleLine = true
+        )
+    } else {
+        Text("Enter public coordinates in decimal degrees. Your device location is never read.", style = MaterialTheme.typography.bodySmall)
+        fun valid(value: String, bound: Int) = value.isEmpty() || fields.coordinate(value, bound) != null
+        OutlinedTextField(
+            value = fields.latitude,
+            onValueChange = { if (it.length <= 32) update(fields.copy(latitude = it)) },
+            modifier = Modifier.fillMaxWidth().testTag("gateway_public_latitude"),
+            label = { Text("Latitude · −90 to 90") },
+            isError = !valid(fields.latitude, 90),
+            enabled = ready,
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = fields.longitude,
+            onValueChange = { if (it.length <= 32) update(fields.copy(longitude = it)) },
+            modifier = Modifier.fillMaxWidth().testTag("gateway_public_longitude"),
+            label = { Text("Longitude · −180 to 180") },
+            isError = !valid(fields.longitude, 180),
+            enabled = ready,
+            singleLine = true
+        )
+    }
+    val command = fields.command()
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ command?.let(search) }, enabled = ready && command != null) { Text("Search provider") }
+        TextButton(advanced, enabled = ready) { Text("Advanced JSON") }
+    }
+}
+
+@Composable
 private fun PluginWorkbench(
     plugin: GatewayPlugin,
     instant: Boolean,
     ready: Boolean,
     input: String,
-    result: String?,
+    result: GatewayWorkbenchResult?,
+    fields: GatewaySearchFields?,
+    advanced: Boolean,
     edit: (String) -> Unit,
+    update: (GatewaySearchFields) -> Unit,
+    advancedMode: (Boolean) -> Unit,
     submit: (GatewayPluginRequest) -> Unit,
-    carry: (String) -> Unit
+    carry: () -> Unit
 ) {
     val enabled = plugin.state == "enabled"
     val installed = plugin.state != "available"
@@ -477,7 +703,11 @@ private fun PluginWorkbench(
         Text(plugin.description)
         if (publicConnection) {
             Text(
-                "The example lists operations on your PC. A lookup sends your input to the provider over the internet.",
+                if (fields != null && !advanced) {
+                    "Search provider sends these fields to ${plugin.title} through your Gateway."
+                } else {
+                    "List operations stays on your PC. Other requests can send your input to the provider over the internet."
+                },
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -509,35 +739,69 @@ private fun PluginWorkbench(
                 TextButton({ submit(GatewayPluginRequest("remove", plugin.id)) }, enabled = ready) { Text("Remove") }
             }
         }
-        val size = input.toByteArray().size
-        OutlinedTextField(
-            input,
-            { if (it.length <= PLUGIN_INPUT_BYTES * 2) edit(it) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = ready,
-            label = { Text(if (publicConnection) "Input (JSON)" else "Input") },
-            minLines = 2,
-            maxLines = 8,
-            isError = size > PLUGIN_INPUT_BYTES,
-            supportingText = { Text("$size / $PLUGIN_INPUT_BYTES bytes") }
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button({ submit(GatewayPluginRequest("run", plugin.id, input)) }, enabled = ready && enabled && input.isNotBlank() && size <= PLUGIN_INPUT_BYTES) {
-                Text(
-                    when {
-                        !publicConnection -> "Run on PC"
-                        input == plugin.example -> "List operations"
-                        else -> "Run via Gateway"
-                    }
-                )
+        if (enabled && fields != null && !advanced) {
+            GatewayPublicSearch(fields, ready, update, {
+                edit(input)
+                advancedMode(true)
+            }) { submit(GatewayPluginRequest("run", plugin.id, it)) }
+        } else {
+            val size = input.toByteArray().size
+            val valid = size <= PLUGIN_INPUT_BYTES && '\u0000' !in input
+            OutlinedTextField(
+                input,
+                { if (it.length <= PLUGIN_INPUT_BYTES * 2) edit(it) },
+                modifier = Modifier.fillMaxWidth().testTag("gateway_plugin_input"),
+                enabled = ready,
+                label = { Text(if (publicConnection) "Input (JSON)" else "Input") },
+                minLines = 2,
+                maxLines = 8,
+                isError = !valid,
+                supportingText = { Text("$size / $PLUGIN_INPUT_BYTES bytes") }
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button({ submit(GatewayPluginRequest("run", plugin.id, input)) }, enabled = ready && enabled && input.isNotBlank() && valid) {
+                    Text(
+                        when {
+                            !publicConnection -> "Run on PC"
+                            input == GATEWAY_LIST_OPERATIONS -> "List operations"
+                            else -> "Run via Gateway"
+                        }
+                    )
+                }
+                TextButton({ edit(plugin.example) }, enabled = ready) { Text("Use example") }
+                if (fields != null) {
+                    TextButton({
+                        update(fields)
+                        advancedMode(false)
+                    }, enabled = ready) { Text("Simple search") }
+                }
             }
-            TextButton({ edit(plugin.example) }, enabled = ready) { Text("Use example") }
         }
         if (result != null && enabled) {
-            Text("Result", style = MaterialTheme.typography.titleMedium)
-            SelectionContainer { Text(result.ifEmpty { "Empty result" }) }
-            if (result.isNotBlank() && result.toByteArray().size <= PLUGIN_INPUT_BYTES) {
-                OutlinedButton({ carry(result) }, enabled = ready) { Text("Use in another tool") }
+            val sample = result.sample
+            if (sample != null && (fields == null || advanced)) {
+                val lookup = "arguments" in sample
+                Text(
+                    if (lookup) "Load a sample to edit it before running a public lookup." else "Load the operation name, then run it to request the provider’s fields.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton({ edit(sample.toString()) }, enabled = ready) {
+                    Text(if (lookup) "Edit sample lookup" else "Inspect fields")
+                }
+            }
+            Text(
+                if (result.failed) "Lookup failed" else "Result",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (result.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            )
+            var raw by remember(result) { mutableStateOf(false) }
+            if (result.summary != null) {
+                TextButton({ raw = !raw }) { Text(if (raw) "View summary" else "View JSON") }
+            }
+            val visible = if (raw) result.text else result.summary ?: result.text
+            SelectionContainer { Text(visible.ifEmpty { "Empty result" }) }
+            if (!result.failed && result.text.isNotBlank() && '\u0000' !in result.text && result.text.toByteArray().size <= PLUGIN_INPUT_BYTES) {
+                OutlinedButton(carry, enabled = ready) { Text("Use in another tool") }
             }
         }
     }

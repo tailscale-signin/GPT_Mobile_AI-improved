@@ -95,6 +95,46 @@ void CheckPhoneAndMarketplace()
         "Name-only sample opens a field inspection");
     operations["example"]!["name"] = "other";
     Check(PluginCatalog.LookupExample(listCommand, operations) == null, "Example requires an advertised operation");
+    var lookupRow = JsonNode.Parse("""
+        {"id":"paired.polyhaven","state":"enabled","title":"Poly Haven",
+         "quick_search":{"operation":"assets","mode":"query","limit":100}}
+        """)!.AsObject();
+    var search = CatalogSearch.From(lookupRow)!;
+    string structured = search.Command("  oak \"floor\"  ");
+    Check(JsonNode.Parse(structured)!.Text("name") == "assets" && search.Fields(structured)?.First == "oak \"floor\"",
+        "Query is data and cannot select an operation");
+    Check(search.Fields(listCommand) == null && search.Fields("") == null &&
+        search.Fields("""{"name":"assets","arguments":{"query":"oak"},"dailyLimit":3}""") == null,
+        "Custom or incomplete JSON does not silently change to a simple lookup");
+    MustReject(() => search.Command(new string('x', 99) + "🌎"), "Over-limit UTF-16 search terms are refused");
+    MustReject(() => search.Command("oak\nfloor"), "Reject multiline queries");
+    lookupRow["state"] = "disabled";
+    Check(CatalogSearch.From(lookupRow) == null, "Disabled provider cannot offer quick search");
+    lookupRow["state"] = "enabled";
+    lookupRow["id"] = "word-count";
+    Check(CatalogSearch.From(lookupRow) == null, "No network search on offline tools");
+    lookupRow["id"] = "paired.usgs";
+    lookupRow["quick_search"] = JsonNode.Parse("""{"operation":"earthquakes","mode":"coordinates","limit":0}""");
+    var location = CatalogSearch.From(lookupRow)!;
+    string request = location.Command("43.65", "-79.38");
+    Check(location.Fields(request) == ("43.65", "-79.38") && JsonNode.Parse(request)!.Object("arguments").Number("latitude") == 43.65,
+        "Coordinates serialize as numbers without a locale-dependent decimal separator");
+    MustReject(() => location.Command("90.1", "0"), "Reject invalid latitude");
+    MustReject(() => location.Command("0", "-180.1"), "Reject invalid longitude");
+    MustReject(() => location.Command("NaN", "1"), "Reject non-finite coordinates");
+    var evidence = JsonNode.Parse("""
+        {"provider":"Poly Haven","data":{"results":[{"title":"Oak floor","id":"oak_floor","url":"https://polyhaven.com/a/oak_floor"}]},
+         "attribution":"Credit the source.","truncated":true,"continuation":"Narrow the search."}
+        """)!;
+    var block = new JsonObject { ["type"] = "text", ["text"] = evidence.ToJsonString() };
+    var envelope = new JsonObject { ["content"] = new JsonArray(block), ["isError"] = false };
+    string summary = CatalogSearch.ReadableResult(envelope, "Poly Haven")!;
+    Check(summary.Contains("Oak floor") && summary.Contains("https://polyhaven.com/a/oak_floor") &&
+        summary.Contains("Credit the source.") && summary.Contains("Narrow the search."), "Keep source, attribution and limits");
+    Check(CatalogSearch.ReadableResult(envelope, "Another provider") == null, "Do not mislabel another provider");
+    block["text"] = "No connection";
+    envelope["isError"] = true;
+    Check(CatalogSearch.ReadableResult(envelope, "Poly Haven") == "No connection", "Show a readable lookup error");
     Check(PluginCatalog.RunRequest(wordCount, "Nexus AI").Text("input") == "Nexus AI", "Run preserves text");
     MustReject(() => PluginCatalog.RunRequest(plugins.Filter(false, true, "Colour", "").Single(), "text"),
         "Disabled plugin ran");

@@ -1,5 +1,6 @@
 """Host admission regressions plus opt-in real Blender integration tests."""
 from contextlib import contextmanager
+import errno
 from io import BytesIO
 import json
 import os
@@ -89,6 +90,49 @@ class AdmissionTests(unittest.TestCase):
             with self.assertRaisesRegex(worker.BlenderError, 'cancelled'):
                 worker.process_glb(tetrahedron(), 'obj', cancelled=lambda: True)
 
+    def test_cancel_during_validation_does_not_launch_blender(self):
+        cancelled = False
+        validate = worker.validate_glb
+
+        def revoke(data):
+            nonlocal cancelled
+            result = validate(data)
+            cancelled = True
+            return result
+
+        with patch.object(worker, 'validate_glb', revoke), patch.object(worker, '_executable', return_value='blender'), \
+                patch.object(worker, '_run') as run:
+            with self.assertRaisesRegex(worker.BlenderError, 'cancelled'):
+                worker.process_glb(tetrahedron(), 'render', cancelled=lambda: cancelled)
+            run.assert_not_called()
+
+    def test_forced_exit_never_replays_or_publishes_an_incomplete_result(self):
+        def killed(executable, root, cancelled):
+            job = json.loads((root / 'job.json').read_text())
+            self.assertEqual(job['options'], dict(device='gpu', size=1024, samples=32))
+            (root / 'preview.png').write_bytes(b'PRIVATE pixels')
+            (root / 'receipt.json').write_text('{"operation":')
+            return -9
+
+        with patch.object(worker, '_executable', return_value='blender'), patch.object(worker, '_run', side_effect=killed) as run:
+            with self.assertRaisesRegex(worker.BlenderError, 'forcibly stopped.*lower resolution') as error:
+                worker.process_glb(tetrahedron(), 'render', dict(device='gpu', size=1024, samples=32))
+            run.assert_called_once()
+            self.assertFalse(run.call_args.args[1].exists())
+            self.assertNotIn('out of memory', str(error.exception).lower())
+            self.assertNotIn('PRIVATE', str(error.exception))
+
+    def test_resource_failures_have_distinct_recovery_steps_and_hide_private_paths(self):
+        for error, guidance in [(OSError(errno.ENOMEM, 'PRIVATE'), 'memory'),
+                                (MemoryError('PRIVATE'), 'memory'), (OSError(errno.ENOSPC, 'PRIVATE'), 'disk space')]:
+            with self.subTest(error=error), patch.object(worker, '_executable', return_value='blender'), \
+                    patch.object(worker, '_run', side_effect=error) as run:
+                with self.assertRaisesRegex(worker.BlenderError, guidance) as raised:
+                    worker.process_glb(tetrahedron(), 'blend')
+                self.assertNotIn('PRIVATE', str(raised.exception))
+                run.assert_called_once()
+                self.assertFalse(run.call_args.args[1].exists())
+
     def test_timeout_and_cancellation_stop_process_and_filter_environment(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, API_TOKEN='private'):
             for timeout, cancelled in ((-1, None), (60, lambda: True)):
@@ -168,6 +212,16 @@ class AdmissionTests(unittest.TestCase):
         opts = dict(device='cpu', size=128, samples=1)
         receipt = dict(device='CPU', requestedDevice='cpu', size=128, samples=1, frames=1)
         worker._verify_render(frame, opts, receipt)
+        pixels = bytes((128 * 4 + 1) * 128)
+        stream = zlib.compress(pixels)
+        def png(*blocks):
+            return frame[:33] + b''.join(chunk(b'IDAT', block) for block in blocks) + chunk(b'IEND', b'')
+        worker._verify_render(png(stream[:5], stream[5:]), opts, receipt)
+        # All outer chunk checksums are valid, even when the actual pixels are incomplete.
+        for broken in (stream[:-1], stream + stream, b'not compressed', zlib.compress(pixels[:-1]),
+                       zlib.compress(pixels + b'\x00'), zlib.compress(pixels[:-513] + b'\x05' + bytes(512))):
+            with self.assertRaisesRegex(worker.BlenderError, 'PNG'):
+                worker._verify_render(png(broken), opts, receipt)
         for invalid in (frame[:-1], frame + b'trailing bytes', frame[:-5] + b'X' + frame[-4:]):
             with self.assertRaises(worker.BlenderError):
                 worker._verify_render(invalid, opts, receipt)

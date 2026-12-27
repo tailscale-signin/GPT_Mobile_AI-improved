@@ -427,6 +427,22 @@ public partial class MainWindow : Window
         var catalog = new PluginCatalog(await Call("gateway-plugins"));
         if (catalog.Plugins.Single(p => p.Text("id") == "word-count").Text("state") != "available")
             throw new InvalidOperationException("Plugin removal was not persisted.");
+
+        // Exercise the public search editor without submitting a provider request.
+        if (selectMarketplaceItem?.Invoke("paired.polyhaven") != true)
+            throw new InvalidOperationException("The asset catalog is missing.");
+        await ActivateButton("Install & enable · Poly Haven");
+        var term = await Reach<TextBox>("Search term", scroll: false);
+        var search = Ui.Descendants<Button>(pageScroll).Single(button =>
+            System.Windows.Automation.AutomationProperties.GetName(button) == "Search provider");
+        if (search.IsEnabled) throw new InvalidOperationException("Empty searches must stay disabled.");
+        term.Text = "oak floor";
+        await Reach<Button>("Search provider", scroll: false);
+        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-search.png"));
+        await ActivateButton("Clear search");
+        if (term.Text.Length != 0 || search.IsEnabled)
+            throw new InvalidOperationException("Clear search left a public query active.");
+        await ActivateButton("Remove · Poly Haven");
     }
 
     private async Task Smoke()

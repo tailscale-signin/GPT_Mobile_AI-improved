@@ -1,4 +1,5 @@
 """Bounded local 3D worker. Only the operator can select the Blender installation."""
+import errno
 from io import BytesIO
 import json
 import math
@@ -279,23 +280,39 @@ def _run(executable, directory, cancelled, timeout=600):
 
 
 def _verify_png(data, size):
-    # Check the rendered file without decoding full-size textures in the Gateway.
+    # Blender writes non-interlaced 8-bit RGBA. A chunk CRC alone cannot tell
+    # whether the compressed stream actually contains all requested scanlines.
     message = 'Blender produced an incomplete or incorrectly sized PNG. Check available disk space.'
     _require(data.startswith(b'\x89PNG\r\n\x1a\n'), message)
     view = memoryview(data)
-    offset, image = 8, False
+    offset, decoded = 8, 0
+    stride = 1 + 4 * size  # One filter byte followed by RGBA pixels.
+    expected = size * stride
+    stream = zlib.decompressobj()
+    chunk_limit = 64 * 1024
     while offset + 12 <= len(data):
         length, tag = struct.unpack_from('>I4s', data, offset)
         end = offset + 8 + length
         _require(end + 4 <= len(data), message)
         _require(zlib.crc32(view[offset + 4:end]) == struct.unpack_from('>I', data, end)[0], message)
-        if offset == 8:
-            _require(tag == b'IHDR' and length == 13 and
-                     struct.unpack_from('>IIBB', data, offset + 8) == (size, size, 8, 6), message)
+        if offset == 8 or tag == b'IHDR':
+            _require(offset == 8 and tag == b'IHDR' and length == 13 and
+                     struct.unpack_from('>IIBBBBB', data, offset + 8) == (size, size, 8, 6, 0, 0, 0), message)
         if tag == b'IDAT' and length:
-            image = True
+            # Bound both output and the compressed bytes copied by unconsumed_tail.
+            for start in range(offset + 8, end, chunk_limit):
+                pending = view[start:min(end, start + chunk_limit)]
+                while pending:
+                    try:
+                        block = stream.decompress(pending, min(chunk_limit, expected - decoded + 1))
+                    except zlib.error:
+                        raise BlenderError(message) from None
+                    _require(not stream.unused_data and decoded + len(block) <= expected, message)
+                    _require(all(value <= 4 for value in block[(-decoded) % stride::stride]), message)
+                    decoded += len(block)
+                    pending = stream.unconsumed_tail
         if tag == b'IEND':
-            _require(length == 0 and image and end + 4 == len(data), message)
+            _require(length == 0 and stream.eof and decoded == expected and end + 4 == len(data), message)
             return
         offset = end + 4
     raise BlenderError(message)
@@ -316,7 +333,8 @@ def _verify_render(result, settings, meta):
         with ZipFile(BytesIO(result)) as archive:
             _require(archive.namelist() == [f'frame-{i:03}.png' for i in range(frames)], message)
             for entry in archive.infolist():
-                _require(entry.compress_type == ZIP_STORED and entry.file_size <= size * size * 4 + _MIB, message)
+                _require(entry.compress_type == ZIP_STORED and
+                         entry.compress_size == entry.file_size <= size * size * 4 + _MIB, message)
                 _verify_png(archive.read(entry), size)
     except (BadZipFile, RuntimeError, ValueError, OSError):
         raise BlenderError(message) from None
@@ -330,14 +348,22 @@ def process_glb(data, operation, options=None, cancelled=None):
     executable = _executable()
     _require(executable and _WORKER.is_file(), 'Install Blender 4.2+ or set NEXUS_BLENDER on the Gateway.')
     name, mime = _OUTPUTS[operation]
+    recovery = ('Close unused apps or choose a lower resolution before retrying.'
+                if operation in ('render', 'turntable', 'bake')
+                else 'Close unused apps or simplify the model before retrying.')
     try:
         with tempfile.TemporaryDirectory(prefix='nexus-3d-') as work:
             root = Path(work).resolve()
             (root / 'input.glb').write_bytes(data)
             (root / 'job.json').write_text(json.dumps(dict(operation=operation, output=name, options=settings)),
                                            encoding='utf-8')
+            # Validation and staging can outlive a cancellation or an owner's grant.
+            _require(not (cancelled and cancelled()), '3D job cancelled.')
             code = _run(executable, root, cancelled)
             _require(not (cancelled and cancelled()), '3D job cancelled.')
+            # A SIGKILL does not identify its sender or prove an out-of-memory condition.
+            if code == -9:
+                raise BlenderError('Blender was forcibly stopped. ' + recovery)
             receipt = root / 'receipt.json'
             _require(receipt.is_file() and receipt.stat().st_size <= 8192,
                      'Blender stopped without a result. Check Blender 4.2+ and available memory.')
@@ -359,5 +385,9 @@ def process_glb(data, operation, options=None, cancelled=None):
                 meta.update(validate_glb(result))
             meta.update(sourceTriangles=source['triangles'], bytes=len(result))
             return result, name, mime, meta
-    except (OSError, json.JSONDecodeError, subprocess.SubprocessError):
+    except (MemoryError, OSError, json.JSONDecodeError, subprocess.SubprocessError) as error:
+        if isinstance(error, MemoryError) or isinstance(error, OSError) and error.errno == errno.ENOMEM:
+            raise BlenderError('Insufficient memory for this 3D job. ' + recovery) from None
+        if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+            raise BlenderError('Free disk space on the Gateway PC before retrying this 3D job.') from None
         raise BlenderError('The local Blender worker could not read or save the model. Check the installation and disk.') from None

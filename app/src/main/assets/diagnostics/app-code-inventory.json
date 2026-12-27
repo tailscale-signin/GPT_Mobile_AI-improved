@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fd8e0ae65d229d3d84b28d1ecbfb34cdadf77c55ccc1911ca9b969b18dedea90",
+  "source_digest": "71d50c63547c036067b1f4ecb49838ea3edd9cf16d0df9204faea98f8447a311",
   "file_count": 4519,
-  "indexed_line_count": 799744,
+  "indexed_line_count": 800335,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 881,
-      "indexed_line_count": 162412
+      "indexed_line_count": 162693
     },
     {
       "id": "accessibility_and_localization",
@@ -115,7 +115,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 59,
-      "indexed_line_count": 10788
+      "indexed_line_count": 10856
     },
     {
       "id": "network",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 450,
-      "indexed_line_count": 134655
+      "indexed_line_count": 134897
     },
     {
       "id": "authentication_service",
@@ -15256,8 +15256,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayPluginCatalog.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "5f1ace5eef0c778d04c69b81f4e5c64b335c77327f176965fc5a5ae40e443666",
-      "indexed_lines": 154
+      "sha256": "1c320024452946f9660ab34807051b9c955611f4b88970dec1b58063d9066dee",
+      "indexed_lines": 164
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayProgress.kt",
@@ -15347,8 +15347,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/PairedMarketplaceSync.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "1ecfe1ac9b66b6da4138623ab7ed9ea774d19ccbf4ae84ff0f6c59e88b472983",
-      "indexed_lines": 393
+      "sha256": "3b0b2341cc7ca23c848884d3bfa982c842591a026e93ee794fbd42c4abbc2ee7",
+      "indexed_lines": 451
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/nvidia/NvidiaEndpoints.kt",
@@ -23803,8 +23803,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayPluginMarket.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "c03912e2c0511b01cbff46aae215484f1696a1dbfac49e7ff6b0ec6ff1cefa18",
-      "indexed_lines": 544
+      "sha256": "a205a172ac65fec13c571e3935b7c6e4f165dff3a136a425105b476070a01a8f",
+      "indexed_lines": 808
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayTranscriptDialog.kt",
@@ -24482,8 +24482,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "081ea6b513970915f665957fb7af76feb896a29788d6f249909bf654daa4e767",
-      "indexed_lines": 1122
+      "sha256": "c3144ea8409d91074d9ee73a66ea1baa587a463fb1d4bbbbe3b2e6ec34e6d67e",
+      "indexed_lines": 1139
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingViewModelExtensions.kt",
@@ -28731,8 +28731,8 @@
       "path": "gateway/desktop/native/Core/PluginCatalog.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b50b20b6b11dcdbcada49631028400e16088c52193d2b03a5559b2931306be28",
-      "indexed_lines": 176
+      "sha256": "f21be52ae17e9c5b5a74f5be60a9b2e0d778f88aff1c525060bda6c63c66462d",
+      "indexed_lines": 268
     },
     {
       "path": "gateway/desktop/native/Core/PublicPreview.cs",
@@ -28871,8 +28871,8 @@
       "path": "gateway/desktop/native/MainWindow.Marketplace.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "a94bc0b97a3bf4754ac1a7ba36b229e31fa76976a82fd6a87e30c7323701f38d",
-      "indexed_lines": 500
+      "sha256": "3ee3709af8a14c8f0036b945e3ff107d19f5e58724f96441183fd847bc83710d",
+      "indexed_lines": 595
     },
     {
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
@@ -28962,8 +28962,8 @@
       "path": "gateway/desktop/native/MainWindow.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "4308800dd9601465f50094444fb403ac89659e4efdb47ce613a0453cbf786f4c",
-      "indexed_lines": 626
+      "sha256": "8897a760e5e52a945167093b48522fb0e62b253c7a76af1672d5f99ee1effe52",
+      "indexed_lines": 642
     },
     {
       "path": "gateway/desktop/native/Ui.cs",
@@ -30390,8 +30390,8 @@
       "path": "gateway/v14/mesh_blender.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "61674c4e7afc9a397263e8586ea0912628a58dc0611b7c85fe49bc741fca0212",
-      "indexed_lines": 363
+      "sha256": "984c6f94517e41453a85432a306367b49091f609ee36ad4f296f1bfafbf1ac48",
+      "indexed_lines": 393
     },
     {
       "path": "gateway/v14/mesh_blender_worker.py",
@@ -30488,8 +30488,8 @@
       "path": "gateway/v14/paired_plugins.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "647198b87b29d71878edff4b7272215c9436644a9c4ed8b9a7f6e3ee3cad57d9",
-      "indexed_lines": 459
+      "sha256": "2cfb40798a79582e7c10695ab05ecf4115ef4f7dcaf4fbcacd24ea8d2af9f4ab",
+      "indexed_lines": 468
     },
     {
       "path": "gateway/v14/prefix_cache.py",

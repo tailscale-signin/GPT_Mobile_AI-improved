@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Globalization;
 
 namespace Gateway.Desktop.Core;
 
@@ -148,6 +149,97 @@ public sealed class PluginCatalog
             output is null || Encoding.UTF8.GetByteCount(output) > 65536)
             throw new InvalidOperationException("Gateway could not confirm this plugin’s result. Refresh the catalog.");
         return output;
+    }
+}
+
+// The installed catalog supplies the operation. Provider results and user input
+// cannot select a different operation, connection, or URL.
+internal sealed record CatalogSearch(string Operation, bool Coordinates, int Limit)
+{
+    public static CatalogSearch? From(JsonObject plugin)
+    {
+        if (plugin.Text("state") != "enabled" || !plugin.Text("id").StartsWith("paired.", StringComparison.Ordinal) ||
+            plugin["quick_search"] is not JsonObject form || form["limit"] is not JsonValue n || !n.TryGetValue<int>(out int limit))
+            return null;
+        string operation = form.Text("operation", "");
+        if (operation.Length is < 1 or > 64 || !char.IsAsciiLetterLower(operation[0]) ||
+            operation.Any(c => !char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '_')) return null;
+        return form.Text("mode") switch
+        {
+            "query" when limit is >= 1 and <= 250 => new(operation, false, limit),
+            "coordinates" when limit == 0 => new(operation, true, 0),
+            _ => null
+        };
+    }
+
+    public string Command(string first, string second = "")
+    {
+        var arguments = new JsonObject();
+        if (Coordinates)
+        {
+            static double Coordinate(string raw, int bound, string field)
+            {
+                if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ||
+                    !double.IsFinite(value) || Math.Abs(value) > bound)
+                    throw new InvalidOperationException($"Enter {field} between -{bound} and {bound}. Use a decimal point.");
+                return value;
+            }
+            arguments["latitude"] = Coordinate(first, 90, "latitude");
+            arguments["longitude"] = Coordinate(second, 180, "longitude");
+        }
+        else
+        {
+            string query = first.Trim();
+            if (query.Length == 0 || query.Length > Limit || query.Any(char.IsControl))
+                throw new InvalidOperationException($"Enter a public search term of up to {Limit} characters.");
+            arguments["query"] = query;
+        }
+        return new JsonObject { ["name"] = Operation, ["arguments"] = arguments }.ToJsonString();
+    }
+
+    // Keep custom JSON commands intact when switching back to the simple editor.
+    public (string First, string Second)? Fields(string text)
+    {
+        try
+        {
+            if (JsonNode.Parse(text) is not JsonObject command || command.Count != 2 || command.Text("name") != Operation ||
+                command["arguments"] is not JsonObject args) return null;
+            string first = args.Text(Coordinates ? "latitude" : "query", "");
+            string second = args.Text("longitude", "");
+            return JsonNode.DeepEquals(command, JsonNode.Parse(Command(first, second))) ? (first, second) : null;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException) { return null; }
+    }
+
+    // The paired catalog wraps its records in an MCP text block. Keep attribution,
+    // coverage and omissions visible, and keep the original JSON available separately.
+    public static string? ReadableResult(JsonObject reply, string provider)
+    {
+        if (reply.Array("content") is not [JsonObject block] || block.Text("type") != "text" ||
+            block["text"] is not JsonValue body || !body.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text))
+            return null;
+        if (reply.Flag("isError")) return text;
+        try
+        {
+            if (JsonNode.Parse(text) is not JsonObject evidence || evidence.Text("provider") != provider ||
+                evidence.Object("data")["results"] is not JsonArray rows || rows.Count > 10) return null;
+            var lines = new List<string> { provider, evidence.Text("attribution", ""), evidence.Text("coverage", "") };
+            if (rows.Count == 0) lines.Add("No matches. Try a different search.");
+            foreach (var record in rows)
+            {
+                if (record is not JsonObject row || row["id"] == null || row["url"] == null) return null;
+                string label = new[] { "title", "name", "label" }.FirstOrDefault(key => !string.IsNullOrWhiteSpace(row.Text(key, ""))) ?? "id";
+                lines.Add("\n" + row.Text(label));
+                foreach (var (key, value) in row)
+                    if (key != label && key != "url" && value is JsonValue) lines.Add(key + " · " + value.ToString());
+                lines.Add(row.Text("url"));
+            }
+            if (evidence.Flag("truncated")) lines.Add(evidence.Text("continuation", "Some results were omitted."));
+            lines.Add(evidence.Text("source", ""));
+            lines.Add(evidence.Text("retrievedAt", ""));
+            return string.Join("\n", lines.Where(line => line.Length > 0));
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException) { return null; }
     }
 }
 

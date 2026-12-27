@@ -175,14 +175,23 @@ class PairedPluginIntegrationTests(unittest.TestCase):
     def test_all_explicit_public_installs_are_ready_locally_without_contacting_any_provider(self):
         for provider in paired_plugins.PROVIDERS:
             with self.subTest(provider=provider):
-                self.assertEqual('enabled', self.command('install_enable', provider)['state'])
+                installed = self.command('install_enable', provider)
+                self.assertEqual('enabled', installed['state'])
                 result = self.command('run', provider, data={'action': 'list'})
                 self.assertEqual(sorted(paired_plugins.operations(provider)), result['operations'])
                 if provider in paired_catalog.PROVIDERS:
+                    hint = installed['quick_search']
+                    self.assertEqual(result['operations'], [hint['operation']])
+                    self.assertEqual('coordinates' if provider == 'usgs' else 'query', hint['mode'])
+                    self.assertEqual({'usgs': 0, 'polyhaven': 100}.get(provider, 250), hint['limit'])
                     for tool in result['tools']:
                         details = self.command('run', provider, data={'name': tool['name']})
                         self.assertFalse(details['isError'])
                         self.assertEqual(tool['inputSchema'], json.loads(details['content'][0]['text']))
+                else:
+                    self.assertNotIn('quick_search', installed)
+                self.assertNotIn('quick_search', self.command('disable', provider))
+                self.assertNotIn('quick_search', self.command('remove', provider))
         self.assertFalse(self.network)
 
     def test_verified_public_install_returns_its_snapshot_and_retries_without_rewriting(self):

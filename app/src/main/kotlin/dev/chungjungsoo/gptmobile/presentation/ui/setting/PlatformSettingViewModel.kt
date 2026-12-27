@@ -30,6 +30,7 @@ import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.encodeProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.ModelCatalogRepository
 import dev.chungjungsoo.gptmobile.data.repository.OllamaServerRepository
@@ -75,7 +76,8 @@ class PlatformSettingViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val freeToolConsent: dev.chungjungsoo.gptmobile.data.permissions.FreeModelToolConsentStore? = null,
     private val nativeMarketplaceRegistry: dev.chungjungsoo.gptmobile.data.marketplace.NativeMarketplaceRegistry? = null,
-    private val reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null
+    private val reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null,
+    private val paired: PairedMarketplaceSync? = null
 ) : ViewModel() {
     private val toolConnectionRepository = ToolConnectionRepository(toolConnectionDao, secretVault)
 
@@ -151,6 +153,7 @@ class PlatformSettingViewModel @Inject constructor(
                 }
                 // Read fresh after discovery so asynchronous settings changes are retained.
                 settingRepository.mutateFeatureSettings { current -> current.withProfileToolPluginEnabled(platformUid, serviceId, enabled) }
+                paired?.requestSync()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -487,7 +490,7 @@ class PlatformSettingViewModel @Inject constructor(
         val profile = _pendingProviderActivation.value ?: return
         viewModelScope.launch {
             settingRepository.acceptProviderActivation(profile)
-            settingRepository.updatePlatformV2(profile)
+            persistPlatform(profile)
             _pendingProviderActivation.value = null
         }
     }
@@ -497,8 +500,18 @@ class PlatformSettingViewModel @Inject constructor(
             if (platform.enabled && settingRepository.providerActivationRequired(platform)) {
                 _pendingProviderActivation.value = platform
             } else {
-                settingRepository.updatePlatformV2(platform)
+                persistPlatform(platform)
             }
+        }
+    }
+
+    private suspend fun persistPlatform(platform: PlatformV2) {
+        val previous = platformState.value
+        settingRepository.updatePlatformV2(platform)
+        if (previous != null &&
+            (previous.enabled != platform.enabled || previous.disableAllTools != platform.disableAllTools || previous.disableRemoteTools != platform.disableRemoteTools)
+        ) {
+            paired?.requestSync()
         }
     }
 
@@ -915,8 +928,10 @@ class PlatformSettingViewModel @Inject constructor(
     fun selectSearchBackends(connectionUids: Set<String>, selectedTools: Set<ToolBindingSelection> = _toolBindingState.value.selectedMcpTools) {
         viewModelScope.launch {
             runSuspendCatching {
+                val mcpChanged = selectedTools != _toolBindingState.value.selectedMcpTools
                 toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
                 toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
+                if (mcpChanged) paired?.requestSync()
                 _toolBindingState.update {
                     it.copy(selectedSearchConnectionUids = connectionUids, selectedMcpTools = selectedTools, isSearchBackendDialogOpen = false, errorMessage = null)
                 }
@@ -1049,6 +1064,8 @@ class PlatformSettingViewModel @Inject constructor(
                 }
             }
                 .onSuccess {
+                    // A PC offer may have arrived before this profile had a saved binding.
+                    if (selections != state.selectedMcpTools) paired?.requestSync()
                     _toolBindingState.update {
                         it.copy(
                             selectedMcpTools = selections,

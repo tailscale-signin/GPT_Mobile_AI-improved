@@ -215,6 +215,7 @@ public partial class MainWindow
             }
 
             var saved = session.Restore(selected);
+            var search = CatalogSearch.From(selected);
             var input = Editor("Plugin input", saved.Input, 72);
             input.AcceptsTab = false;
             var result = Editor("Plugin result", "", 84);
@@ -255,7 +256,17 @@ public partial class MainWindow
             {
                 var data = publicConnection ? JsonNode.Parse(value) as JsonObject : null;
                 bool failed = data.Flag("isError");
-                result.Text = value;
+                string? summary = data != null && search != null ? CatalogSearch.ReadableResult(data, name) : null;
+                result.Text = summary ?? value;
+                if (summary != null)
+                {
+                    actions.Children.Add(Ui.Button("Copy JSON", () => Run(() =>
+                    {
+                        Clipboard.SetText(value);
+                        runStatus.Text = "Original JSON copied.";
+                        return Task.CompletedTask;
+                    })));
+                }
                 copy.IsEnabled = result.Text.Length > 0;
                 output.Visibility = Visibility.Visible;
                 if (failed) runStatus.Text = "Lookup failed. See the result below.";
@@ -308,10 +319,94 @@ public partial class MainWindow
                 }
                 finally { writing = false; busy.Visibility = Visibility.Hidden; workspace.IsEnabled = true; }
             }
-            readyControls = Ui.Column(Ui.Text("Input", 18, bold: true), input,
-                Ui.Actions(Ui.Button("Run", () => Run(Execute), true),
+            var editor = Ui.Column(Ui.Text(publicConnection ? "Input (JSON)" : "Input", 18, bold: true), input,
+                Ui.Actions(Ui.Button(publicConnection ? "Run via Gateway" : "Run", () => Run(Execute), true),
                     Ui.Button("Use example", () => { input.Text = example; input.Focus(); }),
                     Ui.Button("Clear", () => { input.Clear(); input.Focus(); })));
+            readyControls = editor;
+            if (search != null)
+            {
+                var fields = Ui.Column();
+                var simple = Ui.Column(Ui.Text("Search " + name, 18, bold: true),
+                    Ui.Text("Only send public information. This search uses the provider via your PC.", 13, "MutedBrush"));
+                string label = search.Coordinates ? "Latitude" : "Search term";
+                var first = Ui.Field(fields, label);
+                var second = search.Coordinates ? Ui.Field(fields, "Longitude") : null;
+                var guidance = Ui.Text("", 13, "MutedBrush");
+                AutomationProperties.SetLiveSetting(guidance, AutomationLiveSetting.Polite);
+                var submit = Ui.Button("Search provider", () => Run(async () =>
+                {
+                    if (!Active() || writing) return;
+                    try { input.Text = search.Command(first.Text, second?.Text ?? ""); }
+                    catch (InvalidOperationException error) { guidance.Text = error.Message; return; }
+                    await Execute();
+                }), true);
+                string? ValidateFields()
+                {
+                    guidance.Text = "";
+                    try
+                    {
+                        string value = search.Command(first.Text, second?.Text ?? "");
+                        submit.IsEnabled = true;
+                        return value;
+                    }
+                    catch (InvalidOperationException error)
+                    {
+                        submit.IsEnabled = false;
+                        if (first.Text.Length > 0 || second?.Text.Length > 0) guidance.Text = error.Message;
+                        return null;
+                    }
+                }
+                bool changing = false;
+                void RestoreFields()
+                {
+                    var restored = search.Fields(input.Text);
+                    changing = true;
+                    first.Text = restored?.First ?? "";
+                    if (second != null) second.Text = restored?.Second ?? "";
+                    changing = false;
+                    ValidateFields();
+                }
+                void EditField(object sender, TextChangedEventArgs args)
+                {
+                    if (changing) return;
+                    string edited = ValidateFields() ?? example;
+                    if (input.Text == edited) Invalidate();
+                    else input.Text = edited;
+                }
+                first.TextChanged += EditField;
+                if (second != null) second.TextChanged += EditField;
+                RestoreFields();
+                simple.Children.Add(fields);
+                simple.Children.Add(guidance);
+                simple.Children.Add(Ui.Actions(submit, Ui.Button("Clear search", () =>
+                {
+                    first.Clear();
+                    second?.Clear();
+                    first.Focus();
+                })));
+                var controls = Ui.Column();
+                var advanced = Ui.Toggle(controls, "Advanced JSON", saved.Input != example && search.Fields(saved.Input) == null);
+                controls.Children.Add(simple);
+                controls.Children.Add(editor);
+                void Mode()
+                {
+                    bool raw = advanced.IsChecked == true;
+                    simple.Visibility = raw ? Visibility.Collapsed : Visibility.Visible;
+                    editor.Visibility = raw ? Visibility.Visible : Visibility.Collapsed;
+                }
+                advanced.Click += (_, _) =>
+                {
+                    if (advanced.IsChecked != true)
+                    {
+                        if (input.Text != example && search.Fields(input.Text) == null) Invalidate();
+                        RestoreFields();
+                    }
+                    Mode();
+                };
+                Mode();
+                readyControls = controls;
+            }
             detail.Children.Add(Ui.Card(Ui.Column(readyControls, runStatus, output)));
         }
 

@@ -11,12 +11,20 @@ internal const val PLUGIN_INPUT_BYTES = 16_384
 internal const val PLUGIN_PATH = "/gateway/marketplace/plugins"
 private val managementKey = Regex("[a-f0-9]{64}")
 private val pluginId = Regex("[a-z0-9][a-z0-9_.-]{0,79}")
+private val catalogOperation = Regex("[a-z][a-z0-9_]{0,63}")
 
 internal val GatewayControlSnapshot.offersPlugins: Boolean
     get() = role == "owner" && "update_mode" in writableFields && capabilities["marketplace.plugins.v1"] == JsonPrimitive(true)
 
 internal val GatewayControlSnapshot.offersInstallAndEnable: Boolean
     get() = offersPlugins && capabilities["marketplace.install_enable.v1"] == JsonPrimitive(true)
+
+/** Metadata from the installed PC catalog. This never grants a profile access. */
+@Serializable
+internal data class GatewayCatalogSearch(val operation: String, val mode: String, val limit: Int) {
+    fun valid() = catalogOperation.matches(operation) &&
+        ((mode == "query" && limit in 1..250) || (mode == "coordinates" && limit == 0))
+}
 
 @Serializable
 internal data class GatewayPlugin(
@@ -29,7 +37,8 @@ internal data class GatewayPlugin(
     @SerialName("managed_by") val managedBy: String? = null,
     val reviewed: List<String> = emptyList(),
     @SerialName("can_link") val canLink: Boolean = false,
-    @SerialName("skip_auto_install") val skipAutoInstall: Boolean = false
+    @SerialName("skip_auto_install") val skipAutoInstall: Boolean = false,
+    @SerialName("quick_search") val quickSearch: GatewayCatalogSearch? = null
 ) {
     val publicConnection: Boolean get() = id.startsWith("paired.")
 
@@ -64,6 +73,7 @@ internal data class GatewayPluginCatalog(val version: Int, val plugins: List<Gat
                 pluginId.matches(it.id) &&
                     (it.managedBy == null || it.id.startsWith("paired.") && it.state != "available" && managementKey.matches(it.managedBy)) &&
                     (!it.canLink || it.publicConnection && it.state == "enabled" && it.managedBy == null) &&
+                    (it.quickSearch == null || it.publicConnection && it.state == "enabled" && it.quickSearch.valid()) &&
                     (!it.skipAutoInstall || it.publicConnection && it.state == "available" && it.reviewed.isEmpty()) &&
                     it.reviewed.size <= 128 &&
                     it.reviewed.all { name -> name.length in 1..128 } &&

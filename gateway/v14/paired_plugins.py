@@ -170,6 +170,15 @@ def listings(root, *, rows=None):
         elif saved and saved['owner']:
             row['managed_by'] = saved['owner']
             row['reviewed'] = sorted(operations(provider))
+        # This hint comes only from bundled, reviewed schemas. Never derive a
+        # form (or an operation to run) from a remote provider's response.
+        if row['state'] == 'enabled' and provider in paired_catalog.PROVIDERS:
+            tool, = paired_catalog.PROVIDERS[provider]['tools']
+            fields = tool['inputSchema']['properties']
+            if fields.keys() == {'query'}:
+                row['quick_search'] = dict(operation=tool['name'], mode='query', limit=fields['query']['maxLength'])
+            elif fields.keys() == {'latitude', 'longitude'}:
+                row['quick_search'] = dict(operation=tool['name'], mode='coordinates', limit=0)
         yield row
 
 

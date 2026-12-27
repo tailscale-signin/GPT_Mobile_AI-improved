@@ -148,7 +148,16 @@ internal suspend fun reconcilePairedPlugins(
     owner: String,
     linkable: Set<String>?,
     exchange: suspend (GatewayPluginRequest?) -> GatewayPluginCatalog
-): Boolean {
+): Boolean = reconcilePluginState(desired, owner, linkable, exchange) == GatewaySyncResult.SYNCED
+
+internal enum class GatewaySyncResult { SYNCED, PROFILE_ACCESS, MANAGED_ELSEWHERE, PENDING }
+
+internal suspend fun reconcilePluginState(
+    desired: Map<String, Boolean>,
+    owner: String,
+    linkable: Set<String>?,
+    exchange: suspend (GatewayPluginRequest?) -> GatewayPluginCatalog
+): GatewaySyncResult {
     require(desired.keys.all { it in pairedIds })
     var catalog = exchange(null)
     fun item(id: String) = catalog.plugins.singleOrNull { it.id == id }
@@ -177,11 +186,24 @@ internal suspend fun reconcilePairedPlugins(
         val installed = item(id) ?: continue
         if (active && installed.managedBy == owner && installed.state == "disabled") update("enable", id)
     }
-    return desired.all { (id, active) ->
-        val plugin = item(id)
-        plugin?.skipAutoInstall == true || plugin?.managedBy == owner && plugin.state == if (active) "enabled" else "disabled"
-    } &&
-        catalog.plugins.none { it.id in pairedIds && it.managedBy == owner && it.id !in desired }
+    // Distinguish a confirmed manual choice from a missing or stale receipt.
+    // A manual connection remains unavailable for automatic chat dispatch.
+    if (catalog.plugins.any { it.id in pairedIds && it.managedBy == owner && it.id !in desired }) return GatewaySyncResult.PENDING
+    var result = GatewaySyncResult.SYNCED
+    for ((id, active) in desired) {
+        val plugin = item(id) ?: return GatewaySyncResult.PENDING
+        when {
+            plugin.skipAutoInstall -> continue
+            plugin.state == "available" -> return GatewaySyncResult.PENDING
+            plugin.managedBy == owner -> {
+                if (plugin.state != (if (active) "enabled" else "disabled")) return GatewaySyncResult.PENDING
+            }
+            plugin.canLink && active && linkable != null && id !in linkable -> result = GatewaySyncResult.PROFILE_ACCESS
+            plugin.canLink && active && linkable != null -> return GatewaySyncResult.PENDING
+            result == GatewaySyncResult.SYNCED -> result = GatewaySyncResult.MANAGED_ELSEWHERE
+        }
+    }
+    return result
 }
 
 /** Ignore a missing or manually managed provider without dropping other eligible grants. */
@@ -196,6 +218,36 @@ internal fun GatewayPluginCatalog.confirmedSelection(owner: String, grants: Json
         provider to JsonObject(fields + ("tools" to JsonArray(filtered)))
     }.toMap()
     return selected.takeIf { it.isNotEmpty() }?.let(::JsonObject)
+}
+
+/** Refresh only if setup can make a requested operation available. Always filter the most recent receipt. */
+internal suspend fun GatewayPluginCatalog.resolvePairedSelection(
+    owner: String,
+    grants: JsonObject,
+    offersInstallAndEnable: Boolean,
+    refresh: suspend () -> GatewayPluginCatalog
+): JsonObject? {
+    val needsSetup = plugins.any { plugin ->
+        if (plugin.id !in pairedIds || plugin.skipAutoInstall) return@any false
+        val mutable = when (plugin.state) {
+            "available" -> true
+            "enabled" -> plugin.canLink && offersInstallAndEnable
+            "disabled" -> plugin.managedBy == owner && plugin.reviewed.isNotEmpty()
+            else -> false
+        }
+        if (!mutable) return@any false
+        val grant = grants[plugin.id.removePrefix("paired.")] as? JsonObject ?: return@any false
+        val tools = grant["tools"] as? JsonArray ?: return@any false
+        // Unclaimed offers and fresh installs publish reviewed names only after setup.
+        tools.any { tool ->
+            tool is JsonPrimitive &&
+                tool.isString &&
+                tool.content.isNotBlank() &&
+                (plugin.reviewed.isEmpty() || tool.content in plugin.reviewed)
+        }
+    }
+    val catalog = if (needsSetup) refresh() else this
+    return catalog.confirmedSelection(owner, grants)
 }
 
 /**
@@ -260,48 +312,54 @@ class PairedMarketplaceSync @Inject internal constructor(
             return
         }
         mutableStatus.value = PairedMarketplaceStatus("Checking paired Gateway plugins…")
-        val completed = profiles.count { synchronize(it) }
+        val results = profiles.map { synchronize(it) }
+        val connected = results.count { it != GatewaySyncResult.PENDING }
         mutableStatus.value = when {
-            completed == profiles.size -> PairedMarketplaceStatus("Eligible plugins synced · PC removals and profile permissions respected")
-            completed > 0 -> PairedMarketplaceStatus("Gateway sync incomplete · $completed of ${profiles.size} connected", true)
-            else -> waiting
+            connected == 0 -> waiting
+            connected < profiles.size -> PairedMarketplaceStatus("Gateway sync incomplete · $connected of ${profiles.size} connected", true)
+            GatewaySyncResult.PROFILE_ACCESS in results ->
+                PairedMarketplaceStatus("Gateway connected. Enable the plugin and its tools in your AI profile to link it for chat.")
+            GatewaySyncResult.MANAGED_ELSEWHERE in results ->
+                PairedMarketplaceStatus("Gateway connected. Plugins managed manually or by another owner were left unchanged.")
+            else -> PairedMarketplaceStatus("Eligible plugins synced · PC removals and profile permissions respected")
         }
     }
 
     internal suspend fun availableSelection(profileUid: String, grants: JsonObject): JsonObject? = withContext(Dispatchers.IO) {
         val current = profile(profileUid) ?: return@withContext null
         val owner = liveOwner(current)
-        suspend fun confirmed(): JsonObject? {
+        suspend fun readCatalog(): GatewayPluginCatalog {
             requireCurrent(current, owner, automatic = false)
-            val catalog = controls.plugins(current, owner, null) as GatewayPluginCatalog
-            return catalog.confirmedSelection(owner.managementKey(), grants)
+            return controls.plugins(current, owner, null) as GatewayPluginCatalog
         }
-        val saved = confirmed()
-        if (saved == grants || !settings.getFeatureSettings().verifiedAutomaticGateway(current, owner.installationId, owner.principalId)) {
-            return@withContext saved
+        val catalog = readCatalog()
+        catalog.resolvePairedSelection(owner.managementKey(), grants, owner.offersInstallAndEnable) {
+            if (!settings.getFeatureSettings().verifiedAutomaticGateway(current, owner.installationId, owner.principalId)) {
+                return@resolvePairedSelection catalog
+            }
+            synchronize(current)
+            readCatalog()
         }
-        synchronize(current)
-        confirmed()
     }
 
-    private suspend fun synchronize(profile: PlatformV2): Boolean = try {
+    private suspend fun synchronize(profile: PlatformV2): GatewaySyncResult = try {
         withTimeoutOrNull(30_000) {
             serial.withLock {
                 val observed = revision.get()
                 val owner = liveOwner(profile)
                 val (desired, linkable) = syncTargets(profile, owner.offersInstallAndEnable)
-                reconcilePairedPlugins(desired, owner.managementKey(), linkable) { request ->
+                val result = reconcilePluginState(desired, owner.managementKey(), linkable) { request ->
                     check(revision.get() == observed)
                     requireCurrent(profile, owner, automatic = true)
                     controls.plugins(profile, owner, request) as GatewayPluginCatalog
-                } &&
-                    revision.get() == observed
+                }
+                if (revision.get() == observed) result else GatewaySyncResult.PENDING
             }
-        } ?: false
+        } ?: GatewaySyncResult.PENDING
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        GatewaySyncResult.PENDING
     }
 
     /** Only for already authorized operations. Never retry a tool invocation or substitute a local call. */

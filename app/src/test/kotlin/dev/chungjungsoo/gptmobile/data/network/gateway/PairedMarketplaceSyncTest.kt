@@ -13,6 +13,7 @@ import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -176,6 +177,24 @@ class PairedMarketplaceSyncTest {
     }
 
     @Test
+    fun connectedManualChoicesAndProfileRestrictionsAreNotTransportFailures() = runTest {
+        val id = "paired.polyhaven"
+        val gateway = Pc(setOf(id))
+        val desired = mapOf(id to true)
+        val manual = gateway.rows.getValue(id).copy(state = "enabled")
+        gateway.rows[id] = manual
+        assertEquals(GatewaySyncResult.MANAGED_ELSEWHERE, reconcilePluginState(desired, owner, setOf(id), gateway::exchange))
+        gateway.rows[id] = manual.copy(managedBy = "b".repeat(64))
+        assertEquals(GatewaySyncResult.MANAGED_ELSEWHERE, reconcilePluginState(desired, owner, setOf(id), gateway::exchange))
+        gateway.rows[id] = manual.copy(canLink = true)
+        assertEquals(GatewaySyncResult.PROFILE_ACCESS, reconcilePluginState(desired, owner, emptySet(), gateway::exchange))
+        assertEquals(GatewaySyncResult.PENDING, reconcilePluginState(desired + ("paired.artnap" to true), owner, emptySet(), gateway::exchange))
+        assertTrue(gateway.commands.isEmpty())
+        assertEquals(GatewaySyncResult.SYNCED, reconcilePluginState(desired, owner, setOf(id), gateway::exchange))
+        assertEquals(listOf("install_enable"), gateway.commands.map { it.action })
+    }
+
+    @Test
     fun manualPcRemovalPersistsAcrossReconnectAndDoesNotBlockOtherInstalls() = runTest {
         val removed = "paired.meteostat"
         val fresh = "paired.artnap"
@@ -242,13 +261,66 @@ class PairedMarketplaceSyncTest {
     fun oneManualOrUnsupportedEntryDoesNotBlockOtherGrantedOperations() {
         val managed = GatewayPlugin("paired.artnap", "Art", "", "Public", "", "enabled", owner, listOf("list_museums"))
         val manual = managed.copy(id = "paired.meteostat", managedBy = null)
-        val grants = Json.decodeFromString<kotlinx.serialization.json.JsonObject>(
+        val grants = Json.decodeFromString<JsonObject>(
             """{"artnap":{"tools":["list_museums","other"]},"meteostat":{"tools":["find_stations"]}}"""
         )
         val catalog = GatewayPluginCatalog(1, listOf(managed, manual), emptyList())
         assertEquals(Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}"""), catalog.confirmedSelection(owner, grants))
         assertNull(catalog.confirmedSelection("b".repeat(64), grants))
         assertNull(catalog.copy(plugins = listOf(managed.copy(state = "disabled"))).confirmedSelection(owner, grants))
+    }
+
+    @Test
+    fun immutableOrUnsupportedChatGrantsKeepOtherReadsWithoutAnotherSync() = runTest {
+        val art = GatewayPlugin("paired.artnap", "Art", "", "Public", "", "enabled", owner, listOf("list_museums"))
+        val weather = GatewayPlugin("paired.meteostat", "Weather", "", "Public", "", "enabled")
+        val unrelated = weather.copy(id = "paired.polyhaven", state = "available")
+        val grants = Json.decodeFromString<JsonObject>(
+            """{"artnap":{"tools":["list_museums","unsupported"],"dailyLimit":4},"meteostat":{"tools":["find_stations"]}}"""
+        )
+        val expected = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"],"dailyLimit":4}}""")
+        for (row in listOf(
+            null,
+            weather,
+            weather.copy(state = "disabled"),
+            weather.copy(managedBy = "b".repeat(64)),
+            weather.copy(state = "disabled", managedBy = "b".repeat(64)),
+            weather.copy(state = "available", skipAutoInstall = true),
+            weather.copy(managedBy = owner, reviewed = listOf("other")),
+            weather.copy(state = "disabled", managedBy = owner),
+            weather.copy(state = "disabled", managedBy = owner, reviewed = listOf("other"))
+        )) {
+            val catalog = GatewayPluginCatalog(1, listOfNotNull(art, unrelated, row), emptyList())
+            val selected = catalog.resolvePairedSelection(owner, grants, offersInstallAndEnable = true) {
+                error("No setup or extra confirmation is possible for $row")
+            }
+            assertEquals(expected, selected)
+        }
+        val legacy = GatewayPluginCatalog(1, listOf(weather.copy(canLink = true)), emptyList())
+        assertNull(legacy.resolvePairedSelection(owner, grants, offersInstallAndEnable = false) { error("Linking is unsupported") })
+    }
+
+    @Test
+    fun mutableChatGrantsRefreshOnceAndUseOnlyTheNewOwnerReceipt() = runTest {
+        val art = GatewayPlugin("paired.artnap", "Art", "", "Public", "", "enabled", owner, listOf("list_museums"))
+        val weather = GatewayPlugin("paired.meteostat", "Weather", "", "Public", "", "enabled")
+        val grants = Json.decodeFromString<JsonObject>(
+            """{"artnap":{"tools":["list_museums"]},"meteostat":{"tools":["find_stations","unsupported"]}}"""
+        )
+        for (row in listOf(
+            weather.copy(state = "available"),
+            weather.copy(canLink = true),
+            weather.copy(state = "disabled", managedBy = owner, reviewed = listOf("find_stations"))
+        )) {
+            val catalog = GatewayPluginCatalog(1, listOf(art, row), emptyList())
+            var refreshes = 0
+            val selected = catalog.resolvePairedSelection(owner, grants, offersInstallAndEnable = true) {
+                refreshes++
+                catalog.copy(plugins = listOf(art.copy(managedBy = null), weather.copy(managedBy = owner, reviewed = listOf("find_stations"))))
+            }
+            assertEquals(1, refreshes)
+            assertEquals(Json.parseToJsonElement("""{"meteostat":{"tools":["find_stations"]}}"""), selected)
+        }
     }
 
     @Test

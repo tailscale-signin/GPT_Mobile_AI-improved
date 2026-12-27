@@ -25,6 +25,7 @@ import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
+import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.repository.FakeLocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository
 import dev.chungjungsoo.gptmobile.data.repository.ModelCatalogRepository
@@ -32,6 +33,7 @@ import dev.chungjungsoo.gptmobile.data.repository.OllamaServerRepository
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterCreditsRepository
 import dev.chungjungsoo.gptmobile.data.repository.SecretMigrationError
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.repository.ToolBindingSelection
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.ktor.client.engine.cio.CIO
@@ -234,11 +236,17 @@ class PlatformSettingViewModelTest {
         io.mockk.coEvery {
             resolver.discoverMcpTools(weather, forceRefresh = true, awaitCompletion = true)
         } returns listOf(Tool("climate_normals", description = "Weather", inputSchema = ToolSchema()))
-        val model = testViewModel(dao = dao, settings = settings, platformUid = "profile-1", resolver = resolver)
+        val paired = mockk<PairedMarketplaceSync>()
+        val bindingsAtSync = mutableListOf<Map<String?, String>>()
+        io.mockk.every { paired.requestSync() } answers {
+            bindingsAtSync += stored.bindings.associate { it.connectionUid to it.toolName }
+        }
+        val model = testViewModel(dao = dao, settings = settings, platformUid = "profile-1", resolver = resolver, paired = paired)
         var saved = false
         model.openMcpToolsDialog()
         model.saveMcpTools { saved = true }
         assertFalse(saved)
+        assertTrue(bindingsAtSync.isEmpty())
         assertEquals("paused", stored.bindings.single().connectionUid)
 
         release.complete(Unit)
@@ -253,8 +261,61 @@ class PlatformSettingViewModelTest {
 
         assertTrue(saved)
         assertEquals(mapOf("weather" to "climate_normals", "paused" to "web_search"), stored.bindings.associate { it.connectionUid to it.toolName })
+        assertEquals(listOf(stored.bindings.associate { it.connectionUid to it.toolName }), bindingsAtSync)
         assertFalse(settings.features.value.isToolPluginSelected("profile-1", pausedId))
         io.mockk.coVerify(exactly = 0) { resolver.discoverMcpTools(paused, any(), any(), any()) }
+
+        model.openMcpToolsDialog()
+        runCurrent()
+        model.saveMcpTools()
+        runCurrent()
+        assertEquals(1, bindingsAtSync.size)
+        model.openMcpToolsDialog()
+        runCurrent()
+        model.toggleMcpTool(weather.connectionUid, "climate_normals")
+        model.saveMcpTools()
+        runCurrent()
+        assertEquals(2, bindingsAtSync.size)
+        assertEquals(mapOf("paused" to "web_search"), bindingsAtSync.last())
+    }
+
+    @Test
+    fun `profile permission changes wake Gateway with the persisted choices`() = runTest {
+        val id = ToolPluginId.connection("weather")
+        val settings = FakeSettingRepository().apply {
+            features.value = features.value.withToolPluginEnabled(id, true)
+        }
+        val paired = mockk<PairedMarketplaceSync>()
+        val atSync = mutableListOf<Pair<Boolean, Boolean>>()
+        io.mockk.every { paired.requestSync() } answers {
+            atSync += settings.features.value.isToolPluginSelected("profile-1", id) to
+                (settings.updatedPlatforms.lastOrNull()?.disableRemoteTools == true)
+        }
+        val model = testViewModel(settings = settings, platformUid = "profile-1", paired = paired)
+        model.setProfileServiceEnabled(id, false)
+        model.setProfileServiceEnabled(id, true)
+        model.toggleDisableLocalTools()
+        model.toggleDisableRemoteTools()
+        runCurrent()
+        assertEquals(listOf(false to false, true to false, true to true), atSync)
+    }
+
+    @Test
+    fun `search picker wakes Gateway only after a changed MCP selection is saved`() = runTest {
+        val paired = mockk<PairedMarketplaceSync>(relaxUnitFun = true)
+        val stored = FakeToolConnectionDao().apply { upsertConnection(testConnection("search", ToolConnectionType.MCP)) }
+        val model = testViewModel(dao = stored, platformUid = "profile-1", paired = paired)
+        model.selectSearchBackends(emptySet(), setOf(ToolBindingSelection("missing", "web_search")))
+        runCurrent()
+        assertTrue(model.toolBindingState.value.errorMessage != null)
+        io.mockk.verify(exactly = 0) { paired.requestSync() }
+        val selected = setOf(ToolBindingSelection("search", "web_search"))
+        model.selectSearchBackends(emptySet(), selected)
+        runCurrent()
+        assertEquals("search", stored.bindings.single().connectionUid)
+        model.selectSearchBackends(emptySet(), selected)
+        runCurrent()
+        io.mockk.verify(exactly = 1) { paired.requestSync() }
     }
 
     @Test
@@ -290,7 +351,8 @@ class PlatformSettingViewModelTest {
         ollamaServerRepository: OllamaServerRepository = OllamaServerRepository(),
         platformUid: String = "local-1",
         reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null,
-        resolver: AgentToolResolver? = null
+        resolver: AgentToolResolver? = null,
+        paired: PairedMarketplaceSync? = null
     ): PlatformSettingViewModel {
         val networkClient = NetworkClient(CIO)
         val connectionRepository = ToolConnectionRepository(dao, vault)
@@ -319,7 +381,8 @@ class PlatformSettingViewModelTest {
             openRouterCreditsRepository = openRouterCreditsRepository,
             ollamaServerRepository = ollamaServerRepository,
             savedStateHandle = SavedStateHandle(mapOf("platformUid" to platformUid)),
-            reasoningCapabilities = reasoningCapabilities
+            reasoningCapabilities = reasoningCapabilities,
+            paired = paired
         )
     }
 

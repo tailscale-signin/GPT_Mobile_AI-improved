@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCatalogSearch
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
@@ -18,6 +20,10 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginPack
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -272,5 +278,196 @@ class GatewayPluginBrowserTest {
         compose.onNodeWithText("Browse starter packs").performClick()
         compose.onNodeWithText("Quick start").assertIsDisplayed()
         compose.runOnIdle { assertEquals(emptyList<String>(), commands) }
+    }
+
+    @Test fun publicSearchRequiresAnExplicitTapEscapesInputAndRejectsProviderErrorsForReuse() {
+        val plugin = public.copy(state = "enabled", quickSearch = GatewayCatalogSearch("assets", "query", 100))
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request == null) {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    } else {
+                        commands += Json.parseToJsonElement(request.encode()).jsonObject.getValue("input").jsonPrimitive.content
+                        GatewayPluginOutput(1, plugin.id, """{"isError":true,"content":[]}""")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performClick()
+        val search = compose.onNodeWithText("Search provider")
+        val query = compose.onNodeWithTag("gateway_public_query")
+        search.assertIsNotEnabled()
+        query.performScrollTo().performTextReplacement("x".repeat(101))
+        search.assertIsNotEnabled()
+        query.performTextReplacement("""copper "tile" """)
+        compose.onNodeWithContentDescription("Refresh plugins").performClick()
+        compose.runOnIdle { assertEquals(emptyList<String>(), commands) }
+        search.performScrollTo().performClick()
+        compose.onNodeWithText("Lookup failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Use in another tool").assertDoesNotExist()
+        compose.onNodeWithText("Advanced JSON").performScrollTo().performClick()
+        compose.onNodeWithText("Run via Gateway").assertExists()
+        compose.runOnIdle {
+            assertEquals(Json.parseToJsonElement("""{"name":"assets","arguments":{"query":"copper \"tile\""}}"""), Json.parseToJsonElement(commands.single()))
+        }
+    }
+
+    @Test fun coordinateSearchRequiresFiniteCoordinatesWithinBounds() {
+        val plugin = public.copy(id = "paired.usgs", state = "enabled", quickSearch = GatewayCatalogSearch("earthquakes", "coordinates", 0))
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request == null) {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    } else {
+                        commands += Json.parseToJsonElement(request.encode()).jsonObject.getValue("input").jsonPrimitive.content
+                        GatewayPluginOutput(1, plugin.id, """{"isError":false,"content":[]}""")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performClick()
+        val search = compose.onNodeWithText("Search provider")
+        val latitude = compose.onNodeWithTag("gateway_public_latitude")
+        val longitude = compose.onNodeWithTag("gateway_public_longitude")
+        latitude.performScrollTo().performTextReplacement("NaN")
+        longitude.performScrollTo().performTextReplacement("-79.38")
+        search.assertIsNotEnabled()
+        latitude.performTextReplacement("91")
+        search.assertIsNotEnabled()
+        latitude.performTextReplacement("43.65")
+        longitude.performTextReplacement("-181")
+        search.assertIsNotEnabled()
+        longitude.performTextReplacement("-79.38")
+        search.performScrollTo().performClick()
+        compose.runOnIdle {
+            val expected = """{"name":"earthquakes","arguments":{"latitude":43.65,"longitude":-79.38}}"""
+            assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement(commands.single()))
+        }
+    }
+
+    @Test fun olderCatalogSampleLoadsOnlyFromALocalListingAndNeverDispatchesOnEdit() {
+        val plugin = public.copy(state = "enabled")
+        val listing = """{"operations":["assets"],"example":{"name":"assets","arguments":{"query":"Toronto"}}}"""
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", false, true, {}) { request ->
+                    if (request == null) {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    } else {
+                        commands += request.action
+                        GatewayPluginOutput(1, plugin.id, listing)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performClick()
+        compose.onNodeWithText("List operations").performScrollTo().performClick()
+        compose.onNodeWithText("Edit sample lookup").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("run"), commands) }
+        compose.onNodeWithText("Run via Gateway").performScrollTo().performClick()
+        compose.onNodeWithText("Edit sample lookup").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("run", "run"), commands) }
+    }
+
+    @Test fun outputHandoffUsesOnlyAnotherEnabledOfflineToolAndAbortsOnSourceDisable() {
+        val target = offline.copy(id = "unique-lines", title = "Unique lines", state = "enabled")
+        val disabled = offline.copy(id = "off", title = "Disabled tool", state = "disabled")
+        var source = offline.copy(state = "enabled")
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request == null) {
+                        GatewayPluginCatalog(1, listOf(source, public.copy(state = "enabled"), disabled, target), emptyList())
+                    } else {
+                        commands += Json.parseToJsonElement(request.encode()).jsonObject.getValue("input").jsonPrimitive.content
+                        GatewayPluginOutput(1, request.id, "Private result")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("gateway_open_word-count").performScrollTo().performClick()
+        val run = compose.onNodeWithText("Run on PC")
+        val carry = compose.onNodeWithText("Use in another tool")
+        run.performScrollTo().performClick()
+        carry.performScrollTo().performClick()
+        compose.onNodeWithText(public.title).assertDoesNotExist()
+        compose.onNodeWithText(disabled.title).assertDoesNotExist()
+        val destination = compose.onNodeWithText(target.title)
+        destination.assertIsDisplayed()
+        compose.runOnIdle { source = source.copy(state = "disabled") }
+        val refresh = compose.onNodeWithContentDescription("Refresh plugins")
+        refresh.performClick()
+        destination.assertDoesNotExist()
+        compose.onNodeWithText("Private result").assertDoesNotExist()
+        compose.runOnIdle { source = source.copy(state = "enabled") }
+        refresh.performClick()
+        run.performScrollTo().performClick()
+        carry.performScrollTo().performClick()
+        destination.performClick()
+        compose.onNodeWithText("Private result").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("Hello", "Hello"), commands) }
+        run.performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("Hello", "Hello", "Private result"), commands) }
+    }
+
+    @Test fun legacySchemaOpensSearchFieldsAndShowsCatalogEvidenceWithoutDiscardingTheOriginal() {
+        val plugin = public.copy(state = "enabled")
+        val schema = """{"type":"object","properties":{"query":{"type":"string","maxLength":100}},"required":["query"],"additionalProperties":false}"""
+        val listing = """{"operations":["assets"],"example":{"name":"assets","arguments":{"query":"Toronto"}},"tools":[{"name":"assets","inputSchema":$schema}]}"""
+        val evidence = """{"provider":"Poly Haven","attribution":"CC0","data":{"results":[{"id":"stone","title":"Pebble","url":"https://polyhaven.com/a/stone"}]}}"""
+        val response = """{"isError":false,"content":[{"type":"text","text":${JsonPrimitive(evidence)}}]}"""
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", false, true, {}) { request ->
+                    if (request == null) {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    } else {
+                        commands += request.action
+                        GatewayPluginOutput(1, plugin.id, if (commands.size == 1) listing else response)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performClick()
+        compose.onNodeWithText("List operations").performScrollTo().performClick()
+        compose.onNodeWithTag("gateway_public_query").performScrollTo().performTextReplacement("pebbles")
+        compose.runOnIdle { assertEquals(listOf("run"), commands) }
+        compose.onNodeWithText("Search provider").performScrollTo().performClick()
+        val summary = compose.onNodeWithText("Poly Haven\nCC0\n\nPebble\nid · stone\nhttps://polyhaven.com/a/stone")
+        summary.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("View JSON").performScrollTo().performClick()
+        compose.onNodeWithText(response).assertExists()
+        compose.onNodeWithText("View summary").performScrollTo().performClick()
+        summary.assertExists()
+        compose.runOnIdle { assertEquals(listOf("run", "run"), commands) }
+    }
+
+    @Test fun namedOnlySampleRequiresAnAdvertisedOperationAndAnExplicitRun() {
+        val plugin = public.copy(state = "enabled")
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request == null) {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    } else {
+                        commands += Json.parseToJsonElement(request.encode()).jsonObject.getValue("input").jsonPrimitive.content
+                        val name = if (commands.size == 1) "unknown" else "find"
+                        GatewayPluginOutput(1, plugin.id, """{"operations":["find"],"example":{"name":"$name"}}""")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performClick()
+        val list = compose.onNodeWithText("List operations")
+        list.performScrollTo().performClick()
+        compose.onNodeWithText("Inspect fields").assertDoesNotExist()
+        list.performScrollTo().performClick()
+        compose.onNodeWithText("Inspect fields").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(2, commands.size) }
+        compose.onNodeWithText("Run via Gateway").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("""{"name":"find"}""", commands.last()) }
+        compose.onNodeWithText("Inspect fields").assertDoesNotExist()
     }
 }

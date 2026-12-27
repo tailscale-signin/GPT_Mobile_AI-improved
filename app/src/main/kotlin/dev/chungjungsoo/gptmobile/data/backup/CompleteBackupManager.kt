@@ -76,6 +76,7 @@ class CompleteBackupManager @Inject constructor(
             mutex.withLock {
                 dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation { recoverInterruptedRestore() }
                 preferences.normalizeAssist()
+                preferences.repairRestoredGatewayDrafts(database.chatRoomDao())
                 dev.chungjungsoo.gptmobile.data.chat.LegacyReplyInboxMigration.migrate(context, database)
             }
         }
@@ -878,6 +879,9 @@ class CompleteBackupManager @Inject constructor(
                                     if (effective.includes(CompleteBackupSection.TOOLS) && "github_workspace" in manifest.sharedPreferences) shared + ("github_workspace" to manifest.sharedPreferences.getValue("github_workspace")) else shared
                                 }
                                 restoreStep("The settings store did not respond. Try again.") { preferences.replace(nextPreferences, nextShared) }
+                                if (restoreSettings || restoreConversations) {
+                                    preferences.repairRestoredGatewayDrafts(database.chatRoomDao())
+                                }
                             }
                             if (selectedPaths.any(CompleteBackupFiles::isPluginPath)) {
                                 restoreStep("The plugin registry did not respond. Try again.") { nativePlugins?.reload() }

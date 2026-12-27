@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f0e35af21bd81418a4796c26b1343f9b730892eeba8b0cb0d6cc4ad023f21a7a",
+  "source_digest": "0a53df2b0d8217ff416290b2d4df95d31315599cf9ccc58178e1aa9ce0635a94",
   "file_count": 4747,
-  "indexed_line_count": 849006,
+  "indexed_line_count": 849072,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 124,
-      "indexed_line_count": 21115
+      "indexed_line_count": 21181
     },
     {
       "id": "diagnostics_and_export",
@@ -5344,15 +5344,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "314f4aa88007b98763b45f84a6f8940f4a0ada878b7462f4654a16ebac59bf5f",
-      "indexed_lines": 1742
+      "sha256": "9fa4b0eb4ed5f6ca8b99993012617d50030ba4dfe38ab20c184eebaa0d4ebf43",
+      "indexed_lines": 1746
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupPreferences.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "44d376b9f4f5d21b158e2eecaa48ee85b02f28360873b14bfd605eebd343d63c",
-      "indexed_lines": 187
+      "sha256": "3a67153baf7da00167fea58056cb83ea115382d70be85c22a8365740018a006a",
+      "indexed_lines": 198
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupResearchFiles.kt",
@@ -5379,8 +5379,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/GatewayBackupPins.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "b4d480d38839d5b4dc0cfb3f306d4f2a8ecd80ac510bddb7b790cc1d9b0c347c",
-      "indexed_lines": 31
+      "sha256": "59380d7ad27dcf43a33da91b1fa99cbbc039a70f2d75d80070c1ce42c966a8b3",
+      "indexed_lines": 67
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/GitHubBackupCredentials.kt",
@@ -7220,8 +7220,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/ChatRoomV2Dao.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "661a8c04c6a6116784c841997786336eb55c603f13193b100d81a1e2c90ba137",
-      "indexed_lines": 154
+      "sha256": "9e1d7ef1904f063bacfbd68affadb5677c8e5e3062377f1d32b01b4b163b0ec7",
+      "indexed_lines": 169
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/CombinedDocumentDao.kt",

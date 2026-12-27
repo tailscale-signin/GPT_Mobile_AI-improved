@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
 import java.io.File
 import java.util.Base64
@@ -60,6 +61,16 @@ internal class CompleteBackupPreferences(private val context: Context, private v
             result = ConversationCombinedPortable.capture(raw, chatIds)
         }
         return checkNotNull(result)
+    }
+
+    // Only called behind startup recovery or the restore transaction, before chat dispatch.
+    suspend fun repairRestoredGatewayDrafts(rooms: ChatRoomV2Dao) {
+        val raw = dataStore.data.first()[features] ?: return
+        val repaired = repairedGatewayDraftSettings(raw, rooms::unboundStandardDraftIds) ?: return
+        dataStore.edit { prefs ->
+            // A concurrent settings change must never lose a newly accepted owner.
+            if (prefs[features] == raw) prefs[features] = repaired
+        }
     }
 
     suspend fun normalizeAssist() {

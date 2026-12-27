@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.datastore.SettingDataSourceImpl
 import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
@@ -55,6 +56,8 @@ internal suspend fun verifyDebugOffRestore(
                 )
             }
         )
+        // Older backups can include a restriction for the next unallocated room.
+        settings.mutateFeatureSettings { it.copy(gatewayExclusiveChats = mapOf(7 to "history", 8 to "deleted")) }
         val current = File(folder, "current.gptbackup")
         val saved = manager.backup(Uri.fromFile(current), selection, password)
         assertTrue(saved.message, saved.success)
@@ -118,6 +121,7 @@ internal suspend fun verifyDebugOffRestore(
                 }
             }
             assertTrue("${archive.name} ${result.message}", result.success)
+            assertEquals(mapOf(7 to "history"), settings.getFeatureSettings().gatewayExclusiveChats)
             assertEquals(128L, progress.first { it.messagesCleared > 0 }.messagesCleared)
             assertTrue(progress.any { it.phase == RestorePhase.APPLYING && it.rowsCopied >= 258L })
             assertTrue(progress.any { it.phase == RestorePhase.COMMITTING })
@@ -134,6 +138,23 @@ internal suspend fun verifyDebugOffRestore(
             assertFalse(LocalDiagnosticsPolicy.enabled)
             assertFalse(logs.getBoolean("tracking", false))
             assertNull(RestoreStoreJournal(vault).read())
+        }
+
+        // Simulate a device that already reused the stale ID before upgrading.
+        val draft = ChatRoomV2(title = "First remote chat", enabledPlatform = listOf("remote"), draftText = "Keep my draft")
+        val first = chats.addChatRoom(draft).toInt()
+        val gateway = chats.addChatRoom(draft.copy(conversationMode = ConversationMode.GATEWAY)).toInt()
+        val second = chats.addChatRoom(draft).toInt()
+        settings.mutateFeatureSettings {
+            it.copy(gatewayExclusiveChats = it.gatewayExclusiveChats + mapOf(first to "deleted", gateway to "real"))
+        }
+        repeat(2) {
+            manager.recoverAtStartup()
+            val pins = settings.getFeatureSettings().gatewayExclusiveChats
+            assertEquals(mapOf(7 to "history", gateway to "real"), pins)
+            assertFalse(first in pins || second in pins)
+            assertEquals(draft.copy(id = first), chats.getChatRoom(first))
+            assertEquals(257, messages.loadMessages(7).size)
         }
     } finally {
         folder.deleteRecursively()

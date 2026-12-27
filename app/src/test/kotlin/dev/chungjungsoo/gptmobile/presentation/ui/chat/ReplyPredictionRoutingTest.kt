@@ -45,20 +45,21 @@ class ReplyPredictionRoutingTest {
         session.bind(first)
         session.accept(ComposerPrediction(first.key, wording, "Used before"))
         session.bind(null)
-        session.bind(ReplyTurn(reply))
-        coEvery { store.record(4, 3, 4, wording, grant = grant) } returns false
+        val selected = ReplyTurn(reply)
+        session.bind(selected)
+        coEvery { store.record(4, 3, 4, wording, expected = selected, grant = grant) } returns false
         requireNotNull(session.capture(4)).saved(4, 4)
         runCurrent()
-        coVerify(exactly = 1) { store.record(4, 3, 4, wording, grant = grant) }
+        coVerify(exactly = 1) { store.record(4, 3, 4, wording, expected = selected, grant = grant) }
         assertNull(session.offer.value)
 
         session.clearDraft()
-        coEvery { store.record(4, 3, 5, grant = grant) } returns true
+        coEvery { store.record(4, 3, 5, expected = selected, grant = grant) } returns true
         requireNotNull(session.capture(4)).saved(4, 5)
         runCurrent()
         assertEquals(5, session.offer.value?.reply)
         advanceTimeBy(10_000)
-        coEvery { store.record(4, 3, 6, grant = grant) } returns true
+        coEvery { store.record(4, 3, 6, expected = selected, grant = grant) } returns true
         session.transcript(reply).saved(4, 6)
         advanceTimeBy(6_000)
         assertEquals(6, session.offer.value?.reply)

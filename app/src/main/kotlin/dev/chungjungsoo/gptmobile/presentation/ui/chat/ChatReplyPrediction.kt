@@ -61,7 +61,7 @@ internal fun rememberNextReply(
         try {
             store.invalidations.collectLatest {
                 suggestion = null
-                val found = withContext(Dispatchers.IO) { store.predict(turn.chat, turn.answer, effort) }
+                val found = withContext(Dispatchers.IO) { store.predict(turn.chat, turn.answer, effort, turn) }
                 suggestion = found
             }
         } catch (cancel: CancellationException) {

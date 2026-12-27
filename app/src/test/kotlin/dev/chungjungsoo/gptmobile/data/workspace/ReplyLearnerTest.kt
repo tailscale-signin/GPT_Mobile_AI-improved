@@ -156,6 +156,60 @@ class ReplyLearnerTest {
         }
     }
 
+    @Test fun distinguishesPriceComparisonsFromOtherComparisonsAndExplainsTheMatch() {
+        val pricing = design.copy(prompt = "Compare three plans", answer = "The plans have different US dollar prices.")
+        val materials = design.copy(prompt = "Compare three materials", answer = "The materials reflect different colours.")
+        val prices = "Put them side by side with prices in CAD"
+        val history = examples(pricing, prices)
+        assertNull(ReplyLearner.predict(materials, history, now))
+        val similar = pricing.copy(prompt = "Compare two render farms", answer = "Both bill in USD.")
+        val candidate = requireNotNull(ReplyLearner.predict(similar, history, now))
+        assertEquals(prices, candidate.text)
+        assertTrue("pricing" in candidate.reason)
+        assertFalse(candidate.reason.contains("render farms"))
+    }
+
+    @Test fun finishedVerificationDoesNotTriggerTheSameOutstandingWorkAgain() {
+        val source = examples(testing, verification)
+        val done = testing.copy(answer = "The crash is fixed. All 9 chat modes passed.")
+        assertNull(ReplyLearner.predict(done, source, now))
+        assertNull(ReplyLearner.predict(testing.copy(answer = "I successfully tested all 9 chat modes."), source, now))
+        listOf("I tested 2 of 9 chat modes. Seven remain.", "I have not tested all 9 chat modes.", "Not all 9 chat modes passed.").forEach {
+            assertEquals(it, verification, ReplyLearner.predict(testing.copy(answer = it), source, now)?.text)
+        }
+    }
+
+    @Test fun keepsPortugueseAndSpanishHabitsSeparateDespiteSharedVocabulary() {
+        val pt = design.copy(prompt = "Explica o design da minha aula", answer = "A interface usa um menu.")
+        val es = design.copy(prompt = "Explica el diseño de la clase", answer = "La interfaz usa un menú.")
+        val phrase = "Mostra-me o próximo passo!"
+        val spanish = "Muéstrame el siguiente paso"
+        val history = examples(pt, phrase) + examples(es, spanish, 4)
+        assertNull(ReplyLearner.predict(es, examples(pt, phrase), now))
+        assertEquals(phrase, ReplyLearner.predict(pt, history, now)?.text)
+        assertEquals(spanish, ReplyLearner.predict(es, history, now)?.text)
+        assertEquals(ReplyLearner.normalize(phrase), ReplyLearner.normalize("MOSTRA-ME O PRO\u0301XIMO PASSO"))
+    }
+
+    @Test fun ignoresPendingAuthorizationsEvenBeforeLongAppendicesAndAcrossLanguages() {
+        val saved = examples(design).first().copy(manual = true)
+        listOf(
+            "Your approval is required. " + "Notes. ".repeat(100),
+            "Waiting for confirmation before release.",
+            "Aguardando a sua confirmação.",
+            "Seleccione una opción.",
+            "Veuillez confirmer.",
+            "Proceed with the release？"
+        ).forEach { answer ->
+            val turn = design.copy(answer = answer)
+            assertFalse(answer.take(45), ReplyLearner.canLearn(turn))
+            assertNull(ReplyLearner.predict(turn, listOf(saved), now))
+        }
+        listOf("Ｙｅｓ", "Aceito", "Autorizo a publicação", "Publica agora", "Borra todo", "J’accepte", "Ship it", "Confirmo").forEach {
+            assertFalse(it, ReplyLearner.eligible(it))
+        }
+    }
+
     @Test fun effortIncreasesSearchDepthWithoutRelaxingSafety() {
         val noise = (1..16).map { ReplyExample(testing, verification, 4, 100L + it, now) }
         val history = examples() + noise

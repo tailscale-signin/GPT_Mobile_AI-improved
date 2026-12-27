@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextRange
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,11 +46,13 @@ class ComposerPredictionInstrumentedTest {
     private val editor get() = compose.onNodeWithTag("chat_message_input")
     private val ghost get() = compose.onNodeWithTag("prediction_ghost", useUnmergedTree = true)
     private val connection = AtomicReference<InputConnection>()
+    private val restartKeyboard = AtomicReference<() -> InputConnection>()
 
     private fun showEditor() {
         // Capture the editor's real input connection. Text semantics alone cannot simulate an IME batch.
         val keyboard = PlatformTextInputInterceptor { request, _ ->
-            connection.set(request.createInputConnection(EditorInfo()))
+            restartKeyboard.set { request.createInputConnection(EditorInfo()).also(connection::set) }
+            restartKeyboard.get().invoke()
             awaitCancellation()
         }
         compose.setContent {
@@ -102,6 +105,24 @@ class ComposerPredictionInstrumentedTest {
     fun androidImeSpaceInBatchUsesCurrentTurnAndLeavesLaterSpacesAlone() {
         showEditor()
         focus()
+        compose.runOnIdle {
+            // One focused Compose session may serve successive Android input connections.
+            val closed = connection.get()
+            closed.closeConnection()
+            assertFalse(closed.deleteSurroundingTextInCodePoints(1, 0))
+            assertFalse(closed.commitText(" ", 1))
+            val old = restartKeyboard.get().invoke()
+            restartKeyboard.get().invoke()
+            assertFalse(old.deleteSurroundingText(1, 0))
+            assertFalse(old.setComposingText("x", 1))
+            assertFalse(old.commitText(" ", 1))
+            assertFalse(old.performEditorAction(EditorInfo.IME_ACTION_SEND))
+            old.closeConnection()
+            assertTrue(input.text.isEmpty())
+            assertTrue(accepted.isEmpty())
+            assertTrue(dismissed.isEmpty())
+        }
+        ghost.assertIsDisplayed()
         val keyboard = connection.get()
         val next = item.copy(id = "chat:2", text = "Check all 9 modes")
         compose.runOnIdle { suggestion = next }

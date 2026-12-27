@@ -145,4 +145,30 @@ class ReplyPredictionVaultTest {
         assertEquals(revision, vault.settings.value.revision)
         assertEquals(before, ReplyPredictionVault(secrets).read())
     }
+
+    @Test
+    fun pausingClearingAndForgettingRevokePendingSendsWithoutDroppingOtherChats() = runBlocking {
+        val secrets = FakeSecrets()
+        val vault = ReplyPredictionVault(secrets)
+        vault.update { it.copy(enabled = true, learning = true) }
+        val first = vault.settings.value.learningRevision
+        vault.update { it.add(source(1)) }
+        vault.update { it.add(source(2)) }
+        assertEquals(first, vault.settings.value.learningRevision)
+        vault.update(cleared = true) { it.forget(1) }
+        assertNotEquals(first, vault.settings.value.learningRevision)
+        val forgotten = vault.settings.value.learningRevision
+        vault.update(cleared = true) { it.copy(sources = emptyList()) }
+        assertNotEquals(forgotten, vault.settings.value.learningRevision)
+        val cleared = vault.settings.value.learningRevision
+        vault.update { it.copy(learning = false) }
+        vault.update { it.copy(learning = true) }
+        assertNotEquals(cleared, vault.settings.value.learningRevision)
+        val resumed = vault.settings.value.learningRevision
+        secrets.failWrite = true
+        assertTrue(runCatching { vault.update { it.copy(enabled = false) } }.isFailure)
+        assertEquals(resumed, vault.settings.value.learningRevision)
+        vault.reset()
+        assertNotEquals(resumed, vault.settings.value.learningRevision)
+    }
 }

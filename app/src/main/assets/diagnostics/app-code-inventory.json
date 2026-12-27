@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f60cd3b731ba2970d49d6118eabfb8af8015ea5f803514fffbd2882b116e9add",
+  "source_digest": "9e9f9d64d36da57586fa47f49a67712daf0bb8b9e504aa263643a7e7a16cf371",
   "file_count": 4609,
-  "indexed_line_count": 822789,
+  "indexed_line_count": 822907,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 927,
-      "indexed_line_count": 176028
+      "indexed_line_count": 176041
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 553,
-      "indexed_line_count": 107812
+      "indexed_line_count": 107917
     },
     {
       "id": "research",
@@ -19995,22 +19995,22 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyLearner.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "9e9591db440bba17b092ebe0868081c4bb10bb6de786004438c8cf5dacfd8088",
-      "indexed_lines": 201
+      "sha256": "d47d4175d8b53bdbdcf897aec8f4bea224762911bbe5a286f6f711e0812f7f25",
+      "indexed_lines": 224
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyPredictionSources.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "4ac7cf1df8595110576220a94b309e529b8e3c5fa9434f6c3c32bff7c20f3604",
-      "indexed_lines": 207
+      "sha256": "1064fefa31b9e96022226cee063cbc7083d4bcdea7bc28ba97cb71db7b4e06ba",
+      "indexed_lines": 238
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyPredictionStore.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "695cf0c14f6a34a28dc591abb950111c1d829c6843c6c238ac619cbb7d1f7b66",
-      "indexed_lines": 228
+      "sha256": "fd4b8f5924981cf44c9418ab7bf5aee25528163b80777d7a6c91b231a73d46f4",
+      "indexed_lines": 279
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyPredictionVault.kt",
@@ -21241,7 +21241,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatReplyPrediction.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9e9497801f3103fdca376a68073b69c2cea37e28491074904a36d9f084058968",
+      "sha256": "3e6ef8851f548e949b1d21913c81e04f30ba9c661174198119fd3d8503c164ae",
       "indexed_lines": 89
     },
     {
@@ -21605,8 +21605,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerPrediction.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5d356f7bcb3237f6351e5a5a75689fa21b50db29e718e13e54ed43ddba757a67",
-      "indexed_lines": 326
+      "sha256": "7d71c115a63b528f92e5c88d699ca368327387b81124c3080fe94bf3713a7d88",
+      "indexed_lines": 344
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerQuestion.kt",
@@ -22403,8 +22403,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplyPredictionSession.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "555c36c64d59a509d614270951afc8d70cd26a58eb6a1c8f552c1716624aab96",
-      "indexed_lines": 121
+      "sha256": "2bf7e19f3411055011c7b7565bd6270e71675923d4fb7f7b177b0179197eea16",
+      "indexed_lines": 116
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplyRelevance.kt",

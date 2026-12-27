@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedWriterIdentity
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import org.junit.Assert.assertEquals
@@ -67,6 +68,28 @@ class ReplyPredictionSourcesTest {
         listOf("QUEUED", "RUNNING", "WAITING_REMOTE_JOB", "WAITING_FOR_APPROVAL", "CANCELED", "PARTIAL", "FAILED").forEach {
             assertNull(answer.replyWriter(run.copy(status = it), room))
         }
+    }
+
+    @Test
+    fun missingLegacyLinkRequiresAValidOwningRun() {
+        val legacy = answer.copy(linkedMessageId = 0)
+        assertEquals("first", legacy.replyWriter(run, room))
+        assertNull(legacy.replyWriter(null, room))
+        assertNull(legacy.replyWriter(run.copy(userMessageId = 0), room))
+        assertNull(legacy.replyWriter(run.copy(ownershipFence = 1), room))
+        assertNull(answer.copy(linkedMessageId = -1).replyWriter(run, room))
+    }
+
+    @Test
+    fun neitherCurrentOverrideNorHistoricalRunCanBypassModelExclusions() {
+        val profile = PlatformV2(name = "Profile", model = "paid")
+        assertTrue(profile.permitsReplyLearning("another-paid", run))
+        assertFalse(profile.permitsReplyLearning("example:free", run))
+        assertFalse(profile.permitsReplyLearning(null, run.copy(modelSnapshot = "openrouter/free")))
+        assertFalse(profile.permitsReplyLearning(null, run.copy(providerSnapshot = "FREE")))
+        assertFalse(profile.copy(disableAllTools = true).permitsReplyLearning(null, run))
+        assertFalse(profile.copy(disableLocalTools = true).permitsReplyLearning(null, run))
+        assertFalse(profile.copy(enabled = false).permitsReplyLearning(null, run))
     }
 
     @Test

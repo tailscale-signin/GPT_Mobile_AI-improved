@@ -15,12 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Only identities survive recomposition. Never put a proposed reply in a Room draft or SavedStateHandle. */
-internal data class ReplyTurn(val chat: Int, val answer: Int, val run: String?, val fence: Long) {
-    val key = "$chat:$answer:$run:$fence"
-
-    constructor(message: MessageV2) : this(message.chatId, message.id, message.currentRunId, message.ownershipFence)
-}
+internal typealias ReplyTurn = dev.chungjungsoo.gptmobile.data.workspace.ReplyOrigin
 
 internal data class SentWording(val turn: ReplyTurn, val reply: Int, val revision: Long, val grant: ReplyLearningGrant)
 
@@ -52,7 +47,7 @@ internal class ReplyPredictionSession(
 
     fun dismiss(item: ComposerPrediction, ids: List<Long>) {
         val turn = current?.takeIf { it.key == item.id } ?: return
-        background { store.dismiss(turn.chat, turn.answer, ids) }
+        background { store.dismiss(turn.chat, turn.answer, ids, turn) }
     }
 
     fun capture(chat: Int): Receipt? {
@@ -75,7 +70,7 @@ internal class ReplyPredictionSession(
                 // persisted consent is eligible, never a grant issued after the utterance.
                 if (coldStart) store.load()
                 val grant = captured ?: store.learningGrant()?.takeIf { coldStart && it.revision == 0L } ?: return@background
-                if (store.record(chat, turn.answer, messageId, inserted, grant = grant)) {
+                if (store.record(chat, turn.answer, messageId, inserted, expected = turn, grant = grant)) {
                     val item = SentWording(turn, messageId, store.settings.value.revision, grant)
                     pending.value = item
                     // The deadline survives hidden controls, screen rotation and draft edits.
@@ -101,7 +96,7 @@ internal class ReplyPredictionSession(
         if (!pending.compareAndSet(item, null) || !remember) return
         background {
             if (store.settings.value.revision == item.revision) {
-                store.record(item.turn.chat, item.turn.answer, item.reply, remember = true, grant = item.grant)
+                store.record(item.turn.chat, item.turn.answer, item.reply, remember = true, expected = item.turn, grant = item.grant)
             }
         }
     }

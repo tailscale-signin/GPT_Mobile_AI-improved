@@ -5,14 +5,17 @@ import dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
@@ -68,6 +71,8 @@ internal fun MessageV2.replyWriter(run: AgentRun?, room: ChatRoomV2): String? {
         !ReplyDisplayRole.visible(run.displayRole) ||
         run.runId != currentRunId ||
         run.assistantMessageId != id ||
+        run.userMessageId <= 0 ||
+        linkedMessageId != 0 &&
         run.userMessageId != linkedMessageId ||
         run.chatId != chatId ||
         run.ownershipFence != ownershipFence ||
@@ -85,6 +90,13 @@ internal fun MessageV2.replyWriter(run: AgentRun?, room: ChatRoomV2): String? {
     return run.profileUid
 }
 
+/** Both the historical writer and the current chat override must permit memory. */
+internal fun PlatformV2.permitsReplyLearning(chatModel: String?, run: AgentRun?): Boolean {
+    if (!enabled || disableAllTools || disableLocalTools || excludesMemory()) return false
+    if (run?.providerSnapshot.equals("FREE", ignoreCase = true)) return false
+    return listOfNotNull(chatModel, run?.modelSnapshot).none { copy(model = it.trim()).excludesMemory() }
+}
+
 internal data class ReplyTurn(val context: ReplyContext, val route: String, val digest: String)
 internal data class CheckedReply(val source: ReplySource, val example: ReplyExample)
 
@@ -99,23 +111,35 @@ internal class ReplyPredictionSources(
     private val messages = database.messageDao()
     private val rooms = mutableMapOf<Int, ChatRoomV2>()
     private val scopes = mutableMapOf<Int, MemoryScope>()
-    private val profiles = mutableMapOf<String, Boolean>()
+    private val profiles = mutableMapOf<String, PlatformV2>()
+    private val overrides = mutableMapOf<Int, Map<String, String>>()
 
     private fun sensitive(value: String) = privateTerms.any { value.contains(it, ignoreCase = true) }
 
     private fun body(message: MessageV2, limit: Int): String? {
         if (message.hasHistoricalRevisionSelected() || message.attachments.isNotEmpty()) return null
         // A privacy or failure notice may arrive after the text was stored, on any link in the turn.
-        if (message.timeline.any {
-                it.personalData.isNotEmpty() ||
-                    it.privacyProtection != null ||
-                    it.voiceResponsePolicy?.translationOnly == true ||
-                    it.runError != null ||
-                    it.profileFailure != null ||
-                    it.taskVerificationFailure != null
+        var receipt: PrivacyProtectionReceipt? = null
+        for (item in message.timeline) {
+            if (item.personalData.isNotEmpty() ||
+                item.voiceResponsePolicy?.translationOnly == true ||
+                item.runError != null ||
+                item.profileFailure != null ||
+                item.taskVerificationFailure != null
+            ) {
+                return null
             }
-        ) {
-            return null
+            // persistAgentTurn records one empty, confirmed notice even for ordinary user messages.
+            val evidence = item.privacyProtection ?: continue
+            if (message.platformType != null ||
+                item.type != AssistantTimelineItemType.NOTICE ||
+                receipt != null ||
+                !evidence.confirmed ||
+                evidence.ranges.isNotEmpty()
+            ) {
+                return null
+            }
+            receipt = evidence
         }
         val raw = message.content
         if (raw.startsWith(ArchivedTextCodec.PREFIX)) {
@@ -123,7 +147,9 @@ internal class ReplyPredictionSources(
             if (length !in 1..limit) return null
         }
         val text = ArchivedTextCodec.decode(raw)
-        return text.takeIf { it.length in 1..limit && it.isNotBlank() && !it.startsWith(ArchivedTextCodec.PREFIX) && !sensitive(it) }
+        if (text.length !in 1..limit || text.isBlank() || text.startsWith(ArchivedTextCodec.PREFIX)) return null
+        if (receipt?.validFor(text) == false || sensitive(text)) return null
+        return text
     }
 
     private suspend fun answer(id: Int, chat: Int): MessageV2? {
@@ -135,21 +161,24 @@ internal class ReplyPredictionSources(
         return full.takeIf { it.chatId == chat && it.combinedManifest?.id == manifest.id && it.content.length == manifest.bodyLength }
     }
 
-    suspend fun turn(chat: Int, answerId: Int, level: Int, replyId: Int? = null): ReplyTurn? {
+    suspend fun turn(chat: Int, answerId: Int, level: Int, replyId: Int? = null, expected: ReplyOrigin? = null): ReplyTurn? {
         if (chat <= 0 || answerId <= 0) return null
         val room = rooms.getOrPut(chat) { database.chatRoomDao().getChatRoom(chat) ?: return null }
         val scope = scopes.getOrPut(chat) { memory.scopeForChat(chat) }
         if (!facts.allowsReplySource(room, scope, answerId)) return null
         val answer = answer(answerId, chat) ?: return null
+        if (expected != null && ReplyOrigin(answer) != expected) return null
+        if (answer.timeline.any { it.personalData.isNotEmpty() || it.voiceResponsePolicy?.translationOnly == true }) return null
         val run = answer.currentRunId?.let { database.agentRunDao().rawGetById(it) }
         val profile = answer.replyWriter(run, room) ?: return null
         if (!features.isToolPluginEnabledForProfile(profile, ToolPluginId.LOCAL_MEMORY)) return null
-        val allowed = profiles.getOrPut(profile) {
-            val writer = database.platformDao().getPlatformByUid(profile)
-            writer != null && writer.enabled && !writer.excludesMemory()
+        val writer = profiles.getOrPut(profile) { database.platformDao().getPlatformByUid(profile) ?: return null }
+        val models = overrides.getOrPut(chat) {
+            database.chatPlatformModelDao().getByChatId(chat).associate { it.platformUid to it.model }
         }
-        if (!allowed) return null
-        val promptId = answer.linkedMessageId
+        if (!writer.permitsReplyLearning(models[profile], run)) return null
+        // Old replies may have no explicit link. Only the verified owning run can fill the gap.
+        val promptId = run?.userMessageId ?: answer.linkedMessageId
         if (!facts.allowsReplySource(room, scope, promptId) || promptId >= answerId) return null
         if (replyId == null) {
             if (messages.latestUserId(chat) != promptId) return null
@@ -159,10 +188,12 @@ internal class ReplyPredictionSources(
         ) {
             return null
         }
+        val prompt = messages.rawMessage(promptId)?.takeIf { it.chatId == chat && it.platformType == null } ?: return null
+        if (prompt.timeline.any { it.voiceResponsePolicy?.translationOnly == true }) return null
         val repo = features.conversationGitHub[chat]
         val gateway = features.conversationGateway[chat]
         val mode = when {
-            answer.timeline.any { it.voiceResponsePolicy != null } -> "VOICE"
+            prompt.timeline.any { it.voiceResponsePolicy != null } || answer.timeline.any { it.voiceResponsePolicy != null } -> "VOICE"
             repo != null -> "GITHUB"
             chat in features.researchChatIds || chat in features.conversationResearch || answer.timeline.any { it.researchDeliveryReceipt != null } -> "RESEARCH"
             gateway != null || run?.gatewayJobId != null -> ConversationMode.GATEWAY
@@ -170,7 +201,6 @@ internal class ReplyPredictionSources(
             run?.displayRole == ReplyDisplayRole.MULTI || chat in features.multiChatWorkspaces || features.multiChatWorkspaces.values.any { chat in it } -> "MULTI"
             else -> room.conversationMode
         }
-        val prompt = messages.rawMessage(promptId)?.takeIf { it.chatId == chat && it.platformType == null } ?: return null
         val question = body(prompt, 8192) ?: return null
         val response = body(answer, 65536) ?: return null
         if (isAssistantErrorMessage(response)) return null
@@ -181,9 +211,10 @@ internal class ReplyPredictionSources(
         return ReplyTurn(context, route, digest)
     }
 
-    suspend fun checked(chat: Int, answerId: Int, replyId: Int, level: Int, since: Long, now: Long, previous: ReplySource? = null): CheckedReply? {
-        val turn = turn(chat, answerId, level, replyId) ?: return null
+    suspend fun checked(chat: Int, answerId: Int, replyId: Int, level: Int, since: Long, now: Long, previous: ReplySource? = null, expected: ReplyOrigin? = null): CheckedReply? {
+        val turn = turn(chat, answerId, level, replyId, expected) ?: return null
         val reply = messages.rawMessage(replyId)?.takeIf { it.chatId == chat && it.platformType == null } ?: return null
+        if (reply.timeline.any { it.voiceResponsePolicy?.translationOnly == true }) return null
         val text = body(reply, 72)?.takeIf(ReplyLearner::eligible) ?: return null
         // MessageV2 stores Unix seconds. A settings change in the same second still permits the live send.
         if (reply.createdAt !in (since / 1000)..(now / 1000)) return null

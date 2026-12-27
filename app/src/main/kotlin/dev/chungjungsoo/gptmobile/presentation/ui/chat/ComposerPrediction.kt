@@ -61,6 +61,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
@@ -206,8 +207,10 @@ internal fun PredictionInput(editor: PredictionEditor, content: @Composable () -
         val interceptor = remember(editor) {
             PlatformTextInputInterceptor { request, next ->
                 val session = currentCoroutineContext()
+                // Android can restart the keyboard without ending this Compose input session.
+                val owner = AtomicReference<PredictionConnection>()
                 next.startInputMethod { info ->
-                    PredictionConnection(request.createInputConnection(info)) { editor.takeIf { session.isActive } }
+                    PredictionConnection(request.createInputConnection(info), editor, owner) { session.isActive }.also(owner::set)
                 }
             }
         }
@@ -217,33 +220,48 @@ internal fun PredictionInput(editor: PredictionEditor, content: @Composable () -
 
 private class PredictionConnection(
     connection: InputConnection,
-    private val activeEditor: () -> PredictionEditor?
+    private val editor: PredictionEditor,
+    private val owner: AtomicReference<PredictionConnection>,
+    private val sessionActive: () -> Boolean
 ) : InputConnectionWrapper(connection, false) {
+    private fun active() = owner.get() === this && sessionActive()
+
+    override fun closeConnection() {
+        // Closing a retired connection must not invalidate its successor.
+        owner.compareAndSet(this, null)
+        super.closeConnection()
+    }
+
+    // Don't forward stale edits as literal input either. Both connections can point at the same draft.
+    override fun sendKeyEvent(event: android.view.KeyEvent): Boolean = active() && super.sendKeyEvent(event)
+
+    override fun performEditorAction(actionCode: Int): Boolean = active() && super.performEditorAction(actionCode)
+
     override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
-        activeEditor()?.imeCommit(text, newCursorPosition) { super.commitText(it, newCursorPosition) }
-            ?: super.commitText(text, newCursorPosition)
+        active() && editor.imeCommit(text, newCursorPosition) { super.commitText(it, newCursorPosition) }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun commitText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?): Boolean =
-        activeEditor()?.imeCommit(text, newCursorPosition) { super.commitText(it ?: text, newCursorPosition, textAttribute) }
-            ?: super.commitText(text, newCursorPosition, textAttribute)
+        active() && editor.imeCommit(text, newCursorPosition) { super.commitText(it ?: text, newCursorPosition, textAttribute) }
 
     override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
-        if (!text.isNullOrEmpty()) activeEditor()?.hide()
+        if (!active()) return false
+        if (!text.isNullOrEmpty()) editor.hide()
         return super.setComposingText(text, newCursorPosition)
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun setComposingText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?): Boolean {
-        if (text.isNotEmpty()) activeEditor()?.hide()
+        if (!active()) return false
+        if (text.isNotEmpty()) editor.hide()
         return super.setComposingText(text, newCursorPosition, textAttribute)
     }
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
-        activeEditor()?.imeBackspace(beforeLength, afterLength) == true || super.deleteSurroundingText(beforeLength, afterLength)
+        active() && (editor.imeBackspace(beforeLength, afterLength) || super.deleteSurroundingText(beforeLength, afterLength))
 
     override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
-        activeEditor()?.imeBackspace(beforeLength, afterLength) == true || super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+        active() && (editor.imeBackspace(beforeLength, afterLength) || super.deleteSurroundingTextInCodePoints(beforeLength, afterLength))
 }
 
 internal fun Modifier.predictionDescription(item: ComposerPrediction?): Modifier = if (item == null) {

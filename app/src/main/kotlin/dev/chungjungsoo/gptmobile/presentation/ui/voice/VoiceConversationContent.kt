@@ -102,6 +102,8 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as Drop
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostWriter
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalGhostDelivery
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostDelivery
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostWriter
 
@@ -272,13 +274,13 @@ private fun VoiceTranslationSource(prompt: VoiceTranslationPrompt?, timing: Voic
     }
 }
 
-/** Keep one clock across the inline and full-screen layouts, including while captions are hidden. */
+/** Keep one clock for the displayed text across all its lines and layouts. */
 @Composable
-internal fun rememberTranslationWriter(session: VoiceState, enabled: Boolean): GhostWriter? = rememberGhostWriter(
+internal fun rememberVoiceReplyWriter(session: VoiceState, enabled: Boolean, text: String = session.reply): GhostWriter? = rememberGhostWriter(
     identity = session.captionPresentationId,
-    text = session.reply,
+    text = text,
     streaming = session.awaitingReply && !session.replyComplete,
-    enabled = enabled && session.reply.isNotBlank() && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
+    enabled = enabled && text.isNotBlank() && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
 )
 
 @Composable
@@ -290,7 +292,9 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
             previous = VoiceState(reply = current.reply, readingDetails = current.readingDetails, replyComplete = true, captionPresentationId = current.captionPresentationId)
         }
     }
-    val writer = if (state.translationMode) rememberTranslationWriter(current, visible && state.responseAnimation) else null
+    val writer = if (state.translationMode) rememberVoiceReplyWriter(current, visible && state.responseAnimation) else null
+    // A silent reply can arrive in one snapshot before the caption reader mounts.
+    val delivery = if (state.translationMode) null else rememberGhostDelivery(current.captionPresentationId, current.awaitingReply && !current.replyComplete, current.reply.isNotBlank())
     if (!visible) return
     val display = current.takeIf { it.reply.isNotBlank() } ?: previous ?: return
     if (state.translationMode) {
@@ -330,7 +334,9 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
             TextButton(onClick = { fullScreen = true }) { Text("Full screen") }
         }
     } else {
-        VoiceLiveCaptions(display, compact, modifier, state.captionCursor.takeIf { display === current }, replyOnly = true)
+        CompositionLocalProvider(LocalGhostDelivery provides delivery) {
+            VoiceLiveCaptions(display, compact, modifier, state.captionCursor.takeIf { display === current }, replyOnly = true, responseAnimation = state.responseAnimation)
+        }
     }
 }
 

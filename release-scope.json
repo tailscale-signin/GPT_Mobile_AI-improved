@@ -845,7 +845,13 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshTurntable.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshFrames.kt",
     "gateway/desktop/smoke_windows.py",
-    "gateway/tests/test_gateway_desktop_native_bridge.py"
+    "gateway/tests/test_gateway_desktop_native_bridge.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubLineAutoScroller.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubLinePacingQueue.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceCaptionDrawnLine.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubLineAutoScrollerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubLinePacingQueueTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

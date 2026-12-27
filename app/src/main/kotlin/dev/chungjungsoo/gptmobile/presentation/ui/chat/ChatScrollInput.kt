@@ -159,7 +159,9 @@ internal fun rememberChatScrollInput(
                     val crossedHistoryThreshold = gesture.move(available.y)
                     input.recordUserDelta(available.y / density)
                     input.dragging = true
-                    if (crossedHistoryThreshold) detachOnce()
+                    // During a live reply even a long swipe may belong entirely
+                    // to an embedded document. Wait for measured movement below.
+                    if (streamingSlop == null && crossedHistoryThreshold) detachOnce()
                 }
                 return Offset.Zero
             }

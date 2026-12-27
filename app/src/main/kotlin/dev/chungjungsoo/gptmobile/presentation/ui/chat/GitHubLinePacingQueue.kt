@@ -15,12 +15,15 @@ internal class GitHubLinePacingQueue {
         segments.addLast(Segment(pixels, duration))
     }
 
-    /** A width, font, inset or non-text change may change distance, never reading time. */
+    /** Preserve pacing during reflow only while there is still content below the viewport. */
     fun reconcileDistance(pixels: Float) {
         if (segments.isEmpty() || !pixels.isFinite()) return
+        // The keyboard can close mid-scroll. Empty segments would otherwise
+        // keep the next line waiting behind time reserved for visible text.
+        if (pixels <= 0f) return clear()
         val old = remainingPixels
         if (old <= 0f) return
-        val scale = pixels.coerceAtLeast(0f) / old
+        val scale = pixels / old
         segments.forEach { it.pixels *= scale }
     }
 

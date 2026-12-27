@@ -82,6 +82,10 @@ class ChatScrollInputTest {
             dispatcher.dispatchPreScroll(delta, NestedScrollSource.UserInput)
             dispatcher.dispatchPostScroll(delta, Offset.Zero, NestedScrollSource.UserInput)
             assertEquals(0, detaches)
+            // The same child continues beyond the idle chat's 48 dp threshold.
+            dispatcher.dispatchPreScroll(delta, NestedScrollSource.UserInput)
+            dispatcher.dispatchPostScroll(delta, Offset.Zero, NestedScrollSource.UserInput)
+            assertEquals(0, detaches)
         }
         reader.performTouchInput { up() }
         reader.performTouchInput { swipeDown(startY = centerY, endY = centerY + distance, durationMillis = 800) }

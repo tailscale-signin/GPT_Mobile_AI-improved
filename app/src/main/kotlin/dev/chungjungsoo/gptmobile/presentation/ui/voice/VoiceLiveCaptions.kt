@@ -57,6 +57,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecognitionTranscript
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.data.voice.VoiceWordCueProvenance
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostWriter
 import kotlin.math.floor
 import kotlinx.coroutines.flow.StateFlow
 
@@ -65,14 +66,21 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
     VoiceLiveCaptions(state, compact, modifier, cursor, replyOnly = false)
 }
 
+internal fun VoiceState.isSilentReply(replyOnly: Boolean, hasTiming: Boolean): Boolean =
+    replyOnly && phase != VoicePhase.SPEAKING && !hasTiming && spokenRange == null && playbackCaption == null
+
 @Composable
-internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Modifier, cursor: StateFlow<VoiceCaptionCursor>?, replyOnly: Boolean) {
+internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Modifier, cursor: StateFlow<VoiceCaptionCursor>?, replyOnly: Boolean, responseAnimation: Boolean = true) {
     val liveCursor = cursor?.collectAsStateWithLifecycle()?.value?.takeIf { it.belongsTo(state.captionPresentationId) }
     val observed = if (liveCursor == null) state else state.copy(spokenRange = liveCursor.range, playbackCaption = liveCursor.projectedText)
-    val caption = remember(observed.phase, observed.transcript, observed.reply, observed.playbackCaption, observed.hasDraft, observed.awaitingReply, observed.readingDetails, observed.replyComplete, replyOnly) {
-        VoiceCaption.from(observed, replyOnly)
+    val silent = observed.isSilentReply(replyOnly, liveCursor?.timing != null)
+    val caption = remember(observed.phase, observed.transcript, observed.reply, observed.playbackCaption, observed.hasDraft, observed.awaitingReply, observed.readingDetails, observed.replyComplete, replyOnly, silent) {
+        val projected = VoiceCaption.from(observed, replyOnly)
+        // Only a spoken preview waits at line one for the playback cursor.
+        if (silent && projected?.preview == true) projected.copy(preview = false) else projected
     }
     if (caption == null) return
+    val writer = if (replyOnly) rememberVoiceReplyWriter(observed, responseAnimation && silent, caption.text) else null
     val speaking = state.phase == VoicePhase.SPEAKING
     // Transport timing may arrive after a readable preview. Only a new presentation
     // replaces the reader, so the first playback ID cannot jump or erase that preview.
@@ -84,13 +92,14 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
             compact,
             liveCursor?.timing,
             state.recognitionTranscript?.takeIf { caption.speaker == "You" && it.text == caption.text },
-            modifier.testTag("voice_live_captions").padding(horizontal = 12.dp)
+            modifier.testTag("voice_live_captions").padding(horizontal = 12.dp),
+            writer
         )
     }
 }
 
 @Composable
-private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, recognition: VoiceRecognitionTranscript?, modifier: Modifier) {
+private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, recognition: VoiceRecognitionTranscript?, modifier: Modifier, writer: GhostWriter?) {
     val wordCache = remember(caption.speaker) { VoiceCaptionWordCache() }
     val words = remember(caption.text) { wordCache.update(caption) }
     var highlightHold by remember { mutableStateOf(VoiceCaptionHighlightHold()) }
@@ -250,6 +259,7 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
                                 ink = ink,
                                 accent = accent,
                                 visibleHighlights = visibleHighlights,
+                                writer = writer,
                                 modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                     .height(with(density) { (lineHeight * 2).toDp() })
                                     .graphicsLayer {

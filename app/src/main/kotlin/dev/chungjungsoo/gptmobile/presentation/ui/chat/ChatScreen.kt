@@ -3484,6 +3484,7 @@ internal fun ChatMessagePair(
                         debugMode = debugMode,
                         showExecutionTrace = !isCombinedConversation,
                         combinedPreview = combinedPreview?.first,
+                        combinedTurnId = if (isCombinedConversation) message.id else null,
                         // The selected message changes from a worker to synthesis within the same turn.
                         previewIdentity = if (combinedPreview != null) {
                             Triple(message.id, combinedProfiles.map { it.uid to it.message?.effectiveRunId() }, synthesisMessage?.activeRevisionIndex ?: -1)

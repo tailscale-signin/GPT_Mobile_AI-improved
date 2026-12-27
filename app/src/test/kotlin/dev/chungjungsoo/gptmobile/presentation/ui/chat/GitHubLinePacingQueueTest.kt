@@ -62,6 +62,17 @@ class GitHubLinePacingQueueTest {
         assertEquals(30f, queue.advance(1500), 0.001f)
     }
 
+    @Test fun reachingTheFooterDuringReflowDoesNotDelayTheNextLine() {
+        val queue = GitHubLinePacingQueue()
+        queue.append(3, 90f)
+        queue.advance(500)
+        queue.reconcileDistance(0f)
+        assertTrue(queue.isEmpty)
+        queue.append(1, 30f)
+        assertEquals(1500L, queue.remainingMillis)
+        assertEquals(20f, queue.advance(1000), 0.001f)
+    }
+
     @Test fun fittingContentDoesNotCreateMotionAndDetachDiscardsTheBacklog() {
         val queue = GitHubLinePacingQueue()
         queue.append(3, 0f)

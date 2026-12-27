@@ -242,6 +242,7 @@ fun OpponentChatBubble(
     debugMode: Boolean = false,
     showExecutionTrace: Boolean = true,
     combinedPreview: PreviewTaskFeed? = null,
+    combinedTurnId: Int? = null,
     previewIdentity: Any? = null,
     previewEvents: List<ToolEvent> = toolEvents,
     responseIcon: (@Composable () -> Unit)? = null,
@@ -455,6 +456,13 @@ fun OpponentChatBubble(
     val showAnswerTools = !isLoading && !statusOnly && !holdGitHubAnswer && !noAnswer
     // An empty retry has no answer to tap. Keep the way back to the previous answer visible.
     val recoverRevision = !isLoading && (noAnswer || statusOnly || isError) && (canShowPreviousRevision || canShowNextRevision)
+    // An observed wait belongs to the turn, even if synthesis replaces a worker
+    // row or the response controls remount when the final revision is published.
+    val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
+    val hasAnswer = !isError && !statusOnly && (combinedManifest != null || displayedText.isNotBlank())
+    val delivery = rememberGhostDelivery(combinedTurnId ?: contentIdentity, pending && combinedManifest == null, hasAnswer)
+    // A generated wait notice must never be reused as the first answer snapshot.
+    val bodyIdentity = if (generatedStatus) contentIdentity to "waiting" else contentIdentity
     ResponseActionHost(
         identity = contentIdentity,
         actions = actions,
@@ -512,10 +520,9 @@ fun OpponentChatBubble(
                         privateChat = LocalPrivateChat.current,
                         stepNotices = githubTask != null
                     )
-                    val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
                     ChatReplyPresentation(
                         identity = previewIdentity ?: contentIdentity,
-                        delivery = rememberGhostDelivery(contentIdentity, pending, displayedText.isNotBlank()).takeUnless { isError || statusOnly },
+                        delivery = delivery,
                         input = previews,
                         combined = combinedPreview,
                         events = previewEvents,
@@ -544,7 +551,7 @@ fun OpponentChatBubble(
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                             text = displayedText,
                             richText = voiceRichText,
-                            identity = contentIdentity,
+                            identity = bodyIdentity,
                             isLoading = isLoading,
                             privacyProtectedValues = privacyProtectedValues,
                             enabled = !holdGitHubAnswer,
@@ -572,7 +579,7 @@ fun OpponentChatBubble(
                                 toolEvents = processToolEvents,
                                 fallbackText = voiceRichText,
                                 fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
-                                contentIdentity = contentIdentity,
+                                contentIdentity = bodyIdentity,
                                 isLoading = isLoading,
                                 debugMode = debugMode,
                                 showExecutionTrace = effectiveExecutionTrace,

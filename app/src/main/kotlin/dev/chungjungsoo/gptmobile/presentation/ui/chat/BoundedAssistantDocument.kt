@@ -107,13 +107,24 @@ internal fun BoundedAssistantDocument(
     wording: CombinedWordingPresentation?,
     proseColor: Color?,
     outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
+    animateResponse: Boolean = true,
     articleCards: @Composable (String) -> Unit = {}
 ) {
     val currentLoader by rememberUpdatedState(loadBlocks)
     val cache = remember(reference) { CombinedDocumentPageCache { first, count -> currentLoader(reference, first, count) } }
     val page = remember<suspend (Int) -> CombinedDocumentBlock>(cache) { { index -> cache.get(index) } }
     val searchTarget = LocalConversationSearchTarget.current
-    DocumentViewport(identity, reference.blockCount, wording, proseColor, page, outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"), articleCards, initialBlock = searchTarget.block.takeIf { searchTarget.documentId == reference.id } ?: 0)
+    DocumentViewport(
+        identity,
+        reference.blockCount,
+        wording,
+        proseColor,
+        page,
+        outputTrace?.copy(partId = "${reference.id}:${reference.revisionId}"),
+        articleCards,
+        animateStreaming = animateResponse,
+        initialBlock = searchTarget.block.takeIf { searchTarget.documentId == reference.id } ?: 0
+    )
 }
 
 /** Contributor tabs share the bounded viewport; only the selected original is read. */
@@ -294,6 +305,9 @@ private fun DocumentViewport(
                     )
                 }
                 CompositionLocalProvider(
+                    // A prefetched page can finish loading before the first one.
+                    // Only the beginning of a newly delivered reply may claim its fade.
+                    LocalGhostDelivery provides LocalGhostDelivery.current.takeIf { index == 0 && initialBlock == 0 },
                     LocalHighlightBlock provides if (count > 1) index else -1,
                     LocalCombinedDocumentVisuals provides loaded.visuals
                 ) {

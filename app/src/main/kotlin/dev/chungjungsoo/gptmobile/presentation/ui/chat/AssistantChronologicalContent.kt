@@ -174,7 +174,7 @@ internal fun AssistantChronologicalContent(
                     if (originalSource != null) {
                         BoundedOriginalAssistantDocument(answerIdentity, originalSource, proseColor, outputTrace, articleCards)
                     } else if (combinedManifest != null) {
-                        BoundedAssistantDocument(answerIdentity, combinedManifest, loadCombinedBlocks, combinedWording, proseColor, outputTrace, articleCards)
+                        BoundedAssistantDocument(answerIdentity, combinedManifest, loadCombinedBlocks, combinedWording, proseColor, outputTrace, animateResponse, articleCards)
                     }
                 }
             }
@@ -262,9 +262,11 @@ internal fun AssistantChronologicalContent(
                                                     ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = preparedDisplay.streaming, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
                                                     if (blocks != null) passageIndicators(response)
                                                 } else {
+                                                    // The reader already saw the whole answer. Keep each filtered
+                                                    // passage visible while its own Markdown tree is prepared.
                                                     blocks.forEachIndexed { blockIndex, block ->
                                                         CompositionLocalProvider(LocalHighlightStart provides block.sourceStart) {
-                                                            ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
+                                                            ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, animateStreaming = false, previewWhileFormatting = true, modifier = Modifier.padding(vertical = 8.dp))
                                                         }
                                                         passageIndicators(block.text)
                                                     }

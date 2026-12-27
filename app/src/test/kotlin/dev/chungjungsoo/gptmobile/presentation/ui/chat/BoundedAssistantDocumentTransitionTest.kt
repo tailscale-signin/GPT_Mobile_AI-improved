@@ -29,9 +29,11 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchTarget
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
+import dev.chungjungsoo.gptmobile.data.diagnostics.RenderingEffectDiagnostics
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -162,6 +164,74 @@ class BoundedAssistantDocumentTransitionTest {
         compose.onNodeWithText("Before answer").performScrollTo()
         awaitPage("First page mounted")
         compose.onNodeWithText("Last page mounted").assertDoesNotExist()
+    }
+
+    @Test fun splittingAnAnswerIntoResearchPassagesDoesNotLeaveAnEmptyFrame() {
+        val heights = mutableListOf<Int>()
+        val passages = listOf("First source", "Second source")
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.fillMaxWidth().onSizeChanged { heights += it.height }) {
+                    passages.forEachIndexed { index, text ->
+                        ChatMarkdown(
+                            content = text,
+                            contentIdentity = "delivered:$index",
+                            previewWhileFormatting = true,
+                            animateStreaming = false
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText(passages.last()).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle {
+            assertTrue("Expected text in every layout: $heights", heights.isNotEmpty() && heights.all { it > 0 })
+            assertFalse(RenderingEffectDiagnostics.snapshot().contains("STREAMING_FADE"))
+        }
+    }
+
+    @Test fun aNewCombinedDocumentFadesOnceAndAnArchivedCopyDoesNotReplay() {
+        val text = "Combined answer"
+        val reference = CombinedManifestReference("doc", "run", "revision", text.length, 1, researchHash(text))
+        var published by mutableStateOf(false)
+        var turn by mutableStateOf(1)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme {
+                val delivery = rememberGhostDelivery(turn, pending = !published, hasText = published)
+                CompositionLocalProvider(LocalGhostDelivery provides delivery) {
+                    if (published) {
+                        BoundedAssistantDocument(
+                            identity = turn,
+                            reference = reference,
+                            loadBlocks = { _, _, _ -> listOf(CombinedDocumentBlock(0, 0, text, researchHash(text), emptyList())) },
+                            wording = null,
+                            proseColor = null,
+                            articleCards = { Text("Loaded $turn") }
+                        )
+                    }
+                }
+            }
+        }
+        fun awaitDocument() {
+            compose.waitUntil(5000) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.onAllNodesWithText("Loaded $turn").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        fun fading() = RenderingEffectDiagnostics.snapshot().contains("STREAMING_FADE")
+        compose.runOnIdle { published = true }
+        awaitDocument()
+        assertTrue(fading())
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertFalse(fading())
+            turn = 2
+        }
+        awaitDocument()
+        assertFalse(fading())
     }
 
     @Test fun archivedSearchWaitsForPlacementBeforeRevealingTheRequestedPage() {

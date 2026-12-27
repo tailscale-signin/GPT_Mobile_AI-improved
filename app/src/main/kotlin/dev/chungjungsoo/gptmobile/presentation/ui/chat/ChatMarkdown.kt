@@ -204,7 +204,8 @@ fun ChatMarkdown(
     minimumPendingHeight: Dp = 0.dp,
     onContentDrawn: (() -> Unit)? = null,
     adaptiveAnswerLength: Int? = null,
-    syntheticSuffix: String = ""
+    syntheticSuffix: String = "",
+    previewWhileFormatting: Boolean = false
 ) {
     val visible = content
     ResponseDocument(contentIdentity) {
@@ -214,7 +215,7 @@ fun ChatMarkdown(
             val wasComplete = remember(contentIdentity) { !streaming }
             Box(Modifier.fillMaxWidth().chatAnswerFeedback(), contentAlignment = Alignment.TopCenter) {
                 AdaptiveAnswerTypography(visible, adaptiveAnswerLength.takeIf { wasComplete && !streaming }) {
-                    ChatMarkdownContent(syntheticSuffix = syntheticSuffix, content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && LocalReadingMotionEnabled.current, proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.fillMaxWidth().then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
+                    ChatMarkdownContent(previewWhileFormatting = previewWhileFormatting, syntheticSuffix = syntheticSuffix, content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && LocalReadingMotionEnabled.current, proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.fillMaxWidth().then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
                 }
             }
         }
@@ -224,6 +225,7 @@ fun ChatMarkdown(
 @OptIn(FlowPreview::class)
 @Composable
 private fun ChatMarkdownContent(
+    previewWhileFormatting: Boolean,
     syntheticSuffix: String,
     content: String,
     contentIdentity: Any = content,
@@ -906,7 +908,7 @@ private fun ChatMarkdownContent(
                     Column {
                         // Completion must not replace an already visible preview with
                         // an empty Markdown tree while final formatting catches up.
-                        if (awaitingContent && (streaming || livePreview) && content.isNotBlank()) {
+                        if (awaitingContent && (streaming || livePreview || previewWhileFormatting) && content.isNotBlank()) {
                             // Show the current display text while the Markdown parser prepares
                             // the same snapshot. Never display provider reasoning here.
                             val visible = remember(content) {

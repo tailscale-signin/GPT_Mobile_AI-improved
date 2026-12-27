@@ -10,6 +10,8 @@ import kotlinx.serialization.json.put
 
 /** Presentation and refresh selection only; original verification/acceptance decisions remain unchanged. */
 internal object GitHubReportFreshness {
+    private val sourceHashPattern = Regex("[a-f0-9]{64}")
+
     fun retainedHistorical(current: JsonObject, historical: JsonObject, now: Long): JsonObject? {
         if (current["status"] != JsonPrimitive("STALE") ||
             current["reason"] != JsonPrimitive("MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED") ||
@@ -42,15 +44,13 @@ internal object GitHubReportFreshness {
             GitHubPolicyReadRecovery.AUTHORITY,
             GitHubIntegrationRunContext.AUTHORIZATION_IDENTITY
         )
+        fun eligible(row: JsonObject) = row["trusted"] == JsonPrimitive(true) &&
+            row["success"] == JsonPrimitive(true) &&
+            row["verification_eligible"] == JsonPrimitive(true) &&
+            row["immutable"] == JsonPrimitive(false) &&
+            row["remote_mutation"] == JsonPrimitive(false)
         fun key(row: JsonObject): JsonObject? {
-            if (row["trusted"] != JsonPrimitive(true) ||
-                row["success"] != JsonPrimitive(true) ||
-                row["verification_eligible"] != JsonPrimitive(true) ||
-                row["immutable"] != JsonPrimitive(false) ||
-                row["remote_mutation"] != JsonPrimitive(false)
-            ) {
-                return null
-            }
+            if (!eligible(row)) return null
             for (field in listOf("binding", "repository", "tool", "branch")) {
                 val value = row[field] as? JsonPrimitive ?: return null
                 if (!value.isString || value.content.isBlank()) return null
@@ -75,12 +75,53 @@ internal object GitHubReportFreshness {
             live[id] = maxOf(live[id] ?: 0L, timestamp)
         }
         if (live.isEmpty()) return emptySet()
-        return receipts.filterValues { old ->
+        val direct = receipts.filterValues { old ->
             if (old["epoch"] == JsonPrimitive(epoch) && GitHubCollectionWindow.current(old, now)) return@filterValues false
             val timestamp = GitHubCollectionWindow.observed(old) ?: return@filterValues false
             val refreshed = key(old)?.let(live::get) ?: return@filterValues false
             timestamp < refreshed
         }.keys
+        if (direct.isEmpty()) return emptySet()
+        // Only original reads can supersede saved pages. Never follow a page-to-page link.
+        return buildSet {
+            addAll(direct)
+            for ((id, row) in receipts) {
+                val sourceId = (row["source_observation_receipt_id"] as? JsonPrimitive)?.takeIf { it.isString } ?: continue
+                if (sourceId.content !in direct || row["receipt_id"] != JsonPrimitive(id) || !eligible(row)) continue
+                val source = receipts.getValue(sourceId.content)
+                if (source["receipt_id"] != sourceId || scope.any { row[it] != source[it] }) continue
+                if (savedPageOf(row, source)) add(id)
+            }
+        }
+    }
+
+    /** Recheck the executor's saved-view binding, including legacy views without a source call ID. */
+    private fun savedPageOf(row: JsonObject, source: JsonObject): Boolean {
+        if (row["shared_result"] != JsonPrimitive(true) ||
+            row["dispatched"] != JsonPrimitive(false) ||
+            source["shared_result"] != JsonPrimitive(false) ||
+            "source_observation_receipt_id" in source ||
+            row["observed_at_ms"] != source["observed_at_ms"] ||
+            row["epoch"] != source["epoch"]
+        ) {
+            return false
+        }
+        val cursor = (row["arguments"] as? JsonObject)?.get("view_cursor") as? JsonPrimitive ?: return false
+        if (!cursor.isString || cursor.content.substringBefore(':').isBlank()) return false
+        val execution = row["execution"] as? JsonObject ?: return false
+        val hash = execution["saved_view_source_sha256"] as? JsonPrimitive ?: return false
+        val page = (row["view"] ?: row["result"]) as? JsonObject ?: return false
+        if (!hash.isString ||
+            !sourceHashPattern.matches(hash.content) ||
+            page["schema"] != JsonPrimitive("github.operation.v1") ||
+            page["source_sha256"] != hash
+        ) {
+            return false
+        }
+        val original = source["execution"] as? JsonObject
+        if (hash != source["source_result_sha256"] && hash != original?.get("saved_view_source_sha256")) return false
+        val callId = execution["saved_view_source_call_id"] ?: return original?.get("saved_view_id") == JsonPrimitive(cursor.content.substringBefore(':'))
+        return callId is JsonPrimitive && callId.isString && callId.content.isNotBlank() && callId == source["call_id"]
     }
 
     /** Missing or malformed maps retain the conservative refresh-all behavior. */

@@ -79,6 +79,55 @@ class GitHubReportFreshnessTest {
         }
     }
 
+    private val sourceHash = "a".repeat(64)
+    private val source = JsonObject(
+        oldRead + json("""{"receipt_id":"original","call_id":"request","shared_result":false,"source_result_sha256":"$sourceHash","execution":{"saved_view_id":"saved"}}""")
+    )
+    private val page = JsonObject(
+        oldRead + json(
+            """{"receipt_id":"page","arguments":{"view_cursor":"saved:100:8192"},"shared_result":true,"dispatched":false,"source_observation_receipt_id":"original",
+                "execution":{"saved_view_source_sha256":"$sourceHash","saved_view_source_call_id":"request"},"result":{"schema":"github.operation.v1","source_sha256":"$sourceHash"}}"""
+        )
+    )
+
+    @Test fun refreshingTheOriginalAlsoInvalidatesCitationsOfItsVerifiedSavedPage() {
+        val records = mapOf("original" to source, "page" to page)
+        assertTrue(GitHubReportFreshness.refreshedCitations(records, 2, 200_000).isEmpty())
+        val refreshed = records + ("new" to refreshedRead)
+        assertEquals(setOf("original", "page"), GitHubReportFreshness.refreshedCitations(refreshed, 2, 200_000))
+        val projected = JsonObject(source + json("""{"source_result_sha256":"${"b".repeat(64)}","execution":{"saved_view_id":"saved","saved_view_source_sha256":"$sourceHash"}}"""))
+        val legacy = JsonObject(
+            page + json("""{"execution":{"saved_view_source_sha256":"$sourceHash"},"result":{"state":"open"}}""") + ("view" to page.getValue("result"))
+        )
+        val restored = refreshed + mapOf("original" to projected, "page" to legacy)
+        assertEquals(setOf("original", "page"), GitHubReportFreshness.refreshedCitations(restored, 2, 200_000))
+        val otherCursor = JsonObject(legacy + json("""{"arguments":{"view_cursor":"other:100:8192"}}"""))
+        assertEquals(setOf("original"), GitHubReportFreshness.refreshedCitations(restored + ("page" to otherCursor), 2, 200_000))
+    }
+
+    @Test fun refreshCannotFollowUntrustedMismatchedOrTransitiveSavedPageLinks() {
+        val records = mapOf("original" to source, "new" to refreshedRead)
+        for (change in listOf(
+            """{"trusted":false}""", """{"verification_eligible":false}""", """{"success":false}""", """{"dispatched":true}""", """{"shared_result":false}""",
+            """{"branch":"other"}""", """{"binding":"other"}""", """{"repository":"owner/other"}""", """{"tool":"github_ci"}""",
+            """{"authorization_revision_sha256":"other"}""", """{"epoch":0}""", """{"observed_at_ms":900}""",
+            """{"receipt_id":"other"}""", """{"source_observation_receipt_id":"missing"}""", """{"source_observation_receipt_id":"page"}""",
+            """{"execution":{"saved_view_source_sha256":"$sourceHash","saved_view_source_call_id":"other"}}""",
+            """{"view":{"schema":"github.operation.v1","source_sha256":"${"b".repeat(64)}"}}""",
+            """{"result":{"schema":"github.operation.v1","source_sha256":"${"b".repeat(64)}"}}"""
+        )) {
+            val rows = records + ("page" to JsonObject(page + json(change)))
+            assertEquals(change, setOf("original"), GitHubReportFreshness.refreshedCitations(rows, 2, 200_000))
+        }
+        val next = JsonObject(page + json("""{"receipt_id":"next","source_observation_receipt_id":"page"}"""))
+        val rows = records + mapOf("page" to page, "next" to next)
+        assertEquals(setOf("original", "page"), GitHubReportFreshness.refreshedCitations(rows, 2, 200_000))
+        for (change in listOf("""{"trusted":false}""", """{"receipt_id":"other"}""", """{"shared_result":true}""", """{"source_result_sha256":"${"b".repeat(64)}"}""")) {
+            val altered = rows + ("original" to JsonObject(source + json(change)))
+            assertFalse(change, "page" in GitHubReportFreshness.refreshedCitations(altered, 2, 200_000))
+        }
+    }
+
     @Test fun completeRequirementMappingRefreshesOnlyItsStaleFactsAndInferenceSources() {
         val required = JsonObject(stale + ("receipt_id" to JsonPrimitive("required")))
         val optional = JsonObject(stale + ("receipt_id" to JsonPrimitive("optional")))

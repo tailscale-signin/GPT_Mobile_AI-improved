@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fec23d2163ec9d8796d4489529479a1b860212795b96a43634d55a8682f96171",
+  "source_digest": "8b638d20a6f680d1b1973fe0d4f69dd07d114328f6da3ace8838d2fc69fdf74f",
   "file_count": 4578,
-  "indexed_line_count": 814466,
+  "indexed_line_count": 814507,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 547,
-      "indexed_line_count": 106681
+      "indexed_line_count": 106722
     },
     {
       "id": "research",
@@ -11483,8 +11483,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportFreshness.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "56e144e7bc46a7c5992572ff8cde3206950b3c97c9ad052a6b5533a3a381895b",
-      "indexed_lines": 118
+      "sha256": "f34b3d9ff9df36f749d51f9eccb00744b1679816b2f537b4e83d2d11a470b7ee",
+      "indexed_lines": 159
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecovery.kt",

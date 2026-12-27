@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Choose one or several answers above the message box, or type your own. With question frequency set to More, you can pick a direction before generating an open-ended UI preview.",
     "Nexus AI opens a new chat without loading your conversation history screen first. Local model names load when you open the model picker.",
     "Retry eligible page reads without discarding other sources. Answer corrections check which draft is on screen before replacing it.",
     "Review and reuse chat photos, see who will receive them, or insert locally extracted text before sending.",
@@ -957,7 +958,20 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSessionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAnswerRevisionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/VisibleAnswerProjectionTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlRecoveryTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlRecoveryTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/QuestionFrequency.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatClarification.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatClarificationCard.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerQuestion.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DesignClarification.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PromptDelivery.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PromptDeliveryBar.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/QuestionFrequencyPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatClarificationCardTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatClarificationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPromptQueueTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerQuestionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DesignClarificationTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

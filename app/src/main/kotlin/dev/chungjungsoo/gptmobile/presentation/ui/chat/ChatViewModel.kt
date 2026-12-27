@@ -1737,6 +1737,32 @@ class ChatViewModel @Inject constructor(
     private val _promptDelivery = MutableStateFlow<PromptDelivery?>(null)
     internal val promptDelivery = _promptDelivery.asStateFlow()
 
+    private val _designPrompt = MutableStateFlow<DesignPrompt?>(null)
+    internal val designPrompt = _designPrompt.asStateFlow()
+
+    internal fun dismissDesignPrompt(offer: DesignPrompt) {
+        _designPrompt.compareAndSet(offer, null)
+    }
+
+    internal fun chooseDesignPrompt(offer: DesignPrompt, indices: List<Int>?) {
+        if (!_designPrompt.compareAndSet(offer, null)) return
+        if (!offer.stillCurrent() ||
+            isGenerationBusy() ||
+            _gatewayQueueState.value != null ||
+            _queuedPromptCount.value != 0 ||
+            _sendPreparation.value.isNotEmpty() ||
+            gitHubApprovalPending
+        ) {
+            _attachmentNotice.value = "Your draft or chat settings changed. Review and send again."
+            return
+        }
+        if (indices != null) {
+            val selected = offer.prompt.selectedOptions(indices) ?: return
+            question.edit { append("\n\nDesign direction: " + selected.joinToString(", ") { it.label }) }
+        }
+        askQuestion()
+    }
+
     /** Typed sends (including the IME and accessibility actions) all enter here after permissions. */
     internal fun requestComposerSend(voice: Boolean) {
         if (_sendPreparation.value.isNotEmpty()) return
@@ -1746,6 +1772,37 @@ class ChatViewModel @Inject constructor(
         val control = attachments.isEmpty() && ConversationSteering.from(text) in setOf(ConversationSteering.STATUS, ConversationSteering.CANCEL)
         if (control || !isGenerationBusy() && _gatewayQueueState.value?.state != GatewayQueuedState.RUNNING) {
             _promptDelivery.value = null
+            val config = _chatToolConfig.value
+            val frequency = featureSettings.value.questionFrequency
+            val design = if (!voice &&
+                !control &&
+                attachments.isEmpty() &&
+                !gitHubApprovalPending &&
+                config.github == null &&
+                config.voiceResponsePolicy == null &&
+                config.research?.researchToggle != true &&
+                _queuedPromptCount.value == 0 &&
+                _gatewayQueueState.value == null &&
+                !newerHistoryAvailable.value &&
+                savedStateHandle.get<Boolean>("photoTextOnly") != true
+            ) {
+                designClarification(text, frequency)
+            } else {
+                null
+            }
+            if (design != null) {
+                if (_designPrompt.value?.let { it.draft == text && it.stillCurrent() } == true) return
+                val selection = captureSendSelection()
+                val previous = _groupedMessages.value.userMessages.lastOrNull()
+                _designPrompt.value = DesignPrompt(_chatRoom.value.id, text, design) {
+                    selection() &&
+                        featureSettings.value.questionFrequency == frequency &&
+                        _groupedMessages.value.userMessages.lastOrNull() == previous &&
+                        !newerHistoryAvailable.value
+                }
+                return
+            }
+            _designPrompt.value = null
             if (voice) askVoiceQuestion() else askQuestion()
             return
         }
@@ -1771,6 +1828,7 @@ class ChatViewModel @Inject constructor(
                 CurrentRequestContract.from(text).conversational -> PromptDelivery.Restriction.SEPARATE_TURN
             else -> null
         }
+        _designPrompt.value = null
         _promptDelivery.value = PromptDelivery(room.id, voice, active?.runId, restriction, text, captureSendSelection())
     }
 
@@ -2905,6 +2963,39 @@ class ChatViewModel @Inject constructor(
         // leaves the question editable. Only typed input can act on a GitHub design.
         question.edit { append(request) }
         submitComposer(voiceResponsePolicy = if (voice) voiceReplyPolicy else null, fromSuggestion = true)
+    }
+
+    internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>) {
+        if (!offer.open || !canSendReply(offer.user) || leavingConversation) return
+        val messages = _groupedMessages.value
+        val tab = _indexStates.value.getOrElse(messages.userMessages.lastIndex) { 0 }
+        val combined = _chatRoom.value.conversationMode == ConversationMode.COMBINED
+        val current = clarificationSource(
+            messages.userMessages.lastOrNull(),
+            messages.assistantMessages.lastOrNull().orEmpty(),
+            tab,
+            combined,
+            _agentRunsById.value
+        )
+        if (current == null || current != offer.answer || _promptDelivery.value != null || _designPrompt.value != null) return
+        // A clarification belongs to the answering profile. Never forward its text to other tabs.
+        val uid = current.platformType ?: return
+        if (!combined &&
+            (
+                uid !in _activePlatformUids.value ||
+                    uid in _disabledPlatformUids.value ||
+                    nextMessageProfileUid.value?.let { it != uid } == true
+                )
+        ) {
+            return
+        }
+        val request = offer.prompt.answerText(indices) ?: return
+        if (!combined && _activePlatformUids.value.size > 1) {
+            selectNextMessageProfile(uid)
+            if (nextMessageProfileUid.value != uid) return
+        }
+        offer.open = false
+        submitReply(request, offer.user, voice = false)
     }
 
     fun sendContinueResponse(expectedTurn: MessageV2, resumeReview: Boolean, voice: Boolean = false) {

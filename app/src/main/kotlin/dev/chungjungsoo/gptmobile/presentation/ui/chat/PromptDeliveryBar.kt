@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,21 +16,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,16 +58,38 @@ internal fun PromptDeliveryBar(
     maxHeight: Dp,
     onOpen: () -> Unit,
     onClose: () -> Unit,
+    replyQuestion: ReplyQuestion? = null,
     composer: @Composable () -> Unit
 ) {
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
-    val offer = choice?.takeIf { it.chatId == chatId }
+    val design by model.designPrompt.collectAsStateWithLifecycle()
+    val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId }
+        ?: design?.takeIf { it.chatId == chatId }
+        ?: replyQuestion?.takeIf { it.open && it.user.chatId == chatId }
+    val currentOffer by rememberUpdatedState(offer)
+    val focus = LocalFocusManager.current
+    LaunchedEffect(design, chatId) {
+        val current = design ?: return@LaunchedEffect
+        if (current.chatId == chatId) {
+            focus.clearFocus()
+            snapshotFlow { model.question.text.toString() }.first { it != current.draft }
+        }
+        model.dismissDesignPrompt(current)
+    }
     LaunchedEffect(choice, chatId) {
         val current = choice ?: return@LaunchedEffect
         if (current.chatId == chatId) snapshotFlow { model.question.text.toString() }.first { it != current.draft }
         model.dismissPromptDelivery(current)
     }
-    BackHandler(enabled = offer != null) { offer?.let(model::dismissPromptDelivery) }
+    fun dismiss(prompt: ComposerPrompt?) {
+        when (prompt) {
+            is PromptDelivery -> model.dismissPromptDelivery(prompt)
+            is DesignPrompt -> model.dismissDesignPrompt(prompt)
+            is ReplyQuestion -> prompt.open = false
+            null -> Unit
+        }
+    }
+    BackHandler(enabled = offer != null) { dismiss(offer) }
     val duration = if (animate) 190 else 0
     AnimatedContent(
         targetState = offer,
@@ -80,8 +102,8 @@ internal fun PromptDeliveryBar(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         label = "Prompt delivery"
     ) { displayedChoice ->
-        if (displayedChoice != null) {
-            PromptDeliveryCard(
+        when (displayedChoice) {
+            is PromptDelivery -> PromptDeliveryCard(
                 choice = displayedChoice,
                 onChoose = {
                     onClose()
@@ -89,6 +111,24 @@ internal fun PromptDeliveryBar(
                 },
                 onDismiss = { model.dismissPromptDelivery(displayedChoice) }
             )
+            is DesignPrompt -> key(chatId, displayedChoice.draft.hashCode()) {
+                ChatClarificationCard(
+                    prompt = displayedChoice.prompt,
+                    maxHeight = maxHeight * 1.35f,
+                    onSend = { model.chooseDesignPrompt(displayedChoice, it) },
+                    onDismiss = { dismiss(displayedChoice) },
+                    onSendOriginal = { model.chooseDesignPrompt(displayedChoice, null) }
+                )
+            }
+            is ReplyQuestion -> key(chatId, displayedChoice.answer.id, displayedChoice.answer.currentRunId, displayedChoice.prompt.hashCode()) {
+                ChatClarificationCard(
+                    prompt = displayedChoice.prompt,
+                    maxHeight = maxHeight * 1.35f,
+                    onSend = { if (currentOffer === displayedChoice) model.answerClarification(displayedChoice, it) },
+                    onDismiss = { dismiss(displayedChoice) }
+                )
+            }
+            null -> Unit
         }
     }
     MessageQueueDrawer(
@@ -129,12 +169,7 @@ internal fun PromptDeliveryCard(choice: PromptDelivery, onChoose: (followUp: Boo
         PromptDelivery.Restriction.SEPARATE_TURN -> R.string.delivery_separate
         null -> R.string.delivery_question
     }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerHigh,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag("prompt_delivery_choice")
-    ) {
+    ComposerPromptSurface(Modifier.testTag("prompt_delivery_choice")) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, bottom = if (choice.canQueue) 8.dp else 0.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

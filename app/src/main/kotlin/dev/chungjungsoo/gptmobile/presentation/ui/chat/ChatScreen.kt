@@ -938,6 +938,50 @@ private fun ChatScreenContent(
         chatRoom.isTemporary
     )
     val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
+    val latestTurn = groupedMessages.userMessages.lastOrNull()
+    val questionSource = if (isIdle &&
+        isLoaded &&
+        !hasNewerHistory &&
+        latestTurn?.chatId == chatRoom.id &&
+        voiceControls == null &&
+        !inspectingCombinedSource &&
+        activeAgentRuns.values.none { it.chatId == chatRoom.id }
+    ) {
+        clarificationSource(
+            latestTurn,
+            groupedMessages.assistantMessages.lastOrNull().orEmpty(),
+            indexStates.getOrElse(lastMessageIndex) { 0 },
+            combinedChat,
+            agentRunsById
+        )
+    } else {
+        null
+    }
+    val replyQuestion = rememberReplyQuestion(
+        latestTurn,
+        questionSource,
+        visible = entryPositioned &&
+            !startup.visible &&
+            canUseChat &&
+            composerSendEnabled &&
+            sendPreparation.isEmpty() &&
+            pendingPrompts.isEmpty() &&
+            queuedPromptCount == 0 &&
+            gatewayQueueState == null &&
+            selectedAttachments.isEmpty() &&
+            chatViewModel.question.text.isEmpty() &&
+            approvals.isEmpty() &&
+            inputRequests.isEmpty() &&
+            freeToolConsent == null &&
+            visibleGitHubDecisions.isEmpty() &&
+            delegationRecoveryRequests.none { it.chatId == chatRoom.id } &&
+            (
+                combinedChat ||
+                    questionSource?.platformType in activePlatformUidSet &&
+                    questionSource?.platformType !in disabledPlatformUids &&
+                    (nextMessageProfileUid == null || nextMessageProfileUid == questionSource?.platformType)
+                )
+    )
     val deeperTarget = if (effortEnabled &&
         isIdle &&
         !chatRoom.isTemporary &&
@@ -1204,6 +1248,7 @@ private fun ChatScreenContent(
                         ) {
                             GitHubLineScope(renderedLines.takeIf { index == lastMessageIndex }, pairKey) {
                                 ChatMessagePair(
+                                    replyQuestion = replyQuestion.takeIf { index == lastMessageIndex },
                                     previousDemoRow = groupedMessages.assistantMessages.getOrNull(index - 1).orEmpty(),
                                     privateDemo = privateImages || chatRoom.isTemporary,
                                     awaitingGitHubTurn = index == lastMessageIndex && awaitingGitHubTurn,
@@ -1732,6 +1777,7 @@ private fun ChatScreenContent(
                         model = chatViewModel,
                         chatId = chatRoom.id,
                         prompts = pendingPrompts,
+                        replyQuestion = replyQuestion,
                         progress = followUpProgress,
                         receiptFor = { if (githubPromptMode) gitHubCommitDecisionBubble(it.text, nativeDecisions) else null },
                         expanded = queueOpen,
@@ -2697,6 +2743,7 @@ private fun ChatEditingOverlays(
 
 @Composable
 internal fun ChatMessagePair(
+    replyQuestion: ReplyQuestion? = null,
     previousDemoRow: List<MessageV2> = emptyList(),
     privateDemo: Boolean = false,
     reservedTurnHeight: Dp = 0.dp,
@@ -3076,7 +3123,9 @@ internal fun ChatMessagePair(
             message.content
         }
     }
-    val canReply = latestTurnAvailable &&
+    val visibleQuestion = replyQuestion?.takeIf { it.answer == selectedAssistantMessage && !isSourceResponse }
+    val canReply = visibleQuestion == null &&
+        latestTurnAvailable &&
         isActiveMessage &&
         isIdle &&
         canUseChat &&
@@ -3365,6 +3414,7 @@ internal fun ChatMessagePair(
                         debugMemorySources = debugMemorySources,
                         showReasoning = showReasoning,
                         text = displayedAssistantContent,
+                        onShowQuestionText = visibleQuestion?.takeIf { it.open }?.let { question -> { question.open = false } },
                         privacyProtectedValues = remember(selectedAssistantMessage) { selectedAssistantMessage?.effectivePrivacyProtectedValues().orEmpty() },
                         combinedManifest = selectedAssistantMessage?.effectiveCombinedManifest(),
                         originalSource = selectedSourceReader,
@@ -3451,6 +3501,11 @@ internal fun ChatMessagePair(
                         onContinueClick = onContinueClick.takeIf { canReply && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
                         onActionClick = onActionClick.takeIf { canReply && smartSuggestionsEnabled }
                     )
+                }
+                if (visibleQuestion != null && !visibleQuestion.open) {
+                    TextButton(onClick = { visibleQuestion.open = true }, modifier = Modifier.testTag("reopen_clarification")) {
+                        Text("Show choices")
+                    }
                 }
                 if (combinedMode && !isResponseLoading && (isSourceResponse || synthesisStarted)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {

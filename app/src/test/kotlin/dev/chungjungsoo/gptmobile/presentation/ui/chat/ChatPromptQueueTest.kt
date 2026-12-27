@@ -92,6 +92,75 @@ class ChatPromptQueueTest {
         Dispatchers.resetMain()
     }
 
+    @Test fun designPopupWaitsForUserAndSendsTheSelectedSectionsExactlyOnce() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        completePersistedRuns()
+        activeRuns.value = emptyMap()
+        runCurrent()
+        val draft = "Design a settings screen"
+        model.question.setTextAndPlaceCursorAtEnd(draft)
+        model.requestComposerSend(false)
+        val offer = requireNotNull(model.designPrompt.value)
+        assertTrue(submissions.isEmpty())
+        assertEquals(draft, model.question.text.toString())
+        model.chooseDesignPrompt(offer, listOf(2, 0))
+        model.chooseDesignPrompt(offer, null)
+        runCurrent()
+        assertEquals(listOf("$draft\n\nDesign direction: Appearance, Privacy"), submissions.map { it.userMessage.content })
+        assertEquals(null, model.designPrompt.value)
+    }
+
+    @Test fun designPopupPreservesChangedDraftAndAllowsSkippingTheChoice() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        completePersistedRuns()
+        activeRuns.value = emptyMap()
+        runCurrent()
+        model.question.setTextAndPlaceCursorAtEnd("Design a dashboard")
+        model.requestComposerSend(false)
+        val old = requireNotNull(model.designPrompt.value)
+        val updated = "Design a menu"
+        model.question.setTextAndPlaceCursorAtEnd(updated)
+        model.chooseDesignPrompt(old, listOf(1))
+        runCurrent()
+        assertEquals(updated, model.question.text.toString())
+        assertTrue(submissions.isEmpty())
+        model.requestComposerSend(false)
+        model.chooseDesignPrompt(requireNotNull(model.designPrompt.value), null)
+        runCurrent()
+        assertEquals(listOf(updated), submissions.map { it.userMessage.content })
+    }
+
+    @Test fun replyQuestionRechecksTheAnswerAndDraftBeforeSubmitting() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        completePersistedRuns()
+        val text = "Which phones? Choose one:\n1. Android only — Compare CPU and GPU\n2. iPhones only"
+        messages.value = messages.value.map { if (it.platformType == null) it else it.copy(content = text) }
+        activeRuns.value = emptyMap()
+        runCurrent()
+        val latest = model.groupedMessages.value
+        val offer = ReplyQuestion(
+            latest.userMessages.last(),
+            latest.assistantMessages.last().single(),
+            requireNotNull(parseChatClarification(text)),
+            androidx.compose.runtime.mutableStateOf(true)
+        )
+        model.question.setTextAndPlaceCursorAtEnd("Keep this draft")
+        model.answerClarification(offer, listOf(0))
+        assertEquals("Keep this draft", model.question.text.toString())
+        model.question.setTextAndPlaceCursorAtEnd("")
+        val stale = ReplyQuestion(offer.user, offer.answer.copy(content = "Revised"), offer.prompt, androidx.compose.runtime.mutableStateOf(true))
+        model.answerClarification(stale, listOf(0))
+        model.answerClarification(offer, listOf(0, 1))
+        assertTrue(submissions.isEmpty())
+        model.answerClarification(offer, listOf(0))
+        model.answerClarification(offer, listOf(1))
+        runCurrent()
+        assertEquals(listOf("For the previous question, I choose Android only"), submissions.map { it.userMessage.content })
+    }
+
     @Test fun choosingQueueRequiresAnExplicitTapAndCannotDispatchTwice() = runTest(dispatcher) {
         val model = createViewModel()
         runCurrent()

@@ -8,7 +8,7 @@ internal class PromptDelivery(
     val restriction: Restriction?,
     val draft: String,
     val stillCurrent: () -> Boolean
-) {
+) : ComposerPrompt {
     enum class Restriction { PRIVATE, ATTACHMENTS, DISABLED, SEPARATE_TURN }
     val canQueue get() = restriction != Restriction.PRIVATE
     val canFollowUp get() = restriction == null && !followUpRunId.isNullOrBlank()

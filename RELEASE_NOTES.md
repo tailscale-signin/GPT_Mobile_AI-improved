@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Choose one or several answers above the message box, or type your own. With question frequency set to More, you can pick a direction before generating an open-ended UI preview.
 - Retry eligible page reads without discarding other sources. Answer corrections check which draft is on screen before replacing it.
 - Review and reuse chat photos, see who will receive them, or insert locally extracted text before sending.
 - Nexus AI opens a new chat without loading your conversation history screen first. Local model names load when you open the model picker.

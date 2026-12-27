@@ -285,6 +285,7 @@ fun OpponentChatBubble(
     onShowNextRevision: () -> Unit = {},
     onContinueClick: ((resumeReview: Boolean) -> Unit)? = null,
     onActionClick: ((String) -> Unit)? = null,
+    onShowQuestionText: (() -> Unit)? = null,
     articleCards: @Composable (String) -> Unit = {},
     combinedWording: CombinedWordingPresentation? = null,
     showSourceBar: Boolean = true,
@@ -511,6 +512,10 @@ fun OpponentChatBubble(
                             }
                         }
                     ) {
+                        if (onShowQuestionText != null) {
+                            TextButton(onClick = onShowQuestionText) { Text("View question as text") }
+                            return@ChatReplyPresentation
+                        }
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                             text = displayedText,
                             richText = voiceRichText,

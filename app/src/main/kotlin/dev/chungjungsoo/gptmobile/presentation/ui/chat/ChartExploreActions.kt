@@ -95,7 +95,11 @@ internal fun EditChartLabels(data: AnswerDataset, onSave: (ChartLabels?) -> Unit
             title = { Text("Edit chart labels") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Changes apply to this chart on this device. Data values stay unchanged.")
+                    if (LocalPrivateChat.current) {
+                        Text("In private chat, labels last only while this chart is open.")
+                    } else {
+                        Text("Changes apply to this chart on this device. Data values stay unchanged.")
+                    }
                     OutlinedTextField(title, { title = it.take(120) }, label = { Text("Title") })
                     columns.forEachIndexed { index, column ->
                         OutlinedTextField(

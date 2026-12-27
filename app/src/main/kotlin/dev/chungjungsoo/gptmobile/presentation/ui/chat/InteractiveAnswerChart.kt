@@ -64,7 +64,11 @@ private val chartSelectionSaver = listSaver<ChartSelection, Int>(
 
 /** Layout, selected rows and viewport belong to this answer, never to the whole chat. */
 @Composable
-internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabels?) -> Unit)? = null) {
+internal fun InteractiveAnswerChart(
+    original: AnswerDataset,
+    onEdit: ((ChartLabels?) -> Unit)? = null,
+    preferenceSource: AnswerDataset = original
+) {
     val store = chartPreferences()
     val haptics = LocalHapticFeedback.current
     val animations = ChartAppearance.animationsEnabled(store)
@@ -89,11 +93,12 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
         "bars", "table", "grouped-bar" -> "lollipop"
         else -> original.type
     }
-    val preferenceKey = remember(original) {
-        val key = original.datasetId.ifBlank { original.title + original.columns + original.rows }
+    // Labels can be edited locally. Always identify saved filters by the unedited dataset.
+    val preferenceKey = remember(preferenceSource) {
+        val key = with(preferenceSource) { datasetId.ifBlank { title + columns + rows } }
         java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
     }
-    val rememberView = VisualPreferences.enabled(store, "remember")
+    val rememberView = !LocalPrivateChat.current && VisualPreferences.enabled(store, "remember")
     val allMask = (1 shl (data.columns.size - 1)) - 1
     var style by rememberSaveable(identity) {
         mutableStateOf(if (rememberView) store.getString("mode:$preferenceKey", null) ?: initialMode else initialMode)
@@ -341,9 +346,11 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
                 }
                 if (onEdit != null) EditChartLabels(original, onEdit)
                 if (!table && !log && exportMode in setOf("overview", "head-to-head", "grouped-bar", "line", "step", "sparkline", "lollipop") && (!compare || indices.size == 2)) {
-                    ChartExportController(data, exportMode, indices, active, scale, ordered)
+                    ChartExportController(data, exportMode, indices, active, scale, ordered, relative)
                 } else if (!table) {
-                    val csv = remember(data, indices, active) { chartExportWindow(data, indices, active).csvWithDetails(indices.indices.toList()) }
+                    val csv = remember(data, indices, active, relative) {
+                        chartExportWindow(data, indices, active).forChartSpreadsheet(relative).csvWithDetails(indices.indices.toList())
+                    }
                     SaveAnswerText("Save CSV", "chart.csv", "text/csv", csv)
                 }
             }

@@ -127,6 +127,36 @@ class ChartExportRequestTest {
         assertFalse(">20<" in sheet)
     }
 
+    @Test fun relativeSpreadsheetHeadingsDistinguishChangesFromRawPercentages() {
+        val source = data.copy(
+            columns = listOf("Period", "Conversion", "Retention"),
+            rows = listOf(listOf("Jan", "20", "40"), listOf("Feb", "30", "20"), listOf("Mar", "15", "")),
+            valueUnit = "%",
+            dataStatus = "calculated"
+        )
+        val raw = source.forChartSpreadsheet(relative = false)
+        assertEquals(listOf("Period", "Conversion (%)", "Retention (%)"), raw.exportColumns())
+        val transformed = requireNotNull(ChartTransforms.relativeToFirst(source))
+        val full = transformed.forChartSpreadsheet(relative = true)
+        assertEquals(
+            listOf("Period", "Conversion (% change from first observation)", "Retention (% change from first observation)"),
+            full.exportColumns()
+        )
+        assertEquals(listOf("Mar", "-25", ""), full.rows.last())
+
+        val pair = chartExportScope(transformed, "head-to-head", listOf(2, 1), listOf(1), all = false)
+        val sheet = pair.forChartSpreadsheet(relative = true)
+        val csv = sheet.csvWithDetails(sheet.rows.indices.toList())
+        assertEquals(
+            listOf("\"Period\",\"Conversion (% change from first observation)\"", "\"Mar\",\"-25\"", "\"Feb\",\"50\""),
+            csv.trimEnd().lines()
+        )
+        val xml = worksheet(ChartExportRequest(sheet, "head-to-head"))
+        assertTrue(">Conversion (% change from first observation)<" in xml && ">-25<" in xml && ">50<" in xml)
+        assertFalse("Retention" in xml || "Jan" in xml)
+        assertTrue(">Conversion (%)</text>" in svg(pair, "head-to-head"))
+    }
+
     @Test fun exportingAllPagesUsesTheOverviewOrderOnlyInOverview() {
         val source = data.copy(
             rows = (1..13).map { listOf("Row $it", it.toString(), (100 - it).toString()) },

@@ -34,7 +34,15 @@ import kotlinx.coroutines.withContext
 
 /** Chart exports are independent of GitHub's recorded-check table. */
 @Composable
-internal fun ChartExportController(data: AnswerDataset, mode: String, indices: List<Int>, active: List<Int>, scale: AnswerBarScale, ordered: List<Int>) {
+internal fun ChartExportController(
+    data: AnswerDataset,
+    mode: String,
+    indices: List<Int>,
+    active: List<Int>,
+    scale: AnswerBarScale,
+    ordered: List<Int>,
+    relative: Boolean
+) {
     val filtered = indices.size != data.rows.size || active.size != data.columns.size - 1
     var all by remember(data, indices, active, mode) { mutableStateOf(false) }
     if (filtered && mode != "head-to-head") {
@@ -49,10 +57,11 @@ internal fun ChartExportController(data: AnswerDataset, mode: String, indices: L
     val exportScale = remember(export, mode, all, scale) {
         if (all) ChartTransforms.linearScale(export, mode) else scale
     }
-    val csv = remember(export) { export.csvWithDetails(export.rows.indices.toList()) }
+    val spreadsheet = remember(export, relative) { export.forChartSpreadsheet(relative) }
+    val csv = remember(spreadsheet) { spreadsheet.csvWithDetails(spreadsheet.rows.indices.toList()) }
     val png = rememberChartExport("PNG", "image/png", export, mode, exportScale)
     val svg = rememberChartExport("SVG", "image/svg+xml", export, mode, exportScale)
-    val xlsx = rememberChartExport("XLSX", GitHubSummaryWorkbook.MIME_TYPE, export, mode, exportScale)
+    val xlsx = rememberChartExport("XLSX", GitHubSummaryWorkbook.MIME_TYPE, spreadsheet, mode, exportScale)
     Row(androidx.compose.ui.Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = png) { Text("Save PNG") }
         TextButton(onClick = svg) { Text("Save SVG") }
@@ -60,6 +69,10 @@ internal fun ChartExportController(data: AnswerDataset, mode: String, indices: L
         SaveAnswerText("Save CSV", "chart.csv", "text/csv", csv)
     }
 }
+
+/** CSV and XLSX omit the chart title that distinguishes relative changes from raw percentages. */
+internal fun AnswerDataset.forChartSpreadsheet(relative: Boolean): AnswerDataset =
+    if (relative) copy(valueUnit = "% change from first observation") else this
 
 /** Overview can sort across pages. Spotlight keeps the original sequence even after a view switch. */
 internal fun chartExportScope(

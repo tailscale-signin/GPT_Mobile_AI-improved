@@ -48,9 +48,18 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AnswerDatasetCard(original: AnswerDataset) {
+    val privateChat = LocalPrivateChat.current
+    // Recreate open editors and chart state if a conversation changes privacy mode.
+    key(privateChat) { AnswerDatasetContent(original, privateChat) }
+}
+
+@Composable
+private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean) {
     val store = chartPreferences()
     val labelKey = remember(original) { ChartLabelStore.key(original) }
-    var data by remember(original, labelKey) { mutableStateOf(ChartLabelStore.read(store, labelKey, original)) }
+    var data by remember(original, labelKey) {
+        mutableStateOf(if (privateChat) original else ChartLabelStore.read(store, labelKey, original))
+    }
     var column by rememberSaveable(data) { mutableIntStateOf(-1) }
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
@@ -62,10 +71,10 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
         data.type !in setOf("heatmap", "radar", "histogram", "waterfall")
     val saveLabels: (ChartLabels?) -> Unit = { labels ->
         if (labels == null) {
-            store.edit().remove(labelKey).apply()
+            if (!privateChat) store.edit().remove(labelKey).apply()
             data = original
         } else {
-            ChartLabelStore.save(store, labelKey, labels)
+            if (!privateChat) ChartLabelStore.save(store, labelKey, labels)
             data = original.copy(title = labels.title, columns = labels.columns)
         }
     }
@@ -112,7 +121,7 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
             } else if (interactive) {
                 // Two answers can have the same rows but different measures. Local label edits
                 // keep the original identity, while a replacement chart starts in Overview.
-                key(labelKey) { InteractiveAnswerChart(data, saveLabels) }
+                key(labelKey) { InteractiveAnswerChart(data, saveLabels, preferenceSource = original) }
             } else if (visual) {
                 AnswerBars(data, indices.take(limit))
             } else {

@@ -201,7 +201,9 @@ class ChartViewsTest {
         compose.setContent {
             MaterialTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    key(instance.intValue) { AnswerDatasetCard(chart) }
+                    CompositionLocalProvider(LocalPrivateChat provides false) {
+                        key(instance.intValue) { AnswerDatasetCard(chart) }
+                    }
                 }
             }
         }
@@ -227,6 +229,60 @@ class ChartViewsTest {
         compose.onNodeWithText("Latency").assertIsNotSelected()
         compose.onNodeWithText("Outlier").assertIsNotSelected()
         compose.onNodeWithText("Runtime: 10 ms").assertExists()
+    }
+
+    @Test fun renamedChartWithoutIdRetainsFiltersAndKeepsPrivateEditsSeparate() {
+        val chart = data.copy(
+            title = "Delivery times",
+            datasetId = "",
+            columns = listOf("Stage", "Latency", "Runtime"),
+            rows = listOf(listOf("A", "100", "10"), listOf("B", "90", "20"))
+        )
+        val instance = mutableIntStateOf(0)
+        val privateChat = mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalPrivateChat provides privateChat.value) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        key(instance.intValue) { AnswerDatasetCard(chart) }
+                    }
+                }
+            }
+        }
+        fun rename(title: String) {
+            compose.onNodeWithTag("chart_toolbar").performScrollTo()
+            compose.onNodeWithText("More").performClick()
+            compose.onNodeWithText("Edit labels").performScrollTo().performClick()
+            compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(title)
+            compose.onNodeWithText("Save").performClick()
+            compose.onNodeWithText(title, useUnmergedTree = true).assertExists()
+        }
+        tab("spotlight")
+        compose.onNodeWithText("Latency").performScrollTo().performClick().assertIsNotSelected()
+        rename("Public title")
+        compose.runOnIdle { instance.intValue++ }
+        compose.onNodeWithText("Public title").assertExists()
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithText("Runtime").assertIsSelected()
+
+        compose.runOnIdle { privateChat.value = true }
+        compose.onNodeWithText("Delivery times").assertExists()
+        compose.onNodeWithText("Latency").assertIsSelected()
+        tab("spotlight")
+        compose.onNodeWithText("Runtime").performScrollTo().performClick().assertIsNotSelected()
+        rename("Private title")
+        tab("head_to_head")
+        compose.onNodeWithContentDescription("Absolute difference 10 ms").assertExists()
+        compose.runOnIdle { instance.intValue++ }
+        compose.onNodeWithText("Delivery times").assertExists()
+        tab("spotlight")
+        compose.onNodeWithText("Runtime").assertIsSelected()
+
+        compose.runOnIdle { privateChat.value = false }
+        compose.onNodeWithText("Public title").assertExists()
+        compose.onNodeWithText("Runtime").assertIsSelected()
+        tab("spotlight")
+        compose.onNodeWithText("Latency").assertIsNotSelected()
     }
 
     @Test fun fullscreenExposesOneSetOfControlsAndReturnsWithTheChangedView() {

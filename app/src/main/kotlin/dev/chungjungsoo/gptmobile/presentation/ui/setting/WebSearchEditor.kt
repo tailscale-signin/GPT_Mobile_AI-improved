@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
@@ -33,7 +34,6 @@ import dev.chungjungsoo.gptmobile.data.model.deviceLimitReasons
 import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import java.math.BigDecimal
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -98,7 +98,7 @@ internal fun WebSearchEditor(
                 }
                 WebLimitNotice(options)
                 DetailsSection("Language and region") {
-                    val device = Locale.getDefault().toLanguageTag()
+                    val device = LocalLocale.current.platformLocale.toLanguageTag()
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("", device, "en-CA", "fr-CA", "pt-PT", "pt-BR").distinct().forEach { tag ->
                             val label = when (tag) {

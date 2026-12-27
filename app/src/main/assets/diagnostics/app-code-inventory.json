@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "36992c0e47bd4dfa913574e62e00acdef96df54477be477247776cd2fd7af146",
+  "source_digest": "f840bf130ba5c42c6458a004f2cba9fde4a65dc652e846a2d8f659dc8d406a7c",
   "file_count": 4578,
   "indexed_line_count": 813860,
   "line_coverage_available": false,
@@ -25224,7 +25224,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/WebSearchEditor.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "825742abe57ba087be9009f9e8e16976c8f9784b4a25991a9dc69cba9b0ab94d",
+      "sha256": "1f1e4297fcccbb3d338e5b7c28ffa2a846bafaaa778f93ee56cce3fdcfbced72",
       "indexed_lines": 231
     },
     {

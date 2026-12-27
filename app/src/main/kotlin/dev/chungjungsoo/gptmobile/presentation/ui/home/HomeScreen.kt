@@ -328,6 +328,12 @@ fun HomeScreen(
         }
     }
 
+    val voiceTap by dev.chungjungsoo.gptmobile.util.VoiceHighlightTap.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(voiceTap) {
+        if (voiceTap != null && dev.chungjungsoo.gptmobile.util.VoiceHighlightTap.fresh(voiceTap)) {
+            homeViewModel.selectTab(HomeTab.CHATS)
+        }
+    }
     val normalChats = currentTab == HomeTab.CHATS && !chatListState.isSelectionMode && !chatListState.isSearchMode
     val assist = if (normalChats) rememberAssistHome() else null
     val height = with(LocalDensity.current) { windowHeight.toDp() }
@@ -899,6 +905,9 @@ fun HomeScreen(
                 }
             )
         }
+    }
+    if (assist != null && assist.voice != null) {
+        VoiceHighlightHost(assist, assist.voice, openAssistChat)
     }
 }
 

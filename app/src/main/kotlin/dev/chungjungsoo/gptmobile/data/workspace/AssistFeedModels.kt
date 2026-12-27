@@ -40,7 +40,21 @@ data class AssistPreferences(
     val gatewayMemory: Boolean = false,
     val learnQuestionStyles: Boolean = false,
     val suggestRoutines: Boolean = false,
-    val projectContinuity: Boolean = false
+    val projectContinuity: Boolean = false,
+    val voiceHighlights: Boolean = false,
+    val voiceAutoPlay: Boolean = true,
+    val voiceCaptions: Boolean = false,
+    val voiceOverlay: Boolean = false,
+    val voiceRemoteSpeech: Boolean = false,
+    val voicePosition: Float = 1f,
+    val voiceTimeoutSeconds: Int = 10,
+    val voiceClipSeconds: Int = 9,
+    val voiceSummarySeconds: Int = 16,
+    val voiceDailyLimit: Int = 5,
+    val voiceIntervalMinutes: Int = 45,
+    val voiceQuietStart: Int = 22,
+    val voiceQuietEnd: Int = 8,
+    val voiceMuted: List<String> = emptyList()
 )
 
 @Serializable
@@ -107,5 +121,6 @@ data class AssistFeedState(
     val opened: List<String> = emptyList(),
     val patterns: List<AssistPatternEvent> = emptyList(),
     val declinedPatterns: Set<String> = emptySet(),
-    val preferredInterest: String = ""
+    val preferredInterest: String = "",
+    val voiceHistory: List<VoiceHighlightReceipt> = emptyList()
 )

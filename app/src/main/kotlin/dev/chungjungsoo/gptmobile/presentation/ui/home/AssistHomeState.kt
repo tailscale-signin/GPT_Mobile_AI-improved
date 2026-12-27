@@ -119,6 +119,7 @@ internal class AssistHomeState(
     val now: ZonedDateTime,
     val cards: List<AssistHomeCard>,
     val bubble: AssistHomeCard?,
+    val voice: VoiceHighlightInbox? = null,
     val settings: () -> Unit
 )
 
@@ -152,7 +153,20 @@ internal fun rememberAssistHome(): AssistHomeState? {
             VirtualAssistPanel(onBack = { settings = false }, vm = vm)
         }
     }
-    return AssistHomeState(vm, feed.preferences, now, cards, assistBubble(cards, feed.preferences, feed.opened, now.toInstant().toEpochMilli(), feed.preferredInterest)) {
+    val voice = if (feed.preferences.voiceHighlights && feed.preferences.showHighlights) {
+        remember(vm) { VoiceHighlightInbox() }
+    } else {
+        null
+    }
+    val bubble = assistBubble(cards, feed.preferences, feed.opened, now.toInstant().toEpochMilli(), feed.preferredInterest)
+    // Retain reminders, calendar events and spoiler-safe cards in the existing surface.
+    val regular = bubble?.takeUnless {
+        voice != null &&
+            it.reminder == null &&
+            it.item.kind in setOf("topic", "news", "score", "deal", "opening") &&
+            it.display(feed.preferences.hideScores) === it.item
+    }
+    return AssistHomeState(vm, feed.preferences, now, cards, regular, voice) {
         if (navigation.available) navigation.assistant() else settings = true
     }
 }

@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -97,7 +98,8 @@ internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, newC
             AssistHomeSkyline(
                 preferences,
                 state.now.toLocalDateTime(),
-                Modifier.clickable(onClickLabel = "Personalize Virtual Assist", onClick = state.settings)
+                Modifier.clickable(onClickLabel = "Personalize Virtual Assist", onClick = state.settings),
+                openBrief = state.voice?.let { inbox -> inbox::show }
             )
         }
         if (state.cards.isNotEmpty()) {
@@ -199,7 +201,10 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
     }
     if (stacked) {
         Column(Modifier.fillMaxWidth().testTag("assist_home_highlights"), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!compact || state.bubble != null) {
+            if (state.voice != null && !state.preferences.greeting) {
+                TextButton(onClick = state.voice::show) { Text("Today’s brief") }
+            }
+            if ((!compact && state.voice == null) || state.bubble != null) {
                 AssistWelcomeStack(assistStackCards(state, open, ::details))
             }
             if (state.vm.error.isNotBlank()) {
@@ -236,6 +241,10 @@ internal fun AssistHighlights(state: AssistHomeState, compact: Boolean, open: (I
                     selected,
                     state,
                     onClose = { selectedId = null },
+                    onPlay = {
+                        close()
+                        state.voice?.listen(selected.item)
+                    },
                     onSettings = settings,
                     open = { id ->
                         close()
@@ -353,6 +362,7 @@ private fun HighlightDetails(
     card: AssistHomeCard,
     state: AssistHomeState,
     onClose: () -> Unit,
+    onPlay: () -> Unit,
     onSettings: () -> Unit,
     open: (Int) -> Unit
 ) {
@@ -376,6 +386,15 @@ private fun HighlightDetails(
         } else {
             Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             if (item.isHeadline) Text("What changed", style = MaterialTheme.typography.titleMedium)
+            if (state.voice != null && item.deliveryId.isNotBlank() && card.display(state.preferences.hideScores) === card.item) {
+                val feed by vm.feed.collectAsStateWithLifecycle()
+                val available = remember(feed, item, state.now) {
+                    dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlights.prepare(feed, item, System.currentTimeMillis()) != null
+                }
+                if (available) {
+                    OutlinedButton(onClick = onPlay) { Text("Play voice highlight") }
+                }
+            }
             if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodyLarge)
             if (item.isHeadline && item.checkedAt > 0L) {
                 val checked = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(item.checkedAt))
@@ -517,6 +536,7 @@ private fun ClassicHighlights(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (state.voice != null) TextButton(onClick = state.voice::show) { Text("Listen") }
             TextButton(onClick = seeAll) { Text("See all", maxLines = 1) }
             IconButton(onClick = settings) { Icon(Icons.Rounded.Tune, "Virtual Assist settings") }
         }

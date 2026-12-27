@@ -138,6 +138,8 @@ internal class DeferredKokoroOutput(
     }
 
     private fun existing(): KokoroOutput? = synchronized(lock) { delegate }
+    override val presentedAudioMs: Long? get() = existing()?.presentedAudioMs
+    override val renderedDurationMs: Long? get() = existing()?.renderedDurationMs
 
     private fun output(): KokoroOutput? = synchronized(lock) {
         if (closed) return@synchronized null
@@ -388,6 +390,8 @@ internal class KokoroVoiceOutput(
     @Volatile private var calibrating = false
 
     @Volatile private var active: Playback? = null
+    override val presentedAudioMs: Long? get() = active?.let { it.presentedFrames * 1_000 / VOICE_PCM_SAMPLE_RATE }
+    override val renderedDurationMs: Long? get() = active?.takeIf { it.synthesisDone }?.let { it.enqueuedFrames.get() * 1_000 / VOICE_PCM_SAMPLE_RATE }
 
     @Volatile private var warmupRequest: WarmupKey? = null
 

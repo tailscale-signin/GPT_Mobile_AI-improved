@@ -107,6 +107,7 @@ internal fun AssistFeedState.visible(now: Long, memory: FactVaultSnapshot): Assi
     val scores = ranked.associate { it.id to it.feedPriority(now, learning, current.preferredInterest) }
     return current.copy(
         follows = ranked,
+        voiceHistory = VoiceHighlights.retained(current, now, learning),
         highlights = current.highlights.mapNotNull(AssistStories::cleanCached).filter {
             it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
         }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at }).let(AssistStories::distinct)

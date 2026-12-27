@@ -222,8 +222,30 @@ class AssistFeedWorker @AssistedInject constructor(
         val changed = feed.state.value.visible(now, memory.state.value).highlights.firstOrNull { card ->
             card.deliveryId.isNotBlank() && start.highlights.none { it.id == card.id }
         }
+        if (changed != null && p.voiceOverlay && p.voiceHighlights && permitted() && privacy.snapshot() == policy) {
+            val live = feed.state.value.visible(System.currentTimeMillis(), memory.state.value)
+            val brief = VoiceHighlights.next(live, options, System.currentTimeMillis())
+            if (brief != null && start.highlights.none { it.id == brief.item.id }) {
+                dev.chungjungsoo.gptmobile.util.showVoiceHighlightOverlay(
+                    applicationContext,
+                    brief,
+                    p.voicePosition,
+                    p.voiceTimeoutSeconds,
+                    permitted = {
+                        tasks.options.value == options &&
+                            privacy.snapshot() == policy &&
+                            feed.state.value.preferences == p &&
+                            brief.item in feed.state.value.highlights &&
+                            !VoiceHighlights.quiet(p, options, System.currentTimeMillis())
+                    },
+                    reserve = { feed.voiceEvent(brief.item, VoiceHighlightEvent.SHOWN, memory.state) },
+                    dismiss = { feed.voiceEvent(brief.item, VoiceHighlightEvent.DISMISSED, memory.state) }
+                )
+            }
+        }
         if (changed != null &&
             options.notifications &&
+            feed.state.value.voiceHistory.none { it.key == changed.deliveryKey && it.shownAt > 0L } &&
             permitted() &&
             feed.state.value.preferences == p &&
             tasks.reserveDigest(options, System.currentTimeMillis()) &&

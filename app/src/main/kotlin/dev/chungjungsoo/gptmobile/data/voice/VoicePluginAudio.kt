@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 internal interface KokoroOutput {
+    /** Presentation clock of the active utterance. A streaming total is unknown until the final PCM batch. */
+    val presentedAudioMs: Long? get() = null
+    val renderedDurationMs: Long? get() = null
     val outputLevel: kotlinx.coroutines.flow.StateFlow<Float?>? get() = null
     val synthesisFeedback: kotlinx.coroutines.flow.StateFlow<VoiceSynthesisFeedback>? get() = null
     val reportsPlaybackStart: Boolean get() = false

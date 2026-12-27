@@ -60,7 +60,7 @@ internal fun AssistGreetingPreview(preferences: AssistPreferences, now: LocalDat
 
 /** Keep the skyline on Home and in the settings preview. The new-chat greeting stays compact. */
 @Composable
-internal fun AssistHomeSkyline(preferences: AssistPreferences, now: LocalDateTime, modifier: Modifier = Modifier) {
+internal fun AssistHomeSkyline(preferences: AssistPreferences, now: LocalDateTime, modifier: Modifier = Modifier, openBrief: (() -> Unit)? = null) {
     val title = AssistCalendar.welcome(preferences, now).title.substringBeforeLast(" ")
     GreetingScene(preferences, now, modifier.clip(RoundedCornerShape(26.dp)).testTag("assist_welcome_greeting")) {
         Column(
@@ -82,7 +82,9 @@ internal fun AssistHomeSkyline(preferences: AssistPreferences, now: LocalDateTim
                 color = Color.White
             )
             Row(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66172145)).padding(horizontal = 12.dp, vertical = 7.dp),
+                Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66172145))
+                    .then(if (openBrief != null) Modifier.clickable(onClickLabel = "Open today’s voice highlights", onClick = openBrief) else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {

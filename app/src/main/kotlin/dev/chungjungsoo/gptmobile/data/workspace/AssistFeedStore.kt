@@ -97,6 +97,7 @@ class AssistFeedStore @Inject constructor(
         val patterns = if (reset) emptyList() else AssistPersonalizationPolicy.retained(next, now)
         var snapshot = next.copy(
             patterns = patterns,
+            voiceHistory = if (reset) emptyList() else VoiceHighlights.retained(next, now),
             declinedPatterns = next.declinedPatterns.toList().takeLast(100).toSet(),
             preferredInterest = next.preferredInterest.take(100),
             dismissed = next.dismissed.distinct().takeLast(80),
@@ -114,6 +115,10 @@ class AssistFeedStore @Inject constructor(
                 }
                 snapshot = when {
                     snapshot.patterns.isNotEmpty() -> snapshot.copy(patterns = snapshot.patterns.drop(8))
+                    snapshot.voiceHistory.any { !it.saved && now - it.shownAt > ASSIST_DAY } -> {
+                        val oldest = snapshot.voiceHistory.first { !it.saved && now - it.shownAt > ASSIST_DAY }
+                        snapshot.copy(voiceHistory = snapshot.voiceHistory - oldest)
+                    }
                     snapshot.highlights.isNotEmpty() -> snapshot.copy(highlights = snapshot.highlights.dropLast(1))
                     else -> error("Remove an older follow before saving.")
                 }
@@ -175,6 +180,8 @@ class AssistFeedStore @Inject constructor(
             val merged = next.copy(
                 follows = next.follows.map { it.copy(interest = interest[it.id].orEmpty()) },
                 opened = live.opened,
+                highlights = VoiceHighlights.mergeSaved(live, next, System.currentTimeMillis()),
+                voiceHistory = live.voiceHistory,
                 patterns = live.patterns
             )
             saveLocked(merged.withoutForgottenSources(memory.value))
@@ -348,6 +355,39 @@ class AssistFeedStore @Inject constructor(
             if (next != data.value) saveLocked(next, activityOnly = true)
         }
     }
+
+    /** Claim an alert once, even if Home and an optional system overlay race for the same delivery. */
+    internal suspend fun voiceEvent(item: AssistHighlight, event: VoiceHighlightEvent, memory: StateFlow<FactVaultSnapshot>): Boolean =
+        withContext(Dispatchers.IO) {
+            val policy = privacy.snapshot()
+            if (policy.enabled || PrivacyModeStore.active()) return@withContext false
+            mutex.withLock {
+                loadLocked()
+                val now = System.currentTimeMillis()
+                val facts = memory.value
+                val options = tasks.options.value
+                fun allowed() = options.enabled &&
+                    tasks.options.value == options &&
+                    !PrivacyModeStore.active() &&
+                    privacy.snapshot() == policy &&
+                    memory.value === facts
+                if (!allowed()) return@withLock false
+                val current = data.value.withoutForgottenSources(facts, now)
+                val visible = current.visible(now, facts)
+                val follow = visible.follows.firstOrNull { it.id == item.followId }
+                if (follow?.learned == true && !originalMatches(follow, facts)) return@withLock false
+                val recorded = VoiceHighlights.record(visible, item, event, options, now, facts.permitsAssist()) ?: return@withLock false
+                if (!allowed()) return@withLock false
+                if (event == VoiceHighlightEvent.CHECK) return@withLock true
+                // Never replace the stored list with the filtered Home view. Snoozed cards can reappear.
+                val updated = recorded.voiceHistory.last()
+                val history = VoiceHighlights.retained(current, now, facts.permitsAssist() && current.preferences.learning)
+                val next = current.copy(voiceHistory = history.filterNot { it.key == updated.key } + updated)
+                val opened = event == VoiceHighlightEvent.LISTENED || event == VoiceHighlightEvent.EXPLORED
+                saveLocked(if (opened) next.openHighlight(item, now, facts) else next, activityOnly = true)
+                allowed() && item in data.value.visible(System.currentTimeMillis(), facts).highlights
+            }
+        }
 
     suspend fun ask(item: AssistHighlight, profile: PlatformV2, memory: StateFlow<FactVaultSnapshot>): Int = mutex.withLock {
         loadLocked()

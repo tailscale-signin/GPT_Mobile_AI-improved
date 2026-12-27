@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +83,7 @@ private enum class AssistPage(val title: String) {
     DATES("Greetings & dates"),
     NEARBY("Around you"),
     HOME("Home highlights"),
+    VOICE("Voice highlights"),
     TASKS("Reminders & follow-ups"),
     DELIVERY("Delivery & alerts"),
     PRIVACY("Memory & privacy")
@@ -156,6 +158,7 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
                         AssistPage.DATES -> AssistGreetingSettings(vm, feed.preferences)
                         AssistPage.NEARBY -> AssistNearby(vm, feed.preferences)
                         AssistPage.HOME -> AssistHomeOptions(vm, feed)
+                        AssistPage.VOICE -> VoiceHighlightSettings(vm, feed, options)
                         AssistPage.TASKS -> AssistTasks(vm, feed.preferences.profile)
                         AssistPage.DELIVERY -> AssistDelivery(vm, options)
                         AssistPage.PRIVACY -> AssistMemory(vm, feed)
@@ -252,6 +255,11 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
                 "Cards"
             }
         ) { navigate(AssistPage.HOME) }
+        AssistLink(
+            Icons.Rounded.VolumeUp,
+            AssistPage.VOICE.title,
+            if (p.voiceHighlights && p.showHighlights && p.showBubbles) "Tap to listen · Up to ${p.voiceDailyLimit} a day" else "Right-edge alerts off"
+        ) { navigate(AssistPage.VOICE) }
         AssistLink(Icons.Rounded.Schedule, AssistPage.TASKS.title, "${items.count { !it.task.completed && !it.task.paused }} scheduled") { navigate(AssistPage.TASKS) }
         AssistLink(Icons.Rounded.Notifications, AssistPage.DELIVERY.title, if (options.notifications) "Notifications on" else "Home only") { navigate(AssistPage.DELIVERY) }
         AssistLink(Icons.Rounded.Security, AssistPage.PRIVACY.title, if (p.learning) "Learn from eligible chats" else "Learning off") { navigate(AssistPage.PRIVACY) }

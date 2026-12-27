@@ -112,6 +112,17 @@ internal object AssistStories {
         return Stamp(day, day.atStartOfDay(zone).toInstant().toEpochMilli())
     }
 
+    private fun String.scientific() = isOneOf(journals) || endsWith(".edu") || endsWith(".gov") || endsWith(".ac.uk")
+
+    /** Use the same publisher and official-domain checks on selection and later voice delivery. */
+    fun authority(f: AssistFollow, host: String, team: AssistTeam? = AssistSports.find(f.id)): Int = when {
+        leagues[team?.league]?.let { host.belongsTo(it) } == true -> 16
+        !f.team && projectSources[words(f.name)]?.let { host.belongsTo(it) } == true -> 16
+        host.scientific() -> 16
+        host.isOneOf(trustedNews) || f.team && host.isOneOf(sportsNews) -> 12
+        else -> 0
+    }
+
     private data class Candidate(val item: AssistHighlight, val points: Int)
 
     private fun evaluate(f: AssistFollow, team: AssistTeam?, source: AssistSource, now: Long, zone: ZoneId): Candidate? {
@@ -142,11 +153,8 @@ internal object AssistStories {
         val text = "$title $report"
         val concrete = action.containsMatchIn(text)
         val official = leagues[team?.league]?.let { host.belongsTo(it) } == true
-        val project = !f.team && projectSources[words(f.name)]?.let { host.belongsTo(it) } == true
-        val scientific = host.isOneOf(journals) || host.endsWith(".edu") || host.endsWith(".gov") || host.endsWith(".ac.uk")
-        val reporting = host.isOneOf(trustedNews) || f.team && host.isOneOf(sportsNews)
         val healthTopic = !f.team && medical.containsMatchIn(f.name)
-        if (healthTopic && (!research.containsMatchIn(text) || !(scientific || reporting) || published == null)) return null
+        if (healthTopic && (!research.containsMatchIn(text) || !host.scientific() && !host.isOneOf(trustedNews) || published == null)) return null
         if (!inTitle && !mentions(f, team, report)) return null
         if (dated == null && (!concrete || !inTitle && !official)) return null
 
@@ -159,11 +167,7 @@ internal object AssistStories {
             title
         }
         if (lead.length < 12 || lead.endsWith("...") || lead.endsWith("…")) return null
-        val authority = when {
-            official || project || scientific -> 16
-            reporting -> 12
-            else -> 0
-        }
+        val authority = authority(f, host, team)
         val freshness = if (dated == null) 0 else 30 - ((now - dated.at) * 20 / lifetime).toInt()
         val score = authority + freshness + (if (inTitle) 12 else 0) + (if (concrete) 9 else 0) +
             (if (report.last() in ".!?" && !report.endsWith("...")) 4 else 0) - (if (generic) 18 else 0)

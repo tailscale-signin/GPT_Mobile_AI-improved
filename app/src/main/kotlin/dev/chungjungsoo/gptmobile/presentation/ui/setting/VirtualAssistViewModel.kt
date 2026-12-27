@@ -27,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver
 import dev.chungjungsoo.gptmobile.data.workspace.AssistSports
 import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
+import dev.chungjungsoo.gptmobile.data.workspace.VoiceHighlightEvent
 import dev.chungjungsoo.gptmobile.data.workspace.addTeam
 import dev.chungjungsoo.gptmobile.data.workspace.permitsAssist
 import dev.chungjungsoo.gptmobile.data.workspace.suggestedTopics
@@ -173,6 +174,22 @@ class VirtualAssistViewModel @Inject constructor(
                 if (!privacy.snapshot().enabled) memory.load()
             }
         }
+    }
+
+    internal suspend fun recordVoiceEvent(item: AssistHighlight, event: VoiceHighlightEvent): Boolean {
+        if (privacy.snapshot().enabled || !options.value.enabled) return false
+        return try {
+            updates.voiceEvent(item, event, memory.state)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error = "Could not update voice highlights. Check storage and try again."
+            false
+        }
+    }
+
+    internal fun voiceEvent(item: AssistHighlight, event: VoiceHighlightEvent) = perform {
+        recordVoiceEvent(item, event)
     }
 
     fun visit(item: AssistHighlight? = null) = perform {

@@ -178,6 +178,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         if (intent == null) return
         val eventId = intent.getStringExtra(EXTRA_NOTIFICATION_EVENT_ID)?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) } ?: java.util.UUID.randomUUID().toString()
         if (intent.action == ACTION_ASSIST_HIGHLIGHTS) {
+            dev.chungjungsoo.gptmobile.util.VoiceHighlightTap.accept(eventId)
             startupLauncherEntryPending = false
             mainViewModel.enqueueNavigation(ACTION_ASSIST_HIGHLIGHTS, eventId)
             return

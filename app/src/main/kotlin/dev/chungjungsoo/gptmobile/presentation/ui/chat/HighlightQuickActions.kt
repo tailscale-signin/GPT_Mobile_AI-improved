@@ -20,9 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -131,7 +133,7 @@ internal fun HighlightQuickActions(
             edge = with(density) { 8.dp.roundToPx() }
         )
     }
-    val matching = marks.firstOrNull { it.start < range.end && it.end > range.start }
+    val overlaps = marks.filter { it.start < range.end && it.end > range.start }
     val current = range.coveringMark(marks)
     // Keep the selected custom colour in reach even on a narrow screen.
     val selectedCustom = current?.takeIf { mark -> highlightPens.none { it.argb == mark.color } }
@@ -145,6 +147,7 @@ internal fun HighlightQuickActions(
             recent?.let { add(HighlightPen(it.label, it.color)) }
         }
     }
+    val names = remember(choices) { choices.groupingBy { it.name.lowercase() }.eachCount() }
     val active = !state.saving
     Popup(popupPositionProvider = position) {
         Surface(
@@ -154,37 +157,48 @@ internal fun HighlightQuickActions(
             modifier = Modifier.testTag("highlight_quick_actions")
         ) {
             Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    choices.forEach { pen ->
-                        val label = stringResource(R.string.highlighter_quick_apply, pen.name)
-                        val colour = Color(pen.argb)
-                        val chosen = current?.color == pen.argb
-                        IconButton(
-                            enabled = active,
-                            modifier = Modifier.size(48.dp).testTag("highlight_quick_${colour.highlightHex()}")
-                                .semantics {
-                                    contentDescription = label
-                                    selected = chosen
-                                },
-                            onClick = {
-                                val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: matching?.opacity ?: 48
-                                val name = current?.takeIf { chosen }?.label ?: pen.name
-                                val ink = ResponseMark(range.key, range.start, range.end, pen.argb, name, opacity, range.block)
-                                state.commit(range.replace(state.marks, ink), 0)
-                                clearFocus()
-                            }
-                        ) {
-                            Box(
-                                Modifier.size(32.dp).border(
-                                    if (chosen) 2.dp else 1.dp,
-                                    if (chosen) MaterialTheme.colorScheme.onSurface else colour.copy(alpha = .52f),
-                                    CircleShape
-                                ).padding(4.dp).background(colour, CircleShape),
-                                contentAlignment = Alignment.Center
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
+                        choices.forEach { pen ->
+                            val colour = Color(pen.argb)
+                            val displayName = if (names.getValue(pen.name.lowercase()) > 1) "#${colour.highlightHex()} · ${pen.name}" else pen.name
+                            val label = stringResource(R.string.highlighter_quick_apply, displayName)
+                            val chosen = current?.color == pen.argb
+                            IconButton(
+                                enabled = active,
+                                modifier = Modifier.size(48.dp).testTag("highlight_quick_${colour.highlightHex()}")
+                                    .semantics {
+                                        contentDescription = label
+                                        selected = chosen
+                                    },
+                                onClick = {
+                                    val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: overlaps.firstOrNull()?.opacity ?: 48
+                                    val name = current?.takeIf { chosen }?.label ?: pen.name
+                                    val ink = ResponseMark(range.key, range.start, range.end, pen.argb, name, opacity, range.block)
+                                    state.commit(range.replace(state.marks, ink), 0)
+                                    clearFocus()
+                                }
                             ) {
-                                if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = highlightInk(colour))
+                                Box(
+                                    Modifier.size(32.dp).border(
+                                        if (chosen) 2.dp else 1.dp,
+                                        if (chosen) MaterialTheme.colorScheme.onSurface else colour.copy(alpha = .52f),
+                                        CircleShape
+                                    ).padding(4.dp).background(colour, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = highlightInk(colour))
+                                }
                             }
                         }
+                    }
+                    FilledTonalIconToggleButton(
+                        checked = state.keepOpen,
+                        onCheckedChange = { state.keepOpen = it },
+                        enabled = active,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.PushPin, stringResource(R.string.highlighter_keep_open), Modifier.size(19.dp))
                     }
                 }
                 Row(
@@ -202,14 +216,21 @@ internal fun HighlightQuickActions(
                         Icon(Icons.Rounded.Tune, stringResource(R.string.highlighter_options), Modifier.size(18.dp))
                         Text(stringResource(R.string.response_highlight), Modifier.padding(start = 6.dp), maxLines = 1)
                     }
-                    if (matching != null) {
+                    if (overlaps.isNotEmpty()) {
                         TextButton(
                             enabled = active,
                             onClick = {
-                                state.commit(range.replace(state.marks, null), 1)
+                                state.commit(range.replace(state.marks, null), overlaps.size)
                                 clearFocus()
                             }
-                        ) { Text(stringResource(R.string.response_erase_highlight), color = MaterialTheme.colorScheme.error, maxLines = 1) }
+                        ) {
+                            val label = if (overlaps.size > 1) {
+                                stringResource(R.string.highlighter_erase_count, overlaps.size)
+                            } else {
+                                stringResource(R.string.response_erase_highlight)
+                            }
+                            Text(label, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                        }
                     }
                     IconButton(enabled = active, onClick = { state.editing = false }) {
                         Icon(Icons.Rounded.Close, stringResource(R.string.cancel))

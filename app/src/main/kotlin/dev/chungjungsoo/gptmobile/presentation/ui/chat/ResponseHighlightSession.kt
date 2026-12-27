@@ -92,6 +92,9 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
     var previewTap: ((Int) -> Unit)? = null
     var marks by mutableStateOf(emptyList<ResponseMark>())
     val pages = mutableStateListOf<HighlightPage>()
+
+    // Pinning lasts for this editing session only, including temporary replies.
+    var keepOpen by mutableStateOf(false)
     private var selecting by mutableStateOf(false)
     var editing: Boolean
         get() = selecting
@@ -102,6 +105,7 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
             } else {
                 overlay?.releaseEditor(this)
                 selectionOwner = null
+                keepOpen = false
             }
             selecting = value
         }
@@ -110,6 +114,10 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
     var store by mutableStateOf<ResponseHighlightStore?>(null)
     var sheet by mutableStateOf<HighlightRequest?>(null)
     var commit: (List<ResponseMark>, Int) -> Unit = { _, _ -> }
+
+    fun finishSelection() {
+        if (keepOpen) selectionOwner = null else editing = false
+    }
 
     fun open(mark: ResponseMark? = null, showList: Boolean = false) {
         if (saving || readOnly) return
@@ -139,10 +147,13 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
             // One bounded wait for the entire jump. An obsolete first mark must
             // not hide a later passage of the same colour in another section.
             withTimeoutOrNull(5_000L) {
+                // Share the deadline across stale hints, leaving time for the final
+                // layout and bringIntoView. A single target can use the full timeout.
+                val perSection = minOf(1_500L, 4_000L / sections.size)
                 for ((index, section) in sections.withIndex()) {
                     val block = section.takeIf { it >= 0 }
                     requestedBlock = block
-                    val wait = if (index == sections.lastIndex) 5_000L else 1_500L
+                    val wait = if (index == sections.lastIndex) 5_000L else perSection
                     val (page, fragment) = withTimeoutOrNull(wait) {
                         snapshotFlow { matchingPage(block) }.first { it != null }
                     } ?: matchingPage(null) ?: continue
@@ -184,7 +195,14 @@ internal fun rememberResponseHighlights(
 ): ResponseHighlights {
     val overlay = LocalHighlightIsolation.current
     val state = remember(identity, runId, editIndex, chatId, enabled, readOnly, overlay) { ResponseHighlights(readOnly, overlay) }
+    // Replacing a revision in the same host ends its isolation. Scrolling a
+    // lazy row off screen must leave matching passages in other rows visible.
+    var owner by remember(overlay) { mutableStateOf(state.owner) }
     DisposableEffect(state) {
+        if (owner !== state.owner) {
+            overlay?.revoke(owner)
+            owner = state.owner
+        }
         onDispose { overlay?.releaseEditor(state) }
     }
     val context = LocalContext.current.applicationContext
@@ -260,7 +278,7 @@ internal fun rememberResponseHighlights(
         }
         val before = state.marks
         if (before == next) {
-            state.editing = false
+            state.finishSelection()
             return
         }
         val adding = state.editing
@@ -276,7 +294,7 @@ internal fun rememberResponseHighlights(
                 }
                 state.marks = next
                 state.error = null
-                state.editing = false
+                state.finishSelection()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -290,6 +308,7 @@ internal fun rememberResponseHighlights(
                     val message = when {
                         removed == 1 -> context.getString(R.string.highlight_erased)
                         removed > 1 -> context.getString(R.string.highlights_erased, removed)
+                        adding && state.keepOpen -> context.getString(R.string.highlighter_continue)
                         adding -> context.getString(R.string.highlighter_applied)
                         else -> context.getString(R.string.highlighter_updated)
                     }

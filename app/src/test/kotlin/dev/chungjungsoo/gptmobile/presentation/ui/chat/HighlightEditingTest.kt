@@ -4,7 +4,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -98,6 +103,19 @@ class HighlightEditingTest {
         assertEquals(listOf(left, right), draft.targets)
         val selection = HighlightSelection("prose", "legacy", "Hello", 0, 5, block = 1)
         assertEquals(listOf(right), selection.replace(state.marks, null))
+    }
+
+    @Test fun jumpingToAColourChecksLaterSectionsBeforeTheOverallDeadline() = runTest {
+        val state = ResponseHighlights(false)
+        val passages = List(6) { first.copy(block = it) }
+        val jump = async { state.jump(passages) }
+        // No layout for the earlier marks. The last block must still get a
+        // chance to mount and the reader must release its request on timeout.
+        delay(4_100)
+        assertEquals(passages.last().block, state.requestedBlock)
+        assertFalse(jump.await())
+        assertTrue(state.requestedMarks.isEmpty())
+        assertNull(state.requestedBlock)
     }
 
     @Test fun inkKeepsContrastOnLightAndDarkSurfacesAtAllStrengths() {

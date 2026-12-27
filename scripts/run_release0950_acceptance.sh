@@ -523,6 +523,8 @@ for test in (
     'quickColourCanBeUndoneWithoutLeavingTheReply',
     'selectedCustomInkStaysVisibleAndEditingPreservesItsStrength',
     'switchingRepliesClosesTheOldPaletteAndSelection',
+    'replacingAnIsolatedReplyClearsOnlyItsOwnShade',
+    'pinningThePaletteMarksSeveralWordsAndResetsOnDone',
     'revokingTheOpenReplyClearsItsInkAndIsolation',
     'savedSourceExpandsOnlyTheMatchingPartAndReopensOnJump',
 ):

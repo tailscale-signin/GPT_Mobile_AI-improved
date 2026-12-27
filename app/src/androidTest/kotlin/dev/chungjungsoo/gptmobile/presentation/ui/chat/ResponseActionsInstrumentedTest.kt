@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -369,7 +371,7 @@ class ResponseActionsInstrumentedTest {
     @Test fun selectedCustomInkStaysVisibleAndEditingPreservesItsStrength() {
         lateinit var state: ResponseHighlights
         val mint = ResponseMark(sharedHighlightPageKey("body", "Mint word"), 0, 9, 0xFF138C78.toInt(), "Mint", 83)
-        val recent = mint.copy(page = "elsewhere", color = 0xFF663311.toInt(), label = "Copper", opacity = 22)
+        val recent = mint.copy(page = "elsewhere", color = 0xFF663311.toInt(), label = "Mint", opacity = 22)
         compose.setContent {
             MaterialTheme {
                 HighlightIsolationHost {
@@ -395,7 +397,7 @@ class ResponseActionsInstrumentedTest {
             state.editing = true
         }
         compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(0, 4)
-        compose.onNodeWithContentDescription("Highlight in Copper").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Highlight in #663311 · Mint").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(listOf(recent, mint.copy(start = 4), mint.copy(end = 4, color = recent.color, label = recent.label)), state.marks)
         }
@@ -479,6 +481,88 @@ class ResponseActionsInstrumentedTest {
             assertTrue(checkNotNull(replies[0]).marks.isEmpty())
             assertEquals("Blue", checkNotNull(replies[1]).marks.single().label)
         }
+    }
+
+    @Test fun replacingAnIsolatedReplyClearsOnlyItsOwnShade() {
+        val identity = mutableStateOf("first")
+        val enabled = mutableStateOf(true)
+        lateinit var state: ResponseHighlights
+        lateinit var isolation: HighlightIsolation
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    isolation = checkNotNull(LocalHighlightIsolation.current)
+                    ResponseActionHost(identity.value, emptyList(), persistentChatId = null, allowHighlight = enabled.value) {
+                        state = checkNotNull(LocalResponseHighlights.current)
+                        Text(identity.value)
+                    }
+                }
+            }
+        }
+        val green = 0xFF66BB6A.toInt()
+        compose.runOnIdle { isolation.enter(green, state.owner) }
+        compose.runOnIdle {
+            assertEquals(green, isolation.color)
+            identity.value = "second"
+        }
+        compose.runOnIdle {
+            assertTrue(isolation.color == null && isolation.shade.value == 0f)
+            isolation.enter(green, Any())
+        }
+        compose.runOnIdle { identity.value = "third" }
+        compose.runOnIdle {
+            assertEquals(green, isolation.color)
+            isolation.exit()
+        }
+        compose.runOnIdle { isolation.enter(green, state.owner) }
+        compose.runOnIdle { enabled.value = false }
+        compose.runOnIdle { assertTrue(isolation.color == null && isolation.shade.value == 0f) }
+    }
+
+    @Test fun pinningThePaletteMarksSeveralWordsAndResetsOnDone() {
+        lateinit var state: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    ResponseActionHost("pin", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true, pinRevisions = true) {
+                        state = checkNotNull(LocalResponseHighlights.current)
+                        ResponseDocument("pin") {
+                            ResponsePage("body", AnnotatedString("One Two Three"), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                Text(text, ink, onTextLayout = report)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val pin = compose.onNodeWithContentDescription("Keep highlighter open")
+        field.selectHighlightRange(0, 3)
+        pin.assertIsDisplayed().assertIsOff().performClick()
+        pin.assertIsOn()
+        compose.onNodeWithContentDescription("Highlight in Green").performTouchInput { click() }
+        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        field.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
+        field.performTouchInput { click(layouts.single().getBoundingBox(5).center) }
+        pin.assertIsOn()
+        compose.onNodeWithContentDescription("Highlight in Blue").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("Green", "Blue"), state.marks.map { it.label })
+            assertEquals(listOf(0, 4), state.marks.map { it.start })
+        }
+        field.selectHighlightRange(0, 7)
+        compose.onNodeWithText("Erase 2").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(state.marks.isEmpty() && state.editing) }
+        compose.onNodeWithText("Done").performClick()
+        field.assertDoesNotExist()
+        compose.onNodeWithTag("response_highlight_start").performClick()
+        field.selectHighlightRange(8, 13)
+        pin.assertIsOff()
+        compose.onNodeWithContentDescription("Highlight in Pink").performClick()
+        field.assertDoesNotExist()
+        compose.runOnIdle { assertEquals("Pink", state.marks.single().label) }
     }
 
     @Test fun revokingTheOpenReplyClearsItsInkAndIsolation() {

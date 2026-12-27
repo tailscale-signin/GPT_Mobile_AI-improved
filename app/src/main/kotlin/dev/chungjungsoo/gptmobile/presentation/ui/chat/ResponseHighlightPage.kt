@@ -170,7 +170,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
     val colours = remember(drawing) { drawing.marks.distinctBy { it.color } }
     // Android has a finite number of custom actions per node. A list also
     // distinguishes identically named colours without dropping any of them.
-    val usePicker = colours.size > highlightPens.size || colours.distinctBy { it.label }.size != colours.size
+    val usePicker = colours.size > highlightPens.size || colours.distinctBy { it.label.lowercase() }.size != colours.size
     val labels = if (usePicker) emptyList() else colours.map { it.color to stringResource(R.string.highlight_isolate, it.label) }
     val pickerTitle = stringResource(R.string.highlight_isolate_picker)
     var choosing by remember(drawing) { mutableStateOf(false) }
@@ -290,7 +290,14 @@ private fun SelectionEditor(
         // Moving focus to an action can collapse the field selection on pointer
         // down. Keep its range through the click, until another page owns selection.
         val active = if (focused) selection else lastRange
-        if (focused) SideEffect { lastRange = active }
+        if (state.selectionOwner == null && !active.collapsed) {
+            SideEffect {
+                selection = TextRange.Zero
+                lastRange = TextRange.Zero
+            }
+        } else if (focused) {
+            SideEffect { lastRange = active }
+        }
         val measured = layout
         if (state.selectionOwner === owner && !active.collapsed && state.sheet == null && measured != null) {
             val clip = viewport ?: return@Box

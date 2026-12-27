@@ -1272,7 +1272,9 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt",
     "gateway/tests/test_gateway_capabilities.py",
-    "gateway/tests/test_gateway_package_runtime.py"
+    "gateway/tests/test_gateway_package_runtime.py",
+    "scripts/android_pipeline.py",
+    "scripts/tests/test_android_compile_boundaries.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -212,6 +213,32 @@ class FavoritesTabTest {
         compose.onNodeWithText("2 replies  ·  22 highlights").assertIsDisplayed()
         compose.onNodeWithContentDescription("Isolate Custom 6, 6 highlights").assertDoesNotExist()
         compose.onNodeWithText("Snippet", useUnmergedTree = true).performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf(inks.last().color, inks.last().color, inks.first().color, null), taps) }
+    }
+
+    @Test fun sameNamedColoursAreDistinctInFiltersActiveChipAndCardActions() {
+        val inks = listOf(FavoriteInk(0xFF138C78.toInt(), "Mint", 1), FavoriteInk(0xFF138C79.toInt(), "Mint", 1))
+        val taps = mutableListOf<Int?>()
+        compose.setContent {
+            MaterialTheme {
+                var filter by remember { mutableStateOf<Int?>(null) }
+                Column {
+                    FavoritePaletteHeader(1, null, inks, filter) {
+                        filter = it
+                        taps += it
+                    }
+                    FavoriteInkRow(271, inks, inks.firstOrNull { it.color == filter }) { taps += it }
+                }
+            }
+        }
+        val menu = compose.onNodeWithTag("favorite_ink_menu")
+        menu.performClick()
+        compose.onNodeWithContentDescription("Filter #138C78 · Mint, 1 highlight").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filter #138C79 · Mint, 1 highlight").performClick()
+        menu.assertTextContains("#138C79 · Mint")
+        compose.onNodeWithContentDescription("Isolate #138C79 · Mint, 1 highlight").assertIsSelected().performClick()
+        compose.onNodeWithContentDescription("Isolate #138C78 · Mint, 1 highlight").performClick()
+        menu.performClick()
         compose.runOnIdle { assertEquals(listOf(inks.last().color, inks.last().color, inks.first().color, null), taps) }
     }
 

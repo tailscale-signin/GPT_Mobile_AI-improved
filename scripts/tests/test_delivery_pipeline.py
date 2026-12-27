@@ -260,7 +260,7 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
             command = textwrap.dedent(re.split(r'(?m)^\s+run: \|\n', step, maxsplit=1)[1])
             self.assertIn('check_android_compile_memory.py --wait-seconds 30', command)
             codeql = filename == 'codeql.yml'
-            large = codeql or ':app:compileDebugKotlin ' in command
+            large = codeql or ':app:compileDebugKotlin ' in command or ':app:compileBenchmarkKotlin ' in command
             required_bytes = compile_memory.LARGE_REQUIRED_BYTES if large else compile_memory.REQUIRED_BYTES
             self.assertEqual(large and not codeql, '--large-production' in command)
             self.assertEqual(['8192' if large else '6144'], re.findall(r'-Xmx(\d+)m', command))

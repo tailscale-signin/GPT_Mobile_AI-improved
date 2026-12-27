@@ -225,7 +225,7 @@ class BaselineProfilesTest(unittest.TestCase):
         for variant in ('benchmark', 'benchmarkOptimized'):
             command = android_pipeline.command_for('legacy', variant, 'compile')
             self.assertIn(f':app:compile{variant[0].upper() + variant[1:]}Kotlin', command)
-            self.assertIn('-Xmx6144m', command[-1])
+            self.assertIn('-Xmx8192m', command[-1])
         with self.assertRaises(ValueError):
             android_pipeline.command_for('legacy', 'benchmark', 'shrink')
         self.assertIn(':app:minifyBenchmarkOptimizedWithR8', android_pipeline.command_for('legacy', 'benchmarkOptimized', 'shrink'))

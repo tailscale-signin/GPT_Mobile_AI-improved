@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +51,21 @@ import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 
+// Keep the RGB first so even an ellipsized name distinguishes similar custom colours.
+@Composable
+private fun rememberInkLabels(inks: List<FavoriteInk>): Map<Int, String> = remember(inks) {
+    val counts = inks.groupingBy { it.label.lowercase() }.eachCount()
+    inks.associate { ink ->
+        val label = if (counts.getValue(ink.label.lowercase()) > 1) {
+            val hex = (ink.color and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
+            "#$hex · ${ink.label}"
+        } else {
+            ink.label
+        }
+        ink.color to label
+    }
+}
+
 /** Filter the current result page, independently of the reply reader's colour isolation. */
 @Composable
 internal fun FavoritePaletteHeader(
@@ -61,6 +77,7 @@ internal fun FavoritePaletteHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val labels = rememberInkLabels(inks)
     val active = inks.firstOrNull { it.color == filter }
     val marks = active?.count ?: inks.sumOf { it.count }
     Column(Modifier.fillMaxWidth()) {
@@ -92,7 +109,7 @@ internal fun FavoritePaletteHeader(
                             InkDot(active.color)
                         }
                         Text(
-                            active?.label ?: "Colours",
+                            active?.let { labels.getValue(it.color) } ?: "Colours",
                             Modifier.widthIn(max = 88.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.primary,
@@ -115,7 +132,7 @@ internal fun FavoritePaletteHeader(
             ) {
                 items(inks, key = { it.color }) { ink ->
                     val activeFilter = ink.color == filter
-                    FavoriteInkButton(ink, "Filter", showName = true, checked = activeFilter) {
+                    FavoriteInkButton(ink, labels.getValue(ink.color), "Filter", showName = true, checked = activeFilter) {
                         onFilter(if (activeFilter) null else ink.color)
                     }
                 }
@@ -128,6 +145,7 @@ internal fun FavoritePaletteHeader(
 internal fun FavoriteInkRow(messageId: Int, inks: List<FavoriteInk>, active: FavoriteInk? = null, onIsolate: (Int) -> Unit) {
     if (inks.isEmpty()) return
     var expanded by rememberSaveable(messageId) { mutableStateOf(false) }
+    val labels = rememberInkLabels(inks)
     val compactLimit = 4
     // The selected ink must remain a direct target even if it was behind “+N”.
     val ordered = if (active == null || active == inks.first()) inks else listOf(active) + (inks - active)
@@ -147,10 +165,12 @@ internal fun FavoriteInkRow(messageId: Int, inks: List<FavoriteInk>, active: Fav
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 3.dp)) {
             (if (expanded) ordered else ordered.take(compactLimit)).forEach { ink ->
+                val label = labels.getValue(ink.color)
                 FavoriteInkButton(
                     ink,
+                    label,
                     "Isolate",
-                    showName = ink == active || expanded || inks.size <= 2,
+                    showName = ink == active || expanded || inks.size <= 2 || label != ink.label,
                     checked = active?.let { it == ink }
                 ) { onIsolate(ink.color) }
             }
@@ -181,14 +201,14 @@ private fun InkDot(color: Int) {
 }
 
 @Composable
-private fun FavoriteInkButton(ink: FavoriteInk, action: String, showName: Boolean, checked: Boolean? = null, onTap: () -> Unit) {
+private fun FavoriteInkButton(ink: FavoriteInk, label: String, action: String, showName: Boolean, checked: Boolean? = null, onTap: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val swatch = Color(ink.color)
     val quantity = if (ink.count == 1) "1 highlight" else "${ink.count} highlights"
     Box(
         Modifier.clip(CircleShape)
             .semantics {
-                contentDescription = "$action ${ink.label}, $quantity"
+                contentDescription = "$action $label, $quantity"
                 if (checked != null) selected = checked
             }
             .clickable(role = Role.Button, onClick = onTap)
@@ -206,7 +226,7 @@ private fun FavoriteInkButton(ink: FavoriteInk, action: String, showName: Boolea
             InkDot(ink.color)
             if (showName) {
                 Text(
-                    ink.label,
+                    label,
                     Modifier.widthIn(max = 110.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurface,

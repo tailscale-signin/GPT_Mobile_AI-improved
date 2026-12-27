@@ -100,6 +100,7 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                         modifier = Modifier.testTag("tripo.open")
                     ) { Text("Open 3D Studio") }
                 }
+                if (ready) LinkEntry(session, row, inline = true)
                 if (ready && expanded) {
                     val file = session.store?.artifact(row)
                     if (file != null) {

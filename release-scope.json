@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.",
     "Ultra searches across topics in parallel, keeps citations stable as new pages arrive and gives each helper a focused set of passages. Researchers can use only search connections approved for both profiles.",
     "Encrypted backups can include finished Studio images, 3D results and reply highlights. Private sessions, pending jobs and original input photos stay out. Chat deletion waits for the database before clearing media.",
     "Voice Chat rechecks greeting preferences and discards stopped reminder suggestions. Conflicting times prompt clarification, and blocked alerts stay silent. Editing or reverting questions now updates topic memory and assistant priorities.",
@@ -58,6 +59,7 @@
     "Prepare and review split Batch Mode jobs at six intelligence levels, import selected Research findings, compare results and retry failed requests."
   ],
   "limitations": [
+    "Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.",
     "The pairing popup needs updated apps on the same private network, with Automatic enabled and Windows Gateway open or in the tray. A physical phone and Windows desktop still need a live pairing test. Older Gateways can use the pairing code.",
     "Web search depends on enabled providers and host capabilities. Gateway spending limits use configured cost reservations. Pinned sources last until the chat screen closes.",
     "Interactive replies simulate controls locally. They cannot change device settings, submit forms or publish a site. Results depend on model support. Live providers, physical phones and the Windows interface still need hands-on testing.",
@@ -513,7 +515,10 @@
     "scripts/validation/ux_onboarding_host.py",
     "scripts/validation/web_gateway_bridge.py",
     "voice-plugin/build.gradle.kts",
-    "docs/image-studio-providers.md"
+    "docs/image-studio-providers.md",
+    "docs/nexus-link.md",
+    "gateway/README.md",
+    "unreal/Verify-NexusLink.ps1"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",
@@ -1122,7 +1127,11 @@
       "MeshWorkbench.kt",
       "MeshWorkspace.kt",
       "TripoChatCard.kt",
-      "TripoPluginSettings.kt"
+      "TripoPluginSettings.kt",
+      "NexusLinkControls.kt",
+      "NexusLinkDialog.kt",
+      "NexusLinkPresenter.kt",
+      "NexusLinkResult.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/research": [
       "ResearchArticleDialog.kt",
@@ -1327,7 +1336,9 @@
       "ScoutSample.kt",
       "TripoClient.kt",
       "TripoProfile.kt",
-      "TripoProtocol.kt"
+      "TripoProtocol.kt",
+      "NexusLinkClient.kt",
+      "NexusLinkProtocol.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util": [
       "ChatPhotoFiles.kt",
@@ -1696,7 +1707,8 @@
       "UltraSettingsPageTest.kt",
       "UltraTeamMembersTest.kt",
       "UltraTeamPolicyTest.kt",
-      "WebMessageLimitsTest.kt"
+      "WebMessageLimitsTest.kt",
+      "NexusLinkUiTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen": [
       "OnboardingProgressTest.kt",
@@ -1747,7 +1759,9 @@
       "OrbitSampleTest.kt",
       "ScoutSampleTest.kt",
       "TripoClientTest.kt",
-      "TripoProfileTest.kt"
+      "TripoProfileTest.kt",
+      "NexusLinkClientTest.kt",
+      "NexusLinkProtocolTest.kt"
     ],
     "gateway/desktop": [
       "README.md",
@@ -1838,7 +1852,8 @@
       "test_paired_mcp.py",
       "test_paired_plugins.py",
       "test_web_crawl_auto.py",
-      "test_web_intelligence.py"
+      "test_web_intelligence.py",
+      "test_gateway_unreal_link.py"
     ],
     "gateway/v14": [
       "__init__.py",
@@ -1870,7 +1885,43 @@
       "web_discovery.py",
       "web_filters.py",
       "web_intelligence.py",
-      "web_intelligence_routes.py"
+      "web_intelligence_routes.py",
+      "unreal_jobs.py",
+      "unreal_mcp.py",
+      "unreal_routes.py"
+    ],
+    "unreal/NexusLink": [
+      "NexusLink.uplugin",
+      "README.md"
+    ],
+    "unreal/NexusLink/Source/NexusLink": [
+      "NexusLink.Build.cs"
+    ],
+    "unreal/NexusLink/Source/NexusLink/Private": [
+      "NexusFrames.cpp",
+      "NexusFrames.h",
+      "NexusGlb.cpp",
+      "NexusGlb.h",
+      "NexusGlbTests.cpp",
+      "NexusInbox.cpp",
+      "NexusInbox.h",
+      "NexusInboxTests.cpp",
+      "NexusLink.cpp",
+      "NexusOperations.cpp",
+      "NexusOperations.h",
+      "NexusPolicy.h",
+      "NexusRecipe.h",
+      "NexusReview.cpp",
+      "NexusReview.h",
+      "NexusShot.cpp",
+      "NexusShot.h",
+      "NexusStudio.cpp",
+      "NexusStudio.h",
+      "NexusStudioToolset.h"
+    ],
+    "unreal/NexusLink/Tests": [
+      "NexusHandoff.cpp",
+      "NexusRecipe.cpp"
     ]
   }
 }

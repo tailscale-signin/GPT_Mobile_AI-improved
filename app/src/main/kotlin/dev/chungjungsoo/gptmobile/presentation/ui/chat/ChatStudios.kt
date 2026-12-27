@@ -13,6 +13,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkConversation
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalLinkConversation
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
@@ -42,6 +44,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.explicitMeshCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
+import dev.chungjungsoo.gptmobile.studio.mesh.sceneReply
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand
 
 /** Keep the attachment ID for draft cleanup, but show and stage the same verified photo the user reviewed. */
@@ -142,6 +145,7 @@ internal fun chatStudios(
     }
     val mesh = hiltViewModel<MeshSession>(key = "mesh-chat-" + System.identityHashCode(chatViewModel))
     LaunchedEffect(mesh, privateImages, isLoaded) { if (isLoaded) mesh.bind(privateImages) }
+    LaunchedEffect(mesh, chatRoom.id, chatRoom.createdAt) { mesh.bindLinkRoom(chatRoom.id, chatRoom.createdAt) }
     androidx.compose.runtime.SideEffect { mesh.afterTurn = imageTurn }
     val meshJobs by mesh.records.collectAsStateWithLifecycle()
     LaunchedEffect(mesh, defaults, privateImages) { mesh.applyDefaults(defaults) }
@@ -328,28 +332,49 @@ internal fun chatStudios(
     var pendingInline by remember(mesh, privateImages) { mutableStateOf<String?>(null) }
     val meshPanel: @Composable ((() -> Unit)?) -> Unit = { sendText ->
         if (isLoaded && mesh.privateMode == privateImages) {
-            MeshStudio(
-                session = mesh,
-                studioImages = roomViews,
-                owner = chatViewModel::prepareStudioRoom,
-                onText = sendText?.takeIf {
-                    canSendText &&
-                        mesh.draft?.original == chatViewModel.question.text.toString() &&
-                        (chatViewModel.question.text.isNotBlank() || selectedAttachments.isNotEmpty())
-                },
-                onConcept = if (imageAllowed) ({ description -> reviewIllustration(description, "", null) }) else null
-            ) { row, form ->
-                chatViewModel.studioAccepted(row.roomId, row.title)
-                if (row.engine?.tripo == true) {
-                    mesh.returnToChat(row)
-                    pendingInline = row.id
+            val conversation = if (defaults.linkEnabled && mesh.linkId != null && meshReady && !privateImages && !turn.privateMode) {
+                val canDraft = canSendText && selectedAttachments.isEmpty() && chatViewModel.question.text.isEmpty()
+                val composeDraft: ((String) -> Unit)? = if (!canDraft) {
+                    null
+                } else {
+                    { text ->
+                        if (!mesh.privateMode && mesh.visible && mesh.linkId != null && chatViewModel.question.text.isEmpty()) {
+                            chatViewModel.question.edit {
+                                replace(0, length, text)
+                                selection = androidx.compose.ui.text.TextRange(length)
+                            }
+                            mesh.dismiss()
+                        }
+                    }
                 }
-                if (form.composer && chatViewModel.question.text.toString() == form.original) {
-                    chatViewModel.question.edit { replace(0, length, "") }
-                    studio.composer.clear()
-                    meshPhotos.filterValues { it in form.photos }.keys.forEach(chatViewModel::removeSelectedFile)
+                LinkConversation(sceneReply(latestAnswer), composeDraft)
+            } else {
+                null
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalLinkConversation provides conversation) {
+                MeshStudio(
+                    session = mesh,
+                    studioImages = roomViews,
+                    owner = chatViewModel::prepareStudioRoom,
+                    onText = sendText?.takeIf {
+                        canSendText &&
+                            mesh.draft?.original == chatViewModel.question.text.toString() &&
+                            (chatViewModel.question.text.isNotBlank() || selectedAttachments.isNotEmpty())
+                    },
+                    onConcept = if (imageAllowed) ({ description -> reviewIllustration(description, "", null) }) else null
+                ) { row, form ->
+                    chatViewModel.studioAccepted(row.roomId, row.title)
+                    if (row.engine?.tripo == true) {
+                        mesh.returnToChat(row)
+                        pendingInline = row.id
+                    }
+                    if (form.composer && chatViewModel.question.text.toString() == form.original) {
+                        chatViewModel.question.edit { replace(0, length, "") }
+                        studio.composer.clear()
+                        meshPhotos.filterValues { it in form.photos }.keys.forEach(chatViewModel::removeSelectedFile)
+                    }
+                    followChatBottom()
                 }
-                followChatBottom()
             }
         }
     }

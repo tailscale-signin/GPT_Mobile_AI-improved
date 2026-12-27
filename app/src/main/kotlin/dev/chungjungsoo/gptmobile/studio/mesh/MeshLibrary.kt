@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.studio.invalidateStudioMirror
 import dev.chungjungsoo.gptmobile.studio.mirrorStudioRecord
 import dev.chungjungsoo.gptmobile.studio.privateStudioCleanup
 import dev.chungjungsoo.gptmobile.studio.readStudioRecord
+import dev.chungjungsoo.gptmobile.studio.requireStudioSpace
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
@@ -183,6 +184,36 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
         action(old).also {
             require(it.id == id)
             if (it != old) save(it)
+        }
+    }
+
+    /** Serialize local job checkpoints and frame insertion against chat deletion and restore. */
+    internal suspend fun <T> withLinkSource(source: MeshRecord, action: () -> T): T = lock.withLock {
+        require(loaded && !ephemeral && source in rows.value && source.phase == "done" && source.file == "model.glb")
+        require(artifact(source).isFile)
+        action()
+    }
+
+    internal suspend fun attachLinkFrame(source: MeshRecord, child: MeshRecord, data: ByteArray) = withLinkSource(source) {
+        require(child.parent == source.id && child.id != source.id && child.phase == "done" && child.file == "model.png")
+        require(child.roomId == source.roomId && child.roomCreated == source.roomCreated && child.engine == null)
+        val existing = rows.value.singleOrNull { it.id == child.id }
+        if (existing != null) {
+            check(existing.parent == source.id && existing.receipt == child.receipt && artifact(existing).isFile)
+            return@withLinkSource
+        }
+        requireStudioSpace(root, data.size.toLong(), mesh = true)
+        val dir = directory(child.id)
+        check(dir.mkdir())
+        try {
+            artifact(child).outputStream().use { output ->
+                output.write(data)
+                output.fd.sync()
+            }
+            save(child)
+        } catch (failure: Exception) {
+            dir.deleteRecursively()
+            throw failure
         }
     }
 

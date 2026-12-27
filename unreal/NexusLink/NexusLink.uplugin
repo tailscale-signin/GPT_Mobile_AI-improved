@@ -1,0 +1,52 @@
+{
+  "FileVersion": 3,
+  "Version": 2,
+  "VersionName": "1.0.0",
+  "FriendlyName": "Nexus Link",
+  "Description": "Review and import Nexus AI 3D Studio plans, compare matching scene captures and approve individual changes in Unreal Editor.",
+  "Category": "Importers",
+  "CreatedBy": "Nexus AI",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "Modules": [
+    {
+      "Name": "NexusLink",
+      "Type": "EditorNoCommandlet",
+      "LoadingPhase": "PostEngineInit",
+      "PlatformAllowList": [
+        "Win64"
+      ]
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "ToolsetRegistry",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "Interchange",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "InterchangeEditor",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "ModelContextProtocol",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    }
+  ],
+  "EnabledByDefault": false
+}

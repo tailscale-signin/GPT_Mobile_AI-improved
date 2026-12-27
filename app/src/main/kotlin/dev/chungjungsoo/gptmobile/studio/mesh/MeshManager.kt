@@ -304,6 +304,7 @@ class MeshManager @Inject constructor(
 ) {
     internal val library by lazy { MeshLibrary.open(context) }
     private val providers by lazy { StudioProviders(context) }
+    internal val nexus by lazy { NexusLinkClient(context, library, privacy, rooms, providers) { profiles(false) } }
 
     internal suspend fun open() = withContext(Dispatchers.IO) {
         library.load()

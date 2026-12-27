@@ -144,6 +144,7 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
                     val pct = row.percent
                     if (pct == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
                 }
+                if (inChat) LinkEntry(session, row, inline = true)
                 Text(listOfNotNull(row.status, row.percent?.takeIf { row.active }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -671,6 +672,8 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         }
         if (session.canExport(row)) MeshExport(file, session, row)
         if (row.extension == "glb" && session.generationEnabled && !session.privateMode) {
+            LinkEntry(session, row)
+            if (session.linkId == row.id) NexusLinkDialog(session, row)
             MeshLabel("Local Gateway tools")
             listOf(
                 "Render" to listOf("render", "turntable"),

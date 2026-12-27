@@ -185,6 +185,66 @@ class PairedControlTlsTests(unittest.TestCase):
         settings = self.call(owner['token'], 'GET', '/gateway/settings')
         self.assertTrue(settings.json()['effective']['engineering_enabled'])
 
+    def test_signed_unreal_transfer_through_listener_to_loopback_editor(self):
+        from threading import Thread
+        import uvicorn
+        from fastapi import FastAPI
+        from desktop.mesh_studio import native_request
+        from gateway_security import DeviceStore
+        from test_gateway_unreal_link import Editor, STATUS_INFO, BASE, JOBS, JOB, UID, model, plan, part
+        from v14.config import Config
+        from v14.identity import Admission, control_grant
+        from v14.service import LoadGuard, ServiceState
+        from v14.unreal_routes import install_unreal_routes
+
+        grant = self.pair()
+        token = grant['token']
+        editor = Editor()
+        editor.start()
+        self.addCleanup(editor.stop)
+        native_request(self.root, dict(action='unreal-save', enabled=True, port=editor.port), None)
+        self.control.supervisor.token = uuid.uuid4().hex
+        journal = self.root / 'data' / 'jobs.sqlite3'
+        cfg = Config(mode='open_network', management_token=self.control.supervisor.token, control_journal=str(journal))
+        runtime = SimpleNamespace(GATEWAY_JOB_DB_PATH=journal,
+                                  gateway_conversations=SimpleNamespace(gateway_id=lambda: 'tls-integration-pc'))
+        app = FastAPI()
+        app.add_middleware(LoadGuard, config=cfg, state=ServiceState())
+        app.add_middleware(Admission, config=cfg, store=DeviceStore(self.root / 'auth.db'))
+        install_unreal_routes(app, runtime, lambda user: (control_grant(cfg, user) or {}).get('role') == 'owner')
+        with socket.socket() as listener, patch.dict('os.environ', LOCALAPPDATA=str(self.root)):
+            listener.bind(('127.0.0.1', 0))
+            self.control.supervisor.cfg.update(bind_host='127.0.0.1', port=listener.getsockname()[1])
+            server = uvicorn.Server(uvicorn.Config(app, proxy_headers=False, log_config=None, access_log=False))
+            thread = Thread(target=server.run, kwargs={'sockets': [listener]}, daemon=True)
+            thread.start()
+            try:
+                deadline = time.monotonic() + 5
+                while not server.started and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertTrue(server.started)
+                path = BASE + '/status'
+                headers = self.headers(token, 'GET', path, b'')
+                private = dict(headers, **{'X-Gateway-Conversation-Retention': 'none'})
+                self.assertEqual(self.call(token, 'GET', path, headers=private).status_code, 403)
+                self.assertFalse(editor.requests)
+                ready = self.call(token, 'GET', path, headers=headers)
+                self.assertEqual(ready.json(), STATUS_INFO)
+                self.assertEqual(ready.headers['X-Content-Type-Options'], 'nosniff')
+                self.assertNotEqual(self.call(token, 'GET', path, headers=headers).status_code, 200)
+                self.assertEqual(self.call(token, 'GET', '/v1' + path).json(), STATUS_INFO)
+                source = model()
+                self.call(token, 'POST', JOBS, plan(source)).raise_for_status()
+                self.call(token, 'POST', JOB + '/chunk', part(source)).raise_for_status()
+                self.assertEqual(self.call(token, 'POST', JOB + '/submit', {}).json()['state'], 'pending')
+                self.assertEqual(editor.submissions, [{'jobId': UID}])
+                self.assertEqual(self.call(token, 'GET', '/v1' + JOB).json()['id'], UID)
+                self.assertEqual(self.call(token, 'POST', BASE + '/tools/call', {}).status_code, 403)
+            finally:
+                server.should_exit = True
+                thread.join(5)
+                self.assertFalse(thread.is_alive())
+
     def test_private_address_one_exchange_restores_same_grant_and_writes_shared_settings(self):
         from desktop.control_store import FIELDS
         from urllib.parse import parse_qs, urlsplit

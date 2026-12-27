@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.ViewInAr
@@ -101,6 +102,11 @@ internal fun StudioDestinations(
     }
 }
 
+internal fun linkMatches(settings: StudioDefaults, query: String, filter: ToolkitFilter): Boolean =
+    filter != ToolkitFilter.MCP &&
+        (filter != ToolkitFilter.ENABLED || settings.linkEnabled) &&
+        (query.isBlank() || SettingsSearchRegistry.search(query, listOf(linkEntry)).isNotEmpty())
+
 @Composable
 internal fun StudioPluginGroup(
     defaults: StudioDefaults,
@@ -109,7 +115,8 @@ internal fun StudioPluginGroup(
     tripoEnabled: Boolean,
     onTripo: (Boolean) -> Unit,
     onConfigureTripo: () -> Unit,
-    onOpen: (StudioKind) -> Unit
+    onOpen: (StudioKind) -> Unit,
+    showLink: Boolean = false
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -148,9 +155,44 @@ internal fun StudioPluginGroup(
             }
         }
         if (StudioKind.IMAGE in entries && defaults.imageEnabled) FreeImageSettings()
-        if (failed) Text("Could not save this change. Try again.", color = MaterialTheme.colorScheme.error)
         StudioHint("Switching a studio off blocks new jobs and hides its settings. Saved work and defaults stay intact.")
     }
+    if (showLink) {
+        StudioHeading("Unreal Engine")
+        Surface(shape = RoundedCornerShape(19.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column {
+                val available = defaults.isLoaded && !writing
+                StudioControl(
+                    StudioKind.MESH,
+                    linkEntry.title,
+                    "Review GLBs on a paired Windows PC",
+                    Modifier.testTag("studio.switch.link").toggleable(defaults.linkEnabled, available, role = Role.Switch) { next ->
+                        if (writing) return@toggleable
+                        writing = true
+                        failed = false
+                        scope.launch {
+                            try {
+                                StudioPreferences.update(context) { it.copy(linkEnabled = next) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                failed = true
+                            } finally {
+                                writing = false
+                            }
+                        }
+                    },
+                    Icons.Rounded.Computer
+                ) { Switch(defaults.linkEnabled, onCheckedChange = null, enabled = available) }
+                if (defaults.linkEnabled) {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                        StudioHint(if (!defaults.meshEnabled) "Enable 3D Studio first." else "Open your UE 5.9 project with Unreal MCP and Nexus Link enabled. Pair Windows Gateway, open a model in 3D Studio and tap Send to Unreal. Each import needs approval in the editor.")
+                    }
+                }
+            }
+        }
+    }
+    if (failed) Text("Could not save this change. Try again.", color = MaterialTheme.colorScheme.error)
     if (showTripo) {
         StudioHeading("Optional connection")
         Surface(shape = RoundedCornerShape(19.dp), color = MaterialTheme.colorScheme.surfaceContainer) {

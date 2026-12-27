@@ -46,6 +46,84 @@ public partial class MainWindow
         _ => "M 24,4 L 42,14 42,34 24,44 6,34 6,14 Z M 6,14 L 24,24 42,14 M 24,24 V 44 M 6,34 L 24,24 42,34 M 24,4 V 24"
     });
 
+    private Border NexusLinkSettings(int view)
+    {
+        var panel = Ui.Column(Ui.Text("Unreal Editor   /   Nexus Link", 18, bold: true),
+            Ui.Text("Pair an owner device and enable Nexus Link and Unreal MCP in the editor. Keep MCP on this PC. Each import requires your approval in Unreal.", 14, "MutedBrush"));
+        var enabled = Ui.Toggle(panel, "Allow paired owners to send models for review", false);
+        var port = Ui.Field(panel, "Local MCP port", "8000");
+        port.MaxLength = 5;
+        port.Width = 120;
+        port.HorizontalAlignment = HorizontalAlignment.Left;
+        var info = Ui.Text("Reading PC settings…", 14, "SecondaryBrush", true);
+        AutomationProperties.SetLiveSetting(info, AutomationLiveSetting.Polite);
+        var save = StudioButton("Apply settings", true);
+        var probe = StudioButton("Check editor");
+        bool busy = false, loaded = false, current = false;
+        bool Active() => !closed && epoch == view;
+        void Update()
+        {
+            enabled.IsEnabled = port.IsEnabled = !busy;
+            save.IsEnabled = !busy;
+            probe.IsEnabled = !busy && loaded && current && enabled.IsChecked == true;
+        }
+        async Task Perform(string action)
+        {
+            if (busy || !Active()) return;
+            var args = new JsonObject { ["action"] = action };
+            if (action == "unreal-save")
+            {
+                if (!int.TryParse(port.Text, out int number) || number is < 1024 or > 65535)
+                {
+                    info.Text = "Choose a local port from 1024 to 65535.";
+                    return;
+                }
+                args["port"] = number;
+                args["enabled"] = enabled.IsChecked == true;
+            }
+            busy = true;
+            Update();
+            try
+            {
+                if (action == "unreal-test") info.Text = "Checking the editor and Nexus Link toolset…";
+                var value = await Call("gateway-3d-studio", args);
+                if (!Active()) return;
+                if (action == "unreal-test")
+                {
+                    info.Text = value.Flag("online")
+                        ? $"Connected   ·   UE {value.Text("engine")}   ·   {value.Text("project")} / {value.Text("level")}"
+                        : "Open an editor level outside Play mode. Check Nexus Link, Unreal MCP and the selected port.";
+                    return;
+                }
+                port.Text = value.Text("port", "8000");
+                enabled.IsChecked = value.Flag("enabled");
+                loaded = current = true;
+                info.Text = enabled.IsChecked == true ? "Enabled on this PC. Check the editor before sending." : "New transfers are off.";
+            }
+            catch (Exception)
+            {
+                if (Active()) info.Text = action == "unreal-test" ? "Start Gateway and Unreal Editor and try again." : "Could not verify PC settings. Apply again.";
+            }
+            finally { busy = false; if (Active()) Update(); }
+        }
+        void Changed()
+        {
+            if (busy) return;
+            current = false;
+            info.Text = "Apply these settings to update the connection.";
+            Update();
+        }
+        enabled.Click += (_, _) => Changed();
+        port.TextChanged += (_, _) => Changed();
+        save.Click += (_, _) => Run(() => Perform("unreal-save"));
+        probe.Click += (_, _) => Run(() => Perform("unreal-test"));
+        panel.Children.Add(Ui.Actions(save, probe));
+        panel.Children.Add(info);
+        panel.Children.Add(Ui.Text("Paired owners can see the project, level and selected actor. Gateway stages files and approved captures locally for up to 24 hours. Unreal project copies remain until removed in the editor.", 13, "MutedBrush"));
+        Run(() => Perform("unreal-settings"));
+        return Ui.Card(new Expander { Header = "Nexus Link   ·   Unreal Engine", Content = panel });
+    }
+
     private void BuildMeshStudio()
     {
         int view = epoch, revision = 0;
@@ -77,6 +155,7 @@ public partial class MainWindow
         };
         page.Children.Add(StudioHeader(true, headline, Ui.Column(badges, hardware, engineDetails, help, Ui.Actions(refresh))));
 
+        page.Children.Add(NexusLinkSettings(view));
         RenderStudio.Tool[] available = [];
         var groups = Ui.Actions();
         var settings = Ui.Column(Ui.Text("01    /    WORKSPACE", 12, "PrimaryBrush", true),

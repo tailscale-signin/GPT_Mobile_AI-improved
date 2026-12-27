@@ -143,6 +143,11 @@ def create_app(controller):
                 raise ControlError('forwarded_identity_refused', 403)
             if headers['host'] not in controller.allowed_hosts:
                 raise ControlError('invalid_host', 403)
+            if request.url.path.removeprefix('/v1').startswith('/gateway/3d/unreal/') and (
+                    'x-melo-private-route' in headers or 'x-nexus-local-only' in headers
+                    or len(headers.getlist('x-gateway-conversation-retention')) > 1
+                    or headers.get('x-gateway-conversation-retention', 'full') != 'full'):
+                raise ControlError('private_unreal_route_refused', 403)
             limit = _CONTROL_LIMIT
             if request.url.path == '/gateway/images/cloud' and (
                     'x-melo-private-route' in headers or len(headers.getlist('x-gateway-conversation-retention')) > 1):
@@ -380,7 +385,7 @@ def create_app(controller):
                             'x-gateway-id', 'x-nexus-gateway-id', 'x-gateway-principal-id', 'x-gateway-admission-error', 'x-gateway-command-id',
                             'x-gateway-conversation-id', 'x-gateway-detach-safe', 'x-gateway-job-id',
                             'x-gateway-execution-mode', 'x-gateway-policy-hash') if name in result.headers}
-        if route == '/gateway/images/cloud':
+        if route == '/gateway/images/cloud' or route.removeprefix('/v1').startswith('/gateway/3d/unreal/'):
             response_headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
         return StreamingResponse(stream(), status_code=result.status_code, headers=response_headers)
 

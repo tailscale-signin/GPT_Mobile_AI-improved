@@ -310,6 +310,10 @@ fun ToolConnectionsScreen(
                 navigate(PluginPage.ALL)
                 search = if (openPlugin == imageStudioEntry.focus) imageStudioEntry.title else meshStudioEntry.title
             }
+            linkEntry.focus -> {
+                navigate(PluginPage.ALL)
+                search = linkEntry.title
+            }
             tripoEntry.focus -> {
                 navigate(PluginPage.ALL)
                 search = tripoEntry.title
@@ -478,10 +482,12 @@ fun ToolConnectionsScreen(
             }
             val matched = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
             val studioMatches = studioPlugins(studios, search, toolkitFilter)
+            val showLink = linkMatches(studios, search, toolkitFilter)
             if (page == PluginPage.ALL) {
                 StudioPluginGroup(
                     studios,
                     studioMatches,
+                    showLink = showLink,
                     showTripo = matched.any { it.id == ToolPluginId.TRIPO },
                     tripoEnabled = features.isToolPluginEnabled(ToolPluginId.TRIPO),
                     onTripo = { viewModel.setPluginEnabled(ToolPluginId.TRIPO, it) },
@@ -511,7 +517,7 @@ fun ToolConnectionsScreen(
                 .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() && it.packages.isEmpty() }
             if (page != PluginPage.AMAZON &&
                 search.isNotBlank() &&
-                (if (page == PluginPage.ALL) matched.isEmpty() && studioMatches.isEmpty() && !matchesAssistSearch(search) else visible.isEmpty())
+                (if (page == PluginPage.ALL) matched.isEmpty() && studioMatches.isEmpty() && !showLink && !matchesAssistSearch(search) else visible.isEmpty())
             ) {
                 Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
             }

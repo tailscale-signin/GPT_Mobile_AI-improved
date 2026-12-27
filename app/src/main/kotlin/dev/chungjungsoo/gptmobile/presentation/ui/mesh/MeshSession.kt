@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshManager
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.NexusLinkClient
 import dev.chungjungsoo.gptmobile.studio.mesh.OrbitSample
 import dev.chungjungsoo.gptmobile.studio.mesh.copyBounded
 import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
@@ -72,11 +73,15 @@ internal class MeshJobs(
 @HiltViewModel
 internal class MeshSession(
     private val context: Context,
-    private val manager: MeshJobs
+    private val manager: MeshJobs,
+    linkClient: () -> NexusLinkClient? = { null }
 ) : ViewModel() {
+    val nexus by lazy(linkClient)
+
     @Inject constructor(@ApplicationContext context: Context, manager: MeshManager) : this(
         context,
-        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume, manager::tripoOffer, manager::editTripo, manager.observeTripoEnabled())
+        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume, manager::tripoOffer, manager::editTripo, manager.observeTripoEnabled()),
+        { manager.nexus }
     )
 
     private var watch: Job? = null
@@ -95,6 +100,7 @@ internal class MeshSession(
         private set
 
     fun applyDefaults(value: StudioDefaults) {
+        if (!value.isLoaded || !value.meshEnabled || !value.linkEnabled) linkId = null
         if (!value.isLoaded || !value.meshEnabled) creationDraft = null
         if (!value.isLoaded) {
             generationEnabled = false
@@ -134,6 +140,21 @@ internal class MeshSession(
     // Keep a one-job choice through a failed refresh. A PC is never a preference for a paid account.
     private val draftProfiles = mutableMapOf<MeshReview, String>()
     var detail by mutableStateOf<String?>(null)
+    var linkId by mutableStateOf<String?>(null)
+    private var linkRoom: Pair<Int, Long>? = null
+
+    fun bindLinkRoom(roomId: Int, createdAt: Long) {
+        val room = roomId to createdAt
+        if (linkRoom != null && linkRoom != room) linkId = null
+        linkRoom = room
+    }
+
+    fun link(row: MeshRecord) {
+        if (busy || privateMode || !generationEnabled || !preferences.linkEnabled || nexus == null) return
+        if (row.phase != "done" || row.file != "model.glb" || row !in records.value) return
+        if (!visible) show(id = row.id)
+        if (detail == row.id) linkId = row.id
+    }
     private var failure by mutableStateOf<Pair<String?, String>?>(null)
     private val faceWarning: String?
         get() {
@@ -219,6 +240,7 @@ internal class MeshSession(
 
     fun bind(protectedChat: Boolean) {
         if (watch != null && privateMode == protectedChat) return
+        linkId = null
         watch?.cancel()
         task?.cancel()
         busy = false
@@ -318,6 +340,7 @@ internal class MeshSession(
         testId = null
         page = MeshPage.SOURCE
         draft = form?.takeUnless { privateMode || !generationEnabled }
+        linkId = null
         detail = id
         engines = emptyList()
         engine = null
@@ -325,6 +348,7 @@ internal class MeshSession(
     }
 
     fun dismiss() {
+        linkId = null
         // Discovery is read-only. A user can dismiss it even if the PC is offline.
         if (busy && !checking) return
         if (checking) {
@@ -556,6 +580,7 @@ internal class MeshSession(
         draftProfiles.clear()
         pendingGatewayCheck = false
         cloudNotice = null
+        linkId = null
         detail = id
         draft = null
         testId = null

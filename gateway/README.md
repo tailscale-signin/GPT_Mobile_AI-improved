@@ -1,5 +1,10 @@
 # Local gateway 18.0.0
 
+For reviewed 3D Studio imports, see [Nexus Link for Unreal Editor](../docs/nexus-link.md).
+On Windows, open **3D Studio → Nexus Link**, enable paired owners, match
+the local MCP port, choose **Apply settings**, then **Check editor**. The
+connection is off by default. Each import requires approval in Unreal Editor.
+
 Optional [CUDA voice synthesis](VOICE-CUDA.md) supports the Android voice screen
 through the existing Gateway connection. The published Windows package includes
 a setup helper and a private GPU worker; CUDA is enabled only after a measured

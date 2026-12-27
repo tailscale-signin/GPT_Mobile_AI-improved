@@ -80,6 +80,7 @@ from v14.voice import VoiceService, install_voice_routes
 from v14.crawler_routes import install_crawler_routes
 from v14.image_routes import install_image_routes
 from v14.mesh_routes import install_mesh_routes
+from v14.unreal_routes import install_unreal_routes
 from v14.identity import control_grant
 from v14.web_intelligence_routes import install_web_intelligence
 
@@ -197,6 +198,8 @@ def image_authorized(principal):
 
 install_image_routes(app, runtime, image_authorized)
 install_mesh_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or image_authorized(principal))
+install_unreal_routes(app, runtime, lambda principal: principal == 'local:3d-manager' or (
+    principal.startswith('paired:') and image_authorized(principal)))
 from v14.maintenance import install_maintenance
 install_maintenance(app, runtime, service, engineering)
 from v14.control_settings import install_control_settings

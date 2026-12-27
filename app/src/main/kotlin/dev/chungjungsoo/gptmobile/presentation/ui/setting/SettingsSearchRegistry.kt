@@ -34,6 +34,7 @@ internal data class SettingsSearchEntry(
 
 internal val imageStudioEntry = SettingsSearchEntry("image-studio", "Image Studio", "Plugins & Tools › Image Studio", SettingsSearchDestination.TOOLS, "image-studio", "create edit image plugin model ratio resolution style default generation renderer free image providers cloudflare lightcanvas imagekit ai horde")
 internal val meshStudioEntry = SettingsSearchEntry("3d-studio", "3D Studio", "Plugins & Tools › 3D Studio", SettingsSearchDestination.TOOLS, "3d-studio", "create mesh model texture GLB plugin profile default turntable")
+internal val linkEntry = SettingsSearchEntry("nexus-link", "Nexus Link", "Plugins & Tools › Nexus Link", SettingsSearchDestination.TOOLS, "nexus-link", "3d studio unreal engine mcp paired gateway plugin import mesh glb cinematic")
 internal val tripoEntry = SettingsSearchEntry(ToolPluginId.TRIPO, "Tripo 3D", "Plugins & Tools › Tripo 3D", SettingsSearchDestination.TOOLS, ToolPluginId.TRIPO, "3d studio tripo api key plugin image studio multi-view mesh glb")
 internal val batchEntry = SettingsSearchEntry("batch-mode", "Batch Mode", "Plugins & Tools › Batch Mode", SettingsSearchDestination.TOOLS, "batch-mode", "OpenRouter batch processing batches plugin new chat queue jobs prompts pricing")
 internal val researchEntry = SettingsSearchEntry("research", "Research", "Plugins & Tools › Deep Research", SettingsSearchDestination.TOOLS, "research", "research mode plugin new chat archive article examine evidence appraisal papers study statistics")
@@ -73,6 +74,7 @@ internal object SettingsSearchRegistry {
         batchEntry,
         imageStudioEntry,
         meshStudioEntry,
+        linkEntry,
         tripoEntry,
         SettingsSearchEntry("appearance.reading", "Reading Comfort", "Appearance › Reading Comfort", SettingsSearchDestination.APPEARANCE, keywords = "font size spacing reader contrast animations"),
         SettingsSearchEntry("appearance.presets", "Theme Styles", "Appearance › Style", SettingsSearchDestination.APPEARANCE, "0", "theme colours colors graphite cyan midnight"),

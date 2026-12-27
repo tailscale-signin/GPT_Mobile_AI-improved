@@ -60,6 +60,26 @@ def _valid_name(name):
 def native_request(root, args, request):
     """Stage only user-selected bytes across the existing 32 KiB supervisor queue."""
     action = args.get('action')
+    if action in ('unreal-settings', 'unreal-save', 'unreal-test'):
+        # These commands originate only in the native Windows UI. A phone never
+        # chooses a port, enables the adapter or enters a host address.
+        from desktop.configuration import atomic_json
+        from v14.unreal_jobs import SETTINGS, settings
+        from v14.image_comfy import ImageError
+        directory = Path(root) / 'data'
+        if action == 'unreal-save':
+            check(set(args) == {'action', 'enabled', 'port'} and type(args['enabled']) is bool
+                  and type(args['port']) is int and 1024 <= args['port'] <= 65535)
+            atomic_json(directory / SETTINGS, dict(enabled=args['enabled'], port=args['port']),
+                        retry_windows_sharing=True)
+        else:
+            check(set(args) == {'action'})
+        if action == 'unreal-test':
+            return request(root, 'gateway-3d-studio', payload=dict(args))['result']
+        try:
+            return settings(directory)
+        except ImageError:
+            raise ValueError('Check the Nexus Link settings in 3D Studio.') from None
     check(action in ('models', 'jobs', 'submit', 'read', 'save', 'cancel', 'forget'))
     fields = {'action'} if action in ('models', 'jobs') else {'action', 'id'}
     if action == 'submit':
@@ -107,10 +127,17 @@ def native_request(root, args, request):
 def manager_request(supervisor, payload):
     """Forward fixed actions to the admitted runtime. No raw path or URL crosses the IPC boundary."""
     action = payload.get('action')
-    check(action in ('models', 'jobs', 'read', 'submit', 'cancel', 'forget', 'save'))
+    check(action in ('models', 'jobs', 'read', 'submit', 'cancel', 'forget', 'save', 'unreal-test'))
     base = 'http://' + authority(control_host(supervisor.cfg), supervisor.cfg['port']) + '/gateway/3d/'
     kwargs = dict(headers={'X-Gateway-Management': supervisor.token, 'Accept-Encoding': 'identity'},
                   timeout=(2, 25), allow_redirects=False)
+    if action == 'unreal-test':
+        check(set(payload) == {'action'})
+        response = supervisor.http.request('GET', base + 'unreal/status', **kwargs)
+        if response.status_code == 200:
+            status = response.json()
+            return {key: status[key] for key in ('online', 'project', 'level', 'engine')}
+        return dict(online=False)
     path = 'models' if action == 'models' else 'jobs'
     body = None
     if action not in ('models', 'jobs'):

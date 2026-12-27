@@ -31,6 +31,7 @@ internal data class StudioDefaults(
     val freeProviders: Boolean = false,
     val freeOnly: Boolean = false,
     val followChatQuality: Boolean = false,
+    val linkEnabled: Boolean = false,
     @Transient val isLoaded: Boolean = true
 ) {
     fun sanitized(): StudioDefaults {

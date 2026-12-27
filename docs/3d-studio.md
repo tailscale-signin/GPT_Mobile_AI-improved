@@ -4,6 +4,7 @@ Start with a static prop such as a ceramic mug. You can inspect an existing GLB 
 
 | Goal | Where it runs | What to install or connect |
 | --- | --- | --- |
+| [Send to Unreal and compare a placement](nexus-link.md) | Paired Windows Gateway and Unreal Editor 5.9 | Nexus Link in Plugins & Tools, Gateway and the Editor project |
 | Open and inspect a GLB | Android | Nexus AI with 3D Studio and OpenGL ES 3.0 for the preview |
 | Create from text or one to four pictures | Tripo H3.5 | A separate Tripo API key and API credits |
 | Create from text or one to four pictures | OpenRouter Global | Enabled OpenRouter profile with credits and 3D model access |

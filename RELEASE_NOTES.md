@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.
 - Encrypted backups can include finished Studio images, 3D results and reply highlights. Private sessions, pending jobs and original input photos stay out. Chat deletion waits for the database before clearing media.
 - The Gateway retries interrupted storage writes and renderer downloads. Each public MCP plugin has a daily request limit. Batch Mode shows an estimated cost range.
 
@@ -53,6 +54,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 
 ## What still needs testing
 
+- Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.
 - The pairing popup needs updated apps on the same private network, with Automatic enabled and Windows Gateway open or in the tray. A physical phone and Windows desktop still need a live pairing test. Older Gateways can use the pairing code.
 - Web search depends on enabled providers and host capabilities. Gateway spending limits use configured cost reservations. Pinned sources last until the chat screen closes.
 - Review important OCR results against the image, especially small numbers or tilted labels. The new reader and GPU shader loading still need physical-device checks.

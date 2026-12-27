@@ -66,9 +66,17 @@ SMOKE_PNG = base64.b64decode(
 
 
 def mesh_path(path, method):
+    if path.startswith('/v1/gateway/3d/unreal/'):
+        path = path.removeprefix('/v1')
     if not path.startswith('/gateway/3d/') or '..' in path:
         return False
     tail = path.removeprefix('/gateway/3d/')
+    if tail.startswith('unreal/'):
+        from v14.unreal_mcp import UUID4
+        job = 'unreal/jobs/' + UUID4
+        if method == 'GET':
+            return tail == 'unreal/status' or bool(re.fullmatch(job + '(?:/frames/(?:before|after))?', tail))
+        return method == 'POST' and (tail == 'unreal/jobs' or bool(re.fullmatch(job + '/(?:chunk|submit|cancel)', tail)))
     if method == 'GET':
         return tail in {'models', 'jobs'} or bool(re.fullmatch('jobs/' + UUID + '(?:/artifacts/' + FILENAME + ')?', tail))
     return method == 'POST' and (tail == 'jobs' or bool(re.fullmatch('jobs/' + UUID + '/(?:cancel|forget)', tail)))

@@ -135,13 +135,6 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                     style = MaterialTheme.typography.labelLarge
                 )
                 if (row.receipt.isNotBlank()) Text(row.receipt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                if (ready && expanded) {
-                    val file = session.store?.artifact(row)
-                    if (file != null) {
-                        MeshViewer(file, Modifier.fillMaxWidth().testTag("tripo.viewer"), compact = true)
-                        if (session.canExport(row)) MeshExport(file, session, row)
-                    }
-                }
                 if (row.active) Text("Stopping tracking won’t cancel charges at Tripo.", style = MaterialTheme.typography.bodySmall)
                 if (row.canResume && !session.tripoAvailable) Text("Turn on Tripo 3D to resume tracking.", style = MaterialTheme.typography.bodySmall)
                 session.errorFor(row)?.let { Text(it, color = colors.error) }
@@ -162,6 +155,13 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                         enabled = canAct,
                         modifier = Modifier.testTag("tripo.open")
                     ) { Text("Open 3D Studio") }
+                }
+                if (ready && expanded) {
+                    val file = session.store?.artifact(row)
+                    if (file != null) {
+                        MeshViewer(file, Modifier.fillMaxWidth().testTag("tripo.viewer"), compact = true)
+                        if (session.canExport(row)) MeshExport(file, session, row)
+                    }
                 }
             }
         }

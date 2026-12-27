@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f315a03671ee7e9baead381ca6b7775a3c13a008a7d9ffb7e59f1681c80c4424",
+  "source_digest": "ff1d641e49554308fa243a3854845d33b549835ef5e9ed39a298d79f04cd61ee",
   "file_count": 4630,
   "indexed_line_count": 827458,
   "line_coverage_available": false,
@@ -23530,7 +23530,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/TripoChatCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "319b111334f94f2b19c029eb8ee4acf3589f0d2a5a135ab29dade4c800f723a7",
+      "sha256": "8d74940ba5986716f268e223903aac05f085e3a8cf886fec368c56e480a71b27",
       "indexed_lines": 169
     },
     {

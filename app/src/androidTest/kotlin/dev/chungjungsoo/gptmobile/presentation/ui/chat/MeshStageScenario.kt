@@ -334,10 +334,11 @@ internal class MeshStageScenario(
         onNodeWithTag("tripo.chat").assertExists()
         onNodeWithTag("tripo.viewer").assertExists()
         onNodeWithTag("mesh.save").assertExists()
-        // The inline viewer grows after decoding. Scroll its action row vertically
-        // before scrolling to an individual button in the horizontal strip.
+        // Decoding adds controls to the viewer. The action row must stay above it.
         val inlineReady = hasTestTag("mesh.spin") or hasText("3D preview requires OpenGL ES", substring = true)
         waitUntil(10000) { onAllNodes(inlineReady).fetchSemanticsNodes().isNotEmpty() }
+        val viewerTop = onNodeWithTag("tripo.viewer").fetchSemanticsNode().positionInRoot.y
+        assertTrue(onNodeWithTag("tripo.preview").fetchSemanticsNode().positionInRoot.y < viewerTop)
         fun clickInlineAction(tag: String) {
             val button = onNodeWithTag(tag)
             button.onParent().performScrollTo()
@@ -346,6 +347,9 @@ internal class MeshStageScenario(
         clickInlineAction("tripo.preview")
         runOnIdle { assertNull(session.inlineModel) }
         onNodeWithTag("tripo.viewer").assertDoesNotExist()
+        clickInlineAction("tripo.preview")
+        runOnIdle { assertEquals(direct.id, session.inlineModel) }
+        onNodeWithTag("tripo.viewer").assertExists()
         clickInlineAction("tripo.open")
         onNodeWithTag("mesh.studio").assertIsDisplayed()
         assertEquals(direct.id, session.detail)

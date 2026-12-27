@@ -68,6 +68,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
 import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_JOBS
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeBlock
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPriceLifetimeMs
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
@@ -102,7 +103,13 @@ internal fun BatchModeComposer(
     var selectedId by rememberSaveable(revision) { mutableStateOf<String?>(null) }
     val selected = models.firstOrNull { it.id == selectedId }
     var picker by rememberSaveable(revision) { mutableStateOf(false) }
-    var reviewing by remember(revision, state.settings.revision, selected, prompts) { mutableStateOf(false) }
+    var expired by remember(revision, state.catalogAt) { mutableStateOf(batchPriceLifetimeMs(state.catalogAt) == 0L) }
+    LaunchedEffect(revision, state.catalogAt) {
+        kotlinx.coroutines.delay(batchPriceLifetimeMs(state.catalogAt))
+        expired = true
+    }
+    val needsRefresh = expired || state.catalogError || batchPriceLifetimeMs(state.catalogAt) == 0L
+    var reviewing by remember(revision, state.settings.revision, selected, prompts, state.catalogAt, needsRefresh, blocked) { mutableStateOf(false) }
     var jobs by rememberSaveable(revision) { mutableStateOf(false) }
     var level by rememberSaveable(revision) { mutableStateOf(2) }
     val effectiveLevel = level.coerceIn(0, if (features?.ultraIntelligenceEnabled == true) 5 else 4)
@@ -139,7 +146,7 @@ internal fun BatchModeComposer(
     }
     val stage: (String) -> Unit = { propose(PendingBatchDraft(it, null, effectiveLevel)) }
     LaunchedEffect(revision, blocked) {
-        if (blocked == null && (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt > 900_000)) vm.refreshCatalog()
+        if (blocked == null && needsRefresh) vm.refreshCatalog()
     }
     if (picker && !jobs && blocked == null) {
         BatchModelPicker(models, selectedId, { picker = false }) { model ->
@@ -224,8 +231,8 @@ internal fun BatchModeComposer(
                         }
                         if (state.catalogLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (state.catalogError) Text("Couldn’t load prices. Refresh to retry.")
-                        if (state.catalogAt != null && models.isEmpty()) Text("No priced text batch models available.")
-                        if (state.catalogAt != null && System.currentTimeMillis() - state.catalogAt > 900_000) Text("Refresh model prices before submitting.")
+                        if (!needsRefresh && !state.catalogLoading && models.isEmpty()) Text("No priced text batch models available.")
+                        if (needsRefresh && !state.catalogError && !state.catalogLoading) Text("Refresh model prices before submitting.")
                     }
                 }
                 item {
@@ -289,21 +296,16 @@ internal fun BatchModeComposer(
                 Text("Use up to 1,000 requests and 65,536 characters. Edit the list to continue.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
                 if (overflow) TextButton(onClick = { overflow = false }) { Text("Keep original draft") }
             }
-            Button(
-                onClick = {
-                    if (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt !in 0..900_000) {
-                        vm.refreshCatalog()
-                    } else {
-                        reviewing = true
-                    }
-                },
-                enabled = allowed,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8EE8DD), contentColor = Color(0xFF062321)),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 54.dp).testTag("batch_review")
-            ) {
-                Text(if (count == 1) "Review 1 prompt  →" else "Review $count prompts  →", fontWeight = FontWeight.Bold)
-            }
+            BatchReviewAction(
+                count = count,
+                needsRefresh = needsRefresh,
+                busy = state.catalogLoading || state.batchLoading || state.loading || state.validating || state.saving,
+                canReview = allowed,
+                refresh = vm::refreshCatalog,
+                review = {
+                    if (batchPriceLifetimeMs(state.catalogAt) == 0L) vm.refreshCatalog() else reviewing = true
+                }
+            )
         }
     }
     editor?.takeIf { !state.batchLoading && !state.batchUnconfirmed && it in -1..rows.size }?.let { index ->
@@ -329,7 +331,7 @@ internal fun BatchModeComposer(
             dismissButton = { TextButton(onClick = { replacement = null }) { Text("Keep draft") } }
         )
     }
-    if (reviewing && allowed) {
+    if (reviewing && allowed && !needsRefresh) {
         BatchReviewSheet(
             state.connection?.name.orEmpty(),
             prompts,
@@ -341,6 +343,10 @@ internal fun BatchModeComposer(
             close = { reviewing = false }
         ) { alerts ->
             reviewing = false
+            if (batchPriceLifetimeMs(state.catalogAt) == 0L) {
+                vm.refreshCatalog()
+                return@BatchReviewSheet
+            }
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             vm.submitBatch(BatchModeReview(revision, state.settings.revision, selected, parts, alerts, effectiveLevel), prompts)
             if (vm.state.value.batchLoading) jobs = true
@@ -530,5 +536,31 @@ internal fun BatchModelPicker(models: List<BatchModeModel>, selectedId: String?,
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun BatchReviewAction(
+    count: Int,
+    needsRefresh: Boolean,
+    busy: Boolean,
+    canReview: Boolean,
+    refresh: () -> Unit,
+    review: () -> Unit
+) {
+    Button(
+        onClick = if (needsRefresh) refresh else review,
+        enabled = !busy && (needsRefresh || canReview),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8EE8DD), contentColor = Color(0xFF062321)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 54.dp)
+            .testTag(if (needsRefresh) "batch_refresh_prices" else "batch_review")
+    ) {
+        val label = when {
+            needsRefresh -> "Refresh model prices"
+            count == 1 -> "Review 1 prompt  →"
+            else -> "Review $count prompts  →"
+        }
+        Text(label, fontWeight = FontWeight.Bold)
     }
 }

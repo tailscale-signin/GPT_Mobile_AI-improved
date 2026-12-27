@@ -86,6 +86,16 @@ class BatchModeTest {
     }
 
     @Test
+    fun pricesExpireAfterFifteenMinutesAndRejectInvalidClockValues() {
+        assertEquals(0L, batchPriceLifetimeMs(null, 100))
+        assertEquals(0L, batchPriceLifetimeMs(101, 100))
+        assertEquals(0L, batchPriceLifetimeMs(Long.MIN_VALUE, Long.MAX_VALUE))
+        assertEquals(900_001L, batchPriceLifetimeMs(100, 100))
+        assertEquals(1L, batchPriceLifetimeMs(100, 900_100))
+        assertEquals(0L, batchPriceLifetimeMs(100, 900_101))
+    }
+
+    @Test
     fun routingShortcutMatchesTheRequiredAction() {
         val settings = OpenRouterSettings(apiKey = "")
         assertNull(batchModeBlock(settings))

@@ -24,6 +24,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterKeySnapshot
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterTab
 import dev.chungjungsoo.gptmobile.data.openrouter.account.money
 import dev.chungjungsoo.gptmobile.data.openrouter.account.text
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPriceLifetimeMs
 import dev.chungjungsoo.gptmobile.data.openrouter.dispatchBatchPlan
 import dev.chungjungsoo.gptmobile.data.openrouter.reconcileBatchDraft
 import dev.chungjungsoo.gptmobile.data.openrouter.submitReviewedBatch
@@ -602,7 +603,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     check(!live.hasConnectionDraft(_draftKey.value) && !live.validating && live.snapshot?.expired == false)
                     check(saved.apiKey == credentials && saved.baseUrl == connection.apiUrl && saved.copy(apiKey = "") == before.settings)
                     check(live.catalogAt == before.catalogAt && !live.catalogError && !live.catalogLoading)
-                    check(System.currentTimeMillis() - requireNotNull(live.catalogAt) in 0..900_000)
+                    check(batchPriceLifetimeMs(live.catalogAt) > 0)
                     check(review.level != 5 || features.ultraIntelligenceEnabled)
                     submitReviewedBatch(
                         review,
@@ -860,6 +861,6 @@ data class OpenRouterWorkspaceState(
             catalogAt != null &&
             endpointDraft == connection?.apiUrl &&
             snapshot?.expired == false &&
-            System.currentTimeMillis() - catalogAt in 0..900_000
+            batchPriceLifetimeMs(catalogAt) > 0
     val dirty: Boolean get() = settings != draft || nameDraft != connection?.name.orEmpty()
 }

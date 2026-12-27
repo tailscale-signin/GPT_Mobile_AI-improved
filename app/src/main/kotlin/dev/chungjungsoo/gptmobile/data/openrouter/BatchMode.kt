@@ -8,6 +8,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal const val BATCH_MODE_MAX_CHARS = 65_536
+
+// A review is tied to the observed prices. A backwards clock jump also requires a refresh.
+internal fun batchPriceLifetimeMs(observedAt: Long?, now: Long = System.currentTimeMillis()): Long {
+    if (observedAt == null || observedAt < 0 || observedAt > now) return 0
+    return (900_001L - (now - observedAt)).coerceAtLeast(0L)
+}
+
 private val batchVariant = Regex("~?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:batch")
 
 /** Keep the exact variant for price display and selection. Only submission uses the base slug. */

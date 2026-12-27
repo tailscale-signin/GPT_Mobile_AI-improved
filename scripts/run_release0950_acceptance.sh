@@ -764,6 +764,7 @@ for test in (
 for test in (
     'reviewOnlyStagesExplicitlyConfirmedFailuresAtAllSixLevels',
     'longAnswersProduceReadableMultiplePdfPages',
+    'expiredPricesRefreshWithoutReviewingOrSending',
 ):
     check_instrumentation(folder / 'batch-explorer-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchExplorerInstrumentedTest', test)
 for test in (

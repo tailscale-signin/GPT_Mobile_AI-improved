@@ -255,7 +255,8 @@ class PrepareEmulatorActionTest(unittest.TestCase):
                      'emulator-options: -no-window -no-audio -no-boot-anim -gpu software -no-snapshot',
                      'script: ACCEPTANCE_EMULATOR_API=${{ matrix.api }} ACCEPTANCE_EMULATOR_TARGET=${{ matrix.target }} bash scripts/run_release0950_acceptance.sh'):
             self.assertIn(text, steps[execute])
-        self.assertIn('    timeout-minutes: 60\n', workflow)
+        self.assertRegex(workflow, r'(?m)^    timeout-minutes: 80$')
+        self.assertRegex(workflow, r'(?m)^          - api: 34\n            profile: pixel_2\n(?:            #.*\n)*            target: default$')
         self.assertRegex(workflow, r'(?m)^          - api: 36\n            profile: pixel_c\n            target: google_apis$')
 
 

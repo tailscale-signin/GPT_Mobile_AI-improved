@@ -243,7 +243,7 @@ internal fun StudioComposer(
                 val charge = if (request.model.route == StudioRoute.HORDE) {
                     "A volunteer worker will process it."
                 } else {
-                    "Your provider may charge for this request even if you stop watching. ${request.model.price}"
+                    stringResource(R.string.studio_charge_notice) + " " + request.model.price
                 }
                 Text("$route will receive $content for ${request.model.label}. $charge")
             },
@@ -420,11 +420,11 @@ internal fun StudioReview(
             val charge = if (model.route == StudioRoute.HORDE) {
                 "Public community workers can read this prompt. Avoid sensitive information."
             } else {
-                "Charges may apply even if you stop waiting. ${model.price}"
+                stringResource(R.string.studio_charge_notice) + " " + model.price
             }
             Text("${model.route.title} will receive $content. $charge", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium)
         } else if (privateMode) {
-            Text("Private session · Device only", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.studio_private_local), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
         }
         photo.size?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
         val warning = error ?: problem.takeUnless { loading }

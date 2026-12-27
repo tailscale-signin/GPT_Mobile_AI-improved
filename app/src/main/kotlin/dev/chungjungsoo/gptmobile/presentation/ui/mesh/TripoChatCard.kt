@@ -137,7 +137,7 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                     style = MaterialTheme.typography.labelLarge
                 )
                 if (row.receipt.isNotBlank()) Text(row.receipt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                if (row.active) Text("Stopping tracking won’t cancel charges at Tripo.", style = MaterialTheme.typography.bodySmall)
+                if (row.active) Text(stringResource(R.string.studio_tripo_charge), style = MaterialTheme.typography.bodySmall)
                 if (row.canResume && !session.tripoAvailable) Text("Turn on Tripo 3D to resume tracking.", style = MaterialTheme.typography.bodySmall)
                 session.errorFor(row)?.let { Text(it, color = colors.error) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

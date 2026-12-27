@@ -6,4 +6,7 @@
     <string name="backup_compact_notice">Hasil Studio dan sorotan bersifat opsional. Lampiran dan model AI yang diunduh tetap di perangkat ini.</string>
     <string name="studio_charge_uncertain">Koneksi terputus saat mengirim. Periksa tagihan penyedia sebelum membuat ulang.</string>
     <string name="demo_protected_field">Kolom sensitif dinonaktifkan dalam pratinjau.</string>
+    <string name="studio_private_local">Sesi pribadi · Hanya di perangkat</string>
+    <string name="studio_charge_notice">Biaya dapat dikenakan meskipun Anda berhenti menunggu.</string>
+    <string name="studio_tripo_charge">Berhenti melacak tidak membatalkan biaya Tripo.</string>
 </resources>

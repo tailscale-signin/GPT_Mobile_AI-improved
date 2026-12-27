@@ -6,4 +6,7 @@
     <string name="backup_compact_notice">Результаты Studio и выделения можно включить по желанию. Вложения и скачанные модели ИИ остаются на устройстве.</string>
     <string name="studio_charge_uncertain">При отправке прервалась связь. Перед повторной генерацией проверьте, списал ли поставщик средства.</string>
     <string name="demo_protected_field">Поля с конфиденциальными данными отключены в предпросмотре.</string>
+    <string name="studio_private_local">Приватный сеанс · Только на устройстве</string>
+    <string name="studio_charge_notice">Даже если прекратить ожидание, может взиматься плата.</string>
+    <string name="studio_tripo_charge">Остановка отслеживания не отменяет оплату Tripo.</string>
 </resources>

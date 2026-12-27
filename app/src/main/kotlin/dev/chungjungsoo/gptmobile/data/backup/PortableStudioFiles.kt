@@ -156,10 +156,12 @@ internal object PortableStudioFiles {
                 validated += path
             } else if (path.endsWith(".json")) {
                 requireReplaceable(path, destination)
-                val data = requireNotNull(record(path, file, rooms, destination) { key, limit ->
-                    require(key in media && validated.add(key))
-                    File(staging, key).checked(limit)
-                })
+                val data = requireNotNull(
+                    record(path, file, rooms, destination) { key, limit ->
+                        require(key in media && validated.add(key))
+                        File(staging, key).checked(limit)
+                    }
+                )
                 file.writeText(data)
                 file.checked(1_048_576)
                 validated += path

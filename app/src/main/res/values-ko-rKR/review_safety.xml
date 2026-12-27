@@ -6,4 +6,7 @@
     <string name="backup_compact_notice">Studio 결과와 강조 표시는 선택 사항입니다. 첨부 파일과 다운로드한 AI 모델은 기기에 남습니다.</string>
     <string name="studio_charge_uncertain">전송 중 연결이 끊겼습니다. 다시 생성하기 전에 제공업체의 요금 청구 내역을 확인하세요.</string>
     <string name="demo_protected_field">미리보기에서는 민감한 정보 입력란이 비활성화됩니다.</string>
+    <string name="studio_private_local">비공개 세션 · 이 기기에서만</string>
+    <string name="studio_charge_notice">기다리기를 중지해도 요금이 부과될 수 있습니다.</string>
+    <string name="studio_tripo_charge">추적을 중지해도 Tripo 요금은 취소되지 않습니다.</string>
 </resources>

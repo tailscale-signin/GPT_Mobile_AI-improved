@@ -6,4 +6,7 @@
     <string name="backup_compact_notice">Wyniki Studio i wyróżnienia są opcjonalne. Załączniki oraz pobrane modele AI pozostają na tym urządzeniu.</string>
     <string name="studio_charge_uncertain">Utracono połączenie podczas wysyłania. Przed kolejną próbą sprawdź, czy dostawca pobrał opłatę.</string>
     <string name="demo_protected_field">Pola poufne są wyłączone w podglądzie.</string>
+    <string name="studio_private_local">Sesja prywatna · Tylko na urządzeniu</string>
+    <string name="studio_charge_notice">Opłata może zostać naliczona nawet po zakończeniu oczekiwania.</string>
+    <string name="studio_tripo_charge">Zatrzymanie śledzenia nie anuluje opłat Tripo.</string>
 </resources>

@@ -35,10 +35,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioImage
@@ -219,7 +221,7 @@ internal fun StudioDialog(
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            if (privateMode) Text("Private session · Device only", style = MaterialTheme.typography.labelSmall)
+                            if (privateMode) Text(stringResource(R.string.studio_private_local), style = MaterialTheme.typography.labelSmall)
                         }
                         if (advanced && !library) {
                             TextButton(onClick = back) { Text("Done") }

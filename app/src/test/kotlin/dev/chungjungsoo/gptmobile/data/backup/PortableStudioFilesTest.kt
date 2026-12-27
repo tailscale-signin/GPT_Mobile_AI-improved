@@ -103,10 +103,28 @@ class PortableStudioFilesTest {
         pending.prepare(1)
         pending.prepare(2)
         val attempts = mutableListOf<Int>()
-        assertEquals(1, pending.drain({ it == 1 }, { attempts += it; false }))
+        assertEquals(
+            1,
+            pending.drain({ it == 1 }, {
+                attempts += it
+                false
+            })
+        )
         assertEquals(listOf(2), attempts)
-        assertEquals(0, PendingMediaDeletion(root).drain({ false }, { attempts += it; true }))
-        assertEquals(0, pending.drain({ false }, { attempts += it; true }))
+        assertEquals(
+            0,
+            PendingMediaDeletion(root).drain({ false }, {
+                attempts += it
+                true
+            })
+        )
+        assertEquals(
+            0,
+            pending.drain({ false }, {
+                attempts += it
+                true
+            })
+        )
         assertEquals(listOf(2, 2), attempts)
     }
 

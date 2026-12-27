@@ -1077,8 +1077,13 @@ class ChatRepositoryImpl @Inject constructor(
 
     private val researchProvider by lazy {
         ResearchProviderSessions(
-            agentPersistenceDao, settingRepository, combinedBudgets, invocationLedger, reasoningCapabilities,
-            sessions = { providerSessions }, delegationInputBudget = ::delegationInputBudget
+            agentPersistenceDao,
+            settingRepository,
+            combinedBudgets,
+            invocationLedger,
+            reasoningCapabilities,
+            sessions = { providerSessions },
+            delegationInputBudget = ::delegationInputBudget
         )
     }
 

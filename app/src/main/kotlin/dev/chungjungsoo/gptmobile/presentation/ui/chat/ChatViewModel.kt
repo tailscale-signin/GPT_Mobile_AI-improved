@@ -129,7 +129,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.sample
@@ -656,8 +655,13 @@ class ChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val researchProfileStatistics = observeChatResearchStatistics(
-        researchSessions, researchExecutionState, conversationUsage,
-        researchDatabase, _chatRoom.map { it.id }.distinctUntilChanged(), invocationLedger, researchSessionStore
+        researchSessions,
+        researchExecutionState,
+        conversationUsage,
+        researchDatabase,
+        _chatRoom.map { it.id }.distinctUntilChanged(),
+        invocationLedger,
+        researchSessionStore
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     @OptIn(ExperimentalCoroutinesApi::class)

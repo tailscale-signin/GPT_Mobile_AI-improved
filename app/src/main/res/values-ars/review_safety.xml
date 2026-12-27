@@ -6,4 +6,7 @@
     <string name="backup_compact_notice">نتائج الاستوديو والتمييز اختيارية. تبقى المرفقات ونماذج الذكاء الاصطناعي المنزلة على هذا الجهاز.</string>
     <string name="studio_charge_uncertain">انقطع الاتصال أثناء الإرسال. تحقق من الرسوم لدى المزوّد قبل إعادة الإنشاء.</string>
     <string name="demo_protected_field">حقول البيانات الحساسة معطلة في المعاينة.</string>
+    <string name="studio_private_local">جلسة خاصة على الجهاز فقط</string>
+    <string name="studio_charge_notice">قد تُفرض رسوم حتى إذا توقفت عن الانتظار.</string>
+    <string name="studio_tripo_charge">إيقاف التتبع لا يلغي رسوم Tripo.</string>
 </resources>

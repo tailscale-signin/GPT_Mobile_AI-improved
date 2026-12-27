@@ -51,10 +51,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerOverlayAnchor
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.trackComposerAnchor
@@ -116,7 +118,7 @@ internal fun StudioFocusedEditor(
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Cancel edit") }
             Column(Modifier.weight(1f)) {
                 Text("Edit image", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                if (privateMode) Text("Private session · Device only", style = MaterialTheme.typography.labelSmall)
+                if (privateMode) Text(stringResource(R.string.studio_private_local), style = MaterialTheme.typography.labelSmall)
             }
             IconButton(onClick = { pick.launch(arrayOf("image/*")) }) { Icon(Icons.Rounded.PhotoLibrary, "Change photo") }
         }

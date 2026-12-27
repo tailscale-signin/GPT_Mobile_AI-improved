@@ -6,4 +6,7 @@
     <string name="backup_compact_notice">Os resultados do Studio e os destaques são opcionais. Os anexos e os modelos de IA transferidos ficam neste dispositivo.</string>
     <string name="studio_charge_uncertain">A ligação caiu durante o envio. Antes de gerar novamente, verifique se o fornecedor cobrou o pedido.</string>
     <string name="demo_protected_field">Os campos sensíveis estão desativados na pré-visualização.</string>
+    <string name="studio_private_local">Sessão privada · Apenas neste dispositivo</string>
+    <string name="studio_charge_notice">Pode haver custos mesmo que deixe de aguardar.</string>
+    <string name="studio_tripo_charge">Parar o acompanhamento não cancela as cobranças da Tripo.</string>
 </resources>

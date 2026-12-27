@@ -6,4 +6,7 @@
     <string name="backup_compact_notice">Les résultats Studio et les surlignages sont facultatifs. Les pièces jointes et les modèles IA téléchargés restent sur cet appareil.</string>
     <string name="studio_charge_uncertain">Connexion perdue pendant l’envoi. Vérifiez la facturation auprès du fournisseur avant de relancer la génération.</string>
     <string name="demo_protected_field">Les champs sensibles sont désactivés dans l’aperçu.</string>
+    <string name="studio_private_local">Session privée · Sur cet appareil uniquement</string>
+    <string name="studio_charge_notice">Des frais peuvent s’appliquer même si vous arrêtez d’attendre.</string>
+    <string name="studio_tripo_charge">Arrêter le suivi n’annule pas les frais Tripo.</string>
 </resources>

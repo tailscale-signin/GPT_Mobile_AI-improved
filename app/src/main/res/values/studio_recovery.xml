@@ -13,4 +13,7 @@
     <string name="studio_photo_check">Checking photo dimensions…</string>
     <string name="studio_photo_limit">This photo exceeds the tool limit or cannot be enlarged. Choose a smaller image.</string>
     <string name="studio_photo_size">Output · %1$d × %2$d px</string>
+    <string name="studio_private_local">Private session · Device only</string>
+    <string name="studio_charge_notice">Charges may apply even if you stop waiting.</string>
+    <string name="studio_tripo_charge">Stopping tracking won’t cancel charges at Tripo.</string>
 </resources>

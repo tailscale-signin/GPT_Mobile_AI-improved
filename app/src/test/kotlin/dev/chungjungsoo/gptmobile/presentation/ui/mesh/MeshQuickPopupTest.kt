@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -62,7 +63,7 @@ class MeshQuickPopupTest {
     private lateinit var session: MeshSession
     private lateinit var root: File
 
-    private fun mount(privateChat: Boolean = false, blocked: Boolean = false, compact: Boolean = false) {
+    private fun mount(privateChat: Boolean = false, blocked: Boolean = false, compact: Boolean = false, onConcept: ((String) -> Unit)? = null) {
         val app = ApplicationProvider.getApplicationContext<Context>()
         root = File(app.cacheDir, "quick-" + UUID.randomUUID())
         val library = MeshLibrary(root)
@@ -95,7 +96,7 @@ class MeshQuickPopupTest {
                                 session.review(MeshDraft("A brass camera", composer = true), target)
                             }
                         }
-                        MeshStudio(session)
+                        MeshStudio(session, onConcept = onConcept)
                     }
                 }
             }
@@ -197,6 +198,30 @@ class MeshQuickPopupTest {
         compose.onNodeWithTag("mesh.cloud").assertDoesNotExist()
         assertNull(session.draft)
         assertTrue(probes.isEmpty())
+        assertEquals(0, jobs)
+    }
+
+    @Test fun conceptReferenceKeepsReviewedOptionsButNeverTheCloudApproval() {
+        var concept: String? = null
+        mount(onConcept = { concept = it })
+        tap("faces.50000")
+        tap("texture.2048")
+        tap("pbr")
+        tap("cloud")
+        compose.onNodeWithTag("mesh.submit").assertExists()
+        compose.onNodeWithText("Create a reference in Image Studio").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.studio").assertDoesNotExist()
+        assertEquals("A brass camera", concept)
+        compose.runOnIdle { session.showReference("/fixture/generated-reference.png") }
+        compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
+        val draft = requireNotNull(session.draft)
+        assertEquals(50000, draft.options.faces)
+        assertEquals(2048, draft.options.texture)
+        assertFalse(draft.options.pbr)
+        assertEquals("/fixture/generated-reference.png", draft.photos.single().path)
+        assertFalse(session.cloudEnabled)
+        assertNull(session.engine)
+        assertEquals(listOf(true), probes)
         assertEquals(0, jobs)
     }
 }

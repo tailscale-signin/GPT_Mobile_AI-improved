@@ -308,6 +308,7 @@ class MeshManager @Inject constructor(
         val engine = requireNotNull(row.engine)
         library.load()
         check(inputs.size == row.refs && row.refs <= 4)
+        require(row.options.validFor(engine, row.operation)) { "3D · Review the input and selected engine settings before sending." }
         if (row.operation == "smoke") require(!engine.cloud && inputs.isEmpty() && "smoke" in engine.operations)
         // Binding is local. Reject changed permissions while the form and references are still available.
         val reviewed = if (engine.cloud) {

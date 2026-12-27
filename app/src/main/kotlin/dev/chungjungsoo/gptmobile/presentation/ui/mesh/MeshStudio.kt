@@ -242,8 +242,7 @@ private fun MeshForm(
         if (photos.size < 4) OutlinedButton(onClick = { picker.launch("image/*") }, enabled = editable) { Text("Add ${meshViews[photos.size].lowercase()} image") }
         if (photos.isEmpty() && onConcept != null && form.text.isNotBlank()) {
             TextButton(onClick = {
-                session.dismiss()
-                onConcept(form.text)
+                if (session.prepareReference(form)) onConcept(form.text)
             }, enabled = !session.busy) { Text("Create a reference in Image Studio") }
         }
     } else {

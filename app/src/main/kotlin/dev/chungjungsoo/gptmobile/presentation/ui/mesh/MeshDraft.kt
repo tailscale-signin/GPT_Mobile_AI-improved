@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
+import dev.chungjungsoo.gptmobile.studio.mesh.validFor
 
 internal data class MeshDraft(
     val text: String = "",
@@ -17,12 +18,11 @@ internal data class MeshDraft(
 ) {
     /** Shared by the button and the last check before creating a chat or staging a file. */
     fun canSubmit(target: MeshEngine): Boolean {
-        if (operation !in target.operations || operation !in meshOps || operation == "smoke") return false
-        if (options.faces !in target.minFaces..target.maxFaces) return false
+        if (operation == "smoke" || !options.validFor(target, operation)) return false
         if (operation != "generate") {
             return !target.cloud && source?.phase == "done" && source.extension == "glb" && photos.isEmpty()
         }
-        if (source != null || options.seed < 0) return false
+        if (source != null) return false
         if (!target.cloud) return photos.size == 1
         if (target.price(photos.size).isBlank()) return false
         return if (photos.isEmpty()) text.isNotBlank() && text.length <= 1024 else photos.size in 1..(if (target.multi) 4 else 1)

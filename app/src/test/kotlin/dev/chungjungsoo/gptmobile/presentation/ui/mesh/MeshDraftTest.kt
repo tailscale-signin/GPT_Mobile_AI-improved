@@ -67,4 +67,37 @@ class MeshDraftTest {
         assertEquals("15347", draft.proposal(narrow, 0).payload(emptyList()).str("face_count"))
         assertFalse(MeshDraft(text = "A mug").canSubmit(narrow))
     }
+
+    @Test
+    fun invalidRendererSettingsAreRejectedBeforeCreatingOrStagingAJob() {
+        val generation = MeshDraft(photos = listOf(photo))
+        val invalid = listOf(
+            generation.copy(options = MeshOptions(texture = 123)),
+            generation.copy(options = MeshOptions(seed = -1)),
+            MeshDraft(source = model, operation = "render", options = MeshOptions(device = "unknown")),
+            MeshDraft(source = model, operation = "render", options = MeshOptions(samples = 129)),
+            MeshDraft(source = model, operation = "turntable", options = MeshOptions(samples = 33)),
+            MeshDraft(source = model, operation = "turntable", options = MeshOptions(frames = 7)),
+            MeshDraft(source = model, operation = "bake", options = MeshOptions(texture = 123))
+        )
+        for (form in invalid) {
+            assertFalse(form.canSubmit(pc))
+            assertThrows(IllegalArgumentException::class.java) { form.proposal(pc, 0) }
+            // A corrupted or stale queued record must not serialize the same invalid settings.
+            val row = MeshRecord(title = "Asset", engine = pc, operation = form.operation, refs = 1, options = form.options)
+            assertThrows(IllegalArgumentException::class.java) { row.payload(listOf("bytes")) }
+        }
+        assertFalse(generation.canSubmit(pc.copy(limit = 0)))
+    }
+
+    @Test
+    fun unrelatedSettingsDoNotDisableAValidExportOrRender() {
+        val unused = MeshOptions(faces = 0, texture = 0, seed = -1, samples = 0, frames = 0, device = "unused")
+        val export = MeshDraft(source = model, operation = "fbx", options = unused)
+        assertTrue(export.canSubmit(pc))
+        assertEquals("fbx", export.proposal(pc, 0).payload(listOf("bytes")).str("operation"))
+        val render = MeshDraft(source = model, operation = "render", options = unused.copy(texture = 1024, samples = 16, device = "cpu"))
+        assertTrue(render.canSubmit(pc))
+        assertEquals("render", render.proposal(pc, 0).payload(listOf("bytes")).str("operation"))
+    }
 }

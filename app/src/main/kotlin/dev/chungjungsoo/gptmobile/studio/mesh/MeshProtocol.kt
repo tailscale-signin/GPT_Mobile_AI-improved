@@ -95,6 +95,24 @@ internal data class MeshOptions(
     val samples: Int = 16
 )
 
+/** The UI, queue admission and serialization share the renderer's operation-specific bounds. */
+internal fun MeshOptions.validFor(target: MeshEngine, operation: String): Boolean {
+    if (operation !in meshOps || operation !in target.operations) return false
+    val facesAvailable = faces in target.minFaces..target.maxFaces
+    val textureAvailable = texture in listOf(512, 1024, 2048)
+    if (target.cloud) return operation == "generate" && facesAvailable
+    if (operation == "smoke") return true // The Gateway supplies the entire sample request.
+    if (target.limit <= 0) return false
+    return when (operation) {
+        "generate" -> facesAvailable && faces in 100..200000 && textureAvailable && seed >= 0
+        "render" -> textureAvailable && device in listOf("auto", "cpu", "gpu") && samples in 1..128
+        "turntable" -> textureAvailable && device in listOf("auto", "cpu", "gpu") && samples in 1..32 && frames in 8..48
+        "lod", "remesh" -> facesAvailable && faces in 100..500000
+        "bake" -> textureAvailable
+        else -> true // Geometry-only exports do not send any generation or render settings.
+    }
+}
+
 @Serializable
 internal data class MeshRecord(
     val id: String = UUID.randomUUID().toString(),
@@ -166,8 +184,7 @@ internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name:
 
 internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonObject(emptyMap())): JsonObject = buildJsonObject {
     val target = requireNotNull(engine)
-    require(operation in target.operations && operation in meshOps && data.size == refs)
-    require(options.faces in target.minFaces..target.maxFaces && options.texture in listOf(512, 1024, 2048))
+    require(data.size == refs && options.validFor(target, operation)) { "3D · Review the input and selected engine settings before sending." }
     if (target.cloud) {
         require(operation == "generate" && target.price(refs).isNotBlank())
         put("model", HY_MODEL)
@@ -293,6 +310,7 @@ internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
     val reviewed = requireNotNull(engine)
     check(current.uid == reviewed.uid && current.cloud == reviewed.cloud && current.authority == reviewed.authority)
     check(operation in current.operations) { "3D · This operation is no longer available. Refresh the engine before sending." }
+    check(options.validFor(current, operation)) { "3D · The engine limits changed. Review your settings before sending." }
     if (current.cloud) {
         check(current.price(refs).isNotEmpty() && reviewed.price(refs).isNotEmpty() && current.price(refs).toBigDecimal().compareTo(reviewed.price(refs).toBigDecimal()) == 0) {
             "3D · The base price changed. Review it before sending a new request."

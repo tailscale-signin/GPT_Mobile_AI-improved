@@ -102,7 +102,7 @@ internal fun chatStudios(
     } else {
         { file ->
             studio.dismiss()
-            mesh.show(MeshDraft(photos = listOf(MeshInput(path = file))))
+            mesh.showReference(file)
         }
     }
     val imageAllowed = isLoaded &&

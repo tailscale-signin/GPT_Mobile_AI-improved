@@ -137,6 +137,21 @@ internal class MeshSession(
         }
     }
 
+    /** Use the reviewed output settings when a concept is made into a reference image.
+     *  Only local settings survive the handoff, never an engine approval or prompt.
+     */
+    fun prepareReference(form: MeshDraft): Boolean {
+        if (privateMode || busy || !visible || draft != form || form.operation != "generate") return false
+        composerOptions = form.options
+        dismiss()
+        return true
+    }
+
+    fun showReference(path: String) {
+        if (privateMode || busy) return
+        show(MeshDraft(photos = listOf(MeshInput(path = path)), options = composerOptions))
+    }
+
     fun consumeGatewayCheck(): Boolean {
         if (!pendingGatewayCheck) return false
         pendingGatewayCheck = false

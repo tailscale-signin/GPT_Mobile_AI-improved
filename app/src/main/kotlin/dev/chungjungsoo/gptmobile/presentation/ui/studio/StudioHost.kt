@@ -31,14 +31,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
-import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 
 @Composable
 internal fun StudioEntry(home: Boolean) {
@@ -70,7 +68,7 @@ internal fun StudioEntry(home: Boolean) {
         val jobs by session.jobs.collectAsStateWithLifecycle()
         val launch: (String) -> Unit = { path ->
             session.dismiss()
-            mesh.show(MeshDraft(photos = listOf(MeshInput(path = path))))
+            mesh.showReference(path)
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides launch) { StudioHost(session, jobs) }
     }

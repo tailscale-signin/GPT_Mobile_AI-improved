@@ -33,12 +33,15 @@ class AppFeatureInventoryTest {
         assertTrue(rows.all { it.title.isNotBlank() && it.admission.isNotBlank() })
     }
 
-    @Test fun groupAccessSwitchesStayOnTheirRoutesWithoutBecomingPlugins() {
+    @Test fun groupSwitchesAndManualCreationStayOutsideTheAgentCatalog() {
         val routes = reviewedAppFeatures.associateBy { it.id }
         assertTrue(ToolPluginId.WEB_ACCESS in routes.getValue("web-academic-research").plugins)
         assertTrue(ToolPluginId.AMAZON_ACCESS in routes.getValue("products").plugins)
+        val tripo = reviewedAppFeatures.single { ToolPluginId.TRIPO in it.plugins }
+        assertTrue(tripo.tools.isEmpty())
+        assertFalse(ToolPluginId.TRIPO in AppFeatureInventory.pluginIds)
         val routeIds = reviewedAppFeatures.flatMap { it.plugins }.toSet()
-        assertEquals(setOf(ToolPluginId.WEB_ACCESS, ToolPluginId.AMAZON_ACCESS), routeIds - AppFeatureInventory.pluginIds)
+        assertEquals(setOf(ToolPluginId.WEB_ACCESS, ToolPluginId.AMAZON_ACCESS, ToolPluginId.TRIPO), routeIds - AppFeatureInventory.pluginIds)
     }
 
     @Test fun fixedAppToolsRetainVerifiedProducerPathsWithoutInventingDynamicConnectionNames() {

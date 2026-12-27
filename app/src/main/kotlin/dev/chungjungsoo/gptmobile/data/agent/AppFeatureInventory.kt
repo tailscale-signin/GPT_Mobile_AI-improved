@@ -35,10 +35,10 @@ internal data class AppFeature(
 )
 
 internal object AppFeatureInventory {
-    // Routes also name the switches that control access to whole groups of services.
+    // Service routes also document group switches and Tripo, which requires explicit paid review.
     val pluginIds: Set<String> by lazy {
         reviewedAppFeatures.flatMap { it.plugins }
-            .filterNot { it == ToolPluginId.WEB_ACCESS || it == ToolPluginId.AMAZON_ACCESS }
+            .filterNot { it == ToolPluginId.WEB_ACCESS || it == ToolPluginId.AMAZON_ACCESS || it == ToolPluginId.TRIPO }
             .toSortedSet()
     }
 

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f11dc8ed0d6794e23827be7bbbf2fd418dc15ef47d67da9d360940567c055b46",
+  "source_digest": "04afcb1da7eeffe05e956079f7bacd5b23292d05eea6ece3b6db713d6f48ac94",
   "file_count": 4613,
   "indexed_line_count": 824078,
   "line_coverage_available": false,
@@ -871,7 +871,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AppFeatureInventory.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "f2a2d03d58f5e13b51d09aac6e79aeafc031f5fc04572e9fd5b50e27b5396b26",
+      "sha256": "07e283ff084e18e3bc7bffe2a99f52f4f3ca7f2ec315197b22df63020295747d",
       "indexed_lines": 158
     },
     {

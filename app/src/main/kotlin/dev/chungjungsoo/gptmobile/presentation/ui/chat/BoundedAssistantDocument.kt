@@ -11,6 +11,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -191,6 +192,7 @@ private fun DocumentViewport(
     inline: Boolean = false
 ) {
     if (count == 0) return
+    val highlightBlock = LocalResponseHighlights.current?.requestedBlock
     val viewport = (LocalConfiguration.current.screenHeightDp * 0.7f).coerceAtLeast(240f).dp
     val renderPage: @Composable (Int, androidx.compose.ui.unit.Dp) -> Unit = { index, pendingHeight ->
         val latestPage by rememberUpdatedState(page)
@@ -229,7 +231,9 @@ private fun DocumentViewport(
                         }
                     )
                 }
-                ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = pendingHeight, onContentDrawn = onVisiblePage)
+                CompositionLocalProvider(LocalHighlightBlock provides if (count > 1) index else -1) {
+                    ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = pendingHeight, onContentDrawn = onVisiblePage)
+                }
                 articleCards(block.text)
             }
             loaded.failed -> Text("This part of the saved answer could not be opened.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 12.dp))
@@ -246,7 +250,7 @@ private fun DocumentViewport(
                         renderPage(index, 0.dp)
                     } else {
                         // Retain geometry while loading or scrolling. No inner scroller and no focus request.
-                        VisibleDocumentPage(viewport, reveal = false) { pendingHeight ->
+                        VisibleDocumentPage(viewport, reveal = false, materialize = highlightBlock == index) { pendingHeight ->
                             renderPage(index, pendingHeight)
                         }
                     }
@@ -259,7 +263,11 @@ private fun DocumentViewport(
         Column(Modifier.fillMaxWidth().testTag("combined_document")) {
             repeat(count) { index ->
                 key(identity, index) {
-                    VisibleDocumentPage(viewport, index == initialBlock && initialBlock in 1 until count) { pendingHeight ->
+                    VisibleDocumentPage(
+                        viewport,
+                        reveal = index == initialBlock && initialBlock in 1 until count,
+                        materialize = highlightBlock == index
+                    ) { pendingHeight ->
                         renderPage(index, pendingHeight)
                     }
                 }
@@ -273,6 +281,7 @@ private fun DocumentViewport(
 private fun VisibleDocumentPage(
     estimatedHeight: androidx.compose.ui.unit.Dp,
     reveal: Boolean,
+    materialize: Boolean,
     content: @Composable (androidx.compose.ui.unit.Dp) -> Unit
 ) {
     val density = LocalDensity.current
@@ -292,7 +301,9 @@ private fun VisibleDocumentPage(
                 visible = bounds.width > 0f && bounds.height > 0f
             }
     ) {
-        if (visible || reveal) {
+        // A highlight jump scrolls to the measured line itself. Mount its section
+        // without starting a competing scroll request for the entire page.
+        if (visible || reveal || materialize) {
             // Freeze the placeholder for this visit. Markdown padding must not feed the
             // latest measured height back into the next frame while parsing is pending.
             val pendingHeight = remember(estimatedHeight) { measuredHeight ?: estimatedHeight }

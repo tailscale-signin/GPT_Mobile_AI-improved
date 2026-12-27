@@ -36,6 +36,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.common.SetupNavGraph
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeSettingProvider
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationHost
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.IssueReportHost
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.IssueReportViewModel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
@@ -77,7 +78,8 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
 
         setContent {
             val navController = rememberNavController()
-            val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+            val currentEntry = navController.currentBackStackEntryAsState().value
+            val currentRoute = currentEntry?.destination?.route
             val isReady by mainViewModel.isReady.collectAsStateWithLifecycle()
             val startupError by mainViewModel.startupError.collectAsStateWithLifecycle()
             LaunchedEffect(currentRoute) {
@@ -112,15 +114,17 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                             val startup = mainViewModel.event.replayCache.last()
                             AppPresentationSettings(mainViewModel) {
                                 FeaturePreparationHost {
-                                    dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost {
-                                        SetupNavGraph(
-                                            navController = navController,
-                                            startDestination = startup.startDestination,
-                                            toolConnectionsViewModel = toolConnectionsViewModel,
-                                            onLaunchOAuth = ::launchOAuth,
-                                            onReportIssue = openReport,
-                                            onReportVoiceDownload = issueReportViewModel::openVoiceDownloadReport
-                                        )
+                                    HighlightIsolationHost(currentEntry) {
+                                        dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost {
+                                            SetupNavGraph(
+                                                navController = navController,
+                                                startDestination = startup.startDestination,
+                                                toolConnectionsViewModel = toolConnectionsViewModel,
+                                                onLaunchOAuth = ::launchOAuth,
+                                                onReportIssue = openReport,
+                                                onReportVoiceDownload = issueReportViewModel::openVoiceDownloadReport
+                                            )
+                                        }
                                     }
                                 }
                             }

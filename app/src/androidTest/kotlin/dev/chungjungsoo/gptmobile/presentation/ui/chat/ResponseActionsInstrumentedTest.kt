@@ -111,8 +111,8 @@ class ResponseActionsInstrumentedTest {
                 ) {
                     Column {
                         ResponseDocument(identity.value) {
-                            ResponsePage("body", AnnotatedString("Word Word"), MaterialTheme.typography.bodyLarge) {
-                                Text(it, Modifier.fillMaxWidth().testTag("body"))
+                            ResponsePage("body", AnnotatedString("Word Word"), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                Text(text, Modifier.fillMaxWidth().testTag("body").then(ink), onTextLayout = report)
                             }
                         }
                         TextButton(onClick = { nestedClicks++ }) { Text("Citation") }
@@ -147,7 +147,8 @@ class ResponseActionsInstrumentedTest {
         compose.onNodeWithTag("response_highlight_editor").performClick()
             .performSemanticsAction(SemanticsActions.SetSelection) { it(5, 9, false) }
         compose.onNodeWithText("Highlight").performClick()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithTag("highlighter_sheet").assertIsDisplayed()
+        compose.onNodeWithTag("highlighter_done").performClick()
         val marked = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.Text].single()
         assertEquals("Word Word", marked.text)
         assertEquals(5, marked.spanStyles.single().start)

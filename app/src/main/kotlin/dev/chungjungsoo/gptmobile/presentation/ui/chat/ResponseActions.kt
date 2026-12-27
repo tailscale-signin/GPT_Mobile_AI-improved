@@ -21,9 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenuItem
@@ -34,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -47,49 +47,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
-import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
-import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
-import dev.chungjungsoo.gptmobile.data.conversation.editSelection
-import dev.chungjungsoo.gptmobile.data.conversation.highlightOwner
-import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
-import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-private class ResponseHighlights {
-    var marks by mutableStateOf(emptyList<ResponseMark>())
-    var color by mutableStateOf(0xFFFFD600.toInt())
-    var label by mutableStateOf("Yellow")
-    var editing by mutableStateOf(false)
-    var saving by mutableStateOf(false)
-    var error by mutableStateOf<Int?>(null)
-    var store by mutableStateOf<ResponseHighlightStore?>(null)
-    var save: (List<ResponseMark>) -> Unit = {}
-}
-
-private val LocalResponseHighlights = staticCompositionLocalOf<ResponseHighlights?> { null }
-private val LocalResponseDocument = staticCompositionLocalOf<String?> { null }
+internal val LocalResponseHighlights = staticCompositionLocalOf<ResponseHighlights?> { null }
+internal val LocalResponseDocument = staticCompositionLocalOf<String?> { null }
 
 internal const val CHAT_CONTROLS_REVEAL_MS = 1_500
 internal const val CHAT_CONTROLS_HIDE_MS = 240
@@ -105,6 +78,8 @@ internal fun ResponseActionHost(
     allowHighlight: Boolean,
     readOnlyHighlights: Boolean = false,
     startHighlight: Boolean = false,
+    initialIsolationColor: Int? = null,
+    onHighlightTap: ((Int) -> Unit)? = null,
     pinnedTools: (@Composable () -> Unit)? = null,
     timestamp: String = "",
     prompt: Boolean = false,
@@ -120,69 +95,12 @@ internal fun ResponseActionHost(
     val pulse = remember(identity, motion) { Animatable(0f) }
     val highlightAction = allowHighlight && !readOnlyHighlights
     val enabled = actions.any { it.enabled } || sources != null || revision != null || highlightAction || timestamp.isNotBlank()
-    val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var revealed by remember(toolbarIdentity, enabled, reserveToolbar) { mutableStateOf(false) }
-    val highlights = remember(identity, persistentChatId, allowHighlight) { ResponseHighlights() }
-    LaunchedEffect(highlights) {
-        if (!allowHighlight) return@LaunchedEffect
-        if (persistentChatId == null) {
-            highlights.editing = startHighlight
-            return@LaunchedEffect
-        }
-        try {
-            val (store, marks) = withContext(Dispatchers.IO) {
-                val store = ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, highlightOwner(identity.toString()))
-                var marks = store.load()
-                if (marks.isEmpty()) {
-                    val legacy = ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, identity.toString()).load()
-                    if (legacy.isNotEmpty()) {
-                        store.save(emptyList(), legacy)
-                        ResponseHighlightStore(context.noBackupFilesDir, persistentChatId, identity.toString()).save(legacy, emptyList())
-                        marks = legacy
-                    }
-                }
-                store to marks
-            }
-            highlights.store = store
-            highlights.marks = marks
-            highlights.editing = startHighlight
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            highlights.error = R.string.response_highlights_load_failed
-        }
-    }
-    highlights.save = save@{ next ->
-        if (highlights.saving) return@save
-        if (next.size > ResponseHighlightStore.MAX_MARKS) {
-            highlights.error = R.string.response_highlights_limit
-            return@save
-        }
-        val before = highlights.marks
-        highlights.saving = true
-        scope.launch {
-            try {
-                if (persistentChatId != null) {
-                    val store = checkNotNull(highlights.store)
-                    withContext(Dispatchers.IO) {
-                        check(chatRenderCacheRetentionAllowed())
-                        store.save(before, next)
-                    }
-                }
-                highlights.marks = next
-                highlights.error = null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                highlights.error = R.string.response_highlights_save_failed
-            } finally {
-                highlights.saving = false
-            }
-        }
-    }
+    val highlights = rememberResponseHighlights(identity, persistentChatId, allowHighlight, readOnlyHighlights, startHighlight, initialIsolationColor)
+    highlights.previewTap = onHighlightTap
     val pinned = pinRevisions || reading.alwaysShowActions || pinnedTools != null
-    val visible = revealed || pinned
+    val visible = revealed || pinned || highlights.editing
     val label = stringResource(if (visible) R.string.response_hide_actions else R.string.message_actions)
     // Keep the same gesture recognizer while preferences, callbacks or the selected revision change.
     val tapMessage by rememberUpdatedState {
@@ -255,11 +173,6 @@ internal fun ResponseActionHost(
                 Row(Modifier.testTag("response_actions"), verticalAlignment = Alignment.CenterVertically) {
                     if (highlights.editing) {
                         TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.done)) }
-                        if (highlights.marks.isNotEmpty()) {
-                            TextButton(enabled = !highlights.saving, onClick = { highlights.save(emptyList()) }) {
-                                Text(stringResource(R.string.response_clear_highlights))
-                            }
-                        }
                     } else {
                         pinnedTools?.invoke()
                         val buttons = actions.filter { it.enabled }.map { action ->
@@ -269,11 +182,18 @@ internal fun ResponseActionHost(
                             })
                         }.toMutableList()
                         if (highlightAction) {
-                            buttons += BubbleAction(
-                                stringResource(R.string.response_highlight),
-                                Icons.Rounded.Highlight,
-                                persistentChatId == null || highlights.store != null
-                            ) { highlights.editing = true }
+                            val ready = !highlights.saving && (persistentChatId == null || highlights.store != null)
+                            buttons += BubbleAction(stringResource(R.string.response_highlight), Icons.Rounded.Highlight, ready) {
+                                highlights.editOrSelect()
+                            }
+                            if (highlights.marks.isNotEmpty()) {
+                                buttons += BubbleAction(stringResource(R.string.highlighter_list), Icons.AutoMirrored.Rounded.FormatListBulleted, ready) {
+                                    highlights.open(showList = true)
+                                }
+                                buttons += BubbleAction(stringResource(R.string.highlighter_add), Icons.Rounded.Add, ready) {
+                                    highlights.editing = true
+                                }
+                            }
                         }
                         val capacity = if (sources == null) slots else (slots - 1).coerceAtLeast(1)
                         ResponseButtons(identity, visible, buttons, capacity)
@@ -289,6 +209,7 @@ internal fun ResponseActionHost(
                 modifier = Modifier.padding(8.dp)
             )
         }
+        HighlightSheetForReply(highlights)
         highlights.error?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -389,71 +310,5 @@ internal fun ResponseDocument(identity: Any, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalResponseDocument provides identity.toString()) {
         SelectionContainer(content = content)
-    }
-}
-
-/** Apply offsets after Markdown has formed the final visible text. Normal rendering retains every link and annotation. */
-@Composable
-internal fun ResponsePage(
-    page: String,
-    text: AnnotatedString,
-    style: TextStyle,
-    render: @Composable (AnnotatedString) -> Unit
-) {
-    val highlights = LocalResponseHighlights.current
-    val document = LocalResponseDocument.current
-    if (highlights == null || document == null || !highlights.editing && highlights.marks.isEmpty()) {
-        render(text)
-        return
-    }
-    val key = remember(page, text.text) { responsePageKey("shared-response-v2", page, text.text) }
-    val legacyKey = remember(document, page, text.text) { responsePageKey(document, page, text.text) }
-    val marks = remember(highlights.marks, key, legacyKey) {
-        highlights.marks.filter { it.matches(key, text.text) || it.matches(legacyKey, text.text) }
-    }
-    val marker = androidx.compose.ui.graphics.Color(0xFFFFD600)
-    val marked = remember(text, marks, marker) {
-        if (marks.isEmpty()) {
-            text
-        } else {
-            AnnotatedString.Builder(text).apply {
-                marks.forEach { addStyle(SpanStyle(background = androidx.compose.ui.graphics.Color(it.color).copy(alpha = .48f)), it.start, it.end) }
-            }.toAnnotatedString()
-        }
-    }
-    if (!highlights.editing) {
-        render(marked)
-        return
-    }
-    var selection by remember(key) { mutableStateOf(TextRange.Zero) }
-    var focused by remember(key) { mutableStateOf(false) }
-    val foreground = if (style.color == androidx.compose.ui.graphics.Color.Unspecified) androidx.compose.material3.LocalContentColor.current else style.color
-    Column {
-        HighlightPalette(highlights.color, highlights.label) { color, label ->
-            highlights.color = color
-            highlights.label = label
-        }
-        BasicTextField(
-            value = TextFieldValue(marked, selection),
-            onValueChange = { if (it.text == text.text) selection = it.selection },
-            readOnly = true,
-            textStyle = style.copy(color = foreground),
-            modifier = Modifier.fillMaxWidth().testTag("response_highlight_editor").onFocusChanged { focused = it.isFocused }
-        )
-        if (focused && !selection.collapsed) {
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton(
-                    enabled = !highlights.saving,
-                    onClick = { highlights.save(highlights.marks.map { if (it.page == legacyKey) it.copy(page = key) else it }.paintSelection(key, text.text, selection.start, selection.end, highlights.color, highlights.label)) }
-                ) { Text(stringResource(R.string.response_highlight)) }
-                if (marks.any { it.start < selection.max && it.end > selection.min }) {
-                    TextButton(
-                        enabled = !highlights.saving,
-                        onClick = { highlights.save(highlights.marks.map { if (it.page == legacyKey) it.copy(page = key) else it }.editSelection(key, text.text, selection.start, selection.end, true)) }
-                    ) { Text(stringResource(R.string.response_erase_highlight)) }
-                }
-                TextButton(onClick = { highlights.editing = false }) { Text(stringResource(R.string.cancel)) }
-            }
-        }
     }
 }

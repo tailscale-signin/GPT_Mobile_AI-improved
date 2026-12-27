@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,12 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,8 +26,10 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
@@ -35,11 +40,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +55,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,11 +63,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +87,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as Alert
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog as Dialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationHost
 import dev.chungjungsoo.gptmobile.util.getPlatformName
 import java.text.DateFormat
 import java.util.Date
@@ -108,7 +118,13 @@ internal fun FavoritesTopBar(query: String, onQuery: (String) -> Unit, onSetting
                 } else {
                     null
                 },
-                shape = RoundedCornerShape(28.dp),
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary
+                ),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("favorite_search")
             )
@@ -120,7 +136,7 @@ internal fun FavoritesTopBar(query: String, onQuery: (String) -> Unit, onSetting
 }
 
 private enum class FavoriteAction { OPEN, HIGHLIGHT, TOOLS, COPY_TEXT, COPY_MARKDOWN }
-private data class FavoriteDetail(val reply: FavoritePreview, val action: FavoriteAction)
+private data class FavoriteDetail(val reply: FavoritePreview, val action: FavoriteAction, val isolationColor: Int?)
 
 @Composable
 internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onChat: (ChatRoomV2, Int?) -> Unit) {
@@ -138,18 +154,28 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
-    LaunchedEffect(selected, query, state.pageNumber) {
+    val messages = state.page.messages
+    val highlights = rememberFavoriteHighlights(messages, model::loadFavoritePreview)
+    val palette = favoritePalette(messages.flatMap { highlights[it.id]?.inks.orEmpty() })
+    var filter by rememberSaveable(selected, query, state.pageNumber) { mutableStateOf<Int?>(null) }
+    val activeFilter = filter?.takeIf { color -> palette.any { it.color == color } }
+    val filtered = if (activeFilter == null) messages else messages.filter { highlights[it.id]?.includes(activeFilter) == true }
+    val paged = state.pageNumber > 1 || state.page.next != null
+    LaunchedEffect(highlights.size, activeFilter, filter) {
+        if (highlights.size == messages.size && activeFilter == null) filter = null
+    }
+    LaunchedEffect(selected, query, state.pageNumber, filter) {
         pending?.cancel()
         listState.scrollToItem(0)
     }
 
-    fun act(message: MessageV2, action: FavoriteAction) {
+    fun act(message: MessageV2, action: FavoriteAction, color: Int? = null) {
         pending?.cancel()
         pending = scope.launch {
             val full = model.openFavorite(message) ?: return@launch
             when (action) {
                 FavoriteAction.COPY_TEXT, FavoriteAction.COPY_MARKDOWN -> copyFavorite(context, full.message, action == FavoriteAction.COPY_MARKDOWN)
-                else -> detail = FavoriteDetail(full, action)
+                else -> detail = FavoriteDetail(full, action, color?.takeIf { full.persistHighlights && full.message.activeRevisionIndex == message.activeRevisionIndex })
             }
         }
     }
@@ -165,6 +191,17 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (state.error == null) {
+                    item(key = "palette") {
+                        FavoritePaletteHeader(
+                            count = messages.size,
+                            page = state.pageNumber.takeIf { paged },
+                            inks = palette,
+                            filter = activeFilter,
+                            onFilter = { filter = it }
+                        )
+                    }
+                }
                 if (state.error != null) {
                     item {
                         Column(Modifier.fillParentMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -172,19 +209,20 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                             TextButton(onClick = model::retryFavoritePage) { Text(stringResource(R.string.retry)) }
                         }
                     }
-                } else if (state.page.messages.isEmpty()) {
+                } else if (messages.isEmpty()) {
                     item {
-                        FavoriteEmptyState(query, selected, state.pageNumber > 1 || state.page.next != null)
+                        FavoriteEmptyState(query, selected, paged)
                     }
                 }
-                items(state.page.messages, key = { it.id }) { message ->
+                items(filtered, key = { it.id }) { message ->
                     FavoriteReplyCard(
                         message = message,
                         platform = profiles.getPlatformName(message.platformType.orEmpty()),
                         group = assignments[message.id],
                         groups = groups,
                         loadPreview = model::loadFavoritePreview,
-                        detailOpen = detail?.reply?.message?.id == message.id,
+                        highlights = highlights[message.id] ?: FavoriteHighlights(),
+                        onIsolate = { act(message, FavoriteAction.OPEN, it) },
                         onOpen = { act(message, FavoriteAction.OPEN) },
                         onHighlight = { act(message, FavoriteAction.HIGHLIGHT) },
                         onTools = { act(message, FavoriteAction.TOOLS) },
@@ -194,7 +232,7 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                         onCreate = { creatingFor = message.id }
                     )
                 }
-                if (state.pageNumber > 1 || state.page.next != null) {
+                if (paged) {
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             TextButton(enabled = state.pageNumber > 1, onClick = model::previousFavoritePage) { Text("Previous") }
@@ -216,24 +254,33 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
             emptyList()
         }
         Dialog(onDismissRequest = { detail = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize().systemBarsPadding(), color = MaterialTheme.colorScheme.surface) {
-                Column {
-                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { detail = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
-                        Text(profiles.getPlatformName(message.platformType.orEmpty()), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
-                        FavoriteFolderButton(groups, assignments[message.id], { model.assignFavoriteMessageGroup(message.id, it) }, { creatingFor = message.id })
-                        IconButton(onClick = {
-                            model.getChatRoom(message.chatId) { room ->
-                                if (room != null && detail == opened) {
-                                    detail = null
-                                    onChat(room, message.id)
+            HighlightIsolationHost {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.systemBarsPadding()) {
+                        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { detail = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
+                            Text(profiles.getPlatformName(message.platformType.orEmpty()), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+                            FavoriteFolderButton(groups, assignments[message.id], { model.assignFavoriteMessageGroup(message.id, it) }, { creatingFor = message.id })
+                            IconButton(onClick = {
+                                model.getChatRoom(message.chatId) { room ->
+                                    if (room != null && detail == opened) {
+                                        detail = null
+                                        onChat(room, message.id)
+                                    }
                                 }
-                            }
-                        }) { Icon(Icons.Rounded.ChatBubbleOutline, "View in chat") }
-                        IconButton(onClick = { removingId = message.id }) { Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite)) }
+                            }) { Icon(Icons.Rounded.ChatBubbleOutline, "View in chat") }
+                            IconButton(onClick = { removingId = message.id }) { Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite)) }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                        FavoriteReplyContent(
+                            message = message,
+                            persistent = opened.reply.persistHighlights,
+                            tools = tools,
+                            startHighlight = opened.action == FavoriteAction.HIGHLIGHT,
+                            startTools = opened.action == FavoriteAction.TOOLS,
+                            initialIsolationColor = opened.isolationColor
+                        )
                     }
-                    HorizontalDivider()
-                    FavoriteReplyContent(message, opened.reply.persistHighlights, tools, opened.action == FavoriteAction.HIGHLIGHT, opened.action == FavoriteAction.TOOLS)
                 }
             }
         }
@@ -289,7 +336,31 @@ internal fun FavoriteEmptyState(query: String, folder: String, otherPages: Boole
         folder != FavoriteFolders.ALL -> "No replies in this folder yet."
         else -> "Tap the star on a reply to save it here."
     }
-    Text(message, Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Box(
+            Modifier.size(72.dp).background(
+                Brush.linearGradient(listOf(colors.primary.copy(alpha = .20f), colors.primary.copy(alpha = .04f))),
+                CircleShape
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                when {
+                    query.isNotBlank() -> Icons.Rounded.Search
+                    folder == FavoriteFolders.ALL -> Icons.Rounded.CollectionsBookmark
+                    else -> Icons.Rounded.FolderOpen
+                },
+                null,
+                Modifier.size(32.dp)
+            )
+        }
+        Text(message, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable
@@ -312,7 +383,19 @@ internal fun FavoriteFolderStrip(
                 FilterChip(
                     selected = group == selected,
                     onClick = { onSelect(group) },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = CircleShape,
+                    leadingIcon = if (group == selected) {
+                        { Icon(if (group == FavoriteFolders.ALL) Icons.Rounded.Star else Icons.Rounded.FolderOpen, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                    } else {
+                        null
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    border = null,
                     label = { Text(group, Modifier.widthIn(max = 152.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
@@ -344,7 +427,8 @@ internal fun FavoriteReplyCard(
     group: String?,
     groups: List<String>,
     loadPreview: suspend (MessageV2) -> FavoritePreview?,
-    detailOpen: Boolean = false,
+    highlights: FavoriteHighlights? = null,
+    onIsolate: ((Int) -> Unit)? = null,
     onOpen: () -> Unit,
     onHighlight: () -> Unit,
     onTools: () -> Unit,
@@ -354,24 +438,36 @@ internal fun FavoriteReplyCard(
     onCreate: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val info = highlights ?: rememberFavoriteHighlights(listOf(message), loadPreview)[message.id] ?: FavoriteHighlights()
     val date = remember(message.createdAt) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(message.createdAt * 1000L)) }
     Card(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().testTag("favorite_reply_${message.id}"),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.24f)),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .35f)),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(platform, style = MaterialTheme.typography.titleSmall, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (group == null) date else "$date · $group", style = MaterialTheme.typography.labelSmall, color = colors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.linearGradient(listOf(colors.primary.copy(alpha = .065f), Color.Transparent)))
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(36.dp).background(colors.primary.copy(alpha = .13f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(18.dp))
+                }
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(platform, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (group == null) date else "$date  ·  $group", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = onRemove) { Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite), tint = colors.primary) }
             }
-            key(detailOpen) { FavoriteCardPreview(message, loadPreview) }
-            HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.primary.copy(alpha = .15f))
+            FavoriteCardPreview(message, info, onIsolate = onIsolate, load = loadPreview)
+            FavoriteInkRow(message.id, info.inks) { color -> onIsolate?.invoke(color) ?: onOpen() }
+            HorizontalDivider(Modifier.padding(top = if (info.inks.isEmpty()) 14.dp else 2.dp), color = colors.outlineVariant.copy(alpha = .28f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onHighlight) { Icon(Icons.Rounded.Highlight, stringResource(R.string.response_highlight), tint = colors.primary) }
                 IconButton(onClick = onTools) { Icon(Icons.Rounded.Build, "Highlight tools", tint = colors.primary) }

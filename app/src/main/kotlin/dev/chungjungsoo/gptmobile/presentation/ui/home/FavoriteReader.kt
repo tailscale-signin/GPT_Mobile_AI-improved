@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
@@ -34,12 +36,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
-import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
-import dev.chungjungsoo.gptmobile.data.conversation.highlightOwner
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
-import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantChronologicalContent
@@ -80,12 +79,12 @@ internal suspend fun copyFavorite(context: android.content.Context, message: Mes
 }
 
 @Composable
-internal fun FavoriteReplyContent(message: MessageV2, persistent: Boolean, tools: List<ToolEvent>, startHighlight: Boolean, startTools: Boolean) {
+internal fun FavoriteReplyContent(message: MessageV2, persistent: Boolean, tools: List<ToolEvent>, startHighlight: Boolean, startTools: Boolean, initialIsolationColor: Int? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val text = remember(message) { message.effectiveContent() }
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
-    val identity = "${message.id}:${message.platformType.orEmpty()}:${message.effectiveRunId().orEmpty()}:${message.activeRevisionIndex}:"
+    val identity = message.favoriteResponseIdentity()
     val scroll = rememberScrollState()
     var showTools by rememberSaveable(identity) { mutableStateOf(startTools) }
     ResponseActionHost(
@@ -96,6 +95,7 @@ internal fun FavoriteReplyContent(message: MessageV2, persistent: Boolean, tools
         },
         allowHighlight = text.isNotBlank(),
         startHighlight = startHighlight,
+        initialIsolationColor = initialIsolationColor,
         pinnedTools = {
             FavoriteCopyButton { markdown -> scope.launch { copyFavorite(context, message, markdown) } }
             TextButton(onClick = {
@@ -150,54 +150,41 @@ internal fun FavoriteReplyContent(message: MessageV2, persistent: Boolean, tools
 }
 
 @Composable
-internal fun FavoriteCardPreview(message: MessageV2, load: suspend (MessageV2) -> FavoritePreview?) {
-    val context = LocalContext.current.applicationContext
-    var preview by remember(message) { mutableStateOf<FavoritePreview?>(null) }
+internal fun FavoriteCardPreview(
+    message: MessageV2,
+    highlights: FavoriteHighlights? = null,
+    onIsolate: ((Int) -> Unit)? = null,
+    load: suspend (MessageV2) -> FavoritePreview?
+) {
+    val preview = (highlights ?: rememberFavoriteHighlights(listOf(message), load)[message.id])?.preview
     var snippet by remember(message) { mutableStateOf(message.content.take(240)) }
     LaunchedEffect(message) {
-        // Avoid decoding a complete transcript for every visible card. Only marked replies
-        // need the original Markdown layout to position saved ranges correctly.
         snippet = withContext(Dispatchers.Default) { favoritePlainText(message.content.take(240)) }
-        if (message.id <= 0 || message.chatId <= 0 || !chatRenderCacheRetentionAllowed()) return@LaunchedEffect
-        val hasMarks = withContext(Dispatchers.IO) {
-            val owner = highlightOwner("${message.id}:::${message.activeRevisionIndex}:")
-            try {
-                ResponseHighlightStore(context.noBackupFilesDir, message.chatId, owner).load().isNotEmpty()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                false
-            }
-        }
-        if (hasMarks) {
-            preview = load(message)?.takeIf {
-                it.persistHighlights &&
-                    it.message.activeRevisionIndex == message.activeRevisionIndex &&
-                    it.message.effectiveContent().length <= 4096 &&
-                    it.message.effectiveTimeline().size <= 32
-            }
-        }
     }
-    val full = preview
-    if (full == null) {
-        Text(snippet.ifBlank { "Open saved reply" }, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
+    if (preview == null) {
+        Text(snippet.ifBlank { "Open saved reply" }, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
     } else {
-        FavoriteHighlightedPreview(full.message, full.persistHighlights)
+        FavoriteHighlightedPreview(preview, onIsolate)
     }
 }
 
 @Composable
-private fun FavoriteHighlightedPreview(message: MessageV2, persistHighlights: Boolean) {
+private fun FavoriteHighlightedPreview(message: MessageV2, onIsolate: ((Int) -> Unit)?) {
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
-    val identity = "${message.id}:${message.platformType.orEmpty()}:${message.effectiveRunId().orEmpty()}:${message.activeRevisionIndex}:"
+    val identity = message.favoriteResponseIdentity()
     ResponseActionHost(
         identity = identity,
         actions = emptyList(),
-        persistentChatId = message.chatId.takeIf { persistHighlights && it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
+        persistentChatId = message.chatId.takeIf { it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
         allowHighlight = true,
-        readOnlyHighlights = true
+        readOnlyHighlights = true,
+        onHighlightTap = onIsolate
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 140.dp).clipToBounds()) {
+        // Keep the real paragraph layout for mark offsets. Clip the card, never the source text.
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 140.dp).clipToBounds()
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+        ) {
             AssistantChronologicalContent(
                 timeline = remember(message) { message.effectiveTimeline() },
                 toolEvents = emptyList(), fallbackText = message.effectiveContent(), fallbackThoughts = "",

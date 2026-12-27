@@ -1,0 +1,124 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.home
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents
+import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.INLINE_RESPONSE_RENDER_CHARACTERS
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatRenderCacheRetentionAllowed
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal data class FavoriteInk(val color: Int, val label: String, val count: Int)
+
+internal data class FavoriteHighlights(
+    val inks: List<FavoriteInk> = emptyList(),
+    val preview: MessageV2? = null
+) {
+    fun includes(color: Int?): Boolean = color == null || inks.any { it.color == color }
+}
+
+internal fun MessageV2.favoriteResponseIdentity(): String =
+    "$id:${platformType.orEmpty()}:${effectiveRunId().orEmpty()}:$activeRevisionIndex:"
+
+// Opacity and custom display names can differ for the same ink. Isolation is by colour.
+internal fun favoritePalette(inks: List<FavoriteInk>): List<FavoriteInk> =
+    inks.groupBy { it.color }.values.map { group -> group.first().copy(count = group.sumOf { it.count }) }
+
+internal fun summarizeFavoriteHighlights(
+    snippet: MessageV2,
+    reply: FavoritePreview?,
+    marks: List<ResponseMark>
+): FavoriteHighlights {
+    val full = reply?.message ?: return FavoriteHighlights()
+    if (!reply.persistHighlights ||
+        marks.isEmpty() ||
+        full.chatId != snippet.chatId ||
+        full.id != snippet.id ||
+        full.platformType != snippet.platformType ||
+        full.activeRevisionIndex != snippet.activeRevisionIndex ||
+        full.effectivePrivacyProtectedValues().isNotEmpty()
+    ) {
+        return FavoriteHighlights()
+    }
+
+    val inks = favoritePalette(
+        marks.map {
+            val name = it.label.trim().ifBlank { "#" + (it.color and 0xffffff).toString(16).padStart(6, '0').uppercase() }
+            FavoriteInk(it.color, name, 1)
+        }
+    )
+    // Large replies still expose all their colours. Only the inline rendering is bounded.
+    val timeline = full.effectiveTimeline()
+    val withinPreviewBudget = full.effectiveContent().length <= INLINE_RESPONSE_RENDER_CHARACTERS &&
+        timeline.size <= 32 &&
+        timeline.sumOf { it.content.length.toLong() } <= INLINE_RESPONSE_RENDER_CHARACTERS
+    return FavoriteHighlights(inks, full.takeIf { withinPreviewBudget })
+}
+
+private val favoriteInkDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+internal suspend fun readFavoriteHighlights(
+    root: File,
+    message: MessageV2,
+    load: suspend (MessageV2) -> FavoritePreview?
+): FavoriteHighlights {
+    if (message.id <= 0 || message.chatId <= 0 || !chatRenderCacheRetentionAllowed()) return FavoriteHighlights()
+    return try {
+        val marks = ResponseHighlightStore.forResponse(root, message.chatId, message.favoriteResponseIdentity()).load()
+        if (marks.isEmpty()) return FavoriteHighlights()
+        val full = load(message)
+        if (!chatRenderCacheRetentionAllowed()) return FavoriteHighlights()
+        summarizeFavoriteHighlights(message, full, marks)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // One unreadable annotation file must not hide the saved reply or its neighbours.
+        FavoriteHighlights()
+    }
+}
+
+/** Only the current page is observed. Drop annotations as soon as the privacy boundary changes. */
+@Composable
+internal fun rememberFavoriteHighlights(
+    messages: List<MessageV2>,
+    load: suspend (MessageV2) -> FavoritePreview?
+): Map<Int, FavoriteHighlights> {
+    val context = LocalContext.current.applicationContext
+    val privateSession by IssueReportIncidents.privateSession.collectAsStateWithLifecycle()
+    val allowed = !privateSession && chatRenderCacheRetentionAllowed()
+    val latestLoad by rememberUpdatedState(load)
+    val results = remember(messages, allowed) { mutableStateMapOf<Int, FavoriteHighlights>() }
+    LaunchedEffect(messages, allowed) {
+        if (!allowed || messages.isEmpty()) return@LaunchedEffect
+        val root = withContext(favoriteInkDispatcher) { context.noBackupFilesDir }
+        messages.filter { it.id > 0 && it.chatId > 0 }.groupBy { it.chatId }.forEach { (chatId, replies) ->
+            launch {
+                ResponseHighlightStore.changes(root, chatId).collectLatest {
+                    val loader = latestLoad
+                    val summaries = withContext(favoriteInkDispatcher) {
+                        replies.associate { it.id to readFavoriteHighlights(root, it, loader) }
+                    }
+                    if (chatRenderCacheRetentionAllowed()) results.putAll(summaries)
+                }
+            }
+        }
+    }
+    return results
+}

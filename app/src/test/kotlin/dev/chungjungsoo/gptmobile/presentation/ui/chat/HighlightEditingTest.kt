@@ -1,0 +1,75 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HighlightEditingTest {
+    private val first = ResponseMark("prose", 0, 5)
+    private val second = ResponseMark("code", 9, 12, opacity = 84)
+    private val blue = first.copy(start = 6, end = 12, color = 0xFF64B5F6.toInt(), label = "Blue")
+    private val original = listOf(first, blue, second)
+
+    @Test fun groupEditsFollowOriginalRgbDespiteOpacityAndCanBeRevertedBeforeSaving() {
+        val editor = HighlightDraft(original, 0)
+        editor.colour(0xFF8EE8DD.toInt(), "Mint")
+        editor.opacity(70)
+        assertEquals(original.drop(1), editor.result().drop(1))
+        editor.group = true
+        assertEquals(listOf(first, second), editor.targets)
+        assertEquals(listOf(70, 48, 70), editor.result().map { it.opacity })
+        editor.group = false
+        assertEquals(second, editor.result().last())
+        editor.group = true
+        editor.moveTo(-1)
+        assertEquals("Mint", editor.mark.label)
+        assertEquals(84, original.last().opacity)
+        editor.moveTo(1)
+        assertEquals(blue, editor.mark)
+        assertEquals(original.map { it.page to it.start }, editor.result().map { it.page to it.start })
+    }
+
+    @Test fun selectionReplacesOnlyItsOwnRangeAndKeepsUnrenderedPages() {
+        val range = HighlightSelection("prose", "legacy", "Hello world!", 1, 4)
+        val provisional = HighlightEntry(first.copy(start = 1, end = 4), "ell")
+        val editor = HighlightRequest(listOf(provisional), original, 0, false, range)
+        val custom = provisional.mark.copy(color = 0xFF8EE8DD.toInt(), opacity = 68, label = "Mint")
+        val result = editor.saved(listOf(custom))
+        assertTrue(result.containsAll(listOf(first.copy(end = 1), first.copy(start = 4), blue, second, custom)))
+        val edit = HighlightRequest(listOf(HighlightEntry(first, "Hello")), original, 0, false)
+        assertEquals(original.drop(1), edit.saved(listOf(first.copy(opacity = 27))).drop(1))
+    }
+
+    @Test fun bulkEditsIncludeUnloadedSectionsAndRepeatedBlocksStaySeparate() {
+        val left = first.copy(block = 1)
+        val right = first.copy(block = 4)
+        val state = ResponseHighlights(false)
+        state.marks = listOf(left, right)
+        state.pages.add(HighlightPage("Hello", listOf(left)))
+        state.open(left)
+        val request = checkNotNull(state.sheet)
+        val draft = HighlightDraft(request.entries.map { it.mark }, request.index)
+        draft.group = true
+        draft.opacity(73)
+        assertEquals(listOf(left.copy(opacity = 73), right.copy(opacity = 73)), request.saved(draft.result()))
+        assertEquals(listOf(left, right), draft.targets)
+        val selection = HighlightSelection("prose", "legacy", "Hello", 0, 5, block = 1)
+        assertEquals(listOf(right), selection.replace(state.marks, null))
+    }
+
+    @Test fun inkKeepsContrastOnLightAndDarkSurfacesAtAllStrengths() {
+        for (base in listOf(Color.White, Color(0xFF040A0E))) {
+            for (ink in listOf(0xFFFFD600, 0xFF66BB6A, 0xFFF48FB1, 0xFF64B5F6, 0xFFB29AFF, 0xFF112233)) {
+                for (opacity in 15..100) {
+                    val fill = highlightFill(first.copy(color = ink.toInt(), opacity = opacity), base)
+                    val a = fill.luminance() + .05f
+                    val b = highlightInk(fill).luminance() + .05f
+                    assertTrue(maxOf(a, b) / minOf(a, b) >= 4.5f)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,255 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
+import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import dev.chungjungsoo.gptmobile.data.conversation.editSelection
+import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal val LocalHighlightBlock = staticCompositionLocalOf { -1 }
+
+internal data class HighlightSelection(val key: String, val legacyKey: String, val text: String, val start: Int, val end: Int, val block: Int = -1) {
+    fun replace(current: List<ResponseMark>, ink: ResponseMark?): List<ResponseMark> {
+        val (otherBlocks, active) = current.partition { it.block >= 0 && it.block != block }
+        val normalized = active.map { if (it.page == legacyKey) it.copy(page = key, block = block) else it }
+        return otherBlocks + if (ink == null) {
+            normalized.editSelection(key, text, start, end, true)
+        } else {
+            normalized.paintSelection(key, text, start, end, ink.color, ink.label, ink.opacity, block)
+        }
+    }
+}
+
+internal data class HighlightRequest(
+    val entries: List<HighlightEntry>,
+    val before: List<ResponseMark>,
+    val index: Int,
+    val list: Boolean,
+    val selection: HighlightSelection? = null
+) {
+    fun saved(result: List<ResponseMark>): List<ResponseMark> {
+        if (selection != null) return selection.replace(before, result.single())
+        // Preserve any unrendered pages and original file ordering.
+        val replacements = entries.map { it.mark }.zip(result).toMap()
+        return before.map { replacements[it] ?: it }
+    }
+}
+
+internal class ResponseHighlights(val readOnly: Boolean) {
+    var requestedBlock by mutableStateOf<Int?>(null)
+    var otherPassage: (ResponseMark) -> String = { it.label }
+    var previewTap: ((Int) -> Unit)? = null
+    var marks by mutableStateOf(emptyList<ResponseMark>())
+    val pages = mutableStateListOf<HighlightPage>()
+    var editing by mutableStateOf(false)
+    var saving by mutableStateOf(false)
+    var error by mutableStateOf<Int?>(null)
+    var store by mutableStateOf<ResponseHighlightStore?>(null)
+    var sheet by mutableStateOf<HighlightRequest?>(null)
+    var commit: (List<ResponseMark>, Int) -> Unit = { _, _ -> }
+
+    fun editOrSelect() {
+        if (marks.isEmpty()) {
+            editing = true
+        } else {
+            val visible = pages.firstNotNullOfOrNull { page ->
+                val at = page.placement ?: return@firstNotNullOfOrNull null
+                page.fragments.firstOrNull { it.rect.translate(at.origin).overlaps(at.clip) }?.mark
+            }
+            open(visible)
+        }
+    }
+
+    fun open(mark: ResponseMark? = null, showList: Boolean = false) {
+        if (saving || readOnly) return
+        val rendered = pages.sortedBy { it.placement?.origin?.y ?: Float.MAX_VALUE }.flatMap { page ->
+            page.marks.sortedBy { it.start }.map { HighlightEntry(it, page.text.substring(it.start, it.end)) }
+        }.distinctBy { it.mark }
+        val known = rendered.mapTo(mutableSetOf()) { it.mark }
+        // Off-screen document sections are placeholders. They still participate in
+        // scoped edits, navigation, counts and clear-all, without retaining excerpts.
+        val deferred = marks.filterNot(known::contains).map { HighlightEntry(it, otherPassage(it)) }
+        val entries = (rendered + deferred).sortedBy { it.mark.block }
+        if (entries.isEmpty()) return
+        sheet = HighlightRequest(entries, marks, entries.indexOfFirst { it.mark == mark }.coerceAtLeast(0), showList)
+    }
+
+    suspend fun jump(targets: List<ResponseMark>): Boolean {
+        val target = targets.minByOrNull { it.block } ?: return false
+        val block = target.block.takeIf { it >= 0 }
+        requestedBlock = block
+        return try {
+            withTimeoutOrNull(5_000L) {
+                val (page, fragment) = snapshotFlow {
+                    pages.sortedBy { it.placement?.origin?.y ?: Float.MAX_VALUE }.firstNotNullOfOrNull { page ->
+                        if (page.placement == null) return@firstNotNullOfOrNull null
+                        page.fragments.firstOrNull { it.mark in targets && (block == null || it.mark.block == block) }?.let { page to it }
+                    }
+                }.first { it != null } ?: return@withTimeoutOrNull false
+                page.reveal(fragment.mark)
+                true
+            } ?: false
+        } finally {
+            requestedBlock = null
+        }
+    }
+
+    fun create(selection: HighlightSelection) {
+        if (saving || readOnly) return
+        val mark = ResponseMark(selection.key, selection.start, selection.end, block = selection.block)
+        if (!mark.matches(selection.key, selection.text)) return
+        val entry = HighlightEntry(mark, selection.text.substring(mark.start, mark.end))
+        sheet = HighlightRequest(listOf(entry), marks, 0, list = false, selection = selection)
+    }
+}
+
+@Composable
+internal fun rememberResponseHighlights(
+    identity: Any,
+    chatId: Int?,
+    enabled: Boolean,
+    readOnly: Boolean,
+    startHighlight: Boolean,
+    initialColor: Int?
+): ResponseHighlights {
+    val state = remember(identity, chatId, enabled, readOnly) { ResponseHighlights(readOnly) }
+    val overlay = LocalHighlightIsolation.current
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    state.otherPassage = {
+        if (it.block >= 0) context.getString(R.string.highlight_saved_section, it.block + 1) else context.getString(R.string.highlight_saved_passage, it.label)
+    }
+    LaunchedEffect(state) {
+        if (!enabled) return@LaunchedEffect
+        if (chatId == null) {
+            state.editing = startHighlight && !readOnly
+            return@LaunchedEffect
+        }
+        try {
+            val store = withContext(Dispatchers.IO) {
+                ResponseHighlightStore.forResponse(context.noBackupFilesDir, chatId, identity.toString())
+            }
+            store.changes.collect {
+                // Both the chat and its favourite can be open. A stale editor must
+                // reload the winning change even if the notification arrived mid-save.
+                var loaded: List<ResponseMark>
+                var version: Long
+                do {
+                    if (state.saving) snapshotFlow { state.saving }.first { !it }
+                    version = store.changes.value
+                    loaded = withContext(Dispatchers.IO) { store.load() }
+                } while (state.saving || version != store.changes.value)
+                if (state.store == null) state.editing = startHighlight && !readOnly && loaded.isEmpty()
+                if (state.marks != loaded) state.sheet = null
+                state.store = store
+                state.marks = loaded
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            state.store = null
+            state.error = R.string.response_highlights_load_failed
+        }
+    }
+    if (enabled && !readOnly && chatId != null && (startHighlight || initialColor != null)) {
+        LaunchedEffect(state, initialColor, startHighlight) {
+            // Consume only the opening request. A first-time selection must not reopen
+            // its editor when the first mark is saved later in this reader.
+            snapshotFlow { state.store != null || state.error != null }.first { it }
+            val opening = state.marks.filter { initialColor == null || it.color == initialColor }
+            if (opening.isEmpty()) return@LaunchedEffect
+            if (initialColor != null) {
+                overlay?.enter(initialColor)
+                state.jump(opening)
+            } else {
+                state.jump(opening)
+                state.editOrSelect()
+            }
+        }
+    }
+    state.commit = commit@{ next, removed ->
+        if (state.saving || readOnly || !enabled) return@commit
+        if (next.size > ResponseHighlightStore.MAX_MARKS) {
+            state.error = R.string.response_highlights_limit
+            return@commit
+        }
+        val before = state.marks
+        state.saving = true
+        scope.launch {
+            try {
+                if (chatId != null) {
+                    val store = checkNotNull(state.store)
+                    withContext(Dispatchers.IO) {
+                        check(chatRenderCacheRetentionAllowed())
+                        store.save(before, next)
+                    }
+                }
+                state.marks = next
+                state.error = null
+                state.editing = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                state.error = R.string.response_highlights_save_failed
+                return@launch
+            } finally {
+                state.saving = false
+            }
+            if (removed > 0 && overlay != null) {
+                val message = if (removed == 1) context.getString(R.string.highlight_erased) else context.getString(R.string.highlights_erased, removed)
+                overlay.feedback.currentSnackbarData?.dismiss()
+                val answer = overlay.feedback.showSnackbar(message, actionLabel = context.getString(R.string.highlight_undo), duration = androidx.compose.material3.SnackbarDuration.Short)
+                if (answer == SnackbarResult.ActionPerformed && state.marks == next) state.commit(before, 0)
+            }
+        }
+    }
+    return state
+}
+
+@Composable
+internal fun HighlightSheetForReply(state: ResponseHighlights) {
+    val scope = rememberCoroutineScope()
+    val feedback = LocalHighlightIsolation.current?.feedback
+    val context = LocalContext.current.applicationContext
+    val request = state.sheet ?: return
+    HighlightEditorSheet(
+        retainPalette = state.store != null,
+        entries = request.entries,
+        initialIndex = request.index,
+        isNew = request.selection != null,
+        showList = request.list,
+        onDismiss = { state.sheet = null },
+        onSave = { result ->
+            state.sheet = null
+            if (state.marks == request.before) state.commit(request.saved(result), 0)
+        },
+        onErase = { erased ->
+            state.sheet = null
+            if (state.marks == request.before) state.commit(request.before - erased.toSet(), erased.size)
+        },
+        onJump = { mark ->
+            state.sheet = null
+            scope.launch {
+                if (!state.jump(listOf(mark))) feedback?.showSnackbar(context.getString(R.string.highlight_scroll_to_find))
+            }
+        }
+    )
+}

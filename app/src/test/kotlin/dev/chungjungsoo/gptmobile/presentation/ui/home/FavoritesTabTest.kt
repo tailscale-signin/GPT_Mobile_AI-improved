@@ -88,4 +88,27 @@ class FavoritesTabTest {
         compose.onNodeWithContentDescription("Remove from favorites").performClick()
         compose.runOnIdle { assertEquals(listOf("open", "highlight", "tools", "text", "markdown", "Work", "remove"), calls) }
     }
+
+    @Test fun customSwatchesOpenTheCorrectColourAndFiltersCanBeCleared() {
+        val inks = (1..6).map { FavoriteInk(0xff900000.toInt() + it, "Custom $it", it) }
+        val taps = mutableListOf<Int?>()
+        compose.setContent {
+            MaterialTheme {
+                var filter by remember { mutableStateOf<Int?>(null) }
+                Column {
+                    FavoritePaletteHeader(1, null, inks, filter) {
+                        filter = it
+                        taps += it
+                    }
+                    FavoriteInkRow(271, inks) { taps += it }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Show all highlight colours").performClick()
+        compose.onNodeWithContentDescription("Isolate Custom 6, 6 highlights").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("favorite_ink_menu").performClick()
+        compose.onNodeWithContentDescription("Filter Custom 1, 1 highlight").performClick()
+        compose.onNodeWithTag("favorite_ink_menu").performClick()
+        compose.runOnIdle { assertEquals(listOf(inks.last().color, inks.first().color, null), taps) }
+    }
 }

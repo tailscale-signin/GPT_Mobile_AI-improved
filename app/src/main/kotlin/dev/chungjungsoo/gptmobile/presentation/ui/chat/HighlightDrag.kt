@@ -68,13 +68,32 @@ internal class HighlightField(val page: HighlightSelection, val prose: Boolean) 
         if (end == 0 || !point.isFinite) return null
         val caret = measured.getOffsetForPosition(point)
         if (caret !in 0..end) return null
-        // At a trailing edge the nearest caret is already past the touched character.
-        fun hit(index: Int) = index in 0 until end && !text[index].isWhitespace() && point in measured.getBoundingBox(index)
-        val index = if (hit(caret)) caret else characters.preceding(caret).takeIf(::hit) ?: return null
+        // At the join between text directions the closest caret can be the
+        // opposite end of the whole run. Check the visual line only on a miss.
+        fun hit(index: Int) = index in 0 until end && point in measured.getBoundingBox(index)
+        val index = if (hit(caret)) {
+            caret
+        } else {
+            characters.preceding(caret).takeIf(::hit) ?: run {
+                val line = measured.getLineForVerticalPosition(point.y)
+                if (point.x < measured.getLineLeft(line) || point.x >= measured.getLineRight(line)) return null
+                val start = measured.getLineStart(line)
+                val limit = minOf(end, measured.getLineEnd(line))
+                (start until limit).firstOrNull(::hit) ?: return null
+            }
+        }
+        if (text[index].isWhitespace()) return null
         val word = measured.getWordBoundary(index)
-        if (index in word && word.max <= end) return word
+        if (index in word && word.max <= end) {
+            // A word boundary can land inside a neighbouring joined emoji.
+            // Drop partial clusters, then fall back to the complete touched one.
+            val start = if (characters.isBoundary(word.min)) word.min else characters.following(word.min)
+            val stop = if (characters.isBoundary(word.max)) word.max else characters.preceding(word.max)
+            if (start >= 0 && index in start until stop) return TextRange(start, stop)
+        }
+        val start = if (characters.isBoundary(index)) index else characters.preceding(index)
         val next = characters.following(index)
-        return if (next > index && next <= end) TextRange(index, next) else null
+        return if (start >= 0 && next > index && next <= end) TextRange(start, next) else null
     }
 
     fun endpoint(point: Offset): TextRange? {

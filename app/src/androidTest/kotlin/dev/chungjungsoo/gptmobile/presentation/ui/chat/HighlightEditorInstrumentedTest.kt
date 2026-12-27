@@ -341,12 +341,12 @@ class HighlightEditorInstrumentedTest {
             fields[2].assertIsDisplayed()
         }
 
-        fun assertOrangeThroughFlowers() {
+        fun assertOrangeThroughFlowers(includePeriod: Boolean = false) {
             assertYellowMarks(
                 reply,
                 ResponseMark(sharedHighlightPageKey("prose:0:0", first), orange, first.length),
                 ResponseMark(sharedHighlightPageKey("prose:1:0", middle), 0, middle.length),
-                ResponseMark(sharedHighlightPageKey("prose:2:0", last), 0, last.indexOf('.'))
+                ResponseMark(sharedHighlightPageKey("prose:2:0", last), 0, last.indexOf('.') + if (includePeriod) 1 else 0)
             )
         }
     }
@@ -491,6 +491,60 @@ class HighlightEditorInstrumentedTest {
         compose.onNodeWithTag("highlight_sentence").assertIsDisplayed().performTouchInput { click() }
         val start = text.indexOf(sentence)
         assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), start, start + sentence.length))
+    }
+
+    @Test fun extendToMixedDirectionWordIncludesBothVisualEdges() {
+        val text = "Start here\nHi שלום!"
+        val reply = mountScrollableReply(text)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layout = field.editorLayout()
+        val start = text.indexOf("here")
+        val end = text.indexOf('!')
+        fun tap(index: Int, fraction: Float) {
+            val box = layout.getBoundingBox(index)
+            field.performTouchInput { click(box.center.copy(x = box.left + box.width * fraction)) }
+        }
+        tap(end - 1, .1f)
+        assertEquals(TextRange(text.indexOf("שלום"), end), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        tap(start + 1, .5f)
+        extendSelection()
+        tap(text.indexOf("שלום"), .9f)
+        assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), start, end))
+    }
+
+    @Test fun joinedEmojiAndAdjacentWordsKeepSeparateEndpoints() {
+        val developer = "👩‍💻"
+        val astronaut = "👩🏻‍🚀"
+        val text = "go${developer}up\nHi $astronaut"
+        val reply = mountScrollableReply(text)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layout = field.editorLayout()
+        fun select(token: String) {
+            val start = text.indexOf(token)
+            val point = layout.getBoundingBox(start).center
+            field.performTouchInput {
+                // These are three independent word selections, not a double or triple tap.
+                advanceEventTime(500)
+                click(point)
+            }
+            assertEquals(TextRange(start, start + token.length), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        }
+        select("go")
+        select("up")
+        select(developer)
+        extendSelection()
+        field.performTouchInput { click(layout.getBoundingBox(text.indexOf(astronaut)).center) }
+        assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), text.indexOf(developer), text.length))
+    }
+
+    @Test fun extendingBackwardThenChoosingSentencePreservesEveryParagraph() = with(ThreeParagraphReply()) {
+        val start = glyph(2, flowers + 1)
+        viewport.performTouchInput { click(start) }
+        extendSelection()
+        val end = glyph(0, orange + 1)
+        viewport.performTouchInput { click(end) }
+        compose.onNodeWithTag("highlight_sentence").assertIsDisplayed().performTouchInput { click() }
+        assertOrangeThroughFlowers(includePeriod = true)
     }
 
     @Test fun tapSelectsWholeSupplementaryCharacter() {

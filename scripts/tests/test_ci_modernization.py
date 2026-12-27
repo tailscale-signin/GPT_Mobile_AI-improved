@@ -483,6 +483,13 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.research.ResearchSourcePlanningTest',
             'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest',
             'dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest',
+            'dev.chungjungsoo.gptmobile.data.model.ResearchPresetPolicyTest',
+            'dev.chungjungsoo.gptmobile.data.pricing.ProviderPricingRepositoryTest',
+            'dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchDraftTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.researchInheritsTheProfileSelectedInNewChatForProcessingAndWriting',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.restoringOrChangingParticipantsDoesNotTurnDisabledResearchBackOn',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.researchStartupLinksDepthAndSourcesWithoutDispatchingOrChangingTheClock',
         })
         expected.update({
             'dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffortTest',

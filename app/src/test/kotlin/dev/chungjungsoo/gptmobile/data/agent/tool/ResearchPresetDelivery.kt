@@ -31,9 +31,8 @@ internal suspend fun verifyPresetDelivery(
     // 4K total context. Include multibyte presentation guidance in its allowance.
     val limits = TokenBudgetSettings(contextTokens = 4096)
     val writerProfile = requireNotNull(policy.writer.currentProfile(profiles))
-    val budget = ResearchProviderBudget.request(writerProfile, 2048, limits, report = true)
     val presentation = "\nCompare measured limits — résumé — 要約. Preserve citations. ".repeat(3)
-    val packet = ResearchDeliveryPacket.forWriter(snapshot, detail, emptyMap(), snapshot.task, presentation, budget.inputTokens)
+    val packet = ResearchDeliveryPacket.forWriter(snapshot, detail, emptyMap(), snapshot.task, presentation, writerProfile, 2048, limits)
     val prompt = ResearchDeliveryPacket.reportPrompt(snapshot.task, packet.writerContext() + presentation)
     val envelope = ResearchProviderBudget.compileReport(writerProfile, prompt, 2048, limits)
     assertTrue(envelope.fits)

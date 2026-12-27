@@ -1,11 +1,17 @@
 package dev.chungjungsoo.gptmobile.data.research.delivery
 
+import dev.chungjungsoo.gptmobile.data.context.ContextBudgetService
+import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
+import dev.chungjungsoo.gptmobile.data.research.ResearchContextCapacity
+import dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState
 import dev.chungjungsoo.gptmobile.data.research.applicablePublicationObservations
+import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion
 import dev.chungjungsoo.gptmobile.data.research.currentReviewRecord
 import dev.chungjungsoo.gptmobile.data.research.hasPublicCaptureProjection
@@ -242,8 +248,51 @@ data class ResearchDeliveryPacket(
 
         internal fun reportPrompt(task: String, instruction: String) = "Accepted task:\n$task\n\n$instruction"
 
-        /** Measure the same UTF-8 text the writer receives. The system, output and safety reservations are already excluded. */
+        /** Recover evidence locally before dispatch. A writer repair cannot restore a question missing from its packet. */
         internal fun forWriter(
+            snapshot: ResearchSnapshot,
+            detail: ResearchReportDetail,
+            studyFields: Map<String, JsonObject>,
+            task: String,
+            presentation: String,
+            profile: PlatformV2,
+            requestedOutput: Int,
+            settings: TokenBudgetSettings,
+            observed: ResearchContextCapacity? = null
+        ): ResearchDeliveryPacket {
+            fun allowance(output: Int) = ResearchProviderBudget.request(profile, output, settings, observed, report = true)
+            fun pack(input: Int) = fitWriter(snapshot, detail, studyFields, task, presentation, input)
+            val initial = allowance(requestedOutput)
+            var best = pack(initial.inputTokens)
+            if (initial.outputTokens <= 512 || best.omitted["readableByBudget"] == 0 && best.omitted["claimsByBudget"] == 0) return best
+
+            val questions = snapshot.questionPlan
+            fun covered(packet: ResearchDeliveryPacket) = assessResearchCoverage(questions, packet.claims, packet.studies).coveredQuestionIds
+            var covered = covered(best)
+            val supported = if (covered.size == questions.size) covered else assessResearchCoverage(questions, snapshot.claims, snapshot.sources).coveredQuestionIds
+            // Only trade optional output for a missing source, claim or supported question.
+            // Fixed and reasoning routes can decline every smaller reservation.
+            for (output in listOf(1536, 1024, 512)) {
+                if (output >= initial.outputTokens) continue
+                val missingSource = best.studies.isEmpty() && best.omitted.getValue("readableByBudget") > 0
+                val missingClaim = best.claims.isEmpty() && best.omitted.getValue("claimsByBudget") > 0
+                if (!missingSource && !missingClaim && covered.containsAll(supported)) break
+                val budget = allowance(output)
+                if (budget.inputTokens <= initial.inputTokens) break
+                val candidate = pack(budget.inputTokens)
+                val retained = covered(candidate)
+                if (!retained.containsAll(covered)) continue
+                if (retained == covered && !(missingSource && candidate.studies.isNotEmpty() || missingClaim && candidate.claims.isNotEmpty())) continue
+                val prompt = reportPrompt(task, candidate.writerContext() + presentation)
+                if (ContextBudgetService.estimate(prompt) > budget.inputTokens) continue
+                best = candidate
+                covered = retained
+            }
+            return best
+        }
+
+        /** Measure the same UTF-8 text the writer receives. The system, output and safety reservations are already excluded. */
+        private fun fitWriter(
             snapshot: ResearchSnapshot,
             detail: ResearchReportDetail,
             studyFields: Map<String, JsonObject>,

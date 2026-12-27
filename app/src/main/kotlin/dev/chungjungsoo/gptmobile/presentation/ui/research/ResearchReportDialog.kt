@@ -218,7 +218,7 @@ internal fun ResearchReportDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReportBody(reader: ResearchReading, report: SavedResearchReport, allowFiles: Boolean, actions: @Composable () -> Unit) {
+internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, allowFiles: Boolean, actions: @Composable () -> Unit) {
     val document = reader.document
     var tab by rememberSaveable { mutableStateOf("Report") }
     var filter by rememberSaveable { mutableStateOf("All") }
@@ -247,6 +247,8 @@ private fun ReportBody(reader: ResearchReading, report: SavedResearchReport, all
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
+        // At large font sizes a fixed footer and tabs can leave a short window with no reading area.
+        val scrollActions = maxHeight < 288.dp
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
             Column(Modifier.weight(1f, fill = false).then(width).fillMaxSize().padding(horizontal = 16.dp)) {
                 ReadingTabs(listOf("Report", "Sources", "Activity"), tab) { tab = it }
@@ -366,9 +368,10 @@ private fun ReportBody(reader: ResearchReading, report: SavedResearchReport, all
                                 }
                             }
                         }
+                        if (scrollActions) item { actions() }
                     }
                 }
-                actions()
+                if (!scrollActions) actions()
             }
             if (source != null && wide) {
                 BackHandler { sourceId = null }

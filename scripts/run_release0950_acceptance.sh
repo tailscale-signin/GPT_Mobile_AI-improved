@@ -661,8 +661,10 @@ for test in (
     'researchKeepsUltraDistinctFromProAtTheSameSourceTotal',
     'scopeTimeAndProcessingRoutePreserveTheTargetAndOtherLimits',
     'papersAccessRequiresConfirmationForTheSelectedParticipant',
+    'disabledGlobalIntelligencePreventsMisleadingPermissionPromptOnEveryPreset',
     'processingFollowsWhoAnswersUntilTheUserChoosesAnOverride',
     'allSixDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation',
+    'missingWriterCanReturnToNewChatWithoutChangingProcessingOrLimits',
 ):
     check_instrumentation(folder / 'research-options-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchRunOptionsInstrumentedTest', test)
 for test in (
@@ -671,6 +673,7 @@ for test in (
     'researchTracksLiveThemeColoursTypographyAndButtonContrast',
     'readerPaintsItsOwnThemeOverTheTransparentNavigationBackground',
     'comparingAnOlderVersionRevealsTheResultAboveTheScrolledList',
+    'readerKeepsContentAndActionsReachableInAShortWindow',
 ):
     check_instrumentation(folder / 'research-windows-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchWindowsInstrumentedTest', test)
 for test in (

@@ -163,6 +163,32 @@ class ResearchRunOptionsInstrumentedTest {
         compose.runOnIdle { assertEquals(listOf("one" to true), grants) }
     }
 
+    @Test fun disabledGlobalIntelligencePreventsMisleadingPermissionPromptOnEveryPreset() {
+        val features = AppFeatureSettings()
+        var enabled by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                ResearchPermissions(
+                    selection.copy(scope = ResearchContentScope.WEB_AND_PAPERS),
+                    features.copy(researchFeature = features.researchFeature.copy(intelligence = original.copy(enabled = enabled))),
+                    listOf(profile),
+                    listOf(profile.uid),
+                    enabled = true,
+                    onGrant = { _, _ -> error("No permissions should be granted") },
+                    onProfileSettings = { error("No navigation expected") }
+                )
+            }
+        }
+        for (level in IntelligenceEffort.entries) {
+            compose.runOnIdle { selection = selection.withEffortPreset(level) }
+            compose.onNodeWithTag("research_permission").assertIsDisplayed()
+            compose.runOnIdle { enabled = false }
+            compose.onNodeWithTag("research_permission").assertDoesNotExist()
+            compose.runOnIdle { enabled = true }
+            compose.onNodeWithTag("research_permission").assertIsDisplayed()
+        }
+    }
+
     @Test fun processingFollowsWhoAnswersUntilTheUserChoosesAnOverride() {
         var name by mutableStateOf("One")
         selection = selection.copy(intelligence = null)
@@ -200,6 +226,42 @@ class ResearchRunOptionsInstrumentedTest {
         click("research_route_1")
         checkLabels("Two", "Two")
         compose.runOnIdle { assertEquals(RetrievalProfileMode.ACTIVE_CHAT, selection.intelligence?.defaultProfile?.mode) }
+    }
+
+    @Test fun missingWriterCanReturnToNewChatWithoutChangingProcessingOrLimits() {
+        val active = profile.copy(model = "first-model")
+        val writer = PlatformV2(uid = "two", name = "Two", model = "writer-model")
+        var profiles by mutableStateOf(listOf(active, writer))
+        val saved = original.copy(writerProfile = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, writer.uid)).explicit()
+        selection = selection.copy(intelligence = saved)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ResearchRunOptions(
+                        selection,
+                        defaults = null,
+                        profiles = profiles,
+                        onChange = { selection = it },
+                        participantLabel = active.name,
+                        participants = { Text("Select a participant") }
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("research_participants").performScrollTo().assertTextEquals("Participants", "One")
+        compose.onNodeWithTag("research_writer").performScrollTo().assertTextEquals("Who answers", "Two · writer-model")
+        compose.runOnIdle { profiles = listOf(active) }
+        compose.onNodeWithText("Who answers · The saved profile is missing.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(saved, selection.intelligence) }
+        click("research_writer")
+        click("research_writer_route_1")
+        compose.onNodeWithTag("research_participants").performScrollTo().assertTextEquals("Who answers", "One")
+        compose.onNodeWithTag("research_profile").performScrollTo().assertTextEquals("Processing", "Gateway")
+        compose.runOnIdle {
+            assertEquals(saved.copy(writerProfile = RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT)), selection.intelligence)
+            assertNull(selection.intelligence?.researchRouteIssue(profiles))
+            assertEquals(10, selection.presetSourceTarget)
+        }
     }
 
     @Test fun allSixDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation() {

@@ -7,10 +7,16 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.captureProviderInvocation
+import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
+import dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget
+import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -91,6 +97,44 @@ class ResearchDeliveryTest {
         assertTrue(excerpt.length < passageOnly.passageExcerpts.getValue(source.id).length)
         assertTrue(packed.json().toString().toByteArray().size <= limit * 3)
         assertTrue(packed.writerContext().contains("untrusted data"))
+    }
+
+    private val writer = PlatformV2(uid = "selected", name = "Chat", compatibleType = ClientType.OPENROUTER, model = "xiaomi/mimo-v2.6-flash")
+    private val limits = TokenBudgetSettings(contextTokens = 4096)
+
+    private fun pack(snapshot: ResearchSnapshot, profile: PlatformV2 = writer, presentation: String = ""): ResearchDeliveryPacket {
+        val packet = ResearchDeliveryPacket.forWriter(snapshot, ResearchReportDetail.DETAILED, emptyMap(), snapshot.task, presentation, profile, 2048, limits)
+        val prompt = ResearchDeliveryPacket.reportPrompt(snapshot.task, packet.writerContext() + presentation)
+        val envelope = ResearchProviderBudget.compileReport(profile, prompt, 2048, limits)
+        assertTrue(envelope.fits)
+        assertEquals(profile.uid, envelope.profileUid)
+        assertTrue(envelope.outputTokens in 512..2048)
+        if (profile.reasoning) assertEquals(2048, envelope.outputTokens)
+        envelope.validateDispatch(profile, ResearchProviderBudget.reportSystemPrompt(envelope.outputTokens), prompt, envelope.outputTokens)
+        return packet
+    }
+
+    @Test fun shortWriterPreservesBothCoveredQuestionsAcrossOneHundredSources() {
+        val questions = listOf(ResearchQuestion("Q1", "Hydrogen inhalation effects?"), ResearchQuestion("Q2", "Hydrogen inhalation safety?"))
+        val sources = (1..100).map { read.copy(id = "S$it", url = "${read.url}/$it", equivalenceGroup = "eq$it") }
+        val claims = sources.mapIndexed { index, source ->
+            ResearchClaim("Synthetic scores", source.id, passage, "Supported", if (index == 0) "Q1" else "Q2", "Relevant", exactQuoteVerified = true)
+        }
+        val snapshot = ResearchSnapshot("Hydrogen inhalation", questionPlan = questions, sources = sources, claims = claims, complete = true)
+        val packet = pack(snapshot)
+        assertEquals(setOf("Q1", "Q2"), assessResearchCoverage(questions, packet.claims, packet.studies).coveredQuestionIds)
+        assertTrue(packet.claims.all { it in claims })
+        assertEquals(100, packet.snapshot.sources.size)
+        assertTrue(ResearchDeliveryValidator.validate("Independent review is unavailable.", packet).issues.none { it.startsWith("QUESTION_EVIDENCE_UNCOVERED") })
+        pack(snapshot, writer.copy(reasoning = true))
+    }
+
+    @Test fun shortWriterRecoversBoundEvidenceForALongTaskWithoutClippingTheRequest() {
+        val snapshot = packet().snapshot.copy(task = "Hydrogen inhalation ".repeat(50))
+        val packed = pack(snapshot, presentation = "界".repeat(160))
+        assertEquals(snapshot.claims, packed.claims)
+        assertEquals(snapshot.task, packed.snapshot.task)
+        assertEquals(listOf(read), packed.studies)
     }
 
     @Test fun smallStructuredHandoffKeepsExactCaptureBeforeEmptyAuditContainers() {

@@ -75,6 +75,7 @@ private enum class ResearchPicker(val title: String) {
     DEPTH("Research depth"),
     TIME("Maximum duration"),
     PARTICIPANTS("Who answers"),
+    WRITER("Who answers"),
     PROFILE("Research processing")
 }
 
@@ -103,6 +104,8 @@ internal fun ResearchRunOptions(
     val editable = enabled && settings.supported
     val choices = remember(profiles) { researchProfileChoices(profiles) }
     val route = settings.defaultProfile
+    val writer = settings.writerProfile?.takeUnless { it.mode == RetrievalProfileMode.ACTIVE_CHAT }
+    val participantTitle = if (writer == null) ResearchPicker.PARTICIPANTS.title else "Participants"
     val problem = remember(settings, profiles) { settings.researchRouteIssue(profiles) }
     val colors = MaterialTheme.colorScheme
     val activeLabel = participantLabel?.takeIf { it.isNotBlank() }
@@ -173,8 +176,13 @@ internal fun ResearchRunOptions(
             picker = ResearchPicker.TIME
         }
         if (participants != null) {
-            ResearchOptionRow("Who answers", activeLabel ?: "Select", Icons.Rounded.PersonOutline, "research_participants", editable) {
+            ResearchOptionRow(participantTitle, activeLabel ?: "Select", Icons.Rounded.PersonOutline, "research_participants", editable) {
                 picker = ResearchPicker.PARTICIPANTS
+            }
+        }
+        if (writer != null) {
+            ResearchOptionRow("Who answers", retrievalProfileLabel(writer, choices), Icons.Rounded.PersonOutline, "research_writer", editable) {
+                picker = ResearchPicker.WRITER
             }
         }
         ResearchOptionRow("Processing", label, processingIcon, "research_profile", editable) {
@@ -194,7 +202,7 @@ internal fun ResearchRunOptions(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(open.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text(if (open == ResearchPicker.PARTICIPANTS) participantTitle else open.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { picker = null }, modifier = Modifier.testTag("research_picker_close")) {
                     Text(if (open == ResearchPicker.PARTICIPANTS) stringResource(R.string.chat_startup_done) else "Close")
                 }
@@ -245,13 +253,27 @@ internal fun ResearchRunOptions(
                         }
                     ) { Text("Apply limit") }
                 }
-                ResearchPicker.PROFILE -> {
-                    Text("Active chat follows the profile chosen in New Chat. Changing processing clears the fallback and keeps your answerer. Search and page reading still require permission.", style = MaterialTheme.typography.bodySmall)
+                ResearchPicker.WRITER, ResearchPicker.PROFILE -> {
+                    val editingWriter = open == ResearchPicker.WRITER
+                    val selectedRoute = if (editingWriter) writer else route
+                    val tag = if (editingWriter) "research_writer_route" else "research_route"
+                    val hint = if (editingWriter) {
+                        "Use the profile selected in New Chat or choose a writer for this report. Processing stays the same."
+                    } else {
+                        "Active chat follows the profile chosen in New Chat. Changing processing clears the fallback and keeps your answerer. Search and page reading still require permission."
+                    }
+                    Text(hint, style = MaterialTheme.typography.bodySmall)
                     choices.forEachIndexed { index, choice ->
                         choice.selection?.let { value ->
-                            ResearchPickerRow(choice.label, route == value, "research_route_$index", editable && choice.selectable) {
-                                if (route != value) {
-                                    onChange(current.copy(intelligence = settings.copy(defaultProfile = value, fallbackProfile = null).explicit()))
+                            val name = if (editingWriter && value.mode == RetrievalProfileMode.ACTIVE_CHAT) "New Chat profile" else choice.label
+                            ResearchPickerRow(name, selectedRoute == value, "${tag}_$index", editable && choice.selectable) {
+                                if (selectedRoute != value) {
+                                    val updated = if (editingWriter) {
+                                        settings.copy(writerProfile = value)
+                                    } else {
+                                        settings.copy(defaultProfile = value, fallbackProfile = null)
+                                    }
+                                    onChange(current.copy(intelligence = updated.explicit()))
                                 }
                                 picker = null
                             }

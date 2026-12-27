@@ -9855,20 +9855,16 @@ class ChatRepositoryImpl @Inject constructor(
                                     val fields = if (current != null) researchSessions?.deliveryStudyFields(runId).orEmpty() else emptyMap()
                                     val writerProfile = frozenResearchPolicy?.writer?.currentProfile(settingRepository.fetchPlatformV2s())
                                     if (writerProfile != null) {
-                                        val allowance = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.request(
-                                            writerProfile,
-                                            minOf(resolvedOutputCap ?: 2048, 2048),
-                                            settingRepository.getFeatureSettings().tokenBudget,
-                                            researchContextCapacity(writerProfile),
-                                            report = true
-                                        )
                                         dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.forWriter(
                                             it,
                                             detail,
                                             fields,
                                             originalUserRequest,
                                             if (researchContributor) "" else reportPresentation(),
-                                            allowance.inputTokens
+                                            writerProfile,
+                                            minOf(resolvedOutputCap ?: 2048, 2048),
+                                            settingRepository.getFeatureSettings().tokenBudget,
+                                            researchContextCapacity(writerProfile)
                                         )
                                     } else {
                                         val available = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.tokens(limits.contextTokens, contextPlan.promptTokens, resolvedOutputCap ?: 4096, 4000)

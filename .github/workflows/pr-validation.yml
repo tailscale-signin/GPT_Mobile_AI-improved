@@ -185,6 +185,13 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchSourcePlanningTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.workspace.TaskArtifactWorkspaceTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflowTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.model.ResearchPresetPolicyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.pricing.ProviderPricingRepositoryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchDraftTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.researchInheritsTheProfileSelectedInNewChatForProcessingAndWriting' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.restoringOrChangingParticipantsDoesNotTurnDisabledResearchBackOn' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.researchStartupLinksDepthAndSourcesWithoutDispatchingOrChangingTheClock' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.PolicyShadowObservationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.accounting.ExecutionRequestObservationsTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.ModelDelegationToolTest' \

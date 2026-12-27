@@ -78,18 +78,20 @@ private fun StudioForm.photoPlan(model: StudioModel?): PhotoPlan {
     if (model == null || model != StudioFiles.tools || references.size != 1 || operation !in model.operations) return PhotoPlan()
     val context = LocalContext.current
     val source = references.single()
-    var plan by remember(context, source, operation) { mutableStateOf(PhotoPlan(context.getString(R.string.studio_photo_check))) }
+    var dimensions by remember(context, source, operation) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var checked by remember(context, source, operation) { mutableStateOf(false) }
     LaunchedEffect(context, source, operation) {
-        val size = withContext(Dispatchers.IO) {
+        dimensions = withContext(Dispatchers.IO) {
             runCatching { StudioFiles.photoSize(context, source, operation) }.getOrNull()
         }
-        plan = if (size == null) {
-            PhotoPlan(context.getString(R.string.studio_photo_limit))
-        } else {
-            PhotoPlan(size = context.getString(R.string.studio_photo_size, size.first, size.second))
-        }
+        checked = true
     }
-    return plan
+    val size = dimensions
+    return when {
+        !checked -> PhotoPlan(stringResource(R.string.studio_photo_check))
+        size == null -> PhotoPlan(stringResource(R.string.studio_photo_limit))
+        else -> PhotoPlan(size = stringResource(R.string.studio_photo_size, size.first, size.second))
+    }
 }
 
 @Composable

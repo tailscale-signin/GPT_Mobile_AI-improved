@@ -51,8 +51,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -73,10 +75,12 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun VoiceHighlightLogo(modifier: Modifier) {
     // painterResource cannot inflate Android's adaptive launcher icon.
-    val context = LocalContext.current
+    val theme = LocalContext.current.theme
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
     val pixels = with(LocalDensity.current) { 62.dp.roundToPx() }
-    val logo = remember(context, pixels) {
-        requireNotNull(context.getDrawable(R.mipmap.ic_gpt_mobile)).toBitmap(pixels, pixels).asImageBitmap()
+    val logo = remember(resources, configuration, theme, pixels) {
+        resources.getDrawable(R.mipmap.ic_gpt_mobile, theme).toBitmap(pixels, pixels).asImageBitmap()
     }
     Image(logo, null, modifier.clip(CircleShape))
 }

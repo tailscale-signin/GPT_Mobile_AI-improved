@@ -26,7 +26,7 @@ class FavoriteHighlightsTest {
 
     @Test fun allCustomColoursSurviveTheLongAnswerPreviewLimit() {
         val extra = (1..10).map { ResponseMark("c".repeat(43), it, it + 1, 0xff000000.toInt() + it, "Ink $it") }
-        val info = summarizeFavoriteHighlights(snippet, FavoritePreview(snippet.copy(content = "x".repeat(5000)), true), marks + extra)
+        val info = summarizeFavoriteHighlights(snippet, FavoritePreview(snippet.copy(content = "x".repeat(5000)), true)) { marks + extra }
         assertNull(info.preview)
         assertEquals(12, info.inks.size)
         assertEquals(FavoriteInk(mint, "Mint", 2), info.inks.first())
@@ -37,7 +37,7 @@ class FavoriteHighlightsTest {
     }
 
     @Test fun boundedPreviewsKeepTheWholeColourPaletteEvenForLargeTimelines() {
-        fun summarize(full: MessageV2) = summarizeFavoriteHighlights(snippet, FavoritePreview(full, true), marks)
+        fun summarize(full: MessageV2) = summarizeFavoriteHighlights(snippet, FavoritePreview(full, true)) { marks }
         val line = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "a".repeat(128))
         val atLimit = snippet.copy(content = "a".repeat(4096), timeline = List(32) { line })
         val visible = summarize(atLimit)
@@ -63,13 +63,41 @@ class FavoriteHighlightsTest {
             FavoritePreview(protected, true),
             FavoritePreview(snippet, false),
             null
-        ).forEach { assertEquals(FavoriteHighlights(), summarizeFavoriteHighlights(snippet, it, marks)) }
+        ).forEach { assertEquals(FavoriteHighlights(), summarizeFavoriteHighlights(snippet, it) { error("Invalid owners must not open mark files") }) }
+    }
+
+    @Test fun privateAndStaleSearchRowsCannotClaimALegacyFileBeforeTheOwnerOpensIt() = runBlocking {
+        val root = Files.createTempDirectory("favorite-legacy").toFile()
+        try {
+            val latest = snippet.copy(currentRunId = "assistant:run")
+            val legacy = ResponseHighlightStore(root, latest.chatId, latest.favoriteResponseIdentity())
+            legacy.save(emptyList(), marks)
+            val before = legacy.changes.value
+            val receipt = PrivacyProtectionReceipt.create(latest.content, listOf(PrivacyProtectedRange(0, 5)))
+            val protected = latest.copy(timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.NOTICE, privacyProtection = receipt)))
+            listOf(
+                null,
+                FavoritePreview(latest, false),
+                FavoritePreview(protected, true),
+                FavoritePreview(latest.copy(currentRunId = "retry"), true),
+                FavoritePreview(latest.copy(chatId = 100), true)
+            ).forEach { rejected ->
+                assertEquals(FavoriteHighlights(), readFavoriteHighlights(root, latest) { rejected })
+                assertEquals(before, legacy.changes.value)
+                assertEquals(marks, legacy.load())
+            }
+            val allowed = readFavoriteHighlights(root, latest) { FavoritePreview(latest, true) }
+            assertEquals(2, allowed.inks.size)
+            assertTrue(legacy.changes.value > before)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test fun savedColoursFollowChatEditsWithoutLookingUpUnmarkedReplies() = runBlocking {
         val root = Files.createTempDirectory("favorite-highlight").toFile()
         try {
-            val store = ResponseHighlightStore.forResponse(root, snippet.chatId, "17:gateway:one:run:42:-1:")
+            val store = ResponseHighlightStore.forResponse(root, snippet.chatId, "17:gateway:one:run:42:-1:", editIndex = 0)
             val updates = ResponseHighlightStore.changes(root, snippet.chatId)
             var reads = 0
             suspend fun read() = readFavoriteHighlights(root, snippet) {

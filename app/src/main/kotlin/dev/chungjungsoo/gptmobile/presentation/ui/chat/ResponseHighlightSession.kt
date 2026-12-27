@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,10 +31,18 @@ internal fun retainedHighlightIdentity(messageId: Int, synthesis: String, profil
 
 internal val LocalHighlightBlock = staticCompositionLocalOf { -1 }
 
-internal data class HighlightSelection(val key: String, val legacyKey: String, val text: String, val start: Int, val end: Int, val block: Int = -1) {
+internal data class HighlightSelection(
+    val key: String,
+    val legacyKey: String,
+    val text: String,
+    val start: Int,
+    val end: Int,
+    val block: Int = -1,
+    val previousKey: String? = null
+) {
     fun replace(current: List<ResponseMark>, ink: ResponseMark?): List<ResponseMark> {
         val (otherBlocks, active) = current.partition { it.block >= 0 && it.block != block }
-        val normalized = active.map { if (it.page == legacyKey) it.copy(page = key, block = block) else it }
+        val normalized = active.map { if (it.page == legacyKey || it.page == previousKey) it.copy(page = key, block = block) else it }
         return otherBlocks + if (ink == null) {
             normalized.editSelection(key, text, start, end, true)
         } else {
@@ -98,19 +107,28 @@ internal class ResponseHighlights(val readOnly: Boolean) {
     }
 
     suspend fun jump(targets: List<ResponseMark>): Boolean {
-        val target = targets.minByOrNull { it.block } ?: return false
-        val block = target.block.takeIf { it >= 0 }
-        requestedBlock = block
+        if (targets.isEmpty()) return false
+        val sections = targets.map { it.block }.distinct().sorted()
+        fun matchingPage(section: Int?) =
+            pages.sortedBy { it.placement?.origin?.y ?: Float.MAX_VALUE }.firstNotNullOfOrNull { page ->
+                if (page.placement == null) return@firstNotNullOfOrNull null
+                page.fragments.firstOrNull { it.mark in targets && (section == null || it.mark.block == section) }?.let { page to it }
+            }
         return try {
+            // One bounded wait for the entire jump. An obsolete first mark must
+            // not hide a later passage of the same colour in another section.
             withTimeoutOrNull(5_000L) {
-                val (page, fragment) = snapshotFlow {
-                    pages.sortedBy { it.placement?.origin?.y ?: Float.MAX_VALUE }.firstNotNullOfOrNull { page ->
-                        if (page.placement == null) return@firstNotNullOfOrNull null
-                        page.fragments.firstOrNull { it.mark in targets && (block == null || it.mark.block == block) }?.let { page to it }
-                    }
-                }.first { it != null } ?: return@withTimeoutOrNull false
-                page.reveal(fragment.mark)
-                true
+                for ((index, section) in sections.withIndex()) {
+                    val block = section.takeIf { it >= 0 }
+                    requestedBlock = block
+                    val wait = if (index == sections.lastIndex) 5_000L else 1_500L
+                    val (page, fragment) = withTimeoutOrNull(wait) {
+                        snapshotFlow { matchingPage(block) }.first { it != null }
+                    } ?: matchingPage(null) ?: continue
+                    page.reveal(fragment.mark)
+                    return@withTimeoutOrNull true
+                }
+                false
             } ?: false
         } finally {
             requestedBlock = null
@@ -134,12 +152,15 @@ internal fun rememberResponseHighlights(
     readOnly: Boolean,
     startHighlight: Boolean,
     initialColor: Int?,
-    runId: String? = null
+    runId: String? = null,
+    editIndex: Int? = null
 ): ResponseHighlights {
-    val state = remember(identity, runId, chatId, enabled, readOnly) { ResponseHighlights(readOnly) }
+    val state = remember(identity, runId, editIndex, chatId, enabled, readOnly) { ResponseHighlights(readOnly) }
     val overlay = LocalHighlightIsolation.current
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    // A pending undo belongs to the visible reply, even when a retry reuses this composition.
+    val undoScope = key(state) { rememberCoroutineScope() }
     state.otherPassage = {
         if (it.block >= 0) context.getString(R.string.highlight_saved_section, it.block + 1) else context.getString(R.string.highlight_saved_passage, it.label)
     }
@@ -151,7 +172,7 @@ internal fun rememberResponseHighlights(
         }
         try {
             val store = withContext(Dispatchers.IO) {
-                ResponseHighlightStore.forResponse(context.noBackupFilesDir, chatId, identity.toString(), runId)
+                ResponseHighlightStore.forResponse(context.noBackupFilesDir, chatId, identity.toString(), runId, editIndex = editIndex)
             }
             store.changes.collect {
                 // Both the chat and its favourite can be open. A stale editor must
@@ -225,10 +246,12 @@ internal fun rememberResponseHighlights(
                 state.saving = false
             }
             if (removed > 0 && overlay != null) {
-                val message = if (removed == 1) context.getString(R.string.highlight_erased) else context.getString(R.string.highlights_erased, removed)
-                overlay.feedback.currentSnackbarData?.dismiss()
-                val answer = overlay.feedback.showSnackbar(message, actionLabel = context.getString(R.string.highlight_undo), duration = androidx.compose.material3.SnackbarDuration.Short)
-                if (answer == SnackbarResult.ActionPerformed && state.marks == next) state.commit(before, 0)
+                undoScope.launch {
+                    val message = if (removed == 1) context.getString(R.string.highlight_erased) else context.getString(R.string.highlights_erased, removed)
+                    overlay.feedback.currentSnackbarData?.dismiss()
+                    val answer = overlay.feedback.showSnackbar(message, actionLabel = context.getString(R.string.highlight_undo), duration = androidx.compose.material3.SnackbarDuration.Short)
+                    if (answer == SnackbarResult.ActionPerformed && state.marks == next) state.commit(before, 0)
+                }
             }
         }
     }

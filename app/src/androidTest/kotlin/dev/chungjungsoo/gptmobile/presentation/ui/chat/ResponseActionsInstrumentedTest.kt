@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,7 +31,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
-import dev.chungjungsoo.gptmobile.data.conversation.highlightOwner
 import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteCardPreview
@@ -65,8 +65,8 @@ class ResponseActionsInstrumentedTest {
         val snippet = MessageV2(id = 42, chatId = chatId, platformType = "profile", content = original.take(240))
         val plain = snippet.copy(id = 43, content = "Unmarked search snippet")
         val root = InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir
-        val owner = highlightOwner("${snippet.id}:::${snippet.activeRevisionIndex}:")
-        val store = ResponseHighlightStore(root, chatId, owner)
+        val owner = "${snippet.id}:::${snippet.activeRevisionIndex}:"
+        val store = ResponseHighlightStore.forResponse(root, chatId, owner, editIndex = 0)
         val page = responsePageKey("shared-response-v2", "prose:0:0", original)
         val marks = listOf(ResponseMark(page, original.indexOf("highlighted ending"), original.length))
         // Only a saved highlight warrants loading the full reply for a card.
@@ -203,5 +203,47 @@ class ResponseActionsInstrumentedTest {
         assertTrue(first.spanStyles.isEmpty())
         assertEquals(0, next.spanStyles.single().start)
         assertEquals(4, next.spanStyles.single().end)
+    }
+
+    @Test fun repeatedParagraphStaysWithItsTextPartWhenCitationCardsAreHidden() {
+        val saved = mutableStateOf(false)
+        val line = "Repeated passage"
+        val offset = line.length + 2
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost("same-reply", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                    Column {
+                        // Part zero and the second citation block of part one both
+                        // contain this line at the same absolute position.
+                        repeat(3) { index ->
+                            val start = if (index == 2 && !saved.value) offset else 0
+                            val local = if (index == 1) 0 else offset - start
+                            CompositionLocalProvider(
+                                LocalHighlightPart provides if (index == 0) 0 else 1,
+                                LocalHighlightStart provides start
+                            ) {
+                                ResponseDocument(if (saved.value) "favourite" else "chat:$index") {
+                                    MarkdownResponsePage({ base -> "prose:${base + local}:0" }, AnnotatedString(line), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                        Text(text, Modifier.testTag("part_$index").then(ink), onTextLayout = report)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onAllNodesWithTag("response_highlight_editor")[2].selectHighlightRange(0, 8)
+        compose.onNodeWithText("Highlight").performTouchInput { click() }
+        compose.onNodeWithTag("highlighter_done").performClick()
+        repeat(2) { pass ->
+            if (pass == 1) compose.runOnIdle { saved.value = true }
+            repeat(3) { index ->
+                val text = compose.onNodeWithTag("part_$index").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+                assertEquals(line, text.text)
+                assertEquals(if (index == 2) 1 else 0, text.spanStyles.size)
+                if (index == 2) assertEquals(8, text.spanStyles.single().end)
+            }
+        }
     }
 }

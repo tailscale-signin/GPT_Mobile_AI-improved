@@ -146,6 +146,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationState
+import dev.chungjungsoo.gptmobile.data.conversation.highlightEditIndex
 import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -3498,6 +3499,7 @@ internal fun ChatMessagePair(
                         conversationId = selectedAssistantMessage?.chatId,
                         persistResponseHighlights = persistResponseHighlights && (storedReply != null || retainedSource != null),
                         highlightRunId = storedReply?.effectiveRunId(),
+                        highlightEditIndex = storedReply?.highlightEditIndex(),
                         highlightChatId = message.chatId,
                         highlightStorageIdentity = retainedSource,
                         showSourceBar = !combinedMode,

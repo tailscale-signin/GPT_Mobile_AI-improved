@@ -486,6 +486,7 @@ for test in (
     'shortTapRevealsActionButChildTapAndLongPressDoNot',
     'markingOnlySecondOccurrencePreservesTextAndChangingRevisionClearsTemporaryMark',
     'movingBetweenParagraphsKeepsOnlyTheLatestSelectionAction',
+    'repeatedParagraphStaysWithItsTextPartWhenCitationCardsAreHidden',
 ):
     check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
 for test in (

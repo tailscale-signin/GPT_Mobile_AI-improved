@@ -80,6 +80,7 @@ internal fun ResponseActionHost(
     startHighlight: Boolean = false,
     initialIsolationColor: Int? = null,
     highlightRunId: String? = null,
+    highlightEditIndex: Int? = null,
     highlightStorageIdentity: String? = null,
     onHighlightTap: ((Int) -> Unit)? = null,
     pinnedTools: (@Composable () -> Unit)? = null,
@@ -106,7 +107,8 @@ internal fun ResponseActionHost(
         readOnlyHighlights,
         startHighlight,
         initialIsolationColor,
-        highlightRunId
+        highlightRunId,
+        highlightEditIndex
     )
     highlights.previewTap = onHighlightTap
     val pinned = pinRevisions || reading.alwaysShowActions || pinnedTools != null

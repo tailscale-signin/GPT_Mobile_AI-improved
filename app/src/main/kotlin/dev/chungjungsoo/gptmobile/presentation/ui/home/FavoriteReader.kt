@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
+import dev.chungjungsoo.gptmobile.data.conversation.highlightEditIndex
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
@@ -109,6 +110,7 @@ internal fun FavoriteReplyContent(
     ResponseActionHost(
         identity = identity,
         highlightRunId = message.effectiveRunId(),
+        highlightEditIndex = message.highlightEditIndex(),
         actions = emptyList(),
         persistentChatId = message.chatId.takeIf {
             persistent && it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed()
@@ -187,6 +189,7 @@ private fun FavoriteHighlightedPreview(message: MessageV2, settings: AppFeatureS
     ResponseActionHost(
         identity = identity,
         highlightRunId = message.effectiveRunId(),
+        highlightEditIndex = message.highlightEditIndex(),
         actions = emptyList(),
         persistentChatId = message.chatId.takeIf { it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
         allowHighlight = true,
@@ -198,7 +201,12 @@ private fun FavoriteHighlightedPreview(message: MessageV2, settings: AppFeatureS
             Modifier.fillMaxWidth().heightIn(max = 140.dp).clipToBounds()
                 .wrapContentHeight(align = Alignment.Top, unbounded = true)
         ) {
-            FavoriteAnswer(message, rememberFavoritePresentation(message, settings), settings, identity, protectedValues)
+            // Show the same readable demo summary as an unmarked card. Only the reader can open it.
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalUiDemoHost provides UiDemoHost(eligible = false, complete = true, privateMode = protectedValues.isNotEmpty())
+            ) {
+                FavoriteAnswer(message, rememberFavoritePresentation(message, settings), settings, identity, protectedValues)
+            }
         }
     }
 }

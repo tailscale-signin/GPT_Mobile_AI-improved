@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.home
 import dev.chungjungsoo.gptmobile.data.agent.COMBINED_RECOVERY_MARKER
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import dev.chungjungsoo.gptmobile.data.conversation.highlightEditIndex
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
@@ -12,6 +13,9 @@ import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedSourceReference
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.database.entity.resetActiveRevision
+import dev.chungjungsoo.gptmobile.data.database.entity.snapshotLatestAssistantRevision
+import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -24,15 +28,17 @@ class FavoritePresentationTest {
     private val saved = MessageV2(id = 17, chatId = 8, linkedMessageId = 7, content = "First answer", platformType = "gateway:one", currentRunId = "run:1", isFavorite = true)
     private val mark = ResponseMark("a".repeat(43), 0, 2, 0xff8ee8dd.toInt(), "Mint", 30)
 
+    private fun store(root: File, reply: MessageV2) =
+        ResponseHighlightStore.forResponse(root, reply.chatId, reply.favoriteResponseIdentity(), reply.effectiveRunId(), reply.highlightEditIndex())
+
     @Test fun archivedSnippetResolvesItsOwnRunWhileRetryKeepsTheLatestSlot() = runBlocking {
         val root = Files.createTempDirectory("favorite-retry").toFile()
         try {
             val retry = saved.copy(currentRunId = "run:2", content = "Retry", revisions = listOf(AssistantRevision(saved.content, createdAt = 1, runId = saved.currentRunId)))
             val selected = retry.copy(activeRevisionIndex = 0)
             val snippet = selected.copy(revisions = emptyList(), content = "Saved reply")
-            fun store(reply: MessageV2) = ResponseHighlightStore.forResponse(root, reply.chatId, reply.favoriteResponseIdentity(), reply.effectiveRunId())
-            store(saved).save(emptyList(), listOf(mark))
-            store(retry).save(emptyList(), listOf(mark.copy(color = 0xffff0000.toInt(), label = "Red")))
+            store(root, saved).save(emptyList(), listOf(mark))
+            store(root, retry).save(emptyList(), listOf(mark.copy(color = 0xffff0000.toInt(), label = "Red")))
             var reads = 0
             val result = readFavoriteHighlights(root, snippet) {
                 reads++
@@ -49,6 +55,53 @@ class FavoritePresentationTest {
         }
     }
 
+    @Test fun editingAReplyTwiceKeepsTheColoursOfEachVersionSeparateWithTheSameRun() = runBlocking {
+        val root = Files.createTempDirectory("favorite-edits").toFile()
+        try {
+            fun MessageV2.edited(text: String) = copy(
+                content = text,
+                revisions = listOf(requireNotNull(snapshotLatestAssistantRevision())) + revisions
+            ).resetActiveRevision()
+            suspend fun palette(full: MessageV2) = readFavoriteHighlights(root, full.copy(revisions = emptyList())) {
+                FavoritePreview(full, true)
+            }.inks.map { it.label }
+
+            val firstEdit = saved.edited("First edit")
+            val secondEdit = firstEdit.edited("Second edit")
+            store(root, saved).save(emptyList(), listOf(mark))
+            assertTrue(palette(firstEdit).isEmpty())
+            val red = mark.copy(color = 0xffff0000.toInt(), label = "Red")
+            store(root, firstEdit).save(emptyList(), listOf(red))
+            assertTrue(palette(secondEdit).isEmpty())
+            assertEquals(listOf("Red"), palette(secondEdit.copy(activeRevisionIndex = 0)))
+            assertEquals(listOf("Mint"), palette(secondEdit.copy(activeRevisionIndex = 1)))
+            store(root, firstEdit).save(listOf(red), emptyList())
+            assertTrue(palette(secondEdit.copy(activeRevisionIndex = 0)).isEmpty())
+            assertEquals(listOf("Mint"), palette(secondEdit.copy(activeRevisionIndex = 1)))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun aMarkMadeOnlyOnTheEditedVersionIsFoundFromTheLatestSnippet() = runBlocking {
+        val root = Files.createTempDirectory("favorite-latest-edit").toFile()
+        try {
+            for (original in listOf(saved, saved.copy(id = 18, currentRunId = null))) {
+                val edited = original.copy(content = "Edited", revisions = listOf(requireNotNull(original.snapshotLatestAssistantRevision())))
+                store(root, edited).save(emptyList(), listOf(mark))
+                val snippet = edited.copy(revisions = emptyList())
+                val info = readFavoriteHighlights(root, snippet) { FavoritePreview(edited, true) }
+                assertEquals(mark.color, info.inks.single().color)
+                val archived = readFavoriteHighlights(root, snippet.copy(activeRevisionIndex = 0)) {
+                    FavoritePreview(edited.copy(activeRevisionIndex = 0), true)
+                }
+                assertTrue(archived.inks.isEmpty())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun archivedCombinedReplyRetainsItsStoredBlockFramingAndPalette() {
         val manifest = CombinedManifestReference("document", "run:1", "revision", 20, 2, "digest", materialized = true)
         val historical = AssistantRevision("Original answer", createdAt = 1, runId = "run:1", combinedManifest = manifest)
@@ -56,7 +109,7 @@ class FavoritePresentationTest {
         val answer = selected.favoritePresentation(github = false)
         assertEquals("Original answer", answer.text)
         assertEquals(manifest, answer.manifest)
-        val info = summarizeFavoriteHighlights(selected.copy(revisions = emptyList()), FavoritePreview(selected, true), listOf(mark.copy(block = 1)))
+        val info = summarizeFavoriteHighlights(selected.copy(revisions = emptyList()), FavoritePreview(selected, true)) { listOf(mark.copy(block = 1)) }
         assertNull(info.preview)
         assertEquals(mark.color, info.inks.single().color)
     }

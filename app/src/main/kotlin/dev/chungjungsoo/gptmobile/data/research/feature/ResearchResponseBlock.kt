@@ -1,6 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.research.feature
 
-internal data class ResearchResponseBlock(val text: String, val citationText: String = "")
+internal data class ResearchResponseBlock(val text: String, val citationText: String = "", val sourceStart: Int = 0)
 
 // Fast linear-time precheck: actual citation normalization still happens exactly
 // once per flushed block, not once for every blank line in the growing answer.
@@ -11,6 +11,8 @@ internal fun researchResponseBlocks(text: String, splitParagraphs: Boolean = fal
     if (text.length > 1_000_000) return listOf(ResearchResponseBlock(text))
     val blocks = mutableListOf<ResearchResponseBlock>()
     val pending = StringBuilder()
+    var blockStart = 0
+    var nextLine = 0
     var fence: String? = null
     var pendingHasCitationHint = false
     val shown = mutableSetOf<String>()
@@ -19,7 +21,7 @@ internal fun researchResponseBlocks(text: String, splitParagraphs: Boolean = fal
         val value = pending.toString()
         val keys = articleCitationOccurrences(value).map { it.key }.toSet()
         val newKeys = keys - shown
-        blocks += ResearchResponseBlock(value, if (newKeys.isEmpty()) "" else value)
+        blocks += ResearchResponseBlock(value, if (newKeys.isEmpty()) "" else value, blockStart)
         shown += keys
         pending.clear()
         pendingHasCitationHint = false
@@ -34,7 +36,8 @@ internal fun researchResponseBlocks(text: String, splitParagraphs: Boolean = fal
             }
         }
         if (fence == null && !pendingHasCitationHint && articleCitationHint.containsMatchIn(line)) pendingHasCitationHint = true
-        if (pending.isNotEmpty()) pending.append('\n')
+        if (pending.isNotEmpty()) pending.append('\n') else blockStart = nextLine
+        nextLine += line.length + 1
         pending.append(line)
         if (line.isBlank() && fence == null && (splitParagraphs || pendingHasCitationHint)) flush()
     }

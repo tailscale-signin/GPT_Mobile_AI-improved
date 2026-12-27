@@ -796,7 +796,11 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScrollInputTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranslationRevealTest.kt",
-    "docs/architecture/feature-map.source.json"
+    "docs/architecture/feature-map.source.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/conversation/ResponseHighlightOwner.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchResponseBlock.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/conversation/ResponseHighlightOwnerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ResearchResponseBlockTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

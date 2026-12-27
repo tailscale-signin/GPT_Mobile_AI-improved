@@ -56,7 +56,7 @@ internal fun MeasuredMarkdownTableRow(content: String, node: ASTNode, width: Dp,
                 val protectedCell = rememberPrivacyProtectedText(text[index], sourceText = content)
                 Box(Modifier.weight(1f).padding(padding)) {
                     val ghost = rememberGhostText(cell.startOffset, cell.endOffset)
-                    ResponsePage("table:${cell.startOffset}:$index", protectedCell, style) { marked, ink, reportInk ->
+                    MarkdownResponsePage({ base -> "table:${base + cell.startOffset}:$index" }, protectedCell, style) { marked, ink, reportInk ->
                         MarkdownText(
                             marked,
                             cell,

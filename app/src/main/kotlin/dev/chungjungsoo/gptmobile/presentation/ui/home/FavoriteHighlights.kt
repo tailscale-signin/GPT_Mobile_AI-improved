@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import dev.chungjungsoo.gptmobile.data.conversation.highlightEditIndex
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedManifest
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
@@ -45,17 +46,19 @@ internal fun favoritePalette(inks: List<FavoriteInk>): List<FavoriteInk> =
 internal fun summarizeFavoriteHighlights(
     snippet: MessageV2,
     reply: FavoritePreview?,
-    marks: List<ResponseMark>
+    loadMarks: (MessageV2) -> List<ResponseMark>
 ): FavoriteHighlights {
     val full = reply?.message ?: return FavoriteHighlights()
     if (!reply.persistHighlights ||
-        marks.isEmpty() ||
         !full.matchesFavoriteVersion(snippet) ||
         full.effectivePrivacyProtectedValues().isNotEmpty()
     ) {
         return FavoriteHighlights()
     }
 
+    // Reading a legacy file may migrate it. Only a verified owner may claim it.
+    val marks = loadMarks(full)
+    if (marks.isEmpty()) return FavoriteHighlights()
     val inks = favoritePalette(
         marks.map {
             val name = it.label.trim().ifBlank { "#" + (it.color and 0xffffff).toString(16).padStart(6, '0').uppercase() }
@@ -81,16 +84,17 @@ internal suspend fun readFavoriteHighlights(
 ): FavoriteHighlights {
     if (message.id <= 0 || message.chatId <= 0 || !chatRenderCacheRetentionAllowed()) return FavoriteHighlights()
     return try {
-        // Search rows carry the current run only. An archived reply needs the selected
-        // revision's original run ID before opening its mark store.
-        val archived = if (message.activeRevisionIndex >= 0) load(message) ?: return FavoriteHighlights() else null
-        if (archived != null && (!archived.persistHighlights || !archived.message.matchesFavoriteVersion(message))) return FavoriteHighlights()
-        val owner = archived?.message ?: message
-        val marks = ResponseHighlightStore.forResponse(root, owner.chatId, owner.favoriteResponseIdentity(), runId = owner.effectiveRunId()).load()
-        if (marks.isEmpty()) return FavoriteHighlights()
-        val full = archived ?: load(message)
+        // Latest snippets can skip the full read when no mark file exists. Historical
+        // snippets lack the selected run, so resolve their owner before any lookup.
+        if (message.activeRevisionIndex < 0) {
+            val candidate = ResponseHighlightStore.forResponse(root, message.chatId, message.favoriteResponseIdentity(), message.currentRunId, editIndex = 0)
+            if (!candidate.hasSavedFile()) return FavoriteHighlights()
+        }
+        val full = load(message)
         if (!chatRenderCacheRetentionAllowed()) return FavoriteHighlights()
-        summarizeFavoriteHighlights(message, full, marks)
+        summarizeFavoriteHighlights(message, full) { owner ->
+            ResponseHighlightStore.forResponse(root, owner.chatId, owner.favoriteResponseIdentity(), owner.effectiveRunId(), owner.highlightEditIndex()).load()
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

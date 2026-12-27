@@ -93,4 +93,16 @@ class HighlightEditingTest {
             }
         }
     }
+
+    @Test fun replacingOlderSharedInkDoesNotEraseASeparateTextPart() {
+        val page = "prose:0:0"
+        val text = "Same sentence"
+        val old = first.copy(page = sharedHighlightPageKey(page, text))
+        val separate = old.copy(page = textPartPageKey(0, page, text))
+        val target = textPartPageKey(1, page, text)
+        val selection = HighlightSelection(target, "legacy", text, 0, 5, previousKey = old.page)
+        val revised = old.copy(page = target, color = blue.color, label = blue.label)
+        assertEquals(listOf(separate, revised), selection.replace(listOf(old, separate), revised))
+        assertEquals(listOf(separate), selection.replace(listOf(old, separate), null))
+    }
 }

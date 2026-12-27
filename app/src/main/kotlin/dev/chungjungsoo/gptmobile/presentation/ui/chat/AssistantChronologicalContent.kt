@@ -210,6 +210,9 @@ internal fun AssistantChronologicalContent(
                             // A retained Markdown tree must never acquire a different snapshot's proof.
                             key(displayProtection) {
                                 CompositionLocalProvider(
+                                    // Only text entries contribute to this ordinal. Debug events
+                                    // and tool visibility must not shift saved highlights.
+                                    LocalHighlightPart provides rendererIndex,
                                     LocalAnswerSource provides item.responseSource,
                                     LocalAnswerOrigin provides item.authorshipOrigin(),
                                     LocalPrivacyProtectedValues provides displayProtection
@@ -260,7 +263,9 @@ internal fun AssistantChronologicalContent(
                                                     if (blocks != null) passageIndicators(response)
                                                 } else {
                                                     blocks.forEachIndexed { blockIndex, block ->
-                                                        ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
+                                                        CompositionLocalProvider(LocalHighlightStart provides block.sourceStart) {
+                                                            ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
+                                                        }
                                                         passageIndicators(block.text)
                                                     }
                                                 }

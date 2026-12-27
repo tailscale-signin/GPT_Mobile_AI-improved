@@ -879,7 +879,7 @@ private fun ChatMarkdownContent(
                             val fallbackContentDrawn = contentDrawCallback(outputTrace, pageDigest, onContentDrawn)
                             val lineLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0)
                             val ghost = rememberGhostText(range.first, range.last + 1)
-                            ResponsePage("fallback:$index", page, answerBodyStyle()) { marked, ink, reportInk ->
+                            MarkdownResponsePage({ base -> if (base == 0) "fallback:$index" else "fallback:$index:$base" }, page, answerBodyStyle()) { marked, ink, reportInk ->
                                 Text(
                                     marked,
                                     onTextLayout = {
@@ -1082,7 +1082,7 @@ private fun HighlightedCodeContent(
     val protectedCode = rememberPrivacyProtectedText(highlightedCode, MaterialTheme.colorScheme.surfaceContainerLow, sourceText = code)
     val lineLayout = rememberGitHubTextLayout("source:$sourceOffset:0", sourceOffset)
     val ghost = rememberGhostText(sourceOffset, sourceEnd)
-    ResponsePage("code:$sourceOffset", protectedCode, style) { marked, ink, reportInk ->
+    MarkdownResponsePage({ base -> "code:${base + sourceOffset}" }, protectedCode, style) { marked, ink, reportInk ->
         Text(
             text = marked,
             onTextLayout = {
@@ -1382,7 +1382,7 @@ private fun DefaultParagraph(
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
                 val reportLayout = rememberGitHubTextLayout("source:$lineOffset:$index", lineOffset + range.first, firstAppearanceAddsLines = index == 0)
                 val ghost = rememberGhostText(node.startOffset + range.first, node.endOffset - (protectedAnnotated.length - range.last - 1))
-                ResponsePage("prose:$lineOffset:$index", page, style) { marked, ink, reportInk ->
+                MarkdownResponsePage({ base -> "prose:${base + lineOffset}:$index" }, page, style) { marked, ink, reportInk ->
                     MarkdownText(marked, node, ink.then(ghost.modifier), style, onTextLayout = { result, _ ->
                         ghost.layout(result)
                         reportInk(result)

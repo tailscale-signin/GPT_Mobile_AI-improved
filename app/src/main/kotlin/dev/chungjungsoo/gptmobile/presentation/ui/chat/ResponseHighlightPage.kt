@@ -21,6 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
@@ -46,12 +47,31 @@ import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 internal fun sharedHighlightPageKey(page: String, text: String): String =
     responsePageKey("shared-response-v2", page, text)
 
+internal val LocalHighlightPart = staticCompositionLocalOf<Int?> { null }
+internal val LocalHighlightStart = staticCompositionLocalOf { 0 }
+
+// Chat and Favourites can mount different Markdown trees for one answer. Persist
+// the text-only ordinal and original source position, never the diagnostic ID.
+internal fun textPartPageKey(part: Int, page: String, text: String): String =
+    responsePageKey("shared-response-v3:$part", page, text)
+
+@Composable
+internal fun MarkdownResponsePage(
+    address: (Int) -> String,
+    text: AnnotatedString,
+    style: TextStyle,
+    render: @Composable (AnnotatedString, Modifier, (TextLayoutResult) -> Unit) -> Unit
+) {
+    ResponsePage(address(0), text, style, address(LocalHighlightStart.current), render)
+}
+
 /** The modifier belongs directly on the final text, inside any padding and horizontal scroll. */
 @Composable
 internal fun ResponsePage(
     page: String,
     text: AnnotatedString,
     style: TextStyle,
+    sourcePage: String = page,
     render: @Composable (AnnotatedString, Modifier, (TextLayoutResult) -> Unit) -> Unit
 ) {
     val state = LocalResponseHighlights.current
@@ -61,10 +81,14 @@ internal fun ResponsePage(
         return
     }
     val block = LocalHighlightBlock.current
-    val pageKey = remember(page, text.text) { sharedHighlightPageKey(page, text.text) }
+    val part = LocalHighlightPart.current
+    val previous = remember(page, text.text) { sharedHighlightPageKey(page, text.text) }
+    val pageKey = remember(part, sourcePage, previous) {
+        if (part == null) previous else textPartPageKey(part, sourcePage, text.text)
+    }
     val legacy = remember(document, page, text.text) { responsePageKey(document, page, text.text) }
-    val marks = remember(state.marks, pageKey, legacy, block) {
-        state.marks.filter { (it.block == -1 || it.block == block) && (it.matches(pageKey, text.text) || it.matches(legacy, text.text)) }
+    val marks = remember(state.marks, pageKey, previous, legacy, block) {
+        state.marks.filter { (it.block == -1 || it.block == block) && (it.matches(pageKey, text.text) || it.matches(previous, text.text) || it.matches(legacy, text.text)) }
     }
     if (marks.isEmpty() && !state.editing) {
         render(text, Modifier, {})
@@ -81,7 +105,7 @@ internal fun ResponsePage(
         }.toAnnotatedString()
     }
     if (editing) {
-        SelectionEditor(state, annotated, style, pageKey, legacy, marks)
+        SelectionEditor(state, annotated, style, pageKey, previous, legacy, marks)
         return
     }
     val overlay = LocalHighlightIsolation.current
@@ -185,6 +209,7 @@ private fun SelectionEditor(
     marked: AnnotatedString,
     style: TextStyle,
     pageKey: String,
+    previous: String,
     legacy: String,
     marks: List<ResponseMark>
 ) {
@@ -210,7 +235,7 @@ private fun SelectionEditor(
         val active = if (focused) selection else lastRange
         if (focused) SideEffect { lastRange = active }
         if (state.selectionOwner === owner && !active.collapsed) {
-            val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block)
+            val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextButton(enabled = !state.saving, onClick = { state.create(range) }) { Text(stringResource(R.string.response_highlight)) }
                 if (marks.any { it.start < active.max && it.end > active.min }) {

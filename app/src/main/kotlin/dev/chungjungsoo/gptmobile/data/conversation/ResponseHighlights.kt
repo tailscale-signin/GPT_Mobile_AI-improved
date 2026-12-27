@@ -74,16 +74,19 @@ internal class ResponseHighlightStore private constructor(
     private val chatId: Int,
     identity: String,
     legacyIdentity: String?,
-    revisionOwner: String?
+    revisionOwner: String?,
+    private val edits: File? = null,
+    editIndex: Int = 0
 ) {
     constructor(root: File, chatId: Int, identity: String) : this(root, chatId, identity, null, null)
 
     private fun path(owner: String) = File(directory(root, chatId), digest(owner))
 
-    private val file = path(identity)
+    private val edited = editIndex > 0
+    private val file = if (edited) File(requireNotNull(edits), digest(editIndex.toString())) else path(identity)
     private val revision = revisionOwner?.let(::path)
     private val legacy = legacyIdentity?.takeUnless { it == identity || it == revisionOwner }?.let(::path)
-    private val sharedOwner = revision != null || identity.startsWith("message:") && identity.contains(":revision:")
+    private val sharedOwner = !edited && (revision != null || identity.startsWith("message:") && identity.contains(":revision:"))
     private val signal = chatSignal(root, chatId)
     val changes: StateFlow<Long> get() = signal
     private var revoked = false
@@ -93,13 +96,22 @@ internal class ResponseHighlightStore private constructor(
         synchronized(editors) { editors[this] = true }
     }
 
+    // A cleared shared revision takes precedence over all old per-source files.
+    private fun source() = file.takeIf { it.exists() } ?: revision?.takeIf { it.exists() } ?: legacy?.takeIf { it.exists() }
+
+    /** Metadata only. Favourites must verify the full owner and privacy policy before load() may migrate anything. */
+    fun hasSavedFile(): Boolean = synchronized(editors) {
+        check(!revoked)
+        // A snippet has no history, so a run with edits needs the full reply to resolve the selected version.
+        if (!edited && edits?.isDirectory == true) return true
+        (source()?.length() ?: 0L) > 2 * Int.SIZE_BYTES // Ignore an empty styled header.
+    }
+
     fun load(): List<ResponseMark> = synchronized(editors) {
         check(!revoked)
-        if (file.exists()) return read(file)
-        // A cleared shared revision takes precedence over all old per-source files.
-        val source = revision?.takeIf { it.exists() } ?: legacy?.takeIf { it.exists() } ?: return emptyList()
+        val source = source() ?: return emptyList()
         val marks = read(source)
-        if (marks.isEmpty()) return marks
+        if (source == file || marks.isEmpty()) return marks
         // Only the first run can claim an older slot. Leave an empty header so a retry
         // reusing that slot cannot pick up a second, stale per-source copy.
         Files.move(source.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -147,6 +159,7 @@ internal class ResponseHighlightStore private constructor(
             if (previous == next) return
             if (next.isEmpty() && !sharedOwner) {
                 Files.deleteIfExists(file.toPath())
+                if (edited) edits?.delete() // Only succeeds once the last edited version has been cleared.
             } else {
                 // An explicitly cleared shared owner needs an empty header even if it
                 // never migrated an old file. Other source identities may still have one.
@@ -202,13 +215,18 @@ internal class ResponseHighlightStore private constructor(
 
         fun changes(root: File, chatId: Int): StateFlow<Long> = chatSignal(root, chatId)
 
-        fun forResponse(root: File, chatId: Int, identity: String, runId: String? = null): ResponseHighlightStore {
+        fun forResponse(root: File, chatId: Int, identity: String, runId: String? = null, editIndex: Int? = null): ResponseHighlightStore {
+            require(editIndex == null || editIndex >= 0)
             val revision = highlightOwner(identity)
-            if (runId.isNullOrBlank()) return ResponseHighlightStore(root, chatId, revision, identity, null)
+            if (editIndex == null && runId.isNullOrBlank()) return ResponseHighlightStore(root, chatId, revision, identity, null)
             // A retry prepends the previous answer to history. Its run ID moves with it,
             // while -1 is reused and every historical revision index can change.
             val message = if (revision != identity) revision.substringBefore(":revision:") else "response:${identity.length}:$identity"
-            return ResponseHighlightStore(root, chatId, "$message:run:$runId", identity, revision)
+            val owner = if (runId.isNullOrBlank()) "$message:offline" else "$message:run:$runId"
+            val edits = File(directory(root, chatId), digest("edits:$owner"))
+            // An edit must never claim the original reply's run file or its old revision slot.
+            if (editIndex != null && editIndex > 0) return ResponseHighlightStore(root, chatId, owner, null, null, edits, editIndex)
+            return ResponseHighlightStore(root, chatId, owner, identity, revision, edits)
         }
 
         fun deleteChat(root: File, chatId: Int): Boolean = synchronized(editors) {

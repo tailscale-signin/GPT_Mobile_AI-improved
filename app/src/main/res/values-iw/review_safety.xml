@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">תמונות Studio</string>
+    <string name="backup_studio_models">תוצאות 3D Studio</string>
+    <string name="backup_reply_highlights">הדגשות בתשובות</string>
+    <string name="backup_media_section">נדרשת הצפנה. השיחות כלולות. מדיה פרטית ומשימות ממתינות אינן נכללות.</string>
+    <string name="backup_compact_notice">אפשר לכלול תוצאות Studio והדגשות. קבצים מצורפים ומודלי בינה מלאכותית שהורדו נשארים במכשיר.</string>
+    <string name="studio_charge_uncertain">החיבור נותק בעת השליחה. לפני יצירה חוזרת יש לבדוק אצל הספק אם בוצע חיוב.</string>
+    <string name="demo_protected_field">שדות רגישים מושבתים בתצוגה המקדימה.</string>
+</resources>

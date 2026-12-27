@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">Imagens do Studio</string>
+    <string name="backup_studio_models">Resultados do 3D Studio</string>
+    <string name="backup_reply_highlights">Destaques nas respostas</string>
+    <string name="backup_media_section">Requer encriptação e inclui conversas. Exclui ficheiros privados e tarefas pendentes.</string>
+    <string name="backup_compact_notice">Os resultados do Studio e os destaques são opcionais. Os anexos e os modelos de IA transferidos ficam neste dispositivo.</string>
+    <string name="studio_charge_uncertain">A ligação caiu durante o envio. Antes de gerar novamente, verifique se o fornecedor cobrou o pedido.</string>
+    <string name="demo_protected_field">Os campos sensíveis estão desativados na pré-visualização.</string>
+</resources>

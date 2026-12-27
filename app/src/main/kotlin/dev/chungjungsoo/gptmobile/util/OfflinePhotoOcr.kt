@@ -101,7 +101,32 @@ internal object OfflinePhotoOcr {
         }
     }
 
-    suspend fun read(context: Context, timeoutMillis: Long, waitForSlot: Boolean, decodeImage: () -> Bitmap): List<Line>? =
+    class Scan(val lines: List<Line>, val incomplete: Boolean)
+
+    internal fun transcript(rows: Array<String>, width: Int, height: Int): Scan {
+        val incomplete = rows.firstOrNull() == "!partial"
+        require(rows.size <= if (incomplete) 513 else 512)
+        val parsed = lines(if (incomplete) rows.copyOfRange(1, rows.size) else rows, width, height)
+        require(!incomplete || parsed.isNotEmpty())
+        return Scan(parsed, incomplete)
+    }
+
+    // Only immutable, digest-checked application assets are cached. The worker serializes access.
+    private var models: Pair<ByteArray, ByteArray>? = null
+
+    private fun verifiedModels(context: Context) = models ?: (
+        verifiedBytes(
+            context.assets.open("ocr/PP-OCRv6_det_tiny.onnx"),
+            1_829_618,
+            "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5"
+        ) to verifiedBytes(
+            context.assets.open("ocr/PP-OCRv6_rec_tiny.onnx"),
+            1_269_595,
+            "38cd559cb4b24c5056592d981b13e086f9472db9b3c8968296f0d0c2b4a65531"
+        )
+        ).also { models = it }
+
+    suspend fun read(context: Context, timeoutMillis: Long, waitForSlot: Boolean, decodeImage: () -> Bitmap): Scan? =
         worker.run(timeoutMillis, waitForSlot) {
             ensureActive()
             val bitmap = decodeImage()
@@ -117,21 +142,11 @@ internal object OfflinePhotoOcr {
             try {
                 ensureActive()
                 library
-                val detector = verifiedBytes(
-                    context.assets.open("ocr/PP-OCRv6_det_tiny.onnx"),
-                    1_829_618,
-                    "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5"
-                )
-                ensureActive()
-                val recognizer = verifiedBytes(
-                    context.assets.open("ocr/PP-OCRv6_rec_tiny.onnx"),
-                    1_269_595,
-                    "38cd559cb4b24c5056592d981b13e086f9472db9b3c8968296f0d0c2b4a65531"
-                )
+                val (detector, recognizer) = verifiedModels(context)
                 ensureActive()
                 val rows = recognize(pixels, width, height, detector, recognizer)
                 ensureActive()
-                lines(rows, width, height)
+                transcript(rows, width, height)
             } catch (failure: LinkageError) {
                 throw IllegalStateException("Offline text recognition unavailable.", failure)
             } finally {

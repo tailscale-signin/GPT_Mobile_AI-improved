@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">Obrazy ze Studio</string>
+    <string name="backup_studio_models">Wyniki 3D Studio</string>
+    <string name="backup_reply_highlights">Wyróżnienia w odpowiedziach</string>
+    <string name="backup_media_section">Wymaga szyfrowania i zawiera czaty. Pomija prywatne pliki i oczekujące zadania.</string>
+    <string name="backup_compact_notice">Wyniki Studio i wyróżnienia są opcjonalne. Załączniki oraz pobrane modele AI pozostają na tym urządzeniu.</string>
+    <string name="studio_charge_uncertain">Utracono połączenie podczas wysyłania. Przed kolejną próbą sprawdź, czy dostawca pobrał opłatę.</string>
+    <string name="demo_protected_field">Pola poufne są wyłączone w podglądzie.</string>
+</resources>

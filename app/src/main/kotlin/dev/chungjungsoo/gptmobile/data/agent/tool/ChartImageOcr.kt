@@ -14,11 +14,13 @@ internal object ChartImageOcr {
         currentCoroutineContext().ensureActive()
         if (bytes.size !in 1..ChartImageReader.MAX_BYTES || format !in ChartImageReader.formats) return null
         return try {
-            val lines = OfflinePhotoOcr.read(context.applicationContext, timeoutMillis = 10_000L, waitForSlot = false) {
+            val scan = OfflinePhotoOcr.read(context.applicationContext, timeoutMillis = 10_000L, waitForSlot = false) {
                 OfflinePhotoOcr.decode(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), chartFormat = format)
             } ?: return null
+            // Missing labels or scores can associate a number with the wrong row.
+            if (scan.incomplete) return null
             ChartImageReader.transcript(
-                lines.map { line ->
+                scan.lines.map { line ->
                     ChartImageReader.Span(line.left, (line.top + line.bottom) / 2, line.bottom - line.top, line.text)
                 }
             )

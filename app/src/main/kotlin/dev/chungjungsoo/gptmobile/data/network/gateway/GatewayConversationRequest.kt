@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
 import dev.chungjungsoo.gptmobile.data.privacy.MaskedProviderCall
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.util.GatewayPhotoBudget
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
@@ -304,7 +305,7 @@ private fun validateGatewayPhotos(payload: JsonObject, config: ProviderRequestCo
                 else -> 0
             }
             bytes += encodedLength / 4L * 3L - padding
-            if (bytes > 8L * 1024 * 1024) throw GatewayTurnRejected(GatewayTurnRejected.Reason.SIZE)
+            if (bytes > GatewayPhotoBudget.MAX_BYTES) throw GatewayTurnRejected(GatewayTurnRejected.Reason.SIZE)
         }
     }
     if (count != config.gatewayPhotoCount) reject()

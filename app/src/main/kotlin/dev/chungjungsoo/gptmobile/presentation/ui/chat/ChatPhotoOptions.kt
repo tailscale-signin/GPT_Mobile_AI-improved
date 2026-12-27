@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import kotlinx.coroutines.CancellationException
@@ -197,6 +199,12 @@ internal fun DraftPhotoRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (dest.gateway && dest.allowPhoto) {
+                    Text(
+                        stringResource(R.string.gateway_photo_slots, (10 - drafts.count { it.isChatPhoto() }).coerceAtLeast(0)),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
                 Row(
                     Modifier.heightIn(min = 48.dp).testTag("chat_photo_options")
                         .clickable(role = Role.Button) { options = photos.first() },

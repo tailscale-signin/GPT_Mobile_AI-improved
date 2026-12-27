@@ -46,7 +46,7 @@ internal object UiDemoIntent {
             append("""{"version":1,"type":"nexus-ui","title":"Audio","summary":"Try this switch.","theme":"mint","elements":[{"id":"sound","type":"switch","label":"Sound","initial":true}],"dialogs":[]}""")
             append("\n```\n")
             append("Adapt it to the request. Themes: mint/lilac/amber/paper/ink. Each element needs type and unique lowercase id. ")
-            append("switch/checkbox: label, initial boolean. slider: label, initial integer 0..100. field: label, initial empty string. menu/tabs: label, options (2..5 unique strings), initial matching one option. ")
+            append("switch/checkbox: label, initial boolean. slider: label, initial integer 0..100. field: label, initial empty string. Password, PIN, token, API key, card and verification fields are disabled placeholders. Never fill them in. menu/tabs: label, options (2..5 unique strings), initial matching one option. ")
             append("button/sheet: label, dialog ID in dialog. Each referenced dialogs entry needs id,title,body,confirm,result. text: body. section: heading,body. divider: id and type only. ")
             append("For websites use tabs and hero with heading,body,art (orbit/spiral/prism). For popups use a button with a dialog. Optional when: {\"source\":\"tab_id\",\"equals\":\"exact option\"} on elements depending on a menu or tabs. waveform: level = slider ID, enabled = switch ID. ")
             if (capacity < 4096) {

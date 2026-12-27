@@ -166,6 +166,8 @@ internal object UiDemoExport {
          item=mk('div','row pickerRow');item.append(mk('span','',e.label),choices)
          }else if(e.type==='hero'){
          item=mk('div','hero');const txt=mk('div');txt.append(mk('h3','',e.heading),mk('p','',e.body));item.append(txt,artwork(e.art))
+         }else if(e.type==='placeholder'){
+         item=mk('div','row');item.append(mk('span','',e.label),mk('span','','••••••'))
          }else if(e.type==='checkbox'||e.type==='field'){
          item=mk('label','row');const input=mk('input');
          if(e.type==='field'){input.type='text';input.maxLength=80;input.autocomplete='off';input.placeholder='Sample only';input.value=val;input.oninput=()=>set(e.id,input.value)}
@@ -234,6 +236,7 @@ internal object UiDemoExport {
                                 if (type == "switch") Switch(value(id).toBoolean(), { update(it.toString()) })
                                 else Checkbox(value(id).toBoolean(), { update(it.toString()) })
                             }
+                            "placeholder" -> OutlinedTextField("••••••", {}, enabled = false, readOnly = true, label = { Text(label) })
                             "field" -> OutlinedTextField(value(id), { update(it.take(80)) }, label = { Text(label) })
                             "slider" -> {
                                 Text(label + "  " + value(id) + "%")

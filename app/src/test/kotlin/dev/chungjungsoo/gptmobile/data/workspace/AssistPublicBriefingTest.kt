@@ -80,6 +80,30 @@ class AssistPublicBriefingTest {
         assertNull(AssistPublicBriefing.checked("Blender 5 was released in Oslo.", item.copy(detail = "word ".repeat(80) + "released in Oslo")))
     }
 
+    @Test fun normalRewordingKeepsRolesAndUncertaintyWithoutRequiringUnrelatedDetails() {
+        val update = item.copy(detail = "The project released version 5 on Monday. More tutorials may follow.")
+        for (summary in listOf("Blender 5 launched.", "On Monday, Blender 5 was launched.")) {
+            assertEquals(summary, AssistPublicBriefing.checked(summary, update))
+        }
+        val plans = item.copy(title = "Toronto may add a bus route", detail = "The project could add a route.")
+        assertEquals("Toronto might add a bus route.", AssistPublicBriefing.checked("Toronto might add a bus route.", plans))
+        assertNull(AssistPublicBriefing.checked("Toronto added a bus route.", plans))
+        assertNull(AssistPublicBriefing.checked("Toronto may not add a bus route.", plans))
+        val score = item.copy(title = "Toronto beat Chicago", detail = "The score was 103 to 97 on Monday.")
+        assertNull(AssistPublicBriefing.checked("Monday, Chicago defeated Toronto 103 to 97.", score))
+        assertNull(AssistPublicBriefing.checked("Monday, Toronto defeated Chicago 97 to 103.", score))
+    }
+
+    @Test fun repeatedRejectedOutputsPauseTheRouteButNeverBlockAnotherModel() {
+        val meter = BriefingAcceptance()
+        repeat(6) { meter.record("a", it == 2, 10L) }
+        assertFalse(meter.allowed("a", 20L))
+        assertTrue(meter.allowed("b", 20L))
+        assertTrue(meter.allowed("a", 3_600_000_000_010L))
+        repeat(6) { meter.record("a", true, 3_600_000_000_011L) }
+        assertTrue(meter.allowed("a", 3_600_000_000_012L))
+    }
+
     @Test fun invalidCachedSummaryFallsBackWithoutLosingItsDeliveryOrProfile() {
         val saved = item.copy(briefing = "Unity 5 was released on Monday.", aiWritten = true, deliveryId = "card-4", replyRevision = "original")
         assertEquals(saved.copy(briefing = item.detail, aiWritten = false), AssistPublicBriefing.restore(saved))

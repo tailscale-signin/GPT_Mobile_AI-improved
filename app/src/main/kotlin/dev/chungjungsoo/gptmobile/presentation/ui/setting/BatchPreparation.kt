@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -128,6 +130,22 @@ internal fun cleanBatch(text: String, deduplicate: Boolean): String {
     return if (deduplicate) rows.distinct().joinToString("\n") else rows.joinToString("\n") { it.trim() }
 }
 
+// Use explicit separator lines only in the bulk editor. Adding a single prompt
+// never interprets its content as multiple billable requests.
+internal fun batchPastedRows(text: String): String {
+    val lines = text.lines()
+    if ("---" !in lines) return text
+    val rows = mutableListOf<String>()
+    var start = 0
+    for ((index, line) in lines.withIndex()) {
+        if (line != "---") continue
+        if (index > start) rows += lines.subList(start, index).joinToString("\n")
+        start = index + 1
+    }
+    if (start < lines.size) rows += lines.subList(start, lines.size).joinToString("\n")
+    return rows.joinToString("\n") { batchPromptRow(it) }
+}
+
 private data class BatchTokens(val input: Long, val output: Long)
 
 private fun batchTokens(text: String, output: Int): BatchTokens? {
@@ -136,7 +154,7 @@ private fun batchTokens(text: String, output: Int): BatchTokens? {
     var count = 0L
     for (line in text.lineSequence()) {
         if (line.isBlank()) continue
-        input += 4L + (line.encodeToByteArray().size + 3L) / 4
+        input += 4L + (batchPromptText(line).encodeToByteArray().size + 3L) / 4
         count++
     }
     return if (count == 0L) null else BatchTokens(input, count * output)
@@ -154,6 +172,14 @@ internal fun batchForecast(text: String, model: BatchModeModel, outputPerPrompt:
     val price = model.price(tokens) ?: return "Estimate unavailable"
     val amount = price.setScale(6, RoundingMode.UP).stripTrailingZeros().toPlainString()
     return "≈ USD $amount · ~${tokens.input} input + ${tokens.output} output tokens"
+}
+
+/** Two output scenarios, not an upper billing limit. Tiny nonzero rates round up. */
+internal fun batchCostRange(text: String, model: BatchModeModel, outputPerPrompt: Int): Pair<String, String>? {
+    val full = batchTokens(text, outputPerPrompt) ?: return null
+    val half = full.copy(output = (full.output + 1) / 2)
+    fun amount(tokens: BatchTokens) = model.price(tokens)?.setScale(6, RoundingMode.UP)?.stripTrailingZeros()?.toPlainString()
+    return (amount(half) ?: return null) to (amount(full) ?: return null)
 }
 
 internal fun bestBatchRate(text: String, models: List<BatchModeModel>, outputPerPrompt: Int): BatchModeModel? {

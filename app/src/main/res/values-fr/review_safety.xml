@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">Images Studio</string>
+    <string name="backup_studio_models">Résultats de 3D Studio</string>
+    <string name="backup_reply_highlights">Surlignages des réponses</string>
+    <string name="backup_media_section">Chiffrement requis. Les discussions sont incluses. Les médias privés et les tâches en attente sont exclus.</string>
+    <string name="backup_compact_notice">Les résultats Studio et les surlignages sont facultatifs. Les pièces jointes et les modèles IA téléchargés restent sur cet appareil.</string>
+    <string name="studio_charge_uncertain">Connexion perdue pendant l’envoi. Vérifiez la facturation auprès du fournisseur avant de relancer la génération.</string>
+    <string name="demo_protected_field">Les champs sensibles sont désactivés dans l’aperçu.</string>
+</resources>

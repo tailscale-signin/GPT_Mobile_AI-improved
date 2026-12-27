@@ -53,7 +53,6 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentMode
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
 import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
 import dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace
-import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayOwnedTurnPolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
@@ -94,7 +93,6 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.restoredResearchEffort
-import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalProfileResolver
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTurnAdmission
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
@@ -657,26 +655,10 @@ class ChatViewModel @Inject constructor(
         .flatMapLatest { id -> if (id > 0) invocationLedger?.usageForChat(id) ?: flowOf(emptyList()) else flowOf(emptyList()) }.sample(250)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val researchProfileStatistics = combine(
-        researchSessions,
-        researchExecutionState,
-        conversationUsage,
-        researchDatabase?.research()?.jobs()?.distinctUntilChanged() ?: flowOf(emptyList()),
-        _chatRoom.map { it.id }.distinctUntilChanged()
-    ) { sessions, executions, requests, jobs, currentChatId ->
-        val selectedJobs = jobs.filter { it.chatId == currentChatId }
-        val byRoot = sessions.values.filter { it.chatId == currentChatId }.groupBy { it.turnId }
-        val linkedIds = byRoot.values.flatten().flatMap { row -> row.snapshot.modelEvents.flatMap { event -> listOfNotNull(event.invocationId) + event.metrics?.invocationIds.orEmpty() } }.toSet() +
-            selectedJobs.flatMap { job -> runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson).invocationIds }.getOrDefault(emptyList()) }
-        val correlatedRequests = requests + invocationLedger?.linkedStatistics(linkedIds - requests.map { it.id }.toSet()).orEmpty()
-        val acceptedRoots = executions.values.filter { it.accepted.chatId == currentChatId }.associateBy { it.accepted.rootWorkId }
-        (byRoot.keys + acceptedRoots.keys).associateWith { root ->
-            val rows = byRoot[root].orEmpty()
-            val accepted = acceptedRoots[root]?.accepted ?: researchSessionStore?.acceptedTask(root)
-            val participants = accepted?.participantUids?.toSet() ?: requests.filter { it.turnKey == root }.mapNotNull { it.profileUid }.toSet()
-            dev.chungjungsoo.gptmobile.data.research.researchProfileStatistics(root, participants, rows, correlatedRequests, selectedJobs)
-        }
-    }.flowOn(Dispatchers.Default).distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    val researchProfileStatistics = observeChatResearchStatistics(
+        researchSessions, researchExecutionState, conversationUsage,
+        researchDatabase, _chatRoom.map { it.id }.distinctUntilChanged(), invocationLedger, researchSessionStore
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val invocationDiagnostics = _chatRoom.map { it.id }.distinctUntilChanged()
@@ -4093,39 +4075,7 @@ class ChatViewModel @Inject constructor(
         val room = _chatRoom.value
         val active = nextMessageProfileUid.value ?: room.combinedPrimaryUid
             ?: _activePlatformUids.value.firstOrNull { it !in _disabledPlatformUids.value } ?: return false
-        val current = captureSendSelection()
-        return try {
-            val verified = withTimeoutOrNull(6_000L) {
-                val profiles = settingRepository.fetchPlatformV2s()
-                val gateways = linkedSetOf<String>()
-                val candidates = profiles.filter { profile ->
-                    profile.enabled &&
-                        profile.compatibleType == ClientType.LLAMA &&
-                        profile.isPrivateDestination() &&
-                        GatewayChatProfilePolicy.configured(profile) &&
-                        when (route.mode) {
-                            RetrievalProfileMode.GATEWAY -> true
-                            RetrievalProfileMode.SAVED_PROFILE -> profile.uid == route.profileUid
-                            RetrievalProfileMode.ACTIVE_CHAT -> profile.uid == active
-                            RetrievalProfileMode.DEVICE_LOCAL -> false
-                        }
-                }.sortedByDescending { it.uid == active }
-                for (candidate in candidates) {
-                    if (!current()) return@withTimeoutOrNull false
-                    if (factory.verifyGateway(candidate)) {
-                        gateways += candidate.uid
-                        if (candidate.uid == active || gateways.size > 1) break
-                    }
-                }
-                val resolved = RetrievalProfileResolver.resolve(route, active, profiles, gateways)
-                resolved.profile?.uid?.let { it in gateways } == true
-            }
-            verified == true && current()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            false
-        }
+        return verifyChatResearchGateway(route, active, settingRepository, factory, captureSendSelection())
     }
 
     internal fun approveResearchPlan(prompt: String, questions: List<ResearchQuestion>, format: String = "Full report"): Boolean {
@@ -5978,7 +5928,8 @@ class ChatViewModel @Inject constructor(
             plan.detail,
             plan.canSend,
             plan.count,
-            active.map { it.uid to it.model }
+            active.map { it.uid to it.model },
+            gateway = plan.route == PhotoIntelligence.Route.GATEWAY
         )
     }
 

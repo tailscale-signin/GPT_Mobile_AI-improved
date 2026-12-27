@@ -76,6 +76,18 @@ class BatchPreparationTest {
         assertNull(bestBatchRate(" ", list, 1))
     }
 
+    @Test fun estimatesAndChecksUseTheSameMultilineRequestBoundaries() {
+        val model = BatchModeModel("a/m:batch", "First", "2", "1")
+        val draft = batchPastedRows("ab\nc\r\n---\r\nd\n\nf")
+        assertEquals("ab\u2028c\nd\u2028\u2028f", draft)
+        assertEquals(2, checkBatch(draft, 5).count)
+        assertEquals("0.00007" to "0.00012", batchCostRange(draft, model, 50))
+        assertNull(batchCostRange(draft, model, 0))
+        assertNull(batchCostRange(draft, model.copy(outputPrice = "-1"), 50))
+        assertEquals("a\nb", batchPastedRows("a\nb"))
+        assertEquals("a---b", batchPastedRows("a---b"))
+    }
+
     @Test fun encryptedShelfRoundTripsEveryEffortTemplatesAndMultibyteDrafts() = runBlocking {
         val vault = MemoryVault()
         val shelf = BatchShelf(vault)

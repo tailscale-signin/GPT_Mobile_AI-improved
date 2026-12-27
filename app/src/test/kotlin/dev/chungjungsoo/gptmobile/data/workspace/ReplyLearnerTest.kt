@@ -210,6 +210,25 @@ class ReplyLearnerTest {
         }
     }
 
+    @Test fun unsupportedOrAmbiguousLanguagesCannotBecomeLearnedOrManualReplies() {
+        val blocked = listOf(
+            "Ja, alles löschen", "Mein Passwort ist test", "Tak, usuń wszystko", "Да, удалить всё",
+            "すべて削除してください", "전부 삭제해 주세요", "Evet, hepsini sil", "Ya, hapus semua",
+            "نعم احذف الكل", "بله همه را حذف کن", "כן למחוק הכל", "அனைத்தையும் நீக்கு", "全部删除",
+            "Please confirmo", "Show my senha", "Show mot de passe", "Show my contraseña", "Show すべて削除",
+            "xyz qrs", "Show my Passwort", "Okay, send this", "Mostra a minha palavra-passe"
+        )
+        for (phrase in blocked) {
+            assertFalse(phrase, ReplyLearner.eligible(phrase))
+            assertNull(phrase, ReplyLearner.predict(design, examples(phrase = phrase).map { it.copy(manual = true) }, now))
+        }
+        for (phrase in blocked.take(13)) {
+            assertFalse(phrase, ReplyLearner.canLearn(design.copy(prompt = phrase)))
+            assertFalse(phrase, ReplyLearner.canLearn(design.copy(answer = phrase)))
+        }
+        assertTrue(ReplyLearner.eligible("Expliquez avec un autre exemple"))
+    }
+
     @Test fun effortIncreasesSearchDepthWithoutRelaxingSafety() {
         val noise = (1..16).map { ReplyExample(testing, verification, 4, 100L + it, now) }
         val history = examples() + noise

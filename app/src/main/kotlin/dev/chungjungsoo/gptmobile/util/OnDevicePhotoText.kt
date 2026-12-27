@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.util
 
 import android.content.Context
 import android.graphics.ImageDecoder
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import java.io.File
 
@@ -9,7 +10,7 @@ import java.io.File
 internal object OnDevicePhotoText {
     suspend fun read(context: Context, photo: ChatAttachment): String {
         val app = context.applicationContext
-        val lines = OfflinePhotoOcr.read(app, timeoutMillis = 30_000L, waitForSlot = true) {
+        val scan = OfflinePhotoOcr.read(app, timeoutMillis = 30_000L, waitForSlot = true) {
             val safe = FileUtils.resolveChatImage(app, photo)
             val file = File(safe.preparedFilePath)
             try {
@@ -18,6 +19,7 @@ internal object OnDevicePhotoText {
                 if (safe.preparedFilePath != photo.preparedFilePath) file.delete()
             }
         } ?: error("Photo text recognition timed out.")
-        return lines.joinToString("\n") { it.text }
+        val text = scan.lines.joinToString("\n") { it.text }
+        return if (scan.incomplete) app.getString(R.string.photo_text_incomplete) + "\n" + text else text
     }
 }

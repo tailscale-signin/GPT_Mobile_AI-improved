@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">ஸ்டுடியோ படங்கள்</string>
+    <string name="backup_studio_models">3D ஸ்டுடியோ முடிவுகள்</string>
+    <string name="backup_reply_highlights">பதில்களில் சிறப்பித்தவை</string>
+    <string name="backup_media_section">குறியாக்கம் தேவை. அரட்டைகள் சேர்க்கப்படும். தனிப்பட்ட ஊடகங்களும் நிலுவைப் பணிகளும் சேர்க்கப்படாது.</string>
+    <string name="backup_compact_notice">ஸ்டுடியோ முடிவுகளையும் சிறப்பித்தவற்றையும் விரும்பினால் சேர்க்கலாம். இணைப்புகளும் பதிவிறக்கிய AI மாதிரிகளும் சாதனத்தில் இருக்கும்.</string>
+    <string name="studio_charge_uncertain">அனுப்பும்போது இணைப்பு துண்டிக்கப்பட்டது. மீண்டும் உருவாக்கும் முன் கட்டணம் பிடிக்கப்பட்டதா எனச் சரிபார்க்கவும்.</string>
+    <string name="demo_protected_field">முன்னோட்டத்தில் முக்கியத் தகவல் புலங்கள் முடக்கப்பட்டுள்ளன.</string>
+</resources>

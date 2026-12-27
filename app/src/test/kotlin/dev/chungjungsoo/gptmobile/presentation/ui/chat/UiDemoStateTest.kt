@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.data.model.UiDemoSpec
 import java.security.MessageDigest
 import java.util.Base64
@@ -63,6 +64,22 @@ class UiDemoStateTest {
         assertEquals(spec.json, preview.at(quote.length)?.json)
         assertEquals(spec.json, preview.at(quote.length + 2)?.json)
         assertNull(PreparedUiDemo.prepare("$answer\n\n$answer"))
+    }
+
+    @Test
+    fun loginPreviewDropsSensitiveDefaultsAndBlocksEditsWithoutDisablingOtherControls() {
+        for (label in listOf("Password", "PIN", "token", "API-key", "Ｐａｓｓｗｏｒｄ", "パスワード", "Senha", "Passwort")) {
+            val payload = spec.json.replace("Sample name", label).replace("Sample", "hidden value")
+            val preview = requireNotNull(UiDemoProjection.find("~~~nexus-ui\n$payload\n~~~"))
+            assertFalse("hidden value" in preview.json)
+            val state = UiDemoState(preview)
+            state.change("name", "attempted secret")
+            state.change("audio", "true")
+            assertEquals("", state.read("name"))
+            assertEquals("true", state.read("audio"))
+            assertFalse("name" in state.choices())
+            assertNull(UiDemoProjection.find("~~~nexus-ui\n" + payload.replace("\"field\"", "\"placeholder\"") + "\n~~~"))
+        }
     }
 
     @Test

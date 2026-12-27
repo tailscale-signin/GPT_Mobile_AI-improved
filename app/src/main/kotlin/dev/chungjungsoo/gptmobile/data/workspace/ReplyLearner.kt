@@ -41,14 +41,14 @@ internal object ReplyLearner {
     private val sensitive = Regex(
         """(?i)\b(?:passwords?|passcodes?|credentials?|api[ _-]?key|(?:access[ _-]?|auth[ _-]?|refresh[ _-]?)?token|bearer|secrets?|private key|""" +
             """otp|verification code|credit card|bank account|home address|my address|my email|my number|my name is|i live at|phone number|medical record|confidential|""" +
-            """(?:do not|don['’]t|never) (?:store|save|remember|learn)|off the record|senha|contraseña)\b|""" +
+            """(?:do not|don['’]t|never) (?:store|save|remember|learn)|off the record|senhas?|palavra[ -]passe|contraseñas?|mot de passe|chave de acesso|clave de acceso|code secret|clé api|chave api|clave api|pin)\b|""" +
             """(?:gh[pso]_|github_pat_|sk-|AKIA)[\w-]{8,}|\d{5,}|@[\w.-]+"""
     )
     private val consent = Regex(
         """(?i)\b(?:approve|approved|approval|agree|authorize|authorise|permission|grant|consent|confirm|""" +
             """publish|deploy|merge|push|delete|erase|remove permanently|send|upload|transfer|purchase|buy|pay|""" +
             """go ahead|ship it|proceed|do it|yes|okay|ok|sim|aprovar|autorizar|publicar|apagar|comprar|pagar|confirmar|enviar|""" +
-            """sí|oui|aceito|autorizo|publica|borra|borrar|confirmo|apruebo|acepto|j['’]accepte|je confirme|supprimer)\b"""
+            """sí|oui|aceito|autorizo|publica|borra|borrar|confirmo|apruebo|acepto|j['’]accepte|je confirme|supprimer|autorise|effacer|envoyer|publier|acheter|payer|eliminar|elimina|enviar|subir|aceitar|excluir|remover|publique|apague|pague|envie|compre)\b"""
     )
     private val decision = Regex(
         """(?i)\b(?:should I|shall I|may I|do you want|would you like|please (?:choose|select)|which (?:one|option)|""" +
@@ -70,11 +70,24 @@ internal object ReplyLearner {
         "research" to Regex("""\b(?:studies|research|sources?|citations?|papers?|evidence|pesquisa|fontes?)\b""")
     )
     private val languages = listOf(
-        "pt" to Regex("""\b(?:você|mostra|meu|minha|português|não|uma|alunos?|aula|das|está pronto|explica o|preços?)\b"""),
-        "es" to Regex("""\b(?:usted|español|los|las|una|muéstrame|alumnos?|precios?|diseño|clase|explica el)\b"""),
-        "fr" to Regex("""\b(?:vous|avec|pour|les|français|expliquez|une)\b"""),
-        "en" to Regex("""\b(?:the|and|for|with|how|your|show|fix|this|explain|my|make|which|it|you|is)\b""")
+        "pt" to Regex("""\b(?:você|mostra|meu|minha|português|não|uma|usa um|alunos?|aula|das|está pronto|explica o|preços?)\b"""),
+        "es" to Regex("""\b(?:usted|español|los|las|una|muéstrame|alumnos?|precios?|diseño|clase|explica el|la interfaz|el menú)\b"""),
+        "fr" to Regex("""\b(?:vous|avec|pour|les|français|expliquez|montrez|affichez|une|est un|voici)\b"""),
+        "en" to Regex("""\b(?:the|and|for|with|how|your|show|fix|this|explain|my|make|which|it|you|is|check|enhance|compare|tested|fixed|passed|untested|still|need|have|both|profiles|try|add|please|continue|test|verify|redesign|improve|review|give|summarize|expand|another|more)\b""")
     )
+
+    // Never infer the language of a reply from the device locale or the previous turn.
+    // A supported-language word alone must not admit mixed-script or translated approvals.
+    private val unhandled = Regex(
+        """[\p{L}&&[^\p{IsLatin}]]|[\p{Cf}ıİğşłńąęźżß]|\b(?:ja|nein|bitte|alles|löschen|kennwort|passwort|bestätigen|""" +
+            """tak|usuń|hasło|potwierdzam|evet|sil|şifre|onayla|ya|hapus|sandi|setuju|setujui|kirim)\b"""
+    )
+
+    private fun covered(text: String): Boolean {
+        val normalized = text.lowercase(Locale.ROOT)
+        return !unhandled.containsMatchIn(normalized) && languages.any { it.second.containsMatchIn(normalized) }
+    }
+
     private const val NUMBER = """(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"""
     private const val UNITS = """((?:chat |intelligence )?(?:modes|levels|profiles|platforms|devices))"""
     private val cardinals = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
@@ -96,7 +109,8 @@ internal object ReplyLearner {
         // Reject control characters before folding whitespace for multi-word privacy and action checks.
         if (text.length !in 3..72 || text.none(Char::isLetter) || badContent.containsMatchIn(text)) return false
         val phrase = normalize(text)
-        return !sensitive.containsMatchIn(phrase) &&
+        return covered(phrase) &&
+            !sensitive.containsMatchIn(phrase) &&
             !badContent.containsMatchIn(phrase) &&
             !consent.containsMatchIn(phrase) &&
             !instruction.containsMatchIn(phrase) &&
@@ -109,6 +123,7 @@ internal object ReplyLearner {
         if (prompt.length !in 1..8_192 || answer.length !in 1..65_536 || prompt.isBlank() || answer.isBlank()) return false
         val question = foldWhitespace(prompt)
         val response = foldWhitespace(answer)
+        if (!covered(question) || !covered(response)) return false
         if (sensitive.containsMatchIn(question) || sensitive.containsMatchIn(response) || instruction.containsMatchIn(question)) return false
         val end = response.takeLast(600)
         return !decision.containsMatchIn(response) && !end.endsWith('?') && !end.endsWith('？') && !consent.containsMatchIn(end)

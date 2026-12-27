@@ -49,6 +49,18 @@ class OfflinePhotoOcrTest {
     }
 
     @Test
+    fun partialScansRetainValidatedRowsAndNeverSilentlyLoseTheWarning() {
+        val row = "1\t2\t30\t40\tExample"
+        val scan = OfflinePhotoOcr.transcript(arrayOf("!partial", row), 50, 50)
+        assertTrue(scan.incomplete)
+        assertEquals("Example", scan.lines.single().text)
+        assertTrue(!OfflinePhotoOcr.transcript(arrayOf(row), 50, 50).incomplete)
+        for (bad in listOf(arrayOf("!partial"), arrayOf(row, "!partial"), arrayOf("!partial", row, "bad"))) {
+            assertThrows(IllegalArgumentException::class.java) { OfflinePhotoOcr.transcript(bad, 50, 50) }
+        }
+    }
+
+    @Test
     fun cancellationLeavesNativeWorkInChargeOfItsSlotUntilItExits() = runBlocking {
         val worker = OfflineOcrWorker()
         val entered = CompletableDeferred<Unit>()

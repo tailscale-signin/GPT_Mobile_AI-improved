@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.model
 
+import java.text.Normalizer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -23,9 +24,20 @@ internal class UiDemoSpec private constructor(
         private val choices = setOf("tabs", "menu")
         private val triggers = setOf("button", "sheet")
         private val controls = choices + triggers + setOf("slider", "switch", "checkbox", "field")
-        private val sensitive = Regex("""(?i)\b(password|passcode|passphrase|pin|cvv|cvc|otp|credit card|card number|api key|secret|token|recovery key|verification code|security code|credential|one.time code|social security|senha|contraseña|mot de passe)\b""")
+        private val sensitive = Regex("""(?i)\b(password|passcode|passphrase|pin|cvv|cvc|otp|credit card|card number|api key|secret|token|recovery key|verification code|security code|credential|one.time code|social security|senha|contraseña|mot de passe|kennwort|passwort|hasło|şifre|kata sandi|kunci api)\b|密码|密碼|パスワード|暗証番号|비밀번호|암호|пароль|كلمة المرور|رمز عبور|סיסמה|கடவுச்சொல்""")
 
-        fun parse(payload: String): UiDemoSpec? {
+        private val separators = Regex("""[\p{Z}\p{Pd}_]+""")
+        private val invisible = Regex("""\p{Cf}""")
+
+        private fun JsonObject.restricted(): Boolean {
+            if (this["type"] != JsonPrimitive("field")) return false
+            val label = Normalizer.normalize(text("label", 44), Normalizer.Form.NFKC).replace(invisible, "")
+            return sensitive.containsMatchIn(label.replace(separators, " ")) ||
+                sensitive.containsMatchIn(id("id").replace('_', ' '))
+        }
+
+        // The preview may recover a restricted field, but never its initial value or edit capability.
+        fun parse(payload: String, allowPlaceholders: Boolean = false): UiDemoSpec? {
             if (payload.length !in 2..MAX_BYTES || payload.toByteArray().size > MAX_BYTES) return null
             return try {
                 val keys = countKeys(payload)
@@ -54,7 +66,14 @@ internal class UiDemoSpec private constructor(
                 elements.forEach { validate(it, byId, used) }
                 require(used == dialogs.map { it.id("id") }.toSet())
                 require(elements.any { "when" !in it && it.text("type", 16) in controls })
-                UiDemoSpec(title, summary, theme, elements, dialogs, root.toString())
+                val rendered = elements.map { item ->
+                    if (!item.restricted()) return@map item
+                    require(allowPlaceholders)
+                    JsonObject(item + ("initial" to JsonPrimitive("")) + ("type" to JsonPrimitive("placeholder")))
+                }
+                // Only this local renderer can mint a placeholder. Unknown wire types are still rejected.
+                val exported = JsonObject(root + ("elements" to JsonArray(rendered)))
+                UiDemoSpec(title, summary, theme, rendered, dialogs, exported.toString())
             } catch (_: IllegalArgumentException) {
                 null
             }
@@ -86,7 +105,6 @@ internal class UiDemoSpec private constructor(
                 }
                 "field" -> {
                     require(fields == setOf("label", "initial"))
-                    require(!sensitive.containsMatchIn(item.text("label", 44)))
                     item.text("initial", 80, empty = true)
                 }
                 "menu", "tabs" -> {

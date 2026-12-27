@@ -52,6 +52,24 @@ class BatchPlanTest {
     }
 
     @Test
+    fun multilinePromptsRemainOneRequestThroughPartSplittingAndFailedRetry() = runBlocking {
+        val first = "A\n\nB\n---\nC"
+        val second = "Next\nline"
+        val rows = listOf(first, second).map(::batchPromptRow)
+        val submitted = mutableListOf<String>()
+        val pending = mutableListOf<String>()
+        dispatchBatchPlan(review, rows.joinToString("\n"), 1, send = { part ->
+            val request = batchModeRequests(part, 1).single()
+            val original = batchOriginals(part).getValue(request.customId)
+            assertEquals(part, original)
+            submitted += request.body.getJSONArray("messages").getJSONObject(0).getString("content")
+            BatchMeta("job-${submitted.size}", "validating")
+        }, accepted = { _, _, remaining -> pending.add(remaining) })
+        assertEquals(listOf(first, second), submitted)
+        assertEquals(listOf(rows.last(), ""), pending)
+    }
+
+    @Test
     fun interruptionNeverReplaysAcceptedOrUncertainParts() {
         val attempted = mutableListOf<String>()
         var pending = draft

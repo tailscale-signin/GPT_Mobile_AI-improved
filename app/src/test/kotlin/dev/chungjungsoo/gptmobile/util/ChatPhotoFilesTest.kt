@@ -2,9 +2,13 @@ package dev.chungjungsoo.gptmobile.util
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import java.io.File
+import java.util.Base64
+import kotlin.random.Random
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -54,6 +58,41 @@ class ChatPhotoFilesTest {
     fun screenshotKeepsItsAspectRatioAndFormat() {
         val photo = verify(fixture(3072, 1536, false), 3072 to 1536, 2048 to 1024)
         assertEquals("image/png", photo.mimeType)
+    }
+
+    @Test
+    @Config(sdk = [34, 36])
+    fun aTenPhotoTurnShrinksOnlyTheGatewayPayloadAndPreservesTransparency() = runBlocking {
+        for (jpeg in listOf(true, false)) {
+            val size = 1280
+            val random = Random(21)
+            val pixels = IntArray(size * size) { if (jpeg) random.nextInt() or Color.BLACK else random.nextInt() }
+            val image = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+            val path = File(app.filesDir, if (jpeg) "texture.jpg" else "texture.png")
+            try {
+                val format = if (jpeg) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG
+                path.outputStream().use { check(image.compress(format, 95, it)) }
+            } finally {
+                image.recycle()
+            }
+            val verified = verify(path, size to size, size to size)
+            val limits = GatewayPhotoBudget.shares(List(10) { verified.sizeBytes })
+            assertTrue(verified.sizeBytes > limits.first())
+            val file = File(verified.preparedFilePath)
+            val encoded = requireNotNull(ChatPhotoFiles.encodeGateway(app, file, limits.first()))
+            val payload = Base64.getDecoder().decode(encoded.base64Data)
+            assertTrue(payload.size in 1..limits.first())
+            assertEquals(verified.mimeType, encoded.mimeType)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(payload, 0, payload.size))
+            try {
+                assertEquals(!jpeg, decoded.hasAlpha())
+                assertEquals(decoded.width, decoded.height)
+                assertTrue(decoded.width in 384..size)
+            } finally {
+                decoded.recycle()
+            }
+            assertEquals(verified, FileUtils.resolveChatImage(app, verified))
+        }
     }
 
     @Test

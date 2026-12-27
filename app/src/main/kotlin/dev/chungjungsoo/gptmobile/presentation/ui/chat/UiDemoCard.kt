@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.model.UiDemoSpec
 import kotlin.math.abs
 import kotlin.math.cos
@@ -385,6 +387,15 @@ private fun DemoElement(item: JsonObject, state: UiDemoState) {
                 valueRange = 0f..100f
             )
         }
+        "placeholder" -> OutlinedTextField(
+            value = "••••••",
+            onValueChange = {},
+            modifier = Modifier.fillMaxWidth(),
+            enabled = false,
+            readOnly = true,
+            label = { Text(label) },
+            supportingText = { Text(stringResource(R.string.demo_protected_field)) }
+        )
         "field" -> OutlinedTextField(
             value,
             { state.change(id, it) },

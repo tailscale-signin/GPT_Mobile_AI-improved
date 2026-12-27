@@ -39,11 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -239,7 +241,7 @@ private fun BatchResultsList(
             text = {
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     val pendingCount = pending.content.lineSequence().count { it.isNotBlank() }
-                    Text("Replace your draft? Each nonblank line becomes a separate prompt. Review the draft before submitting.")
+                    Text(stringResource(R.string.batch_review_replace))
                     Text("Prompts · $pendingCount", color = MaterialTheme.colorScheme.primary)
                     Text(pending.content, modifier = Modifier.padding(top = 16.dp))
                 }

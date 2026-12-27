@@ -31,6 +31,12 @@ internal fun batchModeModels(catalog: List<OpenRouterModelItem>): List<BatchMode
         first.takeIf { offers.all { it.inputPrice == first.inputPrice && it.outputPrice == first.outputPrice } }
     }
 
+// Line separator is a soft break inside a prompt. Keeping physical rows stable
+// preserves job splitting, encrypted originals and row IDs for failed-only retries.
+internal fun batchPromptText(row: String): String = row.replace('\u2028', '\n')
+
+internal fun batchPromptRow(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n').replace('\n', '\u2028')
+
 /** Preserve line numbers for out-of-order provider results. Never submit a truncated subset. */
 internal fun batchModeRequests(text: String, limit: Int): List<NativeBatchRequest> {
     require(limit in 1..1000) { "Check the batch size in OpenRouter settings." }
@@ -39,7 +45,7 @@ internal fun batchModeRequests(text: String, limit: Int): List<NativeBatchReques
     text.lineSequence().forEachIndexed { index, line ->
         if (line.isBlank()) return@forEachIndexed
         require(requests.size < limit) { "Use up to $limit prompts per batch." }
-        val message = JSONObject().put("role", "user").put("content", line)
+        val message = JSONObject().put("role", "user").put("content", batchPromptText(line))
         requests += NativeBatchRequest("row-${index + 1}", JSONObject().put("messages", JSONArray().put(message)))
     }
     require(requests.isNotEmpty()) { "Enter at least one prompt." }

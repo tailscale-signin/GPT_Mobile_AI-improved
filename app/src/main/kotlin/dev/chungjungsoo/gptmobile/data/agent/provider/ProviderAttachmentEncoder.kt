@@ -28,13 +28,18 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputMessage
 import dev.chungjungsoo.gptmobile.data.model.AttachmentProviderRef
 import dev.chungjungsoo.gptmobile.data.model.AttachmentRemoteType
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayTurnRejected
 import dev.chungjungsoo.gptmobile.data.repository.sendableAssistantContent
 import dev.chungjungsoo.gptmobile.data.repository.validateResponseInputPartsOrThrow
 import dev.chungjungsoo.gptmobile.llama.GatewayPerformancePreferences
+import dev.chungjungsoo.gptmobile.util.ChatPhotoFiles
 import dev.chungjungsoo.gptmobile.util.FileUtils
+import dev.chungjungsoo.gptmobile.util.GatewayPhotoBudget
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
 open class ProviderAttachmentEncoder @Inject constructor(
@@ -136,7 +141,16 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val content = mutableListOf<OpenAIMessageContent>()
         val text = message.modelVisibleText(isUser)
         if (text.isNotBlank()) content += OpenAITextContent(text)
-        message.attachments.forEach { attachment ->
+        val exclusive = currentCoroutineContext()[GatewayExclusiveTurn]
+        val budgets = if (isUser && message.attachments.isNotEmpty() && exclusive != null) {
+            if (exclusive.photoCount !in 1..10 || message.attachments.size != exclusive.photoCount) {
+                throw GatewayTurnRejected(GatewayTurnRejected.Reason.PHOTO)
+            }
+            GatewayPhotoBudget.shares(message.attachments.map { it.sizeBytes })
+        } else {
+            null
+        }
+        message.attachments.forEachIndexed { index, attachment ->
             val mimeType = attachment.uploadMimeType()
             if (!FileUtils.isImage(mimeType)) {
                 throw IllegalStateException(
@@ -144,7 +158,7 @@ open class ProviderAttachmentEncoder @Inject constructor(
                         "Use an OpenAI Responses, Anthropic, or Gemini profile for document attachments."
                 )
             }
-            encodedAttachment(attachment, mimeType).let { encoded ->
+            encodedAttachment(attachment, mimeType, budgets?.get(index)).let { encoded ->
                 content += OpenAIImageContent(ImageUrl("data:${encoded.mimeType};base64,${encoded.base64Data}"))
             }
         }
@@ -273,13 +287,18 @@ open class ProviderAttachmentEncoder @Inject constructor(
 
     // A missing media part is a failed request, even when the caption alone is renderable.
     // Never reuse a path-keyed payload across sends. A retry may see regenerated or replaced bytes.
-    private suspend fun encodedAttachment(attachment: ChatAttachment, mimeType: String): FileUtils.EncodedImage = withContext(Dispatchers.IO) {
+    private suspend fun encodedAttachment(attachment: ChatAttachment, mimeType: String, gatewayBytes: Int? = null): FileUtils.EncodedImage = withContext(Dispatchers.IO) {
         val ctx = requireNotNull(context) { "Attachment storage is unavailable. Reopen this chat and retry." }
         require(FileUtils.isSupportedUploadMimeType(mimeType)) { "Unsupported attachment format. Choose another file." }
         val image = FileUtils.isImage(mimeType)
         val source = if (image) FileUtils.resolveChatImage(ctx, attachment) else attachment
         try {
-            val encoded = FileUtils.encodeFileForUpload(ctx, source.filePathForDisplay, source.mimeType.ifBlank { mimeType })
+            val encoded = if (gatewayBytes != null && image && source.sizeBytes > gatewayBytes) {
+                ChatPhotoFiles.encodeGateway(ctx, File(source.preparedFilePath), gatewayBytes)
+                    ?: throw GatewayTurnRejected(GatewayTurnRejected.Reason.SIZE)
+            } else {
+                FileUtils.encodeFileForUpload(ctx, source.filePathForDisplay, source.mimeType.ifBlank { mimeType })
+            }
             requireNotNull(encoded?.takeIf { it.base64Data.isNotBlank() && (!image || FileUtils.isImage(it.mimeType)) }) {
                 "ATTACHMENT_UNAVAILABLE: An attachment could not be read. Retry it or choose the file again."
             }

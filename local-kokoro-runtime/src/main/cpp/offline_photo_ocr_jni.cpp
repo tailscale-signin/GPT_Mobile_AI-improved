@@ -4,16 +4,23 @@
 extern "C" const OrtApiBase* nexus_photo_cpu_runtime() noexcept;
 
 namespace {
-jobjectArray output(JNIEnv* env, const std::vector<photo_ocr::Line>& lines) {
+jobjectArray output(JNIEnv* env, const std::vector<photo_ocr::Line>& lines, bool incomplete) {
     auto strings = env->FindClass("java/lang/String");
     if (!strings) return nullptr;
     auto ctor = env->GetMethodID(strings, "<init>", "([BLjava/lang/String;)V");
     if (!ctor) return nullptr;
     auto utf8 = env->NewStringUTF("UTF-8");
     if (!utf8) return nullptr;
-    auto result = env->NewObjectArray(static_cast<jsize>(lines.size()), strings, nullptr);
+    auto result = env->NewObjectArray(static_cast<jsize>(lines.size() + (incomplete ? 1 : 0)), strings, nullptr);
     if (!result) return nullptr;
     jsize index = 0;
+    if (incomplete) {
+        auto marker = env->NewStringUTF("!partial");
+        if (!marker) return nullptr;
+        env->SetObjectArrayElement(result, index++, marker);
+        env->DeleteLocalRef(marker);
+        if (env->ExceptionCheck()) return nullptr;
+    }
     for (const auto& line : lines) {
         // Dictionary entries are standard UTF-8. JNI NewStringUTF expects
         // modified UTF-8, which cannot represent arbitrary text from a model.
@@ -45,16 +52,22 @@ Java_dev_chungjungsoo_gptmobile_util_OfflinePhotoOcr_recognize(
 
         // Don't pin the managed heap during inference or retain a bitmap after cancellation.
         std::vector<uint32_t> argb(width * height);
-        std::vector<uint8_t> det(env->GetArrayLength(detector)), rec(env->GetArrayLength(recognizer));
         env->GetIntArrayRegion(pixels, 0, width * height, reinterpret_cast<jint*>(argb.data()));
         if (env->ExceptionCheck()) return nullptr;
-        env->GetByteArrayRegion(detector, 0, static_cast<jsize>(det.size()), reinterpret_cast<jbyte*>(det.data()));
-        if (env->ExceptionCheck()) return nullptr;
-        env->GetByteArrayRegion(recognizer, 0, static_cast<jsize>(rec.size()), reinterpret_cast<jbyte*>(rec.data()));
-        if (env->ExceptionCheck()) return nullptr;
-
-        const auto lines = photo_ocr::recognize(argb.data(), width, height, det.data(), det.size(), rec.data(), rec.size(), nexus_photo_cpu_runtime());
-        return output(env, lines);
+        const auto deadline = photo_ocr::detail::Clock::now() + std::chrono::seconds(8);
+        // The only caller verifies the two immutable assets before first use. Failed
+        // initialization retries on the next call, and no JNI refs are retained.
+        static const auto models = [&] {
+            std::vector<uint8_t> det(env->GetArrayLength(detector)), rec(env->GetArrayLength(recognizer));
+            env->GetByteArrayRegion(detector, 0, static_cast<jsize>(det.size()), reinterpret_cast<jbyte*>(det.data()));
+            if (env->ExceptionCheck()) throw std::runtime_error("Detector unavailable");
+            env->GetByteArrayRegion(recognizer, 0, static_cast<jsize>(rec.size()), reinterpret_cast<jbyte*>(rec.data()));
+            if (env->ExceptionCheck()) throw std::runtime_error("Recognizer unavailable");
+            return photo_ocr::load(det.data(), det.size(), rec.data(), rec.size(), nexus_photo_cpu_runtime(), deadline);
+        }();
+        bool incomplete = false;
+        const auto lines = photo_ocr::scan(argb.data(), width, height, models, deadline, &incomplete);
+        return output(env, lines, incomplete && !lines.empty());
     } catch (...) {
         if (!env->ExceptionCheck()) {
             auto failure = env->FindClass("java/lang/IllegalStateException");

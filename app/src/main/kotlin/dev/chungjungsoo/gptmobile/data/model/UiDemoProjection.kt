@@ -9,7 +9,7 @@ internal object UiDemoProjection {
     internal data class Fence(val start: Int, val body: Int, val close: Int, val end: Int) {
         fun decode(text: String): UiDemoSpec? {
             if (close - body !in 2..UiDemoSpec.MAX_BYTES + 2) return null
-            return UiDemoSpec.parse(text.substring(body, close).removeSuffix("\n").removeSuffix("\r"))
+            return UiDemoSpec.parse(text.substring(body, close).removeSuffix("\n").removeSuffix("\r"), allowPlaceholders = true)
         }
     }
 

@@ -54,10 +54,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
@@ -65,6 +67,8 @@ import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
 import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_JOBS
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeBlockReason
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
@@ -201,7 +205,7 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text((index + 1).toString().padStart(2, '0'), color = accent, fontWeight = FontWeight.Bold)
-                                Text(row.ifBlank { "Blank line · skipped" }, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(batchPromptText(row).ifBlank { "Blank line · skipped" }, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Icon(Icons.Rounded.DragIndicator, "Edit or move prompt")
                             }
                             HorizontalDivider()
@@ -322,14 +326,14 @@ private fun BatchPromptEditor(
 ) {
     val bulk = index < 0
     val new = index == rows.size
-    var value by remember { mutableStateOf(if (bulk) source else rows.getOrNull(index).orEmpty()) }
+    var value by remember { mutableStateOf(if (bulk) source else batchPromptText(rows.getOrNull(index).orEmpty())) }
     var position by remember { mutableStateOf(index) }
     val candidate = if (bulk) {
-        value
+        if (value == source) source else batchPastedRows(value)
     } else {
         rows.toMutableList().apply {
             if (!new) removeAt(index)
-            add(position, value)
+            add(position, batchPromptRow(value))
         }.joinToString("\n")
     }
     val size = candidate.lineSequence().count { it.isNotBlank() }
@@ -350,7 +354,7 @@ private fun BatchPromptEditor(
                 value,
                 { value = it },
                 Modifier.fillMaxWidth().testTag("batch_text"),
-                label = { Text("One prompt per line") },
+                label = { Text(stringResource(if (bulk) R.string.batch_prompt_instructions else R.string.batch_single_prompt)) },
                 minLines = 3,
                 maxLines = 8,
                 isError = !fits,
@@ -400,6 +404,10 @@ private fun BatchReviewSheet(
             BatchPanel(hero = true) {
                 Text(model.title, style = MaterialTheme.typography.titleLarge)
                 BatchPrices(model)
+                val range = remember(prompts, model, tokens) { batchCostRange(prompts, model, tokens ?: 0) }
+                if (range != null) {
+                    Text(stringResource(R.string.batch_cost_range, range.first, range.second), fontWeight = FontWeight.Bold)
+                }
                 Text(remember(prompts, model, tokens) { batchForecast(prompts, model, tokens ?: 0) }, Modifier.padding(vertical = 8.dp), color = batchAccent())
             }
             OutlinedTextField(

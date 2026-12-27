@@ -2,7 +2,7 @@
 
 // CPU-only inference for the two pinned PP-OCRv6 TinyOCR graphs. The caller
 // supplies verified packaged model bytes and a straight-alpha ARGB_8888 image.
-// No image data, recognized text, or native pointers are retained between calls.
+// A model cache may retain immutable sessions but never pixels or recognized text.
 #include <onnxruntime_c_api.h>
 
 #include <algorithm>
@@ -31,8 +31,26 @@ inline void require(bool condition) {
     if (!condition) throw std::runtime_error("Invalid offline OCR input or model output");
 }
 
+struct Timeout : std::runtime_error {
+    Timeout() : std::runtime_error("Offline OCR time limit") {}
+};
+
 inline void checkpoint(Clock::time_point deadline) {
-    if (Clock::now() >= deadline) throw std::runtime_error("Offline OCR time limit");
+    if (Clock::now() >= deadline) throw Timeout();
+}
+
+template<class Operation>
+inline std::vector<Line> collect(bool* incomplete, Operation operation) {
+    std::vector<Line> lines;
+    if (incomplete) *incomplete = false;
+    try {
+        operation(lines);
+    } catch (const Timeout&) {
+        // Never hand a partial transcript to a caller that cannot display its warning.
+        if (!incomplete || lines.empty()) throw;
+        *incomplete = true;
+    }
+    return lines;
 }
 
 inline void check(const OrtApi& api, OrtStatus* status) {
@@ -223,7 +241,7 @@ inline std::vector<Rect> regions(float* map, int w, int h, int sourceW, int sour
     return boxes;
 }
 
-inline std::string decode(const float* frames, int count, const std::vector<std::string>& labels) {
+inline std::string decode(const float* frames, int count, const std::vector<std::string>& labels, bool* incomplete = nullptr) {
     int previous = 0;
     double confidence = 0;
     int length = 0;
@@ -238,24 +256,30 @@ inline std::string decode(const float* frames, int count, const std::vector<std:
         }
         previous = id;
     }
-    if (length == 0 || !(confidence / length >= 0.55)) return {};
+    if (length == 0) return {};
+    if (!(confidence / length >= 0.55)) {
+        if (incomplete) *incomplete = true;
+        return {};
+    }
     const auto start = text.find_first_not_of(' ');
     if (start == std::string::npos) return {};
     return text.substr(start, text.find_last_not_of(' ') - start + 1);
 }
 }  // namespace detail
 
-// Process one image synchronously on the caller's worker. ORT uses sequential
-// CPU execution. The JNI boundary must catch std::exception, including timeout.
-// An error never returns an apparently successful partial numeric transcript.
-inline std::vector<Line> recognize(const uint32_t* argb, int width, int height,
-                                   const uint8_t* detector, size_t detector_bytes,
-                                   const uint8_t* recognizer, size_t recognizer_bytes,
-                                   const OrtApiBase* base = OrtGetApiBase()) {
+// Only verified, packaged models enter this cache. Sessions run sequentially with
+// arenas and memory patterns disabled. All inputs and outputs remain per-call.
+struct Models {
+    const OrtApi* runtime;
+    std::shared_ptr<OrtEnv> env;
+    std::shared_ptr<OrtSession> detector, recognizer;
+    std::vector<std::string> labels;
+};
+
+inline Models load(const uint8_t* detector, size_t detector_bytes,
+                   const uint8_t* recognizer, size_t recognizer_bytes,
+                   const OrtApiBase* base, detail::Clock::time_point deadline) {
     using namespace detail;
-    const auto deadline = Clock::now() + std::chrono::seconds(8);
-    require(argb && width > 0 && width <= 4096 && height > 0 && height <= 4096 &&
-            width * height <= 16000000);
     require(detector && detector_bytes == 1829618 && recognizer && recognizer_bytes == 1269595);
     require(base != nullptr);
     const OrtApi* requested = base->GetApi(ORT_API_VERSION);
@@ -263,7 +287,7 @@ inline std::vector<Line> recognize(const uint32_t* argb, int width, int height,
     const OrtApi& api = *requested;
     OrtEnv* rawEnv = nullptr;
     check(api, api.CreateEnv(ORT_LOGGING_LEVEL_ERROR, "photo-ocr", &rawEnv));
-    const auto env = own(rawEnv, api.ReleaseEnv);
+    auto env = own(rawEnv, api.ReleaseEnv);
     OrtSessionOptions* rawOptions = nullptr;
     check(api, api.CreateSessionOptions(&rawOptions));
     const auto options = own(rawOptions, api.ReleaseSessionOptions);
@@ -272,9 +296,6 @@ inline std::vector<Line> recognize(const uint32_t* argb, int width, int height,
     check(api, api.SetSessionExecutionMode(rawOptions, ORT_SEQUENTIAL));
     check(api, api.DisableCpuMemArena(rawOptions));
     check(api, api.DisableMemPattern(rawOptions));
-    OrtMemoryInfo* rawMem = nullptr;
-    check(api, api.CreateCpuMemoryInfo(OrtDeviceAllocator, OrtMemTypeDefault, &rawMem));
-    const auto memory = own(rawMem, api.ReleaseMemoryInfo);
     auto open = [&](const uint8_t* bytes, size_t size) {
         checkpoint(deadline);
         OrtSession* raw = nullptr;
@@ -282,9 +303,23 @@ inline std::vector<Line> recognize(const uint32_t* argb, int width, int height,
         return own(raw, api.ReleaseSession);
     };
 
+    auto detection = open(detector, detector_bytes);
+    auto recognition = open(recognizer, recognizer_bytes);
+    auto labels = vocabulary(api, recognition.get());
+    return {requested, std::move(env), std::move(detection), std::move(recognition), std::move(labels)};
+}
+
+inline std::vector<Line> scan(const uint32_t* argb, int width, int height, const Models& models,
+                              detail::Clock::time_point deadline, bool* incomplete) {
+    using namespace detail;
+    require(argb && width > 0 && width <= 4096 && height > 0 && height <= 4096 &&
+            width * height <= 16000000);
+    const OrtApi& api = *models.runtime;
+    OrtMemoryInfo* rawMem = nullptr;
+    check(api, api.CreateCpuMemoryInfo(OrtDeviceAllocator, OrtMemTypeDefault, &rawMem));
+    const auto memory = own(rawMem, api.ReleaseMemoryInfo);
     std::vector<Rect> boxes;
     {
-        const auto session = open(detector, detector_bytes);
         const int side = std::max(width, height);
         const double scale = static_cast<double>(std::max(320, std::min(960, side))) / side;
         const auto rounded = [scale](int d) {
@@ -292,27 +327,34 @@ inline std::vector<Line> recognize(const uint32_t* argb, int width, int height,
         };
         const int w = rounded(width), h = rounded(height);
         auto input = resize(argb, width, {0, 0, width, height}, w, h, w, true, deadline);
-        infer(api, session.get(), memory.get(), input, w, h, true, [&](float* map, int) {
+        infer(api, models.detector.get(), memory.get(), input, w, h, true, [&](float* map, int) {
             boxes = regions(map, w, h, width, height, deadline);
         });
     }
     checkpoint(deadline);
     if (boxes.empty()) return {};
 
-    const auto session = open(recognizer, recognizer_bytes);
-    const auto labels = vocabulary(api, session.get());
-    std::vector<Line> lines;
-    for (const Rect& box : boxes) {
+    return collect(incomplete, [&](std::vector<Line>& lines) {
+        for (const Rect& box : boxes) {
+            checkpoint(deadline);
+            const int w = std::min(kMaxWidth, (48 * box.width() + box.height() - 1) / box.height());
+            const int padded = std::max(320, (w + 7) / 8 * 8);
+            auto input = resize(argb, width, box, w, 48, padded, false, deadline);
+            infer(api, models.recognizer.get(), memory.get(), input, padded, 48, false, [&](float* frames, int count) {
+                auto text = decode(frames, count, models.labels, incomplete);
+                if (!text.empty()) lines.push_back({box.left, box.top, box.right, box.bottom, std::move(text)});
+            });
+        }
         checkpoint(deadline);
-        const int w = std::min(kMaxWidth, (48 * box.width() + box.height() - 1) / box.height());
-        const int padded = std::max(320, (w + 7) / 8 * 8);
-        auto input = resize(argb, width, box, w, 48, padded, false, deadline);
-        infer(api, session.get(), memory.get(), input, padded, 48, false, [&](float* frames, int count) {
-            auto text = decode(frames, count, labels);
-            if (!text.empty()) lines.push_back({box.left, box.top, box.right, box.bottom, std::move(text)});
-        });
-    }
-    checkpoint(deadline);
-    return lines;
+    });
+}
+
+inline std::vector<Line> recognize(const uint32_t* argb, int width, int height,
+                                   const uint8_t* detector, size_t detector_bytes,
+                                   const uint8_t* recognizer, size_t recognizer_bytes,
+                                   const OrtApiBase* base = OrtGetApiBase()) {
+    const auto deadline = detail::Clock::now() + std::chrono::seconds(8);
+    const auto models = load(detector, detector_bytes, recognizer, recognizer_bytes, base, deadline);
+    return scan(argb, width, height, models, deadline, nullptr);
 }
 }  // namespace photo_ocr

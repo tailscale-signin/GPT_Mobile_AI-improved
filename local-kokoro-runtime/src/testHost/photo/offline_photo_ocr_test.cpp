@@ -28,6 +28,20 @@ static void regressions() {
     require(decode(frames.data(), 8, labels) == "AA é");
     frames[1] = 0.20f;
     require(decode(frames.data(), 1, labels).empty());
+    bool incomplete = false;
+    require(decode(frames.data(), 1, labels, &incomplete).empty() && incomplete);
+    auto timeout = [](auto& lines) {
+        lines.push_back({0, 0, 1, 1, "first"});
+        throw Timeout();
+    };
+    const auto partial = collect(&incomplete, timeout);
+    require(incomplete && partial.size() == 1 && partial.front().text == "first");
+    rejected([&] { collect(nullptr, timeout); });
+    rejected([&] { collect(&incomplete, [](auto&) { throw Timeout(); }); });
+    rejected([&] { collect(&incomplete, [](auto& lines) {
+        lines.push_back({0, 0, 1, 1, "first"});
+        throw std::runtime_error("inference failure");
+    }); });
     rejected([] { checkpoint(Clock::now() - std::chrono::seconds(1)); });
     std::vector<float> islands(128 * 128);
     for (int y = 0; y < 128; ++y) {
@@ -54,6 +68,14 @@ int main(int argc, char** argv) try {
     rejected([&] { read(argb.data(), 4097, height, det.size()); });
     rejected([&] { read(argb.data(), width, height, det.size() - 1); });
     const auto lines = read(argb.data(), width, height, det.size());
+    const auto deadline = photo_ocr::detail::Clock::now() + std::chrono::seconds(8);
+    const auto models = photo_ocr::load(det.data(), det.size(), rec.data(), rec.size(), OrtGetApiBase(), deadline);
+    for (int pass = 0; pass < 2; ++pass) {
+        bool incomplete = false;
+        const auto warm = photo_ocr::scan(argb.data(), width, height, models, deadline, &incomplete);
+        photo_ocr::detail::require(!incomplete && warm.size() == lines.size());
+        for (size_t i = 0; i < lines.size(); ++i) photo_ocr::detail::require(warm[i].text == lines[i].text);
+    }
     for (const auto& line : lines) {
         if (line.left < 0 || line.top < 0 || line.right > width || line.bottom > height ||
             line.right <= line.left || line.bottom <= line.top || line.text.empty()) return 5;

@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">Imágenes de Studio</string>
+    <string name="backup_studio_models">Resultados de 3D Studio</string>
+    <string name="backup_reply_highlights">Resaltados de respuestas</string>
+    <string name="backup_media_section">Requiere cifrado e incluye chats. Excluye archivos privados y tareas pendientes.</string>
+    <string name="backup_compact_notice">Los resultados de Studio y los resaltados son opcionales. Los adjuntos y los modelos de IA descargados se quedan en este dispositivo.</string>
+    <string name="studio_charge_uncertain">Se perdió la conexión al enviar. Comprueba si el proveedor te cobró antes de volver a generar.</string>
+    <string name="demo_protected_field">Los campos sensibles están desactivados en la vista previa.</string>
+</resources>

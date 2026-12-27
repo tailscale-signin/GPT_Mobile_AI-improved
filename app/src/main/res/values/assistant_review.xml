@@ -1,0 +1,9 @@
+<resources>
+    <string name="demo_protected_field">Sensitive fields are disabled in previews.</string>
+    <string name="photo_text_incomplete">Partial scan. Some text could not be read. Check the photo before using these results.</string>
+    <string name="batch_prompt_instructions">One prompt per line. For multiline prompts, put --- on a line between prompts.</string>
+    <string name="batch_single_prompt">Prompt (multiple lines allowed)</string>
+    <string name="batch_cost_range">Estimated total at half to full expected output: USD %1$s–%2$s</string>
+    <string name="batch_review_replace">Replace your draft? Review the prompts before submitting.</string>
+    <string name="gateway_photo_slots">Photo slots left · %1$d of 10. Large photos resize to fit 8 MiB total.</string>
+</resources>

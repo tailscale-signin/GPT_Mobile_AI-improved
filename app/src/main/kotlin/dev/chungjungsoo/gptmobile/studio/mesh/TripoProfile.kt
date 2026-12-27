@@ -5,9 +5,9 @@ import dev.chungjungsoo.gptmobile.data.security.AndroidSecretVault
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private val tripoKeyShape = Regex("tsk_[A-Za-z0-9_-]{16,508}")
 

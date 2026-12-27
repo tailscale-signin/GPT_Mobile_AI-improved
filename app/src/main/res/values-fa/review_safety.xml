@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">تصاویر استودیو</string>
+    <string name="backup_studio_models">نتایج استودیوی سه‌بعدی</string>
+    <string name="backup_reply_highlights">برجسته‌سازی پاسخ‌ها</string>
+    <string name="backup_media_section">نیازمند رمزگذاری و شامل گفتگوهاست. رسانه‌های خصوصی و کارهای در انتظار ذخیره نمی‌شوند.</string>
+    <string name="backup_compact_notice">نتایج استودیو و برجسته‌سازی‌ها اختیاری‌اند. پیوست‌ها و مدل‌های دانلودشده روی دستگاه می‌مانند.</string>
+    <string name="studio_charge_uncertain">ارتباط هنگام ارسال قطع شد. پیش از تولید دوباره، هزینه را نزد ارائه‌دهنده بررسی کنید.</string>
+    <string name="demo_protected_field">فیلدهای حساس در پیش‌نمایش غیرفعال هستند.</string>
+</resources>

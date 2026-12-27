@@ -2,14 +2,19 @@ package dev.chungjungsoo.gptmobile.util
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import java.io.File
+import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.Semaphore
 import kotlin.math.roundToInt
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Bounded CPU/RAM even when a picker or a queued multi-profile run prepares many photos. */
 internal object ChatPhotoFiles {
@@ -85,6 +90,72 @@ internal object ChatPhotoFiles {
             return null
         } finally {
             slots.release()
+        }
+    }
+
+    // Only the verified local derivative is read. Never change the stored attachment,
+    // its digest or another provider's copy while preparing a Gateway-only payload.
+    suspend fun encodeGateway(context: Context, file: File, limit: Int): FileUtils.EncodedImage? {
+        require(isPrepared(context, file) && limit in 1..GatewayPhotoBudget.MAX_BYTES)
+        slots.acquire()
+        try {
+            currentCoroutineContext().ensureActive()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            require(bounds.outWidth in 1..MAX_EDGE && bounds.outHeight in 1..MAX_EDGE)
+            val original = BitmapFactory.decodeFile(file.path) ?: return null
+            try {
+                val jpeg = !original.hasAlpha()
+                val format = if (jpeg) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG
+                val output = LimitedImage(limit)
+                val max = maxOf(original.width, original.height)
+                for (edge in listOf(max, 1600, 1280, 1024, 800, 640, 512, 384).filter { it <= max }.distinct()) {
+                    currentCoroutineContext().ensureActive()
+                    val scale = edge.toDouble() / max
+                    val frame = if (edge == max) {
+                        original
+                    } else {
+                        Bitmap.createScaledBitmap(original, maxOf(1, (original.width * scale).roundToInt()), maxOf(1, (original.height * scale).roundToInt()), true)
+                    }
+                    try {
+                        val qualities = if (jpeg && edge == max) listOf(87, 76) else listOf(82)
+                        for (quality in qualities) {
+                            currentCoroutineContext().ensureActive()
+                            output.size = 0
+                            if (frame.compress(format, quality, output) && output.size in 1..limit) {
+                                val bytes = output.buffer.copyOf(output.size)
+                                return try {
+                                    FileUtils.EncodedImage(if (jpeg) "image/jpeg" else "image/png", Base64.getEncoder().encodeToString(bytes))
+                                } finally {
+                                    bytes.fill(0)
+                                }
+                            }
+                        }
+                    } finally {
+                        if (frame !== original) frame.recycle()
+                    }
+                }
+                return null
+            } finally {
+                original.recycle()
+            }
+        } finally {
+            slots.release()
+        }
+    }
+
+    // Android encoders can continue writing after the limit. Count those bytes without retaining them.
+    private class LimitedImage(limit: Int) : OutputStream() {
+        val buffer = ByteArray(limit)
+        var size = 0
+        override fun write(b: Int) {
+            if (size < buffer.size) buffer[size] = b.toByte()
+            size++
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (len <= buffer.size - size) b.copyInto(buffer, size, off, off + len)
+            size += len
         }
     }
 

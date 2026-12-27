@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_studio_images">Studio の画像</string>
+    <string name="backup_studio_models">3D Studio の出力</string>
+    <string name="backup_reply_highlights">回答のハイライト</string>
+    <string name="backup_media_section">暗号化が必要です。チャットを含みます。非公開メディアと保留中のジョブは除外されます。</string>
+    <string name="backup_compact_notice">Studio の出力とハイライトは任意です。添付ファイルとダウンロードした AI モデルは端末に残ります。</string>
+    <string name="studio_charge_uncertain">送信中に接続が切れました。再生成する前に、プロバイダの請求状況を確認してください。</string>
+    <string name="demo_protected_field">プレビューでは機密情報の入力欄が無効です。</string>
+</resources>

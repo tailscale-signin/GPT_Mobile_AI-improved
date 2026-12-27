@@ -52,9 +52,14 @@ class HighlightEditingTest {
             val field = field("body", text)
             val all = TextRange(0, text.length)
             val right = 2 + emoji.length
-            assertEquals(TextRange(0, 2), field.wordRange(0, all, text.length))
-            assertEquals(TextRange(right, text.length), field.wordRange(right, all, text.length))
-            assertEquals(TextRange(2, right), field.wordRange(2, all, text.length))
+            for (index in text.indices) {
+                val expected = when {
+                    index < 2 -> TextRange(0, 2)
+                    index < right -> TextRange(2, right)
+                    else -> TextRange(right, text.length)
+                }
+                assertEquals("$emoji at UTF-16 offset $index", expected, field.wordRange(index, all, text.length))
+            }
             assertNull(field.wordRange(2, all, 3))
         }
         val prose = field("body", "can't")

@@ -13,7 +13,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -82,12 +84,14 @@ internal fun rememberChatScrollInput(
     bottomTolerancePx: Float = 1f,
     queueOpen: Boolean = false,
     streamingTouchSlopPx: Float? = null,
+    promptKey: String? = null,
     onDetach: () -> Unit,
     onFollow: () -> Unit
 ): ChatScrollInput {
     val input = remember(listState, touchSlop, roomId) { ChatScrollInput() }
     val density = LocalDensity.current.density.coerceAtLeast(0.01f)
     val gesture = remember(listState, touchSlop, roomId) { GitHubPromptAnchor(touchSlop, GitHubScrollMode.FOLLOW_BOTTOM) }
+    val boundary = remember(input, promptKey) { promptKey?.let { ChatPromptBoundary() } }
     val inspecting by rememberUpdatedState(queueOpen)
     val streamingSlop by rememberUpdatedState(streamingTouchSlopPx)
     val detach by rememberUpdatedState(onDetach)
@@ -135,7 +139,7 @@ internal fun rememberChatScrollInput(
             }
         }
     }
-    val connection = remember(input, gesture, listState, density) {
+    val connection = remember(input, gesture, listState, density, boundary) {
         object : NestedScrollConnection {
             private var beforeIndex = 0
             private var beforeOffset = 0
@@ -150,6 +154,7 @@ internal fun rememberChatScrollInput(
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    boundary?.recordInput(input.pointerActive, SystemClock.uptimeMillis())
                     if (!input.dragging || available.y < 0f) {
                         historyPixels = 0f
                         detached = false
@@ -163,7 +168,12 @@ internal fun rememberChatScrollInput(
                     // to an embedded document. Wait for measured movement below.
                     if (streamingSlop == null && crossedHistoryThreshold) detachOnce()
                 }
-                return Offset.Zero
+                // A pre-scroll consumption must include SideEffect deltas: the fling
+                // can reach the prompt several frames after the finger has lifted.
+                if (boundary == null || inspecting || available.y == 0f) return Offset.Zero
+                val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == promptKey } ?: return Offset.Zero
+                val excess = boundary.consume(available.y, -row.offset, source == NestedScrollSource.UserInput)
+                return Offset(0f, excess)
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -217,6 +227,9 @@ internal fun rememberChatScrollInput(
             override suspend fun onPreFling(available: Velocity): Velocity {
                 input.recordFling(available.y / density)
                 gesture.endGesture()
+                if (boundary?.stopFling(available.y) == true && !inspecting) {
+                    return Velocity(0f, available.y)
+                }
                 return Velocity.Zero
             }
 
@@ -230,10 +243,11 @@ internal fun rememberChatScrollInput(
             }
         }
     }
-    input.modifier = remember(connection, gesture, input, density) {
-        Modifier.nestedScroll(connection).pointerInput(gesture, density, bottomTolerancePx) {
+    input.modifier = remember(connection, gesture, input, density, bottomTolerancePx) {
+        Modifier.nestedScroll(connection).pointerInput(gesture, density, bottomTolerancePx, boundary) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                boundary?.beginGesture()
                 input.pointerActive = true
                 gesture.endGesture(cancelled = true)
                 var released = false
@@ -249,6 +263,20 @@ internal fun rememberChatScrollInput(
                     if (released) currentFollowIfAtBottom()
                     if (!listState.isScrollInProgress) input.finishUserScroll()
                 }
+            }
+        }
+    }
+    if (promptKey != null) {
+        // Content padding is normally translucent under the header. Hide just
+        // the preceding turn while the newest prompt is at the reading edge.
+        input.modifier = input.modifier.drawWithContent {
+            val layout = listState.layoutInfo
+            val top = layout.beforeContentPadding
+            val row = if (top > 0) layout.visibleItemsInfo.firstOrNull { it.key == promptKey } else null
+            if (row != null && row.offset in -top..0) {
+                clipRect(top = (top + row.offset).toFloat()) { this@drawWithContent.drawContent() }
+            } else {
+                drawContent()
             }
         }
     }

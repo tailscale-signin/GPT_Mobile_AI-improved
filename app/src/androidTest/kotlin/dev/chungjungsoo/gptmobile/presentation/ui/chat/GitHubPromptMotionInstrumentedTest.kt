@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -14,7 +15,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -27,6 +33,83 @@ import org.junit.Test
 
 class GitHubPromptMotionInstrumentedTest {
     @get:Rule val composeRule = createComposeRule()
+
+    @Test fun shortReplyClearsHistoryAndTheSecondSwipeReopensItEvenWithMotionOff() {
+        var live by mutableStateOf(true)
+        var following by mutableStateOf(true)
+        lateinit var state: LazyListState
+        lateinit var motion: ChatCompletionMotion
+        composeRule.setContent {
+            state = rememberLazyListState()
+            val input = rememberChatScrollInput(
+                state,
+                8f,
+                promptKey = "latest",
+                onDetach = { following = false },
+                onFollow = { following = true }
+            )
+            motion = rememberCompletionMotion(
+                roomId = 1,
+                newestPromptKey = "latest",
+                latestTurnItem = 4,
+                signal = ChatCompletionSignal("reply", live, !live),
+                positioned = true,
+                following = following,
+                inspecting = false,
+                scrollInput = input,
+                listState = state,
+                animate = false
+            ) { following = false }
+            LazyColumn(
+                modifier = Modifier.size(250.dp, 260.dp).then(input.modifier).testTag("transcript"),
+                state = state,
+                contentPadding = PaddingValues(top = 20.dp, bottom = 40.dp)
+            ) {
+                items(4) { Spacer(Modifier.height(100.dp)) }
+                item(key = "latest") {
+                    StableChatResponseViewport("answer", if (motion.reserveTurn) 200.dp else 0.dp) {
+                        Spacer(Modifier.height(60.dp))
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle { live = false }
+        fun assertPromptAtTop() = composeRule.runOnIdle {
+            assertEquals(4, state.firstVisibleItemIndex)
+            assertEquals(0, state.firstVisibleItemScrollOffset)
+            assertTrue(motion.sweep == null)
+        }
+        assertPromptAtTop()
+        val transcript = composeRule.onNodeWithTag("transcript")
+        transcript.performTouchInput { swipeDown() }
+        assertPromptAtTop()
+        transcript.performTouchInput { swipeDown() }
+        composeRule.runOnIdle { assertTrue(state.firstVisibleItemIndex < 4) }
+    }
+
+    @Test fun flingFromInsideTheAnswerStopsAtThePromptAndRearmsAfterReadingDown() {
+        lateinit var state: LazyListState
+        composeRule.setContent {
+            state = rememberLazyListState(initialFirstVisibleItemIndex = 3, initialFirstVisibleItemScrollOffset = 90)
+            val input = rememberChatScrollInput(state, 8f, promptKey = "latest", onDetach = {}, onFollow = {})
+            LazyColumn(Modifier.size(240.dp, 260.dp).then(input.modifier).testTag("long"), state = state) {
+                items(3) { Spacer(Modifier.height(150.dp)) }
+                item(key = "latest") { Spacer(Modifier.height(460.dp)) }
+            }
+        }
+        val transcript = composeRule.onNodeWithTag("long")
+        repeat(2) { pass ->
+            if (pass == 1) transcript.performTouchInput { swipeUp() }
+            composeRule.runOnIdle { assertTrue(state.firstVisibleItemScrollOffset > 0) }
+            transcript.performTouchInput { swipeDown(durationMillis = 150) }
+            composeRule.runOnIdle {
+                assertEquals(3, state.firstVisibleItemIndex)
+                assertEquals(0, state.firstVisibleItemScrollOffset)
+            }
+        }
+        transcript.performTouchInput { swipeDown() }
+        composeRule.runOnIdle { assertTrue(state.firstVisibleItemIndex < 3) }
+    }
 
     @Test fun promptMovesOverOneAndHalfSecondsWithoutAnImmediateJump() {
         lateinit var state: LazyListState

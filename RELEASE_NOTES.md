@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- When a reply finishes, the chat returns to your prompt and the answer text lights up from left to right for one second. Scroll up again at the prompt to see earlier messages.
 - In Batch Mode, use Create to prepare prompts, import selected Research findings and review estimated costs before submitting. Open Jobs to compare answers, export results or retry failed rows. AI planning uses a separate billable request. Review its output before starting another batch.
 - In Virtual Assistant → Personalization, turn on Predict my next reply and Learn my wording. Press Space to insert a suggestion, edit it and tap Send when ready. Private and temporary chats stay excluded.
 - GitHub chat opens with the header collapsed. Tap a reply to see how long it took.

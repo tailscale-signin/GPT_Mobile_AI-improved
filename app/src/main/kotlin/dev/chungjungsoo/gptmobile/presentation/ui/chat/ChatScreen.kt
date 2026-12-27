@@ -912,6 +912,7 @@ private fun ChatScreenContent(
         roomId = chatRoom.id,
         bottomTolerancePx = with(promptDensity) { 24.dp.toPx() },
         streamingTouchSlopPx = touchSlop.takeIf { !isIdle && followingAnswer },
+        promptKey = newestPromptKey.takeUnless { hasNewerHistory },
         queueOpen = queueOpen,
         onDetach = {
             inspectingQueue = false
@@ -924,18 +925,16 @@ private fun ChatScreenContent(
         onFollow = ::followChatBottom
     )
 
-    val completionGlow = rememberGitHubCompletionGlow(
-        roomId = chatRoom.id,
+    val completion = rememberChatCompletion(
+        conversation = observations.conversation,
         newestPromptKey = newestPromptKey,
-        githubPromptMode = githubPromptMode,
-        hasNewerHistory = hasNewerHistory,
-        awaitingGitHubTurn = awaitingGitHubTurn,
-        completedGitHubAnswer = githubPromptMode && hasCompletedGitHubAnswer(groupedMessages.assistantMessages.getOrNull(lastMessageIndex).orEmpty(), agentRunsById),
-        githubScrollMode = githubScrollMode,
-        scrollInput = scrollInput,
-        listState = listState,
         latestTurnItem = latestTurnItem,
-        animate = featureSettings.responseAnimation
+        busy = !isIdle || awaitingGitHubTurn || activeGitHubResponse,
+        positioned = entryPositioned,
+        following = followingAnswer,
+        inspecting = queueOpen || inspectingCombinedSource || isHoldingEntryCenter || pendingJumpKey != null,
+        scrollInput = scrollInput,
+        listState = listState
     ) {
         promptAnchor.detach()
         githubScrollMode = promptAnchor.mode
@@ -1008,8 +1007,7 @@ private fun ChatScreenContent(
         standalone = standaloneHeader,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHost) },
         modifier = Modifier.then(backFade.modifier).then(startup.rootModifier)
-            .diagnosticFrameTiming("Chat")
-            .then(completionGlow),
+            .diagnosticFrameTiming("Chat"),
         topBar = {
             if (researchLanding) {
                 ResearchTheme { ResearchLaunchBar(startup, chatViewModel::chooseStartupMode, onBackFromChat, openResearchLibrary) }
@@ -1235,6 +1233,7 @@ private fun ChatScreenContent(
                     // A report receipt refreshes the matching draw observer without resetting live chat motion.
                     CompositionLocalProvider(LocalResearchReportRevisions provides reportRevisions, LocalUiDemoSession provides demoSession) {
                         androidx.compose.runtime.CompositionLocalProvider(
+                            LocalAnswerSweep provides if (index == lastMessageIndex && !inspectingCombinedSource) completion.sweep else null,
                             LocalResearchReportDrawObserver provides { drawn ->
                                 val shown = rowMessages.singleOrNull { item ->
                                     drawn.matchesReport(item.id, item.currentRunId, item.ownershipFence, reportRevisions[item.id], item.hasHistoricalRevisionSelected())
@@ -1249,7 +1248,11 @@ private fun ChatScreenContent(
                                     previousDemoRow = groupedMessages.assistantMessages.getOrNull(index - 1).orEmpty(),
                                     privateDemo = privateImages || chatRoom.isTemporary,
                                     awaitingGitHubTurn = index == lastMessageIndex && awaitingGitHubTurn,
-                                    reservedTurnHeight = if (githubPromptMode && index == lastMessageIndex) (with(density) { transcriptViewportHeight.toDp() } - composerHeight - 16.dp - innerPadding.calculateTopPadding()).coerceAtLeast(0.dp) else 0.dp,
+                                    reservedTurnHeight = if (index == lastMessageIndex && (githubPromptMode || completion.reserveTurn)) {
+                                        (with(density) { transcriptViewportHeight.toDp() } - composerHeight - 16.dp - innerPadding.calculateTopPadding() - embeddedHeaderHeight).coerceAtLeast(0.dp)
+                                    } else {
+                                        0.dp
+                                    },
                                     replyRevision = rowReplies.hashCode().toLong(),
                                     replyVisible = replyVisible,
                                     onAnswerDisplayed = { displayed -> chatViewModel.acknowledgeDisplayedReplies(listOf(displayed), rowReplies) },

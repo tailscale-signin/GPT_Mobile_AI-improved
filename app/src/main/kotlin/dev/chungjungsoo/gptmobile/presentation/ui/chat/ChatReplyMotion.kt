@@ -360,8 +360,9 @@ internal fun ChatReplyPresentation(
     }
     // Keep the answer mounted throughout the transition, including any existing selection.
     val entry = if (merging && !streamed) Modifier.graphicsLayer { alpha = answerEntryAlpha(merge.value) } else Modifier
+    val sweep = rememberAnswerSweepArea(delivered && animate && motion && !running && !hasError)
     // A timing tap must not close an expanded history and move the answer under the finger.
-    Box(Modifier.fillMaxWidth().then(entry).toggleReplyDuration(tap, consumeUp = expanded)) {
-        CompositionLocalProvider(LocalGhostDelivery provides delivery, content = answer)
+    Box(Modifier.fillMaxWidth().then(entry).then(sweep?.measure ?: Modifier).toggleReplyDuration(tap, consumeUp = expanded)) {
+        CompositionLocalProvider(LocalGhostDelivery provides delivery, LocalAnswerSweepArea provides sweep, content = answer)
     }
 }

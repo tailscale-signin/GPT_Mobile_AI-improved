@@ -234,12 +234,15 @@ internal class GhostText(val modifier: Modifier, val layout: (TextLayoutResult) 
 /** Apply directly to Text, inside any padding or horizontal scrolling. */
 @Composable
 internal fun rememberGhostText(start: Int, end: Int, writer: GhostWriter? = LocalGhostWriter.current): GhostText {
-    if (writer == null || end <= writer.reveal.first || start >= writer.reveal.end) return NoGhostText
+    val sweep = rememberAnswerTextSweep()
+    if (writer == null || end <= writer.reveal.first || start >= writer.reveal.end) {
+        return if (sweep === Modifier) NoGhostText else remember(sweep) { GhostText(sweep) {} }
+    }
     val mask = remember(start) { GlyphMask() }
     val layer = if (end - start > GHOST_WINDOW) rememberGraphicsLayer() else null
-    return remember(mask, writer, start, end, layer) {
+    return remember(mask, writer, start, end, layer, sweep) {
         // Keep frame invalidations inside the active text, away from the list item.
-        GhostText(Modifier.graphicsLayer().drawWithContent { mask.draw(this, writer, start, end, layer) }) { mask.layout = it }
+        GhostText(sweep.graphicsLayer().drawWithContent { mask.draw(this, writer, start, end, layer) }) { mask.layout = it }
     }
 }
 

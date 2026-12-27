@@ -1,159 +1,172 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.MotionDurationScale
+import dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
+import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
+import kotlinx.coroutines.currentCoroutineContext
 
-internal const val GITHUB_COMPLETION_PROMPT_SCROLL_MILLIS = 2000
-internal const val GITHUB_COMPLETION_GLOW_HOLD_MILLIS = 3000
-internal const val GITHUB_COMPLETION_GLOW_FADE_MILLIS = 2000
+internal const val COMPLETION_PROMPT_SCROLL_MILLIS = 320
 
-/** Reopening historical messages must never masquerade as a newly completed generation. */
-internal fun shouldBeginGitHubFinalReveal(
+/** Follow only the displayed profile (the synthesis in Combined), never a hidden worker. */
+internal fun chatCompletionSignal(
+    prompt: MessageV2,
+    replies: List<MessageV2>,
+    selectedIndex: Int,
+    combined: Boolean,
     github: Boolean,
-    observedLiveTurn: Boolean,
-    awaitingTurn: Boolean,
-    hasCompletedAnswer: Boolean,
-    delivered: Boolean
-): Boolean = github && observedLiveTurn && !awaitingTurn && hasCompletedAnswer && !delivered
+    runs: Map<String, AgentRun>,
+    activeIds: Set<String>,
+    busy: Boolean
+): ChatCompletionSignal {
+    val answer = if (combined) replies.firstOrNull { it.isCombinedSynthesis() } else replies.getOrNull(selectedIndex)
+    val id = answer?.currentRunId
+    val run = id?.let(runs::get)
+    val live = when {
+        id == null -> busy
+        id in activeIds -> true
+        run == null -> false
+        else -> run.status !in AgentRunStatus.terminal
+    }
+    val ready = !live &&
+        !busy &&
+        answer != null &&
+        run != null &&
+        run.status == AgentRunStatus.COMPLETED &&
+        run.terminalError == null &&
+        run.chatId == prompt.chatId &&
+        answer.chatId == prompt.chatId &&
+        run.userMessageId == prompt.id &&
+        run.assistantMessageId == answer.id &&
+        run.ownershipFence == answer.ownershipFence &&
+        !answer.hasHistoricalRevisionSelected() &&
+        replies.none { it.currentRunId in activeIds } &&
+        (answer.combinedManifest != null || AnswerProjection.hasAnswer(answer.effectiveContent())) &&
+        !isAssistantErrorMessage(answer.effectiveContent()) &&
+        (!github || !gitHubResponsePresentation(answer.effectiveContent(), answer.effectiveTimeline()).progressOnly)
+    return ChatCompletionSignal(id, live, ready)
+}
 
-/** Only an answer observed live on this screen may trigger the completion motion. */
+internal class ChatCompletionMotion {
+    val tracker = ChatCompletionTracker()
+    var reserveTurn by mutableStateOf(false)
+    var sweep by mutableStateOf<State<Float>?>(null)
+}
+
 @Composable
-internal fun rememberGitHubCompletionGlow(
-    roomId: Int,
+internal fun rememberChatCompletion(
+    conversation: ChatScreenObservations.Conversation,
     newestPromptKey: String?,
-    githubPromptMode: Boolean,
-    hasNewerHistory: Boolean,
-    awaitingGitHubTurn: Boolean,
-    completedGitHubAnswer: Boolean,
-    githubScrollMode: GitHubScrollMode,
+    latestTurnItem: Int,
+    busy: Boolean,
+    positioned: Boolean,
+    following: Boolean,
+    inspecting: Boolean,
     scrollInput: ChatScrollInput,
     listState: LazyListState,
+    onReposition: () -> Unit
+): ChatCompletionMotion {
+    val room by conversation.chatRoom
+    val grouped by conversation.groupedMessages
+    val prompt = grouped.userMessages.lastOrNull()
+    val replies = grouped.assistantMessages.getOrNull(grouped.userMessages.lastIndex).orEmpty()
+    val selected = conversation.indexStates.value.getOrElse(grouped.userMessages.lastIndex) { 0 }
+    val combined = room.conversationMode == ConversationMode.COMBINED
+    val github = conversation.chatToolConfig.value.github != null
+    val runs by conversation.agentRunsById
+    val active = conversation.activeAgentRuns.value.keys
+    val signal = remember(prompt, replies, selected, combined, github, runs, active, busy) {
+        if (prompt == null || prompt.chatId != room.id) {
+            ChatCompletionSignal(null, live = false, ready = false)
+        } else {
+            chatCompletionSignal(prompt, replies, selected, combined, github, runs, active, busy)
+        }
+    }
+    return rememberCompletionMotion(
+        room.id, newestPromptKey, latestTurnItem, signal, positioned, following,
+        inspecting || conversation.hasNewerHistory.value, scrollInput, listState,
+        conversation.featureSettings.value.responseAnimation &&
+            LocalReadingMotionEnabled.current &&
+            !LocalReadingComfort.current.reduceDecorativeEffects,
+        onReposition
+    )
+}
+
+@Composable
+internal fun rememberCompletionMotion(
+    roomId: Int,
+    newestPromptKey: String?,
     latestTurnItem: Int,
+    signal: ChatCompletionSignal,
+    positioned: Boolean,
+    following: Boolean,
+    inspecting: Boolean,
+    scrollInput: ChatScrollInput,
+    listState: LazyListState,
     animate: Boolean,
     onReposition: () -> Unit
-): Modifier {
-    if (!githubPromptMode) return Modifier
-    var sawLiveGitHubTurn by remember(roomId, newestPromptKey) { mutableStateOf(false) }
-    var celebratedGitHubTurn by remember(roomId, newestPromptKey) { mutableStateOf(false) }
-    var completionCue by remember(roomId, newestPromptKey) { mutableIntStateOf(0) }
-    val completionGlow = remember(roomId, newestPromptKey) { Animatable(0f) }
-    LaunchedEffect(roomId, newestPromptKey, githubPromptMode, awaitingGitHubTurn, completedGitHubAnswer) {
-        if (!githubPromptMode || hasNewerHistory || newestPromptKey == null) return@LaunchedEffect
-        if (awaitingGitHubTurn) sawLiveGitHubTurn = true
-        if (
-            shouldBeginGitHubFinalReveal(
-                githubPromptMode,
-                sawLiveGitHubTurn,
-                awaitingGitHubTurn,
-                completedGitHubAnswer,
-                celebratedGitHubTurn
+): ChatCompletionMotion {
+    val motion = remember(roomId, newestPromptKey, listState) { ChatCompletionMotion() }
+    val target by rememberUpdatedState(latestTurnItem)
+    val blocked by rememberUpdatedState(inspecting)
+    LaunchedEffect(motion, signal, positioned, animate) {
+        if (newestPromptKey == null || !positioned && !signal.live) return@LaunchedEffect
+        if (!motion.tracker.consume(signal)) return@LaunchedEffect
+        fun canPosition() = !blocked && !scrollInput.dragging && !scrollInput.pointerActive && !scrollInput.userFlingActive
+        if (!canPosition() || target < 0) return@LaunchedEffect
+        // A deliberate visit to older turns, including a deep link, keeps its place.
+        if (!following && listState.firstVisibleItemIndex < target && listState.canScrollForward) return@LaunchedEffect
+
+        // Release the streaming follower before taking the scroll mutation. A short
+        // answer needs enough space below it for the prompt to reach offset zero.
+        motion.reserveTurn = true
+        onReposition()
+        withFrameNanos { }
+        if (!canPosition()) return@LaunchedEffect
+        val animated = animate && currentCoroutineContext()[MotionDurationScale]?.scaleFactor != 0f
+        if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0) {
+            listState.animateToGitHubPrompt(
+                target,
+                shouldAnchor = { canPosition() },
+                currentTargetItem = { target },
+                animate = animated,
+                durationMillis = COMPLETION_PROMPT_SCROLL_MILLIS
             )
-        ) {
-            celebratedGitHubTurn = true
-            completionCue++
+        }
+        if (!canPosition()) return@LaunchedEffect
+        // Resolve lazy estimates and subpixel rounding once, never pin the reader.
+        if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0) {
+            listState.scrollToItem(target)
+        }
+        if (!animated) return@LaunchedEffect
+        val progress = Animatable(0f)
+        try {
+            motion.sweep = progress.asState()
+            progress.animateTo(1f, tween(ANSWER_SWEEP_MILLIS, easing = LinearEasing))
+        } finally {
+            motion.sweep = null
         }
     }
-    LaunchedEffect(roomId, newestPromptKey, completionCue) {
-        if (completionCue == 0) return@LaunchedEffect
-        // Completion must never steal the scroll from a user reading history
-        // or from an actively followed bottom. Only an explicitly pinned prompt
-        // may take the cinematic repositioning path.
-        val repositionPrompt = mayRepositionCompletedPrompt(githubScrollMode, scrollInput.dragging)
-        if (repositionPrompt) onReposition()
-        coroutineScope {
-            if (repositionPrompt) {
-                launch {
-                    try {
-                        listState.animateToGitHubPrompt(
-                            latestTurnItem,
-                            isUserDragging = { scrollInput.dragging },
-                            shouldAnchor = { !scrollInput.dragging },
-                            animate = animate,
-                            durationMillis = GITHUB_COMPLETION_PROMPT_SCROLL_MILLIS
-                        )
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        // A direct user gesture wins; never restart an automated
-                        // anchor over their scroll or dismiss their keyboard.
-                        if (!scrollInput.dragging) throw cancelled
-                    }
-                }
-            }
-            launch {
-                if (animate) {
-                    completionGlow.snapTo(1f)
-                    delay(GITHUB_COMPLETION_GLOW_HOLD_MILLIS.toLong())
-                    completionGlow.animateTo(0f, tween(GITHUB_COMPLETION_GLOW_FADE_MILLIS))
-                } else {
-                    completionGlow.snapTo(0f)
-                }
-            }
-        }
-    }
-
-    // Observe the frame only inside draw. Invalidating ChatScreenContent
-    // on every frame also invalidates the whole transcript and input bar.
-    val accent = MaterialTheme.colorScheme.primary
-    return remember(completionGlow, accent) {
-        Modifier.githubCompletionEdgeGlow({ completionGlow.value }, accent)
-    }
+    return motion
 }
-
-/** Draw only on the phone's outer edges; do not create a touch/focus surface. */
-internal fun Modifier.githubCompletionEdgeGlow(amount: () -> Float, accent: Color): Modifier = drawWithContent {
-    drawContent()
-    val opacity = amount().takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
-    if (opacity <= 0f || size.width <= 0f || size.height <= 0f) return@drawWithContent
-    val reach = 36.dp.toPx().coerceAtMost(size.minDimension / 3f)
-    val glow = accent.copy(alpha = .32f * opacity)
-    drawRect(
-        Brush.horizontalGradient(listOf(glow, Color.Transparent), startX = 0f, endX = reach),
-        topLeft = Offset.Zero,
-        size = Size(reach, size.height)
-    )
-    drawRect(
-        Brush.horizontalGradient(
-            listOf(Color.Transparent, glow),
-            startX = size.width - reach,
-            endX = size.width
-        ),
-        topLeft = Offset(size.width - reach, 0f),
-        size = Size(reach, size.height)
-    )
-    drawRect(
-        Brush.verticalGradient(listOf(glow, Color.Transparent), startY = 0f, endY = reach),
-        topLeft = Offset.Zero,
-        size = Size(size.width, reach)
-    )
-    drawRect(
-        Brush.verticalGradient(
-            listOf(Color.Transparent, glow),
-            startY = size.height - reach,
-            endY = size.height
-        ),
-        topLeft = Offset(0f, size.height - reach),
-        size = Size(size.width, reach)
-    )
-}
-
-/** User reading position and active bottom following outrank cinematic completion. */
-internal fun mayRepositionCompletedPrompt(mode: GitHubScrollMode, dragging: Boolean): Boolean =
-    mode == GitHubScrollMode.PIN_PROMPT && !dragging

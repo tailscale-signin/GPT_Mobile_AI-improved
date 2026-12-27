@@ -48,7 +48,7 @@ class GhostScrollTest {
 
     @get:Rule val compose = createComposeRule(effectContext = scale)
 
-    @Test fun gitHubCompletionDoesNotRecomposeOrMoveTheReadersTranscriptOnGlowFrames() {
+    @Test fun completionDoesNotRecomposeOrMoveTheReadersTranscriptInHistory() {
         var waiting by mutableStateOf(true)
         var compositions = 0
         var repositioned = false
@@ -56,21 +56,20 @@ class GhostScrollTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             list = rememberLazyListState(initialFirstVisibleItemIndex = 3)
-            val glow = rememberGitHubCompletionGlow(
+            rememberCompletionMotion(
                 roomId = 3,
                 newestPromptKey = "live",
-                githubPromptMode = true,
-                hasNewerHistory = false,
-                awaitingGitHubTurn = waiting,
-                completedGitHubAnswer = !waiting,
-                githubScrollMode = GitHubScrollMode.USER_HISTORY,
+                latestTurnItem = 19,
+                signal = ChatCompletionSignal("answer", live = waiting, ready = !waiting),
+                positioned = true,
+                following = false,
+                inspecting = false,
                 scrollInput = remember { ChatScrollInput() },
                 listState = list,
-                latestTurnItem = 19,
                 animate = true
             ) { repositioned = true }
             SideEffect { compositions++ }
-            LazyColumn(Modifier.size(220.dp).then(glow), state = list) {
+            LazyColumn(Modifier.size(220.dp), state = list) {
                 items(20) { Text("Reply $it", Modifier.height(72.dp)) }
             }
         }
@@ -80,7 +79,7 @@ class GhostScrollTest {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
         }
-        compose.mainClock.advanceTimeBy(GITHUB_COMPLETION_GLOW_HOLD_MILLIS.toLong() + 120)
+        compose.mainClock.advanceTimeBy(COMPLETION_PROMPT_SCROLL_MILLIS.toLong() + 120)
         compose.waitForIdle()
         val count = compositions
         repeat(15) {
@@ -92,6 +91,67 @@ class GhostScrollTest {
             assertEquals(3, list.firstVisibleItemIndex)
             assertEquals(0, list.firstVisibleItemScrollOffset)
             assertEquals(count, compositions)
+        }
+    }
+
+    @Test fun completedLongAnswerReturnsToPromptBeforeOneDrawOnlySweep() {
+        var live by mutableStateOf(true)
+        var compositions = 0
+        var repositioned = 0
+        lateinit var list: LazyListState
+        lateinit var motion: ChatCompletionMotion
+        compose.setContent {
+            list = rememberLazyListState(initialFirstVisibleItemIndex = 1, initialFirstVisibleItemScrollOffset = 300)
+            motion = rememberCompletionMotion(
+                roomId = 3,
+                newestPromptKey = "live",
+                latestTurnItem = 1,
+                signal = ChatCompletionSignal("answer", live, !live),
+                positioned = true,
+                following = true,
+                inspecting = false,
+                scrollInput = remember { ChatScrollInput() },
+                listState = list,
+                animate = true
+            ) { repositioned++ }
+            SideEffect { compositions++ }
+            LazyColumn(Modifier.size(220.dp), state = list) {
+                item { Spacer(Modifier.height(300.dp)) }
+                item(key = "live") { Spacer(Modifier.height(900.dp)) }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            assertTrue(list.firstVisibleItemScrollOffset > 0)
+            live = false
+        }
+        fun advance(millis: Long) {
+            val end = compose.mainClock.currentTime + millis
+            while (compose.mainClock.currentTime < end) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+        }
+        advance(COMPLETION_PROMPT_SCROLL_MILLIS.toLong() + 160)
+        val count = compose.runOnIdle {
+            assertEquals("completion callbacks at composition $compositions", 1, repositioned)
+            assertEquals(1, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+            assertTrue(motion.reserveTurn)
+            assertTrue(checkNotNull(motion.sweep).value in 0f..0.4f)
+            compositions
+        }
+        advance(400)
+        compose.runOnIdle {
+            assertTrue(checkNotNull(motion.sweep).value in 0.4f..0.8f)
+            assertEquals(count, compositions)
+        }
+        advance(650)
+        compose.runOnIdle {
+            assertTrue(motion.sweep == null)
+            assertEquals("completion callbacks at composition $compositions", 1, repositioned)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
         }
     }
 

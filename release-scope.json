@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "When a reply finishes, the chat returns to your prompt and the answer text lights up from left to right for one second. Scroll up again at the prompt to see earlier messages.",
     "Voice Chat handles more reminder phrases and asks you to clarify conflicting times. Edited questions replace earlier interest signals. Home and voice now use the same priorities for your follows.",
     "In Ultra → Team and limits, check how many calls your custom plan needs for required review. If the limits are too low, Ultra explains what to change before the first specialist runs.",
     "In Virtual Assistant → Personalization, turn on Predict my next reply and Learn my wording. Press Space to insert a suggestion, edit it and tap Send when ready. Private and temporary chats stay excluded.",
@@ -1523,7 +1524,17 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchAssistTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchFileExchangeTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchPreparationTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchResearchBridgeTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchResearchBridgeTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubPromptMotionInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerSweepMotion.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerTextSweep.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatCompletionTracker.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPromptBoundary.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerSweepMotionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerTextSweepTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatCompletionSignalTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPromptBoundaryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubCompletionMotionTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

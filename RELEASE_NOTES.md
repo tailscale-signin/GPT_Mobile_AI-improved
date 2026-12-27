@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Retry eligible page reads without discarding other sources. Answer corrections check which draft is on screen before replacing it.
 - Review and reuse chat photos, see who will receive them, or insert locally extracted text before sending.
 - Nexus AI opens a new chat without loading your conversation history screen first. Local model names load when you open the model picker.
 - Open Image Studio, 3D Studio and Marketplace directly from the new Windows Gateway sidebar. Install any of 109 offline tools or enable one of 26 public connections on a compatible PC from Nexus AI. Chat still uses your profile permissions.

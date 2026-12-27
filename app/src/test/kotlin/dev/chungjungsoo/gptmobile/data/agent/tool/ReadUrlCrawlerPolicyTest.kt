@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Dns
 import org.junit.After
@@ -35,6 +36,47 @@ class ReadUrlCrawlerPolicyTest {
 
     @After fun closeServers() {
         servers.forEach { it.stop(0) }
+    }
+
+    @Test fun freshRankingReadRetainsTheArticleAndOffersFiguresWithoutFollowingThem() = runBlocking {
+        val requests = AtomicInteger()
+        val chart = "https://fixture.test/results.jpg"
+        val article = server { exchange ->
+            requests.incrementAndGet()
+            exchange.responseHeaders.add("Content-Type", "text/html")
+            val body = """<article>Benchmark rankings<img src="$chart"></article>""".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.write(body)
+        }
+        val reader = ReadUrlTool(
+            dns = Dns { listOf(InetAddress.getByName("127.0.0.1")) },
+            allowAddress = { it.isLoopbackAddress },
+            htmlToText = { org.jsoup.Jsoup.parse(it).text() }
+        )
+        val location = url(article, "/rankings")
+        val arguments = buildJsonObject {
+            put("url", location)
+            put("includeLinks", true)
+            put("extractDocument", false)
+            put("documentPageStart", 1)
+            put("documentPageLimit", 20)
+            put("documentTextOffset", 0)
+            put("expectedDocumentSha256", "0".repeat(64))
+        }
+        val result = reader.execute("article", arguments)
+        assertFalse(result.content.toString(), result.isError)
+        val record = (result.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive(location), record["url"])
+        assertEquals(JsonPrimitive("Benchmark rankings"), record["content"])
+        assertEquals(JsonPrimitive(chart), record.getValue("citationMetadata").jsonObject["chartImage1"])
+        assertFalse(record["figuresInspected"] == JsonPrimitive(true))
+        assertEquals(1, requests.get())
+        val continuation = buildJsonObject {
+            put("url", location)
+            put("expectedDocumentSha256", "a".repeat(64))
+        }
+        assertEquals("SOURCE_CHANGED", reader.execute("continuation", continuation).errorCode)
+        assertEquals(2, requests.get())
     }
 
     @Test fun timedOutReaderRecordsTheCauseAndKeepsTheLastPageForAnIndependentSource() = runBlocking {

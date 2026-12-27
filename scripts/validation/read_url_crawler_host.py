@@ -3,7 +3,7 @@
 
 Production URL validation, DNS pinning, redirect dispatch, complete robots parsing,
 page/request/byte accounting and HTTP receipt logic execute unchanged. Android HTML,
-PDF extraction, heap admission, telemetry, private-service authorization, durable
+PDF extraction, ML Kit OCR, lookup classification, heap admission, telemetry, private-service authorization, durable
 root scheduler and ToolExecutionBudget are explicit host ports, not qualified here.
 """
 import argparse
@@ -78,6 +78,8 @@ def header(package):
 
 for path in [
     'agent/tool/ReadUrlTool.kt', 'agent/tool/StructuredPageText.kt', 'agent/tool/ReadUrlOrigin.kt', 'agent/tool/ReadUrlFailureReceipt.kt',
+    'agent/tool/ChartImageReader.kt', 'agent/tool/ReadUrlRecovery.kt', 'agent/tool/CurrentTemperature.kt',
+    'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt', 'agent/StatusAnswerPolicy.kt', 'retrieval/RetrievalDeadline.kt',
     'agent/tool/DocumentExtractionHandoff.kt', 'agent/tool/SearchFailureReceipt.kt',
     'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchUrlIdentity.kt',
     'agent/tool/PassageSelection.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchEvidenceContract.kt',
@@ -90,6 +92,8 @@ for path in [
 ]:
     whole(base + path)
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlCrawlerPolicyTest.kt')
+whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlRecoveryTest.kt')
+whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ChartImageReaderTest.kt')
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOriginTest.kt')
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/StructuredPageTextTest.kt')
 whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceiptTest.kt')
@@ -107,6 +111,10 @@ ports = {
     'AndroidHtml.kt': 'package android.text\nobject Html { const val FROM_HTML_MODE_LEGACY = 0; fun fromHtml(value: String, flags: Int): CharSequence = error("Android HTML is outside this host fixture") }\n',
     'AndroidContext.kt': 'package android.content\nopen class Context { val cacheDir: java.io.File get() = error("Android document storage is outside this fixture") }\n',
     'AgentPorts.kt': header('agent') + '''
+internal object IntelligenceExecutionPolicy {
+    fun atomicLookup(task: String): Boolean = error("Lookup classification is outside this fixture")
+    fun briefLookup(task: String): Boolean = error("Lookup classification is outside this fixture")
+}
 class ToolPayloadMetrics
 class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
@@ -136,8 +144,13 @@ object JavaHeapWorkGate { suspend fun <T> run(operation: String, block: suspend 
     'HttpPluginPort.kt': header('telemetry.tool') + 'val ToolStatisticsHttpPlugin = io.ktor.client.plugins.api.createClientPlugin("HostStatisticsPort") {}\n',
     'ExternalGatePort.kt': header('network') + 'val PrivateExternalServiceGate = io.ktor.client.plugins.api.createClientPlugin("HostExternalGatePort") {}\n',
     'CrawlPagePort.kt': header('crawl') + 'data class CrawlPage(val url: String, val finalUrl: String = url, val retrievedAt: Long, val httpCache: JsonObject?)\n',
+    'ImageOcrPort.kt': header('agent.tool') + '''
+internal object ChartImageOcr {
+    suspend fun read(bytes: ByteArray, format: String): String? = error("Android image recognition is outside this fixture")
+}
+''',
     'DocumentPort.kt': '''package dev.chungjungsoo.gptmobile.util
-object DocumentTextExtractor {
+object DocumentExtraction {
     data class Result(val text: String, val note: String? = null, val warnings: List<String> = emptyList(), val nextPage: Int? = null, val firstPage: Int? = null, val lastPage: Int? = null, val totalPages: Int? = null)
     fun extract(context: android.content.Context, file: java.io.File, mime: String, first: Int, limit: Int): Result = error("Android document extraction is outside this fixture")
 }
@@ -160,7 +173,7 @@ if completed.returncode:
 else:
     command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp,
                'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in
-                                             ['ReadUrlCrawlerPolicyTest', 'ReadUrlOriginTest', 'ReadUrlFailureReceiptTest', 'StructuredPageTextTest']]]
+                                             ['ReadUrlCrawlerPolicyTest', 'ReadUrlRecoveryTest', 'ChartImageReaderTest', 'ReadUrlOriginTest', 'ReadUrlFailureReceiptTest', 'StructuredPageTextTest']]]
     receipt['test_command'] = command
     completed = subprocess.run(command, capture_output=True, text=True, timeout=90)
     (out / 'test.log').write_text(completed.stdout + completed.stderr)

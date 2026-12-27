@@ -45,6 +45,18 @@ class ResearchDeliveryTest {
     private val unread = ResearchSource("S2", "https://example.org/surgery", "Hydrogen inhalation surgery trial", "Failed", failureReason = "Retrieval failed")
     private fun packet() = ResearchDeliveryPacket.build(ResearchSnapshot("Hydrogen inhalation", sources = listOf(read, unread), claims = listOf(ResearchClaim("Synthetic scores", "S1", passage, "Supported", exactQuoteVerified = true)), complete = false), ResearchReportDetail.BRIEF)
 
+    @Test fun chartVersionIsMetadataAndChartScoresStillRequireEvidence() {
+        val chart = """
+            ```gptmobile-visual
+            {"version":2,"type":"grouped-bar","title":"Scores","columns":["Group","Score"],"rows":[["A","9"],["B","14"]],"valueUnit":"points","caption":"[S1]"}
+            ```
+        """.trimIndent()
+        fun issues(answer: String) = ResearchDeliveryValidator.validate(answer, packet()).issues
+        assertFalse("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in issues(chart))
+        assertTrue("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in issues(chart.replace("14", "987")))
+        assertTrue("UNSOURCED_RESEARCH_VISUAL" in issues(chart.replace("[S1]", "")))
+    }
+
     @Test fun defaultContributorBudgetRetainsExactEvidenceAlongsideQuestionsAndLimitations() {
         val snapshot = packet().snapshot.copy(
             questionPlan = listOf(dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q1", "What did the trial measure?", "Exact passage")),

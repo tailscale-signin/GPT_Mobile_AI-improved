@@ -184,7 +184,7 @@ class ChartExportRequestTest {
         assertTrue(output.indexOf(">B &amp; C</text>") in 0 until output.indexOf(">A</text>"))
         assertTrue(">Not available</text>" in output && "Latency (ms)" in output)
         assertFalse("<circle" in output)
-        val bars = Regex("""<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)" height="[0-9.]+" fill="#0f766e"""")
+        val bars = Regex("""<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)" height="[0-9.]+" fill="url\(#bar\d+\)"""")
             .findAll(output).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
         assertEquals(2, bars.size)
         assertEquals(bars[0].first + bars[0].second, bars[1].first, 0.001f)
@@ -226,6 +226,32 @@ class ChartExportRequestTest {
         val missing = svg(pair.copy(rows = listOf(listOf("A", ""), listOf("B", "7"))), "head-to-head")
         assertTrue(">Not available</text>" in missing)
         assertEquals(3, Regex("<path ").findAll(missing).count())
+    }
+
+    @Test fun paletteAndProjectionBoundariesFollowTheOriginalRowsAcrossFormats() {
+        val source = data.copy(
+            columns = listOf("Year", "Score"),
+            rows = listOf(listOf("2024", "6"), listOf("2025", "7"), listOf("2026", "8")),
+            dataStatus = "",
+            rowStatus = listOf("observed", "observed", "projected")
+        )
+        val window = chartExportWindow(source, listOf(2, 1), listOf(1))
+        assertEquals(listOf("projected", "observed"), window.rowStatus)
+        val sheet = worksheet(ChartExportRequest(window, "overview"))
+        assertTrue(">Status<" in sheet && ">projected<" in sheet)
+        val results = ChartPalette.entries.map { palette ->
+            val tones = ChartExportInk(palette, listOf(2, 1), listOf(1))
+            assertEquals(ChartExportInk(palette).gradient(source, 1, 2), tones.gradient(window, 1, 0))
+            val export = ChartExport.svg(window, "overview", window.seriesScale(), tones)
+            assertEquals(2, Regex("<linearGradient ").findAll(export).count())
+            export
+        }
+        assertEquals(3, results.distinct().size)
+        assertEquals(1, Regex("stroke-dasharray").findAll(svg(source, "line")).count())
+        val missing = source.copy(rows = listOf(source.rows.first(), listOf("2025", ""), source.rows.last()))
+        assertFalse("stroke-dasharray" in svg(missing, "line"))
+        val fixed = window.copy(seriesColors = listOf("#123456"))
+        assertTrue("#123456" in svg(fixed, "overview"))
     }
 
     private fun svg(source: AnswerDataset, mode: String) =

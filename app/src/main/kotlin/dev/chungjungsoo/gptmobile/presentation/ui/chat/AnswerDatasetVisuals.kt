@@ -185,7 +185,12 @@ private fun shareLabel(value: BigDecimal, total: BigDecimal): String =
     value.multiply(BigDecimal(100)).divide(total, 1, java.math.RoundingMode.HALF_UP).toPlainString() + "%"
 
 @Composable
-internal fun DatasetRowNote(data: AnswerDataset, index: Int) {
+internal fun DatasetRowNote(data: AnswerDataset, index: Int, showStatus: Boolean = true) {
+    if (showStatus) {
+        data.rowStatus.getOrNull(index)?.let { status ->
+            Text("Data status: $status", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
     data.notes.getOrNull(index)?.takeIf(String::isNotBlank)?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

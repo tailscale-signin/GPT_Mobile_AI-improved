@@ -202,7 +202,7 @@ class CombinedSynthesisPlanner @Inject constructor(
             return null
         }
         val leadPlatform = (authorizedLead ?: profiles.firstOrNull { it.uid in acceptedUids && it.uid == pinnedPrimary } ?: profiles.firstOrNull { it.uid in acceptedUids })
-            ?.withCombinedVisualPresentation(userMessage.content, accepted.tools.voiceResponsePolicy)
+            ?.withCombinedVisualPresentation(userMessage.content, accepted.tools.voiceResponsePolicy, effort = accepted.tools.intelligenceEffort)
             ?.withCombinedCollectionScope(quorum)
         if (leadPlatform == null) {
             chatRepository.markCombinedMergeUnavailable(userMessage.chatId, userMessage.id, combined.rootBudgetId)
@@ -274,7 +274,7 @@ class CombinedSynthesisPlanner @Inject constructor(
     private suspend fun prepareWriterInput(input: WriterInputContext, profile: PlatformV2, localReason: String? = input.handoff.localAssemblyReason): PreparedWriterInput {
         val turn = input.handoff
         val previousDesign = UiDemoGeneration.combinedRevision(turn.userMessage.content, input.history, input.replies, profile.uid)
-        val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy, previousDesign).withCombinedCollectionScope(turn.quorum)
+        val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy, previousDesign, turn.accepted.tools.intelligenceEffort).withCombinedCollectionScope(turn.quorum)
         val execution = turn.combined.forRole(CombinedRunRole.SYNTHESIS, writer.uid)
         val context = if (execution.requested.singlePass) {
             if (turn.accepted.tools.photoTextOnly) {

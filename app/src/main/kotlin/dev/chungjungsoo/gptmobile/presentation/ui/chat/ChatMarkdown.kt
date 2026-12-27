@@ -583,10 +583,18 @@ private fun ChatMarkdownContent(
             heading6 = { MeasuredMarkdownHeading(it, it.typography.h6, annotator) },
             setextHeading1 = { MeasuredMarkdownHeading(it, it.typography.h1, annotator, MarkdownTokenTypes.SETEXT_CONTENT) },
             setextHeading2 = { MeasuredMarkdownHeading(it, it.typography.h2, annotator, MarkdownTokenTypes.SETEXT_CONTENT) },
-            table = { model ->
+            table = table@{ model ->
                 // Long evidence tables compose a bounded page until the reader expands it.
                 // Stable content keeps the page and layout inputs across progress updates.
                 val tableSource = model.content.substring(model.node.startOffset, model.node.endOffset)
+                val duplicate = remember(model.content, model.node.startOffset, tableSource, completeContent, streaming) {
+                    !completeContent && !streaming && dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.repeatsChart(model.content, model.node.startOffset, tableSource)
+                }
+                if (duplicate) {
+                    var open by remember(tableSource, model.node.startOffset) { mutableStateOf(false) }
+                    TextButton(onClick = { open = !open }) { Text(if (open) "Hide duplicate table" else "Show the same values as a table") }
+                    if (!open) return@table
+                }
                 val tableLines = remember(tableSource) { tableSource.lines() }
                 var visibleRows by remember(tableSource, model.node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) tableLines.size else 12) }
                 val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
@@ -711,9 +719,17 @@ private fun ChatMarkdownContent(
                             }
                         } else if (visualFence) {
                             var showOriginal by remember(code) { mutableStateOf(false) }
+                            val fallback = remember(code, unfinished) {
+                                if (unfinished) null else dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.tableFallback(code)
+                            }
                             Column {
+                                if (fallback != null) AnswerDatasetCard(fallback, tableOnly = true)
                                 Text(
-                                    if (unfinished) "The visual is incomplete." else "This visual could not be displayed.",
+                                    when {
+                                        unfinished -> "The visual is incomplete."
+                                        fallback != null -> "Chart type unavailable. Showing the supplied values."
+                                        else -> "This visual could not be displayed."
+                                    },
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 TextButton(onClick = { showOriginal = !showOriginal }) {

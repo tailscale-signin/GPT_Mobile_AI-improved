@@ -16,6 +16,16 @@ class ReadUrlRecoveryTest {
         assertEquals("INVALID_ARGUMENTS", ReadUrlRecovery.documentRefusal("docx", true, 1, 8, 0, null)?.code)
     }
 
+    @Test fun onlyKnownEmptyPlaceholdersAreInertOnAnInitialTextRead() {
+        val emptyDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        for (digest in listOf("0".repeat(64), emptyDigest)) {
+            assertNull(ReadUrlRecovery.documentRefusal(null, false, 1, 20, 0, digest))
+            assertEquals("SOURCE_CHANGED", ReadUrlRecovery.documentRefusal(null, true, 1, 20, 0, digest)?.code)
+            assertEquals("SOURCE_CHANGED", ReadUrlRecovery.documentRefusal(null, false, 1, 20, 1, digest)?.code)
+            assertEquals("SOURCE_CHANGED", ReadUrlRecovery.documentRefusal(null, false, 2, 20, 0, digest)?.code)
+        }
+    }
+
     @Test fun neverDropThePinEvenWhenNextPageStartsAtOffsetZero() {
         val pin = "b".repeat(64)
         for (offset in listOf(0, 9)) {

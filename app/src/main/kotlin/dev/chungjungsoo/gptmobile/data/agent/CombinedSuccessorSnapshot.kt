@@ -19,7 +19,7 @@ internal object CombinedSuccessorSnapshot {
         require(original.contributionsTransferable && original.evidence.records.all { it.id in original.transferableEvidenceIds }) { "COMBINED_SUCCESSOR_TRANSFER_DENIED" }
         require(original.sources.none { it.localOnly } || writer.compatibleType == ClientType.LITERT_LM) { "COMBINED_SUCCESSOR_LOCAL_ONLY" }
         val acceptedWriter = writer.copy(model = policy.requested.requestedModels[writer.uid] ?: writer.model, temperature = policy.requested.temperatureFor(writer.uid, writer.temperature))
-            .withCombinedVisualPresentation(original.userMessage.content, original.acceptedTools?.voiceResponsePolicy, UiDemoGeneration.combinedRevision(original.userMessage.content, original.history, original.replies, writer.uid))
+            .withCombinedVisualPresentation(original.userMessage.content, original.acceptedTools?.voiceResponsePolicy, UiDemoGeneration.combinedRevision(original.userMessage.content, original.history, original.replies, writer.uid), original.acceptedTools?.intelligenceEffort)
             .withCombinedCollectionScope(original.collectionQuorum)
         val revision = UUID.randomUUID().toString()
         val prompt = revisionPrompt(original.prompt, revision)

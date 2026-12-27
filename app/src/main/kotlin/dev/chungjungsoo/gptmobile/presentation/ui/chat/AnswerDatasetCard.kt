@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,25 +48,32 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal val LocalEphemeralCharts = staticCompositionLocalOf { false }
+
+internal fun dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2.ephemeralCharts() =
+    isTemporary || privacyModeLocked || privacyModeEnabled
+
 @Composable
-internal fun AnswerDatasetCard(original: AnswerDataset) {
-    val privateChat = LocalPrivateChat.current
+internal fun AnswerDatasetCard(original: AnswerDataset, tableOnly: Boolean = false) {
+    val privateChat = LocalPrivateChat.current || LocalEphemeralCharts.current
     // Recreate open editors and chart state if a conversation changes privacy mode.
-    key(privateChat) { AnswerDatasetContent(original, privateChat) }
+    key(privateChat, tableOnly) {
+        CompositionLocalProvider(LocalPrivateChat provides privateChat) { AnswerDatasetContent(original, privateChat, tableOnly) }
+    }
 }
 
 @Composable
-private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean) {
+private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean, tableOnly: Boolean) {
     val store = chartPreferences()
     val labelKey = remember(original) { ChartLabelStore.key(original) }
     var data by remember(original, labelKey) {
-        mutableStateOf(if (privateChat) original else ChartLabelStore.read(store, labelKey, original))
+        mutableStateOf(if (privateChat || tableOnly) original else ChartLabelStore.read(store, labelKey, original))
     }
     var column by rememberSaveable(data) { mutableIntStateOf(-1) }
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
     val hasVisual = data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "timeline", "distribution", "places")
-    var visual by rememberSaveable(original) { mutableStateOf(hasVisual && data.type != "table") }
+    var visual by rememberSaveable(original) { mutableStateOf(!tableOnly && hasVisual && data.type != "table") }
     val indices = remember(data, column, descending) { data.orderedIndices(column, descending) }
     val interactive = visual &&
         (data.supportsSeriesChart || data.supportsBarChart) &&
@@ -83,6 +92,9 @@ private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean) 
             Text(data.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             if (data.caption.isNotBlank()) Text(data.caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (data.dataStatus.isNotBlank()) Text("Data status: ${data.dataStatus}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (data.rowStatus.isNotEmpty()) {
+                Text(data.rowStatus.distinct().joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }, style = MaterialTheme.typography.labelSmall)
+            }
             if (visual && data.type == "places") {
                 val map = remember(data) {
                     val places = data.rows.mapIndexed { index, row -> dev.chungjungsoo.gptmobile.data.agent.tool.NearbyPlace(index.toString(), row[0], row[1].toDouble(), row[2].toDouble(), 0.0) }
@@ -136,7 +148,7 @@ private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean) 
             if (limit < indices.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "timeline", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${indices.size - limit} remaining)") }
             if (!interactive) {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    if (hasVisual && data.interaction.tableView) {
+                    if (!tableOnly && hasVisual && data.interaction.tableView) {
                         TextButton(onClick = { visual = !visual }) {
                             Text(
                                 if (visual) {
@@ -157,7 +169,7 @@ private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean) 
                             )
                         }
                     }
-                    if (data.supportsSeriesChart || data.supportsStatisticalChart || data.supportsBarChart) {
+                    if (!tableOnly && (data.supportsSeriesChart || data.supportsStatisticalChart || data.supportsBarChart)) {
                         EditChartLabels(data, saveLabels)
                     }
                     val csv = remember(data, indices) { data.csvWithDetails(indices) }
@@ -272,7 +284,7 @@ internal fun AnswerDataTable(
                             )
                         }
                     }
-                    if (!data.notes.getOrNull(index).isNullOrBlank()) {
+                    if (data.rowStatus.isNotEmpty() || !data.notes.getOrNull(index).isNullOrBlank()) {
                         Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) { DatasetRowNote(data, index) }
                     }
                 }

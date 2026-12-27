@@ -6203,7 +6203,7 @@ class ChatViewModel @Inject constructor(
                 val disabled = _disabledPlatformUids.value
                 val activeUids = acceptedTools.combined?.requested?.participantUids?.toSet()
                     ?: _activePlatformUids.value.filterNot { it in disabled }.toSet()
-                val platforms = resolveSelectedPlatforms(enabledPlatformsInChat, _platformsInApp.value)
+                val selectedPlatforms = resolveSelectedPlatforms(enabledPlatformsInChat, _platformsInApp.value)
                     .filter { it.value.uid in activeUids && (oneMessageUid == null || it.value.uid == oneMessageUid) }
                     .map {
                         val resolved = resolvePlatformModel(it.value)
@@ -6215,6 +6215,35 @@ class ChatViewModel @Inject constructor(
                             )
                         )
                     }
+                val timestamp = currentTimeStamp
+                val userMessage = submittedHistory.userMessages.getOrNull(turnIndex)
+                if (userMessage == null) {
+                    _loadingStates.update { List(enabledPlatformsInChat.size) { LoadingState.Idle } }
+                    attempt.finish("SUBMITTED_TURN_UNAVAILABLE")
+                    return@launch
+                }
+                val priorToCombined = acceptedTools.combined?.let {
+                    combinedPrior ?: _chatRoom.value.id.takeIf { it > 0 }?.let { id -> acceptedHistory(id) } ?: GroupedMessages()
+                }
+                // A display-only command is a new local turn. Resolve it before accepting any
+                // contributors. The repository rechecks the same snapshot under its privacy guard.
+                val displayOwner = if (priorToCombined != null &&
+                    acceptedTools.voiceResponsePolicy == null &&
+                    !acceptedTools.photoTextOnly &&
+                    dev.chungjungsoo.gptmobile.data.agent.ChartIntelligence.displayRequest(userMessage.content)
+                ) {
+                    withContext(Dispatchers.Default) {
+                        dev.chungjungsoo.gptmobile.data.agent.ChartTurn.combinedDisplayOwner(
+                            userMessage,
+                            priorToCombined.userMessages,
+                            priorToCombined.assistantMessages,
+                            selectedPlatforms.mapTo(mutableSetOf()) { it.value.uid }
+                        )
+                    }
+                } else {
+                    null
+                }
+                val platforms = if (displayOwner == null) selectedPlatforms else selectedPlatforms.filter { it.value.uid == displayOwner }
                 if (acceptedTools.combined == null && platforms.any { rejectUnavailableFreeProfile(it.value) }) {
                     _loadingStates.update { List(enabledPlatformsInChat.size) { LoadingState.Idle } }
                     attempt.finish("FREE_PROFILE_UNAVAILABLE")
@@ -6232,18 +6261,8 @@ class ChatViewModel @Inject constructor(
                     attempt.finish("NO_AVAILABLE_PLATFORMS")
                     return@launch
                 }
-                val timestamp = currentTimeStamp
-                val userMessage = submittedHistory.userMessages.getOrNull(turnIndex)
-                if (userMessage == null) {
-                    _loadingStates.update { List(enabledPlatformsInChat.size) { LoadingState.Idle } }
-                    attempt.finish("SUBMITTED_TURN_UNAVAILABLE")
-                    return@launch
-                }
-                val priorToCombined = acceptedTools.combined?.let {
-                    combinedPrior ?: _chatRoom.value.id.takeIf { it > 0 }?.let { id -> acceptedHistory(id) } ?: GroupedMessages()
-                }
-                var dispatchTools = acceptedTools
-                acceptedTools.combined?.let { accepted ->
+                var dispatchTools = if (displayOwner == null) acceptedTools else acceptedTools.copy(combined = null, research = null, allToolsDisabled = true)
+                dispatchTools.combined?.let { accepted ->
                     val prior = checkNotNull(priorToCombined)
                     dispatchTools = acceptedTools.copy(
                         combined = chatRepository.prepareCombinedTurn(
@@ -6310,7 +6329,7 @@ class ChatViewModel @Inject constructor(
                                 _combinedConversationIdentity.value
                             )
                         }
-                        if (platforms.size == 1 && dispatchTools.combined == null) {
+                        if (platforms.size == 1 && dispatchTools.combined == null && displayOwner == null) {
                             val usedProfile = platforms.single().value.uid
                             // This display preference can neither delay nor fail an accepted request.
                             viewModelScope.launch {
@@ -6373,7 +6392,7 @@ class ChatViewModel @Inject constructor(
                                 }
                             )
                         }
-                        if (dispatchTools.voiceResponsePolicy?.translationOnly != true && persisted.userMessage.content.isNotBlank()) {
+                        if (displayOwner == null && dispatchTools.voiceResponsePolicy?.translationOnly != true && persisted.userMessage.content.isNotBlank()) {
                             val recoveryTask = dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(contextMessages.userMessages)
                             val originalMessageId = recoveryTask?.sourceMessageId ?: persisted.userMessage.id
                             val taskText = recoveryTask?.originalRequest ?: persisted.userMessage.content

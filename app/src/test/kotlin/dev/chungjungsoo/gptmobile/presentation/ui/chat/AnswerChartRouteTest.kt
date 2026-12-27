@@ -1,8 +1,11 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.agent.COMBINED_RECOVERY_MARKER
+import dev.chungjungsoo.gptmobile.data.agent.ChartIntelligence
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewayMessagePartRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -40,6 +43,60 @@ class AnswerChartRouteTest {
         val dataset = requireNotNull(VisualFenceAdapter.parse("json", body))
         assertTrue(dataset.supportsSeriesChart)
         assertEquals(listOf(listOf("PR #12", expected.toString()), listOf("Baseline", "0")), dataset.rows)
+    }
+
+    @Test fun allNineDeliveryPathsPreserveRankedRowsAtEveryEffort() = runBlocking {
+        val prompts = mutableSetOf<String>()
+        val cases = mutableSetOf<Pair<String, IntelligenceEffort>>()
+        for (effort in IntelligenceEffort.entries) {
+            val task = "Show a chart of benchmark rankings"
+            val guidance = ChartIntelligence.instruction(task, effort, 8192)
+            assertTrue("grouped-bar" in guidance)
+            prompts.add(guidance)
+            val score = 100 + effort.ordinal
+            val fence = "```gptmobile-visual\n" +
+                """{"version":2,"type":"bar","title":"Results","columns":["Device","Score"],"rows":[["PR #12",$score],["Other",23]],"valueUnit":"pts","dataStatus":"observed"}""" +
+                "\n```"
+            val message = reply.copy(content = fence)
+            val second = reply.copy(id = 3, platformType = "b")
+            val single = groupPersistedMessages(listOf(question, message), listOf("a"), question.chatId)
+            val multi = groupPersistedMessages(listOf(question, second, message), listOf("a", "b"), question.chatId)
+            val combined = combinedVisibleAnswer("$fence\n\n$COMBINED_RECOVERY_MARKER\n${chart(0)}", debugMode = false)
+            val research = researchResponseBlocks("Result [S1].\n\n$fence", splitParagraphs = true)
+            val voice = VoiceReplyProjectionCache().update(single.assistantMessages, AgentRunStatus.COMPLETED) { AgentRunStatus.COMPLETED }.single()
+            val routes = linkedMapOf(
+                "Single" to prepareAssistantDisplay(single.assistantMessages.single().single().effectiveContent(), combined = false).response,
+                "Multi" to ConversationTurnIndex().replies(multi, question.id).single { it.platformType == "a" }.effectiveContent(),
+                "Combined" to prepareAssistantDisplay(combined, combined = true).response,
+                "GitHub" to linkifyGitHubAssistantReferences("PR #12\n\n$fence", GitHubAssistantReferenceContext("owner", "project", "https://github.com")),
+                "Research" to research.single { "```gptmobile-visual" in it.text }.text,
+                "Gateway" to assembleGatewayAnswer(fence),
+                "Voice" to voice.text
+            )
+            for (room in listOf(ChatRoomV2(title = "Private", privacyModeEnabled = true), ChatRoomV2(title = "Temporary", isTemporary = true))) {
+                assertTrue(room.ephemeralCharts())
+                routes[room.title] = prepareAssistantDisplay(message.effectiveContent(), combined = false).response
+            }
+            for ((name, text) in routes) {
+                val local = requireNotNull(ChartIntelligence.display("Use charts", text)) { "$name / $effort" }
+                val block = local.substring(AnswerDatasetProjection.visualRanges(local).single())
+                val dataset = requireNotNull(VisualFenceAdapter.parse(null, block.trim().substringAfter('\n').substringBeforeLast('\n')))
+                assertEquals("grouped-bar", dataset.type)
+                assertEquals("pts", dataset.valueUnit)
+                assertEquals("observed", dataset.dataStatus)
+                assertEquals(listOf("PR #12", score.toString()), dataset.rows.first())
+                assertEquals(ChartView.OVERVIEW, ChartSelection().view)
+                assertEquals(ChartPalette.SPECTRUM, ChartPalette.from(null))
+                ChartView.entries.forEach { view ->
+                    val selection = ChartSelection(view).bounded(dataset)
+                    assertEquals(listOf(0, 1), selection.visibleRows(selection.orderedRows(dataset)))
+                    assertEquals((score - 23).toBigDecimal().stripTrailingZeros(), selection.difference(dataset))
+                }
+                cases += name to effort
+            }
+        }
+        assertEquals(6, prompts.size)
+        assertEquals(54, cases.size)
     }
 
     @Test fun singleStreamKeepsPartialJsonHiddenAndRejectsUpdatesFromSupersededRuns() {

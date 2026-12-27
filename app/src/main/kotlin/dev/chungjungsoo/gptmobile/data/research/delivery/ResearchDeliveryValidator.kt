@@ -1,11 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.research.delivery
 
+import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
+import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
 import dev.chungjungsoo.gptmobile.data.model.NumericalClaimCheck
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState
 import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
 import dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /** Deterministic delivery checks. This is not an entailment model or scientific truth score. */
 internal object ResearchDeliveryValidator {
@@ -27,6 +31,21 @@ internal object ResearchDeliveryValidator {
     private val headingFinding = Regex("(?i)enrolled|significant|associated|improved|improves|reduced|reduces|increased|increases|observed|reported|effective|caused|cured")
     private val claimWords = Regex("[\\p{L}\\p{N}]{4,}")
     private val claimStopWords = setOf("about", "after", "against", "among", "also", "been", "before", "being", "between", "both", "could", "does", "each", "from", "have", "into", "more", "most", "other", "over", "same", "some", "such", "than", "that", "their", "them", "then", "there", "these", "they", "this", "those", "through", "under", "using", "very", "were", "what", "when", "where", "which", "while", "with", "within", "without")
+
+    /** Numeric checks still see the actual measurements and labels. Only validated wire metadata is excluded. */
+    private fun measurementText(paragraph: String): String {
+        var through = 0
+        val body = StringBuilder()
+        AnswerDatasetProjection.scan(paragraph, includeJson = true) { _, _, first, end ->
+            if (end - first !in 2..32768) return@scan
+            val payload = paragraph.substring(first, end)
+            if (AnswerDataset.parse(payload) == null) return@scan
+            val fields = Json.parseToJsonElement(payload) as? JsonObject ?: return@scan
+            body.append(paragraph, through, first).append(JsonObject(fields - "version" - "rowSources"))
+            through = end
+        }
+        return if (through == 0) paragraph else body.append(paragraph, through, paragraph.length).toString()
+    }
 
     fun validate(text: String, packet: ResearchDeliveryPacket): Result = inspect(text, packet, sectionOnly = false)
 
@@ -75,6 +94,8 @@ internal object ResearchDeliveryValidator {
             // Factual headings are checked independently; their citations cannot support following prose.
             val cited = ResearchReportReferences.cited(paragraph, packet)
             if (paragraph.isBlank()) continue
+            val measurements = measurementText(paragraph)
+            if (measurements != paragraph && cited.isEmpty()) issues += "UNSOURCED_RESEARCH_VISUAL"
             val scientific = scientificLanguage.containsMatchIn(paragraph)
             if (scientific && cited.isEmpty() && !Regex("(?i)unknown|unavailable|could not|not established|no verified|not verified").containsMatchIn(paragraph)) {
                 issues += "UNSOURCED_SCIENTIFIC_PARAGRAPH"
@@ -85,7 +106,7 @@ internal object ResearchDeliveryValidator {
             if (readable.isNotEmpty()) {
                 val support = readable.joinToString("\n") { it.passage + "\n" + it.publishedAt + " " + it.publicationYear?.toString().orEmpty() + "\n" + ResearchDeliveryPacket.bibliography(it) + "\n" + packet.studyFieldsFor(it) }
                 val allowed = numbers.findAll(support).map { it.value.replace(",", "") }.toSet()
-                val withoutLinks = paragraph.replace(Regex("https?://[^\\s)]+|\\[S[0-9a-f]+\\]|10\\.\\d{4,9}/[^\\s]+"), "")
+                val withoutLinks = measurements.replace(Regex("https?://[^\\s)]+|\\[S[0-9a-f]+\\]|10\\.\\d{4,9}/[^\\s]+"), "")
                 issues += ResearchNumericalGrounding.issues(withoutLinks, readable.map { it.passage }, readable.flatMap { source -> packet.claimsFor(source).filter { it.verdict == "Supported" && it.exactQuoteVerified }.flatMap { it.facts } }, packet.snapshot.numericalFactBindingRequired || packet.claims.any { it.numericalFactBindingRequired })
                 if (numbers.findAll(withoutLinks).any { it.value.replace(",", "") !in allowed }) issues += "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"
             }

@@ -225,12 +225,16 @@ fun ChatScreen(
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
     val chartDraft: (String) -> Unit = chatViewModel.question::appendChartQuestion
     // An unknown setting counts as private until the conversation has loaded.
+    val ephemeralCharts by remember(chatViewModel) {
+        chatViewModel.chatRoom.map { it.ephemeralCharts() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = true)
     val privateChat by remember(chatViewModel) {
         chatViewModel.chatRoom.map { it.privacyModeLocked || it.privacyModeEnabled }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = true)
     CompositionLocalProvider(
         LocalUniversalProgressInHeader provides false,
         LocalPrivateChat provides privateChat,
+        LocalEphemeralCharts provides ephemeralCharts,
         LocalChatMediaPreview provides mediaPreview,
         LocalChatPhotoActions provides remember(chatViewModel, onNavigateToLocalModels) {
             ChatPhotoActions(

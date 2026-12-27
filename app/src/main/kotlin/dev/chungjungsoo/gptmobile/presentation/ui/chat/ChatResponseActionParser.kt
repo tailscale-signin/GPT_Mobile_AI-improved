@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.ChartIntelligence
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ReplyPolicy
 import java.util.Locale
@@ -52,6 +53,9 @@ object ChatResponseActionParser {
     ): ReplyChoices {
         if (!canContinue && !canSuggest) return ReplyChoices()
         if (canContinue && canResumeReview(answer)) return ReplyChoices(showContinue = true, resumeReview = true)
+        if (!completed && canSuggest && ChartIntelligence.incomplete(answer)) {
+            return ReplyChoices(actions = chartQuestions(answer, userPrompt, effort))
+        }
         if (!completed) return ReplyChoices()
         if (canContinue && shouldShowContinuePrompt(answer, isLoading = false)) return ReplyChoices(showContinue = true)
         return if (canSuggest) ReplyChoices(actions = suggestedReplies(answer, userPrompt, effort)) else ReplyChoices()
@@ -120,11 +124,20 @@ object ChatResponseActionParser {
         return request.takeUnless { requiresUserInformation(it) || unsafeRequest(it) }
     }
 
+    private fun chartQuestions(answer: String, userPrompt: String, effort: IntelligenceEffort?) =
+        ChartIntelligence.questions(answer, userPrompt).take(ReplyPolicy.forEffort(effort).limit).map { (label, question) ->
+            DynamicActionOption(label, question)
+        }
+
     /** The current visible turn is the only input. Never read another profile, an unsent draft or hidden reasoning. */
     internal fun suggestedReplies(answer: String, userPrompt: String, effort: IntelligenceEffort? = null): List<DynamicActionOption> {
         if (answer.isEmpty() || answer.length > MAX_ANSWER) return emptyList()
         val lines = proseLines(answer)
         val (body, offers) = extract(lines)
+        if (offers.isEmpty() && lines.size == body.size && body.lastOrNull()?.endsWith('?') != true) {
+            val questions = chartQuestions(answer, userPrompt, effort)
+            if (questions.isNotEmpty()) return questions
+        }
         val context = body.map { line ->
             // The invitation at the end of a paragraph is not evidence for its own subject.
             if (line.endsWith('?') || line.endsWith('？')) line.substringBeforeLast(". ", "") else line

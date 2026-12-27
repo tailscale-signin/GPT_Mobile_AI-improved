@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubSummaryWorkbook
 import dev.chungjungsoo.gptmobile.data.model.AnswerBarScale
@@ -41,7 +42,8 @@ internal fun ChartExportController(
     active: List<Int>,
     scale: AnswerBarScale,
     ordered: List<Int>,
-    relative: Boolean
+    relative: Boolean,
+    chartPalette: ChartPalette = ChartPalette.SPECTRUM
 ) {
     val filtered = indices.size != data.rows.size || active.size != data.columns.size - 1
     var all by remember(data, indices, active, mode) { mutableStateOf(false) }
@@ -59,9 +61,20 @@ internal fun ChartExportController(
     }
     val spreadsheet = remember(export, relative) { export.forChartSpreadsheet(relative) }
     val csv = remember(spreadsheet) { spreadsheet.csvWithDetails(spreadsheet.rows.indices.toList()) }
-    val png = rememberChartExport("PNG", "image/png", export, mode, exportScale)
-    val svg = rememberChartExport("SVG", "image/svg+xml", export, mode, exportScale)
-    val xlsx = rememberChartExport("XLSX", GitHubSummaryWorkbook.MIME_TYPE, spreadsheet, mode, exportScale)
+    val ink = remember(data, mode, indices, active, ordered, all, chartPalette) {
+        val complete = all && mode != "head-to-head"
+        val rows = when {
+            !complete -> indices
+            mode != "overview" -> data.rows.indices.toList()
+            indices.size == data.rows.size -> indices
+            else -> ordered
+        }
+        val columns = if (complete) (1 until data.columns.size).toList() else active
+        ChartExportInk(chartPalette, rows.toList(), columns.toList(), data.columns.size == 2)
+    }
+    val png = rememberChartExport("PNG", "image/png", export, mode, exportScale, ink)
+    val svg = rememberChartExport("SVG", "image/svg+xml", export, mode, exportScale, ink)
+    val xlsx = rememberChartExport("XLSX", GitHubSummaryWorkbook.MIME_TYPE, spreadsheet, mode, exportScale, ink)
     Row(androidx.compose.ui.Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = png) { Text("Save PNG") }
         TextButton(onClick = svg) { Text("Save SVG") }
@@ -98,34 +111,65 @@ internal fun chartExportWindow(data: AnswerDataset, indices: List<Int>, active: 
         units = indices.mapNotNull(data.units::getOrNull),
         notes = indices.mapNotNull(data.notes::getOrNull),
         rowSources = indices.mapNotNull(data.rowSources::getOrNull),
+        rowStatus = indices.mapNotNull(data.rowStatus::getOrNull),
         seriesColors = active.mapNotNull { data.seriesColors.getOrNull(it - 1) }
     )
+}
+
+/** Coordinates refer to the source before filtering, sorting, zoom or comparison. */
+internal data class ChartExportInk(
+    val palette: ChartPalette = ChartPalette.SPECTRUM,
+    val rows: List<Int> = emptyList(),
+    val columns: List<Int> = emptyList(),
+    val perRow: Boolean = true
+) {
+    fun gradient(data: AnswerDataset, column: Int, row: Int? = null): Pair<Int, Int> {
+        data.seriesColors.getOrNull(column - 1)?.let {
+            val explicit = it.drop(1).toInt(16) or 0xff000000.toInt()
+            return explicit to explicit
+        }
+        val index = if (perRow && row != null && data.columns.size == 2) {
+            rows.getOrNull(row) ?: row
+        } else {
+            (columns.getOrNull(column - 1) ?: column) - 1
+        }
+        val colors = palette.colors(index, dark = false)
+        return colors.first().toArgb() to colors.last().toArgb()
+    }
 }
 
 /** Never redirect a picker callback to a newer answer. A lost in-memory request must be restarted. */
 internal class ChartExportRequest(
     source: AnswerDataset,
     private val mode: String,
-    private val scale: AnswerBarScale = ChartTransforms.linearScale(source, mode)
+    private val scale: AnswerBarScale = ChartTransforms.linearScale(source, mode),
+    private val ink: ChartExportInk = ChartExportInk()
 ) {
-    private val data = source.copy(columns = source.columns.toList(), rows = source.rows.map { it.toList() }, units = source.units.toList())
+    private val data = source.copy(
+        columns = source.columns.toList(),
+        rows = source.rows.map { it.toList() },
+        units = source.units.toList(),
+        notes = source.notes.toList(),
+        rowStatus = source.rowStatus.toList(),
+        seriesColors = source.seriesColors.toList()
+    )
 
     fun write(format: String, output: OutputStream) {
         when (format) {
             "XLSX" -> {
-                val headers = if (data.units.isEmpty()) data.exportColumns() else data.exportColumns() + "Unit"
-                val rows = if (data.units.isEmpty()) data.rows else data.rows.mapIndexed { index, row -> row + data.units[index] }
+                val headers = data.detailColumns()
+                val rows = data.rows.mapIndexed { index, row -> row + data.detailsAt(index) }
                 GitHubSummaryWorkbook.writeRows(output, headers, rows, "Chart data")
             }
-            "SVG" -> output.write(ChartExport.svg(data, mode, scale).toByteArray(Charsets.UTF_8))
-            "PNG" -> output.write(ChartExport.png(data, mode, scale))
+            "SVG" -> output.write(ChartExport.svg(data, mode, scale, ink).toByteArray(Charsets.UTF_8))
+            "PNG" -> output.write(ChartExport.png(data, mode, scale, ink))
             else -> error("Unsupported chart format")
         }
     }
 }
 
 @Composable
-private fun rememberChartExport(format: String, mime: String, data: AnswerDataset, mode: String, scale: AnswerBarScale): () -> Unit {
+private fun rememberChartExport(format: String, mime: String, data: AnswerDataset, mode: String, scale: AnswerBarScale, ink: ChartExportInk): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<ChartExportRequest?>(null) }
@@ -149,7 +193,7 @@ private fun rememberChartExport(format: String, mime: String, data: AnswerDatase
     }
     return launch@{
         if (pending != null) return@launch
-        pending = ChartExportRequest(data, mode, scale)
+        pending = ChartExportRequest(data, mode, scale, ink)
         try {
             launcher.launch("chart.${format.lowercase()}")
         } catch (_: android.content.ActivityNotFoundException) {
@@ -173,15 +217,14 @@ internal object ChartExport {
         val centered: Boolean = false,
         val bold: Boolean = false,
         val sweep: Float = 0f,
-        val strokeWidth: Float = 3f
+        val strokeWidth: Float = 3f,
+        val endColor: Int? = null,
+        val dashed: Boolean = false
     )
     private const val WIDTH = 1200
     private const val HEIGHT = 720
     private const val ARC_WIDTH = 24f
-    private const val TEAL = 0xFF0F766E.toInt()
-    private const val PURPLE = 0xFF7044B0.toInt()
     private const val TRACK = 0xFFE2E8F0.toInt()
-    private val colors = listOf(0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFF059669.toInt(), 0xFFB45309.toInt(), 0xFFBE123C.toInt(), 0xFF0E7490.toInt(), 0xFF475569.toInt())
 
     private fun wrap(label: String, limit: Int): List<String> = buildList {
         var rest = label.trim()
@@ -200,7 +243,7 @@ internal object ChartExport {
         return text.substring(0, text.offsetByCodePoints(0, limit - 1)) + "…"
     }
 
-    private fun MutableList<Mark>.overview(data: AnswerDataset, scale: AnswerBarScale, top: Float, ink: Int) {
+    private fun MutableList<Mark>.overview(data: AnswerDataset, scale: AnswerBarScale, top: Float, ink: Int, tones: ChartExportInk) {
         require(data.rows.size in 1..64 && data.columns.size in 2..8)
         val single = data.columns.size == 2
         val cell = 760f / (data.columns.size - 1)
@@ -210,7 +253,7 @@ internal object ChartExport {
         add(Mark("text", 70f, top, 0f, 0f, ink, shortLabel(headers.first(), 270f, 20), 20, bold = true))
         for (column in 1 until data.columns.size) {
             val x = 370f + cell * (column - 1)
-            val color = if (single) TEAL else colors[column - 1]
+            val color = tones.gradient(data, column).first
             val font = if (single) 20 else 16
             add(Mark("text", x, top, 0f, 0f, color, shortLabel(headers[column], cell - 8f, font), font, bold = true))
             val zero = x + width * scale.zero
@@ -223,7 +266,8 @@ internal object ChartExport {
                 add(Mark("rect", x, barY, width, barHeight, TRACK))
                 if (value != null && value.signum() != 0) {
                     val end = x + width * scale.position(value)
-                    add(Mark("rect", minOf(zero, end), barY, abs(end - zero), barHeight, color))
+                    val (start, finish) = tones.gradient(data, column, index)
+                    add(Mark("rect", minOf(zero, end), barY, abs(end - zero), barHeight, start, endColor = finish))
                 }
                 add(Mark("line", zero, barY - 2f, zero, barY + barHeight + 2f, ink))
                 val raw = row[column].ifBlank { "Not available" }
@@ -235,7 +279,7 @@ internal object ChartExport {
         }
     }
 
-    private fun MutableList<Mark>.comparison(data: AnswerDataset, scale: AnswerBarScale, top: Float, ink: Int, unit: String) {
+    private fun MutableList<Mark>.comparison(data: AnswerDataset, scale: AnswerBarScale, top: Float, ink: Int, unit: String, tones: ChartExportInk) {
         require(data.rows.size == 2 && data.columns.size == 2)
         val cx = 320f
         val cy = top + 275f
@@ -247,7 +291,7 @@ internal object ChartExport {
         }
         data.rows.forEachIndexed { index, row ->
             val radius = 230f - 42f * index
-            val color = if (index == 0) TEAL else PURPLE
+            val color = tones.gradient(data, 1, index).first
             add(Mark("arc", cx, cy, radius, 135f, TRACK, sweep = 270f))
             values[index]?.let { value ->
                 val extent = 270f * (scale.position(value) - scale.zero)
@@ -277,7 +321,7 @@ internal object ChartExport {
         }
     }
 
-    private fun marks(data: AnswerDataset, mode: String, scale: AnswerBarScale): List<Mark> = buildList {
+    private fun marks(data: AnswerDataset, mode: String, scale: AnswerBarScale, tones: ChartExportInk): List<Mark> = buildList {
         val left = 70f
         val width = 1060f
         val ink = 0xFF172033.toInt()
@@ -296,12 +340,15 @@ internal object ChartExport {
         val unit = data.valueUnit.ifBlank { data.units.firstOrNull().orEmpty() }
         header(ChartTransforms.scaleLabel(scale, unit), 20)
         header(data.dataStatus, 18)
+        if (mode in setOf("line", "area", "step", "sparkline") && data.rows.indices.any(data::isProjected)) {
+            header("Dashed line · Projected values", 18)
+        }
         if (mode == "overview") {
-            overview(data, scale, headerY + 42f, ink)
+            overview(data, scale, headerY + 42f, ink, tones)
             return@buildList
         }
         if (mode == "head-to-head") {
-            comparison(data, scale, headerY + 12f, ink, unit)
+            comparison(data, scale, headerY + 12f, ink, unit, tones)
             return@buildList
         }
         val top = headerY + if (shortTrend && single) 52f else 24f
@@ -321,7 +368,7 @@ internal object ChartExport {
         val cell = width / data.rows.size
         val radius = if (mode == "lollipop") minOf(4f, cell * .32f / seriesCount) else 4f
         for (col in 1 until data.columns.size) {
-            val color = colors[(col - 1) % colors.size]
+            val color = tones.gradient(data, col).first
             val offset = if (mode == "lollipop") (col - 1 - (seriesCount - 1) / 2f) * cell * .75f / seriesCount else 0f
             val label = data.exportColumns()[col]
             val xLegend = left + ((col - 1) % 3) * 360f
@@ -342,20 +389,23 @@ internal object ChartExport {
                 } else {
                     val px = x(index) + offset
                     val py = y(scale.position(value))
+                    val (start, finish) = tones.gradient(data, col, index)
+                    val mark = if (mode == "lollipop") start else color
                     if (mode == "grouped-bar") {
                         val bar = cell * .76f / seriesCount
-                        add(Mark("rect", px - cell * .38f + (col - 1) * bar, minOf(zero, py), bar * .9f, abs(zero - py), color))
+                        add(Mark("rect", px - cell * .38f + (col - 1) * bar, minOf(zero, py), bar * .9f, abs(zero - py), start, endColor = finish))
                     } else {
-                        if (mode == "lollipop") add(Mark("line", px, zero, px, py, color, strokeWidth = minOf(3f, radius)))
+                        if (mode == "lollipop") add(Mark("line", px, zero, px, py, mark, strokeWidth = minOf(3f, radius)))
                         previous?.let { (oldX, oldY) ->
+                            val projected = data.isProjected(index - 1) || data.isProjected(index)
                             if (mode == "step") {
-                                add(Mark("line", oldX, oldY, px, oldY, color))
-                                add(Mark("line", px, oldY, px, py, color))
+                                add(Mark("line", oldX, oldY, px, oldY, color, dashed = projected))
+                                add(Mark("line", px, oldY, px, py, color, dashed = projected))
                             } else if (mode != "lollipop") {
-                                add(Mark("line", oldX, oldY, px, py, color))
+                                add(Mark("line", oldX, oldY, px, py, color, dashed = projected))
                             }
                         }
-                        add(Mark("circle", px, py, radius, 0f, color))
+                        add(Mark("circle", px, py, radius, 0f, mark))
                     }
                     previous = px to py
                 }
@@ -410,14 +460,23 @@ internal object ChartExport {
         return "M ${point(mark.b)} A ${mark.a} ${mark.a} 0 $large $clockwise ${point(mark.b + mark.sweep)}"
     }
 
-    fun svg(data: AnswerDataset, mode: String, scale: AnswerBarScale): String = buildString {
-        val drawing = marks(data, mode, scale)
+    fun svg(data: AnswerDataset, mode: String, scale: AnswerBarScale, tones: ChartExportInk = ChartExportInk()): String = buildString {
+        val drawing = marks(data, mode, scale, tones)
         val height = height(drawing, mode)
         append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $WIDTH $height\" font-family=\"Arial, sans-serif\"><rect width=\"100%\" height=\"100%\" fill=\"white\"/>")
-        drawing.forEach { m ->
-            val c = "#%06x".format(m.color and 0xffffff)
+        drawing.forEachIndexed { index, m ->
+            val start = "#%06x".format(m.color and 0xffffff)
+            val c = if (m.endColor != null && m.endColor != m.color && m.a > 0f && m.b > 0f) {
+                val end = "#%06x".format(m.endColor and 0xffffff)
+                val direction = if (mode == "overview") "" else " x2=\"0%\" y2=\"100%\""
+                append("""<defs><linearGradient id="bar$index"$direction><stop stop-color="$start"/><stop offset="100%" stop-color="$end"/></linearGradient></defs>""")
+                "url(#bar$index)"
+            } else {
+                start
+            }
+            val dash = if (m.dashed) " stroke-dasharray=\"12 8\"" else ""
             when (m.kind) {
-                "line" -> append("<line x1=\"${m.x}\" y1=\"${m.y}\" x2=\"${m.a}\" y2=\"${m.b}\" stroke=\"$c\" stroke-width=\"${m.strokeWidth}\"/>")
+                "line" -> append("<line x1=\"${m.x}\" y1=\"${m.y}\" x2=\"${m.a}\" y2=\"${m.b}\" stroke=\"$c\" stroke-width=\"${m.strokeWidth}\"$dash/>")
                 "rect" -> append("<rect x=\"${m.x}\" y=\"${m.y}\" width=\"${m.a}\" height=\"${m.b}\" fill=\"$c\"/>")
                 "circle" -> append("<circle cx=\"${m.x}\" cy=\"${m.y}\" r=\"${m.a}\" fill=\"$c\"/>")
                 "arc" -> append("<path d=\"${arcPath(m)}\" fill=\"none\" stroke=\"$c\" stroke-width=\"$ARC_WIDTH\" stroke-linecap=\"round\"/>")
@@ -432,8 +491,8 @@ internal object ChartExport {
         append("</svg>")
     }
 
-    fun png(data: AnswerDataset, mode: String, scale: AnswerBarScale): ByteArray {
-        val drawing = marks(data, mode, scale)
+    fun png(data: AnswerDataset, mode: String, scale: AnswerBarScale, tones: ChartExportInk = ChartExportInk()): ByteArray {
+        val drawing = marks(data, mode, scale, tones)
         val bitmap = Bitmap.createBitmap(WIDTH, height(drawing, mode), Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
@@ -441,6 +500,21 @@ internal object ChartExport {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             drawing.forEach { m ->
                 paint.color = m.color
+                paint.pathEffect = if (m.dashed) android.graphics.DashPathEffect(floatArrayOf(12f, 8f), 0f) else null
+                paint.shader = if (m.endColor != null && m.endColor != m.color && m.a > 0f && m.b > 0f) {
+                    val horizontal = mode == "overview"
+                    android.graphics.LinearGradient(
+                        m.x,
+                        m.y,
+                        if (horizontal) m.x + m.a else m.x,
+                        if (horizontal) m.y else m.y + m.b,
+                        m.color,
+                        m.endColor,
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                } else {
+                    null
+                }
                 paint.strokeWidth = m.strokeWidth
                 when (m.kind) {
                     "line" -> canvas.drawLine(m.x, m.y, m.a, m.b, paint)

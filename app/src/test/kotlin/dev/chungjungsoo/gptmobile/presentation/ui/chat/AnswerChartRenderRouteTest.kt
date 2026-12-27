@@ -69,6 +69,25 @@ class AnswerChartRenderRouteTest {
     private val question = MessageV2(id = 1, chatId = 8, platformType = null, content = "Compare results")
     private val reply = MessageV2(id = 2, chatId = 8, linkedMessageId = 1, platformType = "a", currentRunId = "run-a", ownershipFence = 7, content = body)
 
+    @Test fun privateChartUsesLocalSettingsAndTheNativeVersionTwoBarRenderer() {
+        val payload = """{"version":2,"type":"bar","title":"Run comparison","columns":["Item","Value"],"rows":[["PR #12",42],["Baseline",23]]}"""
+        show {
+            CompositionLocalProvider(LocalPrivateChat provides true) {
+                Answer("private", "```gptmobile-visual\n$payload\n```")
+            }
+        }
+        verifyViews()
+    }
+
+    @Test fun temporaryChartStillExposesAllThreeViews() {
+        show {
+            CompositionLocalProvider(LocalEphemeralCharts provides true) {
+                Answer("temporary", body)
+            }
+        }
+        verifyViews()
+    }
+
     @Test fun singleStreamingReplyBecomesInteractiveOnlyAfterItsFenceCloses() {
         val partial = reply.copy(content = body.removeSuffix("```"))
         val stored = groupPersistedMessages(listOf(question, partial), listOf("a"), question.chatId)
@@ -205,6 +224,7 @@ class AnswerChartRenderRouteTest {
         compose.onNodeWithTag("chart_row_0").assertTextContains("PR #12").assertTextContains(first.toString())
         compose.onNodeWithText("\"values\"", substring = true, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithTag("chart_palette").assertTextContains("Spectrum")
         selectTab("spotlight")
         compose.onNodeWithTag("chart_view_overview").assertIsNotSelected()
         compose.onNodeWithText(first.toString()).assertExists()

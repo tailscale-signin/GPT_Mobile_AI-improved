@@ -13,9 +13,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -324,5 +327,71 @@ class ChartViewsTest {
         compose.onNodeWithText("Not available").assertExists()
         tab("overview")
         compose.onNodeWithTag("chart_row_1").assertIsSelected()
+    }
+
+    @Test fun paletteAndExpandedRankingSurviveViewChangesAndRestoration() {
+        val ranking = data.copy(
+            type = "grouped-bar",
+            title = "Benchmark scores",
+            columns = listOf("Device", "Score"),
+            rows = List(10) { listOf("Model $it", (10000 - it * 500).toString()) },
+            valueUnit = "points"
+        )
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalPrivateChat provides true) {
+                    Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) { AnswerDatasetCard(ranking) }
+                }
+            }
+        }
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithTag("chart_palette").assertTextContains("Spectrum").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_palette_aurora").performClick()
+        compose.onNodeWithTag("chart_row_0").assertTextContains("10,000 points")
+        compose.onNodeWithTag("chart_row_4").assertExists()
+        compose.onNodeWithTag("chart_row_5").assertDoesNotExist()
+        compose.onNodeWithTag("chart_expand_rows").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_row_9").assertExists()
+        compose.onNodeWithTag("chart_gap").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("chart_row_1").assertTextContains("5.00%").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_view_spotlight").assertIsSelected()
+        compose.onNodeWithTag("chart_palette").assertTextContains("Aurora")
+        compose.onNodeWithText("9,500 points").assertExists()
+        compose.onNodeWithTag("chart_spotlight_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        compose.onNodeWithText("9,000 points").assertExists()
+        compose.onNodeWithTag("chart_compare_neighbour").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_view_head_to_head").assertIsSelected()
+        compose.onNodeWithTag("chart_pair_percent").assertTextContains("-5.26%")
+        compose.onNodeWithContentDescription("Swap observations").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_pair_percent").assertTextContains("+5.56%")
+        compose.onNodeWithTag("chart_palette").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_palette_sunset").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("chart_palette").assertTextContains("Sunset")
+        tab("overview")
+        compose.onNodeWithTag("chart_row_1").assertIsSelected().assertTextContains("5.00%")
+        compose.onNodeWithTag("chart_row_9").assertExists()
+        compose.onNodeWithTag("chart_score").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_row_1").assertTextContains("9,500 points")
+    }
+
+    @Test fun mixedDataKeepsItsStatusLabelsThroughSelectionAndComparison() {
+        val chart = data.copy(
+            type = "line",
+            rowStatus = listOf("observed", "estimated", "projected")
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { AnswerDatasetCard(chart) }
+            }
+        }
+        compose.onNodeWithTag("chart_row_0").assertTextContains("Observed")
+        compose.onNodeWithTag("chart_row_2").assertTextContains("Projected").performScrollTo().performClick()
+        tab("spotlight")
+        compose.onNodeWithText("Projected").assertExists()
+        tab("head_to_head")
+        compose.onNodeWithTag("chart_pair_0").assertTextContains("Projected")
+        compose.onNodeWithTag("chart_pair_1").assertTextContains("Estimated")
     }
 }

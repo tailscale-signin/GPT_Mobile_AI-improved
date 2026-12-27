@@ -22,6 +22,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -55,7 +57,9 @@ internal fun SpotlightPlot(
     val grid = MaterialTheme.colorScheme.onSurface.copy(alpha = .13f)
     val baseline = MaterialTheme.colorScheme.outline
     val foreground = MaterialTheme.colorScheme.onSurface
-    val highlight = MaterialTheme.colorScheme.primary
+    val palette = LocalChartPalette.current
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    val perItem = active.size == 1 && data.seriesColors.isEmpty()
     val stackScale = scale
     val select by rememberUpdatedState(onSelect)
     val resize by rememberUpdatedState(onResize)
@@ -144,6 +148,7 @@ internal fun SpotlightPlot(
                 }
             }
     ) {
+        val projection = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
         val top = 9.dp.toPx()
         val bottom = size.height - 9.dp.toPx()
         val height = (bottom - top).coerceAtLeast(1f)
@@ -202,16 +207,16 @@ internal fun SpotlightPlot(
                     if (v != null) {
                         val end = y(v)
                         val left = x(i) - cell * 0.38f + seriesIndex * width
-                        val barColor = if (active.size == 1 && indices[i] == selectedIndex) highlight else color
+                        val gradient = if (perItem) palette.colors(indices[i], dark) else listOf(color, color)
                         if (abs(end - zero) > 0.5f) {
                             drawRoundRect(
-                                barColor,
+                                brush = Brush.verticalGradient(gradient, startY = minOf(zero, end), endY = maxOf(zero, end)),
                                 topLeft = Offset(left, minOf(zero, end)),
                                 size = Size(width * 0.88f, abs(end - zero)),
                                 cornerRadius = CornerRadius(2.dp.toPx())
                             )
                         } else {
-                            drawLine(color, Offset(left, zero), Offset(left + width * 0.88f, zero), strokeWidth = 2.dp.toPx())
+                            drawLine(gradient.first(), Offset(left, zero), Offset(left + width * 0.88f, zero), strokeWidth = 2.dp.toPx())
                         }
                     }
                 }
@@ -225,7 +230,8 @@ internal fun SpotlightPlot(
                         val point = Offset(centerX, y(v))
                         if (mode != "lollipop") {
                             previous?.let { last ->
-                                if (mode == "area") {
+                                val dash = projection.takeIf { data.isProjected(indices[i]) || data.isProjected(indices[i - 1]) }
+                                if (mode == "area" && dash == null) {
                                     val path = Path().apply {
                                         moveTo(last.x, zero)
                                         lineTo(last.x, last.y)
@@ -237,15 +243,15 @@ internal fun SpotlightPlot(
                                 }
                                 if (mode == "step") {
                                     val corner = Offset(point.x, last.y)
-                                    drawLine(color, last, corner, strokeWidth = 2.4.dp.toPx())
-                                    drawLine(color, corner, point, strokeWidth = 2.4.dp.toPx())
+                                    drawLine(color, last, corner, strokeWidth = 2.4.dp.toPx(), pathEffect = dash)
+                                    drawLine(color, corner, point, strokeWidth = 2.4.dp.toPx(), pathEffect = dash)
                                 } else {
-                                    drawLine(color, last, point, strokeWidth = 2.4.dp.toPx())
+                                    drawLine(color, last, point, strokeWidth = 2.4.dp.toPx(), pathEffect = dash)
                                 }
                             }
                         }
                         val chosen = indices[i] == selectedIndex
-                        val mark = if (chosen && active.size == 1) highlight else color
+                        val mark = if (mode == "lollipop" && perItem) palette.colors(indices[i], dark).last() else color
                         val radius = if (mode == "lollipop") minOf(4.dp.toPx(), cell * .32f / active.size) else 2.5.dp.toPx()
                         if (mode == "lollipop") drawLine(mark, Offset(point.x, zero), point, strokeWidth = minOf(radius, 3.dp.toPx()))
                         if (chosen) drawCircle(mark.copy(alpha = .20f), radius + 5.dp.toPx(), point)
@@ -257,6 +263,13 @@ internal fun SpotlightPlot(
         }
     }
 
+    if (mode in setOf("line", "area", "step", "sparkline") &&
+        indices.zipWithNext().any { (a, b) ->
+            (data.isProjected(a) || data.isProjected(b)) && active.any { data.rows[a][it].isNotBlank() && data.rows[b][it].isNotBlank() }
+        }
+    ) {
+        Text("Dashed line · Projected values", style = MaterialTheme.typography.labelSmall)
+    }
     if (data.xLabel.isNotBlank()) Text(data.xLabel, style = MaterialTheme.typography.labelSmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(data.rows[indices.first()][0], Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)

@@ -34,13 +34,15 @@ internal class AnswerValidationSession(
     private val observeStructured: suspend (JsonObject) -> Unit = {},
     private val reviewedRevision: ReviewedAnswerRevision? = null,
     private val previewRequested: Boolean = UiDemoIntent.requested(request),
+    private val chartRanking: ChartIntelligence.Ranking? = null,
+    private val chartEvidence: () -> Sequence<String> = { emptySequence() },
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession by initial {
     private var visibleDraft = ""
     private val structuredMapping = StructuredTaskVerification.hasAcceptedMapping(request, finalOutputContract.schema)
     override val handlesToolsInternally: Boolean get() = initial.handlesToolsInternally
-    override val supportsIntelligenceRunControl: Boolean get() = replaceDraft != null && initial.supportsIntelligenceRunControl && unrestrictedIntelligenceProse(request, finalOutputContract)
-    override val supportsAnswerOnlySynthesis: Boolean get() = initial.supportsAnswerOnlySynthesis && unrestrictedIntelligenceProse(request, finalOutputContract)
+    override val supportsIntelligenceRunControl: Boolean get() = chartRanking == null && replaceDraft != null && initial.supportsIntelligenceRunControl && unrestrictedIntelligenceProse(request, finalOutputContract)
+    override val supportsAnswerOnlySynthesis: Boolean get() = chartRanking == null && initial.supportsAnswerOnlySynthesis && unrestrictedIntelligenceProse(request, finalOutputContract)
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         if (kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
@@ -75,7 +77,7 @@ internal class AnswerValidationSession(
         // Initial buffering and ownership of later fenced revisions are independent.
         // A structured local correction is published with application lineage;
         // buffering avoids assigning a provider's lineage to a fenced replacement.
-        val streamInitialDraft = replaceDraft != null && !bufferInitialDraft && !structuredMapping
+        val streamInitialDraft = replaceDraft != null && !bufferInitialDraft && !structuredMapping && chartRanking == null
         var publishedDraft = if (replaceDraft == null) "" else visibleDraft
         suspend fun publish(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage) {
             val answer = if (replaceDraft == null) text else PublicProgressParser.answerBody(text)
@@ -97,6 +99,7 @@ internal class AnswerValidationSession(
             emit(validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId))
             false
         }
+        val nativeChartReads = mutableListOf<AgentToolExchange>()
         var active = initial
         var retained = ""
         var retainedDefects = emptyList<String>()
@@ -153,7 +156,10 @@ internal class AnswerValidationSession(
                         is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> {
                             toolRound = true
                             if (attempt == 0) {
-                                if (structuredMapping && active.handlesToolsInternally) {
+                                if (chartRanking != null && event is ProviderEvent.ToolResult && nativeChartReads.size < 16) {
+                                    nativeChartReads.add(AgentToolExchange(listOf(event.call), listOf(event.result)))
+                                }
+                                if ((structuredMapping || chartRanking != null) && active.handlesToolsInternally) {
                                     // Native tools and the final answer share one stream. Text
                                     // before its last tool boundary is an intermediate draft.
                                     text.clear()
@@ -175,7 +181,7 @@ internal class AnswerValidationSession(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(if (attempt == 0) text.toString().ifBlank { retained } else retained, false) }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(if (attempt == 0 && chartRanking == null) text.toString().ifBlank { retained } else retained, false) }
                 throw cancelled
             } catch (_: AnswerValidationCapacityExceeded) {
                 failure = validationFailure("ANSWER_VALIDATION_CAPACITY", "The answer exceeded its bounded validation buffer. The existing draft is retained without claiming completion.", invocationId = candidateLineage?.takeUnless { mixedLineage }?.invocationId)
@@ -186,9 +192,9 @@ internal class AnswerValidationSession(
                 publishedDraft += PublicProgressParser.answerBody(text.toString())
                 visibleDraft = publishedDraft
             }
-            val internalStructuredToolRound = toolRound && attempt == 0 && structuredMapping && active.handlesToolsInternally
+            val internalStructuredToolRound = toolRound && attempt == 0 && (structuredMapping || chartRanking != null) && active.handlesToolsInternally
             if (toolRound && attempt == 0 && !internalStructuredToolRound) {
-                if (!streamInitialDraft && !structuredMapping && text.isNotEmpty()) {
+                if (!streamInitialDraft && !structuredMapping && chartRanking == null && text.isNotEmpty()) {
                     emit(ProviderEvent.TextDelta(text.toString(), candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()))
                     if (replaceDraft != null) {
                         publishedDraft += PublicProgressParser.answerBody(text.toString())
@@ -224,6 +230,23 @@ internal class AnswerValidationSession(
                     lineage = reviewed.lineage
                 } else {
                     emit(ProviderEvent.Notice("The answer check prepared a correction that could not be applied. The original answer is shown.", true))
+                }
+            }
+            // Never publish a replacement ranking before its original values and new source rows agree.
+            // Transport failures keep their own identity. A shortfall never opens a speculative rewrite.
+            if (chartRanking != null &&
+                !structuredMapping &&
+                candidate.isNotBlank() &&
+                finish?.lowercase() !in setOf("content_filter", "refusal", "safety", "blocked")
+            ) {
+                val evidence = ChartTurn.evidence(exchanges + nativeChartReads) + chartEvidence()
+                val partial = chartRanking.preserve(candidate, evidence, maximumCharacters)
+                if (partial != null) {
+                    val report = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+                    if (!publishOrReport(partial, report)) return@flow
+                    save(partial, false)
+                    emit(failure ?: validationFailure("RANKING_COVERAGE_INCOMPLETE", "The available evidence does not support the full ranking in the original scope.", invocationId = lineage.invocationId, partial = true))
+                    return@flow
                 }
             }
             var correctionNotice: ProviderEvent.Notice? = null

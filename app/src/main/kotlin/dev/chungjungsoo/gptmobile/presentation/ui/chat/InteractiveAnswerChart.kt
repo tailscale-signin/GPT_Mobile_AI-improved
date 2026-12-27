@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
@@ -48,7 +50,7 @@ import dev.chungjungsoo.gptmobile.data.model.VisualPreferences
 import java.math.BigDecimal
 
 private val chartSelectionSaver = listSaver<ChartSelection, Int>(
-    save = { listOf(it.view.ordinal, it.first, it.second, it.column, it.order.ordinal, it.start, it.count) },
+    save = { listOf(it.view.ordinal, it.first, it.second, it.column, it.order.ordinal, it.start, it.count, if (it.showAll) 1 else 0) },
     restore = {
         ChartSelection(
             ChartView.entries.getOrNull(it[0]) ?: ChartView.OVERVIEW,
@@ -57,7 +59,8 @@ private val chartSelectionSaver = listSaver<ChartSelection, Int>(
             it[3],
             ChartOrder.entries.getOrNull(it[4]) ?: ChartOrder.ORIGINAL,
             it[5],
-            it[6]
+            it[6],
+            it.getOrNull(7) == 1
         )
     }
 )
@@ -80,7 +83,9 @@ internal fun InteractiveAnswerChart(
     var relative by rememberSaveable(identity) { mutableStateOf(false) }
     var logarithmic by rememberSaveable(identity) { mutableStateOf(false) }
     val relativeData = remember(original) { ChartTransforms.relativeToFirst(original) }
-    val data = if (relative && !table) relativeData ?: original else original
+    val ranks = remember(original) { if (original.isScoreRanking()) original.rows.indices.map(original::scoreRank) else emptyList() }
+    val gapData = remember(original) { original.gapFromHighest() }
+    var gap by rememberSaveable(identity) { mutableStateOf(false) }
     val modes = remember(original) {
         when (original.type) {
             "stacked-bar", "stacked-area" -> listOf(original.type)
@@ -90,7 +95,7 @@ internal fun InteractiveAnswerChart(
     }
     val initialMode = when (original.type) {
         "survival" -> "step"
-        "bars", "table", "grouped-bar" -> "lollipop"
+        "bars", "table", "grouped-bar" -> "grouped-bar"
         else -> original.type
     }
     // Labels can be edited locally. Always identify saved filters by the unedited dataset.
@@ -98,8 +103,24 @@ internal fun InteractiveAnswerChart(
         val key = with(preferenceSource) { datasetId.ifBlank { title + columns + rows } }
         java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
     }
-    val rememberView = !LocalPrivateChat.current && VisualPreferences.enabled(store, "remember")
-    val allMask = (1 shl (data.columns.size - 1)) - 1
+    val privateChat = LocalPrivateChat.current
+    val rememberView = !privateChat && VisualPreferences.enabled(store, "remember")
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    val theme = store.getString("theme", "Adaptive").orEmpty()
+    val originalLabel = when {
+        original.seriesColors.isNotEmpty() -> "Original colours"
+        theme != "Adaptive" && theme in VisualPreferences.themes -> theme
+        else -> null
+    }
+    val savedPalette = if (rememberView && originalLabel == null) store.getString("chartPalette", null) else null
+    var paletteName by rememberSaveable(identity, privateChat, savedPalette, originalLabel, rememberView) { mutableStateOf(savedPalette) }
+    val selectedPalette = ChartPalette.from(paletteName)
+    val useOriginal = paletteName == null && originalLabel != null
+    fun choosePalette(choice: ChartPalette?) {
+        paletteName = choice?.name
+        if (rememberView && originalLabel == null && choice != null) store.edit().putString("chartPalette", choice.name).apply()
+    }
+    val allMask = (1 shl (original.columns.size - 1)) - 1
     var style by rememberSaveable(identity) {
         mutableStateOf(if (rememberView) store.getString("mode:$preferenceKey", null) ?: initialMode else initialMode)
     }
@@ -107,12 +128,29 @@ internal fun InteractiveAnswerChart(
         mutableIntStateOf(if (rememberView) store.getInt("mask:$preferenceKey", allMask) else allMask)
     }
     val mode = style.takeIf { it in modes } ?: initialMode
-    val visibleMask = mask.takeIf { it in 1..allMask && data.interaction.legendToggle } ?: allMask
+    val visibleMask = mask.takeIf { it in 1..allMask && original.interaction.legendToggle } ?: allMask
     // The first visible measure may be different after a saved legend filter.
     var state by rememberSaveable(identity, stateSaver = chartSelectionSaver) {
         mutableStateOf(ChartSelection(column = visibleMask.countTrailingZeroBits() + 1))
     }
-    val selection = state.bounded(data)
+    val selection = state.bounded(original)
+    val showGap = gap && !relative && !table && selection.view == ChartView.OVERVIEW && gapData != null
+    val source = when {
+        showGap -> requireNotNull(gapData)
+        relative && !table -> relativeData ?: original
+        else -> original
+    }
+    // Preserve explicit series colours and accessibility themes until the reader picks another palette.
+    val data = remember(source, useOriginal, dark, theme) {
+        when {
+            useOriginal && source.seriesColors.isEmpty() -> {
+                val legacy = ChartAppearance.colors(theme, dark).take(source.columns.lastIndex)
+                source.copy(seriesColors = legacy.map { "#" + (it.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0') })
+            }
+            !useOriginal && source.seriesColors.isNotEmpty() -> source.copy(seriesColors = emptyList())
+            else -> source
+        }
+    }
     fun saveStyle(next: String, nextMask: Int) {
         style = next
         mask = nextMask
@@ -142,7 +180,8 @@ internal fun InteractiveAnswerChart(
     }
     val spotlight = selection.view == ChartView.SPOTLIGHT
     val compare = selection.view == ChartView.HEAD_TO_HEAD
-    val ordered = remember(data, selection.order, selection.column) { selection.orderedRows(data) }
+    val orderSource = if (showGap) original else data
+    val ordered = remember(orderSource, selection.order, selection.column) { selection.orderedRows(orderSource) }
     val indices = selection.visibleRows(ordered)
     val active = if (spotlight) {
         (1 until data.columns.size).filter { visibleMask and (1 shl (it - 1)) != 0 }
@@ -169,14 +208,13 @@ internal fun InteractiveAnswerChart(
             else -> ChartTransforms.linearScale(visibleData, exportMode)
         }
     }
-    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
-    val theme = store.getString("theme", "Adaptive").orEmpty()
-    val palette = remember(data.seriesColors, theme, dark) {
-        if (data.seriesColors.isEmpty()) ChartAppearance.colors(theme, dark) else data.seriesColors.map { Color(("FF" + it.drop(1)).toLong(16)) }
+    val palette = remember(data.seriesColors, selectedPalette, dark, data.columns.size) {
+        if (data.seriesColors.isEmpty()) {
+            List(data.columns.lastIndex) { selectedPalette.colors(it, dark).last() }
+        } else {
+            data.seriesColors.map { Color(("FF" + it.drop(1)).toLong(16)) }
+        }
     }
-    val adaptive = theme == "Adaptive" && data.seriesColors.isEmpty()
-    val accent = if (adaptive) MaterialTheme.colorScheme.primary else palette[selection.column - 1]
-    val alternate = if (adaptive && dark) Color(0xFFBBA5FF) else ChartAppearance.colors(theme, dark)[selection.column % 7]
     val logAllowed = remember(visibleData, mode, relative) {
         !relative && mode in setOf("line", "step", "sparkline", "area") && ChartTransforms.supportsLog(visibleData)
     }
@@ -195,6 +233,11 @@ internal fun InteractiveAnswerChart(
             modifier = if (!full && expanded && fullscreen) Modifier.clearAndSetSemantics {} else Modifier,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (!table) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    ChartPaletteMenu(selectedPalette, originalLabel, useOriginal, ::choosePalette)
+                }
+            }
             ChartViewSwitcher(selection.view, animations, ::switchTo)
             if (table) {
                 ChartTable(original)
@@ -216,19 +259,24 @@ internal fun InteractiveAnswerChart(
                     FilterChip(selected = true, onClick = { relative = false }, label = { Text("Change from first (%)") })
                 }
                 when (selection.view) {
-                    ChartView.OVERVIEW -> ChartOverview(data, selection, indices, ordered, scale, accent, ::change)
-                    ChartView.HEAD_TO_HEAD -> HeadToHeadChart(data, selection, scale, accent, alternate, animations, ::change)
+                    ChartView.OVERVIEW -> ChartOverview(
+                        data, selection, indices, ordered, scale, animations, showGap, ranks,
+                        onGap = if (gapData == null || relative) null else { enabled -> gap = enabled },
+                        onChange = ::change
+                    )
+                    ChartView.HEAD_TO_HEAD -> HeadToHeadChart(data, selection, scale, animations, ::change)
                     ChartView.SPOTLIGHT -> {
                         val summary = remember(visibleData, mode, indices) { ChartTransforms.trendSummary(visibleData, mode, indices.first(), indices.last()) }
                         if (summary != null) TrendComparison(summary)
                         SpotlightReadout(data, active, selection.first) { change(selection.select(it)) }
                         SpotlightPlot(
                             visibleData, mode, indices, scale,
-                            if (adaptive && data.columns.size == 2) listOf(alternate) else active.map { palette[it - 1] },
+                            active.map { palette[it - 1] },
                             selection.first, full, log,
                             onSelect = { change(selection.select(it)) },
                             onResize = { change(selection.copy(count = it)) }
                         )
+                        SpotlightScrubber(data, selection, ::change)
                         if (data.columns.size > 2) {
                             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 (1 until data.columns.size).forEach { column ->
@@ -269,7 +317,7 @@ internal fun InteractiveAnswerChart(
                     if (compare && (!data.notes.getOrNull(row).isNullOrBlank() || !data.rowSources.getOrNull(row).isNullOrEmpty())) {
                         Text(data.rows[row].first(), style = MaterialTheme.typography.labelMedium)
                     }
-                    DatasetRowNote(data, row)
+                    DatasetRowNote(data, row, showStatus = false)
                     if (data.rowSources.isNotEmpty() && VisualPreferences.enabled(store, "sources")) {
                         val handler = LocalUriHandler.current
                         data.rowSources[row].forEach { sourceIndex ->
@@ -280,7 +328,7 @@ internal fun InteractiveAnswerChart(
                 }
                 if (LocalChartQuestion.current != null) {
                     HorizontalDivider()
-                    AskAboutChartPoint(data, selection.first, selectedRows.getOrNull(1), active)
+                    AskAboutChartPoint(if (showGap) original else data, selection.first, selectedRows.getOrNull(1), active)
                 }
             }
             Row(Modifier.fillMaxWidth().testTag("chart_toolbar"), verticalAlignment = Alignment.CenterVertically) {
@@ -317,6 +365,7 @@ internal fun InteractiveAnswerChart(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (relativeData != null) {
                             FilterChip(selected = relative, onClick = {
+                                gap = false
                                 relative = !relative
                                 logarithmic = false
                             }, label = { Text("Relative %") })
@@ -338,6 +387,7 @@ internal fun InteractiveAnswerChart(
                         }
                         TextButton(onClick = {
                             relative = false
+                            gap = false
                             logarithmic = false
                             change(ChartSelection())
                             saveStyle(initialMode, allMask)
@@ -346,7 +396,7 @@ internal fun InteractiveAnswerChart(
                 }
                 if (onEdit != null) EditChartLabels(original, onEdit)
                 if (!table && !log && exportMode in setOf("overview", "head-to-head", "grouped-bar", "line", "step", "sparkline", "lollipop") && (!compare || indices.size == 2)) {
-                    ChartExportController(data, exportMode, indices, active, scale, ordered, relative)
+                    ChartExportController(data, exportMode, indices, active, scale, ordered, relative, chartPalette = selectedPalette)
                 } else if (!table) {
                     val csv = remember(data, indices, active, relative) {
                         chartExportWindow(data, indices, active).forChartSpreadsheet(relative).csvWithDetails(indices.indices.toList())
@@ -356,7 +406,7 @@ internal fun InteractiveAnswerChart(
             }
         }
     }
-    Body(false)
+    CompositionLocalProvider(LocalChartPalette provides selectedPalette) { Body(false) }
     if (expanded && fullscreen) {
         Dialog(onDismissRequest = { expanded = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large) {
@@ -364,7 +414,7 @@ internal fun InteractiveAnswerChart(
                     Text(original.title, style = MaterialTheme.typography.titleLarge)
                     if (original.caption.isNotBlank()) Text(original.caption, style = MaterialTheme.typography.bodySmall)
                     if (original.dataStatus.isNotBlank()) Text(original.dataStatus, style = MaterialTheme.typography.bodySmall)
-                    Body(true)
+                    CompositionLocalProvider(LocalChartPalette provides selectedPalette) { Body(true) }
                 }
             }
         }

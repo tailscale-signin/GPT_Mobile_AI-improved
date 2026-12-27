@@ -11,7 +11,7 @@ import android.text.TextPaint
 import java.io.File
 
 /** Typeset approved lettering after inference. Keep one mutable bitmap and never encode it into the provider request. */
-internal fun writeStudioCaption(file: File, text: String) {
+private fun writeStudioCaption(file: File, text: String, destination: File) {
     require(text.length in 1..240)
     val bitmap = checkNotNull(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inMutable = true }))
     try {
@@ -32,11 +32,36 @@ internal fun writeStudioCaption(file: File, text: String) {
         canvas.drawRect(0f, (y - inset).toFloat(), w.toFloat(), h.toFloat(), Paint().apply { color = Color.argb(198, 5, 13, 18) })
         canvas.translate(inset.toFloat(), y.toFloat())
         block.draw(canvas)
-        file.outputStream().use {
+        destination.outputStream().use {
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             it.fd.sync()
         }
     } finally {
         bitmap.recycle()
+    }
+}
+
+/** Keep the only copy of a finished render until a complete, readable PNG can replace it. */
+internal fun captionStudioImage(original: File, text: String, width: Int, height: Int): File? {
+    require(text.length in 1..240)
+    val partial = File(original.parentFile, original.nameWithoutExtension + ".caption.part")
+    val captioned = File(original.parentFile, original.nameWithoutExtension + ".png")
+    try {
+        writeStudioCaption(original, text, partial)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(partial.path, bounds)
+        check(bounds.outMimeType == "image/png" && bounds.outWidth == width && bounds.outHeight == height)
+        val sample = BitmapFactory.Options().apply { inSampleSize = 16 }
+        checkNotNull(BitmapFactory.decodeFile(partial.path, sample)).recycle()
+        // Android renames within the job directory atomically, including for PNG inputs.
+        check(partial.renameTo(captioned))
+        if (original != captioned) original.delete()
+        return captioned
+    } catch (_: java.io.IOException) {
+        return null
+    } catch (_: IllegalStateException) {
+        return null
+    } finally {
+        partial.delete()
     }
 }

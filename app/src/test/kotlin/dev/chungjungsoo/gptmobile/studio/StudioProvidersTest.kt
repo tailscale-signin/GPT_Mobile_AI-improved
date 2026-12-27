@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshUploadDisabled
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -175,7 +176,7 @@ class StudioProvidersTest {
             }
         }
         HttpClient(engine) { install(HttpTimeout) }.use { http ->
-            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY)
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY, beforePost = { error("Cannot submit while disabled") })
             val output = client.renderGateway(StudioRequest(checkpoint, "Test"), "12345678", "12345678", StudioInputs()) {}.single()
             assertEquals("pixels", output.bytes.decodeToString())
             assertEquals(5336L, output.receipt.memoryMiB)
@@ -248,6 +249,79 @@ data: {"type":"image_generation.completed","b64_json":"ZG9uZQ==","usage":{"cost"
         }
         assertEquals(1, submitted)
         assertEquals(3, engine.requestHistory.size)
+    }
+
+    @Test fun disablingAfterGatewayReservesItsIdBlocksTheUpload() = runTest {
+        var enabled = true
+        var checks = 0
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/v1/gateway/images/models", request.url.encodedPath)
+            respond("""{"schemaVersion":1,"models":[{"id":"checkpoint/p.safetensors","family":"checkpoint"}]}""")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, gateway, StudioRoute.GATEWAY, beforePost = {
+                checks++
+                check(enabled) { "Studio disabled" }
+            })
+            val result = runCatching {
+                client.renderGateway(StudioRequest(checkpoint, "Test"), "12345678", null, StudioInputs()) { event ->
+                    assertEquals("12345678", event.remoteId)
+                    enabled = false
+                }
+            }
+            assertEquals("Studio disabled", result.exceptionOrNull()?.message)
+        }
+        assertEquals(1, checks)
+        assertEquals(1, engine.requestHistory.size)
+    }
+
+    @Test fun pausedCreationAllowsPreviouslyAccepted3dJobsToFinish() = runTest {
+        var checked = 0
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            respond("""{"status":"completed"}""")
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(
+                http,
+                null,
+                openRouter,
+                StudioRoute.OPENROUTER,
+                authorize = { checked++ },
+                beforePost = { throw MeshUploadDisabled() }
+            )
+            val blocked = runCatching { client.json("/alpha/3d", JsonObject(emptyMap())) }
+            assertTrue(blocked.exceptionOrNull() is MeshUploadDisabled)
+            assertEquals("completed", client.json("/alpha/3d/3d-existing").textAt("status"))
+        }
+        assertEquals(2, checked)
+        assertEquals(1, engine.requestHistory.size)
+    }
+
+    @Test fun routerFallbackChecksTheSwitchAgainAfterRejectedJob() = runTest {
+        var enabled = true
+        var checks = 0
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/images/models/vendor/image/endpoints" -> respond("""{"endpoints":[{"provider_slug":"vendor"}]}""")
+                "/api/v1/images/jobs" -> {
+                    enabled = false
+                    respond("Rejected", HttpStatusCode.BadRequest)
+                }
+                else -> error("Unexpected image request")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val client = StudioTransport(http, null, openRouter, StudioRoute.OPENROUTER, beforePost = {
+                checks++
+                check(enabled) { "Studio disabled" }
+            })
+            val result = runCatching { client.renderRouter(StudioRequest(model, "Film set"), policy, null, StudioInputs()) {} }
+            assertEquals("Studio disabled", result.exceptionOrNull()?.message)
+        }
+        assertEquals(2, checks)
+        assertEquals(2, engine.requestHistory.size)
     }
 
     @Test fun unavailableGatewayDoesNotMarkSubmissionOrSendImages() = runTest {

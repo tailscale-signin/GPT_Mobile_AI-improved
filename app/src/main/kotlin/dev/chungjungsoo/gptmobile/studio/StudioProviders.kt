@@ -47,11 +47,16 @@ internal class StudioProviders(private val context: Context) {
         )
     }
 
-    internal suspend fun transport(profile: PlatformV2?, route: StudioRoute, authorize: suspend () -> Unit = {}): StudioTransport {
+    internal suspend fun transport(
+        profile: PlatformV2?,
+        route: StudioRoute,
+        beforePost: () -> Unit = {},
+        authorize: suspend () -> Unit = {}
+    ): StudioTransport {
         PrivacyModeStore.requireUnprotectedTransport()
         val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null
         val identity = control?.identity(requireNotNull(profile).engineeringConfig())
-        return StudioTransport(dependencies.imageNetwork()(), control, profile, route, identity, authorize)
+        return StudioTransport(dependencies.imageNetwork()(), control, profile, route, identity, authorize, beforePost)
     }
 
     internal suspend fun policy(profile: PlatformV2): StudioRouterPolicy {
@@ -122,9 +127,14 @@ internal class StudioProviders(private val context: Context) {
         results.flatMap { it.getOrNull().orEmpty() }.distinctBy { it.key }
     }
 
-    private suspend fun bound(model: StudioModel, profile: PlatformV2?, authorize: suspend () -> Unit = {}): StudioTransport {
+    private suspend fun bound(
+        model: StudioModel,
+        profile: PlatformV2?,
+        authorize: suspend () -> Unit = {},
+        beforePost: () -> Unit = {}
+    ): StudioTransport {
         require(model.profileUid == profile?.uid.orEmpty())
-        val client = transport(profile, model.route, authorize)
+        val client = transport(profile, model.route, beforePost = beforePost, authorize = authorize)
         check(client.authority == model.authority) { "Image profile or Gateway pairing changed. Select the model again." }
         return client
     }
@@ -143,6 +153,7 @@ internal class StudioProviders(private val context: Context) {
         profile: PlatformV2?,
         jobId: String,
         remoteId: String?,
+        beforePost: () -> Unit,
         authorize: suspend () -> Unit = {},
         progress: suspend (StudioProgress) -> Unit
     ): List<StudioOutput> = withContext(Dispatchers.IO) {
@@ -171,7 +182,7 @@ internal class StudioProviders(private val context: Context) {
             }
             return@withContext listOf(StudioOutput(bytes, StudioReceipt(request.model.label, "Android · Stable Diffusion", "CPU", costUsd = 0.0, seed = seed)))
         }
-        val client = bound(request.model, profile, authorize)
+        val client = bound(request.model, profile, authorize, beforePost)
         val inputs = if (remoteId == null) encodeInputs(request) else StudioInputs()
         currentCoroutineContext().ensureActive()
         when (request.model.route) {

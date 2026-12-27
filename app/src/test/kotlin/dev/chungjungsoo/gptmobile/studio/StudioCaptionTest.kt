@@ -46,6 +46,8 @@ class StudioCaptionTest {
         val image = StudioFiles.materialize(folder.root, approved, request, output, 90)
         val saved = File(image.path)
         assertEquals("png", saved.extension)
+        assertTrue(!image.captionSkipped)
+        assertEquals(listOf(saved), folder.root.listFiles().orEmpty().toList())
         assertEquals(saved.length(), image.sizeBytes)
         assertEquals(caption, image.request.localCaption)
         val info = BitmapFactory.Options()
@@ -72,6 +74,46 @@ class StudioCaptionTest {
         assertEquals("jpg", File(image.path).extension)
         assertArrayEquals(output.bytes, File(image.path).readBytes())
         assertEquals(output.bytes.size.toLong(), image.sizeBytes)
+    }
+
+    @Test fun validCaptionThatCannotFitKeepsTheOriginalAndTheReceipt() = runBlocking {
+        val caption = List(80) { "A" }.joinToString("\n")
+        val approved = job.copy(request = request.copy(localCaption = caption))
+        StudioPolicy.validate(approved.request, false)
+        val output = providerOutput()
+        val image = StudioFiles.materialize(folder.root, approved, request, output, 90)
+        val saved = File(image.path)
+        assertTrue(image.captionSkipped)
+        assertEquals("jpg", saved.extension)
+        assertEquals(saved.length(), image.sizeBytes)
+        assertArrayEquals(output.bytes, saved.readBytes())
+        assertEquals(caption, image.request.localCaption)
+        assertEquals(output.receipt.copy(durationMs = 90), image.receipt)
+        assertEquals(listOf(saved), folder.root.listFiles().orEmpty().toList())
+    }
+
+    @Test fun failedPngWriteLeavesTheOriginalReadable() {
+        val source = File(folder.root, "original.jpg")
+        val bytes = providerOutput().bytes
+        source.writeBytes(bytes)
+        val blocked = File(folder.root, "original.caption.part")
+        assertTrue(blocked.mkdir())
+        assertEquals(null, captionStudioImage(source, "Short caption", 640, 400))
+        assertArrayEquals(bytes, source.readBytes())
+    }
+
+    @Test fun replacingPngChecksTheDimensionsBeforeReplacingAnyBytes() {
+        val source = File(folder.root, "original.png")
+        val provider = providerOutput().bytes
+        val bitmap = requireNotNull(BitmapFactory.decodeByteArray(provider, 0, provider.size))
+        source.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        bitmap.recycle()
+        val bytes = source.readBytes()
+        assertEquals(null, captionStudioImage(source, "Caption", 400, 640))
+        assertArrayEquals(bytes, source.readBytes())
+        assertEquals(source, captionStudioImage(source, "Caption", 640, 400))
+        assertTrue(!bytes.contentEquals(source.readBytes()))
+        assertEquals(listOf(source), folder.root.listFiles().orEmpty().toList())
     }
 
     @Test fun oversizedCaptionFailsReviewAndLeavesNoPartialImageIfRestored() = runBlocking {

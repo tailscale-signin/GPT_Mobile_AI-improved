@@ -82,7 +82,13 @@ internal fun StudioImageTarget(
     modifier: Modifier,
     edge: Int
 ) {
-    var maximized by if (privateMode) remember { mutableStateOf(false) } else rememberSaveable(image.id) { mutableStateOf(false) }
+    // Validate restored state too. A recycled slot must never open a replacement image.
+    val target = "${image.roomId}/${image.jobId}/${image.id}/${image.createdAt}"
+    var maximized by if (privateMode) {
+        remember(target) { mutableStateOf<String?>(null) }
+    } else {
+        rememberSaveable(target) { mutableStateOf<String?>(null) }
+    }
     Box(modifier) {
         // Siblings keep the corner's hit region out of the image gesture and its semantics.
         StudioPreview(
@@ -98,7 +104,7 @@ internal fun StudioImageTarget(
             edge = edge
         )
         IconButton(
-            onClick = { maximized = true },
+            onClick = { maximized = target },
             modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(48.dp).testTag("studio.expand")
         ) {
             Icon(
@@ -109,7 +115,7 @@ internal fun StudioImageTarget(
             )
         }
     }
-    if (maximized) StudioImageViewer(image, privateMode) { maximized = false }
+    if (maximized == target) StudioImageViewer(image, privateMode) { maximized = null }
 }
 
 internal const val STUDIO_REVEAL_MS = 1000

@@ -90,6 +90,30 @@ class StudioChatDraftTest {
         assertNull(resolve("A winter morning"))
     }
 
+    @Test
+    fun answeringFirstPreservesOnlyTheReviewedOptionsForTheIllustration() {
+        draft.configure(job.retryForm().copy(references = listOf("discard"), mask = "discard", localCaption = "discard"))
+        val next = draft.illustrationDraft()
+        draft.clear()
+        draft.configure(StudioForm(style = "Anime"))
+        val form = requireNotNull(next.resolve("Draw a mountain", emptyList(), null, StudioQuality.FAST, false, true))
+        assertEquals(job.copy(prompt = "Draw a mountain"), form.request(model))
+        val privateForm = requireNotNull(next.resolve("Draw a mountain", emptyList(), null, StudioQuality.FAST, true, true))
+        assertEquals(StudioRoute.DEVICE, privateForm.route)
+        assertNull(privateForm.key)
+    }
+
+    @Test
+    fun retryCaptionSurvivesQuickSettingsButIsNotReusedByFreshRequests() {
+        val original = job.copy(localCaption = "Keep only for this retry")
+        draft.beginRetry(original)
+        draft.configure(original.retryForm().copy(style = "Anime"))
+        assertEquals(original.copy(style = "Anime"), requireNotNull(resolve(job.prompt)).request(model))
+        val other = draft.illustrationDraft().resolve("Draw the ocean", emptyList(), null, StudioQuality.FAST, false, true)
+        assertEquals("", other?.localCaption)
+        assertNull(other?.key)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun retriesWithFilesRequireAVisibleReviewOfThoseFiles() {
         draft.beginRetry(job.copy(operation = StudioOperation.EDIT, references = listOf("photo")))

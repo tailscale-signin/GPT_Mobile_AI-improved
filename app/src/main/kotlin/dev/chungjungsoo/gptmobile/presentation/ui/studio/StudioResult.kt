@@ -20,6 +20,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -210,7 +212,7 @@ internal fun StudioResult(
             }
         }
         job.images.forEach { image ->
-            key(image.id) {
+            key(image.roomId, image.jobId, image.id, privateMode) {
                 var receipt by remember { mutableStateOf(false) }
                 var history by remember { mutableStateOf(false) }
                 var visible by remember { mutableStateOf(!motion) }
@@ -232,6 +234,7 @@ internal fun StudioResult(
                             Text(createdLabel(image.receipt.durationMs), style = MaterialTheme.typography.bodyMedium, color = colours.onSurfaceVariant)
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp), tint = colours.onSurfaceVariant)
                         }
+                        if (image.captionSkipped) StudioCaptionNotice()
                         val expanded = selection.expanded(image)
                         StudioImageTarget(
                             image,
@@ -294,6 +297,7 @@ internal fun StudioFavourite(image: StudioImage, modifier: Modifier = Modifier, 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StudioImageActions(
     image: StudioImage,
@@ -310,9 +314,9 @@ internal fun StudioImageActions(
     var retry by remember(image.id, preferences.imageEnabled) { mutableStateOf(false) }
     val context = LocalContext.current
     val colours = MaterialTheme.colorScheme
-    Row(
+    // In split-screen windows wrap before shrinking the 48 dp targets or clipping More.
+    FlowRow(
         Modifier.fillMaxWidth().padding(top = 5.dp).testTag("studio.actions"),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         if (preferences.imageEnabled) {

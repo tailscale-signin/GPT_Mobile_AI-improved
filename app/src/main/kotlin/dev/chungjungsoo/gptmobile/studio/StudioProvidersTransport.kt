@@ -123,7 +123,8 @@ internal class StudioTransport(
     private val profile: PlatformV2?,
     private val route: StudioRoute,
     private val ownerIdentity: String? = null,
-    private val authorize: suspend () -> Unit = {}
+    private val authorize: suspend () -> Unit = {},
+    private val beforePost: () -> Unit = {}
 ) {
     private val base = when (route) {
         StudioRoute.OPENROUTER -> OpenRouterIdentity.endpoint(requireNotNull(profile).apiUrl.ifBlank { OpenRouterIdentity.endpoints.first() })
@@ -177,6 +178,9 @@ internal class StudioTransport(
             check((signed == null) == (ownerIdentity == null)) { "Restore the original paired Gateway." }
             if (config != null) check(owner?.identity(config) == ownerIdentity) { "Gateway owner changed." }
             PrivacyModeStore.requireUnprotectedTransport()
+            // The Gateway reserves its ID before upload. Check the live switch after
+            // signing, even with an ID. Polls and downloads never request a new render.
+            if (verb == HttpMethod.Post) beforePost()
             val key = ApiCredentialRotator.parseKeys(profile?.token).firstOrNull()
             val longRequest = verb == HttpMethod.Post && route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER)
             val gatewayUpload = route == StudioRoute.GATEWAY && verb == HttpMethod.Post && encoded.length > 1_048_576

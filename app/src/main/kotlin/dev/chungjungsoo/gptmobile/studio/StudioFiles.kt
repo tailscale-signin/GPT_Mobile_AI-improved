@@ -326,7 +326,8 @@ internal object StudioFiles {
         }
         val id = UUID.randomUUID().toString()
         val caption = job.request.localCaption
-        val dest = File(dir, id + if (working.mask != null || caption.isNotBlank()) ".png" else ".$ext")
+        require(caption.length <= 240)
+        val dest = File(dir, id + if (working.mask != null) ".png" else ".$ext")
         if (photo != null) {
             check(photo.renameTo(dest))
         } else if (working.mask != null) {
@@ -340,19 +341,17 @@ internal object StudioFiles {
                 stream.fd.sync()
             }
         }
-        if (caption.isNotBlank()) {
-            try {
-                writeStudioCaption(dest, caption)
-            } catch (failure: Exception) {
-                dest.delete()
-                throw failure
-            }
-        }
-        check(dest.isFile && dest.length() > 0 && (photo != null || caption.isNotBlank() || working.mask != null || dest.length() == data.size.toLong())) {
+        check(dest.isFile && dest.length() > 0 && (photo != null || working.mask != null || dest.length() == data.size.toLong())) {
             "Image could not be saved."
         }
         val saved = BitmapFactory.Options().apply { inSampleSize = 16 }
         checkNotNull(BitmapFactory.decodeFile(dest.path, saved)) { "Saved image could not be decoded." }.recycle()
-        return StudioImage(id, job.roomId, dest.path, job.request, output.receipt.copy(durationMs = output.receipt.durationMs ?: millis), opts.outWidth, opts.outHeight, dest.length(), System.currentTimeMillis(), jobId = job.id)
+        val captioned = if (caption.isBlank()) null else captionStudioImage(dest, caption, opts.outWidth, opts.outHeight)
+        val result = captioned ?: dest
+        return StudioImage(
+            id, job.roomId, result.path, job.request, output.receipt.copy(durationMs = output.receipt.durationMs ?: millis),
+            opts.outWidth, opts.outHeight, result.length(), System.currentTimeMillis(), jobId = job.id,
+            captionSkipped = caption.isNotBlank() && captioned == null
+        )
     }
 }

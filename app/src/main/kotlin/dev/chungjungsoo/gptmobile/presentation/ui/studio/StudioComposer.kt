@@ -133,6 +133,24 @@ internal fun StudioComposer(
                     )
                 }
             }
+            item(key = "localCaption") {
+                var editing by rememberSaveable { mutableStateOf(form.localCaption.isNotBlank()) }
+                if (editing || form.localCaption.isNotBlank()) {
+                    OutlinedTextField(
+                        value = form.localCaption,
+                        onValueChange = { onChange(form.copy(localCaption = it.take(240))) },
+                        modifier = Modifier.fillMaxWidth().testTag("studio.localCaption"),
+                        shape = RoundedCornerShape(18.dp),
+                        label = { Text("Caption · added on device") },
+                        supportingText = { Text("${form.localCaption.length}/240") },
+                        maxLines = 4
+                    )
+                } else {
+                    TextButton(onClick = { editing = true }, modifier = Modifier.testTag("studio.addCaption")) {
+                        Text("Add caption")
+                    }
+                }
+            }
             if (onSendAsText != null) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

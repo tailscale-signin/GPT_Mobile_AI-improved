@@ -308,6 +308,16 @@ internal fun MeshRecord.stopTracking(): MeshRecord = when {
     else -> copy(phase = "paused", status = "Tracking stopped. Remote work may continue.")
 }
 
+/** Only the transport can establish that the body has not been submitted. */
+internal class MeshUploadDisabled : IllegalStateException()
+
+internal fun MeshRecord.disabledBeforeUpload(): MeshRecord {
+    check(phase == "sending" && engine?.tripo == false)
+    // Gateway reserves the request UUID before dispatch. It is not an accepted job ID yet.
+    check(remote.isEmpty() || (!engine.cloud && remote == id))
+    return copy(phase = "unsent", remote = "", status = "Not sent. Enable 3D Studio and retry.")
+}
+
 /** A preassigned Gateway UUID is not proof of admission. Only retry polling, never a dispatched POST. */
 internal fun MeshRecord.afterFailure(code: Int?, interrupted: Boolean, attempt: Int, message: String): MeshRecord {
     val transient = if (code == null) interrupted else code == 408 || code == 429 || code >= 500

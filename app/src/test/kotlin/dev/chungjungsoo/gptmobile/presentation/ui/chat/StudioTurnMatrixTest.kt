@@ -96,6 +96,13 @@ class StudioTurnMatrixTest(private val mode: String, private val depth: String) 
         assertEquals(form, noModel.image(draft, "/image A glass bird", emptyList(), null, false))
         val brief = requireNotNull(StudioConversation.mixed("Where is Algonquin Park? Make an image."))
         assertTrue(brief.prompt().contains("Algonquin Park"))
-        assertTrue(enabled.image(draft, brief.prompt(), emptyList(), null, true) != null)
+        val changed = StudioChatDraft().apply { configure(form.copy(style = "Watercolour")) }
+        val resumed = changed.illustrationDraft()
+        changed.clear()
+        val illustration = requireNotNull(enabled.image(resumed, brief.prompt(), emptyList(), null, true))
+        assertEquals("Watercolour", illustration.style)
+        assertEquals(model.route, illustration.route)
+        assertEquals("Cinematic", enabled.image(changed, brief.prompt(), emptyList(), null, true)?.style)
+        assertNull(noImage.image(resumed, brief.prompt(), emptyList(), null, true))
     }
 }

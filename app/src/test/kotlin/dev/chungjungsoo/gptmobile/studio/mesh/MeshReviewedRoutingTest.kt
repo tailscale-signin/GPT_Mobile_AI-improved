@@ -40,6 +40,21 @@ class MeshReviewedRoutingTest {
     }
 
     @Test
+    fun disablingBeforeUploadRetainsInputsWithoutPollingAnUnsubmittedId() {
+        val sending = row.copy(phase = "sending", refs = 1)
+        val pc = sending.copy(engine = cloud.copy(cloud = false), remote = row.id)
+        for (request in listOf(sending, pc)) {
+            val paused = request.disabledBeforeUpload()
+            assertEquals("unsent", paused.phase)
+            assertEquals("", paused.remote)
+            assertEquals(1, paused.refs)
+            assertEquals(true, paused.canResume)
+        }
+        assertThrows(IllegalStateException::class.java) { sending.copy(remote = "3d-accepted").disabledBeforeUpload() }
+        assertThrows(IllegalStateException::class.java) { pc.copy(phase = "running").disabledBeforeUpload() }
+    }
+
+    @Test
     fun acceptedJobsAndLocalGatewayDoNotNeedNewCloudReviewForTracking() {
         for (phase in listOf("sending", "running", "downloading", "paused")) {
             row.copy(phase = phase, remote = "3d-existing").confirmReviewedRouting(empty)

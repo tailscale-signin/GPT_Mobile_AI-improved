@@ -92,5 +92,6 @@ data class StudioImage(
     val createdAt: Long,
     val favourite: Boolean = false,
     val collection: String = "",
-    val jobId: String = ""
+    val jobId: String = "",
+    val captionSkipped: Boolean = false
 )

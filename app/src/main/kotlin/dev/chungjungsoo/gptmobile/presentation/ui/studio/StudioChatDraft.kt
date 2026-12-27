@@ -30,7 +30,21 @@ internal class StudioChatDraft {
     }
 
     fun configure(form: StudioForm) {
-        options = form.copy(prompt = "", localCaption = "", operation = StudioOperation.CREATE, references = emptyList(), parent = null, mask = null)
+        options = form.copy(
+            prompt = "",
+            localCaption = if (editingPrompt != null) options?.localCaption.orEmpty() else "",
+            operation = StudioOperation.CREATE,
+            references = emptyList(),
+            parent = null,
+            mask = null
+        )
+    }
+
+    /** The text send clears this composer before the user can review the illustration. */
+    fun illustrationDraft(): StudioChatDraft {
+        val next = StudioChatDraft()
+        if (editingPrompt == null) options?.let(next::configure)
+        return next
     }
 
     /**

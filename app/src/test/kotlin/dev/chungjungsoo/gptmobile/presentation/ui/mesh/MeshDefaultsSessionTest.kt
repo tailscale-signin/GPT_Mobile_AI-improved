@@ -113,6 +113,79 @@ class MeshDefaultsSessionTest {
     }
 
     @Test
+    fun switchingFromGatewayCannotOverrideTheSavedCloudAccount() {
+        session.applyDefaults(defaults)
+        offers = listOf(alternate.copy(uid = "pc"))
+        session.review(MeshDraft("boat"), MeshReview.GATEWAY)
+        assertTrue(session.consumeGatewayCheck())
+        session.discover(false)
+        idle()
+        assertEquals("pc", session.engine?.uid)
+        offers = listOf(alternate, preferred)
+        session.toggleCloud()
+        idle()
+        assertEquals(preferred, session.engine)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun missingOneJobProfileNeverFallsBackAndReopeningUsesTheSavedAccount() {
+        session.applyDefaults(defaults)
+        session.review(MeshDraft("boat"), MeshReview.STUDIO)
+        idle()
+        session.chooseEngine(alternate)
+        assertEquals(alternate, session.engine)
+        offers = listOf(preferred)
+        repeat(2) {
+            session.toggleCloud()
+            assertFalse(session.cloudEnabled)
+            session.toggleCloud()
+            idle()
+            assertNull(session.engine)
+            assertTrue(session.error.orEmpty().contains("unavailable"))
+        }
+        assertTrue(jobs.isEmpty())
+        session.dismiss()
+        session.review(MeshDraft("new boat"), MeshReview.STUDIO)
+        idle()
+        assertEquals(preferred, session.engine)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun refreshingGatewayDoesNotSelectAnotherPcWhenTheChosenOneDisappears() {
+        session.applyDefaults(defaults.copy(meshRoute = "GATEWAY"))
+        session.showReference("camera.png")
+        assertTrue(session.consumeGatewayCheck())
+        session.discover(false)
+        idle()
+        val local = alternate.copy(cloud = false)
+        session.chooseEngine(local)
+        assertEquals(local, session.engine)
+        offers = listOf(preferred)
+        session.discover(false)
+        idle()
+        assertNull(session.engine)
+        assertTrue(session.error.orEmpty().contains("unavailable"))
+        session.chooseEngine(session.engines.single())
+        assertEquals(preferred.copy(cloud = false), session.engine)
+        assertNull(session.error)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
+    fun chooseBeforeSendingWaitsForAnExplicitChoiceWhenMultiplePaidProfilesExist() {
+        session.applyDefaults(defaults.copy(meshProfileUid = null))
+        session.showReference("camera.png")
+        idle()
+        assertNull(session.engine)
+        assertEquals(listOf(alternate, preferred), session.engines)
+        session.chooseEngine(preferred)
+        assertEquals(preferred, session.engine)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
     fun explicitGatewayAndDisabledTripoNeverFallbackOrSubmit() {
         session.applyDefaults(defaults)
         session.review(MeshDraft("boat"), MeshReview.GATEWAY)

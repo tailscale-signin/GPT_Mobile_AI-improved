@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
 import android.app.Application
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,15 +10,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
@@ -185,6 +195,105 @@ class StudioRedesignTest {
         compose.onNodeWithContentDescription("More image actions").performClick()
         compose.onNodeWithText("Open in library").performClick()
         compose.runOnIdle { assertEquals(image, opened) }
+    }
+
+    @Test
+    fun advancedCaptionIsBoundedAndKeptSeparateFromThePrompt() {
+        val renderer = StudioModel(StudioRoute.DEVICE, "local", "Device model")
+        val form = mutableStateOf(StudioForm(route = StudioRoute.DEVICE, prompt = "A mountain"))
+        compose.setContent {
+            MaterialTheme {
+                StudioComposer(form.value, listOf(renderer), true, false, { form.value = it }, {}, { submitted = it }, null)
+            }
+        }
+        compose.onNodeWithTag("studio.addCaption").performClick()
+        val caption = compose.onNodeWithTag("studio.localCaption")
+        caption.performTextReplacement("x".repeat(251))
+        compose.runOnIdle { assertEquals(240, form.value.localCaption.length) }
+        caption.performTextReplacement("")
+        caption.performTextReplacement("Summit at sunrise")
+        compose.onNodeWithTag("studio.submit").performClick()
+        compose.runOnIdle {
+            assertEquals("Summit at sunrise", submitted?.localCaption)
+            assertEquals("A mountain", submitted?.prompt)
+        }
+    }
+
+    @Test
+    fun skippedCaptionKeepsOriginalAvailableAndReportsTheFallback() {
+        val original = image.copy(request = request.copy(localCaption = "My caption"), captionSkipped = true)
+        showJob(job.copy(stage = StudioStage.COMPLETE, images = listOf(original)))
+        compose.onNodeWithTag("studio.captionSkipped").assertIsDisplayed()
+        compose.onNodeWithTag("studio.actions").assertDoesNotExist()
+        compose.onNodeWithTag("studio.image").performClick()
+        compose.onNodeWithContentDescription("Save original image").assertIsEnabled()
+        compose.onNodeWithTag("studio.receipt").performClick()
+        compose.onNodeWithText("Original saved without caption").assertExists()
+        compose.onNodeWithText("Added on device").assertDoesNotExist()
+    }
+
+    @Test
+    fun narrowWindowKeepsEveryActionReachable() {
+        compose.setContent {
+            MaterialTheme {
+                Surface(Modifier.width(188.dp)) {
+                    StudioImageActions(image, {}, {}, {}, {}, {}, privateMode = false)
+                }
+            }
+        }
+        for (label in listOf("Edit image", "Save original image", "Add to favourites", "Regenerate", "More image actions")) {
+            compose.onNodeWithContentDescription(label).assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+        }
+        compose.onNodeWithContentDescription("More image actions").performClick()
+        compose.onNodeWithText("Render details").assertIsDisplayed()
+    }
+
+    @Test
+    fun privateViewerClosesWhenAnImageIsReplacedInTheSameSlot() {
+        val selected = mutableStateOf(image)
+        compose.setContent {
+            MaterialTheme {
+                StudioImageTarget(selected.value, true, false, {}, Modifier.size(160.dp), 512)
+            }
+        }
+        compose.onNodeWithTag("studio.expand").performClick()
+        compose.onNodeWithTag("studio.fullscreen").assertIsDisplayed()
+        compose.runOnIdle { selected.value = image.copy(id = "replacement", path = "/other.png") }
+        compose.onNodeWithTag("studio.fullscreen").assertDoesNotExist()
+    }
+
+    @Test
+    fun restoredViewerOnlyReopensForTheSamePublicImage() {
+        val restoration = StateRestorationTester(compose)
+        var selected = image
+        restoration.setContent {
+            MaterialTheme {
+                StudioImageTarget(selected, false, false, {}, Modifier.size(160.dp), 512)
+            }
+        }
+        compose.onNodeWithTag("studio.expand").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("studio.fullscreen").assertIsDisplayed()
+        selected = image.copy(roomId = 2, jobId = "different-job")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("studio.fullscreen").assertDoesNotExist()
+    }
+
+    @Test
+    fun fullscreenDoubleTapZoomsAndHiddenControlsCanBeRestored() {
+        showJob(job.copy(stage = StudioStage.COMPLETE, images = listOf(image)))
+        compose.onNodeWithTag("studio.expand").performClick()
+        val viewer = compose.onNodeWithTag("studio.fullscreen")
+        viewer.performTouchInput { doubleClick() }
+        compose.onNodeWithText("250%").assertIsDisplayed()
+        viewer.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithContentDescription("Exit full screen").assertDoesNotExist()
+        viewer.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("250%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Exit full screen").performClick()
+        compose.onNodeWithTag("studio.actions").assertDoesNotExist()
     }
 
     @Test

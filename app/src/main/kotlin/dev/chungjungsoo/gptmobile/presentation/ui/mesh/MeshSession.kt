@@ -124,6 +124,9 @@ internal class MeshSession(
 
     // Only while this dialog is open. Keep no authorization, engine or ready-to-send request.
     private var creationDraft: MeshDraft? = null
+
+    // Keep a one-job choice through a failed refresh. A PC is never a preference for a paid account.
+    private val draftProfiles = mutableMapOf<MeshReview, String>()
     var detail by mutableStateOf<String?>(null)
     private var failure by mutableStateOf<Pair<String?, String>?>(null)
     private val faceWarning: String?
@@ -289,6 +292,7 @@ internal class MeshSession(
         if (busy) return
         pendingGatewayCheck = false
         keepCreation()
+        draftProfiles.clear()
         visible = true
         cloudNotice = null
         remote = null
@@ -309,6 +313,7 @@ internal class MeshSession(
             busy = false
         }
         creationDraft = null
+        draftProfiles.clear()
         visible = false
         pendingGatewayCheck = false
         cloudNotice = null
@@ -391,6 +396,7 @@ internal class MeshSession(
         if (!busy && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected) {
             error = null
             engine = selected
+            if (!selected.tripo) draftProfiles[remote ?: MeshReview.GATEWAY] = selected.uid
         }
     }
 
@@ -399,10 +405,9 @@ internal class MeshSession(
         if (!cloud) remote = null
         val previous = engine?.takeUnless { it.cloud }
         val localOptions = engines.filterNot { it.cloud }
-        val pinned = preferences.meshProfileUid.takeIf {
-            preferences.meshRoute == (if (cloud) "OPENROUTER" else "GATEWAY")
-        }
-        val prior = preferred ?: engine?.uid ?: pinned
+        val route = if (cloud) MeshReview.OPENROUTER else MeshReview.GATEWAY
+        val pinned = preferences.meshProfileUid.takeIf { preferences.meshRoute == route.name }
+        val prior = preferred ?: draftProfiles[route] ?: pinned
         cloudNotice = null
         engines = emptyList()
         engine = null
@@ -426,15 +431,18 @@ internal class MeshSession(
             throw failure
         }
         currentCoroutineContext().ensureActive()
-        engines = found
-        if (pinned != null && prior == pinned && found.none { it.uid == pinned }) {
-            error = "Saved 3D profile unavailable. Restore it or select another connection."
-            return@action
+        engines = found.filter { it.cloud == cloud && !it.tripo }
+        if (prior != null) {
+            engine = engines.singleOrNull { it.uid == prior }
+            if (engine == null) error = "Selected 3D profile unavailable. Restore it or select another connection."
+        } else if (cloud && engines.size > 1) {
+            error = "Choose an OpenRouter profile to review the price."
+        } else {
+            engine = engines.firstOrNull { draft?.operation in it.operations }
+                ?: engines.firstOrNull { "smoke" in it.operations }
+                ?: engines.firstOrNull()
         }
-        engine = found.firstOrNull { it.uid == prior }
-            ?: found.firstOrNull { draft?.operation in it.operations }
-            ?: found.firstOrNull { "smoke" in it.operations }
-            ?: found.firstOrNull()
+        engine?.let { draftProfiles[route] = it.uid }
     }
 
     fun testGateway() = action {
@@ -525,6 +533,7 @@ internal class MeshSession(
     }
 
     private fun showResult(id: String) {
+        draftProfiles.clear()
         pendingGatewayCheck = false
         cloudNotice = null
         detail = id

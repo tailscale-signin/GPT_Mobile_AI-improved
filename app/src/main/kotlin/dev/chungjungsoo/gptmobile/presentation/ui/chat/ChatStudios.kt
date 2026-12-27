@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalStudioSelection
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.LocalTripoImages
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChatDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioHost
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
@@ -213,13 +214,19 @@ internal fun chatStudios(
         StudioPolicy.lastImage(chatImages, imageTurn),
         explicit
     )
-    fun reviewIllustration(prompt: String, caption: String, draft: String?, references: List<String> = emptyList()) {
+    fun reviewIllustration(
+        prompt: String,
+        caption: String,
+        draft: String?,
+        references: List<String> = emptyList(),
+        continuation: StudioChatDraft? = null
+    ) {
         if (!imageAllowed || studio.submitting) {
             notice(if (!defaults.imageEnabled) "Enable Image Studio in Plugins & Tools." else "Image Studio is unavailable in this chat right now.")
             return
         }
         val files = if (draft == null) references else imageFiles
-        val source = if (draft == null) dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChatDraft() else studio.composer
+        val source = continuation ?: if (draft == null) StudioChatDraft() else studio.composer
         val form = turn.image(source, prompt, files, null, true) ?: return
         pauseVoice?.invoke()
         studio.show(
@@ -233,7 +240,8 @@ internal fun chatStudios(
         )
     }
     studio.pendingQuestion?.let { plan ->
-        val valid = plan.belongsTo(chatRoom.id, chatRoom.createdAt) &&
+        val owner = plan.forRoom(chatRoom.id, chatRoom.createdAt)
+        val valid = owner != null &&
             !hasNewerHistory &&
             (
                 if (plan.waiting) {
@@ -245,6 +253,10 @@ internal fun chatStudios(
         if (!valid || defaults.isLoaded && !defaults.imageEnabled) {
             LaunchedEffect(plan, valid, defaults.imageEnabled) {
                 if (studio.pendingQuestion === plan) studio.pendingQuestion = null
+            }
+        } else if (owner !== plan) {
+            androidx.compose.runtime.SideEffect {
+                if (studio.pendingQuestion === plan) studio.pendingQuestion = owner
             }
         } else if (imageAllowed) {
             val answer = latestAnswer.takeIf {
@@ -260,15 +272,17 @@ internal fun chatStudios(
                 selectedAttachments.isNotEmpty(),
                 onDismiss = { studio.pendingQuestion = null },
                 onAsk = { request, illustrate ->
-                    if (canSendText && selectedAttachments.isEmpty() && chatViewModel.question.text.toString() == plan.original) {
-                        studio.pendingQuestion = plan.copy(waiting = true).takeIf { illustrate }
+                    if (studio.pendingQuestion === plan && canSendText && selectedAttachments.isEmpty() && chatViewModel.question.text.toString() == plan.original) {
+                        studio.pendingQuestion = if (illustrate) plan.copy(illustration = studio.composer.illustrationDraft()) else null
                         chatViewModel.question.edit { replace(0, length, request) }
                         submitWithPermissions()
                     }
                 },
                 onImage = { prompt, caption ->
-                    studio.pendingQuestion = null
-                    reviewIllustration(prompt, caption, plan.original.takeUnless { plan.waiting })
+                    if (studio.pendingQuestion === plan && !studio.submitting) {
+                        studio.pendingQuestion = null
+                        reviewIllustration(prompt, caption, plan.original.takeUnless { plan.waiting }, continuation = plan.illustration)
+                    }
                 }
             )
         }

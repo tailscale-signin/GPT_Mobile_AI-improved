@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChatDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPanel
 import dev.chungjungsoo.gptmobile.studio.StudioBrief
 import dev.chungjungsoo.gptmobile.studio.StudioConversation
@@ -26,9 +27,17 @@ internal data class StudioQuestion(
     val previousTurn: Int,
     val room: Int,
     val created: Long,
-    val waiting: Boolean = false
+    val illustration: StudioChatDraft? = null
 ) {
-    fun belongsTo(id: Int, at: Long) = room == 0 || (id == room && created == at)
+    val waiting: Boolean get() = illustration != null
+
+    /** Empty drafts acquire their database ID once. Never treat zero as a wildcard across chats. */
+    fun forRoom(id: Int, at: Long): StudioQuestion? = when {
+        created != at -> null
+        room == id -> this
+        room == 0 && id > 0 -> copy(room = id)
+        else -> null
+    }
 
     fun answered(turn: Int, text: String, answer: String): Boolean =
         waiting && turn > 0 && turn != previousTurn && text.trim() == brief.answerRequest() && answer.isNotBlank()

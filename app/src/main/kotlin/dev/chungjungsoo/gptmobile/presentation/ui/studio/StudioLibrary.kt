@@ -228,6 +228,7 @@ internal fun StudioDetail(
             edge = 2048
         )
         Column(Modifier.padding(16.dp)) {
+            if (image.captionSkipped) StudioCaptionNotice()
             if (image.collection.isNotBlank()) Text(image.collection, color = colours.primary, style = MaterialTheme.typography.labelLarge)
             Text(image.request.prompt, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             StudioToolbarReveal(expanded) {
@@ -307,6 +308,16 @@ internal fun StudioDetail(
 }
 
 @Composable
+internal fun StudioCaptionNotice() {
+    Text(
+        "The caption couldn’t be added. Your original image is saved.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 6.dp).testTag("studio.captionSkipped")
+    )
+}
+
+@Composable
 internal fun StudioReceipt(image: StudioImage, privateMode: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val receipt = image.receipt
@@ -320,6 +331,7 @@ internal fun StudioReceipt(image: StudioImage, privateMode: Boolean, onDismiss: 
             receipt.memoryMiB?.let { add("GPU memory" to "$it MiB") }
             add("Size" to "${image.width} × ${image.height} · ${android.text.format.Formatter.formatFileSize(context, image.sizeBytes)}")
             if (request.style.isNotBlank()) add("Style" to request.style)
+            if (request.localCaption.isNotBlank()) add("Caption" to if (image.captionSkipped) "Original saved without caption" else "Added on device")
             receipt.seed?.let { add("Seed" to it.toString()) }
             receipt.durationMs?.let { add("Duration" to String.format(Locale.getDefault(), "%.3f s", it / 1000.0)) }
             add((if (request.count > 1) "Job cost" else "Cost") to (receipt.costUsd?.takeIf { it.isFinite() }?.let { "USD ${it.toBigDecimal().stripTrailingZeros().toPlainString()}" } ?: "Not reported"))

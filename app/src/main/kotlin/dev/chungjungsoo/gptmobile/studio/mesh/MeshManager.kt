@@ -379,8 +379,8 @@ class MeshManager @Inject constructor(
         engine.checkAuthority(providers.transport(fresh, route(engine.cloud)).authority)
         val live = library.records.value.singleOrNull { it.id == row.id }
         check(live != null && live.active == row.active) { "3D · Tracking changed. Open the job again." }
-        // Only a freshly queued job crossing the POST boundary is about to send user bytes.
-        if (row.phase == "queued") requireEnabled()
+        // The same client may poll after submission. Use the current phase during discovery.
+        if (live.phase == "queued") requireEnabled()
         owner(if (row.phase == "queued" && live.phase == "sending") row else live)
     }
 
@@ -397,7 +397,14 @@ class MeshManager @Inject constructor(
         val profile = selectedProfile(engine)
         val policy = if (engine.cloud) routing(profile) else JsonObject(emptyMap())
         row.confirmReviewedRouting(policy)
-        val client = providers.transport(profile, route(engine.cloud)) { authorize(row, policy) }
+        val client = providers.transport(
+            profile,
+            route(engine.cloud),
+            beforePost = {
+                if (row.phase == "queued" && !StudioPreferences.read(context).meshEnabled) throw MeshUploadDisabled()
+            },
+            authorize = { authorize(row, policy) }
+        )
         engine.checkAuthority(client.authority)
         return client to policy
     }
@@ -579,6 +586,9 @@ class MeshManager @Inject constructor(
             }
             val response = try {
                 client.json(base, body)
+            } catch (_: MeshUploadDisabled) {
+                active(id) { it.disabledBeforeUpload() }
+                return true
             } catch (blocked: MeshCloudBlocked) {
                 // The transport's authorization callback runs before the POST. Never label this an uncertain charge.
                 active(id) { it.copy(phase = "failed", status = meshError(blocked)) }

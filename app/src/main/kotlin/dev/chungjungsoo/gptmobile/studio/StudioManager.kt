@@ -280,7 +280,7 @@ class StudioManager @Inject constructor(
                     store.active(id) { it.copy(stage = StudioStage.RUNNING, status = if (it.remoteId == null) "Rendering" else "Reconnecting") } ?: return emptyList()
                 }
                 if (request.model == StudioFiles.tools) return listOf(StudioFiles.photoTools(request))
-                return providers.render(request, profile, id, initial.remoteId, authorize = {
+                return providers.render(request, profile, id, initial.remoteId, beforePost = ::requireEnabled, authorize = {
                     val live = store.jobs.value.singleOrNull { it.id == id && it.active }
                         ?: throw CancellationException("Render stopped")
                     if (live.remoteId == null) requireEnabled()

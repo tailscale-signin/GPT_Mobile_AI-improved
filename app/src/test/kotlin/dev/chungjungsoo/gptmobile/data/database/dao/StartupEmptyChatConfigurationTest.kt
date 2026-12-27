@@ -26,15 +26,15 @@ class StartupEmptyChatConfigurationTest {
         try {
             val rooms = db.chatRoomDao()
             assertTrue(rooms.existingChatIds().isEmpty())
-            val active = privateDraft().copy(id = 11, isTemporary = false, draftText = "draft".repeat(8192))
+            val active = privateDraft().copy(id = 11, isArchived = false, isTemporary = false, draftText = "draft".repeat(8192))
             val archived = privateDraft().copy(id = 12, isTemporary = false, isArchived = true)
             val temporary = privateDraft().copy(id = 13, isTemporary = true)
             listOf(active, archived, temporary).forEach { rooms.addChatRoom(it) }
             assertEquals(setOf(11, 12, 13), rooms.existingChatIds().toSet())
             rooms.deleteChatRooms(temporary)
             assertEquals(setOf(11, 12), rooms.existingChatIds().toSet())
-            assertEquals(active, rooms.getChatRoom(active.id))
-            assertEquals(archived, rooms.getChatRoom(archived.id))
+            assertEquals(listOf(active), rooms.getChatRooms())
+            assertEquals(listOf(archived), rooms.getArchivedChatRooms())
         } finally {
             db.close()
         }

@@ -59,6 +59,37 @@ class CompactIndexTest(unittest.TestCase):
         self.assertEqual(20, saving)
         self.assertLess(131045267 - 440921 * saving + 4 * 1024 * 1024 + 64, jvm_index_wire.JSON_LIMIT)
 
+    def test_shared_calls_preserve_order_multiplicity_and_external_invocations(self):
+        source = fixture(count=3)
+        source['invocations'].insert(1, [1, 'example/Api.external()V', 184, 1])
+        source['invocations'].append(list(source['invocations'][0]))
+        source['calls'].append(list(source['calls'][0]))
+        with patch.object(jvm_index_wire, 'SHARE_CALLS_AT', 2):
+            packed = encode_index(source)
+            self.assertEqual({'from_invocations': 4}, packed['calls'])
+            self.assertEqual(source, decode_index(json.loads(json.dumps(packed))))
+            self.assertEqual(packed, encode_index(decode_index(packed)))
+            self.assertEqual(Index(source, snapshot(source)).incoming, Index(packed, snapshot(source)).incoming)
+            for alternate in (source['calls'][:-1], source['calls'][::-1], [[True, 0, 1], *source['calls'][1:]]):
+                with self.subTest(calls=alternate):
+                    self.assertEqual(alternate, encode_index(dict(source, calls=alternate))['calls'])
+
+    def test_shared_call_marker_rejects_unknown_counts_and_ambiguous_methods(self):
+        source = fixture(count=3)
+        packed = encode_index(source)
+        for marker in ({}, {'extra': 1, 'from_invocations': 3}, {'from_invocations': True},
+                       {'from_invocations': 2}, {'from_invocations': 4}):
+            for read in (encode_index, decode_index):
+                with self.subTest(marker=marker, read=read.__name__), self.assertRaises(ValueError):
+                    read(dict(packed, calls=marker))
+        for read in (encode_index, decode_index):
+            with self.assertRaises(ValueError):
+                read(dict(source, calls={'from_invocations': 3}))
+        packed['calls'] = {'from_invocations': 3}
+        packed['methods'][1][0] = packed['methods'][0][0]
+        with self.assertRaises(ValueError):
+            decode_index(packed)
+
     def test_large_index_rejects_bad_or_ambiguous_fingerprint_encodings(self):
         data = fixture()
         with patch.object(jvm_index_wire, 'LEGACY_MAX_METHODS', 1):

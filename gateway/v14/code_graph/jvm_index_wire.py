@@ -19,6 +19,7 @@ LEGACY_MAX_METHODS = 350_000
 MAX_METHODS = 500_000
 MAX_SOURCE_ROWS = LEGACY_MAX_METHODS + MAX_INVOCATIONS
 MAX_SYMBOLS = MAX_SOURCE_ROWS
+SHARE_CALLS_AT = 350_000
 FINGERPRINT_ENCODING = 'method_fingerprint_encoding'
 TABLES = {'symbol_owners', 'symbol_signatures', 'symbols', FINGERPRINT_ENCODING}
 
@@ -70,12 +71,41 @@ def _table_bounds(data, phase):
         raise IndexBoundsError(phase, tables)
 
 
+def _local_calls(methods, invocations):
+    """Replay the producer's ordered local edges, including repeated source lines."""
+    ids = {row[0]: index for index, row in enumerate(methods)}
+    if len(ids) != len(methods):
+        raise ValueError('Ambiguous compact JVM method')
+    for caller, symbol, _, line in invocations:
+        if symbol in ids:
+            if not numbered(line, 2 ** 31):
+                raise ValueError('Invalid compact JVM call line')
+            yield [caller, ids[symbol], line]
+
+
+def _share_calls(packed):
+    # Keep explicit rows on small, partial or independently ordered indexes.
+    # Large Android graphs repeat the same local calls in the invocation table.
+    calls = packed.get('calls')
+    if not isinstance(calls, list) or not SHARE_CALLS_AT <= len(calls) <= len(packed['invocations']):
+        return
+    count = 0
+    for expected in _local_calls(packed['methods'], packed['invocations']):
+        if count == len(calls) or calls[count] != expected or any(type(x) is not int for x in calls[count]):
+            return
+        count += 1
+    if count == len(calls):
+        packed['calls'] = {'from_invocations': count}
+
+
 def encode_index(data):
     if type(data.get('schema')) is not int or data['schema'] not in {1, 2, 3}:
         raise ValueError('Invalid JVM wire schema')
     if data['schema'] == 3:
         _compact_tables(data)
         return data
+    if isinstance(data.get('calls'), dict):
+        raise ValueError('Conflicting JVM call encoding')
     if data['schema'] == 1:
         if TABLES.intersection(data):
             raise ValueError('Conflicting JVM wire identities')
@@ -115,6 +145,7 @@ def encode_index(data):
                            [owner_ids[name] for name in interfaces]]
                           for owner, file, flags, parent, interfaces in data['classes']]
     _compact_tables(packed)
+    _share_calls(packed)
     return packed
 
 
@@ -165,6 +196,13 @@ def _compact_tables(data):
         parent_count += int(row[3] is not None) + len(row[4])
         if parent_count > MAX_PARENTS:
             raise ValueError('Compact JVM parent bound exceeded')
+    calls = data.get('calls')
+    if isinstance(calls, dict):
+        if (set(calls) != {'from_invocations'} or not numbered(calls['from_invocations'], len(invocations) + 1)
+                or calls['from_invocations'] < 1):
+            raise ValueError('Invalid compact JVM call count')
+        if sum(1 for _ in _local_calls(methods, invocations)) != calls['from_invocations']:
+            raise ValueError('Inconsistent compact JVM call count')
     return owners, signatures, symbols, methods, invocations, classes
 
 
@@ -173,7 +211,7 @@ def decode_index(data):
     if not isinstance(data, dict) or type(data.get('schema')) is not int or data['schema'] not in {1, 2, 3}:
         raise ValueError('Invalid JVM wire schema')
     if data['schema'] != 3:
-        if TABLES.intersection(data):
+        if TABLES.intersection(data) or isinstance(data.get('calls'), dict):
             raise ValueError('Conflicting JVM wire identities')
         return data
     owners, signatures, symbols, methods, invocations, classes = _compact_tables(data)
@@ -189,4 +227,6 @@ def decode_index(data):
                     classes=[[owners[owner], file, flags, owners[parent] if parent is not None else '',
                               [owners[name] for name in interfaces]]
                              for owner, file, flags, parent, interfaces in classes])
+    if isinstance(data.get('calls'), dict):
+        expanded['calls'] = list(_local_calls(methods, invocations))
     return expanded

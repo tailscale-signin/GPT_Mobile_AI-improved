@@ -31,10 +31,11 @@ def requires_memory_admission(variant, phase):
     return phase in GUARDED_PHASES or phase == 'lint' or (phase == 'package' and variant in ('benchmark', 'benchmarkOptimized'))
 
 
-def uses_large_compiler(variant, phase):
-    # The baseline generator exhausted 6 GiB in runs 52067362273 and 52067097515.
-    # Only production compilation needs the larger heap and matching RAM preflight.
-    return phase == 'compile' and variant in ('benchmark', 'benchmarkOptimized')
+def uses_large_compiler(phase):
+    # Benchmark, native smoke and debug all exhausted 6 GiB compiling app sources
+    # (including job 161025293773). Release compiles the same production sources.
+    # Keep KAPT, lint, R8 and package processes on their own smaller budgets.
+    return phase == 'compile'
 
 
 def command_for(runtime, variant, phase, output=None, *, delivery='standard'):
@@ -65,7 +66,7 @@ def command_for(runtime, variant, phase, output=None, *, delivery='standard'):
     # common pool as well as Gradle workers; ApkFlinger uses both on cold builds.
     parallelism = 2 if phase in ('package', 'bundle', 'debug') else 1
     # KAPT stub generation and production compilation each exhausted 4 GiB in hosted builds.
-    if uses_large_compiler(variant, phase):
+    if uses_large_compiler(phase):
         heap = compile_memory.LARGE_HEAP_MIB
     else:
         heap = compile_memory.HEAP_MIB if requires_memory_admission(variant, phase) else 4096
@@ -139,7 +140,7 @@ def execute(runtime, variant, phase, output, run=subprocess.run, *, delivery='st
 
             admitted = compile_memory.admit(
                 30 if phase in ('compile', 'lint', 'package') else 0,
-                observer=lambda: compile_memory.observe(large_production=uses_large_compiler(variant, phase)),
+                observer=lambda: compile_memory.observe(large_production=uses_large_compiler(phase)),
                 now=time.monotonic, sleep=time.sleep, emit=retain_memory,
             )
             if not admitted:

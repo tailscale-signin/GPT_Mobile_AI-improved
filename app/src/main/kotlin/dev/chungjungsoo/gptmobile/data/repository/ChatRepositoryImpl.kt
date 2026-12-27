@@ -6890,16 +6890,6 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             null
         }
-        val ordinaryEffort = chatToolConfig?.intelligenceEffort?.takeIf {
-            !input.githubTask &&
-                chatToolConfig.github == null &&
-                chatToolConfig.combined == null &&
-                chatToolConfig.research?.researchToggle != true &&
-                chatToolConfig.delegation?.enabled != true &&
-                !translationOnly &&
-                stage == null &&
-                !runId.startsWith("combined-synthesis:")
-        }
         // Intelligence effort controls optional work. Required authorized tool
         // execution retains the profile/chat allowance.
         val effectiveMaxTools = githubCallLimit?.effective ?: configuredMaxTools
@@ -6933,6 +6923,59 @@ class ChatRepositoryImpl @Inject constructor(
         )
         val behavior = runFeatures.profileBehavior[platform.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
         val budgetSettings = runFeatures.tokenBudget.normalized()
+        val capacity = preparePrimaryAdmissionCapacity(input, contextTurns, runFeatures, budgetSettings, dispatchAuthority)
+        // The accepted recovery resolver has checked the durable workspace.
+        // Do not reconstruct a different root from text after that admission.
+        val turnKey = stage?.acceptedTask?.rootWorkId ?: input.acceptedSourceMessageId?.takeIf { it > 0 }?.let { sourceId ->
+            effectiveUserMessages.lastOrNull()?.let { "${it.chatId}:$sourceId" }
+        } ?: dev.chungjungsoo.gptmobile.data.agent.rootWorkId(savedUserTurns, runId)
+        dev.chungjungsoo.gptmobile.data.delegation.DelegationRunControls.register(runId)
+        val delegation = preparePrimaryAdmissionDelegation(input, contextTurns, resumeWriterOnly, emit) ?: return null
+        val admittedProfiles = delegation.profiles
+        val admittedFeatures = delegation.features
+        val admittedPolicy = delegation.policy
+        contextTurns = delegation.turns
+        val researchChatId = effectiveUserMessages.lastOrNull()?.chatId ?: -1
+        val researchPersistent = !translationOnly && researchChatId > 0 && factVault?.scopeForChat(researchChatId)?.isTemporary == false
+        if (!translationOnly) acceptPrimaryResearchTask(researchChatId, turnKey, researchPersistent, savedUserTurns, taskRecovery, resumeDescriptor, stage, admittedFeatures, admittedProfiles, chatToolConfig, effectiveUserMessages.lastOrNull()?.id.toString(), platform.uid)
+        if (stage != null) {
+            contextTurns = contextTurns.map { turn ->
+                if (turn.isCurrentTurn) turn.copy(userMessage = turn.userMessage.copy(content = stage.stagePrompt)) else turn
+            }
+        }
+        val admittedResearchJournal = if (translationOnly) null else researchSessions?.journal(runId, researchChatId, researchPersistent, turnKey, shareEnabled = runFeatures.sharedReadOnlyToolCalls, ownerScope = platform.uid, acceptedTools = chatToolConfig, expectedAttempt = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle]?.attempt)
+        return PrimaryRunAdmission(exclusions, resumeWriterOnly, contextTurns, effectiveMaxTools, customRunner, runFeatures, searchPolicy, behavior, budgetSettings, capacity.limits, turnKey, admittedProfiles, admittedPolicy, researchChatId, researchPersistent, admittedResearchJournal, capacity.decision)
+    }
+
+    private class PrimaryAdmissionCapacity(
+        val limits: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings,
+        val decision: dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.PrimaryContextDecision
+    )
+
+    private suspend fun preparePrimaryAdmissionCapacity(
+        input: PrimaryPreparationInput,
+        contextTurns: List<ConversationTurn>,
+        runFeatures: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings,
+        budgetSettings: dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings,
+        dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard
+    ): PrimaryAdmissionCapacity {
+        val platform = input.platform
+        val runId = input.runId
+        val effectiveUserMessages = input.effectiveUserMessages
+        val taskRecovery = input.taskRecovery
+        val stage = input.stage
+        val chatToolConfig = input.chatToolConfig
+        val translationOnly = chatToolConfig?.voiceResponsePolicy?.translationOnly == true
+        val ordinaryEffort = chatToolConfig?.intelligenceEffort?.takeIf {
+            !input.githubTask &&
+                chatToolConfig.github == null &&
+                chatToolConfig.combined == null &&
+                chatToolConfig.research?.researchToggle != true &&
+                chatToolConfig.delegation?.enabled != true &&
+                !translationOnly &&
+                stage == null &&
+                !runId.startsWith("combined-synthesis:")
+        }
         if (platform.compatibleType == ClientType.OPENROUTER && dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(platform.apiUrl)) {
             // Public metadata only; restore its original age or refresh before freezing admission.
             // A failed fetch preserves the selected route and enters the consistent unknown-capacity path.
@@ -7034,12 +7077,29 @@ class ChatRepositoryImpl @Inject constructor(
             )
             planningBudget.copy(contextTokens = window, outputTokens = output)
         } ?: planningBudget
-        // The accepted recovery resolver has checked the durable workspace.
-        // Do not reconstruct a different root from text after that admission.
-        val turnKey = stage?.acceptedTask?.rootWorkId ?: input.acceptedSourceMessageId?.takeIf { it > 0 }?.let { sourceId ->
-            effectiveUserMessages.lastOrNull()?.let { "${it.chatId}:$sourceId" }
-        } ?: dev.chungjungsoo.gptmobile.data.agent.rootWorkId(savedUserTurns, runId)
-        dev.chungjungsoo.gptmobile.data.delegation.DelegationRunControls.register(runId)
+        return PrimaryAdmissionCapacity(limits, capacityDecision)
+    }
+
+    private class PrimaryAdmissionDelegation(
+        val profiles: List<PlatformV2>,
+        val features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings,
+        val policy: dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings,
+        val turns: List<ConversationTurn>
+    )
+
+    private suspend fun preparePrimaryAdmissionDelegation(
+        input: PrimaryPreparationInput,
+        initialTurns: List<ConversationTurn>,
+        resumeWriterOnly: Boolean,
+        emit: suspend (ApiState) -> Unit
+    ): PrimaryAdmissionDelegation? {
+        val platform = input.platform
+        val effectiveUserMessages = input.effectiveUserMessages
+        val taskRecovery = input.taskRecovery
+        val stage = input.stage
+        val chatToolConfig = input.chatToolConfig
+        val translationOnly = chatToolConfig?.voiceResponsePolicy?.translationOnly == true
+        var contextTurns = initialTurns
         val admittedProfiles = settingRepository.fetchPlatformV2s()
         val admittedFeatures = settingRepository.getFeatureSettings()
         val scoped = chatToolConfig?.github?.let {
@@ -7128,16 +7188,7 @@ class ChatRepositoryImpl @Inject constructor(
             return null
         }
         if (admittedPolicy.enabled && taskRecovery?.primaryOnly != true && !resumeWriterOnly && roleAdmission.warning != null) emit(ApiState.Notice(roleAdmission.warning, persistent = true))
-        val researchChatId = effectiveUserMessages.lastOrNull()?.chatId ?: -1
-        val researchPersistent = !translationOnly && researchChatId > 0 && factVault?.scopeForChat(researchChatId)?.isTemporary == false
-        if (!translationOnly) acceptPrimaryResearchTask(researchChatId, turnKey, researchPersistent, savedUserTurns, taskRecovery, resumeDescriptor, stage, admittedFeatures, admittedProfiles, chatToolConfig, effectiveUserMessages.lastOrNull()?.id.toString(), platform.uid)
-        if (stage != null) {
-            contextTurns = contextTurns.map { turn ->
-                if (turn.isCurrentTurn) turn.copy(userMessage = turn.userMessage.copy(content = stage.stagePrompt)) else turn
-            }
-        }
-        val admittedResearchJournal = if (translationOnly) null else researchSessions?.journal(runId, researchChatId, researchPersistent, turnKey, shareEnabled = runFeatures.sharedReadOnlyToolCalls, ownerScope = platform.uid, acceptedTools = chatToolConfig, expectedAttempt = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle]?.attempt)
-        return PrimaryRunAdmission(exclusions, resumeWriterOnly, contextTurns, effectiveMaxTools, customRunner, runFeatures, searchPolicy, behavior, budgetSettings, limits, turnKey, admittedProfiles, admittedPolicy, researchChatId, researchPersistent, admittedResearchJournal, capacityDecision)
+        return PrimaryAdmissionDelegation(admittedProfiles, admittedFeatures, admittedPolicy, contextTurns)
     }
 
     private data class PrimaryToolPreparation(

@@ -10,7 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-internal enum class MeshCloudRestriction { ZERO_RETENTION, REMOTE_STORAGE, REGION, ROUTING }
+internal enum class MeshCloudRestriction { ZERO_RETENTION, REMOTE_STORAGE, REGION, ROUTING, ACCESS, CHANGED }
 
 internal class MeshCloudBlocked(
     val reasons: Set<MeshCloudRestriction>,
@@ -22,6 +22,8 @@ internal class MeshCloudBlocked(
         MeshCloudRestriction.ZERO_RETENTION in reasons -> "This profile requires zero data retention. OpenRouter 3D Alpha retains results. Use Gateway instead."
         MeshCloudRestriction.REMOTE_STORAGE in reasons -> "This profile blocks remote response storage. OpenRouter 3D saves the model for download. Use Gateway instead."
         MeshCloudRestriction.REGION in reasons -> "OpenRouter 3D needs a Global profile. Use Gateway or choose a compatible profile."
+        MeshCloudRestriction.ACCESS in reasons -> "OpenRouter denied 3D access. Check the key’s permissions and Global region, or use Gateway."
+        MeshCloudRestriction.CHANGED in reasons -> "OpenRouter settings changed. Check the profile again or use Gateway."
         else -> "OpenRouter 3D cannot enforce this routing policy. Use Gateway or choose a compatible profile."
     }
 )

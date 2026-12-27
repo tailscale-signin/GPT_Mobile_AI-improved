@@ -107,10 +107,8 @@ internal fun chatStudios(
         !hasNewerHistory &&
         imageModeAllowed &&
         startupReady
-    val imageFiles = remember(selectedAttachments) {
-        selectedAttachments.filter {
-            it.status == ChatAttachmentDraft.Status.Ready && (it.attachment?.mimeType ?: it.mimeType).startsWith("image/")
-        }.map { it.sourceFilePath }
+    val imageFiles = remember(chatViewModel, selectedAttachments) {
+        chatViewModel.studioReferences(selectedAttachments)
     }
     fun openMesh() {
         val text = chatViewModel.question.text.toString()
@@ -121,7 +119,7 @@ internal fun chatStudios(
             original = text
         )
         mesh.show(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() })
-        if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four ready photos are included. Other attachments stay in the draft."
+        if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four eligible photos are included. Local-only photos and other attachments stay in the chat draft."
     }
     val canReviewImages = imageAllowed && imageFiles.size == selectedAttachments.size && imageFiles.size <= 8
     fun imageForm(explicit: Boolean): StudioForm? = studio.composer.resolve(

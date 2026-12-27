@@ -208,7 +208,7 @@ internal fun MeshConnections(session: MeshSession, generate: Boolean, gateway: (
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         session.cloudNotice?.let {
-            Text("Privacy settings kept", color = colors.primary, style = MaterialTheme.typography.titleSmall)
+            Text("OpenRouter unavailable", color = colors.primary, style = MaterialTheme.typography.titleSmall)
             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mesh.privacy"))
         }
         OutlinedButton(

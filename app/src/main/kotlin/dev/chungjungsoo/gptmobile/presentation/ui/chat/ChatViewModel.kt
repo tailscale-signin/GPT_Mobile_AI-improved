@@ -5491,6 +5491,8 @@ class ChatViewModel @Inject constructor(
         _indexStates.update { states -> states.mapIndexed { index, value -> if (index == assistantIndex) platformIndex else value } }
     }
 
+    internal fun studioReferences(drafts: List<ChatAttachmentDraft>): List<String> = drafts.studioPhotoPaths(privatePhotoPaths)
+
     private fun localExtractionOnly(): Boolean {
         val room = _chatRoom.value
         return room.privacyModeLocked ||

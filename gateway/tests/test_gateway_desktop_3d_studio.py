@@ -278,6 +278,43 @@ class StudioTest(unittest.TestCase):
             self.backend.output = model(mapped)
             self.qualify(client)
 
+    def test_invalid_vertex_streams_cannot_qualify_the_gpu_or_publish_a_model(self):
+        # Recreate a backend that returned a complete GLB with unreadable vertex data.
+        # Android reads the last coordinate too, even while only inspecting the file.
+        def replace_value(data, offset, value):
+            glb = bytearray(data)
+            binary = 28 + struct.unpack_from('<I', glb, 12)[0]
+            struct.pack_into('<f', glb, binary + offset, value)
+            return bytes(glb)
+
+        bad_uv = replace_value(model(), 36 + 20, float('nan'))
+        colours = model(lambda d: d['meshes'][0]['primitives'][0]['attributes'].update(COLOR_0=0))
+        damaged = {
+            'nonfinite UV': bad_uv,
+            'VEC2 normal': model(lambda d: d['meshes'][0]['primitives'][0]['attributes'].update(NORMAL=1)),
+            'VEC2 colour': model(lambda d: d['meshes'][0]['primitives'][0]['attributes'].update(COLOR_0=1)),
+            'normalized position': model(lambda d: d['accessors'][0].update(normalized=True)),
+            'out of range colour': replace_value(colours, 12, 1.5),
+        }
+        with self.client() as client:
+            for name, content in damaged.items():
+                with self.subTest(stream=name):
+                    self.backend.output = content
+                    uid = str(uuid.uuid4())
+                    client.post(JOBS, json=dict(id=uid, operation='smoke')).raise_for_status()
+                    path = JOBS + '/' + uid
+                    self.assertEqual(self.wait(client, 'failed', path)['artifacts'], [])
+                    self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+                    self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 409)
+            # The unchanged fixture values lie in [0, 1] and remain valid as RGB.
+            self.backend.output = colours
+            self.qualify(client)
+            self.backend.output = bad_uv
+            client.post(JOBS, json=REQUEST).raise_for_status()
+            self.assertEqual(self.wait(client, 'failed')['artifacts'], [])
+            self.assertEqual(client.get(FILE).status_code, 404)
+            self.assertEqual(self.backend.cancelled, [])
+
     def test_disconnected_gpu_during_discovery_leaves_blender_available(self):
         original = self.backend.dispatch
         calls = []
@@ -542,11 +579,10 @@ class StudioTest(unittest.TestCase):
         self.assertIsNone(mesh_progress(frame, 'other'))
         self.assertEqual(mesh_progress(frame, UID)[0], 37)
 
-    def test_native_dispatch_manager_and_save_only_verified_artifacts(self):
+    @contextmanager
+    def native_dispatch(self):
         from desktop.mesh_studio import manager_request
         from desktop.native_bridge import dispatch
-        source = self.root / 'asset.png'
-        source.write_bytes(png())
 
         with self.client(shared=True) as client:
             class SupervisorHTTP:
@@ -571,29 +607,63 @@ class StudioTest(unittest.TestCase):
                 return dispatch(self.root, 'gateway-3d-studio', dict(action=action, **kw), None)
 
             with patch('desktop.native_bridge.request', transport), patch.object(Path, 'home', return_value=self.root):
-                self.assertTrue(run('models')['comfyui'])
-                test_id = str(uuid.uuid4())
-                with self.assertRaises(ValueError):
-                    run('submit', id=test_id, operation='smoke', path=str(source))
-                run('submit', id=test_id, operation='smoke')
-                for _ in range(150):
-                    if run('read', id=test_id)['status'] == 'completed':
-                        break
-                    time.sleep(.05)
-                self.assertTrue(run('models')['qualified'])
-                with self.assertRaises(ValueError):
-                    run('submit', id=UID, operation='generate', path='relative.png')
-                run('submit', id=UID, operation='generate', path=str(source), options={}, faces=10000)
-                for _ in range(150):
-                    if run('read', id=UID)['status'] == 'completed':
-                        break
-                    time.sleep(.05)
-                self.assertEqual(run('jobs')['jobs'][0]['status'], 'completed')
-                result = Path(run('save', id=UID)['path'])
-                self.assertEqual(result.parent, self.root / 'Documents' / 'NexusAI-3D')
-                self.assertEqual(result.read_bytes(), model())
-                self.assertNotEqual(result, Path(run('save', id=UID)['path']))
-                self.assertFalse(list(self.root.glob('studio-3d-*.bin')))
+                yield run
+
+    def test_native_dispatch_manager_and_save_only_verified_artifacts(self):
+        source = self.root / 'asset.png'
+        source.write_bytes(png())
+        with self.native_dispatch() as run:
+            self.assertTrue(run('models')['comfyui'])
+            test_id = str(uuid.uuid4())
+            with self.assertRaises(ValueError):
+                run('submit', id=test_id, operation='smoke', path=str(source))
+            run('submit', id=test_id, operation='smoke')
+            for _ in range(150):
+                if run('read', id=test_id)['status'] == 'completed':
+                    break
+                time.sleep(.05)
+            self.assertTrue(run('models')['qualified'])
+            with self.assertRaises(ValueError):
+                run('submit', id=UID, operation='generate', path='relative.png')
+            run('submit', id=UID, operation='generate', path=str(source), options={}, faces=10000)
+            for _ in range(150):
+                if run('read', id=UID)['status'] == 'completed':
+                    break
+                time.sleep(.05)
+            self.assertEqual(run('jobs')['jobs'][0]['status'], 'completed')
+            result = Path(run('save', id=UID)['path'])
+            self.assertEqual(result.parent, self.root / 'Documents' / 'NexusAI-3D')
+            self.assertEqual(result.read_bytes(), model())
+            self.assertNotEqual(result, Path(run('save', id=UID)['path']))
+            self.assertFalse(list(self.root.glob('studio-3d-*.bin')))
+
+    @unittest.skipUnless(os.getenv('NEXUS_TEST_BLENDER') == '1', 'Set NEXUS_TEST_BLENDER=1 for real Blender.')
+    def test_native_glb_to_verified_png_through_local_blender(self):
+        from v14.mesh_blender import process_glb
+        self.render = process_glb
+        source = self.root / 'Imported model.GLB'
+        source.write_bytes(model())
+        with self.native_dispatch() as run:
+            self.assertIn('render', run('models')['operations'])
+            run('submit', id=UID, operation='render', path=str(source),
+                options=dict(size=512, samples=4, device='cpu'))
+            for _ in range(200):
+                job = run('read', id=UID)
+                if job['status'] not in ('queued', 'running'):
+                    break
+                time.sleep(.3)
+            self.assertEqual(job['status'], 'completed', job['message'])
+            self.assertEqual(job['metadata']['device'], 'CPU')
+            receipt, = job['artifacts']
+            result = Path(run('save', id=UID)['path'])
+            self.assertEqual(result.parent, self.root / 'Documents' / 'NexusAI-3D')
+            self.assertTrue(result.name.startswith(UID[:8] + '-') and result.name.endswith('-preview.png'))
+            data = result.read_bytes()
+            self.assertEqual(data[:8], PNG)
+            self.assertEqual(struct.unpack_from('>II', data, 16), (512, 512))
+            self.assertEqual(receipt['bytes'], len(data))
+            self.assertEqual(receipt['sha256'], hashlib.sha256(data).hexdigest())
+            self.assertFalse(list(self.root.glob('studio-3d-*.bin')))
 
     @unittest.skipUnless(os.getenv('NEXUS_TEST_BLENDER') == '1', 'Set NEXUS_TEST_BLENDER=1 for real Blender.')
     def test_android_photo_to_glb_to_real_blender_over_v1(self):

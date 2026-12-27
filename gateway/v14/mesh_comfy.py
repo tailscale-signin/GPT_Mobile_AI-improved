@@ -1,6 +1,7 @@
 """Local, server-owned TRELLIS.2 graph for the Windows 3D Studio worker."""
 import base64
 import json
+import math
 import os
 import re
 import struct
@@ -207,14 +208,50 @@ def generated_model(data, *, smoke=False):
         else:
             visible = set(range(len(doc['meshes'])))
         require(visible, error, 502)
+        # validate_glb has bounded each accessor and checked the position and
+        # index values. Match Android's remaining per-vertex checks here, before
+        # a job can unlock personal images or deliver an unreadable result.
+        checked = set()
+
+        def attribute(index, semantic):
+            accessor = item(doc['accessors'], index)
+            if (index, semantic) in checked:
+                return
+            checked.add((index, semantic))
+            vector = accessor['type']
+            kind = accessor['componentType']
+            if semantic == 'TEXCOORD_0':
+                require(vector == 'VEC2' and kind in (5121, 5123, 5126), error, 502)
+            elif semantic == 'COLOR_0':
+                require(vector in ('VEC3', 'VEC4') and kind in (5121, 5123, 5126), error, 502)
+            else:
+                require(vector == 'VEC3' and kind == 5126, error, 502)
+            unit = {5121: 1, 5123: 2, 5126: 4}[kind]
+            offset = accessor.get('byteOffset', 0)
+            view = item(doc['bufferViews'], accessor['bufferView'])
+            require(accessor.get('normalized', False) is (kind != 5126) and offset % unit == 0
+                    and view.get('byteStride', 0) % 4 == 0, error, 502)
+            if kind != 5126 or semantic == 'POSITION':
+                return
+            record = struct.Struct('<' + vector[-1] + 'f')
+            stride = view.get('byteStride', record.size)
+            start = view.get('byteOffset', 0) + offset
+            colour = semantic == 'COLOR_0'
+            for i in range(accessor['count']):
+                values = record.unpack_from(binary, start + i * stride)
+                if not all(map(math.isfinite, values)) or (colour and (min(values) < 0 or max(values) > 1)):
+                    raise ImageError(error, 502)
+
         sources = set()
         for mesh in visible:
             for primitive in item(doc['meshes'], mesh)['primitives']:
                 require('targets' not in primitive, error, 502)
-                uv = item(doc['accessors'], primitive['attributes']['TEXCOORD_0'])
-                kind = uv['componentType']
-                require(uv['type'] == 'VEC2' and kind in (5121, 5123, 5126)
-                        and uv.get('normalized', False) is (kind != 5126), error, 502)
+                attributes = primitive['attributes']
+                attribute(attributes['POSITION'], 'POSITION')
+                attribute(attributes['TEXCOORD_0'], 'TEXCOORD_0')
+                for name in ('NORMAL', 'COLOR_0'):
+                    if name in attributes:
+                        attribute(attributes[name], name)
                 material = item(doc['materials'], primitive['material'])
                 color = material['pbrMetallicRoughness']['baseColorTexture']
                 sources.add(item(doc['textures'], color['index'])['source'])
@@ -244,7 +281,7 @@ class MeshComfy(Comfy):
         gpu = next(iter(system.get('devices') or []), {})
         require(gpu.get('name', gpu.get('type')) == stats['device'] and gpu.get('type') != 'cpu',
                 'GPU changed during discovery. Check the device and refresh.', 409)
-        self.setup = fingerprint(['textured-scene-v3', self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
+        self.setup = fingerprint(['textured-scene-v4', self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
                                   {k: system.get('system', {}).get(k) for k in
                                    ('comfyui_version', 'pytorch_version', 'python_version', 'argv')},
                                   workflow('sample', encoder, **SMOKE_OPTIONS), SMOKE_PNG.hex()])

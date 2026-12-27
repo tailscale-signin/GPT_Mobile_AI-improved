@@ -89,7 +89,7 @@ internal class MeshStageScenario(
 
     private fun offer(cloud: Boolean): JsonObject {
         val doc = if (cloud) {
-            """{"data":[{"id":"$HY_MODEL","input_modalities":[{"type":"text"}],"pricing":{"request":"1.00"},
+            """{"data":[{"id":"$HY_MODEL","input_modalities":[{"type":"text"},{"type":"image"}],"pricing":{"request":"1.00","image_request":"1.50"},
                 "supported_parameters":{"output_format":{"values":["glb"]},"face_count":{"min":3000,"max":50000}}}]}"""
         } else {
             """{"schemaVersion":1,"operations":["smoke","generate","render"],"comfyui":true,"qualified":$qualified,"blender":true}"""
@@ -99,6 +99,7 @@ internal class MeshStageScenario(
 
     private suspend fun complete(row: MeshRecord, inputs: List<MeshInput>) {
         val stage = if (row.engine?.cloud == true) "cloud" else row.operation
+        if (stage == "cloud" && restricted) throw MeshCloudBlocked(setOf(MeshCloudRestriction.ZERO_RETENTION))
         operations.add(stage)
         withContext(Dispatchers.IO) {
             library.load()
@@ -225,9 +226,25 @@ internal class MeshStageScenario(
         bitmap.eraseColor(0xff44aacc.toInt())
         photo.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         bitmap.recycle()
-        runOnIdle { session.show(draft.copy(photos = listOf(MeshInput(path = photo.path)))) }
+        val reference = draft.copy(photos = listOf(MeshInput(path = photo.path)))
+        runOnIdle { session.show(reference) }
+        click("mesh.cloud")
+        settled()
+        // Tightening privacy after reviewing a price must leave the reference in the draft.
+        runOnIdle { restricted = true }
+        click("mesh.submit")
+        settled()
+        onNodeWithTag("mesh.privacy").assertExists()
+        onNodeWithTag("mesh.submit").assertDoesNotExist()
+        assertFalse(session.cloudEnabled)
+        assertNull(session.engine)
+        assertEquals(reference, session.draft)
+        assertTrue(photo.isFile)
+        assertEquals(listOf("cloud"), operations)
+        assertEquals(1, accepted.size)
         click("mesh.gateway")
         settled()
+        onNodeWithTag("mesh.privacy").assertDoesNotExist()
         onNodeWithTag("mesh.submit").assertIsNotEnabled()
         click("mesh.test")
         waitUntil(15000) {

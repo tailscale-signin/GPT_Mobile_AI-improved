@@ -59,6 +59,7 @@ import org.junit.Test
 /** Exercises the real chat and Hilt session. No account, repository credentials or engine are needed. */
 class MeshChatEntryInstrumentedTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private var pausedForStudio = false
 
     @Test fun single() = exercise(NewChatType.SINGLE)
 
@@ -131,7 +132,7 @@ class MeshChatEntryInstrumentedTest {
                                     ready.set(model to mesh)
                                 }
                                 if (configured) {
-                                    if (voice) Transcript(model) else ChatScreen(chatViewModel = model, onBackAction = {})
+                                    if (voice) Transcript(model, mesh) else ChatScreen(chatViewModel = model, onBackAction = {})
                                     scenario.value?.Panel()
                                 }
                             }
@@ -140,8 +141,24 @@ class MeshChatEntryInstrumentedTest {
                 }
             }
         }
-        compose.waitUntil(30000) { ready.get()?.second?.privateMode == privateChat }
+        // The model is seeded before the destination and its composer enter composition.
+        compose.waitUntil(30000) {
+            ready.get()?.second?.privateMode == privateChat &&
+                compose.onAllNodes(hasTestTag("chat_attach")).fetchSemanticsNodes().isNotEmpty()
+        }
         val (model, mesh) = checkNotNull(ready.get())
+        fun checkWorkspace() {
+            compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
+            withinStudio("3D Studio").assertExists()
+            withinStudio("Library").assertIsEnabled()
+            if (privateChat) withinStudio("Create").assertDoesNotExist() else withinStudio("Create").assertIsEnabled()
+            if (voice) {
+                compose.runOnIdle {
+                    assertTrue("Opening 3D Studio must pause voice capture", pausedForStudio)
+                    pausedForStudio = false
+                }
+            }
+        }
         if (voice) compose.onNodeWithTag("voice_chat_transcript").assertIsDisplayed()
         if (landing) compose.onNodeWithTag("research_launcher").assertExists()
         compose.onNodeWithTag("mesh.open").assertDoesNotExist()
@@ -150,7 +167,7 @@ class MeshChatEntryInstrumentedTest {
         if (landing) attach.performScrollTo()
         attach.assertIsEnabled().performClick()
         compose.onNodeWithText("3D Studio Alpha").performClick()
-        compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
+        checkWorkspace()
         compose.onNodeWithTag("mesh.import").performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(mode, model.chatRoom.value.conversationMode)
@@ -169,6 +186,7 @@ class MeshChatEntryInstrumentedTest {
         val shortcut = compose.onNodeWithTag("mesh.open")
         if (landing) shortcut.performScrollTo()
         shortcut.assertIsDisplayed().performClick()
+        checkWorkspace()
         verifyReview(mesh, hint, hint, privateChat)
         closeStudio()
         val command = if (landing) "/3D\nbrass camera" else "/3d brass camera"
@@ -178,6 +196,7 @@ class MeshChatEntryInstrumentedTest {
         } else {
             compose.onNodeWithTag("chat_send").assertIsEnabled().performClick()
         }
+        checkWorkspace()
         verifyReview(mesh, command, "brass camera", privateChat)
         val stages = compose.runOnIdle {
             // Keep the exact mode and creation time without writing a fixture chat to Room.
@@ -280,10 +299,8 @@ class MeshChatEntryInstrumentedTest {
     }
 
     private fun verifyReview(mesh: MeshSession, original: String, prompt: String, privateChat: Boolean) {
-        compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
         compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
         if (privateChat) {
-            withinStudio("Create").assertDoesNotExist()
             compose.onNodeWithTag("mesh.gateway").assertDoesNotExist()
             compose.onNodeWithTag("mesh.cloud").assertDoesNotExist()
             compose.onNodeWithText("On-device viewing only", substring = true).assertExists()
@@ -326,14 +343,17 @@ class MeshChatEntryInstrumentedTest {
     }
 
     @Composable
-    private fun Transcript(model: ChatViewModel) {
+    private fun Transcript(model: ChatViewModel, mesh: MeshSession) {
         VoiceTranscriptScreen(
             model = model,
             profileName = "Offline fixture",
             status = "Paused",
             session = VoiceState(),
             captions = false,
-            controls = VoiceMessageControls(null, VoicePhase.PAUSED, true, { _, _ -> }, {}, {}),
+            controls = VoiceMessageControls(null, VoicePhase.PAUSED, true, { _, _ -> }, {}, pauseCapture = {
+                // Ignore routine pauses due to composer focus. Count only a visible Studio.
+                if (mesh.visible) pausedForStudio = true
+            }),
             spokenReplies = false,
             changeSpokenReplies = {},
             showVoice = {},

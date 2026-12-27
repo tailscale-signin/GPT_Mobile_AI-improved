@@ -43,5 +43,10 @@ internal fun ChatAttachmentDraft.isChatPhoto(): Boolean = attachment?.isChatPhot
     mimeType.startsWith("image/", ignoreCase = true) || (mimeType.isBlank() && chatImageName(sourceFilePath))
     )
 
+/** A photo imported for extraction keeps that restriction even after unlocking a new chat. */
+internal fun List<ChatAttachmentDraft>.studioPhotoPaths(extractionOnly: Set<String>): List<String> =
+    filter { it.status == ChatAttachmentDraft.Status.Ready && it.sourceFilePath !in extractionOnly && it.isChatPhoto() }
+        .map { it.sourceFilePath }
+
 private fun chatImageName(path: String) = path.substringAfterLast('.', "").lowercase() in
     setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif", "avif")

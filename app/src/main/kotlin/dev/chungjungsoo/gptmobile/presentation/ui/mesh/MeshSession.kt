@@ -265,7 +265,18 @@ internal class MeshSession(
         currentCoroutineContext().ensureActive()
         val row = proposal.copy(roomId = room?.id ?: 0, roomCreated = room?.createdAt ?: 0)
         val inputs = if (form.source != null) listOf(MeshInput()) else form.photos
-        manager.start(row, inputs)
+        try {
+            manager.start(row, inputs)
+        } catch (blocked: MeshCloudBlocked) {
+            currentCoroutineContext().ensureActive()
+            // Policy may change after discovery. Keep the reviewed inputs and require a fresh choice.
+            cloudEnabled = false
+            engines = emptyList()
+            engine = null
+            cloudNotice = blocked.message
+            return@action
+        }
+        currentCoroutineContext().ensureActive()
         showResult(row.id)
         accepted(row, form)
     }

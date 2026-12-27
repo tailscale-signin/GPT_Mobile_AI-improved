@@ -91,6 +91,19 @@ internal fun meshCloudRouting(endpoint: String, policy: StudioRouterPolicy): Jso
     return JsonObject(params.filterKeys { it in setOf("only", "ignore", "order", "allow_fallbacks", "data_collection") })
 }
 
+/** A Global URL can still have a region-restricted key. A 403 is not evidence of a retention rule. */
+internal suspend fun meshModels(cloud: Boolean, fetch: suspend (String) -> JsonObject): JsonObject = try {
+    fetch((if (cloud) ROUTER_3D else MESH_PATH) + "/models")
+} catch (e: StudioHttpFailure) {
+    if (cloud && e.code == 403) throw MeshCloudBlocked(setOf(MeshCloudRestriction.ACCESS))
+    throw e
+}
+
+/** Re-resolve account and profile rules rather than dispatching bytes prepared with a stale policy. */
+internal fun confirmMeshRouting(reviewed: JsonObject, current: JsonObject) {
+    if (current != reviewed) throw MeshCloudBlocked(setOf(MeshCloudRestriction.CHANGED))
+}
+
 internal suspend fun <T> meshCandidates(profiles: List<T>, probe: suspend (T) -> MeshEngine): List<MeshEngine> {
     val found = mutableListOf<MeshEngine>()
     val blocked = mutableSetOf<MeshCloudRestriction>()
@@ -142,7 +155,7 @@ internal suspend fun MeshRecord.checkMeshAccess(
 internal suspend fun MeshRecord.uploadBody(dir: File, policy: JsonObject, models: suspend (String) -> JsonObject): JsonObject {
     check(phase == "queued" && remote.isEmpty())
     val reviewed = requireNotNull(engine)
-    val capabilities = models((if (reviewed.cloud) ROUTER_3D else MESH_PATH) + "/models")
+    val capabilities = meshModels(reviewed.cloud, models)
     val current = discoverMesh(capabilities, reviewed.uid, reviewed.authority, reviewed.name, reviewed.cloud)
     confirmCurrentOffer(current)
     val inputs = List(refs) { File(dir, "ref-$it") }
@@ -244,7 +257,7 @@ class MeshManager @Inject constructor(
         val found = meshCandidates(profiles(cloud)) { profile ->
             if (cloud) routing(profile)
             val client = providers.transport(profile, route(cloud))
-            val doc = client.json((if (cloud) ROUTER_3D else MESH_PATH) + "/models")
+            val doc = meshModels(cloud) { client.json(it) }
             discoverMesh(doc, profile.uid, client.authority, profile.name.take(64), cloud)
         }
         if (found.isEmpty()) {
@@ -255,24 +268,38 @@ class MeshManager @Inject constructor(
 
     private suspend fun owner(row: MeshRecord) = row.checkMeshAccess(privacy.state.value.enabled, library.records.value, rooms::getChatRoom)
 
+    private suspend fun selectedProfile(engine: MeshEngine): PlatformV2 =
+        profiles(engine.cloud).singleOrNull { it.uid == engine.uid }
+            ?: if (engine.cloud) {
+                throw MeshCloudBlocked(setOf(MeshCloudRestriction.CHANGED))
+            } else {
+                error("3D · Gateway profile unavailable. Select the engine again.")
+            }
+
     private suspend fun authorize(row: MeshRecord, policy: JsonObject) {
         val engine = requireNotNull(row.engine)
-        val fresh = profiles(engine.cloud).single { it.uid == engine.uid }
-        check(providers.transport(fresh, route(engine.cloud)).authority == engine.authority)
-        if (engine.cloud) check(routing(fresh) == policy)
+        val fresh = selectedProfile(engine)
+        if (engine.cloud) confirmMeshRouting(policy, routing(fresh))
+        engine.checkAuthority(providers.transport(fresh, route(engine.cloud)).authority)
         val live = library.records.value.singleOrNull { it.id == row.id }
         check(live != null && live.active == row.active) { "3D · Tracking changed. Open the job again." }
         // Only a freshly queued job crossing the POST boundary is about to send user bytes.
         owner(if (row.phase == "queued" && live.phase == "sending") row else live)
     }
 
+    private fun MeshEngine.checkAuthority(current: String) {
+        if (current == authority) return
+        if (cloud) throw MeshCloudBlocked(setOf(MeshCloudRestriction.CHANGED))
+        error("3D · Gateway profile or pairing changed. Select the engine again.")
+    }
+
     private suspend fun bind(row: MeshRecord): Pair<StudioTransport, JsonObject> {
         val engine = requireNotNull(row.engine)
         owner(row)
-        val profile = profiles(engine.cloud).single { it.uid == engine.uid }
+        val profile = selectedProfile(engine)
         val policy = if (engine.cloud) routing(profile) else JsonObject(emptyMap())
         val client = providers.transport(profile, route(engine.cloud)) { authorize(row, policy) }
-        check(client.authority == engine.authority) { "3D · Profile or pairing changed. Select the engine again." }
+        engine.checkAuthority(client.authority)
         return client to policy
     }
 
@@ -281,7 +308,14 @@ class MeshManager @Inject constructor(
         library.load()
         check(inputs.size == row.refs && row.refs <= 4)
         if (row.operation == "smoke") require(!engine.cloud && inputs.isEmpty() && "smoke" in engine.operations)
-        val parent = owner(row)
+        // Binding is local. Reject changed permissions while the form and references are still available.
+        val reviewed = if (engine.cloud) {
+            require(row.operation == "generate")
+            bind(row).second
+        } else {
+            null
+        }
+        val parent = if (engine.cloud) null else owner(row)
         val dir = library.directory(row.id)
         check(dir.mkdirs())
         try {
@@ -295,7 +329,11 @@ class MeshManager @Inject constructor(
                     source.inputStream().use { copyBounded(it, file, engine.limit.toLong()) }
                 }
             }
-            owner(row)
+            if (reviewed != null && inputs.isNotEmpty()) {
+                confirmMeshRouting(reviewed, bind(row).second)
+            } else {
+                owner(row)
+            }
             currentCoroutineContext().ensureActive()
             library.insert(row)
         } catch (error: Exception) {
@@ -345,7 +383,13 @@ class MeshManager @Inject constructor(
                 check(it.phase == "queued")
                 it.copy(phase = "sending", status = "Submitting once", remote = if (engine.cloud) "" else id)
             }
-            val response = client.json(base, body)
+            val response = try {
+                client.json(base, body)
+            } catch (blocked: MeshCloudBlocked) {
+                // The transport's authorization callback runs before the POST. Never label this an uncertain charge.
+                active(id) { it.copy(phase = "failed", status = meshError(blocked)) }
+                return true
+            }
             val remote = safeRemote(response.str("id"), engine.cloud)
             check(engine.cloud || remote == id)
             row = active(id) { it.copy(phase = "running", remote = remote, status = "Submitted") }

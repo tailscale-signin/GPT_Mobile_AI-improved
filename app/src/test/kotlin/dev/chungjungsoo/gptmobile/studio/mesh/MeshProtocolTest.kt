@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import dev.chungjungsoo.gptmobile.studio.StudioHttpFailure
 import dev.chungjungsoo.gptmobile.studio.StudioRouterPolicy
 import io.ktor.utils.io.ByteReadChannel
 import java.io.File
@@ -158,6 +159,53 @@ class MeshProtocolTest {
         }
         assertThrows(CancellationException::class.java) { discover("zdr", "cancel", "next") }
         assertFalse("next" in attempts)
+    }
+
+    @Test
+    fun changedRulesCannotDispatchAStagedRequestUnderThePreviousPolicy() {
+        val deny = OpenRouterProviderRouting(dataCollection = "deny")
+        val approved = meshCloudRouting("", router(deny))
+        confirmMeshRouting(approved, meshCloudRouting("", router(deny, deny.copy(dataCollection = "allow"))))
+        for (policy in listOf(router(), router(deny.copy(only = listOf("approved"))))) {
+            val changed = assertThrows(MeshCloudBlocked::class.java) {
+                confirmMeshRouting(approved, meshCloudRouting("", policy))
+            }
+            assertEquals(setOf(MeshCloudRestriction.CHANGED), changed.reasons)
+            assertTrue("Gateway" in meshError(changed))
+        }
+        val strict = assertThrows(MeshCloudBlocked::class.java) {
+            confirmMeshRouting(approved, meshCloudRouting("", router(deny.copy(zdr = true), deny.copy(zdr = false))))
+        }
+        assertEquals(setOf(MeshCloudRestriction.ZERO_RETENTION), strict.reasons)
+    }
+
+    @Test
+    fun forbiddenKeyOffersGatewayOnlyForCloudAndNeverMasqueradesAsZeroRetention() {
+        fun discover(vararg profiles: String) = runBlocking {
+            meshCandidates(profiles.toList()) { uid ->
+                meshModels(true) { path ->
+                    assertEquals("/alpha/3d/models", path)
+                    if (uid == "denied") throw StudioHttpFailure(403)
+                    doc("{}")
+                }
+                global.copy(uid = uid)
+            }
+        }
+        val denied = assertThrows(MeshCloudBlocked::class.java) { discover("denied") }
+        assertEquals(setOf(MeshCloudRestriction.ACCESS), denied.reasons)
+        assertTrue("Gateway" in meshError(denied))
+        assertFalse("retention" in meshError(denied))
+        assertEquals(listOf(global), discover("denied", global.uid))
+        val lost = assertThrows(MeshCloudBlocked::class.java) {
+            runBlocking { row.uploadBody(folder.root, doc("{}")) { throw StudioHttpFailure(403) } }
+        }
+        assertEquals(denied.reasons, lost.reasons)
+        for ((cloud, code) in listOf(false to 403, true to 401, true to 402, true to 429)) {
+            val error = assertThrows(StudioHttpFailure::class.java) {
+                runBlocking { meshModels(cloud) { throw StudioHttpFailure(code) } }
+            }
+            assertEquals(code, error.code)
+        }
     }
 
     @Test

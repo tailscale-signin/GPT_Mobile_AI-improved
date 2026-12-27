@@ -9,6 +9,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -306,6 +309,15 @@ data class BatchMeta(
     }
 }
 
+/** Transport wrappers can report an unsuccessful row as a response with an HTTP status. */
+internal fun batchResponseFailed(response: JsonElement?): Boolean {
+    val envelope = response as? JsonObject ?: return false
+    val body = envelope["body"] as? JsonObject
+    val error = body?.get("error")?.takeUnless { it == JsonNull } ?: envelope["error"]?.takeUnless { it == JsonNull }
+    val status = (envelope["status_code"] as? JsonPrimitive)?.content?.toIntOrNull()
+    return error != null || (status != null && status >= 400)
+}
+
 data class BatchStatusResponse(
     val meta: BatchMeta,
     val results: List<BatchResultEntry>? = null
@@ -314,7 +326,9 @@ data class BatchStatusResponse(
         if (meta.id != id || meta.status != "completed" || results.isNullOrEmpty()) return false
         // Some status responses omit counts that were available in the job list.
         if (listed.id != id || listed.status != "completed") return false
-        val completed = results.count { it.response != null }
+        val completed = results.count { row ->
+            row.response != null && !batchResponseFailed(Json.parseToJsonElement(row.response))
+        }
         if (!meta.matchesResults(results.size, completed) || !listed.matchesResults(results.size, completed)) return false
         val ids = HashSet<String>()
         return results.all { row ->

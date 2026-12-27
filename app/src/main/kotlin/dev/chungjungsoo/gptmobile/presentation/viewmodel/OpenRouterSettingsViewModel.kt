@@ -32,6 +32,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -617,7 +618,10 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         )
                     }
                     try {
-                        followUp?.record(connection.uid, review.revision, receipt.id, part, review.alerts)
+                        // Finish local bookkeeping for an already accepted charge even during navigation.
+                        withContext(NonCancellable) {
+                            followUp?.record(connection.uid, review.revision, receipt.id, part, review.alerts)
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {

@@ -50,7 +50,8 @@ internal fun BatchAssist(
     selected: BatchModeModel?,
     change: (String) -> Unit,
     choose: (BatchModeModel) -> Unit,
-    ultraEnabled: Boolean = LocalUltraEnabled.current
+    ultraEnabled: Boolean = LocalUltraEnabled.current,
+    restore: (String, BatchModeModel?, Int) -> Unit = { value, _, _ -> change(value) }
 ) {
     val effort = batchEffort(level).availableWhen(ultraEnabled)
     val select: (IntelligenceEffort) -> Unit = { setLevel(it.availableWhen(ultraEnabled).ordinal) }
@@ -85,7 +86,15 @@ internal fun BatchAssist(
     }
     val open = tool ?: return
     val close = { tool = null; template = null }
-    val apply: (String) -> Unit = { change(it); close() }
+    val apply: (String) -> Unit = { next ->
+        val saved = template
+        if (saved == null) {
+            change(next)
+        } else {
+            restore(next, models.singleOrNull { it.id == saved.modelId }, saved.effort.availableWhen(ultraEnabled).ordinal)
+        }
+        close()
+    }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -94,12 +103,14 @@ internal fun BatchAssist(
             Text(open.title, style = MaterialTheme.typography.headlineSmall)
             when (open) {
                 BatchTool.PLANNER -> BatchPlanEditor(effort, apply)
-                BatchTool.TEMPLATE -> BatchTemplateEditor(template, effort, selected, apply)
+                BatchTool.TEMPLATE -> BatchTemplateEditor(
+                    template, template?.effort?.availableWhen(ultraEnabled) ?: effort,
+                    models.singleOrNull { it.id == template?.modelId } ?: selected, apply
+                )
                 BatchTool.LIBRARY -> BatchLibrary(text, effort, selected, models, ultraEnabled) { item, model ->
-                    select(item.effort)
-                    model?.let(choose)
                     if (item.instruction == null) {
-                        apply(item.text)
+                        restore(item.text, model, item.effort.availableWhen(ultraEnabled).ordinal)
+                        close()
                     } else {
                         template = item
                         tool = BatchTool.TEMPLATE

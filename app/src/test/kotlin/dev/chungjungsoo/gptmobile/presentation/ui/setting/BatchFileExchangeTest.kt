@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -45,6 +46,21 @@ class BatchFileExchangeTest {
         )
         assertEquals(BatchOutput("row-1", "null", false), rows.first())
         assertEquals(BatchOutput("row-2", "Rate limited", true), rows.last())
+    }
+
+    @Test
+    fun countedWrapperErrorsMakeItThroughVerificationAndRetrySelection() {
+        val client = OpenRouterBatchClient("fixture")
+        val status = client.parseBatchStatus(
+            """{"id":"job","status":"completed","request_counts":{"total":2,"completed":1,"failed":1},"results":[
+                {"custom_id":"row-1","response":{"status_code":429,"body":{"error":{"message":"Busy"}}}},
+                {"custom_id":"row-2","response":{"status_code":200,"body":{"output_text":"Done"}}}
+            ]}"""
+        )
+        val rows = batchOutputs(requireNotNull(status.exportJson(status.meta)))
+        assertEquals(listOf(true, false), rows.map { it.failed })
+        assertEquals("first", failedBatchDraft(rows, mapOf("row-1" to "first", "row-2" to "second")))
+        assertNull(status.exportJson(status.meta.copy(failedRequests = 2)))
     }
 
     @Test

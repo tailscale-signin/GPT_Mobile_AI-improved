@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.text.StaticLayout
 import android.text.TextPaint
+import dev.chungjungsoo.gptmobile.data.openrouter.batchResponseFailed
 import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -43,13 +44,12 @@ internal fun batchOutputs(raw: String): List<BatchOutput> {
         val envelope = response as? JsonObject
         val body = (envelope?.get("body") as? JsonObject) ?: envelope
         val nested = body?.get("error")?.takeUnless { it == JsonNull }
-        val failure = error ?: nested
+        val failure = error ?: nested ?: envelope?.get("error")?.takeUnless { it == JsonNull }
         val choice = (body?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject
         val content = (choice?.get("message") as? JsonObject)?.get("content")?.takeUnless { it == JsonNull }
             ?: choice?.get("text") ?: body?.get("output_text") ?: body?.get("content")
         val text = (failure as? JsonObject)?.get("message") ?: failure ?: content ?: requireNotNull(response)
-        val httpError = (envelope?.get("status_code") as? JsonPrimitive)?.content?.toIntOrNull()?.let { it >= 400 } == true
-        BatchOutput(id, text.readable(), failure != null || httpError)
+        BatchOutput(id, text.readable(), error != null || batchResponseFailed(response))
     }.sortedBy { it.id.removePrefix("row-").toIntOrNull() ?: Int.MAX_VALUE }
 }
 

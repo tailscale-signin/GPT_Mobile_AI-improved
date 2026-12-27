@@ -1,13 +1,14 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
 internal const val MAX_BATCH_DRAFT_ROWS = 1000
+internal const val MAX_BATCH_JOBS = 100
 
 /** Keep the source line numbers within each submitted part, including internal blank lines. */
 internal fun batchParts(text: String, limit: Int): List<String> {
     require(limit in 1..1000 && text.length <= BATCH_MODE_MAX_CHARS)
     val rows = text.lines()
     val indices = rows.indices.filter { rows[it].isNotBlank() }
-    require(indices.size <= MAX_BATCH_DRAFT_ROWS)
+    require(indices.size <= MAX_BATCH_DRAFT_ROWS && indices.size <= limit * MAX_BATCH_JOBS)
     if (indices.isEmpty()) return emptyList()
     if (indices.size <= limit) return listOf(text)
     return indices.chunked(limit).mapIndexed { index, chunk ->

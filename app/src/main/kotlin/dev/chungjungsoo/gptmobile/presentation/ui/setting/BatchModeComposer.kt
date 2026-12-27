@@ -62,12 +62,15 @@ import dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
 import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
+import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_JOBS
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeBlockReason
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
+
+private class PendingBatchDraft(val text: String, val model: BatchModeModel?, val level: Int)
 
 @Composable
 internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSettingsViewModel, hasDraft: Boolean, editConnection: () -> Unit) {
@@ -92,13 +95,13 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
     val effectiveLevel = level.coerceIn(0, if (features?.ultraIntelligenceEnabled == true) 5 else 4)
     var editor by remember(revision) { mutableStateOf<Int?>(null) }
     var overflow by remember { mutableStateOf(false) }
-    var replacement by remember(revision) { mutableStateOf<String?>(null) }
+    var replacement by remember(revision, state.catalog) { mutableStateOf<PendingBatchDraft?>(null) }
     val rows = remember(prompts) { if (prompts.isEmpty()) emptyList() else prompts.lines() }
     val count = rows.count { it.isNotBlank() }
     val limit = state.settings.batchSize.coerceIn(1, 1000)
     val parts = (count + limit - 1) / limit
     val active = state.batches.count { !it.finished }
-    val allowed = blocked == null && state.canSubmitBatch && selected != null && !overflow && count in 1..MAX_BATCH_DRAFT_ROWS
+    val allowed = blocked == null && state.canSubmitBatch && selected != null && !overflow && count in 1..MAX_BATCH_DRAFT_ROWS && parts <= MAX_BATCH_JOBS
     val scroll = rememberLazyListState()
     val accent = batchAccent()
     val haptic = LocalHapticFeedback.current
@@ -109,9 +112,23 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             vm.editBatchText(next)
         }
     }
-    val stage: (String) -> Unit = { next ->
-        if (prompts.isNotBlank() && next != prompts) replacement = next else replace(next)
+    fun accept(next: PendingBatchDraft) {
+        if (!vm.state.value.batchLoading && vm.state.value.revision == revision) {
+            replace(next.text)
+            if (!overflow) {
+                next.model?.let { selectedId = it.id }
+                level = next.level
+            }
+        }
     }
+    fun propose(next: PendingBatchDraft) {
+        if (prompts.isNotBlank() && (next.text != prompts || next.model != null && next.model != selected || next.level != effectiveLevel)) {
+            replacement = next
+        } else {
+            accept(next)
+        }
+    }
+    val stage: (String) -> Unit = { propose(PendingBatchDraft(it, null, effectiveLevel)) }
     LaunchedEffect(revision, blocked) {
         if (blocked == null && (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt > 900_000)) vm.refreshCatalog()
     }
@@ -202,7 +219,8 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                     if (!state.batchLoading) {
                         BatchAssist(
                             prompts, effectiveLevel, { level = it }, models, selected, stage, { selectedId = it.id },
-                            ultraEnabled = features?.ultraIntelligenceEnabled == true
+                            ultraEnabled = features?.ultraIntelligenceEnabled == true,
+                            restore = { value, model, effort -> propose(PendingBatchDraft(value, model, effort)) }
                         )
                     }
                 }
@@ -211,6 +229,9 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                     state.batchNotice?.let { Text(it, color = accent) }
                     if (state.batchUnconfirmed) TextButton(onClick = { jobs = true }) { Text("Check jobs before resubmitting") }
                 }
+            }
+            if (parts > MAX_BATCH_JOBS) {
+                TextButton(onClick = editConnection) { Text("At most 100 jobs per review. Increase your batch limit or shorten this list.") }
             }
             if (overflow || count > MAX_BATCH_DRAFT_ROWS) {
                 Text("Use up to 1,000 requests and 65,536 characters. Edit the list to continue.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
@@ -246,9 +267,12 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
         FadingAlertDialog(
             onDismissRequest = { replacement = null },
             title = { Text("Replace this draft?") },
-            text = { Text("The new list has ${next.lineSequence().count { it.isNotBlank() }} prompts. Your current unsent list will be replaced.") },
+            text = {
+                val model = next.model?.title ?: selected?.title ?: "No model selected"
+                Text("${next.text.lineSequence().count { it.isNotBlank() }} prompts · $model · ${batchEffort(next.level).title}. Your current unsent list will be replaced.")
+            },
             confirmButton = {
-                TextButton(enabled = !state.batchLoading, onClick = { replace(next); replacement = null }) { Text("Replace draft") }
+                TextButton(enabled = !state.batchLoading, onClick = { accept(next); replacement = null }) { Text("Replace draft") }
             },
             dismissButton = { TextButton(onClick = { replacement = null }) { Text("Keep draft") } }
         )

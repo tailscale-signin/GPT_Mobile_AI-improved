@@ -76,6 +76,8 @@ class BatchPlanTest {
             }
         }
         assertEquals(0, calls)
+        assertEquals(100, batchParts("a\n".repeat(100), 1).size)
+        assertThrows(IllegalArgumentException::class.java) { batchParts("a\n".repeat(101), 1) }
         assertThrows(IllegalArgumentException::class.java) { batchParts("a\n".repeat(1001), 100) }
         assertThrows(IllegalArgumentException::class.java) { batchParts("a".repeat(65537), 1) }
         assertTrue(batchParts("\n   ", 2).isEmpty())

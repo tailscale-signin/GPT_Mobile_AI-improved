@@ -124,17 +124,24 @@ internal fun BatchJobs(
     }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         state.batchNotice?.let { notice -> item { Text(notice, color = batchAccent()) } }
-        if (state.batchError || unavailable) item {
-            Text(if (unavailable) "Couldn’t verify the complete results. Refresh Jobs and try again." else "Couldn’t update jobs. Check your connection.", color = MaterialTheme.colorScheme.error)
+        if (state.batchError || unavailable) {
+            item {
+                Text(if (unavailable) "Couldn’t verify the complete results. Refresh Jobs and try again." else "Couldn’t update jobs. Check your connection.", color = MaterialTheme.colorScheme.error)
+            }
         }
-        if (state.batchUnconfirmed) item {
-            Text("Check your account for the last request. Refresh manually before reviewing any remaining prompts.")
+        if (state.batchUnconfirmed) {
+            item {
+                Text("Check your account for the last request. Refresh manually before reviewing any remaining prompts.")
+            }
         }
         if (active != null) item { BatchProgress(active) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent jobs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { unavailable = false; vm.refreshBatches() }, enabled = !state.batchLoading && !reading, modifier = Modifier.testTag("batch_refresh")) {
+                TextButton(onClick = {
+                    unavailable = false
+                    vm.refreshBatches()
+                }, enabled = !state.batchLoading && !reading, modifier = Modifier.testTag("batch_refresh")) {
                     Icon(Icons.Rounded.Refresh, null)
                     Text("Refresh")
                 }
@@ -146,9 +153,11 @@ internal fun BatchJobs(
                 Button(onClick = create) { Text("Create batch") }
             }
         }
-        if (failures != null) item {
-            OutlinedButton(onClick = { explore(failures) }, enabled = !reading && !state.batchLoading, modifier = Modifier.fillMaxWidth()) {
-                Text("Review ${failures.failedRequests} failed requests  →")
+        if (failures != null) {
+            item {
+                OutlinedButton(onClick = { explore(failures) }, enabled = !reading && !state.batchLoading, modifier = Modifier.fillMaxWidth()) {
+                    Text("Review ${failures.failedRequests} failed requests  →")
+                }
             }
         }
         items(state.batches, key = { it.id }) { job ->

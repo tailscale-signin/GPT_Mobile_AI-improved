@@ -72,7 +72,12 @@ class BatchPlanTest {
         var calls = 0
         for (invalid in listOf(review.copy(jobs = 1), review.copy(level = 6), review.copy(level = -1))) {
             assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { dispatchBatchPlan(invalid, draft, 2, { calls++; BatchMeta("job", "paid") }, { _, _, _ -> }) }
+                runBlocking {
+                    dispatchBatchPlan(invalid, draft, 2, {
+                        calls++
+                        BatchMeta("job", "paid")
+                    }, { _, _, _ -> })
+                }
             }
         }
         assertEquals(0, calls)
@@ -93,7 +98,9 @@ class BatchPlanTest {
             }
             override suspend fun read(secretRef: String) = files[secretRef]?.copyOf()
             override suspend fun references() = files.keys.toSet()
-            override suspend fun delete(secretRef: String) { files.remove(secretRef) }
+            override suspend fun delete(secretRef: String) {
+                files.remove(secretRef)
+            }
         }
         val context = RuntimeEnvironment.getApplication()
         val large = "雪".repeat(65520) + "\n\nlast"

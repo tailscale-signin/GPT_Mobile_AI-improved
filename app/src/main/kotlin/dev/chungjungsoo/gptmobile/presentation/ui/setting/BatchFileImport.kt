@@ -44,27 +44,29 @@ internal fun BatchFileImport(change: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            loading = true
-            try {
-                read = withContext(Dispatchers.IO) {
-                    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                        if (it.moveToFirst()) it.getString(0) else null
-                    }
-                    val extension = name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotEmpty() }
-                        ?: when (resolver.getType(uri)) {
-                            SHEET_TYPE -> "xlsx"
-                            "text/csv" -> "csv"
-                            else -> "txt"
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                try {
+                    read = withContext(Dispatchers.IO) {
+                        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                            if (it.moveToFirst()) it.getString(0) else null
                         }
-                    requireNotNull(resolver.openInputStream(uri)).use { batchReadTable(it, extension) }
+                        val extension = name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotEmpty() }
+                            ?: when (resolver.getType(uri)) {
+                                SHEET_TYPE -> "xlsx"
+                                "text/csv" -> "csv"
+                                else -> "txt"
+                            }
+                        requireNotNull(resolver.openInputStream(uri)).use { batchReadTable(it, extension) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed = true
+                } finally {
+                    loading = false
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                failed = true
-            } finally {
-                loading = false
             }
         }
     }

@@ -131,7 +131,9 @@ private fun readWorkbook(bytes: ByteArray): BatchTable {
     strings?.let { raw ->
         readTags(raw) { xml, start ->
             when (xml.name) {
-                "si" -> if (start) content.clear() else {
+                "si" -> if (start) {
+                    content.clear()
+                } else {
                     require(shared.size < 100_000)
                     shared.add(content.toString())
                 }

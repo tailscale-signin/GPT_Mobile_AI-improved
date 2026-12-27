@@ -102,7 +102,9 @@ internal fun checkBatch(text: String, level: Int): BatchChecks {
                         val other = prior.split(' ')
                         words.size == other.size && words.indices.count { words[it] != other[it] } <= 1
                     }
-                } else false
+                } else {
+                    false
+                }
                 if (key.isNotEmpty() && (!formatted.add(key) || near)) similar.add(id)
             }
         }

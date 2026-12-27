@@ -107,7 +107,9 @@ class BatchPreparationTest {
             rows[secretRef] = secret.copyOf()
         }
         override suspend fun read(secretRef: String) = rows[secretRef]?.copyOf()
-        override suspend fun delete(secretRef: String) { rows.remove(secretRef) }
+        override suspend fun delete(secretRef: String) {
+            rows.remove(secretRef)
+        }
         override suspend fun references(): Set<String> = rows.keys.toSet()
     }
 }

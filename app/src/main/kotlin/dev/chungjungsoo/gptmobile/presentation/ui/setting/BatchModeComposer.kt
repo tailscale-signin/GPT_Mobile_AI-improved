@@ -155,6 +155,8 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                 TextButton(onClick = editConnection) { Text("Connection and routing") }
             }
         } else {
+            // A report opened from Research must reach the picker even if the import row is off screen.
+            val browseResearch = if (state.batchLoading) null else batchResearchImportAction(stage)
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = scroll,
@@ -211,7 +213,9 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             TextButton(onClick = { editor = -1 }) { Text("Paste list") }
                             BatchFileImport(stage)
-                            BatchResearchImport(stage)
+                            if (browseResearch != null) {
+                                TextButton(onClick = browseResearch, modifier = Modifier.testTag("batch_research_import")) { Text("Research") }
+                            }
                         }
                     }
                 }
@@ -239,8 +243,11 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             }
             Button(
                 onClick = {
-                    if (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt !in 0..900_000) vm.refreshCatalog()
-                    else reviewing = true
+                    if (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt !in 0..900_000) {
+                        vm.refreshCatalog()
+                    } else {
+                        reviewing = true
+                    }
                 },
                 enabled = allowed,
                 shape = RoundedCornerShape(18.dp),
@@ -272,14 +279,22 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                 Text("${next.text.lineSequence().count { it.isNotBlank() }} prompts · $model · ${batchEffort(next.level).title}. Your current unsent list will be replaced.")
             },
             confirmButton = {
-                TextButton(enabled = !state.batchLoading, onClick = { accept(next); replacement = null }) { Text("Replace draft") }
+                TextButton(enabled = !state.batchLoading, onClick = {
+                    accept(next)
+                    replacement = null
+                }) { Text("Replace draft") }
             },
             dismissButton = { TextButton(onClick = { replacement = null }) { Text("Keep draft") } }
         )
     }
     if (reviewing && allowed && selected != null) {
         BatchReviewSheet(
-            state.connection?.name.orEmpty(), prompts, count, parts, selected, features?.responseNotifications == true,
+            state.connection?.name.orEmpty(),
+            prompts,
+            count,
+            parts,
+            selected,
+            features?.responseNotifications == true,
             close = { reviewing = false }
         ) { alerts ->
             reviewing = false
@@ -303,18 +318,36 @@ private fun BatchPromptEditor(
     val new = index == rows.size
     var value by remember { mutableStateOf(if (bulk) source else rows.getOrNull(index).orEmpty()) }
     var position by remember { mutableStateOf(index) }
-    val candidate = if (bulk) value else rows.toMutableList().apply {
-        if (!new) removeAt(index)
-        add(position, value)
-    }.joinToString("\n")
+    val candidate = if (bulk) {
+        value
+    } else {
+        rows.toMutableList().apply {
+            if (!new) removeAt(index)
+            add(position, value)
+        }.joinToString("\n")
+    }
     val size = candidate.lineSequence().count { it.isNotBlank() }
     val fits = candidate.length <= BATCH_MODE_MAX_CHARS && size <= MAX_BATCH_DRAFT_ROWS
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (bulk) "Edit prompt list" else if (new) "Add prompt" else "Edit prompt", style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (bulk) {
+                    "Edit prompt list"
+                } else if (new) {
+                    "Add prompt"
+                } else {
+                    "Edit prompt"
+                },
+                style = MaterialTheme.typography.titleLarge
+            )
             OutlinedTextField(
-                value, { value = it }, Modifier.fillMaxWidth().testTag("batch_text"),
-                label = { Text("One prompt per line") }, minLines = 3, maxLines = 8, isError = !fits,
+                value,
+                { value = it },
+                Modifier.fillMaxWidth().testTag("batch_text"),
+                label = { Text("One prompt per line") },
+                minLines = 3,
+                maxLines = 8,
+                isError = !fits,
                 supportingText = { Text("$size of 1,000 requests · ${candidate.length} / 65,536 characters") }
             )
             if (!bulk && !new) {
@@ -364,9 +397,13 @@ private fun BatchReviewSheet(
                 Text(remember(prompts, model, tokens) { batchForecast(prompts, model, tokens ?: 0) }, Modifier.padding(vertical = 8.dp), color = batchAccent())
             }
             OutlinedTextField(
-                output, { if (it.length <= 7 && it.all { digit -> digit.isDigit() }) output = it },
-                label = { Text("Expected output tokens per prompt") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                supportingText = { Text("For the estimate only. Actual usage determines your bill.") }, isError = tokens == null
+                output,
+                { if (it.length <= 7 && it.all { digit -> digit.isDigit() }) output = it },
+                label = { Text("Expected output tokens per prompt") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                supportingText = { Text("For the estimate only. Actual usage determines your bill.") },
+                isError = tokens == null
             )
             if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Jobs.")
             Text("OpenRouter may keep prompts and results for 30 days. Retry history is encrypted on this device for up to 30 recent jobs.", style = MaterialTheme.typography.bodySmall)

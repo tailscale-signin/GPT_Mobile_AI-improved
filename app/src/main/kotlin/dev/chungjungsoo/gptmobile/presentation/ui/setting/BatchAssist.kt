@@ -37,7 +37,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private enum class BatchTool(val title: String) {
-    TEMPLATE("Smart template"), PLANNER("Plan with AI"), LIBRARY("Batch library"), CHECKS("Check prompts")
+    TEMPLATE("Smart template"),
+    PLANNER("Plan with AI"),
+    LIBRARY("Batch library"),
+    CHECKS("Check prompts")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +68,10 @@ internal fun BatchAssist(
     }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton({ template = null; tool = BatchTool.TEMPLATE }, Modifier.testTag("batch_template")) { Text("Templates") }
+            TextButton({
+                template = null
+                tool = BatchTool.TEMPLATE
+            }, Modifier.testTag("batch_template")) { Text("Templates") }
             TextButton({ tool = BatchTool.PLANNER }, Modifier.testTag("batch_ai")) { Text("AI plan") }
             TextButton({ tool = BatchTool.LIBRARY }, Modifier.testTag("batch_library")) { Text("Library") }
         }
@@ -85,7 +91,10 @@ internal fun BatchAssist(
         }
     }
     val open = tool ?: return
-    val close = { tool = null; template = null }
+    val close = {
+        tool = null
+        template = null
+    }
     val apply: (String) -> Unit = { next ->
         val saved = template
         if (saved == null) {
@@ -104,8 +113,10 @@ internal fun BatchAssist(
             when (open) {
                 BatchTool.PLANNER -> BatchPlanEditor(effort, apply)
                 BatchTool.TEMPLATE -> BatchTemplateEditor(
-                    template, template?.effort?.availableWhen(ultraEnabled) ?: effort,
-                    models.singleOrNull { it.id == template?.modelId } ?: selected, apply
+                    template,
+                    template?.effort?.availableWhen(ultraEnabled) ?: effort,
+                    models.singleOrNull { it.id == template?.modelId } ?: selected,
+                    apply
                 )
                 BatchTool.LIBRARY -> BatchLibrary(text, effort, selected, models, ultraEnabled) { item, model ->
                     if (item.instruction == null) {
@@ -117,7 +128,10 @@ internal fun BatchAssist(
                     }
                 }
                 BatchTool.CHECKS -> checks?.let { c ->
-                    BatchCheckList(text, c, effort, models, selected, apply, { choose(it); close() }) { suggestion ->
+                    BatchCheckList(text, c, effort, models, selected, apply, {
+                        choose(it)
+                        close()
+                    }) { suggestion ->
                         template = BatchPreset("Suggested", "", selected?.id, effort, suggestion)
                         tool = BatchTool.TEMPLATE
                     }
@@ -134,8 +148,13 @@ private fun BatchPlanEditor(effort: IntelligenceEffort, apply: (String) -> Unit)
     var count by remember { mutableStateOf("4") }
     Text("Review one billable planner request first. When it finishes, open its result and choose Use as prompts. Review the generated list before submitting it separately.")
     OutlinedTextField(
-        goal, { goal = it }, Modifier.fillMaxWidth().testTag("batch_goal"), label = { Text("What should the batch achieve?") },
-        minLines = 3, maxLines = 6, isError = goal.length > 8192
+        goal,
+        { goal = it },
+        Modifier.fillMaxWidth().testTag("batch_goal"),
+        label = { Text("What should the batch achieve?") },
+        minLines = 3,
+        maxLines = 6,
+        isError = goal.length > 8192
     )
     OutlinedTextField(count, { count = it }, Modifier.fillMaxWidth(), label = { Text("Number of prompts (1–100)") }, singleLine = true)
     val plan = batchPlannerRequest(goal, count.toIntOrNull() ?: 0, effort.ordinal)
@@ -151,11 +170,19 @@ private fun BatchTemplateEditor(initial: BatchPreset?, effort: IntelligenceEffor
     var subjects by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
     Text("Use {subject} anywhere in the instruction or append each subject at the end.")
     OutlinedTextField(
-        instruction, { instruction = it }, Modifier.fillMaxWidth().testTag("batch_instruction"), singleLine = true,
-        label = { Text("Instruction") }, placeholder = { Text("Design a scene for {subject}") }
+        instruction,
+        { instruction = it },
+        Modifier.fillMaxWidth().testTag("batch_instruction"),
+        singleLine = true,
+        label = { Text("Instruction") },
+        placeholder = { Text("Design a scene for {subject}") }
     )
     OutlinedTextField(
-        subjects, { subjects = it }, Modifier.fillMaxWidth().testTag("batch_subjects"), minLines = 3, maxLines = 6,
+        subjects,
+        { subjects = it },
+        Modifier.fillMaxWidth().testTag("batch_subjects"),
+        minLines = 3,
+        maxLines = 6,
         label = { Text("One subject per line") }
     )
     val expanded = remember(instruction, subjects) { expandBatchTemplate(instruction, subjects) }
@@ -185,8 +212,10 @@ private fun BatchCheckList(
 ) {
     Text("${checks.count} independent requests · ${text.length} characters")
     listOf(
-        "Identical repeats" to checks.duplicates, "Similar wording" to checks.similar,
-        "May depend on another request" to checks.dependent, "Unfilled placeholders" to checks.placeholders,
+        "Identical repeats" to checks.duplicates,
+        "Similar wording" to checks.similar,
+        "May depend on another request" to checks.dependent,
+        "Unfilled placeholders" to checks.placeholders,
         "Check very short instructions" to checks.unclear
     ).forEach { (label, rows) ->
         if (rows.isNotEmpty()) Text("$label · rows ${rows.take(10).joinToString()}${if (rows.size > 10) " …" else ""}")
@@ -204,7 +233,10 @@ private fun BatchCheckList(
     if (effort >= IntelligenceEffort.DEEP) {
         var output by remember { mutableStateOf("512") }
         OutlinedTextField(
-            output, { output = it }, Modifier.fillMaxWidth(), singleLine = true,
+            output,
+            { output = it },
+            Modifier.fillMaxWidth(),
+            singleLine = true,
             label = { Text("Expected output tokens per prompt") }
         )
         val tokens = output.toIntOrNull() ?: 0

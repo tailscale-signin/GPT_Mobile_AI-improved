@@ -67,14 +67,14 @@ internal fun OpenReportInBatch(report: SavedResearchReport, dismiss: () -> Unit)
 }
 
 @Composable
-internal fun BatchResearchImport(change: (String) -> Unit) {
-    if (LocalBatchController.current == null || PrivacyModeStore.active()) return
+internal fun batchResearchImportAction(change: (String) -> Unit): (() -> Unit)? {
+    if (LocalBatchController.current == null || PrivacyModeStore.active()) return null
     val bridge: BatchBridgeViewModel = hiltViewModel()
     val transfer: BatchTransfer = viewModel()
     val settings by bridge.features.collectAsStateWithLifecycle(initialValue = null)
     var browsing by remember { mutableStateOf(false) }
-    TextButton(onClick = { browsing = true }, modifier = Modifier.testTag("batch_research_import")) { Text("Research") }
-    if (!browsing && transfer.report == null) return
+    val browse: () -> Unit = { browsing = true }
+    if (!browsing && transfer.report == null) return browse
     val close = {
         browsing = false
         transfer.report = null
@@ -94,6 +94,7 @@ internal fun BatchResearchImport(change: (String) -> Unit) {
             confirmButton = { TextButton(onClick = close) { Text("Close") } }
         )
     }
+    return browse
 }
 
 @Composable

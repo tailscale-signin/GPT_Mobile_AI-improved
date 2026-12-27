@@ -575,6 +575,7 @@ for test in (
     'voiceTranscriptSeparatesPlaybackFromTiming',
     'multiChatUsesTheSelectedProfileRunAndTimeline',
     'combinedReplyUsesWorkersAndSynthesis',
+    'plainAndRichFindingsStayWhiteOnTintedDarkSurfaces',
     'onlyActiveTextMovesAndSummaryTapDoesNotToggleActions',
     'answerTapRaisesAndReversesTheDurationWithoutMovingTheReply',
     'reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration',

@@ -187,6 +187,9 @@ private fun contentDrawCallback(
 
 internal val LocalCompleteMarkdownContent = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+// Public findings keep their own foreground through Markdown preparation and source attribution.
+internal val LocalPreviewSummaryInk = androidx.compose.runtime.staticCompositionLocalOf<Color?> { null }
+
 @Composable
 fun ChatMarkdown(
     content: String,
@@ -255,7 +258,8 @@ private fun ChatMarkdownContent(
         onDispose { resources.close() }
     }
     val displayMathNonce = remember(contentIdentity) { UUID.randomUUID().toString().replace("-", "") }
-    val structure = LocalStructureProgress.current
+    val summaryInk = LocalPreviewSummaryInk.current
+    val structure = LocalStructureProgress.current.takeIf { summaryInk == null }
     val showAttribution by remember(structure) { androidx.compose.runtime.derivedStateOf { structure == null || structure.value >= 0.5f } }
     var attributionSelection by remember(contentIdentity, showAttribution) { mutableStateOf<Pair<String, Set<String>>?>(null) }
     attributionSelection?.let { (passage, owners) ->
@@ -398,8 +402,12 @@ private fun ChatMarkdownContent(
             }
             .toMap()
     }
-    val gatewaySource = structure == null && ResponseSourceAppearance.isGatewayModel(LocalAnswerSource.current, LocalAnswerOrigin.current)
-    val answerForeground = if (gatewaySource) ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, LocalAnswerSurface.current) else proseColor.takeIf { showAttribution }
+    val gatewaySource = summaryInk == null && structure == null && ResponseSourceAppearance.isGatewayModel(LocalAnswerSource.current, LocalAnswerOrigin.current)
+    val answerForeground = when {
+        summaryInk != null -> summaryInk
+        gatewaySource -> ResponseSourceAppearance.gatewayForeground(MaterialTheme.colorScheme.primary, LocalAnswerSurface.current)
+        else -> proseColor.takeIf { showAttribution }
+    }
     val normalTextColor = answerForeground ?: MaterialTheme.colorScheme.onSurface
     // Use one timeline for the initial plain preview and its prepared Markdown.
     // Completion can precede preparation of the last delta, so follow the displayed snapshot.
@@ -422,7 +430,7 @@ private fun ChatMarkdownContent(
     val targetBg = SuggestionHighlightManager.HIGHLIGHT_TRANSLUCENT_BG
 
     val sourceLinkRanges = rendered.sourceLinkRanges
-    val annotator = remember(privatePresentation, sourceLinkRanges, memoryRanges, profileIndex, provenance, wording, answerForeground, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
+    val annotator = remember(privatePresentation, sourceLinkRanges, memoryRanges, profileIndex, provenance, wording, answerForeground, summaryInk, gatewaySource, inlineMathByPlaceholder, highlightSentence, highlightProgress, normalTextColor, interactionOwner, renderedDigest) {
         markdownAnnotator { source, child ->
             val text = source.substring(child.startOffset, child.endOffset)
             val hasMath = containsInlineMathPlaceholder(text)
@@ -454,7 +462,7 @@ private fun ChatMarkdownContent(
                         if (start < end) {
                             val from = outputStart + start - startOffset
                             val to = outputStart + end - startOffset
-                            if (!gatewaySource && color != null && span.profileUids.size == 1) addStyle(SpanStyle(color = color), from, to)
+                            if (summaryInk == null && !gatewaySource && color != null && span.profileUids.size == 1) addStyle(SpanStyle(color = color), from, to)
                             // Keep existing citation/URL links in charge of their own tap targets.
                             if (wording != null && sourceLinkRanges.none { it.first < child.endOffset && it.last >= child.startOffset }) {
                                 addLink(
@@ -621,7 +629,7 @@ private fun ChatMarkdownContent(
                     MarkdownTable(
                         content = model.content,
                         node = model.node,
-                        style = model.typography.table,
+                        style = LocalPreviewSummaryInk.current?.let { model.typography.table.copy(color = it) } ?: model.typography.table,
                         annotatorSettings = settings,
                         headerBlock = { tableContent, header, tableWidth, style ->
                             MeasuredMarkdownTableRow(tableContent, header, tableWidth, style, settings, header = true)

@@ -290,6 +290,7 @@ internal fun GitHubDecisionCard(
 
 @Composable
 internal fun PublicActivitySummary(text: String, animateEntry: Boolean, lineIdentity: Any, sourceOwned: Boolean) {
+    val ink = previewSummaryInk(MaterialTheme.colorScheme.background)
     val entry = rememberGitHubActivityEntry(animateEntry)
     if (dev.chungjungsoo.gptmobile.data.github.GitHubRichSummaryPresentation.isRich(text)) {
         // The normal Markdown renderer already supports headings, bullets and
@@ -300,7 +301,11 @@ internal fun PublicActivitySummary(text: String, animateEntry: Boolean, lineIden
                 .testTag("github_activity_rich_summary")
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
         ) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalCompleteMarkdownContent provides true) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalCompleteMarkdownContent provides true,
+                LocalPreviewSummaryInk provides ink,
+                androidx.compose.material3.LocalContentColor provides ink
+            ) {
                 ChatMarkdown(
                     content = text,
                     contentIdentity = "github-rich-summary:$lineIdentity",
@@ -322,7 +327,7 @@ internal fun PublicActivitySummary(text: String, animateEntry: Boolean, lineIden
                 displayed,
                 onTextLayout = { if (current) reportLayout(it) },
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = ink,
                 modifier = Modifier.fillMaxWidth().then(
                     if (current) {
                         Modifier.testTag("github_activity_summary")

@@ -88,6 +88,7 @@ internal fun AssistantChronologicalContent(
     passageIndicators: @Composable (String) -> Unit = {},
     combinedManifest: dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference? = null,
     originalSource: CombinedOriginalSourceReader? = null,
+    previewSummary: Boolean = false,
     loadCombinedBlocks: suspend (dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference, Int, Int) -> List<dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock> = { _, _, _ -> emptyList() }
 ) {
     val effectiveExecutionTrace = debugMode && showExecutionTrace
@@ -140,7 +141,11 @@ internal fun AssistantChronologicalContent(
         }
     )
     val documentSource = originalSource?.source?.responseSource ?: timeline.uniformResponseSource()
-    CompositionLocalProvider(LocalAnswerSurface provides responseSurface, LocalCompleteMarkdownContent provides true) {
+    CompositionLocalProvider(
+        LocalAnswerSurface provides responseSurface,
+        LocalCompleteMarkdownContent provides true,
+        LocalPreviewSummaryInk provides proseColor.takeIf { previewSummary }
+    ) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             if (showHeader && (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader)) {
                 val hasTrace = effectiveExecutionTrace && (timeline.any { it.type != AssistantTimelineItemType.TEXT } || fallbackThoughts.isNotBlank() || toolEvents.isNotEmpty())

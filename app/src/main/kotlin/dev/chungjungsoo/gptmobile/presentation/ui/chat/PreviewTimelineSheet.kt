@@ -393,9 +393,16 @@ private fun PreviewTimelineEntry(activity: MiniPreviewActivity, first: Boolean, 
             val rich = activity.finding && activity.detail?.let(GitHubRichSummaryPresentation::isRich) == true
             if (rich) {
                 PublicActivitySummary(activity.detail.orEmpty(), animateEntry = false, lineIdentity = activity.id, sourceOwned = !activity.modelAuthored)
+            } else if (activity.finding) {
+                Text(
+                    activity.detail ?: activity.text,
+                    modifier = Modifier.testTag("preview_timeline_summary"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = previewSummaryInk(colors.background)
+                )
             } else {
-                Text(if (activity.finding) activity.detail ?: activity.text else activity.text, style = MaterialTheme.typography.bodyMedium, color = if (active) accent else colors.onSurface)
-                if (!activity.finding) activity.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                Text(activity.text, style = MaterialTheme.typography.bodyMedium, color = if (active) accent else colors.onSurface)
+                activity.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
             }
             if (facts.isNotEmpty()) Text(facts, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }

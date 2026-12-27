@@ -377,6 +377,7 @@ fun OpponentChatBubble(
     // Restored Voice transcripts can have chronological text but no aggregate to speak or copy.
     val hasDocument = combinedManifest != null || originalSource != null
     val progressOnly = githubPresentation?.progressOnly == true
+    val progressInk = if (progressOnly) previewSummaryInk(MaterialTheme.colorScheme.background) else null
     val useTimeline = !isLoading &&
         !holdGitHubAnswer &&
         !hasDocument &&
@@ -566,15 +567,16 @@ fun OpponentChatBubble(
                             enabled = !holdGitHubAnswer && !useTimeline,
                             animateResponse = debugSettings.responseAnimation,
                             hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
-                            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            color = if (isError) MaterialTheme.colorScheme.error else progressInk ?: MaterialTheme.colorScheme.onSurface
                         ) {
                             AssistantChronologicalContent(
+                                previewSummary = progressOnly,
                                 privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
                                 selectedModel = agentRun?.modelSnapshot,
                                 outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
                                 animateResponse = debugSettings.responseAnimation,
                                 timeline = answerTimeline,
-                                proseColor = if (hasFinalGitHubAnswer) {
+                                proseColor = progressInk ?: if (hasFinalGitHubAnswer) {
                                     finalGitHubColor
                                 } else {
                                     profileColorIdentity?.let {

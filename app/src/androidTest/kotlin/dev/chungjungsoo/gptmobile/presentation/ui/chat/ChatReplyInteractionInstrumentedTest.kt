@@ -21,11 +21,13 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
+import dev.chungjungsoo.gptmobile.data.preview.MiniPreviewActivity
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
 import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
@@ -127,6 +129,49 @@ class ChatReplyInteractionInstrumentedTest {
         assertEquals("Red", expected.red, brightest.red, .06f)
         assertEquals("Green", expected.green, brightest.green, .06f)
         assertEquals("Blue", expected.blue, brightest.blue, .06f)
+    }
+
+    @Test fun plainAndRichFindingsStayWhiteOnTintedDarkSurfaces() {
+        val finding = MiniPreviewActivity(
+            "finding",
+            "event",
+            "Saved finding",
+            PreviewOperation.THINKING,
+            PreviewTaskState.COMPLETED,
+            1,
+            finding = true
+        )
+        val group = PreviewTaskGroup(
+            "review",
+            "run",
+            "Reviewed",
+            null,
+            PreviewOperation.THINKING,
+            null,
+            PreviewTaskState.COMPLETED,
+            listOf(finding)
+        )
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, onSurface = Color.Gray, primary = Color.Cyan)) {
+                Surface(color = Color.Black) {
+                    Column {
+                        PublicActivitySummary("Plain result", animateEntry = false, lineIdentity = "plain", sourceOwned = false)
+                        PublicActivitySummary("**Rich result**", animateEntry = false, lineIdentity = "rich", sourceOwned = false)
+                        PreviewTimeline(group, motion = false)
+                    }
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Rich result", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("**Rich result**", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+        for (tag in listOf("github_activity_summary", "github_activity_rich_summary", "preview_timeline_summary")) {
+            node(tag).assertIsDisplayed()
+            val glyphs = pixels(tag)
+            assertInk(glyphs, Color.White)
+            assertTrue("Expected opaque white in $tag", glyphs.any { it == android.graphics.Color.WHITE })
+        }
     }
 
     @Test fun onlyActiveTextMovesAndSummaryTapDoesNotToggleActions() {

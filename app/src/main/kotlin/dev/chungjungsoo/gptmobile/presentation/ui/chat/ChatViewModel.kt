@@ -1477,8 +1477,14 @@ class ChatViewModel @Inject constructor(
     private fun startupResearchSelection(): dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection {
         val intent = _chatToolConfig.value.research ?: savedStateHandle.get<String>("startupResearchSelection")?.let { saved ->
             runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection>(saved) }.getOrNull()
-        } ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(scope = dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY)
-        return intent.withEffortPreset(intent.effortPreset ?: if (intent.depth > 0) researchPresetForDepth(intent.depth) else dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED)
+        } ?: return dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(
+            scope = dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY
+        ).withEffortPreset(IntelligenceEffort.BALANCED)
+        // Choosing Research starts it. Restoring a draft or changing participants
+        // preserves the toggle, including the legacy zero-depth off state.
+        val enteringResearch = _startupSelection.value.mode != NewChatType.RESEARCH
+        return intent.forResearchEditor(IntelligenceEffort.BALANCED.takeIf { intent.depth <= 0 })
+            .copy(researchToggle = enteringResearch || intent.researchToggle && intent.depth > 0)
     }
 
     private fun updateStartupSelection(next: StartupChatSelection, lastSelectedUid: String? = null) {
@@ -4077,7 +4083,7 @@ class ChatViewModel @Inject constructor(
         cancelResearchEffort()
         pendingResearchContinuation = null
         approvedResearchPlan = null
-        setConversationResearch(startupResearchSelection().copy(continuation = null))
+        setConversationResearch(startupResearchSelection().copy(researchToggle = true, continuation = null))
         _attachmentNotice.value = "Ask a new question. Your earlier reports stay saved."
     }
 

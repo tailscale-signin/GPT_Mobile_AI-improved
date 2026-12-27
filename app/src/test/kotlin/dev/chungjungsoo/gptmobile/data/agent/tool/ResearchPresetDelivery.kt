@@ -1,0 +1,78 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
+import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
+import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket
+import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
+import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliverySession
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+
+/** Continue the acquired snapshot through the real report validator and publication callback. */
+internal suspend fun verifyPresetDelivery(
+    snapshot: ResearchSnapshot,
+    policy: ResearchIntelligencePolicy,
+    selected: PlatformV2,
+    profiles: List<PlatformV2>,
+    detail: ResearchReportDetail
+) {
+    val packet = ResearchDeliveryPacket.build(snapshot, detail)
+    assertTrue(packet.claims.isNotEmpty())
+    assertTrue(packet.unread.isEmpty())
+    val writes = mutableListOf<String>()
+    val publications = mutableListOf<Pair<String, ResearchDeliveryReceipt>>()
+    val writer = object : AgentProviderSession {
+        override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+            assertTrue(tools.isEmpty())
+            val target = requireNotNull(policy.writer.currentProfile(profiles))
+            assertTrue(policy.permitsCloudRoute(policy.writer, selected.uid, helpersAllowed = false))
+            writes += target.uid
+            val citations = packet.studies.joinToString(" ") { "[${it.id}]" }
+            val report = buildString {
+                append("## Executive findings\n\nTwo parallel page requests are supported. $citations\n\n")
+                append("## Background\n\nThe device manuals describe ordinary page retrieval. $citations\n\n")
+                append("## Key evidence\n\n")
+                packet.claims.forEach { append("${it.text} [${it.sourceId}]\n\n") }
+                append("## Recent developments\n\nNo change was documented. $citations\n\n")
+                append("## Comparison of evidence\n\nThe manuals agree on the limit. $citations\n\n")
+                append("## Limitations\n\nIndependent review is not available.\n\n")
+                append("## Open questions\n\nOther operations remain outside this comparison.\n\n")
+                append("## References\n\n")
+                packet.studies.forEach { append("[${it.id}] ${it.url}\n") }
+            }
+            emit(ProviderEvent.TextDelta(report))
+            emit(ProviderEvent.Completed)
+        }
+    }
+    val session = ResearchDeliverySession(
+        writer,
+        { packet },
+        expectResearch = true,
+        savePublication = { text, receipt -> publications += text to receipt }
+    ) { instruction, textOnly ->
+        assertTrue(textOnly)
+        assertTrue(instruction.contains(packet.studies.first().id))
+        writer
+    }
+    val events = session.streamRound(emptyList(), emptyList()).toList()
+    val (published, receipt) = publications.single()
+    assertTrue(receipt.issueCodes.toString(), receipt.accepted)
+    assertTrue(receipt.semanticCoverageVerified)
+    assertTrue(receipt.coveredClaimCount > 0)
+    assertEquals(receipt.eligibleClaimCount, receipt.coveredClaimCount)
+    assertTrue(receipt.matchesPacket(packet))
+    assertTrue(receipt.matchesRevision(published))
+    assertEquals(listOf(selected.uid), writes)
+    assertEquals(published, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
+    assertEquals(1, events.count { it == ProviderEvent.Completed })
+    assertFalse(events.any { it is ProviderEvent.Failed })
+}

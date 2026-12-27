@@ -124,6 +124,10 @@ interactive_response_status=${PIPESTATUS[0]}
 # Exercise the packaged JNI recognizer and installed models, including recovery after an invalid figure.
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.util.OfflinePhotoOcrInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/offline-photo-ocr-instrumentation.txt"
 offline_photo_ocr_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchRunOptionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-options-instrumentation.txt"
+research_options_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchWindowsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-windows-instrumentation.txt"
+research_windows_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#nativeChartKeepsAllViewsAndRespectsDisabledDownloads,dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#longPdfContainsMultipleRenderablePages dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-chart-instrumentation.txt"
 research_chart_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/ultra-profile-instrumentation.txt"
@@ -296,6 +300,8 @@ if [ "$mesh_chat_status" -ne 0 ]; then exit "$mesh_chat_status"; fi
 if [ "$github_workspace_isolation_status" -ne 0 ]; then exit "$github_workspace_isolation_status"; fi
 if [ "$interactive_response_status" -ne 0 ]; then exit "$interactive_response_status"; fi
 if [ "$offline_photo_ocr_status" -ne 0 ]; then exit "$offline_photo_ocr_status"; fi
+if [ "$research_options_status" -ne 0 ]; then exit "$research_options_status"; fi
+if [ "$research_windows_status" -ne 0 ]; then exit "$research_windows_status"; fi
 if [ "$research_chart_status" -ne 0 ]; then exit "$research_chart_status"; fi
 if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
 if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
@@ -601,6 +607,21 @@ for test in (
     'malformedOrOversizedImagesLeaveTheReaderAvailableForTheNextFigure',
 ):
     check_instrumentation(folder / 'offline-photo-ocr-instrumentation.txt', 'dev.chungjungsoo.gptmobile.util.OfflinePhotoOcrInstrumentedTest', test)
+for test in (
+    'sliderAndSourcePickerEditOneTotalWithoutChangingTimeOrRoute',
+    'researchKeepsUltraDistinctFromProAtTheSameSourceTotal',
+    'scopeTimeAndProcessingRoutePreserveTheTargetAndOtherLimits',
+    'papersAccessRequiresConfirmationForTheSelectedParticipant',
+    'processingFollowsWhoAnswersUntilTheUserChoosesAnOverride',
+    'allSixDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation',
+):
+    check_instrumentation(folder / 'research-options-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchRunOptionsInstrumentedTest', test)
+for test in (
+    'toolbarShowsOnlyAvailableModesAndReopensAfterDismissal',
+    'answeringProfilesAreVisibleInOneSheetAndStaySelectedAcrossRecreation',
+    'researchTracksLiveThemeColoursTypographyAndButtonContrast',
+):
+    check_instrumentation(folder / 'research-windows-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchWindowsInstrumentedTest', test)
 for test in ('nativeChartKeepsAllViewsAndRespectsDisabledDownloads', 'longPdfContainsMultipleRenderablePages'):
     check_instrumentation(folder / 'research-chart-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest', test)
 for test in ('profileAssignmentsReachTheSamePlanUsedByOrdinaryChat',):

@@ -4,6 +4,8 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- GitHub chat opens with the header collapsed. Tap a reply to see how long it took.
+
 - In Settings → Gateway, tap a nearby PC and compare the three groups on both screens. Choose Approve and remember on Windows to pair without typing a code.
 - Research starts with the AI profile selected in New Chat. You can change Processing separately from Who answers. Menus use your theme, and a blocked start shows what to check before retrying.
 

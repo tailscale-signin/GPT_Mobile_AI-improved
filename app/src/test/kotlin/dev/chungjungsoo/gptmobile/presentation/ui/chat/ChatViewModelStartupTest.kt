@@ -51,9 +51,14 @@ import dev.chungjungsoo.gptmobile.data.localmodel.LocalModelStatus
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection
@@ -67,11 +72,13 @@ import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
 import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchOutputFormat
 import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
+import dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
 import io.mockk.clearMocks
@@ -421,22 +428,91 @@ class ChatViewModelStartupTest {
 
     @Test fun researchInheritsTheProfileSelectedInNewChatForProcessingAndWriting() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
-        val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH
-        val enabled = features.withToolPluginEnabled(plugin, true).withProfileToolPluginEnabled("profile-2", plugin, true)
-        val model = createViewModel(chatId = 0, startup = true, testFeatures = enabled)
+        val plugin = ToolPluginId.DEEP_RESEARCH
+        val enabled = features.copy(ultraIntelligenceEnabled = true)
+            .withToolPluginEnabled(plugin, true)
+            .withProfileToolPluginEnabled("profile-1", plugin, true)
+            .withProfileToolPluginEnabled("profile-2", plugin, true)
+        val repositorySettings = mockk<SettingRepository>(relaxed = true)
+        val model = createViewModel(chatId = 0, startup = true, testFeatures = enabled, settings = repositorySettings)
         withTimeout(5_000) {
             model.isLoaded.first { it }
             model.startupSelection.first { it.ready }
         }
         model.selectStartupProfile("profile-2")
-        model.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH)
+        model.chooseStartupMode(NewChatType.RESEARCH)
         assertEquals(listOf("profile-2"), model.startupSelection.value.profileUids)
         assertEquals(listOf("profile-2"), model.activePlatformUids.value)
-        val active = profiles.single { it.uid == model.activePlatformUids.value.single() }
-        val options = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(enabled, 0, model.chatToolConfig.value)
-        val accepted = dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy.freeze(options.settings, active, profiles, emptySet(), 1000)
-        assertEquals(active.uid, accepted.worker.profileUid)
-        assertEquals(active.uid, accepted.writer.profileUid)
+        val targets = listOf(2, 5, 10, 30, 100, 100)
+        assertEquals(targets.size, IntelligenceEffort.entries.size)
+        IntelligenceEffort.entries.forEachIndexed { index, level ->
+            val previous = model.activePlatformUids.value.single()
+            val chosen = if (previous == "profile-2") "profile-1" else "profile-2"
+            val draft = requireNotNull(model.chatToolConfig.value.research).withEffortPreset(level)
+            model.setConversationResearch(draft)
+            model.selectStartupProfile(chosen)
+            model.selectStartupProfile(previous)
+            assertEquals(listOf(chosen), model.activePlatformUids.value)
+            assertEquals(listOf(chosen), model.startupSelection.value.profileUids)
+            assertEquals(listOf(chosen), model.chatRoom.value.activePlatform)
+            val current = repositorySettings.getFeatureSettings()
+            assertEquals(listOf(chosen), current.lastChatProfileUids)
+            val tools = model.chatToolConfig.value
+            val choice = requireNotNull(tools.research)
+            assertEquals(draft, choice)
+            assertEquals(level, tools.intelligenceEffort)
+            assertEquals(ResearchContentScope.WEB_ONLY, choice.scope)
+            val active = profiles.single { it.uid == chosen }
+            val sourceGoal = effectiveResearchPlan(current, chosen, choice).sourceGoal
+            assertEquals(targets[index], sourceGoal)
+            assertNull(model.startupSelectionBlocker(model.startupSelection.value, profiles.associateBy { it.uid }, current, tools))
+            val restricted = active.copy(disableRemoteTools = true)
+            assertTrue(model.startupSelectionBlocker(model.startupSelection.value, mapOf(chosen to restricted), current, tools).orEmpty().contains("Network tools"))
+            val options = ResearchIntelligenceResolver.resolve(current, 0, tools)
+            val accepted = ResearchIntelligencePolicy.freeze(options.settings, active, profiles, emptySet(), 1000, sourceGoal = sourceGoal)
+            assertEquals(chosen, accepted.worker.profileUid)
+            assertEquals(chosen, accepted.writer.profileUid)
+            assertEquals(targets[index], accepted.sourceGoal)
+            assertFalse(accepted.cloudProcessingAllowed)
+        }
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    @Test fun restoringOrChangingParticipantsDoesNotTurnDisabledResearchBackOn() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val plugin = ToolPluginId.DEEP_RESEARCH
+        val options = MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY, intelligence = ResearchIntelligenceSettings.forNewResearch())
+            .withEffortPreset(IntelligenceEffort.ULTRA).copy(researchToggle = false)
+        val restored = SavedStateHandle(
+            mapOf(
+                "chatRoomId" to 0,
+                "enabledPlatforms" to "",
+                "startup" to true,
+                "startupChatMode" to NewChatType.RESEARCH.name,
+                "startupProfileUids" to listOf("profile-2"),
+                "startupResearchSelection" to kotlinx.serialization.json.Json.encodeToString(MultiSearchResearchSelection.serializer(), options)
+            )
+        )
+        val enabled = features.copy(ultraIntelligenceEnabled = true).withToolPluginEnabled(plugin, true)
+        val model = createViewModel(chatId = 0, startup = true, testFeatures = enabled, restoredState = restored)
+        withTimeout(5_000) {
+            model.isLoaded.first { it }
+            model.startupSelection.first { it.ready }
+        }
+        assertEquals(options, model.chatToolConfig.value.research)
+        model.selectStartupProfile("profile-1")
+        model.selectStartupProfile("profile-2")
+        assertEquals(listOf("profile-1"), model.activePlatformUids.value)
+        assertEquals(options, model.chatToolConfig.value.research)
+        assertTrue(model.startupSelection.value.notice.orEmpty().contains("Research is off"))
+        model.chooseStartupMode(NewChatType.SINGLE)
+        assertNull(model.chatToolConfig.value.research)
+        model.chooseStartupMode(NewChatType.RESEARCH)
+        assertEquals(options.copy(researchToggle = true), model.chatToolConfig.value.research)
+        model.setConversationResearch(options)
+        model.startNewResearchQuestion()
+        assertEquals(options.copy(researchToggle = true), model.chatToolConfig.value.research)
         coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
         verify(exactly = 0) { coordinator.start(any()) }
     }

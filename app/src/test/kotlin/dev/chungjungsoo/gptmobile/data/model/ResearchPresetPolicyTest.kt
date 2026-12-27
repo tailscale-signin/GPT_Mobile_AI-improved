@@ -51,6 +51,54 @@ class ResearchPresetPolicyTest {
     }
 
     @Test
+    fun restoredDefaultsFollowTheSelectedProfileWithoutMovingExplicitOrAcceptedGatewayWork() {
+        val first = PlatformV2(uid = "one", name = "Same", model = "one")
+        val second = first.copy(uid = "two", model = "two")
+        val gateway = first.copy(uid = "gateway", compatibleType = ClientType.LLAMA, model = "private", apiUrl = "http://192.168.1.2:8090")
+        val profiles = listOf(gateway, second, first)
+        val verified = setOf(gateway.uid)
+        val previous = ResearchIntelligenceSettings(wallDeadlineSeconds = 1200, pageAttemptLimit = 140, cloudBudgetMicros = 250_000L)
+        val accepted = ResearchIntelligencePolicy.freeze(previous, first, profiles, verified, 1000).serializedJson()
+        val plugin = mapOf(ToolPluginId.DEEP_RESEARCH to true)
+        assertEquals(IntelligenceEffort.entries.toSet(), targets.keys)
+        for ((level, target) in targets) {
+            for (active in listOf(first, second)) {
+                val launch = MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY).withEffortPreset(level)
+                for (settings in listOf(previous, previous.explicit())) {
+                    val saved = launch.copy(intelligence = settings)
+                    val original = AppFeatureSettings(
+                        toolPluginStates = plugin,
+                        profileBehavior = mapOf(active.uid to ProfileBehaviorSettings(toolPluginStates = plugin)),
+                        conversationResearch = mapOf(5 to saved)
+                    )
+                    val restored = FeatureSettingsJson.decode(Json.encodeToString(original))
+                    for (draft in listOf(launch, restored.conversationResearch.getValue(5))) {
+                        assertNull(researchReadinessReason(draft, restored, active.uid, true))
+                        assertNotNull(researchReadinessReason(draft, restored, active.uid, false))
+                        val sourceGoal = effectiveResearchPlan(restored, active.uid, draft).sourceGoal
+                        assertEquals(target, sourceGoal)
+                        val resolved = ResearchIntelligenceResolver.resolve(restored, 5, ChatMcpToolConfig(research = draft))
+                        val policy = ResearchIntelligencePolicy.freeze(resolved.settings, active, profiles, verified, 2000, sourceGoal = sourceGoal)
+                        val expectedWorker = if (settings.provenance == ResearchPolicyProvenance.EXPLICIT) gateway else active
+                        assertEquals(expectedWorker.uid, policy.worker.profileUid)
+                        assertEquals(expectedWorker.model, policy.worker.model)
+                        assertEquals(active.uid, policy.writer.profileUid)
+                        assertEquals(target, policy.sourceGoal)
+                        assertEquals(1_200_000L, policy.deadlineAtMillis - policy.acceptedAtMillis)
+                        assertEquals(140, policy.pageAttemptLimit)
+                        assertEquals(250_000L, policy.cloudBudgetMicros)
+                        assertFalse(policy.cloudProcessingAllowed)
+                        assertEquals(policy, ResearchIntelligencePolicy.decode(policy.serializedJson()))
+                    }
+                    assertEquals(saved, restored.conversationResearch.getValue(5))
+                }
+            }
+        }
+        assertEquals(gateway.uid, ResearchIntelligencePolicy.decode(accepted).worker.profileUid)
+        assertEquals(accepted, ResearchIntelligencePolicy.decode(accepted).serializedJson())
+    }
+
+    @Test
     fun explicitResearchProcessingWinsOverTheInheritedChatProfile() {
         val launch = MultiSearchResearchSelection().withEffortPreset(IntelligenceEffort.PRO)
         val gateway = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.GATEWAY)).explicit()

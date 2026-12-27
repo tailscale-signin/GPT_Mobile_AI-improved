@@ -6,14 +6,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,11 +29,16 @@ import androidx.compose.ui.test.performTextReplacement
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
+import dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver
+import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalProfileResolver
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -190,5 +200,78 @@ class ResearchRunOptionsInstrumentedTest {
         click("research_route_1")
         checkLabels("Two", "Two")
         compose.runOnIdle { assertEquals(RetrievalProfileMode.ACTIVE_CHAT, selection.intelligence?.defaultProfile?.mode) }
+    }
+
+    @Test fun allSixDepthsKeepNewChatRoutesAcrossThemeChangeAndRecreation() {
+        val first = profile.copy(model = "first-model")
+        val second = PlatformV2(uid = "two", name = "Two", model = "second-model")
+        val profiles = listOf(first, second)
+        val single = StartupChatSelectionPolicy.restore(profiles.map { it.uid }, listOf(second.uid), null, null)
+        var startup by mutableStateOf(StartupChatSelectionPolicy.chooseMode(single, NewChatType.RESEARCH))
+        // A restored versioned default used to select Gateway even with another New Chat profile.
+        selection = selection.copy(intelligence = ResearchIntelligenceSettings())
+        var dark by mutableStateOf(false)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                ResearchTheme {
+                    CompositionLocalProvider(LocalUltraEnabled provides true) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            ResearchRunOptions(
+                                selection,
+                                defaults = null,
+                                profiles = profiles,
+                                onChange = { selection = it },
+                                participantLabel = startup.profileUids.joinToString { uid -> profiles.single { it.uid == uid }.name },
+                                participants = { close ->
+                                    ResearchParticipants(
+                                        profiles,
+                                        startup.profileUids,
+                                        enabled = true,
+                                        onSelect = { startup = StartupChatSelectionPolicy.chooseProfile(startup, it) },
+                                        removeUnavailable = { error("Both profiles are enabled") },
+                                        onManage = { error("Already configured") },
+                                        close = close
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val targets = listOf(2, 5, 10, 30, 100, 100)
+        assertEquals(targets.size, IntelligenceEffort.entries.size)
+        IntelligenceEffort.entries.forEachIndexed { index, effort ->
+            if (effort == IntelligenceEffort.DEEP) {
+                click("research_participants")
+                click("chat_startup_profile_one")
+                click("chat_startup_profile_two")
+                click("research_picker_close")
+            }
+            val expected = if (index < 3) second else first
+            click("research_sources")
+            click("research_preset_${effort.name}")
+            compose.onNodeWithTag("research_sources").assertTextEquals("${targets[index]} sources")
+            compose.onNodeWithTag("research_participants").performScrollTo().assertIsDisplayed().assertTextEquals("Who answers", expected.name)
+            compose.onNodeWithTag("research_profile").performScrollTo().assertIsDisplayed().assertTextEquals("Processing", expected.name)
+            if (effort == IntelligenceEffort.PRO) {
+                click("research_profile")
+                compose.runOnIdle { dark = true }
+                restoration.emulateSavedInstanceStateRestore()
+                compose.onNodeWithTag("research_route_1").performScrollTo().assertIsDisplayed().assertIsSelected()
+                click("research_picker_close")
+            }
+            compose.runOnIdle {
+                assertEquals(effort, selection.effortPreset)
+                val policy = requireNotNull(ResearchIntelligenceResolver.resolve(AppFeatureSettings(), 0, ChatMcpToolConfig(research = selection)).settings)
+                val active = startup.profileUids.single()
+                assertEquals(expected.uid, active)
+                listOf(policy.defaultProfile, requireNotNull(policy.writerProfile)).forEach { route ->
+                    assertEquals(RetrievalProfileMode.ACTIVE_CHAT, route.mode)
+                    assertEquals(expected.uid, RetrievalProfileResolver.resolve(route, active, profiles, emptySet()).profile?.uid)
+                }
+            }
+        }
     }
 }

@@ -217,6 +217,8 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'github-workspace-isolation-instrumentation.txt': 'presentation/ui/setting/GitHubWorkspaceIsolationInstrumentedTest',
         'offline-photo-ocr-instrumentation.txt': 'util/OfflinePhotoOcrInstrumentedTest',
         'interactive-response-instrumentation.txt': 'presentation/ui/chat/InteractiveResponseInstrumentedTest',
+        'research-options-instrumentation.txt': 'presentation/ui/chat/ResearchRunOptionsInstrumentedTest',
+        'research-windows-instrumentation.txt': 'presentation/ui/chat/ResearchWindowsInstrumentedTest',
         'research-chart-instrumentation.txt': 'presentation/ui/research/ResearchReportInstrumentedTest',
         'ultra-profile-instrumentation.txt': 'presentation/ui/setting/UltraProfileInstrumentedTest',
         'voice-entry-instrumentation.txt': 'presentation/ui/voice/VoiceEntryInstrumentedTest',

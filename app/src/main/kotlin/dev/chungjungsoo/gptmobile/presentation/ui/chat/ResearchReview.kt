@@ -117,7 +117,7 @@ internal fun ResearchAdvancedOptions(
     close: () -> Unit,
     extra: @Composable () -> Unit = {}
 ) {
-    val current = selection.intelligence ?: ResearchIntelligenceSettings.forNewResearch(features.researchFeature.intelligence)
+    val current = ResearchIntelligenceSettings.forNewResearch(selection.intelligence ?: features.researchFeature.intelligence)
     var policy by remember(current) { mutableStateOf(current) }
     var valid by remember { mutableStateOf(false) }
     ResearchSheet(onDismissRequest = close) {
@@ -263,7 +263,7 @@ internal fun ResearchPlanReview(
 ) = ResearchTheme {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val policy = selection.intelligence ?: ResearchIntelligenceSettings.forNewResearch(features.researchFeature.intelligence)
+    val policy = ResearchIntelligenceSettings.forNewResearch(selection.intelligence ?: features.researchFeature.intelligence)
     val choices = remember(profiles) { researchProfileChoices(profiles) }
     val active = profiles.filter { it.enabled && it.uid in participants }
     val reasons = participants.distinct().mapNotNull { uid ->

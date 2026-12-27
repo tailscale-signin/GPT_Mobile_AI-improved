@@ -26,8 +26,9 @@ internal object ResearchIntelligenceResolver {
             // A fresh Research launch freezes the selected routes and clock before dispatch.
             // Older chat preferences can supply missing values, never override this launch.
             preset != null -> {
-                val preferences = preset.intelligence ?: conversation?.intelligence
-                    ?: ResearchIntelligenceSettings.forNewResearch(features.researchFeature.intelligence)
+                val preferences = ResearchIntelligenceSettings.forNewResearch(
+                    preset.intelligence ?: conversation?.intelligence ?: features.researchFeature.intelligence
+                )
                 val managed = if (preferences.supported) {
                     preferences.copy(enabled = true, verification = true).explicit()
                 } else {

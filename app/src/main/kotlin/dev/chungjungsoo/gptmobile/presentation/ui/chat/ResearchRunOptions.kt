@@ -92,7 +92,7 @@ internal fun ResearchRunOptions(
     action: (@Composable () -> Unit)? = null
 ) {
     var picker by rememberSaveable { mutableStateOf<ResearchPicker?>(null) }
-    val settings = selection.intelligence ?: ResearchIntelligenceSettings.forNewResearch(defaults)
+    val settings = ResearchIntelligenceSettings.forNewResearch(selection.intelligence ?: defaults)
     val ultraEnabled = LocalUltraEnabled.current
     val levels = IntelligenceEffort.availableLevels(ultraEnabled)
     val effort = (selection.effortPreset ?: researchPresetForDepth(selection.depth)).availableWhen(ultraEnabled)

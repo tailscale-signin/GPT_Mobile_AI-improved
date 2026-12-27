@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "GitHub chat opens with the header collapsed. Tap a reply to see how long it took.",
     "In Settings → Gateway, tap a nearby PC and compare the three groups on both screens. Choose Approve and remember on Windows to pair without typing a code.",
     "Research uses the New Chat profile for processing and writing by default. Research menus follow the app theme, and a blocked start explains how to continue.",
     "3D Studio offers a separate Tripo remote profile with encrypted key storage, explicit paid review and text or multi-view photo generation. Private chats stay local.",
@@ -1435,7 +1436,20 @@
     "gateway/desktop/phone_approval.py",
     "gateway/tests/test_gateway_control_tls.py",
     "gateway/tests/test_gateway_pairing_notifications.py",
-    "gateway/v14/job_catalog.py"
+    "gateway/v14/job_catalog.py",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/database/AgentPersistenceDaoInstrumentedTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InferenceOriginInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChatStarters.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatHeader.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/DurablePromptQueueModelPreparationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/FollowUpAgentSessionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InferenceOriginTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PromptDeliveryPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatHeaderTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflowTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ResearchPresetDelivery.kt",
+    "scripts/validation/research_workflow_host.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

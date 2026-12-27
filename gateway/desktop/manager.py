@@ -867,6 +867,11 @@ class Supervisor:
                 'restart': lambda: request(self.root, 'restart'), 'stop': lambda: request(self.root, 'stop')}).start()
         def observe():
             from desktop.host_metrics import HostMetrics
+            from desktop.native_launch import start_phone_notifications
+            try:
+                start_phone_notifications(self)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                self.log.warning('Open Gateway to receive phone pairing requests')
             metrics = HostMetrics()
             with requests.Session() as client:
                 client.trust_env = False

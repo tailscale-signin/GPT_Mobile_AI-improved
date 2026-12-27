@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- In Settings → Gateway, tap a nearby PC and compare the three groups on both screens. Choose Approve and remember on Windows to pair without typing a code.
 - Research starts with the AI profile selected in New Chat. You can change Processing separately from Who answers. Menus use your theme, and a blocked start shows what to check before retrying.
 
 - Choose Tripo in the 3D Studio popup or workspace. Save a separate API key on this device and review the charge before sending text or up to four photos. Private chats keep local viewing only.
@@ -43,6 +44,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 
 ## What still needs testing
 
+- The pairing popup needs updated apps on the same private network, with Automatic enabled and Windows Gateway open or in the tray. A physical phone and Windows desktop still need a live pairing test. Older Gateways can use the pairing code.
 - Web search depends on enabled providers and host capabilities. Gateway spending limits use configured cost reservations. Pinned sources last until the chat screen closes.
 - Review important OCR results against the image, especially small numbers or tilted labels. The new reader and GPU shader loading still need physical-device checks.
 - On-device text recognition supports Latin script. Local scene descriptions need a compatible vision model. Photo delivery and recognition quality still need live device and provider checks.

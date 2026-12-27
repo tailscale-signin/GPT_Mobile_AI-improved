@@ -69,7 +69,12 @@ public partial class MainWindow : Window
         string runtime = System.IO.Path.GetFullPath(Arg(args, "--runtime") ?? System.IO.Path.Combine(AppContext.BaseDirectory, "..", "Gateway.exe"));
         if (!File.Exists(System.IO.Path.Combine(root, "current.json"))) throw new ArgumentException("This Gateway is not configured. Run Setup first.");
         bridge = new BridgeClient(root, runtime);
+        phoneSignals = new PhoneApprovalSignals(root);
         captureMode = args.Contains("--smoke-ui");
+        if (args.Contains("--background") && double.TryParse(Arg(args, "--background-since"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var launchedAt)
+            && launchedAt > openedAt - 120 && launchedAt <= openedAt)
+            openedAt = launchedAt;
         Title = "Nexus AI · Gateway";
         var workArea = SystemParameters.WorkArea;
         MinWidth = Math.Min(740, workArea.Width); MinHeight = Math.Min(480, workArea.Height);
@@ -85,17 +90,22 @@ public partial class MainWindow : Window
         Content = BuildShell();
         Activated += (_, _) =>
         {
+            if (nearbyPanel is not null) nextNearbyCheck = DateTime.MinValue;
             if (!captureMode && checkPluginChanges is { } check) Run(() => check(true));
         };
         Loaded += async (_, _) =>
         {
-            string initialView = Arg(args, "--view") ?? "Overview";
-            bool needsSetup = initialView == "Overview" && !preferences.Flag("setupComplete") && !args.Contains("--smoke-ui");
-            Navigate(needsSetup ? "Setup" : initialView);
-            await RefreshSnapshot(); timer.Start();
+            if (route.Length == 0) OpenFirstView(Arg(args, "--view") ?? "Overview");
+            if (!timer.IsEnabled) ListenInTray();
+            await RefreshSnapshot();
             if (args.Contains("--smoke-ui")) await Smoke();
         };
-        timer.Tick += async (_, _) => { PollWindowRequests(); if (IsVisible && WindowState != WindowState.Minimized) await RefreshSnapshot(); };
+        timer.Tick += async (_, _) =>
+        {
+            PollWindowRequests();
+            Run(() => ObservePhones());
+            if (IsVisible && WindowState != WindowState.Minimized) await RefreshSnapshot();
+        };
         Closing += (_, e) =>
         {
             if (!allowWindowExit && (!preferences.ContainsKey("tray") || preferences.Flag("tray")) && !args.Contains("--smoke-ui")) {e.Cancel=true;Hide();return;}
@@ -104,6 +114,8 @@ public partial class MainWindow : Window
                     "Send still connecting", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             { e.Cancel = true; return; }
             closed = true; timer.Stop();
+            phonePopup?.Close();
+            if (!captureMode) phoneSignals.Stop();
         };
         PreviewKeyDown += (_, e) =>
         {
@@ -111,6 +123,15 @@ public partial class MainWindow : Window
             if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; ShowDestinationPicker(); }
         };
     }
+
+    internal void ListenInTray()
+    {
+        timer.Start();
+        Run(() => ObservePhones());
+    }
+
+    private void OpenFirstView(string destination) =>
+        Navigate(destination == "Overview" && !preferences.Flag("setupComplete") && !captureMode ? "Setup" : destination);
 
     private async void Run(Func<Task> action)
     {
@@ -156,7 +177,7 @@ public partial class MainWindow : Window
         nearbyPanel = null;
         approvalVisibility = null;
         trustedDevicesChanged = null;
-        pendingTrust = null;
+        showPhoneAddress = null;
         phoneStatus = null;
         route = next; epoch++; selectedPage = destination;
         updateHome = null;
@@ -209,9 +230,6 @@ public partial class MainWindow : Window
             RefreshUpdateCard();
             if (selectedPage == "AI center") RefreshAiCenter();
             if (checkPluginChanges is { } check && !captureMode) Run(() => check(false));
-            if (!captureMode && nearbyPanel is { IsLoaded: true } panel && DateTime.UtcNow >= nextNearbyCheck &&
-                !nearbyBusy && Mouse.LeftButton != MouseButtonState.Pressed)
-                Run(() => RefreshNearbyRequests(panel));
             bool activeWork = snapshot.Object("service").Number("activeWorkers") > 0 || jobs.Any(job => job.State is "running" or "queued");
             int catalogInterval = catalogOffline ? 30 : selectedPage == "Jobs" || activeWork ? 8 : 45;
             if (selectedPage is "Jobs" or "Overview" or "Diagnostics" && (DateTime.UtcNow - catalogAttempt).TotalSeconds >= catalogInterval)
@@ -327,8 +345,12 @@ public partial class MainWindow : Window
                     handledWindowRequests.TryGetValue(name, out double handled) && stamp <= handled) continue;
                 handledWindowRequests[name] = stamp;
                 if (name == "close-desktop.json") { allowWindowExit=true;Close(); return; }
-                Show(); if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal; Activate();
-                Navigate(name == "show-native.json" ? value.Text("view", "Overview") : "Overview");
+                var destination = name == "show-native.json" ? value.Text("view", "Overview") : "Overview";
+                if (route.Length == 0) OpenFirstView(destination);
+                else Navigate(destination);
+                Show();
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
             }
             catch (IOException) { }
             catch (JsonException) { }
@@ -541,9 +563,13 @@ public partial class MainWindow : Window
                     if (route != "Marketplace/Plugins")
                         throw new InvalidOperationException("Marketplace shortcut must reopen the catalog.");
                 }
-                if (name == "Devices" && !Ui.Descendants<Button>(page).Any(button =>
-                        System.Windows.Automation.AutomationProperties.GetName(button) == "Show pairing code"))
-                    throw new InvalidOperationException("Pairing is missing from Devices.");
+                if (name == "Devices")
+                {
+                    if (!Ui.Descendants<Button>(page).Any(button =>
+                            System.Windows.Automation.AutomationProperties.GetName(button) == "Show pairing code"))
+                        throw new InvalidOperationException("Pairing is missing from Devices.");
+                    await VerifyPhonePopup();
+                }
             }
             // Exercise the actual native-product navigation at minimum size.
             // Only local history reads run; execution controls are inspected, not invoked.

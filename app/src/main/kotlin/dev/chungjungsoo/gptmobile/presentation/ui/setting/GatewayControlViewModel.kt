@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -10,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringClient
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
+import dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy
 import dev.chungjungsoo.gptmobile.data.github.forgetVerifiedGateway
 import dev.chungjungsoo.gptmobile.data.github.rememberVerifiedGateway
 import dev.chungjungsoo.gptmobile.data.github.selectVerifiedEngineeringGateway
@@ -24,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlState
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDirectConnectionException
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingCodeRejected
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingLink
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPairingRequestRejected
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.NearbyGateway
 import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
@@ -40,6 +43,7 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,7 +67,7 @@ internal class GatewayControlViewModel @Inject constructor(
     private val vault: SecretVault,
     private val marketplace: PairedMarketplaceSync? = null
 ) : ViewModel() {
-    val profiles = settings.observePlatformV2s().map { list -> list.filter(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy::supportsConnection) }
+    val profiles = settings.observePlatformV2s().map { list -> list.filter { GitHubAutonomousEngineeringPolicy.supportsSavedJobs(it) && dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.supportsConnection(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val exclusiveConnections = settings.observeFeatureSettings().map { it.gatewayExclusiveConnections }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
@@ -98,6 +102,24 @@ internal class GatewayControlViewModel @Inject constructor(
     val error = mutableError.asStateFlow()
     private val mutablePrompt = MutableStateFlow<GatewayCodePrompt?>(null)
     val codePrompt = mutablePrompt.asStateFlow()
+
+    // Never create or enable a profile while Windows is still reviewing the request.
+    // The signed ticket stays in the vault. Selecting the same PC can resume it after restart.
+    private class Enrollment(val profile: PlatformV2, val previous: PlatformV2?)
+    private var enrollment: Enrollment? = null
+    private val mutablePending = MutableStateFlow<PlatformV2?>(null)
+    val pendingPc = mutablePending.asStateFlow()
+    private val mutableConnected = MutableStateFlow<String?>(null)
+    val connectedUid = mutableConnected.asStateFlow()
+    fun consumeConnection(uid: String) {
+        mutableConnected.compareAndSet(uid, null)
+    }
+
+    private fun clearEnrollment() {
+        enrollment = null
+        mutablePending.value = null
+    }
+
     private var action: Job? = null
 
     private val directStates = MutableStateFlow<Map<Pair<String, String>, GatewayAdmissionSetting>>(emptyMap())
@@ -113,10 +135,45 @@ internal class GatewayControlViewModel @Inject constructor(
     val modelChoices = candidates.asStateFlow()
     private var connectionPreparation: Job? = null
 
+    private suspend fun profileUnchanged(profile: PlatformV2, previous: PlatformV2?): Boolean {
+        val current = settings.fetchPlatformV2s()
+        return if (previous == null) {
+            current.none { it.uid == profile.uid || it.apiUrl.trimEnd('/') == profile.apiUrl.trimEnd('/') }
+        } else {
+            current.singleOrNull { it.uid == profile.uid } == previous
+        }
+    }
+
+    private suspend fun pollEnrollment(request: Enrollment) {
+        val profile = request.profile
+        if (!profileUnchanged(profile, request.previous)) {
+            clearEnrollment()
+            mutableError.value = "The saved connection changed. Select the PC again."
+            return
+        }
+        repository.refresh(profile)
+        val state = repository.states.value[profile.uid] ?: return
+        when (state.phase) {
+            GatewayControlPhase.PAIRING -> mutableError.value = null
+            GatewayControlPhase.LIVE -> {
+                mutableError.value = null
+                completeConnection(profile, request.previous, null)
+            }
+            else -> {
+                clearEnrollment()
+                mutableError.value = state.message ?: "The request ended. Select your PC to try again."
+            }
+        }
+    }
+
     fun refresh(profile: PlatformV2, forceNetwork: Boolean = false) {
         if (refreshJob?.isActive == true || action?.isActive == true || mutablePrompt.value != null) return
         refreshJob = viewModelScope.launch {
             try {
+                enrollment?.let {
+                    if (it.profile.uid == profile.uid && it.profile.apiUrl == profile.apiUrl) pollEnrollment(it)
+                    return@launch
+                }
                 val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid && it.enabled && it.apiUrl == profile.apiUrl }
                 if (current != null) {
                     if (forceNetwork) {
@@ -125,7 +182,6 @@ internal class GatewayControlViewModel @Inject constructor(
                     }
                     repository.refresh(current)
                     if (repository.states.value[current.uid]?.phase == GatewayControlPhase.PAIRING) return@launch
-                    if (current.model.isBlank() && (forceNetwork || (current.uid to current.apiUrl) !in candidates.value)) resolveProfileModel(current)
                     if (repository.states.value[current.uid]?.phase == GatewayControlPhase.UNPAIRED) {
                         val config = ProviderRequestConfig(current.apiUrl, current.token, profileUid = current.uid)
                         val key = current.uid to current.apiUrl
@@ -147,6 +203,12 @@ internal class GatewayControlViewModel @Inject constructor(
                         directStates.value -= (current.uid to current.apiUrl)
                         selectConnectedGateway(current)
                     }
+                    if (current.model.isBlank() &&
+                        repository.states.value[current.uid]?.phase == GatewayControlPhase.LIVE &&
+                        (forceNetwork || (current.uid to current.apiUrl) !in candidates.value)
+                    ) {
+                        resolveProfileModel(current)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -155,7 +217,9 @@ internal class GatewayControlViewModel @Inject constructor(
                 showNetworkOverview(key, null)
                 lastUnavailable = key to System.nanoTime()
                 directStates.value -= key
-                if (repository.states.value[profile.uid]?.phase != GatewayControlPhase.UNPAIRED) {
+                if (enrollment?.profile?.uid == profile.uid) {
+                    mutableError.value = "Waiting to reconnect to the PC. Keep Gateway open."
+                } else if (repository.states.value[profile.uid]?.phase != GatewayControlPhase.UNPAIRED) {
                     mutableError.value = "Could not refresh Gateway settings."
                 }
             }
@@ -169,8 +233,8 @@ internal class GatewayControlViewModel @Inject constructor(
     private suspend fun connectPrivateNetwork(profile: PlatformV2, identity: GatewayEngineeringClient.ConnectionIdentity, askOwner: Boolean = false): Boolean {
         val key = profile.uid to profile.apiUrl
         showNetworkOverview(key, identity.networkSettings)
-        // Discovery may populate a read-only overview. Only Connect can start code entry.
-        if (identity.requiresPairingCode) return false
+        // Discovery may populate a read-only overview. Only an explicit tap may request access.
+        if (identity.requiresPairingCode || identity.supportsPairingRequest) return false
         fun link(raw: String) = GatewayPairingLink.parse(raw, System.currentTimeMillis() / 1000).also {
             require(it.installationId == identity.gatewayId && it.profileEndpoint == profile.apiUrl.trimEnd('/'))
         }
@@ -234,17 +298,21 @@ internal class GatewayControlViewModel @Inject constructor(
         if (admission.enabled) settings.selectVerifiedEngineeringGateway(profile)
     }
 
-    fun connectNearby(pc: NearbyGateway, onConnected: (String) -> Unit) = connectAddress(pc.address, discovery = pc, onConnected = onConnected)
+    fun connectNearby(pc: NearbyGateway) = connectAddress(pc.address, discovery = pc)
 
-    fun connectAddress(address: String, link: String? = null, discovery: NearbyGateway? = null, onConnected: (String) -> Unit) = launchAction {
+    fun connectAddress(address: String, link: String? = null, discovery: NearbyGateway? = null, useCode: Boolean = false, savedUid: String? = null) = launchAction {
+        refreshJob?.cancelAndJoin()
+        check(enrollment == null && mutablePrompt.value == null)
         val input = address.trim()
         val privateAddress = if ('#' in input) privateGatewayAddress(input, System.currentTimeMillis() / 1000) else null
         val uri = gatewayAddressEndpoint(input)
         val endpoint = uri.toString()
-        probeGatewayDirect(uri)?.let { throw GatewayDirectConnectionException(it) }
         val profiles = settings.fetchPlatformV2s()
-        val matching = profiles.filter { it.apiUrl.trimEnd('/') == endpoint }
-        require(matching.size <= 1) { "Choose the saved profile for this address." }
+        val matching = profiles.filter { it.apiUrl.trimEnd('/') == endpoint && (savedUid == null || it.uid == savedUid) }
+        if (matching.size > 1 || savedUid != null && matching.isEmpty()) {
+            mutableError.value = "Choose a saved PC from the list to identify this connection."
+            return@launchAction
+        }
         if (discovery != null) {
             // Advertisements cannot solicit credentials or restore a disabled profile.
             require(discovery.address == input && link == null && matching.all { it.enabled && it.token.isNullOrBlank() })
@@ -257,7 +325,13 @@ internal class GatewayControlViewModel @Inject constructor(
             maxToolCalls = Int.MAX_VALUE,
             apiUrl = endpoint
         )
-        require(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.supportsConnection(profile))
+        if (!dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.supportsConnection(profile) ||
+            !GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile)
+        ) {
+            mutableError.value = "Use a private Windows Gateway address with a local Llama or Ollama profile."
+            return@launchAction
+        }
+        probeGatewayDirect(uri)?.let { throw GatewayDirectConnectionException(it) }
         val config = ProviderRequestConfig(endpoint, profile.token, profileUid = profile.uid)
         val admission = when {
             privateAddress != null -> {
@@ -276,12 +350,19 @@ internal class GatewayControlViewModel @Inject constructor(
                         val identity = engineering.connectionIdentity(config)
                         require(discovery == null || identity.principal == "network:shared")
                         if (identity.principal == "network:shared") {
-                            if (identity.requiresPairingCode) {
+                            if (identity.supportsPairingRequest || identity.requiresPairingCode) {
                                 val offer = gatewayCodeOffer(requireNotNull(identity.approveConnection), identity.gatewayId, endpoint, System.currentTimeMillis() / 1000)
-                                mutablePrompt.value = GatewayCodePrompt(profile, matching.singleOrNull(), offer)
+                                if (!identity.supportsPairingRequest || useCode) {
+                                    check(identity.requiresPairingCode)
+                                    mutablePrompt.value = GatewayCodePrompt(profile, matching.singleOrNull(), offer)
+                                    return@launchAction
+                                }
+                                repository.requestPairing(profile, offer, Build.MODEL.orEmpty())
+                                showNetworkOverview(profile.uid to profile.apiUrl, null)
+                            } else if (!connectPrivateNetwork(profile, identity, askOwner = true)) {
+                                mutableError.value = "This PC isn’t accepting requests. Open Windows Gateway, enable automatic connections and check Devices."
                                 return@launchAction
                             }
-                            connectPrivateNetwork(profile, identity, askOwner = true)
                             null
                         } else {
                             engineering.admissionSetting(config, null).also {
@@ -295,7 +376,7 @@ internal class GatewayControlViewModel @Inject constructor(
             }
         }
 
-        completeConnection(profile, matching.singleOrNull(), admission, onConnected)
+        completeConnection(profile, matching.singleOrNull(), admission)
     }
 
     fun dismissPairingCode() {
@@ -304,29 +385,44 @@ internal class GatewayControlViewModel @Inject constructor(
         clearError()
     }
 
-    fun submitPairingCode(prompt: GatewayCodePrompt, code: String, onConnected: (String) -> Unit) = launchAction {
+    fun submitPairingCode(prompt: GatewayCodePrompt, code: String) = launchAction {
         check(mutablePrompt.value === prompt)
         val profile = prompt.profile
-        val current = settings.fetchPlatformV2s().filter { it.uid == profile.uid || it.apiUrl.trimEnd('/') == profile.apiUrl }
-        check(current == listOfNotNull(prompt.previous))
+        check(profileUnchanged(profile, prompt.previous))
         repository.pairWithCode(profile, prompt.offer, code)
         mutablePrompt.value = null
         showNetworkOverview(profile.uid to profile.apiUrl, null)
-        completeConnection(profile, prompt.previous, null, onConnected)
+        completeConnection(profile, prompt.previous, null)
     }
 
-    private suspend fun completeConnection(profile: PlatformV2, previous: PlatformV2?, admission: GatewayAdmissionSetting?, onConnected: (String) -> Unit) {
+    fun cancelPairing(profile: PlatformV2, fingerprint: String?) = launchAction {
+        refreshJob?.cancelAndJoin()
+        if (repository.states.value[profile.uid]?.phase != GatewayControlPhase.PAIRING) return@launchAction
+        repository.cancelPairing(profile, fingerprint)
+        if (enrollment?.profile?.uid == profile.uid) clearEnrollment()
+        repository.states.value[profile.uid]?.message?.takeIf { it != "Pairing cancelled." }?.let { mutableError.value = it }
+    }
+
+    private suspend fun completeConnection(profile: PlatformV2, previous: PlatformV2?, admission: GatewayAdmissionSetting?) {
+        val phase = repository.states.value[profile.uid]?.phase
+        if (phase == GatewayControlPhase.PAIRING) {
+            enrollment = Enrollment(profile, previous)
+            mutablePending.value = profile
+            return
+        }
+        if (admission == null && phase !in setOf(GatewayControlPhase.LIVE, GatewayControlPhase.RECONCILING, GatewayControlPhase.CONFLICT)) {
+            mutableError.value = "The PC hasn’t confirmed this connection. Check Devices in Windows Gateway."
+            return
+        }
+        check(profileUnchanged(profile, previous))
         if (previous == null) {
             settings.addPlatformV2(profile)
         } else if (!previous.enabled) {
             val existing = settings.fetchPlatformV2s().single { it.uid == profile.uid && it.apiUrl == profile.apiUrl }
             if (!existing.enabled) settings.updatePlatformV2(existing.copy(enabled = true))
         }
-        // Show the PC confirmation immediately. Model selection resumes after approval.
-        if (repository.states.value[profile.uid]?.phase == GatewayControlPhase.PAIRING) {
-            onConnected(profile.uid)
-            return
-        }
+        mutableConnected.value = profile.uid
+        clearEnrollment()
         resolveProfileModel(profile)
         val saved = settings.fetchPlatformV2s().single { it.uid == profile.uid && it.enabled && it.apiUrl == profile.apiUrl }
         if (admission == null) {
@@ -334,7 +430,6 @@ internal class GatewayControlViewModel @Inject constructor(
         } else {
             observeAccount(saved, admission)
         }
-        onConnected(saved.uid)
         val control = repository.states.value[saved.uid]
         if (saved.model.isNotBlank()) {
             val allowLoad = control?.writable == true &&
@@ -431,8 +526,9 @@ internal class GatewayControlViewModel @Inject constructor(
     fun qualifyReadRoute(profile: PlatformV2, address: String) = run(profile) { repository.qualifyReadRoute(it, address) }
     fun removeReadRoute(profile: PlatformV2, routeId: String) = run(profile) { repository.removeReadRoute(it, routeId) }
     fun pair(profile: PlatformV2, link: String) = run(profile) {
+        refreshJob?.cancelAndJoin()
         repository.pair(it, link)
-        selectConnectedGateway(it)
+        completeConnection(it, it, null)
     }
 
     private suspend fun selectConnectedGateway(profile: PlatformV2) {
@@ -451,10 +547,6 @@ internal class GatewayControlViewModel @Inject constructor(
         settings.selectVerifiedEngineeringGateway(profile)
     }
 
-    fun finishPairing(profile: PlatformV2) = run(profile) {
-        repository.finishPairing(it)
-        selectConnectedGateway(it)
-    }
     fun apply(profile: PlatformV2, revision: Long, changes: JsonObject, confirmEngineering: Boolean = false) = run(profile) {
         repository.apply(it, revision, changes, confirmEngineering)
         selectConnectedGateway(it)
@@ -487,13 +579,20 @@ internal class GatewayControlViewModel @Inject constructor(
                 throw cancelled
             } catch (failure: GatewayDirectConnectionException) {
                 mutableError.value = failure.failure.guidance
+            } catch (failure: GatewayPairingRequestRejected) {
+                mutableError.value = when (failure.reason) {
+                    GatewayPairingRequestRejected.Reason.UNAVAILABLE -> "Open Windows Gateway and try again, or use the code in Devices."
+                    GatewayPairingRequestRejected.Reason.BUSY -> "Gateway is busy. Try pairing again in three minutes."
+                    GatewayPairingRequestRejected.Reason.ALREADY_PENDING -> "A request is already waiting. Check Devices on the PC."
+                    GatewayPairingRequestRejected.Reason.CHANGED -> "The PC’s identity changed. Verify its address before reconnecting."
+                }
             } catch (failure: GatewayPairingCodeRejected) {
                 if (failure.reason != GatewayPairingCodeRejected.Reason.INVALID) mutablePrompt.value = null
                 mutableError.value = when (failure.reason) {
                     GatewayPairingCodeRejected.Reason.INVALID -> "That code was incorrect or expired. Check the current code on your PC."
                     GatewayPairingCodeRejected.Reason.LOCKED -> "Too many attempts. Get a new pairing code on the PC, then connect again."
                     GatewayPairingCodeRejected.Reason.REVOKED -> "This phone’s access was revoked. Review device access on the PC."
-                    GatewayPairingCodeRejected.Reason.PENDING_LIMIT -> "Too many requests. Review the pending requests in Devices on the PC."
+                    GatewayPairingCodeRejected.Reason.PENDING_LIMIT -> "Review requests in Devices on the PC, or try again in three minutes."
                 }
             } catch (_: GatewayConnectionSettingsChanged) {
                 mutableError.value = "Connection settings changed on the PC. Reload the connection settings and review your edits."

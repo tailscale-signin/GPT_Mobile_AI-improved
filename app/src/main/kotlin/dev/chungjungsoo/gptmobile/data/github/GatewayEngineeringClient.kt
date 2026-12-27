@@ -563,7 +563,8 @@ class GatewayEngineeringClient internal constructor(
         val networkSettings: JsonObject?,
         val accountConnection: String? = null,
         val approveConnection: String? = null,
-        val requiresPairingCode: Boolean = false
+        val requiresPairingCode: Boolean = false,
+        val supportsPairingRequest: Boolean = false
     )
 
     internal suspend fun connectionIdentity(config: ProviderRequestConfig): ConnectionIdentity {
@@ -573,14 +574,19 @@ class GatewayEngineeringClient internal constructor(
         val length = identity["pairing_code_length"]
         // Unknown formats must not silently fall through to legacy enrollment.
         require(length == null || length == JsonPrimitive(4) && principal == "network:shared")
+        val popup = identity["pairing_request"]
+        require(popup == null || popup == JsonPrimitive(false) || popup == JsonPrimitive(true))
+        val offer = identity["approve_connection"]?.jsonPrimitive?.contentOrNull
+        require(popup != JsonPrimitive(true) || length != null && !offer.isNullOrBlank())
         return ConnectionIdentity(
             gateway,
             principal,
             identity["phone_connection"]?.jsonPrimitive?.contentOrNull,
             identity["network_settings"] as? JsonObject,
             identity["account_connection"]?.jsonPrimitive?.contentOrNull,
-            identity["approve_connection"]?.jsonPrimitive?.contentOrNull,
-            requiresPairingCode = length != null
+            offer,
+            requiresPairingCode = length != null,
+            supportsPairingRequest = popup == JsonPrimitive(true)
         )
     }
 

@@ -5,10 +5,12 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import java.io.IOException
 import java.net.URI
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -110,7 +113,7 @@ internal class GatewayControlRepository @Inject constructor(
         }
     }
 
-    private fun publish(profile: PlatformV2, phase: GatewayControlPhase, binding: GatewayControlBinding? = null, message: String? = null, fresh: Boolean = false, deviceFingerprint: String? = null) {
+    private fun publish(profile: PlatformV2, phase: GatewayControlPhase, binding: GatewayControlBinding? = null, message: String? = null, fresh: Boolean = false, deviceFingerprint: String? = null, pairingExpiresAt: Long? = null) {
         mutable.update {
             val previous = it[profile.uid]
             it + (
@@ -126,7 +129,8 @@ internal class GatewayControlRepository @Inject constructor(
                     binding?.revocationPending == true,
                     binding?.pending,
                     binding?.qualifiedReadRoutes.orEmpty().filter { route -> binding != null && usableReadRoute(binding, route) },
-                    binding != null && !binding.connectedAccount && !binding.revoked && !binding.revocationPending && binding.engineeringBindingConfirmed
+                    binding != null && !binding.connectedAccount && !binding.revoked && !binding.revocationPending && binding.engineeringBindingConfirmed,
+                    pairingExpiresAt
                 )
                 )
         }
@@ -179,7 +183,12 @@ internal class GatewayControlRepository @Inject constructor(
         val pendingPair = pairing(profile.uid)
         val waiting = pendingPair?.originalEndpoint == endpoint && pendingPair.expiresAt > System.currentTimeMillis() / 1000
         if (waiting) {
-            finishLocked(profile, requireNotNull(pendingPair))
+            requireNotNull(pendingPair)
+            // A restarted phone can still cancel an in-flight request when the PC is offline.
+            if (pendingPair.requestedApproval && states.value[profile.uid]?.phase != GatewayControlPhase.PAIRING) {
+                publishWaiting(profile, pendingPair, "Checking the request on the PC…")
+            }
+            finishLocked(profile, pendingPair)
             return@withLock
         }
         val expired = pendingPair?.originalEndpoint == endpoint
@@ -315,34 +324,69 @@ internal class GatewayControlRepository @Inject constructor(
 
     suspend fun pair(profile: PlatformV2, link: String) = beginConnection(profile, GatewayPairingLink.parse(link, System.currentTimeMillis() / 1000), false)
 
-    /** Keep the human-entered code out of the vault and every automatic retry. Only the
-     * accepted request, its original pin and device key may survive a process restart. */
-    suspend fun pairWithCode(profile: PlatformV2, offer: GatewayPairingLink, input: String) = mutex(profile.uid).withLock {
-        val code = requireNotNull(gatewayPairingCode(input))
+    /** User action only. Refresh and process recovery never send request_approval. */
+    suspend fun requestPairing(profile: PlatformV2, offer: GatewayPairingLink, deviceName: String) =
+        claimOffer(profile, offer, null, gatewayPairingDeviceName(deviceName))
+
+    /** Keep the human-entered code out of the vault and every automatic retry. */
+    suspend fun pairWithCode(profile: PlatformV2, offer: GatewayPairingLink, input: String) =
+        claimOffer(profile, offer, requireNotNull(gatewayPairingCode(input)), null)
+
+    private suspend fun claimOffer(profile: PlatformV2, offer: GatewayPairingLink, code: String?, deviceName: String?) = mutex(profile.uid).withLock {
+        require((code == null) != (deviceName == null))
         val endpoint = original(profile)
         val now = System.currentTimeMillis() / 1000
-        require(offer.expiresAt > now && offer.profileEndpoint == endpoint && offer.code.startsWith("ask_"))
-        check(pairing(profile.uid)?.let { it.expiresAt > now } != true)
+        if (offer.expiresAt <= now) throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.UNAVAILABLE)
+        if (offer.profileEndpoint != endpoint || !offer.code.matches(Regex("ask_${offer.expiresAt}_[a-f0-9]{24}_[a-f0-9]{64}"))) {
+            throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.CHANGED)
+        }
+        if (pairing(profile.uid)?.let { it.expiresAt > now } == true) {
+            throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.ALREADY_PENDING)
+        }
         val previous = load(profile.uid)
         if (previous != null) {
             check(previous.revoked && previous.pending == null && !previous.revocationPending)
-            check(
-                previous.originalEndpoint == endpoint &&
-                    previous.endpoint == offer.endpoint &&
-                    previous.installationId == offer.installationId &&
-                    previous.fingerprint == offer.fingerprint
-            )
+            if (previous.originalEndpoint != endpoint ||
+                previous.endpoint != offer.endpoint ||
+                previous.installationId != offer.installationId ||
+                previous.fingerprint != offer.fingerprint
+            ) {
+                throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.CHANGED)
+            }
         }
         val alias = "gptmobile_gateway_control_${gatewayControlDigest(profile.uid + offer.endpoint)}"
         val pending = GatewayControlPairing(
             profile.uid, endpoint, offer.endpoint, offer.fingerprint, offer.installationId,
-            offer.code, offer.expiresAt, alias, keys.publicKey(alias), gatewayPort = offer.gatewayPort
+            offer.code, offer.expiresAt, alias, keys.publicKey(alias), gatewayPort = offer.gatewayPort,
+            requestedApproval = deviceName != null
         )
-        val accepted = claim(pending, code)
+        // The saved ticket permits a lookup of an existing claim after an interrupted response.
+        // Only this first call includes the flag which can create a new popup.
+        if (pending.requestedApproval) savePairing(pending)
+        val accepted = try {
+            claim(pending, code, deviceName)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: SSLException) {
+            if (!pending.requestedApproval) throw failure
+            vault.delete(pairingReference(profile.uid))
+            throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.CHANGED)
+        } catch (lost: IOException) {
+            if (!pending.requestedApproval) throw lost
+            publishWaiting(profile, pending, "Checking whether the request reached the PC…")
+            return@withLock
+        } catch (failure: Exception) {
+            if (pending.requestedApproval) vault.delete(pairingReference(profile.uid))
+            throw failure
+        }
         withContext(NonCancellable) {
             savePairing(accepted)
-            publish(profile, GatewayControlPhase.PAIRING, message = "Approve this phone on the PC.", deviceFingerprint = approvalText(accepted))
+            publishWaiting(profile, accepted)
         }
+    }
+
+    private fun publishWaiting(profile: PlatformV2, pending: GatewayControlPairing, message: String = "Waiting for approval on the PC.") {
+        publish(profile, GatewayControlPhase.PAIRING, message = message, deviceFingerprint = approvalText(pending), pairingExpiresAt = pending.expiresAt)
     }
 
     suspend fun connectPrivate(profile: PlatformV2, address: GatewayPairingLink) = beginConnection(profile, address, true)
@@ -384,7 +428,7 @@ internal class GatewayControlRepository @Inject constructor(
         val proof = account?.deviceProof(parsed, publicKey) ?: parsed.code
         val pending = GatewayControlPairing(profile.uid, endpoint, parsed.endpoint, parsed.fingerprint, parsed.installationId, proof, parsed.expiresAt, alias, publicKey, gatewayPort = parsed.gatewayPort, privateAddress = privateAddress)
         savePairing(pending)
-        if (!privateAddress) publish(profile, GatewayControlPhase.PAIRING, previous, "Requesting owner confirmation on the selected PC…", deviceFingerprint = approvalText(pending))
+        if (!privateAddress) publish(profile, GatewayControlPhase.PAIRING, previous, "Requesting owner confirmation on the selected PC…", deviceFingerprint = approvalText(pending), pairingExpiresAt = pending.expiresAt)
         finishLocked(profile, pending)
     }
 
@@ -394,17 +438,32 @@ internal class GatewayControlRepository @Inject constructor(
         gatewayControlDigest(pending.publicKey)
     }
 
-    private suspend fun claim(pending: GatewayControlPairing, pairingCode: String? = null): GatewayControlPairing {
+    private fun errorCode(result: GatewayControlResponse): String? {
+        val data = runCatching { json.parseToJsonElement(result.body) as? JsonObject }.getOrNull()
+        val error = data?.get("error") as? JsonObject
+        return (error?.get("code") as? JsonPrimitive)?.contentOrNull
+    }
+
+    private suspend fun claim(pending: GatewayControlPairing, pairingCode: String? = null, requestDevice: String? = null): GatewayControlPairing {
         val body = buildJsonObject {
             put("installation_id", pending.installationId)
-            put("device_name", "Nexus AI Android")
+            put("device_name", requestDevice ?: "Nexus AI Android")
+            if (requestDevice != null) put("request_approval", true)
             put("public_key", pending.publicKey)
             if (pairingCode != null) put("pairing_code", pairingCode)
         }.toString()
         val result = transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", "/gateway/pairing/claim", body)
+        if (pending.requestedApproval && result.status !in setOf(200, 201, 202)) {
+            if (result.status == 408 || result.status in 500..599) throw IOException("Could not confirm the pairing request.")
+            when (errorCode(result)) {
+                "access_revoked" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.REVOKED)
+                "installation_changed", "approval_unverified" -> throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.CHANGED)
+                "too_many_approval_requests" -> throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.BUSY)
+                else -> throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.UNAVAILABLE)
+            }
+        }
         if (pairingCode != null && result.status in setOf(401, 429)) {
-            val error = (json.parseToJsonElement(result.body) as? JsonObject)?.get("error") as? JsonObject
-            when ((error?.get("code") as? JsonPrimitive)?.contentOrNull) {
+            when (errorCode(result)) {
                 "pairing_code_locked" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.LOCKED)
                 "pairing_code_required", "pairing_code_invalid" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.INVALID)
                 "access_revoked" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.REVOKED)
@@ -428,6 +487,47 @@ internal class GatewayControlRepository @Inject constructor(
         finishLocked(profile, requireNotNull(pairing(profile.uid)) { "Open a connection link from the PC." })
     }
 
+    private suspend fun pairingAction(pending: GatewayControlPairing, path: String): GatewayControlResponse {
+        val body = buildJsonObject {
+            put("pairing_id", requireNotNull(pending.pairingId))
+            put("public_key", pending.publicKey)
+        }.toString()
+        return transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", path, body)
+    }
+
+    /** Stop locally before attempting a withdrawal. A dropped response must never restart polling. */
+    suspend fun cancelPairing(profile: PlatformV2, expectedFingerprint: String? = null) = mutex(profile.uid).withLock {
+        val pending = pairing(profile.uid) ?: return@withLock
+        require(pending.originalEndpoint == original(profile))
+        check(expectedFingerprint == null || expectedFingerprint == approvalText(pending))
+        withContext(NonCancellable) {
+            vault.delete(pairingReference(profile.uid))
+            publish(profile, GatewayControlPhase.UNPAIRED, message = "Pairing cancelled on this phone.")
+        }
+        if (!pending.code.startsWith("ask_") || pending.expiresAt <= System.currentTimeMillis() / 1000) return@withLock
+        val result = try {
+            withTimeoutOrNull(4_000) {
+                val existing = if (pending.pairingId == null) claim(pending) else pending
+                val response = pairingAction(existing, "/gateway/pairing/cancel")
+                if (response.status == 200) {
+                    val receipt = json.decodeFromString<JsonObject>(response.body)
+                    check(receipt["pairing_id"] == JsonPrimitive(existing.pairingId) && receipt["state"] == JsonPrimitive("cancelled"))
+                }
+                response
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        val message = when {
+            result?.status == 200 -> "Pairing cancelled."
+            result != null && errorCode(result) == "pairing_already_completed" -> "Approval finished before cancellation. Remove this phone in Devices on the PC."
+            else -> "Stopped on this phone. Dismiss any remaining request on the PC."
+        }
+        publish(profile, GatewayControlPhase.UNPAIRED, message = message)
+    }
+
     private suspend fun finishLocked(profile: PlatformV2, saved: GatewayControlPairing) {
         var pending = saved
         require(pending.originalEndpoint == original(profile) && pending.expiresAt > System.currentTimeMillis() / 1000)
@@ -435,20 +535,33 @@ internal class GatewayControlRepository @Inject constructor(
             val body = buildJsonObject { put("public_key", pending.publicKey) }.toString()
             transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", "/gateway/connect", body)
         } else {
-            if (pending.pairingId == null) pending = claim(pending).also { savePairing(it) }
-            val body = buildJsonObject {
-                put("pairing_id", pending.pairingId)
-                put("public_key", pending.publicKey)
-            }.toString()
-            transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", "/gateway/pairing/finish", body)
+            if (pending.pairingId == null) {
+                pending = try {
+                    claim(pending).also { savePairing(it) }
+                } catch (failure: IllegalStateException) {
+                    if (failure !is GatewayPairingRequestRejected && failure !is GatewayPairingCodeRejected) throw failure
+                    vault.delete(pairingReference(profile.uid))
+                    publish(profile, GatewayControlPhase.UNPAIRED, message = "The PC could not confirm the request. Try pairing again.")
+                    return
+                }
+            }
+            pairingAction(pending, "/gateway/pairing/finish")
         }
         if (response.status == 202) {
-            publish(profile, GatewayControlPhase.PAIRING, message = "Waiting for the PC to approve this device.", deviceFingerprint = approvalText(pending))
+            publishWaiting(profile, pending)
             return
         }
         if (pending.code.startsWith("ask_") && response.status in setOf(400, 401, 403, 404, 409, 410)) {
+            val message = when (errorCode(response)) {
+                "pairing_denied" -> "The PC declined this request. You can send a new one."
+                "pairing_cancelled" -> "Pairing cancelled."
+                "access_revoked" -> "This phone’s access was revoked. Review Devices on the PC."
+                "approval_unavailable" -> "The request expired. Try pairing again."
+                "approval_scope_changed" -> "Access changed on the PC. Send a new request."
+                else -> "The PC could not confirm this request. Try pairing again."
+            }
             vault.delete(pairingReference(profile.uid))
-            publish(profile, GatewayControlPhase.UNPAIRED, message = "The PC declined the request or it expired. Choose Connect to try again.")
+            publish(profile, GatewayControlPhase.UNPAIRED, message = message)
             return
         }
         check(response.status == 200) { if (pending.privateAddress) "Gateway could not confirm this connection. Reconnect using the PC’s address." else "Pairing is unavailable or expired. Create a new link on the PC." }

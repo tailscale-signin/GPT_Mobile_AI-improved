@@ -35,6 +35,83 @@ void CheckPhoneAndMarketplace()
     pairing["code"] = "6QNA";
     pairing["seconds_left"] = 181;
     Check(PairingCodePresentation.Remaining(pairing, 1000) == 0, "Overlong code lifetime stays hidden");
+    CheckPhoneApprovals();
+    void CheckPhoneApprovals()
+    {
+        var phone = new JsonObject
+        {
+            ["pairing_id"] = "ask_first_popup", ["device_id"] = "new_grant", ["phone_request"] = true, ["code_claimed"] = false,
+            ["device_name"] = "Android 16", ["approval_match"] = "03CD E758 94BF",
+            ["expires_at"] = 1180, ["state"] = "awaiting_confirmation", ["role"] = "owner",
+            ["key_fingerprint"] = new string('e', 64)
+        };
+        var queue = new PhoneApprovalQueue();
+        JsonObject RequestList(params JsonObject[] requests) => new()
+        {
+            ["items"] = new JsonArray(requests.Select(request => request.DeepClone()).ToArray())
+        };
+        var manual = phone.DeepClone().AsObject();
+        manual.Remove("phone_request");
+        manual["code_claimed"] = true;
+        manual["pairing_id"] = "ask_manual";
+        queue.Update(RequestList(phone, phone, manual), 1000);
+        var request = queue.Next(1000)!;
+        Check(request.Name == "Android 16" && request.Match == "03CD E758 94BF" && !request.ByCode &&
+              queue.Pending.Length == 2, "Phone request and fallback code claims are both reviewable");
+        queue.Update(RequestList(phone, manual), 1001);
+        Check(queue.Contains(request, 1001) && queue.Next(1001)?.Id == "ask_manual" &&
+              queue.Next(1001) is null, "A dismissed request stays in Devices without spawning duplicate prompts");
+        Check(request.Decision(true, 1179).Flag("approved") && !request.Decision(false, 1179).Flag("approved") &&
+              request.Decision(false, 1179).Text("pairing_id") == request.Id, "Confirm and decline use the original request ID");
+        MustReject(() => request.Decision(true, 1180), "Expired request cannot be approved");
+        var receipt = new JsonObject { ["pairing_id"] = request.Id, ["state"] = "approved" };
+        Check(request.Confirmed(receipt, true) && !request.Confirmed(receipt, false), "Check the local decision receipt");
+        receipt["pairing_id"] = "ask_second_popup";
+        Check(!request.Confirmed(receipt, true), "Another phone's receipt cannot confirm approval");
+        var device = new JsonObject { ["device_id"] = "old_grant", ["revoked"] = false, ["key_fingerprint"] = request.Fingerprint };
+        Check(!request.Trusted(device), "A pre-existing grant for the same phone cannot confirm a new request");
+        device["device_id"] = "new_grant";
+        Check(request.Trusted(device), "Only a saved matching grant confirms pairing");
+        device["revoked"] = true;
+        Check(!request.Trusted(device), "A revoked grant is never reported as paired");
+        queue.Update(RequestList(manual), 1010);
+        Check(!queue.Contains(request, 1010) && queue.Next(1010) is null, "Phone cancellation retires only that request");
+        queue.Update(RequestList(phone, manual), 1180);
+        Check(queue.Pending.Length == 0 && queue.Next(1180) is null, "Expiry removes all pending requests");
+        foreach (var (key, invalidValue) in new (string, JsonNode?)[]
+                 {
+                     ("approval_match", "1234 5678"), ("key_fingerprint", "1234"),
+                     ("phone_request", false), ("code_claimed", true), ("role", "guest"),
+                     ("expires_at", 1181), ("expires_at", 1179.5), ("state", "approved"),
+                     ("state", "denied"), ("pairing_id", null)
+                 })
+        {
+            var invalid = phone.DeepClone().AsObject();
+            invalid[key] = invalidValue;
+            Check(PhoneApproval.Read(invalid, 1000) is null, "Reject invalid pairing field " + key);
+        }
+        phone["device_name"] = "Android\u202Ehidden";
+        Check(PhoneApproval.Read(phone, 1000)?.Name == "Android phone", "Never render formatting controls in phone names");
+        var signalRoot = Directory.CreateTempSubdirectory();
+        try
+        {
+            var data = signalRoot.CreateSubdirectory("data");
+            var wake = new PhoneApprovalSignals(signalRoot.FullName);
+            string heartbeat = Path.Combine(data.FullName, "phone-approval-listening.json");
+            Check(wake.Observe() == "" && File.ReadAllText(heartbeat) == "{}", "Desktop announces availability without phone metadata");
+            string wakeFile = Path.Combine(data.FullName, "phone-approval-ready.json");
+            File.WriteAllText(wakeFile, """{"signal":"abc"}""");
+            string first = wake.Observe();
+            File.WriteAllText(wakeFile, """{"signal":"def"}""");
+            Check(first.Length > 0 && wake.Observe() != first, "Independent signals wake a tray window without a timestamp race");
+            File.WriteAllText(wakeFile, new string('a', 513));
+            Check(wake.Observe() == "", "Ignore oversized signals");
+            wake.Stop();
+            Check(!File.Exists(heartbeat), "Closed window withdraws pairing availability");
+        }
+        finally { signalRoot.Delete(recursive: true); }
+    }
+
     var listing = JsonNode.Parse("""
         {"version":1,
          "plugins":[{"id":"word-count","title":"Word counter","description":"Count words","category":"Writing","state":"enabled"},

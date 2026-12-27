@@ -154,7 +154,7 @@ public partial class MainWindow
         {
             body.Children.Add(Ui.Text("Connect your phone", 26, bold: true));
             body.Children.Add(Ui.Text("Use the same private network on both devices.", 15, "MutedBrush"));
-            AddNearbyRequests(body, reveal: true);
+            AddNearbyRequests(body);
             var hint = Ui.Text("Already paired? Check your trusted devices.", 14, "MutedBrush");
             AutomationProperties.SetLiveSetting(hint, AutomationLiveSetting.Polite);
             body.Children.Add(hint);

@@ -44,6 +44,15 @@ class GatewayEngineeringClientTest {
             assertFalse(client.connectionIdentity(config).requiresPairingCode)
             length = ""","pairing_code_length":4"""
             assertTrue(client.connectionIdentity(config).requiresPairingCode)
+            assertFalse(client.connectionIdentity(config).supportsPairingRequest)
+            length = ""","pairing_code_length":4,"pairing_request":true"""
+            assertTrue(client.connectionIdentity(config).supportsPairingRequest)
+            for (invalid in listOf("null", "1", "\"true\"")) {
+                length = ""","pairing_code_length":4,"pairing_request":$invalid"""
+                assertTrue(runCatching { client.connectionIdentity(config) }.isFailure)
+            }
+            length = ""","pairing_request":true"""
+            assertTrue(runCatching { client.connectionIdentity(config) }.isFailure)
             for (value in listOf("null", "6", "\"4\"")) {
                 length = ""","pairing_code_length":$value"""
                 assertTrue(runCatching { client.connectionIdentity(config) }.isFailure)

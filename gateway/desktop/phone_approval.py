@@ -13,10 +13,32 @@ import time
 from urllib.parse import urlsplit
 
 from desktop.account_address import tag
-from desktop.configuration import gateway_automation, private_lan_ip
+from desktop.configuration import atomic_json, gateway_automation, private_lan_ip
 from desktop.control_store import ControlError
+from v14.account_connection import overlay
 
 LIFETIME = 180
+
+
+def popup_available(root):
+    """The native window refreshes a marker every five seconds, including in the tray."""
+    marker = root / 'data' / 'phone-approval-listening.json'
+    try:
+        return marker.is_file() and not marker.is_symlink() and 0 <= time.time() - marker.stat().st_mtime <= 15
+    except OSError:
+        return False
+
+
+def signal_request_change(root, *, required=False):
+    # The desktop retrieves the list via IPC and the same serialized store.
+    # The wake-up file carries no identity or approval authority.
+    try:
+        atomic_json(root / 'data' / 'phone-approval-ready.json', {'signal': secrets.token_hex(16)},
+                    retry_windows_sharing=True)
+    except OSError:
+        if required:
+            raise ControlError('pairing_popup_unavailable', 409) from None
+        # Devices can still refresh the list for a code claim or cancellation.
 
 
 def match_text(installation, fingerprint, ticket_hash, public_key):
@@ -33,7 +55,7 @@ def _proof(secret, installation, endpoint, fingerprint, port, peer, expires, non
 def offer(root, peer, host, port, installation):
     from desktop.control_server import pairing_link
     secret = os.environ.get('GATEWAY_MANAGEMENT_TOKEN')
-    if (not secret or not private_lan_ip(peer) or not private_lan_ip(host)
+    if (not secret or not private_lan_ip(peer) or not private_lan_ip(host) or overlay(peer) or overlay(host)
             or not port or not gateway_automation(root)['automatic']):
         return None
     try:
@@ -57,8 +79,9 @@ def verify(controller, peer, installation, ticket):
     secret = getattr(controller.supervisor, 'token', None)
     port = controller.connection_port()
     now = time.time()
-    if (not parts or not secret or not port or not private_lan_ip(peer)
-            or not private_lan_ip(urlsplit(controller.endpoint).hostname)
+    host = urlsplit(controller.endpoint).hostname
+    if (not parts or not secret or not port or not private_lan_ip(peer) or overlay(peer)
+            or not private_lan_ip(host) or overlay(host)
             or not now < int(parts[1]) <= now + LIFETIME
             or not gateway_automation(controller.store.root)['automatic']):
         raise ControlError('approval_unavailable', 401)

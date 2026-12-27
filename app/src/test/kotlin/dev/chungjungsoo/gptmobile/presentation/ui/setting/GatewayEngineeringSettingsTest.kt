@@ -63,15 +63,20 @@ class GatewayEngineeringSettingsTest {
     )
     private val states = MutableStateFlow(mapOf(profile.uid to GatewayControlState(GatewayControlPhase.LIVE, snapshot, engineeringBindingConfirmed = true, targetEndpoint = endpoint)))
     private val busy = MutableStateFlow(false)
+    private val pending = MutableStateFlow<PlatformV2?>(null)
+    private val connected = MutableStateFlow<String?>(null)
+    private val profiles = MutableStateFlow(listOf(profile))
     private val direct = MutableStateFlow<Map<Pair<String, String>, GatewayAdmissionSetting>>(emptyMap())
     private val model = mockk<GatewayControlViewModel>(relaxed = true).also { model ->
         every { model.automatic } returns MutableStateFlow<Boolean?>(true)
         every { model.exclusiveConnections } returns MutableStateFlow(emptySet())
-        every { model.profiles } returns MutableStateFlow(listOf(profile))
+        every { model.profiles } returns profiles
         every { model.states } returns states
         every { model.busy } returns busy
         every { model.error } returns MutableStateFlow(null)
         every { model.codePrompt } returns MutableStateFlow(null)
+        every { model.pendingPc } returns pending
+        every { model.connectedUid } returns connected
         every { model.direct } returns direct
         every { model.networkOverview } returns MutableStateFlow(emptyMap())
         every { model.modelChoices } returns MutableStateFlow(emptyMap())
@@ -82,6 +87,60 @@ class GatewayEngineeringSettingsTest {
         compose.setContent {
             MaterialTheme { GatewayControlSettingsDialog({}, initialProfileUid = profile.uid, model = model) }
         }
+    }
+
+    @Test fun pairingRequiresOneExplicitTapAndCanBeCancelledWithoutSavingThePhone() {
+        states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.UNPAIRED))
+        showDialog()
+        verify(exactly = 0) { model.connectAddress(any(), any(), any(), any(), any()) }
+        compose.onNodeWithTag("gateway_request").performScrollTo().performClick()
+        verify(exactly = 1) { model.connectAddress(profile.apiUrl, savedUid = profile.uid) }
+        val fingerprint = "A1B2 C3D4 E5F6"
+        compose.runOnIdle {
+            pending.value = profile
+            profiles.value = emptyList()
+            states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.PAIRING, deviceFingerprint = fingerprint, pairingExpiresAt = System.currentTimeMillis() / 1000 + 120))
+        }
+        compose.onNodeWithTag("gateway_phone_key_fingerprint").assertTextContains(fingerprint)
+        compose.onNodeWithTag("gateway_request").assertDoesNotExist()
+        compose.onNodeWithTag("gateway_pairing_code").assertDoesNotExist()
+        compose.onNodeWithTag("gateway_cancel_pairing").performScrollTo().performClick()
+        verify(exactly = 1) { model.cancelPairing(profile, fingerprint) }
+    }
+
+    @Test fun approvedPcReplacesTheRequestWithoutRequiringAnotherTap() {
+        pending.value = profile
+        profiles.value = emptyList()
+        states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.PAIRING, deviceFingerprint = "1234 ABCD 1234"))
+        showDialog()
+        compose.onNodeWithText("Waiting for approval").assertIsDisplayed()
+        compose.runOnIdle {
+            states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.LIVE, snapshot, engineeringBindingConfirmed = true))
+            pending.value = null
+            profiles.value = listOf(profile)
+            connected.value = profile.uid
+        }
+        compose.onNodeWithTag("gateway_pc_status").assertTextContains("Connected")
+        compose.onNodeWithTag("gateway_cancel_pairing").assertDoesNotExist()
+        compose.onNodeWithText("Ready for engineering jobs").assertIsDisplayed()
+        verify(exactly = 1) { model.consumeConnection(profile.uid) }
+        verify(exactly = 0) { model.connectAddress(any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun manualEntryRejectsCredentialsAndMakesCodeAnExplicitFallback() {
+        val actions = mutableListOf<Pair<String, Boolean>>()
+        compose.setContent {
+            MaterialTheme { GatewayManualAddress(false) { input, code -> actions += input to code } }
+        }
+        compose.onNodeWithTag("gateway_manual").performClick()
+        val input = compose.onNodeWithTag("gateway_address")
+        input.performTextReplacement("http://name:password@192.168.1.42")
+        compose.onNodeWithTag("gateway_request").assertIsNotEnabled()
+        input.performTextReplacement("192.168.1.42")
+        compose.onNodeWithTag("gateway_request").performClick()
+        compose.onNodeWithTag("gateway_use_code").performClick()
+        compose.runOnIdle { assertEquals(listOf("192.168.1.42" to false, "192.168.1.42" to true), actions) }
+        assertEquals("192.168.1.42:8090", gatewayDisplayAddress("192.168.1.42#never-render-this"))
     }
 
     @Test fun codePromptRequiresFourUnambiguousCharactersAndClearsAfterSubmitting() {

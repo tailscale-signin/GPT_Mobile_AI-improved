@@ -132,7 +132,8 @@ def create_app(controller):
                 raise ControlError('device_credential_required', 401)
             with store.tx() as db:
                 identity = store.installation(db)
-            pairing = request.url.path in {'/gateway/pairing/claim', '/gateway/pairing/finish', '/gateway/connect'}
+            pairing = request.url.path in {'/gateway/pairing/claim', '/gateway/pairing/finish',
+                                           '/gateway/pairing/cancel', '/gateway/connect'}
             account_generation = None
             request.state.approval_expiry = None
             if pairing:
@@ -148,7 +149,7 @@ def create_app(controller):
                     from desktop.phone_approval import verify
                     request.state.approval_expiry = await asyncio.to_thread(
                         verify, controller, request.client.host if request.client else '', identity, token)
-                    if request.url.path == '/gateway/pairing/finish':
+                    if request.url.path != '/gateway/pairing/claim':
                         await asyncio.to_thread(store.pairing_key_allowed, token, public_key)
                 elif request.url.path == '/gateway/connect' and token.startswith('device_'):
                     from desktop.account_address import verify
@@ -207,6 +208,13 @@ def create_app(controller):
         return await execute(request, lambda: store.pairing_claim(
             request.state.control_token, payload, approval_expiry=request.state.approval_expiry,
             peer=request.client.host if request.client else '', challenge=getattr(controller, 'pairing_code', None)))
+
+    @app.post('/gateway/pairing/cancel')
+    async def cancel_pairing(request: Request):
+        if request.state.approval_expiry is None:
+            raise ControlError('invalid_pairing_cancellation')
+        payload = await request.json()
+        return await execute(request, lambda: store.pairing_cancel(request.state.control_token, payload))
 
     @app.post('/gateway/pairing/finish')
     async def finish(request: Request):

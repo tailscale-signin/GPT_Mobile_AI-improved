@@ -361,6 +361,146 @@ class GatewayControlRepositoryTest {
         8090
     )
 
+    @Test fun popupUsesSelectedPcAndPhoneKeyAndResumesWithoutCreatingAnotherRequest() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val publicKey = "phone-public-key"
+        val paths = mutableListOf<String>()
+        var approved = false
+        coEvery { keys.publicKey(any()) } returns publicKey
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            val path = arg<String>(6)
+            paths += path
+            assertEquals(offer.endpoint, arg<String>(0))
+            assertEquals(offer.fingerprint, arg<String>(1))
+            assertEquals(offer.installationId, arg<String>(2))
+            if (path == "/gateway/settings") {
+                assertEquals("owner-token", arg<String>(3))
+                return@coAnswers GatewayControlResponse(200, json.encodeToString(controlSnapshot(principal, 2)))
+            }
+            assertEquals(offer.code, arg<String>(3))
+            assertEquals("POST", arg<String>(5))
+            val payload = json.decodeFromString<JsonObject>(arg<String>(7))
+            assertEquals(JsonPrimitive(publicKey), payload["public_key"])
+            assertFalse("pairing_code" in payload)
+            when (path) {
+                "/gateway/pairing/claim" -> {
+                    assertEquals(JsonPrimitive("ROG Phone 9"), payload["device_name"])
+                    assertEquals(JsonPrimitive(true), payload["request_approval"])
+                    GatewayControlResponse(200, """{"pairing_id":"ask_popup","state":"awaiting_confirmation","expires_at":${offer.expiresAt}}""")
+                }
+                "/gateway/pairing/finish" -> {
+                    assertEquals(setOf("pairing_id", "public_key"), payload.keys)
+                    assertEquals(JsonPrimitive("ask_popup"), payload["pairing_id"])
+                    if (!approved) return@coAnswers GatewayControlResponse(202, """{"state":"awaiting_confirmation","pairing_id":"ask_popup"}""")
+                    GatewayControlResponse(200, """{"endpoint":"${offer.endpoint}","installation_id":"pc","principal_id":"$principal","device_id":"${initial.deviceId}","role":"owner","token":"owner-token","fingerprint":"${offer.fingerprint}","gateway_port":8090,"engineering_connection":true}""")
+                }
+                else -> error("Unexpected request")
+            }
+        }
+        val controls = repository()
+        controls.requestPairing(profile, offer, "  ROG Phone 9\n\u202e ")
+        val state = requireNotNull(controls.states.value[profile.uid])
+        assertEquals(GatewayControlPhase.PAIRING, state.phase)
+        assertEquals(gatewayApprovalText("pc", offer.fingerprint, offer.code, publicKey), state.deviceFingerprint)
+        assertEquals(offer.expiresAt, state.pairingExpiresAt)
+        assertFalse(state.writable)
+        assertFalse(state.toString().contains(offer.code))
+        assertFalse(requireNotNull(vault.read(vault.references().single())).decodeToString().contains("ROG"))
+        val duplicate = runCatching { controls.requestPairing(profile, offer, "Phone") }.exceptionOrNull()
+        assertEquals(GatewayPairingRequestRejected.Reason.ALREADY_PENDING, (duplicate as? GatewayPairingRequestRejected)?.reason)
+        val restarted = repository()
+        assertNull(restarted.refreshExistingOwner(profile))
+        restarted.refresh(profile)
+        assertEquals(state.pairingExpiresAt, restarted.states.value[profile.uid]?.pairingExpiresAt)
+        assertNull(vault.read(key))
+        approved = true
+        restarted.refresh(profile)
+        val live = requireNotNull(restarted.states.value[profile.uid])
+        assertTrue(live.writable && live.engineeringBindingConfirmed)
+        assertNull(live.pairingExpiresAt)
+        assertNull(live.deviceFingerprint)
+        assertEquals(listOf("/gateway/pairing/claim", "/gateway/pairing/finish", "/gateway/pairing/finish", "/gateway/settings"), paths)
+    }
+
+    @Test fun lostPopupResponseRecoversOnlyTheOriginalClaimAndDeclineClearsTheTicket() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val flags = mutableListOf<JsonPrimitive?>()
+        coEvery { keys.publicKey(any()) } returns "phone"
+        coEvery { transport.exchange(offer.endpoint, offer.fingerprint, "pc", offer.code, any(), "POST", "/gateway/pairing/claim", any()) } coAnswers {
+            val payload = json.decodeFromString<JsonObject>(arg<String>(7))
+            flags += payload["request_approval"] as? JsonPrimitive
+            assertFalse("pairing_code" in payload)
+            if (flags.size == 1) throw IOException("reply lost")
+            GatewayControlResponse(200, """{"pairing_id":"ask_popup","state":"awaiting_confirmation","expires_at":${offer.expiresAt}}""")
+        }
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/finish", any()) } returns
+            GatewayControlResponse(403, """{"error":{"code":"pairing_denied"}}""")
+        repository().requestPairing(profile, offer, "")
+        val restarted = repository()
+        restarted.refresh(profile)
+        val refused = requireNotNull(restarted.states.value[profile.uid])
+        assertEquals(GatewayControlPhase.UNPAIRED, refused.phase)
+        assertTrue(refused.message.orEmpty().contains("declined"))
+        assertTrue(vault.references().isEmpty())
+        restarted.refresh(profile)
+        assertEquals(listOf(JsonPrimitive(true), null), flags)
+        coVerify(exactly = 1) { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/finish", any()) }
+    }
+
+    @Test fun cancelUsesTheReviewedTicketAndNeverResumesEvenIfThePcIsOffline() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val controls = repository()
+        coEvery { keys.publicKey(any()) } returns "phone"
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/claim", any()) } returns
+            GatewayControlResponse(200, """{"pairing_id":"ask_popup","state":"awaiting_confirmation","expires_at":${offer.expiresAt}}""")
+        coEvery { transport.exchange(offer.endpoint, offer.fingerprint, "pc", offer.code, any(), "POST", "/gateway/pairing/cancel", any()) } coAnswers {
+            assertEquals("""{"pairing_id":"ask_popup","public_key":"phone"}""", arg<String>(7))
+            assertTrue(vault.references().isEmpty())
+            throw IOException("offline")
+        }
+        controls.requestPairing(profile, offer, "Phone")
+        val expected = requireNotNull(controls.states.value[profile.uid]?.deviceFingerprint)
+        assertTrue(runCatching { controls.cancelPairing(profile, "different") }.isFailure)
+        assertTrue(runCatching { controls.cancelPairing(profile.copy(apiUrl = "http://192.168.1.10:8090/v1"), expected) }.isFailure)
+        controls.cancelPairing(profile, expected)
+        controls.cancelPairing(profile, expected)
+        assertTrue(vault.references().isEmpty())
+        assertEquals(GatewayControlPhase.UNPAIRED, controls.states.value[profile.uid]?.phase)
+        repository().refresh(profile)
+        coVerify(exactly = 1) { transport.exchange(any(), any(), any(), any(), any(), any(), "/gateway/pairing/cancel", any()) }
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), any(), "/gateway/pairing/finish", any()) }
+    }
+
+    @Test fun popupRejectsChangedExpiredRevokedAndBusyHostsWithoutLeavingPendingState() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val controls = repository()
+        coEvery { keys.publicKey(any()) } returns "phone"
+        for (bad in listOf(offer.copy(expiresAt = 0), offer.copy(gatewayPort = 8133), offer.copy(code = "ask_bogus"))) {
+            assertTrue(runCatching { controls.requestPairing(profile, bad, "Phone") }.isFailure)
+        }
+        coVerify(exactly = 0) { keys.publicKey(any()) }
+        for ((status, error, expected) in listOf(
+            Triple(429, "too_many_approval_requests", GatewayPairingRequestRejected.Reason.BUSY),
+            Triple(409, "pairing_popup_unavailable", GatewayPairingRequestRejected.Reason.UNAVAILABLE),
+            Triple(403, "approval_unverified", GatewayPairingRequestRejected.Reason.CHANGED)
+        )) {
+            coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+                GatewayControlResponse(status, """{"error":{"code":"$error"}}""")
+            val failure = runCatching { controls.requestPairing(profile, offer, "Phone") }.exceptionOrNull()
+            assertEquals(expected, (failure as? GatewayPairingRequestRejected)?.reason)
+            assertTrue(vault.references().isEmpty())
+        }
+        seed(initial.copy(revoked = true, token = ""))
+        assertTrue(runCatching { controls.requestPairing(profile, offer.copy(fingerprint = "b".repeat(64)), "Phone") }.isFailure)
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            GatewayControlResponse(401, """{"error":{"code":"access_revoked"}}""")
+        val revoked = runCatching { controls.requestPairing(profile, offer, "Phone") }.exceptionOrNull()
+        assertEquals(GatewayPairingCodeRejected.Reason.REVOKED, (revoked as? GatewayPairingCodeRejected)?.reason)
+        assertEquals(setOf(key), vault.references())
+        assertTrue(saved().revoked)
+        coVerify(exactly = 4) { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
     @Test fun shortCodeOnlyAccompaniesFirstClaimAndWaitingForWindowsResumesWithoutReplayingIt() = runTest {
         val expires = System.currentTimeMillis() / 1000 + 120
         val offer = codeOffer(expires)

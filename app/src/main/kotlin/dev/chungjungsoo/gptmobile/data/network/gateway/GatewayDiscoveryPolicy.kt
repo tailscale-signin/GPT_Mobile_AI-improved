@@ -21,6 +21,14 @@ internal class GatewayPairingCodeRejected(val reason: Reason) : IllegalStateExce
     enum class Reason { INVALID, LOCKED, REVOKED, PENDING_LIMIT }
 }
 
+internal class GatewayPairingRequestRejected(val reason: Reason) : IllegalStateException() {
+    enum class Reason { UNAVAILABLE, BUSY, ALREADY_PENDING, CHANGED }
+}
+
+/** Show only the Android model, never a user-assigned name, account, or device identifier. */
+internal fun gatewayPairingDeviceName(model: String): String =
+    model.take(80).filter { it in ' '..'~' }.trim().ifEmpty { "Nexus AI Android" }
+
 /** A suggestion for the address field only. No service data is an identity, credential or grant. */
 internal class NearbyGateway private constructor(val label: String, val address: String) {
     companion object {

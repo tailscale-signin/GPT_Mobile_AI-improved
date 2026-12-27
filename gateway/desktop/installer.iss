@@ -122,7 +122,7 @@ procedure InitializeWizard;
 begin
   ModePage := CreateInputOptionPage(wpWelcome, 'Connect to Gateway',
     'Choose where to use Nexus AI.',
-    'Gateway looks for a local model server. For phone access, use trusted private Wi-Fi or Tailscale. Pair your phone in Devices after setup.', True, False);
+    'Gateway looks for a local model server. For phone access, use trusted private Wi-Fi or Tailscale. Start pairing from Nexus AI on your phone.', True, False);
   ModePage.Add('My phone and this PC     (recommended)');
   ModePage.Add('Only this PC     (local access only)');
   ModePage.Add('Advanced settings     (folder, model server, network and limits)');
@@ -307,7 +307,7 @@ begin
     else begin
       WizardForm.FinishedHeadingLabel.Caption := 'Nexus AI Gateway is installed';
       if ModePage.SelectedValueIndex = 0 then
-        WizardForm.FinishedLabel.Caption := 'Choose Devices to show a code. In Nexus AI on your phone, open Settings, then Gateway, and choose this PC.'
+        WizardForm.FinishedLabel.Caption := 'In Nexus AI on your phone, open Settings, then Gateway. Choose this PC on private Wi-Fi and approve the matching request here.'
       else
         WizardForm.FinishedLabel.Caption := 'Open Gateway to check your model server and add tools in Marketplace.';
     end;

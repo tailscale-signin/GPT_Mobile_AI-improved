@@ -10,15 +10,17 @@ Gateway connects Nexus AI to your model backend and approved PC tools. The Windo
 
 1. Run Windows x64 setup. Choose **Only this PC** for local use or **My phone and this PC** to connect Nexus AI. The installer selects your active Tailscale address or an IPv4 interface marked Private in Windows. An offline PC starts on loopback. **Advanced settings** lets you specify a model backend, listener, capacity or update schedule. The default model backend is `http://127.0.0.1:8080` and the Gateway port is 8090.
 2. Leave **Allow phone connections** selected if you want Setup to request a Windows Private-profile, local-subnet firewall rule. Setup opens the inference port and, on a private LAN, the device-settings TLS port on the selected interface. Repairs retain the saved settings, jobs and access choices.
-3. On first launch choose **Continue on this PC** to skip phone pairing without changing the network settings. Otherwise use **Connect phone** in Setup, **Home → Pair phone** or **Devices → Show pairing code**. In Nexus AI on the same private Wi-Fi, open **Settings → Gateway**, choose this computer under **Nearby PCs**, enter the four characters and tap **Pair**. Compare the three groups shown next on both screens. If all match, select **Codes match · Allow and remember** on Windows. You only type the four characters once. Leave Nexus AI open until the PC lists your phone under **Trusted devices**.
+3. Keep the Windows Gateway app open or minimized to the tray. On the same private Wi-Fi, open **Settings → Gateway** in Nexus AI and select this computer under **Nearby PCs**. If it is missing, select **Enter PC address**, use the address in **Devices** on Windows and tap **Send pairing request**. Compare the three groups on your phone and in the Windows popup. Choose **Approve and remember** only when all three match. Keep Nexus AI open until the phone appears in **Trusted devices**. You can also choose **Continue on this PC** during setup to pair later.
 4. Engineering starts enabled for new owner connections. Android can change worker and chat limits, batch mode, validation workers, approved routes and models, public maps, startup, updates and diagnostics. Windows and Android show the same committed revision, effective settings and pending changes. Configure the GitHub account and allowed repositories on the PC for jobs that use them. Private LAN owners follow this PC's configured repository list. A bare LAN address also supports ordinary shared model access.
 5. **Home** opens even when the model is offline. Opening the installed dashboard starts the supervisor when needed. Start menu shortcuts and the installed executables resolve the active version. If the native window cannot start, its launcher can open the compatibility dashboard. Logs and retained work are in the installation folder.
 
 ### Pairing help
 
-The code lasts three minutes. Letters work in either case. The code excludes I, O, 0 and 1. Five wrong attempts lock it. Select **New code** on the PC to replace it. If the phone's request also expired, select the PC again. A request from another phone should be declined. Use **Devices → Revoke access** to disconnect a trusted phone.
+A request lasts up to three minutes. Select **Decline** for a request you did not send. If you close the popup, the request stays under **Devices** until it expires or you cancel it on the phone. Select **Check for requests** there to refresh the list. If the app has fully exited, open Windows Gateway again and send a fresh request. The popup requires the updated Android and Windows apps, **Automatic** enabled, and a private network connection.
 
-The code flow needs the updated Android app and Gateway. Already trusted phones keep their device key. Older clients can still use a private invitation. For a new phone, this flow grants owner access including settings and approved repositories. To restrict access, create a scoped invitation under device permissions.
+For an older version, select **Devices → Show pairing code** on Windows and **Use a pairing code instead** on your phone when available. Enter the four characters. The code lasts three minutes, accepts either case and excludes I, O, 0 and 1. Five wrong attempts lock it. Select **New code** on the PC to replace it. You can also use a private QR invitation.
+
+New owners can change Gateway settings and use approved repositories. Use **Devices → Revoke access** to disconnect a trusted phone. Previously trusted phones keep their device keys.
 
 ### Use the plugin marketplace
 
@@ -234,7 +236,7 @@ Technical controls remain available under **Settings → Advanced options**.
 
 Use **Guided setup** on Home to review the detected computer and private
 connection, authorize the scoped firewall rule if needed, and approve a new
-phone by matching the code. Other connection options include a short-lived QR
+phone after comparing the groups in the popup. Other connection options include a short-lived QR
 invitation rendered locally. Existing settings remain in place until you
 approve a change. Windows policy may require administrator approval for the
 firewall rule. A model server remains a separate prerequisite.

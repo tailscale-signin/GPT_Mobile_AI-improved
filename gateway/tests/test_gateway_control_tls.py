@@ -182,11 +182,10 @@ class PairedControlTlsTests(unittest.TestCase):
                 serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
             self.assertIn(self.call(code, 'POST', '/gateway/connect', {'public_key': other_key}).status_code, (401, 403))
 
-    def test_nearby_connect_is_a_signed_request_not_an_owner_invitation(self):
+    def nearby_clients(self):
         from urllib.parse import parse_qs, urlsplit
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from desktop.configuration import gateway_automation, save_gateway_automation
         from desktop.control_server import create_app
         from v14.config import Config
         from v14.identity import Admission
@@ -231,6 +230,191 @@ class PairedControlTlsTests(unittest.TestCase):
             with TestClient(tls, base_url=self.control.endpoint, client=(source, 4321)) as client:
                 return client.post(path, content=body, headers=self.headers(token, 'POST', path, body))
 
+        return identity, offer, post, phone
+
+    def test_nearby_popup_only_when_listening_and_after_signed_request(self):
+        import os
+        identity, offer, post, phone = self.nearby_clients()
+        data = self.root / 'data'
+        listening = data / 'phone-approval-listening.json'
+        ready = data / 'phone-approval-ready.json'
+        self.assertNotIn('pairing_request', identity())
+        ticket = offer()
+        payload = dict(installation_id='tls-integration-pc', device_name='My Android',
+                       public_key=self.public, request_approval=True)
+        self.assertEqual('pairing_popup_unavailable', post(ticket, 'claim', payload).json()['error']['code'])
+        atomic_json(listening, {})
+        self.assertIs(True, identity()['pairing_request'])
+        self.assertNotIn('pairing_request', identity(query=''))
+        self.assertNotIn('pairing_request', identity('8.8.8.8'))
+        self.assertNotIn('pairing_request', identity(headers={'forwarded': 'for=' + phone}))
+        self.assertEqual([], self.control.store.pairings())
+        self.assertFalse(ready.exists())
+        self.assertEqual(403, post(ticket, 'claim', payload, '192.168.1.93').status_code)
+        for invalid in (dict(pairing_code='ABCD'), dict(request_approval=1), dict(request_approval=False),
+                        dict(request_approval='yes'), dict(device_name='  '), dict(device_name='Phone\u202eABC')):
+            self.assertEqual(400, post(ticket, 'claim', {**payload, **invalid}).status_code)
+        self.assertFalse(ready.exists())
+        os.utime(listening, (time.time() - 40,) * 2)
+        self.assertNotIn('pairing_request', identity())
+        self.assertEqual(409, post(ticket, 'claim', payload).status_code)
+        listening.touch()
+        local = self.control.local('control-pairing-list', {})
+        self.assertEqual('http://192.168.1.8:8090/v1', local['phone_endpoint'])
+        with patch('desktop.phone_approval.atomic_json', side_effect=PermissionError):
+            self.assertEqual('pairing_popup_unavailable', post(ticket, 'claim', payload).json()['error']['code'])
+            self.assertEqual([], self.control.store.pairings())
+        response = post(ticket, 'claim', payload)
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertEqual('awaiting_confirmation', response.json()['state'])
+        request_id = response.json()['pairing_id']
+        signal = json.loads(ready.read_text())
+        self.assertEqual(['signal'], list(signal))
+        self.assertRegex(signal['signal'], r'^[a-f0-9]{32}$')
+        # Discovery and recovery never display the same request a second time.
+        self.assertEqual(429, post(offer(), 'claim', payload).status_code)
+        self.assertEqual(response.json(), post(ticket, 'claim', payload).json())
+        listening.unlink()
+        recovery = dict(payload)
+        del recovery['request_approval']
+        self.assertEqual(response.json(), post(ticket, 'claim', recovery).json())
+        self.assertEqual(signal, json.loads(ready.read_text()))
+        item, = self.control.local('control-pairing-list', {})['items']
+        self.assertTrue(item['phone_request'])
+        self.assertFalse(item['code_claimed'])
+        self.assertEqual('My Android', item['device_name'])
+        self.assertEqual(request_id, item['pairing_id'])
+        self.assertRegex(item['approval_match'], r'^[A-F0-9]{4}( [A-F0-9]{4}){2}$')
+        self.assertNotIn(ticket, str(item))
+        finish = dict(pairing_id=request_id, public_key=self.public)
+        decision = dict(pairing_id=request_id, approved=True)
+        self.assertNotEqual(200, post(ticket, 'confirm', decision).status_code)
+        self.assertEqual(202, post(ticket, 'finish', finish).status_code)
+        self.assertEqual([], self.control.store.devices())
+        self.control.local('control-pairing-confirm', decision)
+        grant = post(ticket, 'finish', finish).json()
+        self.assertTrue(grant['engineering_connection'])
+        self.assertEqual('owner', grant['role'])
+        self.assertEqual('tls-integration-pc', grant['installation_id'])
+        self.assertEqual(item['device_id'], grant['device_id'])
+        self.assertEqual(self.control.fingerprint, grant['fingerprint'])
+        self.assertEqual(grant, post(ticket, 'finish', finish).json())
+        self.assertEqual('pairing_already_completed', post(ticket, 'cancel', finish).json()['error']['code'])
+        self.assertEqual(grant['device_id'], self.control.store.authenticate(grant['token'])['id'])
+        self.control.store.revoke(grant['device_id'])
+        self.assertEqual(401, post(ticket, 'finish', finish).status_code)
+        atomic_json(listening, {})
+        self.assertEqual('access_revoked', post(offer(), 'claim', payload).json()['error']['code'])
+
+    def test_supervisor_restart_retires_stale_popup_but_keeps_invitations_and_grants(self):
+        grant = self.pair()
+        _, offer, post, _ = self.nearby_clients()
+        atomic_json(self.root / 'data' / 'phone-approval-listening.json', {})
+        claim = dict(installation_id='tls-integration-pc', device_name='Android',
+                     public_key=self.public, request_approval=True)
+        self.assertEqual(200, post(offer(), 'claim', claim).status_code)
+        self.assertEqual(2, len(self.control.store.pairings()))
+        self.control.store.retire_superseded_requests()
+        original, = self.control.store.pairings()
+        self.assertFalse(original['phone_request'])
+        self.assertEqual(grant['device_id'], self.control.store.authenticate(grant['token'])['id'])
+        self.assertEqual(200, post(offer(), 'claim', claim).status_code)
+
+    def test_nearby_popup_cancel_and_deny_are_terminal(self):
+        from desktop.control_store import ControlError
+        _, offer, post, _ = self.nearby_clients()
+        atomic_json(self.root / 'data' / 'phone-approval-listening.json', {})
+        claim = dict(installation_id='tls-integration-pc', device_name='Android',
+                     public_key=self.public, request_approval=True)
+        ticket = offer()
+        request_id = post(ticket, 'claim', claim).json()['pairing_id']
+        body = dict(pairing_id=request_id, public_key=self.public)
+        self.assertEqual(401, post(ticket, 'cancel', dict(body, pairing_id='wrong-id')).status_code)
+        self.assertEqual(401, post(offer(), 'cancel', body).status_code)
+        other = ec.generate_private_key(ec.SECP256R1())
+        other_key = base64.b64encode(other.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
+        with patch.object(self, 'key', other):
+            for action in ['cancel', 'finish']:
+                self.assertEqual(401, post(ticket, action, dict(body, public_key=other_key)).status_code)
+        self.assertEqual(202, post(ticket, 'finish', body).status_code)
+        original = (self.root / 'data' / 'phone-approval-ready.json').read_text()
+        self.assertEqual('cancelled', post(ticket, 'cancel', body).json()['state'])
+        self.assertNotEqual(original, (self.root / 'data' / 'phone-approval-ready.json').read_text())
+        self.assertEqual('cancelled', post(ticket, 'cancel', body).json()['state'])
+        for action, payload in [('finish', body), ('claim', claim)]:
+            self.assertEqual('pairing_cancelled', post(ticket, action, payload).json()['error']['code'])
+        with self.assertRaisesRegex(ControlError, 'pairing_not_pending'):
+            self.control.local('control-pairing-confirm', dict(pairing_id=request_id, approved=True))
+        ticket = offer()
+        body['pairing_id'] = post(ticket, 'claim', claim).json()['pairing_id']
+        self.control.local('control-pairing-confirm', dict(pairing_id=body['pairing_id'], approved=False))
+        self.assertEqual('pairing_denied', post(ticket, 'finish', body).json()['error']['code'])
+        self.assertEqual(429, post(offer(), 'claim', claim).status_code)
+        self.assertEqual([], self.control.store.devices())
+
+    def test_popup_over_real_tls_rejects_replay_and_reconciles_cancel_race(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from urllib.parse import parse_qs, urlsplit
+        from desktop.phone_approval import offer
+        # The TLS socket is bound only to this test process's loopback
+        # interface. Model its private-LAN classification for this test.
+        self.control.supervisor.cfg.update(access='network')
+        self.control.supervisor.token = uuid.uuid4().hex
+        atomic_json(self.root / 'data' / 'phone-approval-listening.json', {})
+        with patch('desktop.phone_approval.private_lan_ip', side_effect=lambda ip: ip == '127.0.0.1'), \
+                patch.dict('os.environ', {'GATEWAY_MANAGEMENT_TOKEN': self.control.supervisor.token}):
+            link = offer(self.root, '127.0.0.1', '127.0.0.1', self.control.connection_port(), 'tls-integration-pc')
+            token = parse_qs(urlsplit(link).query)['code'][0]
+            path = '/gateway/pairing/claim'
+            payload = dict(installation_id='tls-integration-pc', device_name='Android',
+                           public_key=self.public, request_approval=True)
+            body = json.dumps(payload, separators=(',', ':')).encode()
+            headers = self.headers(token, 'POST', path, body)
+            signed = self.call(token, 'POST', path, payload, headers)
+            self.assertEqual(200, signed.status_code)
+            replay = self.call(token, 'POST', path, payload, headers)
+            self.assertEqual('request_replayed', replay.json()['error']['code'])
+            ident = signed.json()['pairing_id']
+            self.control.local('control-pairing-confirm', dict(pairing_id=ident, approved=True))
+            finish = dict(pairing_id=ident, public_key=self.public)
+            def send(action):
+                # Separate TLS connections avoid sharing mutable Session state.
+                route = '/gateway/pairing/' + action
+                raw = json.dumps(finish).encode()
+                with requests.Session() as client:
+                    client.trust_env = False
+                    return client.post(self.control.endpoint + route, data=raw, timeout=5,
+                                       headers=self.headers(token, 'POST', route, raw), verify=self.certificate)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                grant, cancel = pool.map(send, ('finish', 'cancel'))
+            self.assertEqual([200, 409], sorted([grant.status_code, cancel.status_code]))
+            if grant.status_code == 200:
+                self.assertEqual('pairing_already_completed', cancel.json()['error']['code'])
+                self.assertEqual(200, self.call(grant.json()['token'], 'GET', '/gateway/settings').status_code)
+            else:
+                self.assertEqual('pairing_cancelled', grant.json()['error']['code'])
+                self.assertEqual([], self.control.store.devices())
+
+    def test_expiry_removes_request_and_stale_approval_cannot_issue_access(self):
+        from desktop.control_store import ControlError
+        _, offer, post, _ = self.nearby_clients()
+        atomic_json(self.root / 'data' / 'phone-approval-listening.json', {})
+        ticket = offer()
+        claim = dict(installation_id='tls-integration-pc', device_name='Android',
+                     public_key=self.public, request_approval=True)
+        accepted = post(ticket, 'claim', claim).json()
+        ident = accepted['pairing_id']
+        with patch.object(self.control.store, 'now', return_value=accepted['expires_at']):
+            self.assertEqual([], self.control.local('control-pairing-list', {})['items'])
+            with self.assertRaisesRegex(ControlError, 'pairing_not_pending'):
+                self.control.local('control-pairing-confirm', dict(pairing_id=ident, approved=True))
+            self.assertEqual(401, post(ticket, 'finish', dict(pairing_id=ident, public_key=self.public)).status_code)
+            self.assertEqual([], self.control.store.devices())
+
+    def test_nearby_connect_is_a_signed_request_not_an_owner_invitation(self):
+        from desktop.configuration import gateway_automation, save_gateway_automation
+        identity, offer, post, phone = self.nearby_clients()
         self.assertNotIn('approve_connection', identity(query=''))
         self.assertNotIn('approve_connection', identity(headers={'x-forwarded-for': phone}))
         self.assertNotIn('approve_connection', identity('8.8.8.8'))

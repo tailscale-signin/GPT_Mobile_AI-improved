@@ -5,27 +5,47 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -49,7 +69,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -402,18 +425,36 @@ internal fun GatewayPluginBrowser(
         BackHandler(enabled = plugin != null) { back() }
         Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth().fillMaxHeight(0.96f), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(plugin?.title ?: "Gateway plugins", style = MaterialTheme.typography.titleLarge)
-                        val count = list?.plugins?.count { it.state == "enabled" }
-                        Text(
-                            name.take(100) + if (count != null && ready) " · $count ready" else " · Gateway",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val roomForBack = maxWidth >= 520.dp
+
+                    @Composable
+                    fun BackAction() {
+                        if (plugin != null) {
+                            TextButton(onClick = ::back, enabled = !busy) {
+                                Text(if (choosingDestination) "Cancel transfer" else "Back to plugins")
+                            }
+                        }
                     }
-                    IconButton(onClick = { submit(null) }, enabled = live && !busy) { Icon(Icons.Rounded.Refresh, "Refresh plugins") }
-                    IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, "Close marketplace") }
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(plugin?.title ?: "Gateway plugins", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val count = list?.plugins?.count { it.state == "enabled" }
+                                Text(
+                                    name.take(100) + if (count != null && ready) " · $count ready" else " · Gateway",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (roomForBack) BackAction()
+                            IconButton(onClick = { submit(null) }, enabled = live && !busy) { Icon(Icons.Rounded.Refresh, "Refresh plugins") }
+                            IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, "Close marketplace") }
+                        }
+                        if (!roomForBack) BackAction()
+                    }
                 }
                 if (busy || live && catalog == null && notice == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!live) Text("Reconnect your Gateway to use these tools.", color = MaterialTheme.colorScheme.error)
@@ -421,7 +462,6 @@ internal fun GatewayPluginBrowser(
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = if (needsRead) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 }
                 if (choosingDestination && plugin != null) {
-                    TextButton(onClick = ::back) { Text("Cancel transfer") }
                     Text("Choose another enabled offline tool. Review your result before running it.")
                     var query by remember { mutableStateOf("") }
                     OutlinedTextField(query, { query = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Find a destination") }, singleLine = true)
@@ -440,7 +480,6 @@ internal fun GatewayPluginBrowser(
                         }
                     }
                 } else if (plugin != null) {
-                    TextButton(onClick = ::back, enabled = !busy) { Text("Back to plugins") }
                     PluginWorkbench(plugin, instant, ready, input, result, fields, advanced, edit = {
                         input = it
                         result = null
@@ -455,102 +494,128 @@ internal fun GatewayPluginBrowser(
                     }
                 } else if (list != null) {
                     val installed = list.plugins.count { it.state != "available" }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pages.keys.forEach { label ->
-                            val count = when (label) {
-                                "Explore" -> list.plugins.size
-                                "Packs" -> list.packs.size
-                                else -> installed
+
+                    @Composable
+                    fun Controls() {
+                        val colors = MaterialTheme.colorScheme
+                        Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(3.dp)) {
+                                pages.keys.forEach { label ->
+                                    val count = when (label) {
+                                        "Explore" -> list.plugins.size
+                                        "Packs" -> list.packs.size
+                                        else -> installed
+                                    }
+                                    val active = tab == label
+                                    val fill by animateColorAsState(
+                                        if (active) colors.primary else colors.surfaceContainerHigh,
+                                        label = "Marketplace section"
+                                    )
+                                    Surface(
+                                        selected = active,
+                                        onClick = { tab = label },
+                                        modifier = Modifier.weight(1f),
+                                        color = fill,
+                                        enabled = !busy,
+                                        contentColor = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                                        shape = RoundedCornerShape(13.dp)
+                                    ) {
+                                        Text("$label · $count", Modifier.padding(vertical = 12.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                             }
-                            FilterChip(tab == label, { tab = label }, { Text("$label · $count") }, enabled = !busy)
+                        }
+                        OutlinedTextField(
+                            page.query,
+                            { page.filter(text = it) },
+                            Modifier.fillMaxWidth().testTag("gateway_plugin_search"),
+                            label = { Text(if (tab == "Packs") "Find a pack or included tool" else "Find a tool") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            trailingIcon = if (page.query.isNotEmpty()) {
+                                { IconButton(onClick = { page.filter(text = "") }) { Icon(Icons.Rounded.Close, "Clear search") } }
+                            } else {
+                                null
+                            },
+                            singleLine = true
+                        )
+                        if (tab != "Packs") {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(page.category == null, { page.filter(group = null) }, { Text("All") })
+                                list.plugins.map { it.category }.distinct().sorted().forEach { name ->
+                                    FilterChip(page.category == name, { page.filter(group = name) }, { Text(name) })
+                                }
+                            }
                         }
                     }
-                    OutlinedTextField(
-                        page.query,
-                        { page.filter(text = it) },
-                        Modifier.fillMaxWidth().testTag("gateway_plugin_search"),
-                        label = { Text(if (tab == "Packs") "Find a pack or included tool" else "Find a tool") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        trailingIcon = if (page.query.isNotEmpty()) {
-                            { IconButton(onClick = { page.filter(text = "") }) { Icon(Icons.Rounded.Close, "Clear search") } }
-                        } else {
-                            null
-                        },
-                        singleLine = true
-                    )
-                    if (tab == "Packs") {
-                        val index = remember(list) { list.plugins.associateBy { it.id } }
-                        val packs = remember(list, page.query) {
-                            val words = page.query.trim().split(Regex("\\s+"))
-                            list.packs.filter { pack ->
-                                val fields = listOf(pack.id, pack.title, pack.description) + pack.plugins.flatMap { listOf(it, index.getValue(it).title) }
-                                words.all { term -> fields.any { it.contains(term, ignoreCase = true) } }
+                    GatewayCatalogLayout(controls = { Controls() }) {
+                        if (tab == "Packs") {
+                            val index = remember(list) { list.plugins.associateBy { it.id } }
+                            val packs = remember(list, page.query) {
+                                val words = page.query.trim().split(Regex("\\s+"))
+                                list.packs.filter { pack ->
+                                    val fields = listOf(pack.id, pack.title, pack.description) + pack.plugins.flatMap { listOf(it, index.getValue(it).title) }
+                                    words.all { term -> fields.any { it.contains(term, ignoreCase = true) } }
+                                }
                             }
-                        }
-                        if (packs.isEmpty()) Text("No packs found. Try a tool name or a shorter search.")
-                        LazyColumn(state = page.position, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            item { Text("Add a collection in one tap. Plugins you turned off will stay off.") }
-                            items(packs, key = { it.id }) { pack ->
-                                val entries = pack.plugins.map(index::getValue)
-                                val count = entries.count { it.state == "available" }
-                                val expanded = expandedPack == pack.id
-                                OutlinedCard(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(pack.title, style = MaterialTheme.typography.titleMedium)
-                                        Text(pack.description)
-                                        if (!expanded) Text(entries.joinToString(" · ") { it.title }, style = MaterialTheme.typography.bodySmall)
-                                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (count > 0) {
-                                                OutlinedButton({ submit(GatewayPluginRequest("install_pack", pack.id)) }, enabled = ready) {
-                                                    Text("Install $count")
+                            if (packs.isEmpty()) Text("No packs found. Try a tool name or a shorter search.")
+                            LazyColumn(state = page.position, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                item { Text("Add a collection in one tap. Plugins you turned off will stay off.") }
+                                items(packs, key = { it.id }) { pack ->
+                                    val entries = pack.plugins.map(index::getValue)
+                                    val count = entries.count { it.state == "available" }
+                                    val expanded = expandedPack == pack.id
+                                    OutlinedCard(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(pack.title, style = MaterialTheme.typography.titleMedium)
+                                            Text(pack.description)
+                                            if (!expanded) Text(entries.joinToString(" · ") { it.title }, style = MaterialTheme.typography.bodySmall)
+                                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (count > 0) {
+                                                    OutlinedButton({ submit(GatewayPluginRequest("install_pack", pack.id)) }, enabled = ready) {
+                                                        Text("Install $count")
+                                                    }
+                                                }
+                                                TextButton({ expandedPack = if (expanded) null else pack.id }) {
+                                                    Text(if (expanded) "Hide tools" else "Show tools · ${entries.size}")
                                                 }
                                             }
-                                            TextButton({ expandedPack = if (expanded) null else pack.id }) {
-                                                Text(if (expanded) "Hide tools" else "Show tools · ${entries.size}")
-                                            }
-                                        }
-                                        if (expanded) {
-                                            entries.forEach { member ->
-                                                TextButton(
-                                                    { open(member) },
-                                                    enabled = !busy,
-                                                    modifier = Modifier.fillMaxWidth().testTag("gateway_pack_${pack.id}_${member.id}")
-                                                ) {
-                                                    Text(member.title, Modifier.weight(1f))
-                                                    Text(
-                                                        when {
-                                                            !live || needsRead -> "Details"
-                                                            member.state == "enabled" -> "Open"
-                                                            member.state == "disabled" -> "Off"
-                                                            else -> "Preview"
-                                                        },
-                                                        style = MaterialTheme.typography.labelMedium
-                                                    )
+                                            if (expanded) {
+                                                entries.forEach { member ->
+                                                    TextButton(
+                                                        { open(member) },
+                                                        enabled = !busy,
+                                                        modifier = Modifier.fillMaxWidth().testTag("gateway_pack_${pack.id}_${member.id}")
+                                                    ) {
+                                                        Text(member.title, Modifier.weight(1f))
+                                                        Text(
+                                                            when {
+                                                                !live || needsRead -> "Details"
+                                                                member.state == "enabled" -> "Open"
+                                                                member.state == "disabled" -> "Off"
+                                                                else -> "Preview"
+                                                            },
+                                                            style = MaterialTheme.typography.labelMedium
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(page.category == null, { page.filter(group = null) }, { Text("All") })
-                            list.plugins.map { it.category }.distinct().sorted().forEach { name ->
-                                FilterChip(page.category == name, { page.filter(group = name) }, { Text(name) })
+                        } else {
+                            val matches = remember(list, page.query, page.category, tab) { list.filter(page.query, page.category, tab == "Installed") }
+                            if (matches.isEmpty()) {
+                                if (tab == "Installed" && installed == 0) {
+                                    TextButton({ tab = "Packs" }) { Text("Browse starter packs") }
+                                } else {
+                                    TextButton({ page.filter("", null) }) { Text("No matches · Clear filters") }
+                                }
                             }
-                        }
-                        val matches = remember(list, page.query, page.category, tab) { list.filter(page.query, page.category, tab == "Installed") }
-                        if (matches.isEmpty()) {
-                            if (tab == "Installed" && installed == 0) {
-                                TextButton({ tab = "Packs" }) { Text("Browse starter packs") }
-                            } else {
-                                TextButton({ page.filter("", null) }) { Text("No matches · Clear filters") }
-                            }
-                        }
-                        LazyColumn(state = page.position, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(matches, key = { it.id }) { item ->
-                                PluginCard(item, instant, live && !needsRead, !busy, ::submit) { open(item) }
+                            LazyColumn(state = page.position, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(matches, key = { it.id }) { item ->
+                                    PluginCard(item, instant, live && !needsRead, !busy, ::submit) { open(item) }
+                                }
                             }
                         }
                     }
@@ -558,6 +623,44 @@ internal fun GatewayPluginBrowser(
             }
         }
     }
+}
+
+// Keep the results usable on rotated phones, in split screen and above a visible keyboard.
+@Composable
+private fun GatewayCatalogLayout(controls: @Composable () -> Unit, results: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = Arrangement.spacedBy(6.dp)
+        if (maxHeight < 375.dp && maxWidth >= 580.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.width(278.dp).verticalScroll(rememberScrollState()), verticalArrangement = gap) { controls() }
+                Column(Modifier.weight(1f), verticalArrangement = gap) { results() }
+            }
+        } else {
+            val controlsHeight = maxHeight * 0.55f
+            Column(verticalArrangement = gap) {
+                Column(Modifier.heightIn(max = controlsHeight).verticalScroll(rememberScrollState()), verticalArrangement = gap) { controls() }
+                results()
+            }
+        }
+    }
+}
+
+private fun GatewayPlugin.glyph() = when (category) {
+    "Colour" -> Icons.Rounded.Palette
+    "Dates & time" -> Icons.Rounded.CalendarMonth
+    "Developer" -> Icons.Rounded.Terminal
+    "Game art" -> Icons.Rounded.SportsEsports
+    "JSON" -> Icons.Rounded.DataObject
+    "Local AI" -> Icons.Rounded.Memory
+    "Markdown" -> Icons.Rounded.Description
+    "Numbers" -> Icons.Rounded.Calculate
+    "Rendering" -> Icons.Rounded.ViewInAr
+    "Tables" -> Icons.Rounded.TableChart
+    "Text encoding" -> Icons.Rounded.TextFields
+    "Video & audio" -> Icons.Rounded.GraphicEq
+    "Web & links" -> Icons.Rounded.Link
+    "Writing" -> Icons.Rounded.Edit
+    else -> if (publicConnection) Icons.Rounded.Public else Icons.Rounded.Computer
 }
 
 @Composable
@@ -571,7 +674,14 @@ private fun PluginCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val enabled = current && item.state == "enabled"
-    val tint by animateColorAsState(if (enabled) colors.primary else colors.onSurfaceVariant, label = "Plugin state")
+    val tint by animateColorAsState(
+        when {
+            enabled -> colors.primary
+            item.publicConnection -> colors.tertiary
+            else -> colors.secondary
+        },
+        label = "Plugin state"
+    )
     OutlinedCard(onClick = open, modifier = Modifier.fillMaxWidth(), enabled = canOpen) {
         Column(
             Modifier.animateContentSize().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -580,7 +690,7 @@ private fun PluginCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(shape = RoundedCornerShape(12.dp), color = tint.copy(alpha = 0.1f)) {
                     Icon(
-                        if (item.publicConnection) Icons.Rounded.Public else Icons.Rounded.Computer,
+                        item.glyph(),
                         contentDescription = null,
                         modifier = Modifier.padding(10.dp).size(20.dp),
                         tint = tint
@@ -675,7 +785,7 @@ private fun GatewayPublicSearch(
         )
     }
     val command = fields.command()
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ command?.let(search) }, enabled = ready && command != null) { Text("Search provider") }
         TextButton(advanced, enabled = ready) { Text("Advanced JSON") }
     }
@@ -700,7 +810,7 @@ private fun PluginWorkbench(
     val installed = plugin.state != "available"
     val publicConnection = plugin.publicConnection
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(plugin.description)
+        Text(plugin.description, style = MaterialTheme.typography.bodyMedium)
         if (publicConnection) {
             Text(
                 if (fields != null && !advanced) {
@@ -711,34 +821,38 @@ private fun PluginWorkbench(
                 style = MaterialTheme.typography.bodySmall
             )
         }
-        val guidance = when {
-            plugin.skipAutoInstall && instant -> "Automatic sync won’t reinstall this plugin. Choose Install & enable to reconnect an approved phone plugin, or Install only to keep it off."
-            plugin.managedBy != null -> "Android manages this plugin. Removing it on the phone removes it here too. A manual change here ends automatic management."
-            plugin.canLink || publicConnection && !installed && instant ->
-                "Paired owners can run this plugin. Chat needs profile access. If automatic sync links it, removing the phone plugin also removes it from the PC."
-            publicConnection && !installed -> "This Gateway supports install only. Choose Enable after installation to use this plugin."
-            publicConnection && instant -> "This connection is managed on the PC. To link an approved phone plugin, remove this connection and choose Install & enable."
-            else -> "Changes apply to this Gateway and its paired devices."
+        @Composable
+        fun Management() {
+            val guidance = when {
+                plugin.skipAutoInstall && instant -> "Automatic sync won’t reinstall this plugin. Choose Install & enable to reconnect an approved phone plugin, or Install only to keep it off."
+                plugin.managedBy != null -> "Android manages this plugin. Removing it on the phone removes it here too. A manual change here ends automatic management."
+                plugin.canLink || publicConnection && !installed && instant ->
+                    "Paired owners can run this plugin. Chat needs profile access. If automatic sync links it, removing the phone plugin also removes it from the PC."
+                publicConnection && !installed -> "This Gateway supports install only. Choose Enable after installation to use this plugin."
+                publicConnection && instant -> "This connection is managed on the PC. To link an approved phone plugin, remove this connection and choose Install & enable."
+                else -> "Changes apply to this Gateway and its paired devices."
+            }
+            Text(guidance, style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val action = if (!installed) {
+                    plugin.installAction(instant)
+                } else if (enabled) {
+                    "disable"
+                } else {
+                    "enable"
+                }
+                OutlinedButton({ submit(GatewayPluginRequest(action, plugin.id)) }, enabled = ready) {
+                    Text(if (action == "install_enable") "Install & enable" else action.replaceFirstChar { it.uppercase() })
+                }
+                if (action == "install_enable") {
+                    TextButton({ submit(GatewayPluginRequest("install", plugin.id)) }, enabled = ready) { Text("Install only") }
+                }
+                if (installed) {
+                    TextButton({ submit(GatewayPluginRequest("remove", plugin.id)) }, enabled = ready) { Text("Remove") }
+                }
+            }
         }
-        Text(guidance, style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val action = if (!installed) {
-                plugin.installAction(instant)
-            } else if (enabled) {
-                "disable"
-            } else {
-                "enable"
-            }
-            OutlinedButton({ submit(GatewayPluginRequest(action, plugin.id)) }, enabled = ready) {
-                Text(if (action == "install_enable") "Install & enable" else action.replaceFirstChar { it.uppercase() })
-            }
-            if (action == "install_enable") {
-                TextButton({ submit(GatewayPluginRequest("install", plugin.id)) }, enabled = ready) { Text("Install only") }
-            }
-            if (installed) {
-                TextButton({ submit(GatewayPluginRequest("remove", plugin.id)) }, enabled = ready) { Text("Remove") }
-            }
-        }
+        if (!enabled) Management()
         if (enabled && fields != null && !advanced) {
             GatewayPublicSearch(fields, ready, update, {
                 edit(input)
@@ -758,7 +872,7 @@ private fun PluginWorkbench(
                 isError = !valid,
                 supportingText = { Text("$size / $PLUGIN_INPUT_BYTES bytes") }
             )
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button({ submit(GatewayPluginRequest("run", plugin.id, input)) }, enabled = ready && enabled && input.isNotBlank() && valid) {
                     Text(
                         when {
@@ -789,19 +903,35 @@ private fun PluginWorkbench(
                     Text(if (lookup) "Edit sample lookup" else "Inspect fields")
                 }
             }
-            Text(
-                if (result.failed) "Lookup failed" else "Result",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (result.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-            )
-            var raw by remember(result) { mutableStateOf(false) }
-            if (result.summary != null) {
-                TextButton({ raw = !raw }) { Text(if (raw) "View summary" else "View JSON") }
+            val focus = LocalFocusManager.current
+            val anchor = remember { BringIntoViewRequester() }
+            LaunchedEffect(result) {
+                focus.clearFocus()
+                anchor.bringIntoView()
             }
-            val visible = if (raw) result.text else result.summary ?: result.text
-            SelectionContainer { Text(visible.ifEmpty { "Empty result" }) }
-            if (!result.failed && result.text.isNotBlank() && '\u0000' !in result.text && result.text.toByteArray().size <= PLUGIN_INPUT_BYTES) {
-                OutlinedButton(carry, enabled = ready) { Text("Use in another tool") }
+            Column(Modifier.fillMaxWidth().bringIntoViewRequester(anchor), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (result.failed) "Lookup failed" else "Result",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (result.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                )
+                var raw by remember(result) { mutableStateOf(false) }
+                if (result.summary != null) {
+                    TextButton({ raw = !raw }) { Text(if (raw) "View summary" else "View JSON") }
+                }
+                val visible = if (raw) result.text else result.summary ?: result.text
+                SelectionContainer { Text(visible.ifEmpty { "Empty result" }) }
+                if (!result.failed && result.text.isNotBlank() && '\u0000' !in result.text && result.text.toByteArray().size <= PLUGIN_INPUT_BYTES) {
+                    OutlinedButton(carry, enabled = ready) { Text("Use in another tool") }
+                }
+            }
+        }
+        if (enabled) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Manage on PC", style = MaterialTheme.typography.titleSmall)
+                    Management()
+                }
             }
         }
     }

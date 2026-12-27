@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCatalogSearch
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
@@ -25,6 +28,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +42,44 @@ class GatewayPluginBrowserTest {
     private val public = GatewayPlugin("paired.polyhaven", "Poly Haven", "Find textures", "Public connections", """{"action":"list"}""", "available")
     private val offline = GatewayPlugin("word-count", "Word counter", "Count words", "Writing", "Hello", "available")
     private val commands = mutableListOf<String>()
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land-mdpi")
+    fun landscapeShowsTheEntireFirstInstallButtonAndLetsYouOpenRunAndReturn() {
+        var plugin = offline
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        assertEquals(offline.id, request.id)
+                    }
+                    when (request?.action) {
+                        "install" -> plugin = plugin.copy(state = "enabled")
+                        "run" -> return@GatewayPluginBrowser GatewayPluginOutput(1, plugin.id, "Words · 1")
+                    }
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        val dialog = compose.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
+        assertTrue("Expected a landscape dialog, got $dialog", dialog.width > dialog.height && dialog.height <= 360f)
+        val install = compose.onNodeWithTag("gateway_install_${offline.id}")
+        val button = install.assertIsDisplayed().fetchSemanticsNode()
+        val bounds = button.boundsInRoot
+        assertEquals(button.size.width.toFloat(), bounds.width, 1f)
+        assertEquals(button.size.height.toFloat(), bounds.height, 1f)
+        assertEquals(bounds, dialog.intersect(bounds))
+        install.performTouchInput { click() }
+        val open = compose.onNodeWithTag("gateway_open_${offline.id}")
+        open.performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf("install"), commands) }
+        compose.onNodeWithText("Run on PC").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Words · 1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Back to plugins").assertIsDisplayed().performClick()
+        open.performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("install", "run"), commands) }
+    }
 
     @Test fun oneTapInstallEnablesThePublicPluginButNeverRunsItImplicitly() {
         var plugin = public

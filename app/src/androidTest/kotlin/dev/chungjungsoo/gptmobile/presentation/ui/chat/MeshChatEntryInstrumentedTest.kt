@@ -31,13 +31,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dagger.hilt.android.EntryPointAccessors
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.presentation.StartupDependencies
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatDestinations
@@ -51,6 +54,8 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,6 +70,16 @@ class MeshChatEntryInstrumentedTest {
         Class.forName("dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatFixtureActivity").asSubclass(ComponentActivity::class.java)
     )
     private var pausedForStudio = false
+    private val fixtureProfileIds = mutableSetOf<String>()
+    private lateinit var settings: SettingRepository
+
+    @After
+    fun removeFixtureProfiles() {
+        if (fixtureProfileIds.isEmpty()) return
+        runBlocking {
+            settings.fetchPlatformV2s().filter { it.uid in fixtureProfileIds }.forEach { settings.deletePlatformV2(it) }
+        }
+    }
 
     @Test fun single() = exercise(NewChatType.SINGLE)
 
@@ -91,6 +106,14 @@ class MeshChatEntryInstrumentedTest {
         checkpoint("test body entered")
         val profiles = List(if (type.isCountValid(1)) 1 else 2) {
             PlatformV2(name = "Offline fixture $it", model = "fixture-$it", apiUrl = "https://mesh.invalid/v1")
+        }
+        settings = EntryPointAccessors.fromApplication(compose.activity.applicationContext, StartupDependencies::class.java).settingRepository()
+        // ChatScreen refreshes profiles on resume. Register the offline profiles in the same
+        // store used for that refresh so the real composer remains enabled after it mounts.
+        fixtureProfileIds.addAll(profiles.map { it.uid })
+        runBlocking {
+            profiles.forEach { settings.addPlatformV2(it) }
+            assertEquals(fixtureProfileIds, settings.fetchPlatformV2s().filter { it.enabled && it.uid in fixtureProfileIds }.map { it.uid }.toSet())
         }
         val mode = if (gateway) ConversationMode.GATEWAY else type.executionMode(profiles.size)
         val ready = AtomicReference<Pair<ChatViewModel, MeshSession>>()
@@ -147,7 +170,7 @@ class MeshChatEntryInstrumentedTest {
             }
         }
         checkpoint("Hilt chat fixture mounted")
-        // The model is seeded before the destination and its composer enter composition.
+        // The model loads the saved fixture profiles before the composer enters composition.
         compose.waitUntil(30000) {
             ready.get()?.second?.privateMode == privateChat &&
                 compose.onAllNodes(hasTestTag("chat_attach")).fetchSemanticsNodes().isNotEmpty()
@@ -245,7 +268,7 @@ class MeshChatEntryInstrumentedTest {
         val command = if (landing) "/3D\nbrass camera" else "/3d brass camera"
         input.performTextReplacement(command)
         if (landing) {
-            compose.onNodeWithTag("research_start").assertIsEnabled().performScrollTo().performClick()
+            compose.onNodeWithTag("research_start").assertIsDisplayed().assertIsEnabled().performClick()
         } else {
             compose.onNodeWithTag("chat_send").assertIsEnabled().performClick()
         }
@@ -378,10 +401,8 @@ class MeshChatEntryInstrumentedTest {
     }
 
     private fun configure(model: ChatViewModel, profiles: List<PlatformV2>, type: NewChatType) {
-        // Only seed offline inputs in this non-minified test. Do not edit persisted accounts or dispatch tools.
-        model.seed("_platformsInApp", profiles)
-        model.seed("_enabledPlatformsInApp", profiles)
-        model.seed("_chatPlatformModels", profiles.associate { it.uid to it.model })
+        // Keep chat-specific setup on the draft without writing a conversation.
+        assertTrue(profiles.all { configured -> model.enabledPlatformsInApp.value.any { it.uid == configured.uid } })
         if (type == NewChatType.GITHUB) {
             val workspace = GitHubConversationContext("offline", "fixture", "example", "main", "a".repeat(40), profiles.single().uid)
             model.seed("_chatToolConfig", model.chatToolConfig.value.copy(github = workspace))

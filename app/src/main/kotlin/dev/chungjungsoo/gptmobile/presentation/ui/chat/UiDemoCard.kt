@@ -82,6 +82,22 @@ private fun JsonObject.items() = getValue("options").jsonArray.map { it.jsonPrim
 
 /** Only bounded numeric selections can survive recreation. Text values never enter saved state. */
 internal class UiDemoState(private val spec: UiDemoSpec) {
+    private var changed: ((Map<String, UiDemoChoice>) -> Unit)? = null
+
+    fun bind(initial: Map<String, UiDemoChoice>, observer: ((Map<String, UiDemoChoice>) -> Unit)? = null) {
+        initial.forEach { (id, choice) ->
+            if (choice.type != "field" && byId[id]?.str("type") == choice.type) change(id, choice.value)
+        }
+        changed = observer
+    }
+
+    fun choices(): Map<String, UiDemoChoice> = buildMap {
+        byId.forEach { (id, item) ->
+            val type = item.str("type")
+            if (type in setOf("switch", "checkbox", "menu", "tabs", "slider")) put(id, UiDemoChoice(type, read(id)))
+        }
+    }
+
     private val byId = spec.elements.associateBy { it.str("id") }
     private val edits = mutableStateMapOf<String, String>()
     var overlay by mutableStateOf<JsonObject?>(null)
@@ -105,6 +121,7 @@ internal class UiDemoState(private val spec: UiDemoSpec) {
             else -> return
         }
         edits[id] = value
+        if (item.str("type") != "field") changed?.invoke(choices())
         overlay = null
         result = ""
     }
@@ -127,6 +144,7 @@ internal class UiDemoState(private val spec: UiDemoSpec) {
 
     fun reset() {
         edits.clear()
+        changed?.invoke(choices())
         dismiss()
         result = ""
     }
@@ -157,12 +175,23 @@ internal class UiDemoState(private val spec: UiDemoSpec) {
 }
 
 @Composable
-private fun rememberDemoState(spec: UiDemoSpec, privateMode: Boolean): UiDemoState {
-    if (privateMode) return remember(spec.json) { UiDemoState(spec) }
-    val saver = remember(spec.json) {
-        listSaver<UiDemoState, Int>(save = { it.save() }, restore = { values -> UiDemoState(spec).apply { restore(values) } })
+private fun rememberDemoState(spec: UiDemoSpec, privateMode: Boolean, original: Boolean = false): UiDemoState {
+    val host = LocalUiDemoHost.current
+    val session = LocalUiDemoSession.current
+    val owner = if (original) host?.parent else host?.owner
+    val parent = host?.parent?.takeIf { !original && host.keepChoices }
+    val stateKey = owner?.key(spec)
+    val priorKey = parent?.let { previous -> host?.previous?.let { previous.key(it) } }
+    fun create(): UiDemoState = UiDemoState(spec).apply {
+        if (session != null && stateKey != null) {
+            bind(session.read(stateKey, priorKey)) { choices -> session.write(stateKey, choices) }
+        }
     }
-    return rememberSaveable(spec.json, saver = saver) { UiDemoState(spec) }
+    if (privateMode) return remember(spec.json, session, stateKey, priorKey) { create() }
+    val saver = remember(spec.json, session, stateKey, priorKey) {
+        listSaver<UiDemoState, Int>(save = { it.save() }, restore = { values -> create().apply { restore(values) } })
+    }
+    return rememberSaveable(spec.json, session, stateKey, priorKey, saver = saver) { create() }
 }
 
 @Composable
@@ -176,7 +205,7 @@ internal fun UiDemoCard(
     key(identity, spec.json, privateMode) {
         val current = rememberDemoState(spec, privateMode)
         val old = previous?.takeIf { it.json != spec.json }
-        val prior = old?.let { key(it.json) { rememberDemoState(it, privateMode) } }
+        val prior = old?.let { key(it.json) { rememberDemoState(it, privateMode, original = true) } }
         var original by remember(old?.json) { mutableStateOf(false) }
         val active = if (original && old != null) old else spec
         val state = if (original && prior != null) prior else current

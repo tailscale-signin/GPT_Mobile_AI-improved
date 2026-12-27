@@ -64,21 +64,30 @@ _REFERENCE = re.compile(r"\b(?:it|this|that|the (?:first|second|third|last) one|
                         r"light|larger|smaller|rounder|wider|brighter|bigger|darker|purple|lilac|mint|blue|green|"
                         r"red|orange|violet|black|white|one more|mobile|desktop|esquema|cor|botão|tema)\b|"
                         r"#[a-f0-9]{6}\b", re.I)
+_CARRY = re.compile(r"\b(?:keep|retain|preserve|carry over|reuse) (?:my |the )?(?:current |existing |previous )?"
+                    r"(?:choices|selections|values|settings)\b", re.I)
+_NO_CARRY = re.compile(r"\b(?:don['’]t|do not|never|without|not|don['’]t want to) "
+                       r"(?:keep|retain|preserve|carry over|reuse)\b", re.I)
 _FENCE = re.compile(r' {0,3}(`{3,}|~{3,})(.*)')
 _ID = re.compile('[a-z][a-z0-9_]{0,31}')
 _BLOCKED = re.compile(r'[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]')
 _PRIVATE = re.compile(r'\b(?:password|passcode|passphrase|otp|cvc|verification code|credential|credit card|card number|cvv|security code|pin|'
-                      r'secret|token|recovery key|api key|social security|one.time code)\b', re.I)
+                      r'secret|token|recovery key|api key|social security|one.time code|senha|contraseña|mot de passe)\b', re.I)
 _FIELDS = {'switch': 'label initial', 'checkbox': 'label initial', 'slider': 'label initial',
            'field': 'label initial', 'menu': 'label options initial', 'tabs': 'label options initial',
            'button': 'label dialog', 'sheet': 'label dialog', 'waveform': 'level enabled',
            'hero': 'heading body art', 'section': 'heading body', 'text': 'body', 'divider': ''}
 
 
+def _carry(prompt):
+    text = prompt.strip()[:4096]
+    return bool(_CARRY.search(text) and not _NO_CARRY.search(text))
+
+
 def target(prompt, count):
     """Return 0 for a new design, a 1-based design index for an edit, None for ordinary chat."""
     prompt = prompt.strip()[:4096]
-    if (not prompt or prompt[0] in '>"“' or _LITERAL.search(prompt) or _ACTION.search(prompt)
+    if (not prompt or prompt.lower() == 'switch' or prompt[0] in '>"“' or _LITERAL.search(prompt) or _ACTION.search(prompt)
             or _LOOKUP.search(prompt) or '```' in prompt or '~~~' in prompt):
         return None
     selected = re.match(r'(?:revise|edit|use) (?:design|demo|preview) #?(\d{1,5})\b', prompt, re.I)
@@ -86,7 +95,7 @@ def target(prompt, count):
         index = int(selected[1])
         return index if 1 <= index <= count else None
     ui = _TARGET.search(prompt)
-    if count and _EDIT.search(prompt) and (ui or _REFERENCE.search(prompt)):
+    if count and (_carry(prompt) or _EDIT.search(prompt) and (ui or _REFERENCE.search(prompt))):
         pick = re.search(r'\b(first|second|third|original)\b', prompt, re.I)
         if pick:
             index = {'second': 2, 'third': 3}.get(pick[1].lower(), 1)
@@ -219,7 +228,7 @@ def project(content, label='Preparing preview…'):
 
 def annotate(messages):
     """Run only after the transcript assembler verifies every part. Never trust projection flags from the wire."""
-    prompts, count = {}, 0
+    prompts, carry, count = {}, set(), 0
     for m in messages:
         m.pop('ui_demo', None)
         turn = m.get('turn_id')
@@ -227,6 +236,9 @@ def annotate(messages):
             continue
         if m.get('role') == 'user':
             prompts[turn] = target(m['content'], count)
+            carry.discard(turn)
+            if prompts[turn] and _carry(m['content']):
+                carry.add(turn)
         elif m.get('role') == 'assistant' and m.get('status') in ('completed', 'COMPLETED') and prompts.get(turn) is not None:
             content = m['content']
             if 'nexus-ui' not in content.lower():
@@ -238,6 +250,8 @@ def annotate(messages):
                 if spec:
                     count += 1
                     m['ui_demo'] = dict(line=start, number=count, parent=prompts[turn], summary=spec['summary'])
+                    if turn in carry:
+                        m['ui_demo']['carry_choices'] = True
                     continue
             if spans:
                 m['ui_demo'] = {'number': 0, 'summary': 'Interactive preview unavailable. Ask for a revised design.'}
@@ -253,6 +267,8 @@ def turns_for(history, prompt):
         instruction = DEMO_INSTRUCTION
         if chosen:
             instruction += f'\nRevise design {chosen}, the single retained complete nexus-ui definition.'
+            if _carry(prompt):
+                instruction += '\nThe client will restore compatible choices locally. Keep control IDs and types. Do not request values.'
         turns.append({'role': 'system', 'content': instruction})
     for m in history:
         if m.get('role') not in ('user', 'assistant') or not m.get('content'):

@@ -620,6 +620,49 @@ void CheckInteractivePreviews()
     Check(seen == 6, "All example revisions");
 }
 CheckInteractivePreviews();
+void CheckChoiceCarry()
+{
+    static UiDemo Example(int n)
+    {
+        var spec = JsonNode.Parse("""
+            {"elements":[
+              {"id":"sound","type":"switch","initial":false},
+              {"id":"check","type":"checkbox","initial":true},
+              {"id":"name","type":"field","initial":"Sample"},
+              {"id":"style","type":"menu","options":["A","B"],"initial":"A"},
+              {"id":"page","type":"tabs","options":["One","Two"],"initial":"One"},
+              {"id":"gain","type":"slider","initial":50}
+            ]}
+            """)!.AsObject();
+        return new UiDemo(n, n - 1, 1, 3, spec, spec.ToJsonString());
+    }
+    var source = Example(1);
+    var old = source.Spec.Array("elements").OfType<JsonObject>().ToArray();
+    string[] values = ["true", "false", "Local typing", "B", "Two", "75"];
+    for (int i = 0; i < old.Length; i++) source.State.Set(old[i], values[i]);
+    source.State.Result = "Finished";
+    var choices = new UiDemoChoices(source);
+    source.State.Reset();
+    var revision = Example(2);
+    var current = revision.Spec.Array("elements").OfType<JsonObject>().ToArray();
+    Check(current.All(item => revision.State.Value(item) == item.Text("initial")), "Revisions start with their own defaults");
+    choices.Apply(revision);
+    Check(current.Select(revision.State.Value).SequenceEqual(new[]{"true","false","Sample","B","Two","75"}),
+        "Only matching controls carry their selected values from send time");
+    Check(revision.State.Result == "" && revision.Source == revision.Spec.ToJsonString(), "Results and local values stay out of the design");
+    revision.State.Reset();
+    current[0]["type"] = "checkbox";
+    current[1]["id"] = "changed";
+    current[3]["options"]![1] = "C";
+    current[4]["type"] = "menu";
+    source.State.Set(old[5], "101");
+    choices.Apply(revision);
+    Check(current.Take(5).All(item => revision.State.Value(item) == item.Text("initial")), "No migration across changed IDs, kinds or removed options");
+    revision.State.Reset();
+    new UiDemoChoices(source).Apply(revision);
+    Check(revision.State.Value(current[5]) == "50", "Invalid levels cannot carry");
+}
+CheckChoiceCarry();
 Console.WriteLine($"{count} native bridge contract assertions passed.");
 
 sealed class RepeatedReader(int count) : TextReader

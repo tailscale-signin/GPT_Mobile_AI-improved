@@ -826,7 +826,9 @@
     "gateway/desktop/plugin_creative.py",
     "gateway/desktop/windows/Build-SetupArtwork.ps1",
     "gateway/desktop/windows/Theme.xaml",
-    "gateway/desktop/windows/setup_smoke.py"
+    "gateway/desktop/windows/setup_smoke.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDocumentV2.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/UiDemoSession.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

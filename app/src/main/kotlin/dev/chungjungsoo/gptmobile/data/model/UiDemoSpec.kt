@@ -23,7 +23,7 @@ internal class UiDemoSpec private constructor(
         private val choices = setOf("tabs", "menu")
         private val triggers = setOf("button", "sheet")
         private val controls = choices + triggers + setOf("slider", "switch", "checkbox", "field")
-        private val sensitive = Regex("""(?i)\b(password|passcode|passphrase|pin|cvv|cvc|otp|credit card|card number|api key|secret|token|recovery key|verification code)\b""")
+        private val sensitive = Regex("""(?i)\b(password|passcode|passphrase|pin|cvv|cvc|otp|credit card|card number|api key|secret|token|recovery key|verification code|security code|credential|one.time code|social security|senha|contraseña|mot de passe)\b""")
 
         fun parse(payload: String): UiDemoSpec? {
             if (payload.length !in 2..MAX_BYTES || payload.toByteArray().size > MAX_BYTES) return null

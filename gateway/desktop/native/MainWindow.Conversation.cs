@@ -16,6 +16,9 @@ public partial class MainWindow
         public PublicPreview State {get;}=new(turn);
         public string Conversation {get; set;}="";
     }
+    // Each verified message object belongs to one open transcript. Reloading or switching
+    // conversations creates new objects, so retained defaults cannot cross that boundary.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, UiDemoChoices> demoChoices = new();
     private readonly Dictionary<string,TurnPreview> previews=[];
     private readonly Dictionary<string,string> jobTurns=[];
     private readonly Dictionary<string,(bool Follow,double Offset)> readingPositions=[];
@@ -158,7 +161,11 @@ public partial class MainWindow
             if(!user)Slot(turn);
             string content=m.Text("content","");
             var design = UiDemo.Read(m);
-            if (design != null) designs[design.Number] = design;
+            if (design != null)
+            {
+                if (demoChoices.TryGetValue(m, out var saved)) { saved.Apply(design); demoChoices.Remove(m); }
+                designs[design.Number] = design;
+            }
             var prior = design != null ? designs.GetValueOrDefault(design.Parent) : null;
             string readable = design?.Summary(content) ?? content;
             if (design == null && !user && m["ui_demo"] is JsonObject)
@@ -242,6 +249,8 @@ public partial class MainWindow
                 if(engineering)throw new InvalidOperationException("Continue this conversation in Engineering.");
                 sending=true;preparingSend=false;detachSafe=false;composer.IsReadOnly=true;model.IsEnabled=false;modes.IsEnabled=false;
                 liveTurn=turn;liveConversation=cid;liveText="";livePrompt=prompt;Live();
+                var scope = loadedScope;
+                var choices = designs.ToDictionary(d => d.Key, d => new UiDemoChoices(d.Value));
                 var receipt=await bridge.Call("chat-send",args,(kind,value)=>{
                     if(closed)return;
                     if(kind=="accepted"){detachSafe=value.Flag("detach_safe");status.Text="Gateway accepted the request.";activeJobForStop=value.Text("job_id","");}
@@ -249,6 +258,13 @@ public partial class MainWindow
                     else if(kind=="delta"){liveText+=value?.ToString();updateLive?.Invoke();}
                 });
                 var opened=await Call("conversation-read",WithIdentity(new JsonObject{["conversation_id"]=receipt.Text("conversation_id")}));
+                if (scope != null && scope == loadedScope && cid.Length > 0 && cid == CID(openedConversation) && cid == CID(opened.Object("conversation")))
+                {
+                    foreach (var reply in opened.Array("messages").OfType<JsonObject>())
+                        if (reply.Text("turn_id") == turn && reply["ui_demo"].Flag("carry_choices") &&
+                            UiDemo.Read(reply) is { } revision && choices.TryGetValue(revision.Parent, out var selectedChoices))
+                            demoChoices.Add(reply, selectedChoices);
+                }
                 draft=[];dirty=false;saveTimer.Stop();
                 if(CID(openedConversation)==cid){openedConversation=opened.Object("conversation");transcript=opened.Array("messages");if(selectedPage=="Chat")Navigate("Chat");}
                 status.Text="Response saved.";

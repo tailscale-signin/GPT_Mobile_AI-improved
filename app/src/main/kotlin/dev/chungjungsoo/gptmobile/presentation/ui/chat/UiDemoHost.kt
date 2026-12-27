@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
+import dev.chungjungsoo.gptmobile.data.model.AnswerDocumentV2
 import dev.chungjungsoo.gptmobile.data.model.UiDemoIntent
 import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.data.model.UiDemoSpec
@@ -31,7 +33,10 @@ internal data class UiDemoHost(
     val complete: Boolean,
     val privateMode: Boolean,
     val saved: Boolean = false,
-    val previous: UiDemoSpec? = null
+    val previous: UiDemoSpec? = null,
+    val owner: UiDemoOwner? = null,
+    val parent: UiDemoOwner? = null,
+    val keepChoices: Boolean = false
 )
 
 internal val LocalUiDemoHost = compositionLocalOf<UiDemoHost?> { null }
@@ -43,7 +48,7 @@ internal class PreparedUiDemo private constructor(private val opening: IntRange,
     companion object {
         fun prepare(markdown: String): PreparedUiDemo? {
             val fence = UiDemoProjection.single(markdown) ?: return null
-            val spec = fence.decode(markdown) ?: return null
+            val spec = AnswerDocumentV2.interactive(markdown, fence)?.design ?: return null
             return PreparedUiDemo(fence.start until fence.body, spec)
         }
     }
@@ -62,15 +67,27 @@ internal fun rememberUiDemoHost(
     if ((!create && !revise) || reply?.platformType == null) return UiDemoHost(false, complete, privateMode)
     val prior = previousRow.firstOrNull { it.chatId == reply.chatId && it.platformType == reply.platformType }
     val older = reply.revisions.getOrNull((if (reply.activeRevisionIndex < 0) reply.revisions.size else reply.activeRevisionIndex) - 1)
-    val previous by key(reply.id, reply.platformType, older?.runId, prior?.id, prior?.activeRevisionIndex, revise) {
-        produceState<UiDemoSpec?>(null, older, prior) {
+    val selected by key(reply.id, reply.platformType, older?.runId, prior?.id, prior?.activeRevisionIndex, revise) {
+        produceState<Pair<UiDemoSpec, UiDemoOwner>?>(null, older, prior) {
             value = withContext(Dispatchers.Default) {
-                older?.let { UiDemoProjection.find(it.content) }
-                    ?: prior?.takeIf { revise }?.let { UiDemoProjection.find(it.effectiveContent()) }
+                older?.let { revision ->
+                    UiDemoProjection.find(revision.content)?.let { it to UiDemoOwner(reply.chatId, reply.id, reply.platformType, revision.runId) }
+                } ?: prior?.takeIf { revise }?.let { message ->
+                    UiDemoProjection.find(message.effectiveContent())?.let { it to UiDemoOwner(message.chatId, message.id, reply.platformType, message.effectiveRunId()) }
+                }
             }
         }
     }
-    return UiDemoHost(create || (revise && previous != null), complete, privateMode, previous = previous)
+    val previous = selected?.first
+    return UiDemoHost(
+        create || (revise && previous != null),
+        complete,
+        privateMode,
+        previous = previous,
+        owner = UiDemoOwner(reply.chatId, reply.id, reply.platformType, reply.effectiveRunId()),
+        parent = selected?.second,
+        keepChoices = revise && remember(request) { UiDemoIntent.keepChoices(request) }
+    )
 }
 
 @Composable

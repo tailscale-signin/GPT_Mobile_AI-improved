@@ -3,9 +3,11 @@ package dev.chungjungsoo.gptmobile.data.model
 /** Only a presentation choice for the current user turn. Never a grant to invoke a tool or change a setting. */
 internal object UiDemoIntent {
     private val design = Regex("""(?i)\b(?:design|redesign|mock[ -]?up|prototyp(?:e|ing)|preview|demo(?:nstrate)?|sketch|simulate|visuali[sz]e|show(?: me)?|create|build|make|generate|render|draw|draft|give me|try|improve|desenha|desenhe|cria|crie|mostra|mostre|diseña|crea|muéstrame|conçois|crée|montre|je veux|i (?:want|need|would like)|i'd like)\b""")
-    private val target = Regex("""(?i)\b(?:ui|ux|guis?|user interfaces?|interfaces?|menus?|pop[ -]?ups?|web[ -]?(?:sites?|pages?|apps?)|landing pages?|home[ -]?pages?|dashboards?|drop[ -]?downs?|pop[ -]?overs?|switch(?:es)?|toggles?|sliders?|check[ -]?box(?:es)?|modals?|dialogs?|dialogues?|bottom sheets?|sidebars?|navbars?|navigation bars?|toolbars?|buttons?|tabs?|settings (?:panels?|cards?|pages?|screens?|sheets?)|(?:login|sign[ -]?up|onboarding|payment|checkout|profile|app|chat|home|mobile|web) (?:forms?|pages?|screens?|panels?|layouts?)|interactive (?:examples?|previews?|prototypes?|cards?|forms?|controls?|mockups?)|mock[- ]?ups?|menús?|páginas? web|(?:a |my |portfolio |um |un |o |el )site|botões|interruptores?|janelas? (?:popup|flutuantes?)|páginas? de destino|tela de (?:ajustes|configurações)|écrans? de réglages|fenêtres? modales?)\b""")
+    private val target = Regex("""(?i)\b(?:ui|ux|guis?|user interfaces?|interfaces?|menus?|pop[ -]?ups?|web[ -]?(?:sites?|pages?|apps?)|landing pages?|home[ -]?pages?|dashboards?|drop[ -]?downs?|pop[ -]?overs?|switch(?:es)?|toggles?|sliders?|check[ -]?box(?:es)?|modals?|dialogs?|dialogues?|bottom sheets?|sidebars?|navbars?|navigation bars?|toolbars?|buttons?|tabs?|settings (?:panels?|cards?|pages?|screens?|sheets?)|(?:login|sign[ -]?up|onboarding|payment|checkout|profile|app|chat|home|mobile|web) (?:forms?|pages?|screens?|panels?|layouts?)|interactive (?:examples?|previews?|prototypes?|cards?|forms?|controls?|mockups?)|mock[- ]?ups?|menús?|páginas? web|(?:a |my |portfolio |um |un |o |el )site|botões|interruptores?|janelas? (?:popup|flutuantes?)|páginas? de destino|tela de (?:ajustes|configurações)|écrans? de réglages|fenêtres? modales?)(?![\p{L}\p{N}_])""")
     private val literal = Regex("""(?i)\b(?:explain|describe how|teach me|tell me about|how (?:can|do|does|to|would|should)|what (?:is|are|does)|why (?:is|are|do|does)|tutorial|best practices|design tips|translate|summari[sz]e|review (?:this|the)|research (?:how|the)|debug|implement|commit|push(?! notifications?\b)|merge|deploy|publish|install|pull request|source code|(?:in|using|with) (?:html|css|javascript|kotlin|react|vue|swiftui|jetpack compose)|(?:code|text|markdown|html|json|css|xml|yaml) only|(?:only|return|write|output|give me|show me) (?:the |a |raw |valid )?(?:html|code|css|json|javascript|kotlin|xml|jsx|tsx)|(?:no|without|skip|disable|don't (?:make|show)|do not (?:make|show)) (?:an? )?(?:interactive |live )?(?:demo|mock[ -]?up|preview|prototype|ui)|(?:do not|don't|never) (?:design|create|generate|build)|(?:light|network|ethernet|mechanical|power|nintendo|physical) switch(?:es)?|(?:restaurant|dinner|lunch|breakfast|food|wine|meal|takeout) menus?|menu (?:for|of) (?:a |my )?(?:restaurant|dinner|lunch|breakfast|meals?|wines?)|(?:a |an |the )?(?:image|picture|photo|screenshot|drawing|illustration) (?:of|showing))\b|(?:^|\s)/image\b""")
     private val lookup = Regex("""(?i)\b(?:find|visit|browse|go to|look up|search for|show me (?:the|official)|recommend (?:a|some)) (?:official )?(?:web[ -]?sites?|web[ -]?pages?|sites?)\b""")
+    private val preserve = Regex("""(?i)\b(?:keep|retain|preserve|carry over|reuse) (?:my |the )?(?:current |existing |previous )?(?:choices|selections|values|settings)\b""")
+    private val optOut = Regex("""(?i)\b(?:do not|don't|never|don't want to) (?:keep|retain|preserve|carry over|reuse)\b""")
     private val edit = Regex("""(?i)^(?:(?:please|can you|could you|now|also|and|then|instead)[, ]+){0,6}(?:make|change|add|remove|replace|keep|show|turn|move|use|try|switch|revise|update|adjust|redesign|restyle|resize|animate|increase|decrease|swap|give|convert|muda|altera|adicione|cambia|añade|modifie|ajoute)\b""")
     private val action = Regex("""(?i)^(?:(?:please|can you|could you|now|also|and|then)[, ]+){0,6}(?:switch (?:to|from|between|on|off)|toggle (?:on|off)|turn (?:on|off)|open|activate|deactivate|enable|disable|apply|save|send|delete|reset)\b""")
     private val reference = Regex("""(?i)\b(?:it|this|that|the (?:first|second|third|last) one|previous|design|layout|palette|theme|colou?r|background|radius|corners?|fonts?|typography|spacing|padding|size|dark|light|larger|smaller|rounder|wider|brighter|bigger|darker|purple|lilac|mint|blue|green|red|orange|violet|black|white|one more|mobile|desktop|esquema|cor|botão|tema)\b|#[a-f0-9]{6}\b""")
@@ -22,10 +24,15 @@ internal object UiDemoIntent {
         return design.containsMatchIn(text) || text.startsWith("interactive ", ignoreCase = true)
     }
 
+    fun keepChoices(request: String): Boolean {
+        val text = subject(request)
+        return preserve.containsMatchIn(text) && !optOut.containsMatchIn(text)
+    }
+
     /** A short edit is meaningful only when there is a validated, selected prior assistant design. */
     fun revision(request: String): Boolean {
         val text = subject(request)
-        return text.isNotEmpty() && edit.containsMatchIn(text) && (reference.containsMatchIn(text) || target.containsMatchIn(text))
+        return text.isNotEmpty() && !text.equals("switch", ignoreCase = true) && (keepChoices(text) || edit.containsMatchIn(text) && (reference.containsMatchIn(text) || target.containsMatchIn(text)))
     }
 
     fun instruction(request: String, capacity: Int, previousDesign: Boolean = false): String {

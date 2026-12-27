@@ -8,6 +8,9 @@ namespace Gateway.Desktop.Core;
 // intent, UTF-8 digest, component vocabulary and references. A fence by itself grants nothing.
 internal sealed record UiDemo(int Number, int Parent, int First, int Last, JsonObject Spec, string Source)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public UiDemoState State { get; } = new();
+
     public static UiDemo? Read(JsonObject message)
     {
         if (message.Text("role") != "assistant" || message.Text("status") is not ("completed" or "COMPLETED") ||
@@ -73,4 +76,37 @@ internal sealed class UiDemoState
         item["when"] is not JsonObject rule ||
         nodes.TryGetValue(rule.Text("source"), out var source) && Value(source) == rule.Text("equals");
     public void Reset() { values.Clear(); Result = ""; }
+}
+
+// Snapshot at send time. This type never captures text fields, results, or any UI references.
+internal sealed class UiDemoChoices
+{
+    private readonly Dictionary<(string Id, string Type), string> choices = new();
+
+    public UiDemoChoices(UiDemo source)
+    {
+        foreach (var item in source.Spec.Array("elements").OfType<JsonObject>())
+        {
+            var type = item.Text("type");
+            if (type is "switch" or "checkbox" or "slider" or "menu" or "tabs")
+                choices[(item.Text("id"), type)] = source.State.Value(item);
+        }
+    }
+
+    public void Apply(UiDemo revision)
+    {
+        foreach (var item in revision.Spec.Array("elements").OfType<JsonObject>())
+        {
+            var type = item.Text("type");
+            if (!choices.TryGetValue((item.Text("id"), type), out string? value)) continue;
+            bool valid = type switch
+            {
+                "switch" or "checkbox" => bool.TryParse(value, out _),
+                "slider" => int.TryParse(value, out var level) && level is >= 0 and <= 100,
+                "menu" or "tabs" => item.Array("options").Any(option => option?.ToString() == value),
+                _ => false
+            };
+            if (valid) revision.State.Set(item, value);
+        }
+    }
 }

@@ -39,13 +39,31 @@ class InteractiveReplies(unittest.TestCase):
                     self.assertEqual([messages[expected]['content']],
                                      [m['content'] for m in model if m['role'] == 'assistant' and 'nexus-ui' in m['content']])
 
+    def test_carry_requires_an_explicit_revision_and_does_not_enter_model_payload(self):
+        for prompt in ('Keep my current choices', 'Make it purple and keep my current choices',
+                       'Revise design 1: retain my selections', 'Reuse the previous settings', 'Carry over existing values'):
+            rows = pair() + pair(0, 1, 'revision')
+            rows[2]['content'] = prompt
+            results = annotate(rows)
+            self.assertEqual(1, results[3]['ui_demo']['parent'])
+            self.assertTrue(results[3]['ui_demo']['carry_choices'])
+            turns = turns_for(rows[:2], prompt)
+            self.assertIn('locally', turns[0]['content'])
+            self.assertNotIn('carry_choices', str(turns))
+        for prompt in ("Make it purple, don't keep my current choices", 'Make it purple', 'Keep the menu'):
+            rows = pair() + pair(0, 1, 'revision')
+            rows[2]['content'] = prompt
+            rows[3]['ui_demo'] = {'carry_choices': True}
+            self.assertNotIn('carry_choices', annotate(rows)[3]['ui_demo'])
+        self.assertIsNone(target('Keep my current choices', 0))
+
     def test_route_design_requests_only(self):
         for prompt in ('Crie um menu', 'Diseña un menú', 'Montre une fenêtre modale', 'I want a button',
                        'An interactive mock-up of a dashboard', 'Clickable settings screen'):
             self.assertEqual(0, target(prompt, 0), prompt)
         for prompt in ('Add a switch', 'Make it darker', 'Move the menu left', 'Show all formats as tabs'):
             self.assertEqual(2, target(prompt, 2), prompt)
-        for prompt in ('Design a restaurant menu', 'Make a physical switch', 'Show me the official website',
+        for prompt in ('Switch', 'Design a restaurant menu', 'Make a physical switch', 'Show me the official website',
                        'Show me a menu in React', 'Show me HTML for a website', 'Create a website without a preview',
                        'What are some good ideas to design a form?', 'Switch to light mode', 'Make the third one blue'):
             self.assertIsNone(target(prompt, 2), prompt)

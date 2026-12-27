@@ -3,16 +3,21 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import dev.chungjungsoo.gptmobile.data.model.UiDemoIntent
 import dev.chungjungsoo.gptmobile.data.model.UiDemoSpec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +28,17 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class UiDemoCardRenderTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun previewChoiceIsVisibleAndReversibleBeforeSending() {
+        val prompt = "Design a settings popup"
+        val draft = TextFieldState(prompt)
+        compose.setContent { MaterialTheme { UiDemoDraftChoice(draft) } }
+        compose.onNodeWithTag("chat_interactive_preview").performClick()
+        compose.runOnIdle { assertFalse(UiDemoIntent.requested(draft.text.toString())) }
+        compose.onNodeWithTag("chat_interactive_preview").performClick()
+        compose.runOnIdle { assertEquals(prompt, draft.text.toString()) }
+    }
 
     @Test
     fun localDialogAndRevisionSelectionDoNotMutateOtherDesigns() {

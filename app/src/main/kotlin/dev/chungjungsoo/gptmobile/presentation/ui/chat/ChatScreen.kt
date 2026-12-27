@@ -796,6 +796,7 @@ private fun ChatScreenContent(
     val latestTurnItem = lastMessageIndex - firstVisibleTurn + historyHeaderCount
     val studio = hiltViewModel<StudioSession>(key = "studio-chat-" + System.identityHashCode(chatViewModel))
     val privateImages = chatRoom.privateStudio || (startup.visible && startup.selection.privacySelected)
+    val demoSession = remember(chatRoom.id, chatRoom.createdAt, privateImages, chatRoom.isTemporary, LocalPrivateChat.current) { UiDemoSession() }
     LaunchedEffect(studio, privateImages, isLoaded) {
         if (isLoaded) studio.bind(privateImages)
     }
@@ -1310,7 +1311,7 @@ private fun ChatScreenContent(
                     val rowReasoningRecoveries = remember(pairKey) { ChatRunProjection<ReasoningRecoveryUiState>() }.select(rowRunIds, reasoningRecoveries)
                     val reportRevisions = remember(rowMessages) { rowMessages.associate { item -> item.id to item.effectiveTimeline().lastOrNull { it.researchDeliveryReceipt != null }?.researchDeliveryReceipt?.revisionId } }
                     // A report receipt refreshes the matching draw observer without resetting live chat motion.
-                    CompositionLocalProvider(LocalResearchReportRevisions provides reportRevisions) {
+                    CompositionLocalProvider(LocalResearchReportRevisions provides reportRevisions, LocalUiDemoSession provides demoSession) {
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalResearchReportDrawObserver provides { drawn ->
                                 val shown = rowMessages.singleOrNull { item ->
@@ -4392,6 +4393,9 @@ fun ChatInputBox(
         Column(Modifier.fillMaxWidth()) {
             ChatMemoryStatus()
             if (editingImagePrompt != null) StudioPromptStatus(editingImagePrompt, onCancelImagePrompt)
+            if (editingImagePrompt == null && chatEnabled && !isPreparingSend && hasQuestionText) {
+                UiDemoDraftChoice(inputState)
+            }
             if (selectedAttachments.isNotEmpty()) {
                 FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry)
             }

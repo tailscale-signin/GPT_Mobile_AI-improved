@@ -10,9 +10,9 @@ using System.Windows.Shapes;
 
 namespace Gateway.Desktop;
 
-internal sealed class ConversationDemo(UiDemo demo, UiDemo? prior)
+internal sealed class ConversationDemo(UiDemo demo, UiDemo? prior, bool compareOriginal = false)
 {
-    private readonly UiDemoState state = new();
+    private readonly UiDemoState state = compareOriginal ? new() : demo.State;
     private readonly Dictionary<string, JsonObject> nodes = demo.Spec.Array("elements").OfType<JsonObject>().ToDictionary(x => x.Text("id"));
     private readonly Brush accent = SystemParameters.HighContrast ? SystemColors.HighlightBrush :
         new SolidColorBrush((Color)ColorConverter.ConvertFromString(demo.Spec.Text("theme") switch
@@ -67,7 +67,7 @@ internal sealed class ConversationDemo(UiDemo demo, UiDemo? prior)
         if (compare && prior != null)
         {
             var columns = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-            columns.Children.Add(Ui.Column(Ui.Text("Original · " + prior.Number), new ConversationDemo(prior, null).Surface()));
+            columns.Children.Add(Ui.Column(Ui.Text("Original · " + prior.Number), new ConversationDemo(prior, null, compareOriginal: true).Surface()));
             columns.Children.Add(Ui.Column(Ui.Text("Revision · " + demo.Number), Surface()));
             viewport.Children.Add(columns);
         }

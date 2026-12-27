@@ -23,6 +23,38 @@ class UiDemoStateTest {
     )
 
     @Test
+    fun onlyExplicitCompatibleChoicesCarryOverInThisChat() {
+        val session = UiDemoSession()
+        val owner = UiDemoOwner(1, 8, "a", "turn1")
+        val first = owner.key(spec)
+        val changed = requireNotNull(UiDemoSpec.parse(spec.json.replace("mint", "lilac")))
+        val second = owner.copy(message = 9, run = "turn2").key(changed)
+        val original = UiDemoState(spec)
+        original.bind(emptyMap()) { session.write(first, it) }
+        original.change("name", "local sample")
+        original.change("quality", "High")
+        original.change("audio", "true")
+        original.change("level", "80")
+        assertFalse("name" in session.read(second, first))
+        assertTrue(session.read(second, null).isEmpty())
+        assertTrue(session.read(second.copy(owner = owner.copy(profile = "b")), first).isEmpty())
+        assertTrue(session.read(second.copy(owner = owner.copy(chat = 2)), first).isEmpty())
+        val revised = UiDemoState(changed)
+        revised.bind(session.read(second, first)) { session.write(second, it) }
+        assertEquals("High", revised.read("quality"))
+        assertEquals("true", revised.read("audio"))
+        assertEquals("80", revised.read("level"))
+        assertEquals("Sample", revised.read("name"))
+        val incompatible = UiDemoState(changed)
+        incompatible.bind(mapOf("level" to UiDemoChoice("checkbox", "70"), "quality" to UiDemoChoice("menu", "Other")))
+        assertEquals("60", incompatible.read("level"))
+        assertEquals("Low", incompatible.read("quality"))
+        revised.reset()
+        assertEquals("60", session.read(second, first)["level"]?.value)
+        assertEquals("80", original.read("level"))
+    }
+
+    @Test
     fun quotedFencesCannotBorrowTheRealPreviewsControls() {
         val quote = "> ~~~nexus-ui\n> {}\n> ~~~\n\n"
         val answer = "  ~~~nexus-ui\n${spec.json}\n  ~~~"

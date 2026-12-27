@@ -691,7 +691,8 @@ class AcceptanceSetupOrderTest(unittest.TestCase):
         adb = binaries / 'adb'
         adb.write_text('''#!/bin/sh
 printf 'adb %s\\n' "$*" >> "$EMULATOR_TEST_LOG"
-if [ "$1" = logcat ]; then
+# Count blocking snapshots separately from the live, filtered selection log.
+if [ "$1 $2" = 'logcat -d' ]; then
   count=0
   if [ -f "$EMULATOR_TEST_LOG.count" ]; then read -r count < "$EMULATOR_TEST_LOG.count"; fi
   count=$((count + 1))
@@ -700,6 +701,18 @@ if [ "$1" = logcat ]; then
 fi
 printf 'retained emulator evidence\\n'
 if [ "$1 $2" = 'shell am' ] && [ "$3" = instrument ] && [ "$EMULATOR_TEST_FAILURE" = after-setup ]; then exit 55; fi
+if [ "$EMULATOR_TEST_FAILURE" = response-disconnect ]; then
+  case "$*" in
+    *ResponseActionsInstrumentedTest*)
+      # Synchronize this short-lived fixture with the live logger before losing ADB.
+      n=0
+      while [ ! -s app/build/acceptance-0950/response-actions-live.txt ] && [ "$n" -lt 100 ]; do
+        sleep 0.02
+        n=$((n+1))
+      done
+      exit 64 ;;
+  esac
+fi
 if [ "$EMULATOR_TEST_FAILURE" = voice-conversation ]; then
   case "$*" in
     *VoiceConversationInstrumentedTest*) exit 56 ;;
@@ -787,6 +800,15 @@ esac
             self.assertFalse(any('logcat -c' in command for command in commands))
             for name in ('boot-logcat.txt', 'setup-logcat.txt', 'logcat.txt', 'exit-logcat.txt'):
                 self.assertIn('retained emulator evidence', (artifacts / name).read_text())
+
+    def test_response_disconnect_preserves_live_events_and_instrumentation_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, commands, artifacts = self.run_fixture(directory, 'response-disconnect')
+            self.assertEqual(64, result.returncode, result.stderr)
+            self.assertEqual(1, sum(c.startswith('adb logcat -T 1 ') for c in commands))
+            self.assertEqual(1, sum('am instrument' in c and 'ResponseActionsInstrumentedTest' in c for c in commands))
+            self.assertIn('retained emulator evidence', (artifacts / 'response-actions-live.txt').read_text())
+            self.assertIn('retained emulator evidence', (artifacts / 'response-actions-instrumentation.txt').read_text())
 
     def test_normal_logcat_capture_failure_remains_fatal_and_exit_capture_is_separate(self):
         with tempfile.TemporaryDirectory() as directory:

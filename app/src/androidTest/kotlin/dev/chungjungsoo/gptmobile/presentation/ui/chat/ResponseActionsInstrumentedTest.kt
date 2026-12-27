@@ -12,7 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
@@ -36,6 +39,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+
+// The read-only editor uses source offsets. Selecting transformed offsets also creates
+// platform selection handles, which can cover the action as focus changes paragraphs.
+internal fun SemanticsNodeInteraction.selectHighlightRange(start: Int, end: Int) {
+    performClick().assertIsFocused()
+    performSemanticsAction(SemanticsActions.SetSelection) { select ->
+        assertTrue(select(start, end, true))
+    }
+    assertEquals(TextRange(start, end), fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+}
 
 class ResponseActionsInstrumentedTest {
     @get:Rule val compose = createComposeRule()
@@ -145,8 +158,7 @@ class ResponseActionsInstrumentedTest {
         showReply()
         compose.onNodeWithTag("body").performTouchInput { click() }
         compose.onNodeWithContentDescription("Highlight").performClick()
-        compose.onNodeWithTag("response_highlight_editor").performClick()
-            .performSemanticsAction(SemanticsActions.SetSelection) { it(5, 9, false) }
+        compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(5, 9)
         // Exercise focus transfer through pointer down/up, not just the semantics callback.
         compose.onNodeWithText("Highlight").performTouchInput { click() }
         compose.onNodeWithTag("highlighter_sheet").assertIsDisplayed()
@@ -179,7 +191,7 @@ class ResponseActionsInstrumentedTest {
         }
         val fields = compose.onAllNodesWithTag("response_highlight_editor")
         repeat(2) { index ->
-            fields[index].performClick().performSemanticsAction(SemanticsActions.SetSelection) { it(0, 4, false) }
+            fields[index].selectHighlightRange(0, 4)
             compose.onNodeWithText("Highlight").assertIsDisplayed()
         }
         compose.onNodeWithText("Highlight").performTouchInput { click() }

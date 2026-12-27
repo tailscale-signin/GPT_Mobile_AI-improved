@@ -7,7 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
@@ -60,8 +58,7 @@ class VoiceHighlightInstrumentedTest {
                 }
             }
         }
-        compose.onNodeWithTag("response_highlight_editor").performClick()
-            .performSemanticsAction(SemanticsActions.SetSelection) { it(0, 5, false) }
+        compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(0, 5)
         compose.onNodeWithText("Highlight").performTouchInput { click() }
         compose.onNodeWithTag("highlighter_pen_B29AFF").performScrollTo().performClick()
         compose.onNodeWithTag("highlighter_done").performClick()

@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
+import dev.chungjungsoo.gptmobile.data.agent.SubjectContext
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 
 /**
  * How the final writer should shape an answer from collected sources. This text is for
@@ -28,6 +30,25 @@ internal object SearchAnswerGuidance {
         "Distinguish reported history from established causes. Cite each distinct finding, using different publishers where available, and respect explicit requests for brevity. " +
         "Preserve already supported material facts while adding genuinely new findings; do not replace relevant history with repetitive coverage. " +
         "Distinguish documented facts from reported allegations or theories, identify their sources, and use a table or timeline only when supported and useful. "
+
+    /** A narrow search limits acquisition. It does not impose a short reply on its own. */
+    fun forTurn(contract: SearchEvidenceContract, accepted: ResponseDetail?): String {
+        val task = contract.task
+        if (SubjectContext.constrained(task)) return SOURCES
+        val requested = ResponseDetail.from(task)
+        val detail = requested.takeUnless { it == ResponseDetail.NORMAL } ?: accepted
+        val effort = contract.effort
+        if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
+            return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
+        }
+        val guidance = forAnswer(contract.focusedFact, effort, detail)
+        if (detail == ResponseDetail.CONCISE || contract.focusedFact) return guidance
+        return when (effort) {
+            IntelligenceEffort.ULTRA -> "Compare the evidence behind each account. Explain changes over time and unresolved differences only when the passages support them. " + guidance
+            IntelligenceEffort.PRO -> "Explain the practical consequences and material limitations of the findings. " + guidance
+            else -> guidance
+        }
+    }
 
     fun forAnswer(focusedFact: Boolean, effort: IntelligenceEffort?, detail: ResponseDetail? = null): String {
         val shape = when {

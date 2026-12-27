@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
+
 /** An ordered set of optional angles, never a quota or an authorization to search. */
 internal object SubjectContext {
     private val angles = listOf(
@@ -15,19 +17,33 @@ internal object SubjectContext {
         "For substantive explanations, cover " + angles.take(effort.ordinal + 1).joinToString(", then ") +
             ". Include only relevant, supported additions. Skip padding. Explicit scope, format and length take priority."
 
+    // A pure presentation guard. Keep the stricter output validator responsible for acceptance.
+    private val formatOnly = Regex(
+        """(?i)^(?:please\s+)?(?:return|output|reply with|give me)\s+(?:only\s+)?(?:(?:a|one)\s+)?(?:(?:valid|raw)\s+)?(?:json(?:\s+object)?|csv|xml)\b"""
+    )
+
+    fun constrained(request: String): Boolean =
+        formatOnly.containsMatchIn(request.trimStart()) ||
+            RequestedFinalOutput.fromRequest(request).kind != "FREE_FORM" ||
+            RequestedFinalOutput.scalarCodeRequested(request) ||
+            AuthoritativeSearchEvidence.explicitLengthLimit(request)
+
     fun writer(request: String, effort: IntelligenceEffort?, detail: ResponseDetail?, voice: Boolean): String {
-        val resolved = ResponseDetail.forRequest(request, effort, detail, voice)
-        val preference = resolved.preferenceInstruction(request)
-        if (effort == null ||
-            ResponseDetail.from(request) != ResponseDetail.NORMAL ||
-            detail != null &&
-            detail != ResponseDetail.forEffort(effort) ||
-            IntelligenceExecutionPolicy.classify(request) == IntelligenceTaskKind.CONVERSATION
+        if (constrained(request) || ResponseDetail.from(request) != ResponseDetail.NORMAL) return ""
+        val override = detail != null && detail != ResponseDetail.forEffort(effort)
+        if (effort == null || override) return detail?.preferenceInstruction(request).orEmpty()
+        if (IntelligenceExecutionPolicy.classify(request) == IntelligenceTaskKind.CONVERSATION ||
+            DirectFactRoute.tool(request.trim()) != null
         ) {
-            return preference
+            return ""
         }
         val shape = if (voice) "Keep the spoken reply natural and within the voice limit. " else ""
         return shape + guidance(effort)
+    }
+
+    fun instantPrecision(request: String, detail: ResponseDetail?): String {
+        if (detail == ResponseDetail.DETAILED || ResponseDetail.from(request) != ResponseDetail.NORMAL || constrained(request)) return ""
+        return AdaptiveAnswer.precision(request)
     }
 
     fun needsNarration(task: String): Boolean {

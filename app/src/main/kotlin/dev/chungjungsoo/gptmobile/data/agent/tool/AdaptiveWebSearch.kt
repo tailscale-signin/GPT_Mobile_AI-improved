@@ -466,6 +466,8 @@ internal object AuthoritativeSearchEvidence {
 
     private val lengthLimit = Regex("""(?i)\b(?:(?:in|with|using|only|just) (?:only |just )?(?:an?|one|two|three|[123]|a single) (?:short )?(?:sentences?|lines?|words?)|(?:one|single)[- ](?:sentence|line|word)|(?:just|only) (?:(?:say|answer) )?yes or no|yes or no only)\b""")
 
+    fun explicitLengthLimit(query: String): Boolean = lengthLimit.containsMatchIn(query)
+
     /** High and above look past the first sufficient result for background, unless the
      * request is a live reading or conversion, or asks for a short answer itself. */
     fun contextual(effort: IntelligenceEffort?, query: String): Boolean =
@@ -474,7 +476,7 @@ internal object AuthoritativeSearchEvidence {
             effort != IntelligenceEffort.FAST &&
             dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.tool(query.trim()) == null &&
             !focusedQuestion.matches(query.trim()) &&
-            !lengthLimit.containsMatchIn(query) &&
+            !explicitLengthLimit(query) &&
             dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.from(query) != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.CONCISE
 
     fun hasPrimaryDomain(query: String): Boolean = organizations.any { it.terms.containsMatchIn(query.lowercase(Locale.ROOT)) }

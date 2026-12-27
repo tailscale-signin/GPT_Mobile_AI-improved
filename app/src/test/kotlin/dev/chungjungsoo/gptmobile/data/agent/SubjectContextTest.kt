@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import dev.chungjungsoo.gptmobile.data.repository.SearchAnswerGuidance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +25,7 @@ class SubjectContextTest {
         for ((route, owner) in routes) {
             val voice = route == "Voice"
             val cap = if (route == "Private") 0 else 12
+            val searchPrompts = mutableSetOf<String>()
             val guidance = IntelligenceEffort.entries.map { effort ->
                 val policy = IntelligenceExecutionPolicy.accept(task, effort, owner, route, cap, 2048, 4, 1000)
                 val restored = IntelligenceExecutionPolicy.restore(policy.receipt())
@@ -33,12 +36,33 @@ class SubjectContextTest {
                 val detail = ResponseDetail.forNewMessage(level, null, voice)
                 val prompt = SubjectContext.writer(task, level, detail, voice)
                 assertEquals(voice, "spoken reply" in prompt)
-                val search = SearchAnswerGuidance.forAnswer(level <= IntelligenceEffort.FAST, level, detail)
+                val policyForSearch = AdaptiveWebSearch.forEffort(level, searchAllowed = cap > 0, answerDetail = detail)
+                val contract = SearchEvidenceContract.resolve(task, policyForSearch, emptyList())
+                val search = SearchAnswerGuidance.forTurn(contract, policyForSearch?.answerDetail)
+                searchPrompts += search
                 assertEquals(level <= IntelligenceEffort.FAST, "one to three sentences" in search)
                 prompt.substringBefore(". Include only")
             }
+            assertEquals(route, 6, searchPrompts.size)
             assertEquals(6, guidance.distinct().size)
             assertTrue(route, guidance.zipWithNext().all { (a, b) -> b.startsWith(a) })
+        }
+    }
+
+    @Test fun outputContractsSurviveSearchAndAutomaticLengthDefaults() {
+        for (effort in IntelligenceEffort.entries) {
+            val detail = ResponseDetail.forEffort(effort)
+            val policy = AdaptiveWebSearch.forEffort(effort, answerDetail = detail)
+            fun search(task: String) = SearchAnswerGuidance.forTurn(SearchEvidenceContract.resolve(task, policy, emptyList()), detail)
+            for (task in listOf("Answer in one sentence about tides", "Return only a JSON object about tides", "Is Orion Example dead? Yes or no only")) {
+                assertEquals(task, "", SubjectContext.writer(task, effort, detail, false))
+                assertEquals("", SubjectContext.instantPrecision(task, detail))
+                val instructions = search(task)
+                assertTrue(task, "Do not describe previews" in instructions)
+                assertFalse(task, "paragraph" in instructions || "comprehensive" in instructions || "three sentences" in instructions)
+            }
+            assertFalse("three sentences" in search("Explain tides in detail"))
+            assertTrue("three sentences" in search("Briefly explain tides"))
         }
     }
 
@@ -48,6 +72,8 @@ class SubjectContextTest {
         }
         assertTrue("concise" in SubjectContext.writer("What causes tides?", IntelligenceEffort.ULTRA, ResponseDetail.CONCISE, false))
         assertTrue("detailed" in SubjectContext.writer("What causes tides?", IntelligenceEffort.INSTANT, ResponseDetail.DETAILED, false))
+        assertEquals("", SubjectContext.instantPrecision("What causes tides?", ResponseDetail.DETAILED))
+        assertTrue(SubjectContext.instantPrecision("What causes tides?", null).isNotEmpty())
         assertFalse(SubjectContext.needsNarration("Is Orion Example dead?"))
         assertTrue(SubjectContext.needsNarration("Compare studies and explain differences"))
         assertTrue(AdaptiveIntelligenceController.classify("What is the historical context?").analytical)

@@ -995,7 +995,7 @@ internal object AppAssistedSearch {
                 }
             }
             val capacity = maxCharacters.coerceAtLeast(0)
-            val deliveryGuidance = SearchAnswerGuidance.forAnswer(contract.focusedFact, policy?.effort, policy?.answerDetail)
+            val deliveryGuidance = SearchAnswerGuidance.forTurn(contract, policy?.answerDetail)
             val fitted = fitEvidence(
                 task, ordered, capacity, contract.sourceLimit, guidance, receipt.unresolvedReasons,
                 required = partialGuidance + budgetGuidance,

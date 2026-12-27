@@ -581,8 +581,15 @@ for test in (
     'reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration',
 ):
     check_instrumentation(folder / 'chat-reply-interaction-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest', test)
-check_instrumentation(folder / 'github-prompt-motion-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest', 'promptMovesOverOneAndHalfSecondsWithoutAnImmediateJump')
-check_instrumentation(folder / 'github-prompt-motion-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest', 'reattachmentWaitsForTheUserScrollAndRechecksAnchorIntent')
+for test in (
+    'shortReplyClearsHistoryAndTheSecondSwipeReopensItEvenWithMotionOff',
+    'flingFromInsideTheAnswerStopsAtThePromptAndRearmsAfterReadingDown',
+    'shortStreamHandsOffToPromptAndKeepsTheNextSwipeBoundary',
+    'longStreamHandsOffToPromptAndKeepsTheNextSwipeBoundary',
+    'promptMovesOverOneAndHalfSecondsWithoutAnImmediateJump',
+    'reattachmentWaitsForTheUserScrollAndRechecksAnchorIntent',
+):
+    check_instrumentation(folder / 'github-prompt-motion-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest', test)
 for test in ('openingExistingChat_overridesOldPositionAndShowsTrueBottomOfLongResponse', 'openingUnreadResponse_centersItsBeginningBetweenHeaderAndComposer', 'growingContentWhileFollowing_keepsTheTrueBottomVisible', 'bottomButton_reenablesFollowingForLateContentGrowth'):
     check_instrumentation(folder / 'chat-bottom-scroll-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScrollerInstrumentedTest', test)
 for test in ('shortHoldDoesNotOpenMenuAndOneSecondHoldPreservesAction', 'movingToScrollCancelsTheHold'):

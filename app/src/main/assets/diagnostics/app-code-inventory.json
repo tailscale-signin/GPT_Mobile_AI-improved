@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "14cc6df5f467d66188afa7611c267cd774ed29ede3ea1cd11c385b7453f156a0",
+  "source_digest": "d3b09bf7e02750a7faef58922a69041de32de2aeb469ec9ed21ccc011968ef8d",
   "file_count": 4635,
-  "indexed_line_count": 828413,
+  "indexed_line_count": 828422,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -139,7 +139,7 @@
       "id": "memory_and_rag",
       "label": "Memory, retrieval and indexing",
       "file_count": 54,
-      "indexed_line_count": 5941
+      "indexed_line_count": 5950
     },
     {
       "id": "persistence",
@@ -16327,8 +16327,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/FactVaultRepository.kt",
       "area_id": "memory_and_rag",
       "kind": "source",
-      "sha256": "a9b27ce0a204ffaf5ff55d07340b5fec89f156f5442f5cd123a82031d092940a",
-      "indexed_lines": 1186
+      "sha256": "d3553e672e055a816c5b426faea858e8af646e603c12a15c3528164915443f5d",
+      "indexed_lines": 1195
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/KnowledgeGraphEngine.kt",
@@ -26897,7 +26897,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/NotificationManager.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "8a6c6043c8a9baf7b405be785b4115b47c4002b28fea98444d58d9868e617090",
+      "sha256": "3d49a2379a759021d8aeade3dc9e0d64b601deaa438ece9eafc0bf3676289091",
       "indexed_lines": 248
     },
     {

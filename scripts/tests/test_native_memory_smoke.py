@@ -221,6 +221,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'research-options-instrumentation.txt': 'presentation/ui/chat/ResearchRunOptionsInstrumentedTest',
         'research-windows-instrumentation.txt': 'presentation/ui/chat/ResearchWindowsInstrumentedTest',
         'chat-reply-interaction-instrumentation.txt': 'presentation/ui/chat/ChatReplyInteractionInstrumentedTest',
+        'github-prompt-motion-instrumentation.txt': 'presentation/ui/chat/GitHubPromptMotionInstrumentedTest',
         'composer-controls-instrumentation.txt': 'presentation/ui/chat/ComposerControlsInstrumentedTest',
         'memory-durability-instrumentation.txt': 'data/memory/MemoryDurabilityInstrumentedTest',
         'startup-content-instrumentation.txt': 'presentation/ui/chat/ChatStartupContentInstrumentedTest',

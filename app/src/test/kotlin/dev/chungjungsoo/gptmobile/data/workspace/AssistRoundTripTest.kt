@@ -52,6 +52,33 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AssistRoundTripTest {
+    @Test fun reminderOnASilentChannelOpensItsChatWithoutDirectVibration() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val system = requireNotNull(app.getSystemService(android.app.NotificationManager::class.java))
+        val channel = android.app.NotificationChannel(
+            NotificationManager.CHANNEL_ID,
+            "Virtual Assist",
+            android.app.NotificationManager.IMPORTANCE_LOW
+        ).apply { enableVibration(false) }
+        system.createNotificationChannel(channel)
+        var vibratorRequested = false
+        val context = object : android.content.ContextWrapper(app) {
+            override fun getSystemService(name: String): Any? {
+                if (name == android.content.Context.VIBRATOR_MANAGER_SERVICE) vibratorRequested = true
+                return super.getSystemService(name)
+            }
+        }
+        val manager = NotificationManager(context)
+        manager.showAIResponseNotification("42", title = "Virtual Assist", content = "You have a reminder.")
+        val alert = system.activeNotifications.single().notification
+        assertEquals(NotificationManager.CHANNEL_ID, alert.channelId)
+        assertFalse(requireNotNull(system.getNotificationChannel(alert.channelId)).shouldVibrate())
+        assertFalse(vibratorRequested)
+        val intent = shadowOf(requireNotNull(alert.contentIntent)).savedIntent
+        assertEquals(42, intent.getIntExtra(NotificationManager.EXTRA_CHAT_ROOM_ID, 0))
+    }
+
     @Test fun highlightNotificationOpensHomeWithOnlyAnOpaqueEventId() {
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)

@@ -1536,7 +1536,8 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerTextSweepTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatCompletionSignalTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPromptBoundaryTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubCompletionMotionTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubCompletionMotionTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/NotificationManager.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

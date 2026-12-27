@@ -407,6 +407,9 @@ class FactVaultRepository @Inject constructor(
         }
     }
 
+    private fun VaultFact.referencesTopicSource(key: String): Boolean =
+        lastSourceKey == key || key in evidenceSources || sourceKey(sourceChatId, sourceMessageId) == key
+
     /** Retract edited questions from promoted facts as well as from the topic counter. */
     private fun FactVaultSnapshot.withTopicEvidence(
         evidence: List<MemoryTopicEvidence>,
@@ -416,11 +419,16 @@ class FactVaultRepository @Inject constructor(
     ): FactVaultSnapshot {
         val next = copy(topics = evidence)
         if (key == null) return next
-        val affected = topics.filter { it.scope == scope && key in it.messageKeys }
+        val affected = topics.filter { it.scope == scope && key in it.messageKeys }.mapTo(mutableSetOf()) { topicName(it.label) }
+        // Promoted facts keep up to 64 sources plus the original, beyond the last 16 topic votes.
+        for (record in facts) {
+            if (record.scope == scope && record.source == "recurring_topic" && record.referencesTopicSource(key)) {
+                affected += record.fact.target.name
+            }
+        }
         if (affected.isEmpty()) return next
-        val updated = evidence.filter { it.scope == scope }.associateBy { it.label }
-        val withdrawn = affected.filter { key !in updated[it.label]?.messageKeys.orEmpty() }
-            .associate { topicFact(it.label).target.name to updated[it.label]?.messageKeys.orEmpty() }
+        val updated = evidence.filter { it.scope == scope }.associate { topicName(it.label) to it.messageKeys }
+        val withdrawn = affected.filter { key !in updated[it].orEmpty() }.associateWith { updated[it].orEmpty() }
         if (withdrawn.isEmpty()) return next
         val retained = facts.mapNotNull { record ->
             if (record.scope != scope ||
@@ -433,8 +441,8 @@ class FactVaultRepository @Inject constructor(
             }
             val votes = withdrawn[record.fact.target.name] ?: return@mapNotNull record
             if (votes.size < threshold) return@mapNotNull null
+            if (!record.referencesTopicSource(key)) return@mapNotNull record
             val original = sourceKey(record.sourceChatId, record.sourceMessageId)
-            if (original != key && record.lastSourceKey != key && key !in record.evidenceSources) return@mapNotNull record
             val sources = (record.evidenceSources - key).ifEmpty { setOf(votes.last()) }
             val primary = original?.takeUnless { it == key } ?: sources.first()
             record.copy(
@@ -1145,7 +1153,8 @@ class FactVaultRepository @Inject constructor(
     }
 
     companion object {
-        private fun topicFact(label: String) = MemoryLearning.observation("Recurring conversation topic: $label").let { fact -> fact.copy(relation = fact.relation.copy(relationType = "DISCUSSES")) }
+        private fun topicName(label: String) = "Recurring conversation topic: $label"
+        private fun topicFact(label: String) = MemoryLearning.observation(topicName(label)).let { fact -> fact.copy(relation = fact.relation.copy(relationType = "DISCUSSES")) }
         const val VAULT_REFERENCE = "fact-vault-v1"
         private const val MAX_QUERY_CHARS = 8_000
         private const val MAX_VAULT_BYTES = 60 * 1024

@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Exact ephemeral identity, no text/hash logging or persistence. All facts retain their original authority. */
@@ -92,7 +94,8 @@ class MemoryPreviewCoordinator @Inject constructor(
     private var revision = 0L
     private var job: Job? = null
     private var preview: Preview? = null
-    private val captured = linkedSetOf<String>()
+    private class Capture(val hash: String, val gate: Mutex)
+    private val captured = linkedMapOf<Pair<Int, Int>, Capture>()
     suspend fun warmMetadata() {
         vault.ensureLoadedReadOnly()
     }
@@ -187,23 +190,32 @@ class MemoryPreviewCoordinator @Inject constructor(
 
     fun captureAccepted(text: String, chatId: Int, messageId: Int, local: Boolean, history: String, effort: IntelligenceEffort? = null, stillAllowed: suspend () -> Boolean = { true }) {
         if (chatId <= 0 || messageId <= 0) return
-        val key = "$chatId:$messageId:${dev.chungjungsoo.gptmobile.data.research.researchHash(text)}"
-        synchronized(captured) {
-            if (!captured.add(key)) return
-            while (captured.size > 512) captured.remove(captured.first())
+        val key = chatId to messageId
+        val hash = dev.chungjungsoo.gptmobile.data.research.researchHash(text)
+        val capture = synchronized(captured) {
+            // Only a duplicate of the current version is redundant. Reverting an edit is a new capture.
+            val previous = captured[key]
+            if (previous?.hash == hash) return
+            captured.remove(key)
+            val next = Capture(hash, previous?.gate ?: Mutex())
+            captured[key] = next
+            while (captured.size > 512) captured.remove(captured.keys.first())
+            next
         }
         scope.launch {
+            var saved = false
             try {
-                if (!stillAllowed()) {
-                    synchronized(captured) { captured.remove(key) }
-                    return@launch
+                capture.gate.withLock {
+                    if (!stillAllowed() || synchronized(captured) { captured[key] !== capture }) return@withLock
+                    vault.prepareTurn(text, chatId, messageId, isLocal = local, previousContext = history, recall = false, effort = effort)
+                    saved = true
                 }
-                vault.prepareTurn(text, chatId, messageId, isLocal = local, previousContext = history, recall = false, effort = effort)
             } catch (cancelled: CancellationException) {
-                synchronized(captured) { captured.remove(key) }
                 throw cancelled
             } catch (_: Exception) {
-                synchronized(captured) { captured.remove(key) }
+                // An optional capture can retry without affecting message submission.
+            } finally {
+                if (!saved) synchronized(captured) { captured.remove(key, capture) }
             }
         }
     }

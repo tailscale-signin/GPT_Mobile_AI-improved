@@ -85,9 +85,12 @@ class VoiceAssistant @Inject constructor(
         val policy = privacy.snapshot()
         if (!options.value.enabled || policy.enabled) return null
         // An unavailable vault must not keep the microphone waiting.
-        val preferences = withTimeoutOrNull(800) { feed.read().second.preferences } ?: return null
-        if (!options.value.enabled || policy != privacy.snapshot()) return null
-        return voiceGreeting(preferences, LocalDateTime.now())
+        return withTimeoutOrNull(800) {
+            val (token, state) = feed.read()
+            // The user may have changed their name or disabled greetings during the vault read.
+            if (!feed.current(token, policy.revision) || !options.value.enabled || policy != privacy.snapshot()) return@withTimeoutOrNull null
+            voiceGreeting(state.preferences, LocalDateTime.now())
+        }
     }
 
     internal suspend fun respond(

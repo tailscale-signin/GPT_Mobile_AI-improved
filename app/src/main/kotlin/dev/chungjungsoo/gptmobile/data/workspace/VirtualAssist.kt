@@ -546,6 +546,7 @@ class AssistWorker @AssistedInject constructor(
             if (chat != null &&
                 !quiet &&
                 options.notifications &&
+                applicationContext.assistNotificationsAvailable() &&
                 currentDelivery(chat) &&
                 (!task.search || store.reserveDigest(options, System.currentTimeMillis()) && currentDelivery(chat))
             ) {

@@ -41,6 +41,33 @@ class VoiceAssistantTest {
         assertNull(voiceGreeting(p.copy(greeting = false), now))
     }
 
+    @Test fun openingGreetingRequiresTheSameLivePreferencesAndPrivacyPolicy() = runBlocking {
+        val store = mockk<AssistStore>()
+        val feed = mockk<AssistFeedStore>()
+        val privacy = mockk<PrivacyModeStore>()
+        val options = MutableStateFlow(AssistOptions(enabled = true))
+        val protection = MutableStateFlow(PrivacyModeState(revision = 2L))
+        every { store.options } returns options
+        every { privacy.state } returns protection
+        every { privacy.snapshot() } answers { protection.value }
+        coEvery { feed.read() } returns (7L to AssistFeedState(preferences = AssistPreferences(name = "Melo")))
+        coEvery { feed.current(7L, 2L) } returns true
+        val assistant = VoiceAssistant(store, feed, privacy, mockk(), mockk())
+        assertTrue(assistant.greeting()?.endsWith(", Melo") == true)
+        coEvery { feed.current(7L, 2L) } returns false
+        assertNull(assistant.greeting())
+        coEvery { feed.current(7L, 2L) } coAnswers {
+            protection.value = PrivacyModeState(enabled = true, revision = 3L)
+            true
+        }
+        assertNull(assistant.greeting())
+        assertNull(assistant.greeting())
+        protection.value = PrivacyModeState(revision = 4L)
+        options.value = AssistOptions(enabled = false)
+        assertNull(assistant.greeting())
+        coVerify(exactly = 3) { feed.read() }
+    }
+
     @Test fun directCommandsAreNotGeneralMemoryRequests() {
         assertEquals(VoiceAssistantCommand.REMINDER, VoiceAssistantCommand.detect("Remind me in 30 mins to turn off the oven."))
         assertEquals(VoiceAssistantCommand.FOLLOWING, VoiceAssistantCommand.detect("What am I following?"))

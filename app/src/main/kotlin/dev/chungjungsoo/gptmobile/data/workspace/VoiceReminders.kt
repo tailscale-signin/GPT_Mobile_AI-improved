@@ -52,7 +52,7 @@ class VoiceReminders @Inject constructor(
                 val options = store.options.value
                 if (!options.enabled || privacy.snapshot().enabled) return@withContext "Your reminder was saved, but Virtual Assist is paused."
                 if (request == null) return@withContext "Reminder set for 8:45 AM on Home only. Android may delay delivery."
-                val alerts = options.notifications && notificationsAvailable()
+                val alerts = options.notifications && context.assistNotificationsAvailable()
                 request.confirmation(options, due, alerts)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -62,12 +62,17 @@ class VoiceReminders @Inject constructor(
                 "I couldn't confirm this reminder. Check Virtual Assist before trying again."
             }
         }
+}
 
-    private fun notificationsAvailable(): Boolean {
-        val system = context.getSystemService(AndroidNotifications::class.java) ?: return false
-        return system.areNotificationsEnabled() &&
-            system.getNotificationChannel(NotificationManager.CHANNEL_ID)?.importance != AndroidNotifications.IMPORTANCE_NONE
-    }
+/** Recheck at delivery too. Android can suppress a notification without suppressing app vibration. */
+internal fun Context.assistNotificationsAvailable(): Boolean = try {
+    val system = getSystemService(AndroidNotifications::class.java)
+    system != null &&
+        system.areNotificationsEnabled() &&
+        system.getNotificationChannel(NotificationManager.CHANNEL_ID)?.importance != AndroidNotifications.IMPORTANCE_NONE
+} catch (_: RuntimeException) {
+    // A failed system service call must not invalidate an already saved reminder.
+    false
 }
 
 internal fun AssistOptions.quietAt(time: Long): Boolean = quiet && Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).hour !in 8..20

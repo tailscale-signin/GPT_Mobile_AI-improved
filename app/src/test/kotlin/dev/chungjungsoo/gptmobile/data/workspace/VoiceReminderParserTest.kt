@@ -24,6 +24,11 @@ class VoiceReminderParserTest {
         }
     }
 
+    @Test fun aLocationWithoutASecondDeadlineIsPartOfTheReminder() {
+        val command = "Remind me in 30 minutes to turn off the oven in the kitchen"
+        assertEquals(VoiceReminder("turn off the oven in the kitchen", 30), VoiceReminderParser.parse(command))
+    }
+
     @Test fun boundedRelativeTimesPreserveTheSubject() {
         mapOf(
             "a minute" to 1L,
@@ -61,6 +66,8 @@ class VoiceReminderParserTest {
             "Remind me in 30 minutes",
             "Remind me tomorrow at noon to leave",
             "Remind me in 30 minutes to turn off the oven in 15 minutes",
+            "Remind me in 30 minutes to turn off the oven in the kitchen in ten minutes",
+            "Remind me to check the oven in the kitchen after five minutes in 30 minutes",
             "Remind me to check in five minutes in twenty minutes",
             "Remind me in 30 minutes to check after half an hour",
             "Please remind me in ninety ten minutes to leave",

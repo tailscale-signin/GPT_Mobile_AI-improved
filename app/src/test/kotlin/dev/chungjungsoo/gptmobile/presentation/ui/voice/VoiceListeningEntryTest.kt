@@ -165,6 +165,28 @@ class VoiceListeningEntryTest {
         session.close()
     }
 
+    @Test fun stoppingASpokenProposalDiscardsItWithoutStoppingAnOlderModelRun() {
+        val audio = Audio()
+        val session = VoiceSession(audio, { true }, {}, awaitsAdmission = true, submittedRequestId = { "local" })
+        session.access(true, true, true)
+        session.listenForConversation()
+        audio.listeners.single().final("Remind me to open the material file before class.")
+        val admission = VoiceTurnAdmission("local", 1, "assistant", VoiceAdmissionStage.ACCEPTED)
+        assertTrue(session.deliverAssistantAnswer(admission, "local", "Would 8:45 AM work?", true, true))
+        var pending = true
+        val stopped = mutableListOf<String?>()
+        session.stopVoiceOwner(false, "older", { pending = false }, stopped::add)
+        session.stopTurn()
+        requireNotNull(audio.complete).invoke()
+        assertFalse(pending)
+        assertTrue(stopped.isEmpty())
+        assertEquals(1, audio.listeners.size)
+        assertTrue(session.beginMessage("model"))
+        session.stopVoiceOwner(false, "model", { error("Model owns this turn") }, stopped::add)
+        assertEquals(listOf("model"), stopped)
+        session.close()
+    }
+
     @Test fun missingSpeechModelCanResumeTheActiveConversationButExplicitSilenceCannot() {
         for (mode in listOf("missing", "silent", "blocked", "stopped")) {
             val audio = Audio()

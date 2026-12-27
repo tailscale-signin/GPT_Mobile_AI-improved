@@ -208,6 +208,20 @@ class AssistFeedRulesTest {
         assertEquals(listOf(item), pinned.highlights)
     }
 
+    @Test fun visitsCannotReinforceTopicsAfterMemoryPermissionOrApprovalIsWithdrawn() {
+        val observation = MemoryLearning.observation("Recurring conversation topic: blender")
+        val fact = VaultFact("accepted", observation.copy(relation = observation.relation.copy(relationType = "DISCUSSES")), source = "recurring_topic")
+        val evidence = MemoryTopicEvidence("blender", "personal", setOf("1:1", "2:2", "3:3"), now)
+        val memory = FactVaultSnapshot(enabled = true, facts = listOf(fact), topics = listOf(evidence))
+        val preferences = auto.copy(autoTopics = true)
+        val topic = AssistFollow("b", "blender", now - 20, 3, 3, team = false).recordInterest(AssistInterest(now, 3, 3), preferences)
+        val feed = state.copy(preferences = preferences, follows = listOf(topic))
+        assertTrue(feed.visit(now, memory).follows.single().interest.single().visited)
+        assertEquals(feed, feed.visit(now, memory.copy(settings = memory.settings.copy(learnInterests = false))))
+        assertEquals(feed, feed.visit(now, memory.copy(facts = listOf(fact.copy(awaitingReview = true)))))
+        assertEquals(feed, feed.visit(now, memory.copy(suppressedMessages = setOf("personal:2:2"))))
+    }
+
     @Test fun visitsOnlyCountForTheMostRecentlyDiscussedActiveFollow() {
         val first = follow.recordInterest(AssistInterest(now - 10, 23, 12), auto)
         val other = follow.copy(id = "other", sourceChat = 44).recordInterest(AssistInterest(now - 5, 44, 12), auto)

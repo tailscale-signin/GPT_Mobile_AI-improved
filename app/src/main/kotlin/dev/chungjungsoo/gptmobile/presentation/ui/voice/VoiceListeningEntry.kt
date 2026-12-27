@@ -12,6 +12,20 @@ private const val GREETING_KEY = "${ASSISTANT_SPEECH_PREFIX}greeting"
 internal val VoiceSession.playingAssistant: Boolean
     get() = activeSpeechKey?.startsWith(ASSISTANT_SPEECH_PREFIX) == true && state.awaitingReply
 
+/** Stopping a local prompt must invalidate its suggestion without cancelling an older model run. */
+internal fun VoiceSession.stopVoiceOwner(
+    manualMessage: Boolean,
+    playingRun: String?,
+    discardProposal: () -> Unit,
+    stopModel: (String?) -> Unit
+) {
+    if (playingAssistant || manualMessage || state.phase == VoicePhase.FINALIZING) {
+        discardProposal()
+    } else {
+        stopModel(playingRun)
+    }
+}
+
 /** A new room may request its first capture once; readiness changes cannot undo a user action. */
 internal class VoiceListeningEntry(var consumed: Boolean = false) {
     // A rotation retains the consumed flag but never a pending microphone request.

@@ -35,6 +35,32 @@ class FactVaultRepositoryTest {
     }
 
     @Test
+    fun editingAnAlreadyPromotedTopicRechecksEvidenceAcrossRestarts() = runBlocking {
+        val storage = MemoryVault()
+        val original = FactVaultRepository(storage, KnowledgeGraphEngine())
+        original.setEnabled(true)
+        original.updateSettings(FactVaultSettings(topicRepetitions = 3))
+        val question = "How does machine learning work?"
+        for (id in 1..4) original.prepareTurn(question, 7, id, recall = false)
+        val promoted = original.state.value.facts.single()
+        assertEquals(3, promoted.sourceMessageId)
+        val repository = FactVaultRepository(storage, KnowledgeGraphEngine())
+        repository.prepareTurn("What is new in astrophotography?", 7, 3, recall = false)
+        val retained = repository.state.value.facts.single()
+        assertEquals(promoted.id, retained.id)
+        assertEquals(4, retained.sourceMessageId)
+        assertFalse("7:3" in retained.evidenceSources)
+        repository.prepareTurn("What is new in astrophotography?", 7, 1, recall = false)
+        assertTrue(repository.state.value.facts.none { it.source == "recurring_topic" })
+        repository.prepareTurn(question, 7, 1, recall = false)
+        val restored = repository.state.value.facts.single()
+        assertEquals(promoted.id, restored.id)
+        repository.pin(restored.id, true)
+        repository.prepareTurn("Never remember this", 7, 2, recall = false)
+        assertTrue(repository.state.value.facts.single().pinned)
+    }
+
+    @Test
     fun deletedSourceCannotReinforceOtherVoiceTopicsAfterRestart() = runBlocking {
         val storage = MemoryVault()
         val repository = FactVaultRepository(storage, KnowledgeGraphEngine())

@@ -62,6 +62,23 @@ class VoiceRemindersTest {
         coVerify(exactly = 1) { store.addIfAllowed(any(), any(), any()) }
     }
 
+    @Test fun blockedAssistantChannelWarnsWithoutRepeatingOrLosingTheReminder() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val system = requireNotNull(app.getSystemService(android.app.NotificationManager::class.java))
+        val channel = android.app.NotificationChannel(
+            dev.chungjungsoo.gptmobile.util.NotificationManager.CHANNEL_ID,
+            "Virtual Assist",
+            android.app.NotificationManager.IMPORTANCE_NONE
+        )
+        system.createNotificationChannel(channel)
+        options.value = options.value.copy(notifications = true, quiet = false)
+        coEvery { store.addIfAllowed(any(), any(), any()) } returns Unit
+        val response = requireNotNull(reminders.handle(command, "selected"))
+        assertTrue(response.contains("30 minutes") && response.contains("Android notifications are blocked"))
+        assertFalse(response.contains("oven"))
+        coVerify(exactly = 1) { store.addIfAllowed("turn off the oven", any(), any()) }
+    }
+
     @Test fun registrationSurvivesStoreRecreationAndUsesOnlyAnOpaqueWorkId() = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         if (!WorkManager.isInitialized()) WorkManager.initialize(app, Configuration.Builder().build())

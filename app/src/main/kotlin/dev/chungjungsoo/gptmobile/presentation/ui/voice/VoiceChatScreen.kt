@@ -1007,9 +1007,7 @@ private fun VoiceChatSessionScreen(
             VoiceMicrophoneAction.STOP -> {
                 translationReplayGeneration++
                 cancelListeningIntent()
-                val captureOnly = session.state.phase == VoicePhase.FINALIZING
-                val playingRun = playback.active?.identity?.runId
-                if (!manualMessage && !captureOnly && !session.playingAssistant) model.stopVoiceTurn(playingRun)
+                session.stopVoiceOwner(manualMessage, playback.active?.identity?.runId, model::discardVoiceProposal, model::stopVoiceTurn)
                 playback.finish()
                 activeMessage = null
                 manualMessage = false

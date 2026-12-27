@@ -105,6 +105,30 @@ class MemoryPreviewFallbackTest {
         }
     }
 
+    @Test fun acceptedCaptureDeduplicatesOnlyTheCurrentVersionAndIgnoresSupersededEdits() = runTest {
+        val vault = mockk<FactVaultRepository>(relaxed = true)
+        val coordinator = MemoryPreviewCoordinator(vault, backgroundScope)
+        val original = "How does machine learning work?"
+        val edit = "How does astrophotography work?"
+        for (text in listOf(original, edit, original, original)) {
+            coordinator.captureAccepted(text, 1, 17, true, "")
+            kotlinx.coroutines.yield()
+        }
+        io.mockk.coVerify(exactly = 2) { vault.prepareTurn(original, 1, 17, isLocal = true, recall = false) }
+        io.mockk.coVerify(exactly = 1) { vault.prepareTurn(edit, 1, 17, isLocal = true, recall = false) }
+        val pending = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        coordinator.captureAccepted(edit, 1, 17, true, "") { pending.await() }
+        kotlinx.coroutines.yield()
+        coordinator.captureAccepted(original, 1, 17, true, "")
+        pending.complete(true)
+        kotlinx.coroutines.yield()
+        kotlinx.coroutines.yield()
+        coordinator.captureAccepted(original, 1, 17, true, "")
+        kotlinx.coroutines.yield()
+        io.mockk.coVerify(exactly = 1) { vault.prepareTurn(edit, 1, 17, isLocal = true, recall = false) }
+        io.mockk.coVerify(exactly = 3) { vault.prepareTurn(original, 1, 17, isLocal = true, recall = false) }
+    }
+
     @Test fun instantVoiceReusesLexicalResultAndRevokedAcceptedCaptureCanBeRetried() = runTest {
         val vault = mockk<FactVaultRepository>(relaxed = true)
         val words = "Remember I prefer a short answer"

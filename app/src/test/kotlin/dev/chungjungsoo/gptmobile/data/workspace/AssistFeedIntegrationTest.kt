@@ -2,8 +2,11 @@ package dev.chungjungsoo.gptmobile.data.workspace
 
 import android.app.Application
 import androidx.room.Room
+import androidx.work.Configuration
 import androidx.work.ListenableWorker
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -20,6 +23,7 @@ import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceAssistant
 import dev.chungjungsoo.gptmobile.util.NotificationManager
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -48,6 +52,83 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AssistFeedIntegrationTest {
+    @Test
+    @Config(sdk = [34, 36])
+    fun voiceUsesAcceptedTopicsAcrossEffortLevelsAndKeepsRemindersOutOfMemory() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        if (!WorkManager.isInitialized()) WorkManager.initialize(app, Configuration.Builder().build())
+        val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
+        try {
+            val values = mutableMapOf<String, ByteArray>()
+            val vault = mockk<SecretVault>()
+            coEvery { vault.read(any()) } answers { values[firstArg<String>()]?.copyOf() }
+            coEvery { vault.put(any(), any()) } answers { values[firstArg<String>()] = secondArg<ByteArray>().copyOf() }
+            coEvery { vault.delete(any()) } answers { values.remove(firstArg<String>()) }
+            val privacy = mockk<PrivacyModeStore>()
+            val protection = MutableStateFlow(PrivacyModeState())
+            every { privacy.snapshot() } answers { protection.value }
+            every { privacy.state } returns protection
+            val workspace = WorkspaceRepository(db, vault)
+            val tasks = AssistStore(app, workspace, vault)
+            tasks.configure(AssistOptions(enabled = true))
+            val feed = AssistFeedStore(app, vault, tasks, privacy, workspace)
+            val (token, initial) = feed.read()
+            val preferences = AssistPreferences(name = "Melo", learning = true, autoTopics = true)
+            assertTrue(feed.publish(token, 0L, initial.withPreferences(preferences)))
+            val memory = FactVaultRepository(vault, KnowledgeGraphEngine(), scopes = MemoryScopeResolver(db), assistant = dagger.Lazy { feed })
+            memory.setEnabled(true)
+            val profile = PlatformV2(uid = "voice", name = "Voice", enabled = true, model = "chat")
+            val settings = mockk<SettingRepository>()
+            coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
+            val voice = VoiceAssistant(tasks, feed, privacy, memory, VoiceReminders(app, tasks, settings, privacy))
+            val chat = db.chatRoomDao().addChatRoom(ChatRoomV2(title = "Voice")).toInt()
+            suspend fun speak(text: String) =
+                voice.respond(requireNotNull(voice.commandFor(text)), text, profile.uid, chat, { true }, { true })
+
+            assertTrue(voice.greeting()?.endsWith(", Melo") == true)
+            assertTrue(memory.state.value.topics.isEmpty())
+            val questions = listOf("How are L.L.M.s trained?", "Latest news on L L M", "What are large language models?")
+            val threshold = memory.state.value.settings.topicRepetitions
+            IntelligenceEffort.entries.forEachIndexed { index, effort ->
+                val question = questions[index % questions.size]
+                db.messageDao().addMessages(MessageV2(chatId = chat, content = question, platformType = null))
+                val id = db.messageDao().rawLoadMessages(chat).maxOf { it.id }
+                repeat(2) { memory.prepareTurn(question, chat, id, isLocal = true, recall = false, effort = effort) }
+                if (index + 1 < threshold) {
+                    assertTrue(feed.state.value.follows.isEmpty())
+                } else {
+                    val follow = feed.state.value.follows.single()
+                    assertEquals("large language models", follow.name)
+                    assertEquals(index + 2 - threshold, follow.interest.size)
+                }
+            }
+            val before = feed.state.value.follows.single().priority(System.currentTimeMillis())
+            feed.visit(memory.state)
+            val visited = feed.state.value.follows.single()
+            assertTrue(visited.priority(System.currentTimeMillis()) > before)
+            feed.visit(memory.state)
+            assertEquals(visited, feed.state.value.follows.single())
+            assertTrue(speak("What topics am I following?").contains(visited.name))
+            val facts = memory.state.value
+            val confirmation = speak("Remind me in 30 mins to turn off the oven.")
+            assertTrue(confirmation, confirmation.contains("30 minutes"))
+            assertFalse(confirmation.contains("oven"))
+            val row = workspace.dao.list(AssistStore.KIND).single()
+            assertEquals("turn off the oven", AssistStore(app, workspace, vault).topic(row.id))
+            assertEquals(facts, memory.state.value)
+            assertEquals(visited, feed.state.value.follows.single())
+            assertEquals(IntelligenceEffort.entries.size, db.messageDao().rawLoadMessages(chat).size)
+            tasks.change(row.id) { null }
+            protection.value = PrivacyModeState(enabled = true, revision = 1L)
+            assertTrue(voice.greeting() == null)
+            assertFalse(speak("What topics am I following?").contains(visited.name))
+            assertFalse(speak("Remind me in 30 mins to turn off the oven.").contains("Reminder set"))
+            assertTrue(workspace.dao.list(AssistStore.KIND).isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun learnedScorePersistsOnceWithoutAddingChatsOrMessages() = runScenario(suppressed = false)
 
     @Test fun forgottenSourceRemovesFollowBeforeContactingScoreboard() = runScenario(suppressed = true)

@@ -356,7 +356,7 @@ class FactVaultRepository @Inject constructor(
                     }
                     val evidence = RecurringTopicLearning.observe(retained, topicInput, chatId, messageId, scope, now)
                         .filterNot { scopedFactId(topicFact(it.label), it.scope) in current.suppressedIds }
-                    current = current.copy(topics = evidence)
+                    current = current.withTopicEvidence(evidence, scope, sourceKey(chatId, messageId), settings.topicRepetitions)
                     val topics = evidence.filter { it.scope == scope && it.messageKeys.size >= settings.topicRepetitions }
                         .filter { sourceKey(chatId, messageId) in it.messageKeys }
                         .map { topicFact(it.label) }
@@ -405,6 +405,47 @@ class FactVaultRepository @Inject constructor(
             val selected = MemoryRecallPolicy.selectTurn(query, candidates, settings, previousContext, now, semanticScores, effort = effort)
             FactRecall(selected, includesHistory = history)
         }
+    }
+
+    /** Retract edited questions from promoted facts as well as from the topic counter. */
+    private fun FactVaultSnapshot.withTopicEvidence(
+        evidence: List<MemoryTopicEvidence>,
+        scope: String,
+        key: String?,
+        threshold: Int
+    ): FactVaultSnapshot {
+        val next = copy(topics = evidence)
+        if (key == null) return next
+        val affected = topics.filter { it.scope == scope && key in it.messageKeys }
+        if (affected.isEmpty()) return next
+        val updated = evidence.filter { it.scope == scope }.associateBy { it.label }
+        val withdrawn = affected.filter { key !in updated[it.label]?.messageKeys.orEmpty() }
+            .associate { topicFact(it.label).target.name to updated[it.label]?.messageKeys.orEmpty() }
+        if (withdrawn.isEmpty()) return next
+        val retained = facts.mapNotNull { record ->
+            if (record.scope != scope ||
+                record.source != "recurring_topic" ||
+                record.pinned ||
+                record.supersededBy != null ||
+                (!record.enabled && !record.awaitingReview)
+            ) {
+                return@mapNotNull record
+            }
+            val votes = withdrawn[record.fact.target.name] ?: return@mapNotNull record
+            if (votes.size < threshold) return@mapNotNull null
+            val original = sourceKey(record.sourceChatId, record.sourceMessageId)
+            if (original != key && record.lastSourceKey != key && key !in record.evidenceSources) return@mapNotNull record
+            val sources = (record.evidenceSources - key).ifEmpty { setOf(votes.last()) }
+            val primary = original?.takeUnless { it == key } ?: sources.first()
+            record.copy(
+                sourceChatId = primary.substringBefore(':').toIntOrNull() ?: 0,
+                sourceMessageId = primary.substringAfter(':').toIntOrNull() ?: 0,
+                evidenceSources = sources,
+                lastSourceKey = record.lastSourceKey.takeUnless { it == key } ?: sources.last(),
+                occurrences = (record.occurrences - 1).coerceAtLeast(1)
+            )
+        }
+        return next.copy(facts = retained)
     }
 
     /** Queue preflight mirrors enrichment privacy/eligibility; the worker still rechecks before inference. */

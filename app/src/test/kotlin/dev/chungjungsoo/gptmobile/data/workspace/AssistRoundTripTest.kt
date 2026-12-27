@@ -73,6 +73,8 @@ class AssistRoundTripTest {
 
     @Test fun reminder() = runScenario(false)
 
+    @Test fun revokedAndroidAlertsStillDeliverTheReminderWithoutTriggeringVibration() = runScenario(false, alertsBlocked = true)
+
     @Test fun automaticPublicSearch() = runScenario(true)
 
     @Test fun homeOnlyReminderNeverCreatesAChatOrAlert() = runScenario(false, homeOnly = true)
@@ -100,7 +102,8 @@ class AssistRoundTripTest {
         revoked: Boolean = false,
         changedModel: Boolean = false,
         revokedAtDelivery: Boolean = false,
-        tightenFilter: Boolean = false
+        tightenFilter: Boolean = false,
+        alertsBlocked: Boolean = false
     ) = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
@@ -196,6 +199,8 @@ class AssistRoundTripTest {
                 verify(exactly = 0) { alerts.showAIResponseNotification(any(), any(), any(), any()) }
                 return@runBlocking
             }
+            val system = requireNotNull(app.getSystemService(android.app.NotificationManager::class.java))
+            shadowOf(system).setNotificationsEnabled(!alertsBlocked)
             val result = runWorker()
             val state = store.decode(repo.dao.get(id)!!)!!
             if (homeOnly || revoked || changedModel || revokedAtDelivery || tightenFilter) {
@@ -221,7 +226,11 @@ class AssistRoundTripTest {
             val reply = db.agentPersistenceDao().rawGetMessages(chat).single { it.platformType != null }
             assertTrue(reply.content.contains(if (search) "docs.blender.org" else "Blender"))
             assertTrue(runWorker() is ListenableWorker.Result.Success)
-            verify(exactly = 1) { alerts.showAIResponseNotification(chat.toString(), any(), "Virtual Assist", any()) }
+            if (alertsBlocked) {
+                verify(exactly = 0) { alerts.showAIResponseNotification(any(), any(), any(), any()) }
+            } else {
+                verify(exactly = 1) { alerts.showAIResponseNotification(chat.toString(), any(), "Virtual Assist", any()) }
+            }
             assertEquals(if (search) 1 else 0, calls.get())
         } finally {
             client.close()

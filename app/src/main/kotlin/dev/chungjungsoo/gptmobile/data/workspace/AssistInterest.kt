@@ -88,7 +88,8 @@ internal fun AssistFeedState.recentQuestion(now: Long): Pair<AssistFollow, Assis
 
 internal fun AssistFeedState.visit(now: Long, memory: FactVaultSnapshot): AssistFeedState {
     if (!memory.permitsAssist()) return this
-    val (recent, event) = recentQuestion(now) ?: return this
+    // Use the same grants and approved sources as the panel before giving a visit any weight.
+    val (recent, event) = visible(now, memory).recentQuestion(now) ?: return this
     if (event.visited || event.forgotten(memory) || recent.suppressedBy(memory)) return this
     val updated = recent.copy(interest = recent.interest.map { if (it == event) it.copy(visited = true) else it })
     return copy(follows = follows.map { if (it.id == updated.id) updated else it })

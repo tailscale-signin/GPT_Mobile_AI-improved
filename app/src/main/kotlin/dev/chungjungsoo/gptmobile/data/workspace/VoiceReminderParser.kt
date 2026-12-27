@@ -11,7 +11,9 @@ internal object VoiceReminderParser {
     private val timeFirst = Regex("""(?:in|for) (.+?)[, ]+(?:to|about) (.+)""", RegexOption.IGNORE_CASE)
     private val timeLast = Regex("""(?:to|about) (.+) in (.+)""", RegexOption.IGNORE_CASE)
     private val closingPlease = Regex("""[, ]+please$""", RegexOption.IGNORE_CASE)
-    private val extraDelay = Regex("""\b(?:in|after) (.{1,48}?(?:min(?:ute)?s?|hrs?|hours?|days?|weeks?))\b""", RegexOption.IGNORE_CASE)
+
+    // Look ahead so a location ("in the kitchen") cannot consume a later "in ten minutes".
+    private val extraDelay = Regex("""\b(?:in|after) (?=(.{1,48}?(?:min(?:ute)?s?|hrs?|hours?|days?|weeks?))\b)""", RegexOption.IGNORE_CASE)
     private val interval = Regex("""(.+?)\s*(min(?:ute)?s?|hrs?|hours?|days?|weeks?)""")
     private val compound = Regex("""(.+?)\s*(?:hrs?|hours?)[, ]+(?:and )?(.+?)\s*min(?:ute)?s?""")
     private val units = listOf(

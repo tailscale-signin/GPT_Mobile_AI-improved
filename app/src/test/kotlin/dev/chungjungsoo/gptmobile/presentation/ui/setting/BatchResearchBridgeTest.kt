@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeRequests
@@ -73,6 +74,19 @@ class BatchResearchBridgeTest {
         assertThrows(IllegalArgumentException::class.java) { report.copy(text = "different").batchResearchRows() }
         assertThrows(IllegalArgumentException::class.java) { report.copy(chatId = 8).batchResearchRows() }
         assertThrows(IllegalArgumentException::class.java) { report.copy(rootWorkId = "other").batchResearchRows() }
+    }
+
+    @Test
+    fun effortTransfersOnlyToFreshActiveResearchAndKeepsItsRouting() {
+        val choice = MultiSearchResearchSelection(researchToggle = true, depth = 50, crawlerProfileUid = "chosen", gatewayConnectionUid = "gateway", enabledProviders = setOf("provider"))
+        for (level in IntelligenceEffort.entries) {
+            val draft = BatchChatDraft(body, research = true, effortPreset = level)
+            assertEquals(choice.withEffortPreset(level), draft.researchSelection(choice, true))
+            assertEquals(choice.withEffortPreset(level.availableWhen(false)), draft.researchSelection(choice, false))
+            assertEquals(null, draft.researchSelection(choice.copy(researchToggle = false), true))
+            assertEquals(null, BatchChatDraft(body, 42, effortPreset = level).researchSelection(choice, true))
+        }
+        assertEquals(null, BatchChatDraft(body, research = true).researchSelection(choice, true))
     }
 
     @Test

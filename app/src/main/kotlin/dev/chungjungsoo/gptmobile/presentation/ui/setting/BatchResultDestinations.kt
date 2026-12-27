@@ -27,7 +27,7 @@ import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewM
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun BatchResultDestinations(text: String) {
+internal fun BatchResultDestinations(text: String, level: Int) {
     val nav = LocalBatchController.current ?: return
     if (text.isBlank() || PrivacyModeStore.active()) return
     var choosing by remember(text) { mutableStateOf(false) }
@@ -68,7 +68,7 @@ internal fun BatchResultDestinations(text: String) {
                     Column {
                         Text("Review the result before sending. Returning to an open chat closes this Batch screen.")
                         TextButton(onClick = { open(BatchChatDraft(text)) }, enabled = allowed, modifier = Modifier.testTag("batch_new_chat")) { Text("New chat") }
-                        TextButton(onClick = { open(BatchChatDraft(text, research = true)) }, enabled = research, modifier = Modifier.testTag("batch_new_research")) { Text("Check with Research Mode") }
+                        TextButton(onClick = { open(BatchChatDraft(text, research = true, effortPreset = batchEffort(level))) }, enabled = research, modifier = Modifier.testTag("batch_new_research")) { Text("Check with Research Mode · ${batchEffort(level).availableWhen(features?.ultraIntelligenceEnabled == true).title}") }
                         if (features != null && !research) Text("Enable Batch Mode and Research Mode in Plugins & Tools.")
                         OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Find an existing chat") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }

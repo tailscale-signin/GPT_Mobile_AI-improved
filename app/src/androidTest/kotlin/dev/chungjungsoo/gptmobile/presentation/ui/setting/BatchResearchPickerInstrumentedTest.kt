@@ -31,11 +31,11 @@ class BatchResearchPickerInstrumentedTest {
         val receipt = ResearchDeliveryReceipt(ResearchReportValidity.INCOMPLETE, false, "packet", researchHash(body))
         val source = SavedResearchReport(prompt, "root", 1, "run", 1, ResearchSnapshot(prompt), body, receipt, 100)
         val selected = mutableStateOf(IntelligenceEffort.INSTANT)
-        val drafts = mutableListOf<String>()
+        val drafts = mutableListOf<Pair<String, IntelligenceEffort?>>()
         compose.setContent {
             MaterialTheme {
                 key(selected.value) {
-                    BatchReportPicker(source.copy(effortPreset = selected.value), {}) { drafts.add(it) }
+                    BatchReportPicker(source.copy(effortPreset = selected.value), {}) { text, effort -> drafts.add(text to effort) }
                 }
             }
         }
@@ -49,7 +49,7 @@ class BatchResearchPickerInstrumentedTest {
             compose.onNodeWithTag("batch_research_row_0").performClick()
             compose.runOnIdle { assertEquals(index, drafts.size) }
             confirm.assertIsEnabled().performClick()
-            compose.runOnIdle { assertEquals(List(index + 1) { prompt }, drafts) }
+            compose.runOnIdle { assertEquals(IntelligenceEffort.entries.take(index + 1).map { prompt to it }, drafts) }
         }
     }
 }

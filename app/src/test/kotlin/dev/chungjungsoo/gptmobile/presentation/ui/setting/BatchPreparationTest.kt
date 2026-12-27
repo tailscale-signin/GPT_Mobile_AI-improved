@@ -111,6 +111,19 @@ class BatchPreparationTest {
         assertTrue(shelf.list().isEmpty())
     }
 
+    @Test fun plannerSeparatorsAreInterpretedOnlyForNewDrafts() {
+        val source = "a\nb\n---\nc"
+        val planned = BatchDraftReview(source, "Use as prompts", useAsPrompts = true)
+        assertEquals("a\u2028b\nc", planned.content)
+        assertEquals(2, planned.count)
+        assertTrue(planned.fits)
+        assertEquals(source, BatchDraftReview(source, "Retry").content)
+        assertFalse(BatchDraftReview("x\n".repeat(1001), "Draft", true).fits)
+        assertFalse(BatchDraftReview("x".repeat(65_537), "Draft", true).fits)
+        assertFalse(BatchDraftReview("---", "Draft", true).fits)
+        assertTrue(BatchDraftReview("x".repeat(65_536), "Draft", true).fits)
+    }
+
     private class MemoryVault(private val failSecondPage: Boolean = false) : SecretVault {
         val rows = mutableMapOf<String, ByteArray>()
         override suspend fun put(secretRef: String, secret: ByteArray) {

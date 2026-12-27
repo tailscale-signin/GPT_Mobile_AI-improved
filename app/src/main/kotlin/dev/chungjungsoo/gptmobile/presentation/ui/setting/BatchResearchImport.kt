@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS
+import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.ResearchReportLibrary
 import dev.chungjungsoo.gptmobile.data.research.ResearchReportSummary
@@ -67,7 +69,7 @@ internal fun OpenReportInBatch(report: SavedResearchReport, dismiss: () -> Unit)
 }
 
 @Composable
-internal fun batchResearchImportAction(change: (String) -> Unit): (() -> Unit)? {
+internal fun batchResearchImportAction(change: (String, IntelligenceEffort?) -> Unit): (() -> Unit)? {
     if (LocalBatchController.current == null || PrivacyModeStore.active()) return null
     val bridge: BatchBridgeViewModel = hiltViewModel()
     val transfer: BatchTransfer = viewModel()
@@ -80,9 +82,9 @@ internal fun batchResearchImportAction(change: (String) -> Unit): (() -> Unit)? 
         transfer.report = null
     }
     if (settings?.batchResearchEnabled() == true) {
-        BatchReportPicker(transfer.report, close) { text ->
+        BatchReportPicker(transfer.report, close) { text, effort ->
             if (!PrivacyModeStore.active() && settings?.batchResearchEnabled() == true) {
-                change(text)
+                change(text, effort?.availableWhen(settings?.ultraIntelligenceEnabled == true))
                 close()
             }
         }
@@ -98,16 +100,18 @@ internal fun batchResearchImportAction(change: (String) -> Unit): (() -> Unit)? 
 }
 
 @Composable
-internal fun BatchReportPicker(initial: SavedResearchReport?, dismiss: () -> Unit, replace: (String) -> Unit) {
+internal fun BatchReportPicker(initial: SavedResearchReport?, dismiss: () -> Unit, replace: (String, IntelligenceEffort?) -> Unit) {
     val context = LocalContext.current.applicationContext
     val library = remember(context) { ResearchReportLibrary(context) }
     var reportId by remember(initial?.id) { mutableStateOf(initial?.id) }
     var reports by remember { mutableStateOf<List<ResearchReportSummary>?>(null) }
+    var effort by remember(reportId) { mutableStateOf<IntelligenceEffort?>(null) }
     var options by remember(reportId) { mutableStateOf<List<BatchResearchRow>?>(null) }
     var selected by remember(reportId) { mutableStateOf(emptySet<Int>()) }
     var error by remember(reportId) { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val selectedText = remember(options, selected) { options.orEmpty().selectedPrompts(selected) }
+    val fits = selected.size <= MAX_BATCH_DRAFT_ROWS && selectedText.length <= BATCH_MODE_MAX_CHARS
     LaunchedEffect(library, reportId) {
         val id = reportId
         try {
@@ -115,6 +119,7 @@ internal fun BatchReportPicker(initial: SavedResearchReport?, dismiss: () -> Uni
                 reports = library.index().reports
             } else {
                 val report = initial?.takeIf { it.id == id } ?: requireNotNull(library.open(id))
+                effort = report.effortPreset
                 options = withContext(Dispatchers.Default) { report.batchResearchRows() }
             }
         } catch (cancel: CancellationException) {
@@ -174,11 +179,11 @@ internal fun BatchReportPicker(initial: SavedResearchReport?, dismiss: () -> Uni
         confirmButton = {
             if (reportId != null) {
                 Button(
-                    onClick = { replace(selectedText) },
-                    enabled = selectedText.isNotBlank() && selectedText.length <= BATCH_MODE_MAX_CHARS,
+                    onClick = { replace(selectedText, effort) },
+                    enabled = selectedText.isNotBlank() && fits,
                     modifier = Modifier.testTag("batch_research_replace")
                 ) {
-                    Text(if (selectedText.length > BATCH_MODE_MAX_CHARS) "Select fewer rows" else "Replace (${selected.size})")
+                    Text(if (!fits) "Select fewer rows" else "Replace (${selected.size})")
                 }
             }
         },

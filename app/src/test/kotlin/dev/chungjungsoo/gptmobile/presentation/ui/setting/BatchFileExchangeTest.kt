@@ -68,7 +68,7 @@ class BatchFileExchangeTest {
         val csv = "\uFEFFindex,prompt\r\n1,\"Hello, \"\"earth\"\"\"\r\n2,\"One\nrequest\"\r\n3,\r\n"
         val table = batchReadTable(csv.byteInputStream(), "csv")
         assertEquals(2, table.width)
-        assertEquals(listOf("Hello, \"earth\"", "One request"), table.column(1, true))
+        assertEquals(listOf("Hello, \"earth\"", "One\u2028request"), table.column(1, true))
         assertEquals(listOf("1", "2", "3"), table.column(0, true))
         assertEquals(listOf("Å", "B"), batchReadTable("Å\n \nB".byteInputStream(), "txt").column(0, false))
         assertTrue(runCatching { batchReadTable("\"unterminated".byteInputStream(), "csv") }.isFailure)
@@ -92,14 +92,14 @@ class BatchFileExchangeTest {
             """<worksheet><sheetData>
                <row><c r="B1" t="s"><v>0</v></c></row>
                <row><c r="B2" t="s"><v>1</v></c></row>
-               <row><c r="B3" t="inlineStr"><is><t>Third</t></is></c></row>
+               <row><c r="B3" t="inlineStr"><is><t>Third&#10;cell</t></is></c></row>
                <row><c r="B4"><f>1+1</f><v>2</v></c></row>
                </sheetData></worksheet>"""
         )
         val table = batchReadTable(book.inputStream(), "xlsx")
         assertTrue(table.fromSheet)
         assertEquals(emptyList<String>(), table.column(0, false))
-        assertEquals(listOf("Two words", "Third"), table.column(1, true))
+        assertEquals(listOf("Two words", "Third\u2028cell"), table.column(1, true))
         val illegal = workbook("<!DOCTYPE worksheet><worksheet/>")
         assertTrue(runCatching { batchReadTable(illegal.inputStream(), "xlsx") }.isFailure)
     }

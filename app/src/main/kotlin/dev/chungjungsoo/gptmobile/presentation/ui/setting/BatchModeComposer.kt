@@ -97,9 +97,9 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
     var jobs by rememberSaveable(revision) { mutableStateOf(false) }
     var level by rememberSaveable(revision) { mutableStateOf(2) }
     val effectiveLevel = level.coerceIn(0, if (features?.ultraIntelligenceEnabled == true) 5 else 4)
-    var editor by remember(revision) { mutableStateOf<Int?>(null) }
+    var editor by remember(revision, prompts, state.batchLoading) { mutableStateOf<Int?>(null) }
     var overflow by remember { mutableStateOf(false) }
-    var replacement by remember(revision, state.catalog) { mutableStateOf<PendingBatchDraft?>(null) }
+    var replacement by remember(revision, prompts) { mutableStateOf<PendingBatchDraft?>(null) }
     val rows = remember(prompts) { if (prompts.isEmpty()) emptyList() else prompts.lines() }
     val count = rows.count { it.isNotBlank() }
     val limit = state.settings.batchSize.coerceIn(1, 1000)
@@ -109,20 +109,16 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
     val scroll = rememberLazyListState()
     val accent = batchAccent()
     val haptic = LocalHapticFeedback.current
-    val replace: (String) -> Unit = { next ->
+    fun replace(next: String): Boolean {
         overflow = next.length > BATCH_MODE_MAX_CHARS || next.lineSequence().count { it.isNotBlank() } > MAX_BATCH_DRAFT_ROWS
+        if (overflow || !vm.editBatchText(next, prompts, revision)) return false
         jobs = false
-        if (!overflow && !state.batchLoading) {
-            vm.editBatchText(next)
-        }
+        return true
     }
     fun accept(next: PendingBatchDraft) {
-        if (!vm.state.value.batchLoading && vm.state.value.revision == revision) {
-            replace(next.text)
-            if (!overflow) {
-                next.model?.let { selectedId = it.id }
-                level = next.level
-            }
+        if (replace(next.text)) {
+            next.model?.let { requested -> selectedId = models.singleOrNull { it.id == requested.id }?.id }
+            level = batchEffort(next.level).availableWhen(features?.ultraIntelligenceEnabled == true).ordinal
         }
     }
     fun propose(next: PendingBatchDraft) {
@@ -152,7 +148,25 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
         }
         if (state.batchLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (jobs) {
-            BatchJobs(state, vm, effectiveLevel, features?.openRouterBatchProcessing == true, replace) { jobs = false }
+            BatchJobs(
+                state,
+                vm,
+                effectiveLevel,
+                features?.openRouterBatchProcessing == true,
+                features?.ultraIntelligenceEnabled == true,
+                stage = { text, model, effort, retry ->
+                    if (replace(text)) {
+                        if (retry) selectedId = model?.id
+                        level = effort
+                    }
+                },
+                create = { jobs = false }
+            )
+        } else if (state.batchUnconfirmed) {
+            Column(Modifier.padding(20.dp)) {
+                Text("Check the last submission before editing your remaining prompts.")
+                TextButton(onClick = { jobs = true }) { Text("Review in Jobs") }
+            }
         } else if (blocked != null) {
             Column(Modifier.padding(20.dp)) {
                 Text(blocked)
@@ -160,7 +174,13 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             }
         } else {
             // A report opened from Research must reach the picker even if the import row is off screen.
-            val browseResearch = if (state.batchLoading) null else batchResearchImportAction(stage)
+            val browseResearch = if (state.batchLoading) {
+                null
+            } else {
+                batchResearchImportAction { text, effort ->
+                    propose(PendingBatchDraft(text, null, effort?.ordinal ?: effectiveLevel))
+                }
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = scroll,
@@ -210,7 +230,7 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                             }
                             HorizontalDivider()
                         }
-                        if (rows.size > 6) TextButton(onClick = { editor = -1 }) { Text("Edit all ${rows.size} lines") }
+                        if (rows.size > 6) TextButton(onClick = { editor = -1 }, enabled = !state.batchLoading) { Text("Edit all ${rows.size} lines") }
                         TextButton(onClick = { editor = rows.size }, enabled = !state.batchLoading) { Text("＋   Add prompt") }
                     }
                     if (!state.batchLoading) {
@@ -241,7 +261,6 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                 item {
                     Text("Each prompt runs separately, without chat history.", style = MaterialTheme.typography.bodySmall)
                     state.batchNotice?.let { Text(it, color = accent) }
-                    if (state.batchUnconfirmed) TextButton(onClick = { jobs = true }) { Text("Check jobs before resubmitting") }
                 }
             }
             if (parts > MAX_BATCH_JOBS) {
@@ -274,7 +293,7 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             picker = false
         }
     }
-    editor?.takeIf { it in -1..rows.size }?.let { index ->
+    editor?.takeIf { !state.batchLoading && !state.batchUnconfirmed && it in -1..rows.size }?.let { index ->
         BatchPromptEditor(prompts, rows, index, { editor = null }) { value ->
             replace(value)
             editor = null
@@ -305,6 +324,7 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             parts,
             selected,
             features?.responseNotifications == true,
+            effectiveLevel,
             close = { reviewing = false }
         ) { alerts ->
             reviewing = false
@@ -385,6 +405,7 @@ private fun BatchReviewSheet(
     jobs: Int,
     model: BatchModeModel,
     notifications: Boolean,
+    level: Int,
     close: () -> Unit,
     submit: (Boolean) -> Unit
 ) {
@@ -403,6 +424,7 @@ private fun BatchReviewSheet(
             Text("$connection · $count requests · $jobs billable " + if (jobs == 1) "job" else "jobs")
             BatchPanel(hero = true) {
                 Text(model.title, style = MaterialTheme.typography.titleLarge)
+                Text("Intelligence · ${batchEffort(level).title}", color = batchAccent())
                 BatchPrices(model)
                 val range = remember(prompts, model, tokens) { batchCostRange(prompts, model, tokens ?: 0) }
                 if (range != null) {
@@ -420,7 +442,7 @@ private fun BatchReviewSheet(
                 isError = tokens == null
             )
             if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Jobs.")
-            Text("OpenRouter may keep prompts and results for 30 days. Retry history is encrypted on this device for up to 30 recent jobs.", style = MaterialTheme.typography.bodySmall)
+            Text("OpenRouter may keep prompts and results for 30 days. Retry history is encrypted on this device for up to $MAX_BATCH_JOBS recent jobs.", style = MaterialTheme.typography.bodySmall)
             if (notifications) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(alerts, { enabled ->

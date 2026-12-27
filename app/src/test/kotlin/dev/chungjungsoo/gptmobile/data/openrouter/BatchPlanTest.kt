@@ -153,6 +153,52 @@ class BatchPlanTest {
     }
 
     @Test
+    fun allAcceptedJobsRetainOriginalModelEffortAndRowsAcrossRecreation() = runBlocking {
+        val vault = object : SecretVault {
+            val files = mutableMapOf<String, ByteArray>()
+            override suspend fun put(secretRef: String, secret: ByteArray) {
+                require(secretRef.length <= 128 && secret.size <= 65536)
+                files[secretRef] = secret.copyOf()
+            }
+            override suspend fun read(secretRef: String) = files[secretRef]?.copyOf()
+            override suspend fun references() = files.keys.toSet()
+            override suspend fun delete(secretRef: String) {
+                files.remove(secretRef)
+            }
+        }
+        val context = RuntimeEnvironment.getApplication()
+        val before = BatchFollowUp(context, vault)
+        repeat(MAX_BATCH_JOBS) { i ->
+            before.record("connection", "owner", "job-$i", "prompt $i\n\nlast", false, review.copy(level = i % 6))
+        }
+        val after = BatchFollowUp(context, vault)
+        for (i in 0 until MAX_BATCH_JOBS) {
+            val result = after.history("owner", "job-$i")
+            assertEquals(IntelligenceEffort.entries[i % 6], result.effort)
+            assertEquals(review.model.id, result.modelId)
+            assertEquals(batchOriginals("prompt $i\n\nlast"), result.prompts)
+            assertEquals(review.model, batchRetryModel(listOf(review.model), result.modelId))
+        }
+        assertTrue(after.history("wrong-account", "job-1").prompts.isEmpty())
+        assertEquals(review.model, batchRetryModel(listOf(review.model), "studio/demo"))
+        assertEquals(null, batchRetryModel(listOf(review.model), "other/model"))
+        assertEquals(null, batchRetryModel(listOf(review.model), null))
+    }
+
+    @Test
+    fun unconfirmedResolutionNeverDropsLaterRowsOrReplaysAPaidPart() {
+        assertEquals(draft, reconcileBatchDraft(draft, 2, false))
+        assertEquals("third", reconcileBatchDraft(draft, 2, true))
+        assertEquals("", reconcileBatchDraft(draft, 3, true))
+        assertEquals("next\u2028row", reconcileBatchDraft("\nfirst\u2028line\n\nnext\u2028row", 1, true))
+        assertThrows(IllegalArgumentException::class.java) { reconcileBatchDraft(draft, 4, true) }
+        val pending = mapOf("first" to 1000L, "second" to 2000L)
+        assertEquals(pending, pendingBatchListings(pending, emptyList(), 3000L))
+        assertEquals(mapOf("second" to 2000L), pendingBatchListings(pending, listOf(BatchMeta("first", "completed")), 3000L))
+        assertTrue(pendingBatchListings(pending, emptyList(), 302001L).isEmpty())
+    }
+
+    @Test
     fun processingCountsFailuresAndBoundsRefreshDelay() {
         val job = BatchMeta("id", "in_progress", totalRequests = 24, completedRequests = 16, failedRequests = 2)
         assertEquals(18, job.processed)

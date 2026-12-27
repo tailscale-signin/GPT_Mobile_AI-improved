@@ -55,18 +55,19 @@ class BatchFollowUp @Inject constructor(
         val records = vault.references().filter { it.startsWith(PREFIX) }.groupBy { it.substringBeforeLast('_') }
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30)
         val keep = records.keys.filter { (it.removePrefix(PREFIX).substringBefore('_').toLongOrNull() ?: 0L) >= cutoff }
-            .sortedDescending().take(30).toSet()
+            .sortedDescending().take(MAX_BATCH_JOBS).toSet()
         for ((ref, pieces) in records) if (ref !in keep) pieces.forEach { vault.delete(it) }
         return keep
     }
 
-    internal suspend fun record(uid: String, revision: String, id: String, text: String, alerts: Boolean) = withContext(Dispatchers.IO) {
+    internal suspend fun record(uid: String, revision: String, id: String, text: String, alerts: Boolean, review: BatchModeReview? = null) = withContext(Dispatchers.IO) {
         val token = identity(revision, id)
         try {
             lock.withLock {
-                val bytes = text.encodeToByteArray()
+                val bytes = if (review == null) text.encodeToByteArray() else encodeBatchHistory(text, review)
+                val version = if (review == null) "" else "v2_"
                 val pieces = (bytes.size + CHUNK - 1) / CHUNK
-                val prefix = "$PREFIX${System.currentTimeMillis()}_${token}_$pieces"
+                val prefix = "$PREFIX${System.currentTimeMillis()}_${version}${token}_$pieces"
                 try {
                     for (index in 0 until pieces) {
                         val piece = bytes.copyOfRange(index * CHUNK, minOf(bytes.size, (index + 1) * CHUNK))
@@ -94,19 +95,21 @@ class BatchFollowUp @Inject constructor(
         }
     }
 
-    internal suspend fun originals(revision: String, id: String): Map<String, String> = withContext(Dispatchers.IO) {
+    internal suspend fun originals(revision: String, id: String): Map<String, String> = history(revision, id).prompts
+
+    internal suspend fun history(revision: String, id: String): BatchHistory = withContext(Dispatchers.IO) {
         lock.withLock {
             val token = identity(revision, id)
-            val prefix = retained().firstOrNull { it.substringBeforeLast('_').endsWith("_$token") } ?: return@withLock emptyMap()
+            val prefix = retained().firstOrNull { it.substringBeforeLast('_').endsWith("_$token") } ?: return@withLock BatchHistory()
             val pieces = prefix.substringAfterLast('_').toInt()
             require(pieces in 1..4)
             val bytes = java.io.ByteArrayOutputStream()
             for (i in 0 until pieces) {
-                val piece = vault.read("${prefix}_$i") ?: return@withLock emptyMap()
+                val piece = vault.read("${prefix}_$i") ?: return@withLock BatchHistory()
                 bytes.write(piece)
                 piece.fill(0)
             }
-            batchOriginals(bytes.toString("UTF-8"))
+            decodeBatchHistory(bytes.toString("UTF-8"), prefix.contains("_v2_"))
         }
     }
 
@@ -145,8 +148,9 @@ class BatchCompletionWorker @AssistedInject constructor(
             val account = accounts.loadSettings(uid)
             val key = ApiCredentialRotator.parseKeys(account.apiKey).firstOrNull() ?: return Result.success()
             if (identity(OpenRouterIdentity.revision(uid, account.baseUrl, key), id) != token) return Result.success()
-            val status = OpenRouterBatchClient(key, baseUrl = account.baseUrl).list(100).firstOrNull { it.id == id }
-            if (status == null || !status.finished) return later()
+            val client = OpenRouterBatchClient(key, baseUrl = account.baseUrl)
+            val status = client.list(MAX_BATCH_JOBS).firstOrNull { it.id == id } ?: client.status(id).meta
+            if (status.id != id || !status.finished) return later()
             if (!enabled() || accounts.loadSettings(uid).apiKey != account.apiKey) return Result.success()
             val manager = applicationContext.getSystemService(NotificationManager::class.java) ?: return Result.failure()
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Batch jobs", NotificationManager.IMPORTANCE_DEFAULT))

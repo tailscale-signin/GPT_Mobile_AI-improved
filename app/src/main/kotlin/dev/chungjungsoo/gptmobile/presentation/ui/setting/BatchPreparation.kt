@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import java.math.BigDecimal
@@ -201,4 +202,10 @@ internal fun batchResultInsights(results: List<String>, level: Int): String {
     if (effort.isProOrUltra) notes += "${results.count { unfinished.containsMatchIn(it) }} with placeholders"
     if (effort == IntelligenceEffort.ULTRA) notes += "${results.count { linkage.containsMatchIn(it) }} refer to other rows"
     return notes.joinToString(" · ")
+}
+
+internal class BatchDraftReview(input: String, val title: String, val useAsPrompts: Boolean = false) {
+    val content = if (useAsPrompts && input.length <= BATCH_MODE_MAX_CHARS) batchPastedRows(input) else input
+    val count = content.lineSequence().filter { it.isNotBlank() }.take(MAX_BATCH_DRAFT_ROWS + 1).count()
+    val fits = count in 1..MAX_BATCH_DRAFT_ROWS && content.length <= BATCH_MODE_MAX_CHARS
 }

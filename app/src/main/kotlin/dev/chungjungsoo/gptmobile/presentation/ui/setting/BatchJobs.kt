@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,8 +48,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchHistory
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchMeta
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
 import dev.chungjungsoo.gptmobile.data.openrouter.batchRefreshDelay
+import dev.chungjungsoo.gptmobile.data.openrouter.batchRetryModel
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.data.openrouter.processed
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
@@ -61,7 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private class BatchResults(val json: String, val originals: Map<String, String>)
+private class BatchResults(val json: String, val history: BatchHistory, val model: String?)
 
 @Composable
 internal fun BatchJobs(
@@ -69,16 +74,19 @@ internal fun BatchJobs(
     vm: OpenRouterSettingsViewModel,
     level: Int,
     enabled: Boolean,
-    stage: (String) -> Unit,
+    ultraEnabled: Boolean,
+    stage: (String, BatchModeModel?, Int, Boolean) -> Unit,
     create: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val revision = state.revision ?: return
     val haptics = LocalHapticFeedback.current
+    var resolving by remember(revision, state.unconfirmedRequests) { mutableStateOf(false) }
     var reading by remember(revision) { mutableStateOf(false) }
     var unavailable by remember(revision) { mutableStateOf(false) }
-    var results by remember(revision) { mutableStateOf<BatchResults?>(null) }
+    // Keep a verified export in memory through rotation. Never write provider data to the saved-state bundle.
+    var results by retain(revision) { mutableStateOf<BatchResults?>(null) }
     var pending by remember(revision) { mutableStateOf<BatchMeta?>(null) }
     val paused by rememberUpdatedState(reading || results != null || pending != null)
     val active = state.batches.firstOrNull { !it.finished }
@@ -90,9 +98,9 @@ internal fun BatchJobs(
             scope.launch {
                 try {
                     val json = vm.exportBatch(job.id)
-                    val originals = if (json != null) vm.batchOriginals(job.id) else emptyMap()
+                    val history = if (json != null) vm.batchHistory(job.id) else BatchHistory()
                     if (json != null && vm.state.value.revision == revision && vm.state.value.unlocked && job in vm.state.value.batches) {
-                        results = BatchResults(json, originals)
+                        results = BatchResults(json, history, job.model)
                     } else {
                         unavailable = true
                     }
@@ -116,7 +124,7 @@ internal fun BatchJobs(
                     }
                     idle = if (last == current.batches) idle + 1 else 0
                     last = current.batches
-                    if (current.batchUpdatedAt == null || last.any { !it.finished } || current.batchError) vm.refreshBatches()
+                    if (current.batchUpdatedAt == null || current.pendingListings.isNotEmpty() || last.any { !it.finished } || current.batchError) vm.refreshBatches()
                 }
                 delay(batchRefreshDelay(idle, current.batchError))
             }
@@ -131,7 +139,13 @@ internal fun BatchJobs(
         }
         if (state.batchUnconfirmed) {
             item {
-                Text("Check your account for the last request. Refresh manually before reviewing any remaining prompts.")
+                BatchPanel {
+                    Text("Did the last job go through?", fontWeight = FontWeight.Bold)
+                    Text("Check OpenRouter for the first ${state.unconfirmedRequests} requests in your remaining list. Refreshing alone cannot confirm a charge.")
+                    Button(onClick = { resolving = true }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_resolve")) {
+                        Text("Review submission")
+                    }
+                }
             }
         }
         if (active != null) item { BatchProgress(active) }
@@ -203,11 +217,46 @@ internal fun BatchJobs(
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Keep job") } }
         )
     }
+    if (resolving && state.batchUnconfirmed) {
+        FadingAlertDialog(
+            onDismissRequest = { resolving = false },
+            title = { Text("Resolve the last submission") },
+            text = { Text("If OpenRouter accepted this job, skip its ${state.unconfirmedRequests} prompts to avoid paying twice. Otherwise keep them for review. Later prompts stay in your draft. Neither option submits a job.") },
+            confirmButton = {
+                TextButton(enabled = !state.batchLoading, onClick = {
+                    vm.resolveBatchSubmission(revision, alreadySubmitted = true)
+                    resolving = false
+                    create()
+                }) { Text("Accepted · skip prompts") }
+            },
+            dismissButton = {
+                TextButton(enabled = !state.batchLoading, onClick = {
+                    vm.resolveBatchSubmission(revision, alreadySubmitted = false)
+                    resolving = false
+                    create()
+                }) { Text("Keep for review") }
+            }
+        )
+    }
     results?.let { value ->
-        BatchExplorer(value.json, value.originals, level, { text ->
-            results = null
-            stage(text)
-        }, { results = null })
+        val effort = (value.history.effort ?: batchEffort(level)).availableWhen(ultraEnabled).ordinal
+        val model = remember(state.catalog, value) { batchRetryModel(batchModeModels(state.catalog), value.history.modelId ?: value.model) }
+        BatchExplorer(
+            value.json,
+            value.history.prompts,
+            effort,
+            retry = { text ->
+                stage(text, model, effort, true)
+                results = null
+            },
+            close = { results = null },
+            onUseAsPrompts = { text ->
+                stage(text, null, effort, false)
+                results = null
+            },
+            retryModel = model?.title,
+            canStage = !state.batchUnconfirmed && !state.batchLoading
+        )
     }
 }
 

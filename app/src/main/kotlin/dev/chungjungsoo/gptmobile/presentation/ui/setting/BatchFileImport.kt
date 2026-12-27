@@ -55,7 +55,7 @@ internal fun BatchFileImport(change: (String) -> Unit) {
                         val extension = name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotEmpty() }
                             ?: when (resolver.getType(uri)) {
                                 SHEET_TYPE -> "xlsx"
-                                "text/csv" -> "csv"
+                                "text/csv", "application/csv" -> "csv"
                                 else -> "txt"
                             }
                         requireNotNull(resolver.openInputStream(uri)).use { batchReadTable(it, extension) }
@@ -73,7 +73,7 @@ internal fun BatchFileImport(change: (String) -> Unit) {
     TextButton(
         onClick = {
             try {
-                picker.launch(arrayOf("text/plain", "text/csv", "application/csv", "application/vnd.ms-excel", SHEET_TYPE))
+                picker.launch(arrayOf("text/plain", "text/csv", "application/csv", SHEET_TYPE))
             } catch (_: android.content.ActivityNotFoundException) {
                 failed = true
             }
@@ -100,7 +100,7 @@ internal fun BatchFileImport(change: (String) -> Unit) {
             text = {
                 Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (table.fromSheet) Text("First numbered worksheet · formulas and error cells excluded")
-                    Text("Choose a column. Each nonblank cell becomes a prompt. Line breaks inside cells become spaces.")
+                    Text("Choose a column. Each nonblank cell becomes a prompt. Line breaks stay inside each prompt.")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repeat(table.width) { i ->
                             FilterChip(

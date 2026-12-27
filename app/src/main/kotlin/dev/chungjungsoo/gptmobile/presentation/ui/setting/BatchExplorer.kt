@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -33,6 +34,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -54,18 +58,19 @@ import kotlinx.coroutines.withContext
 
 private data class BatchDisplay(val rows: List<BatchOutput>, val insights: String, val retry: String?)
 
-private data class DraftReview(val content: String, val title: String)
-
 @Composable
 internal fun BatchExplorer(
     raw: String,
     prompts: Map<String, String>,
     level: Int,
     retry: (String) -> Unit,
-    close: () -> Unit
+    close: () -> Unit,
+    onUseAsPrompts: (String) -> Unit = retry,
+    retryModel: String? = null,
+    canStage: Boolean = true
 ) {
     key(raw) {
-        var display by remember { mutableStateOf<BatchDisplay?>(null) }
+        var display by retain { mutableStateOf<BatchDisplay?>(null) }
         var problem by remember { mutableStateOf(false) }
         LaunchedEffect(raw, level, prompts) {
             problem = false
@@ -89,14 +94,17 @@ internal fun BatchExplorer(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Batch results", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                        Column(Modifier.weight(1f)) {
+                            Text("Batch results", style = MaterialTheme.typography.headlineSmall)
+                            Text(batchEffort(level).title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
                         TextButton(onClick = close) { Text("Close") }
                     }
                     val loaded = display
                     when {
                         problem -> Text("Couldn’t read these results. Refresh the job and try again.")
                         loaded == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else -> BatchResultsList(raw, loaded, prompts, retry)
+                        else -> BatchResultsList(raw, loaded, prompts, level, retry, onUseAsPrompts, retryModel, canStage)
                     }
                 }
             }
@@ -109,12 +117,16 @@ private fun BatchResultsList(
     raw: String,
     data: BatchDisplay,
     prompts: Map<String, String>,
-    retry: (String) -> Unit
+    level: Int,
+    retry: (String) -> Unit,
+    onUseAsPrompts: (String) -> Unit,
+    retryModel: String?,
+    canStage: Boolean
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
     var compare by remember { mutableStateOf(listOf<String>()) }
-    var draft by remember { mutableStateOf<DraftReview?>(null) }
+    var draft by remember { mutableStateOf<BatchDraftReview?>(null) }
     var export by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     val failed = data.rows.count { it.failed }
@@ -130,7 +142,10 @@ private fun BatchResultsList(
         }
     }
     val clipboard = LocalClipboardManager.current
+    val list = rememberLazyListState()
+    LaunchedEffect(filter) { list.scrollToItem(0) }
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -147,7 +162,7 @@ private fun BatchResultsList(
                     Text("Some original prompts are unavailable. Review individual failures that have a matching draft.")
                 } else {
                     OutlinedButton(
-                        onClick = { draft = DraftReview(failedDraft, if (failed == 1) "Review failed request" else "Review $failed failed requests") },
+                        onClick = { draft = BatchDraftReview(failedDraft, if (failed == 1) "Review failed request" else "Review $failed failed requests") },
                         modifier = Modifier.testTag("batch_retry_failed")
                     ) { Text(if (failed == 1) "Review 1 failure" else "Review $failed failures") }
                 }
@@ -166,7 +181,10 @@ private fun BatchResultsList(
                     FilterChip(
                         selected = filter == name,
                         enabled = name != "Compare" || compare.size == 2,
-                        onClick = { filter = name },
+                        onClick = {
+                            if (name == "Compare") query = ""
+                            filter = name
+                        },
                         label = { Text(if (name == "Compare") "Compare ${compare.size}/2" else name) }
                     )
                 }
@@ -174,6 +192,7 @@ private fun BatchResultsList(
             if (filter == "Compare") {
                 TextButton(onClick = {
                     compare = emptyList()
+                    query = ""
                     filter = "All"
                 }) { Text("Clear comparison") }
                 Text(matches.joinToString("  ·  ") { "${it.id}  ${it.text.length} characters" })
@@ -193,7 +212,7 @@ private fun BatchResultsList(
                         color = if (row.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                     prompts[row.id]?.let {
-                        Text(it, style = MaterialTheme.typography.labelLarge, maxLines = if (expanded || comparing) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                        Text(batchPromptText(it), style = MaterialTheme.typography.labelLarge, maxLines = if (expanded || comparing) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
                     }
                     if (expanded || comparing) {
                         SelectionContainer { Text(row.text.ifBlank { "Empty response" }) }
@@ -205,7 +224,13 @@ private fun BatchResultsList(
                             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Collapse" else "Expand") }
                             TextButton(
                                 enabled = selected || compare.size < 2,
-                                onClick = { compare = if (selected) compare - row.id else compare + row.id }
+                                onClick = {
+                                    compare = if (selected) compare - row.id else compare + row.id
+                                    if (compare.size == 2) {
+                                        query = ""
+                                        filter = "Compare"
+                                    }
+                                }
                             ) { Text(if (selected) "Unselect" else "Compare") }
                         }
                         TextButton(onClick = {
@@ -220,16 +245,16 @@ private fun BatchResultsList(
                             val single = failedBatchDraft(listOf(row), prompts)
                             if (single != null) {
                                 TextButton(onClick = {
-                                    draft = DraftReview(single, "Retry ${row.id}?")
+                                    draft = BatchDraftReview(single, "Retry ${row.id}?")
                                 }) { Text("Retry this row") }
                             }
                         } else if (row.text.isNotBlank()) {
                             TextButton(onClick = {
-                                draft = DraftReview(row.text, "Use as prompts")
+                                draft = BatchDraftReview(row.text, "Use as prompts", useAsPrompts = true)
                             }) { Text("Use as prompts") }
                         }
                     }
-                    if (!row.failed && row.text.isNotBlank() && (expanded || comparing)) BatchResultDestinations(row.text)
+                    if (!row.failed && row.text.isNotBlank() && (expanded || comparing)) BatchResultDestinations(row.text, level)
                 }
             }
         }
@@ -240,16 +265,20 @@ private fun BatchResultsList(
             title = { Text(pending.title) },
             text = {
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    val pendingCount = pending.content.lineSequence().count { it.isNotBlank() }
                     Text(stringResource(R.string.batch_review_replace))
-                    Text("Prompts · $pendingCount", color = MaterialTheme.colorScheme.primary)
-                    Text(pending.content, modifier = Modifier.padding(top = 16.dp))
+                    val count = if (pending.count > MAX_BATCH_DRAFT_ROWS) "Over 1,000" else pending.count.toString()
+                    Text("$count prompts · ${pending.content.length} characters", color = MaterialTheme.colorScheme.primary)
+                    if (!pending.useAsPrompts) Text(retryModel ?: "Choose a batch model before submitting again.")
+                    if (!canStage) Text("Resolve the previous submission in Jobs first.", color = MaterialTheme.colorScheme.error)
+                    if (!pending.fits) Text("Use 1–1,000 prompts and up to 65,536 characters. Copy the result to edit it first.", color = MaterialTheme.colorScheme.error)
+                    if (pending.content.length > 4096) Text("Preview · first 4,096 characters")
+                    Text(batchPromptText(pending.content.take(4096)), modifier = Modifier.padding(top = 16.dp))
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = pending.fits && canStage, onClick = {
                     draft = null
-                    retry(pending.content)
+                    if (pending.useAsPrompts) onUseAsPrompts(pending.content) else retry(pending.content)
                 }) { Text("Replace draft") }
             },
             dismissButton = { TextButton(onClick = { draft = null }) { Text("Cancel") } }
@@ -268,7 +297,7 @@ private fun BatchExportMenu(
 ) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf<BatchOutputFormat?>(null) }
+    var pending by retain { mutableStateOf<BatchOutputFormat?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val format = pending
         val uri = result.data?.data

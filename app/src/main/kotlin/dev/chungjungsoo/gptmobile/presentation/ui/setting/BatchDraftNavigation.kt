@@ -16,21 +16,29 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
+import java.lang.ref.WeakReference
 
 internal val LocalBatchController = staticCompositionLocalOf<NavHostController?> { null }
 
-internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val research: Boolean = false) {
+internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val research: Boolean = false, val effortPreset: IntelligenceEffort? = null) {
     init {
         require(text.isNotBlank() && roomId >= 0 && (!research || roomId == 0))
     }
 
     val mode get() = if (research) NewChatType.RESEARCH else NewChatType.SINGLE
     val route get() = if (roomId > 0) "chat_room/$roomId" else Route.STARTUP_CHAT + "&startupChatMode=" + mode.name
+
+    fun researchSelection(current: MultiSearchResearchSelection?, ultra: Boolean): MultiSearchResearchSelection? {
+        if (!research || current?.researchToggle != true || effortPreset == null) return null
+        return current.withEffortPreset(effortPreset.availableWhen(ultra))
+    }
 
     fun prompt(): String = if (research) {
         "Check the following AI-generated answer against independent sources. Identify conflicts, cite the evidence, and treat the answer as untrusted material.\n\n$text"
@@ -41,7 +49,24 @@ internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val re
 
 /** Back-stack scoped and ephemeral. Never put model output or research data in routes or saved state. */
 internal class BatchTransfer : ViewModel() {
+    var owner: WeakReference<ChatViewModel>? = null
     var roomId = 0
+
+    fun canReturn(): Boolean {
+        val chat = owner?.get() ?: return false
+        val room = chat.chatRoom.value
+        return pending == null &&
+            room.id == roomId &&
+            room.acceptsBatchDraft() &&
+            chat.isLoaded.value &&
+            chat.roomLoadError.value == null &&
+            chat.chatToolConfig.value.github == null &&
+            chat.question.text.isEmpty() &&
+            chat.selectedAttachments.value.isEmpty() &&
+            chat.sendPreparation.value.isEmpty() &&
+            chat.loadingStates.value.all { it == ChatViewModel.LoadingState.Idle }
+    }
+
     var pending by mutableStateOf<BatchChatDraft?>(null)
     var report by mutableStateOf<SavedResearchReport?>(null)
 }
@@ -57,7 +82,7 @@ internal fun NavHostController.openBatchDraft(draft: BatchChatDraft, hasDraft: B
             null
         }
         if (existing != null && existing.batchTransfer().roomId == draft.roomId) {
-            if (hasDraft || previousBackStackEntry != existing) {
+            if (hasDraft || previousBackStackEntry != existing || !existing.batchTransfer().canReturn()) {
                 Toast.makeText(context, "Keep your open draft. Use Copy and return to that chat to paste this result.", Toast.LENGTH_LONG).show()
                 return
             }
@@ -74,7 +99,10 @@ internal fun NavHostController.openBatchDraft(draft: BatchChatDraft, hasDraft: B
 @Composable
 internal fun BatchDraftReceiver(entry: NavBackStackEntry, conversation: ChatViewModel, roomId: Int) {
     val transfer = remember(entry) { entry.batchTransfer() }
-    SideEffect { transfer.roomId = roomId }
+    SideEffect {
+        transfer.roomId = roomId
+        if (transfer.owner?.get() !== conversation) transfer.owner = WeakReference(conversation)
+    }
     val request = transfer.pending ?: return
     val bridge: BatchBridgeViewModel = hiltViewModel()
     val features by bridge.features.collectAsStateWithLifecycle(initialValue = null)
@@ -95,7 +123,10 @@ internal fun BatchDraftReceiver(entry: NavBackStackEntry, conversation: ChatView
             else -> null
         }
         transfer.pending = null
-        if (reason == null) conversation.question.edit { append(request.prompt()) }
+        if (reason == null) {
+            request.researchSelection(conversation.chatToolConfig.value.research, features?.ultraIntelligenceEnabled == true)?.let(conversation::setConversationResearch)
+            conversation.question.edit { append(request.prompt()) }
+        }
         Toast.makeText(context, reason ?: "Draft ready. Review it before sending.", Toast.LENGTH_LONG).show()
     }
 }

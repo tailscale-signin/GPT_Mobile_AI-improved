@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+
 internal const val MAX_BATCH_DRAFT_ROWS = 1000
 internal const val MAX_BATCH_JOBS = 100
 
@@ -46,3 +48,45 @@ internal val BatchMeta.processed: Int get() =
 
 internal fun batchRefreshDelay(idle: Int, error: Boolean): Long =
     if (error) 90_000L else (8_000L shl idle.coerceIn(0, 3)).coerceAtMost(60_000L)
+
+/** An accepted job keeps the model and effort the user actually approved, including after a restart. */
+internal class BatchHistory(
+    val prompts: Map<String, String> = emptyMap(),
+    val modelId: String? = null,
+    val effort: IntelligenceEffort? = null
+)
+
+internal fun encodeBatchHistory(text: String, review: BatchModeReview): ByteArray {
+    require(review.model.id.length in 1..4096 && review.model.id.none { it == '\n' || it == '\r' })
+    return "${IntelligenceEffort.entries[review.level].name}\n${review.model.id}\n$text".encodeToByteArray()
+}
+
+internal fun decodeBatchHistory(payload: String, versioned: Boolean): BatchHistory {
+    if (!versioned) return BatchHistory(batchOriginals(payload))
+    val parts = payload.split('\n', limit = 3)
+    require(parts.size == 3 && parts[1].isNotBlank())
+    return BatchHistory(batchOriginals(parts[2]), parts[1], IntelligenceEffort.valueOf(parts[0]))
+}
+
+internal fun batchRetryModel(models: List<BatchModeModel>, id: String?): BatchModeModel? {
+    if (id.isNullOrBlank()) return null
+    val variant = id.removeSuffix(":batch") + ":batch"
+    return models.singleOrNull { it.id == variant }
+}
+
+/** Only remove the first, uncertain part when the user confirms it was already accepted. */
+internal fun reconcileBatchDraft(text: String, uncertain: Int, alreadySubmitted: Boolean): String {
+    require(uncertain in 1..MAX_BATCH_DRAFT_ROWS)
+    if (!alreadySubmitted) return text
+    val lines = text.lines()
+    val rows = lines.indices.filter { lines[it].isNotBlank() }
+    require(rows.size >= uncertain)
+    val start = rows.getOrNull(uncertain) ?: return ""
+    return lines.subList(start, lines.size).joinToString("\n")
+}
+
+/** A newly accepted job can take several polls to appear in the provider's first page. */
+internal fun pendingBatchListings(accepted: Map<String, Long>, listed: List<BatchMeta>, now: Long): Map<String, Long> {
+    val seen = listed.mapTo(hashSetOf()) { it.id }
+    return accepted.filter { (id, at) -> id !in seen && now - at in 0..300_000L }
+}

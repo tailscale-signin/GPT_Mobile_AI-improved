@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import android.util.Xml
+import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -20,7 +21,7 @@ internal data class BatchTable(val rows: List<List<String>>, val fromSheet: Bool
         require(index in 0 until width)
         return rows.asSequence().drop(if (skipHeader) 1 else 0)
             .mapNotNull { it.getOrNull(index) }
-            .map { it.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ').trim() }
+            .map { batchPromptRow(it.trim()) }
             .filter(String::isNotEmpty)
             .toList()
     }

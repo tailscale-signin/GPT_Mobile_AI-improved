@@ -1,0 +1,167 @@
+package dev.chungjungsoo.gptmobile.studio.mesh
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.util.AtomicFile
+import androidx.work.WorkManager
+import java.io.File
+import java.io.InputStream
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+
+internal const val WORK_KEY = "nexus-mesh-"
+internal data class MeshInput(val path: String = "", val uri: Uri? = null)
+
+internal fun copyBounded(input: InputStream, file: File, limit: Long) {
+    file.outputStream().buffered().use { output ->
+        val buffer = ByteArray(32768)
+        var total = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            total += n
+            require(total <= limit) { "This file exceeds the 3D Studio size limit." }
+            output.write(buffer, 0, n)
+        }
+        require(total > 0)
+    }
+}
+
+internal fun stagePhoto(context: Context, photo: MeshInput, output: File) {
+    val source = photo.uri?.let { ImageDecoder.createSource(context.contentResolver, it) }
+        ?: ImageDecoder.createSource(File(photo.path))
+    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        val size = info.size
+        val ratio = minOf(1.0, 1024.0 / maxOf(size.width, size.height))
+        val w = (size.width * ratio).toInt()
+        val h = (size.height * ratio).toInt()
+        require(minOf(w, h) >= 128) { "Select an image at least 128 pixels on each side after resizing." }
+        decoder.setTargetSize(w, h)
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    try {
+        output.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        require(output.length() in 1..4L * 1024 * 1024) { "Reference exceeds 4 MB. Choose a smaller image." }
+    } finally {
+        bitmap.recycle()
+    }
+}
+
+/** Records and bytes remain outside Android backups. Private sessions never write a journal. */
+internal class MeshLibrary(private val root: File, val ephemeral: Boolean = false) {
+    private val lock = Mutex()
+    private val rows = MutableStateFlow<List<MeshRecord>>(emptyList())
+    val records = rows.asStateFlow()
+    private var loaded = false
+    private val codec = Json { ignoreUnknownKeys = true }
+
+    fun directory(id: String) = File(root, safeRemote(id, false))
+    fun artifact(job: MeshRecord) = File(
+        directory(job.id),
+        job.file.also {
+            require(it.matches(Regex("model[.](glb|png|blend|stl|fbx|zip|3mf|usdz)")))
+        }
+    )
+
+    suspend fun load() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (loaded) return@withLock
+            if (!ephemeral) {
+                rows.value = root.listFiles().orEmpty().mapNotNull { dir ->
+                    runCatching {
+                        val doc = AtomicFile(File(dir, "asset.json")).readFully()
+                        val row = codec.decodeFromString<MeshRecord>(doc.decodeToString())
+                        require(dir == directory(row.id))
+                        if (row.file.isNotEmpty()) artifact(row)
+                        row
+                    }.getOrNull()
+                }.sortedByDescending { it.created }
+            }
+            loaded = true
+        }
+    }
+
+    private fun save(row: MeshRecord) {
+        if (!ephemeral) {
+            val file = AtomicFile(File(directory(row.id), "asset.json"))
+            val stream = file.startWrite()
+            try {
+                stream.write(codec.encodeToString(MeshRecord.serializer(), row).encodeToByteArray())
+                file.finishWrite(stream)
+            } catch (e: Exception) {
+                file.failWrite(stream)
+                throw e
+            }
+        }
+        rows.value = (rows.value.filterNot { it.id == row.id } + row).sortedByDescending { it.created }
+    }
+
+    suspend fun insert(row: MeshRecord) = lock.withLock {
+        check(loaded && rows.value.none { it.id == row.id })
+        require(!ephemeral || row.engine == null)
+        save(row)
+    }
+
+    suspend fun change(id: String, action: (MeshRecord) -> MeshRecord): MeshRecord = lock.withLock {
+        val old = requireNotNull(rows.value.find { it.id == id })
+        action(old).also {
+            require(it.id == id)
+            if (it != old) save(it)
+        }
+    }
+
+    suspend fun remove(id: String) = lock.withLock {
+        check(directory(id).deleteRecursively())
+        rows.value = rows.value.filterNot { it.id == id }
+    }
+
+    suspend fun clearPrivate() = lock.withLock {
+        require(ephemeral)
+        root.deleteRecursively()
+        rows.value = emptyList()
+    }
+
+    companion object {
+        private val stores = mutableMapOf<File, MeshLibrary>()
+        private val privateRoots = mutableSetOf<File>()
+
+        @Synchronized
+        fun open(context: Context): MeshLibrary {
+            val dir = File(context.noBackupFilesDir, "3d-studio")
+            return stores.getOrPut(dir) { MeshLibrary(dir) }
+        }
+
+        @Synchronized
+        fun privateSession(context: Context): MeshLibrary {
+            val dir = File(context.cacheDir, "mesh-private")
+            if (privateRoots.add(dir)) dir.deleteRecursively()
+            return MeshLibrary(File(dir, UUID.randomUUID().toString()), true)
+        }
+
+        suspend fun erase(context: Context, roomId: Int): Boolean = withContext(Dispatchers.IO) {
+            if (roomId <= 0 || !File(context.noBackupFilesDir, "3d-studio").exists()) return@withContext true
+            val store = open(context)
+            store.load()
+            var success = true
+            store.records.value.filter { it.roomId == roomId }.forEach { job ->
+                try {
+                    WorkManager.getInstance(context).cancelUniqueWork(WORK_KEY + job.id)
+                    store.remove(job.id)
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    success = false
+                }
+            }
+            success
+        }
+    }
+}

@@ -748,6 +748,11 @@ if [ "$EMULATOR_TEST_FAILURE" = startup-content ]; then
     *ChatStartupContentInstrumentedTest*) exit 62 ;;
   esac
 fi
+if [ "$EMULATOR_TEST_FAILURE" = mesh-chat ]; then
+  case "$*" in
+    *MeshChatEntryInstrumentedTest*) exit 65 ;;
+  esac
+fi
 if [ "$EMULATOR_TEST_FAILURE" = startup-transition ]; then
   case "$*" in
     *ChatStartupTransitionInstrumentedTest*) exit 63 ;;
@@ -856,6 +861,15 @@ esac
             self.assertEqual(1, len(invocations))
             for name in ('voice-transcript-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
                 self.assertIn('retained emulator evidence', (artifacts / name).read_text())
+
+    def test_mesh_chat_runs_all_modes_and_keeps_failure_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, commands, artifacts = self.run_fixture(directory, 'mesh-chat')
+            self.assertEqual(65, result.returncode, result.stderr)
+            calls = [cmd for cmd in commands if 'am instrument' in cmd and 'MeshChatEntryInstrumentedTest' in cmd]
+            self.assertEqual(1, len(calls))
+            self.assertNotIn('#', calls[0])
+            self.assertIn('retained emulator evidence', (artifacts / 'mesh-chat-instrumentation.txt').read_text())
 
     def test_privacy_database_suites_execute_and_fail_closed_with_retained_evidence(self):
         for phase, test_class, status in (

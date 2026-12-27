@@ -1,0 +1,222 @@
+"""Local, server-owned TRELLIS.2 graph for the Windows 3D Studio worker."""
+import json
+import os
+import re
+import time
+from contextlib import closing, suppress
+
+import httpx
+
+from v14.image_comfy import Comfy, ImageError, MIB, require
+
+MAX_INPUT = 32 * MIB
+MAX_OUTPUT = 96 * MIB
+MAX_REQUEST = (MAX_INPUT + 2) // 3 * 4 + 8192
+UUID = r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
+FILENAME = r'[A-Za-z0-9_][A-Za-z0-9_.-]{1,99}'
+MODEL = 'trellis.2-int8'
+WEIGHTS = 'trellis_2_int8_convrot.safetensors'
+SHAPE = 'trellis_2_shape_vae_bf16.safetensors'
+TEXTURE = 'trellis_2_texture_vae_bf16.safetensors'
+ENCODERS = ('dino_v3_vit_l.safetensors', 'dino_v3_L_naf_fp32.safetensors')
+MASK = 'birefnet.safetensors'
+OFFLINE = 'Start the local ComfyUI server on this PC and install the TRELLIS.2 weights.'
+
+
+def mesh_path(path, method):
+    if not path.startswith('/gateway/3d/') or '..' in path:
+        return False
+    tail = path.removeprefix('/gateway/3d/')
+    if method == 'GET':
+        return tail in {'models', 'jobs'} or bool(re.fullmatch('jobs/' + UUID + '(?:/artifacts/' + FILENAME + ')?', tail))
+    return method == 'POST' and (tail == 'jobs' or bool(re.fullmatch('jobs/' + UUID + '/(?:cancel|forget)', tail)))
+
+
+def local_port():
+    address = os.getenv('NEXUS_COMFYUI_URL', 'http://127.0.0.1:8188')
+    match = re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/?', address)
+    require(match and 1 <= int(match[1]) <= 65535, 'Set NEXUS_COMFYUI_URL to http://127.0.0.1:8188 or another local port.', 409)
+    return int(match[1])
+
+
+def workflow(uid, encoder, *, faces=20000, texture_size=1024, seed=42):
+    """Fixed 512 shape pass. No arbitrary nodes, external files, URLs or user-supplied paths."""
+    graph = {}
+
+    def add(key, kind, **params):
+        graph[key] = dict(class_type=kind, inputs=params)
+        return [key, 0]
+
+    def sampler(key, model, condition, latent, steps, cfg):
+        return add(key, 'KSampler', model=model, positive=condition, negative=[condition[0], 1],
+                   latent_image=latent, seed=seed, steps=steps, cfg=cfg, sampler_name='euler',
+                   scheduler='normal', denoise=1.0)
+
+    def guided(key, scale, start):
+        override = add(key + '_cfg', 'CFGOverride', model=model, cfg=1.0, start_percent=start, end_percent=1.0)
+        return add(key, 'RescaleCFG', model=override, multiplier=scale)
+
+    image = add('image', 'LoadImage', image=f'nexus_{uid}.png')
+    mask = add('mask', 'RemoveBackground', image=image,
+               bg_removal_model=add('segment', 'LoadBackgroundRemovalModel', bg_removal_name=MASK))
+    crop = add('crop', 'ImageCropToMask', images=image, masks=mask, width=1024, height=1024,
+               pad_factor=1.1, grow_mask=0, background='#000000')
+    cond = add('conditioning', 'Trellis2Conditioning', image=crop,
+               clip_vision_model=add('vision', 'CLIPVisionLoader', clip_name=encoder))
+    model = add('model', 'UNETLoader', unet_name=WEIGHTS, weight_dtype='default')
+    vae = add('vae', 'VAELoader', vae_name=SHAPE)
+    base = add('shift', 'ModelSamplingSD3', model=guided('guide_structure', 0.7, 0.667), shift=5.0)
+    structure = sampler('structure', base, cond, add('empty', 'EmptyTrellis2LatentStructure', batch_size=1), 12, 7.5)
+    voxel = add('voxel', 'VaeDecodeStructureTrellis2', samples=structure, vae=vae, resolution='32')
+    shape_stage = add('shape_stage', 'Trellis2ShapeStage', positive=cond, negative=['conditioning', 1], voxel=voxel)
+    shape = sampler('shape', guided('guide_shape', 0.5, 0.769), shape_stage, ['shape_stage', 2], 20, 7.5)
+    raw = add('raw', 'VaeDecodeShapeTrellis', samples=shape, vae=vae)
+    texture_stage = add('texture_stage', 'Trellis2TextureStage', positive=shape_stage,
+                        negative=['shape_stage', 1], shape_latent=shape)
+    texture = sampler('texture', model, texture_stage, ['texture_stage', 2], 12, 1.0)
+    colors = add('colors', 'VaeDecodeTextureTrellis', samples=texture,
+                 vae=add('texvae', 'VAELoader', vae_name=TEXTURE), shape_subdivides=['raw', 1])
+    # DynamicCombo children are flattened to dotted input names in the API.
+    high = add('remesh', 'RemeshMesh', mesh=raw, resolution=256, sign_mode='udf', band=1.0,
+               project_back=0.0, fix_poles=False, smooth_iters=2, drop_small_components=0.01,
+               precluster_max_verts=20000000, **{'sign_mode.qef': False, 'sign_mode.drop_inverted_components': False,
+                                               'sign_mode.drop_enclosed_components': False})
+    reduced = add('reduce', 'DecimateMesh', mesh=high, target_face_count=faces, placement_mode='midpoint')
+    smooth = add('smooth', 'MeshSmoothNormals', mesh=reduced, crease_angle=180.0)
+    uv = add('unwrap', 'UnwrapMesh', mesh=smooth, segmenter='pec', resolution=texture_size,
+             padding=1, weld_distance=0.0002)
+    albedo = add('bake', 'BakeTextureFromVoxel', mesh=uv, voxel_colors=colors,
+                 texture_size=texture_size, reference_mesh=raw)
+    normal = add('normal', 'BakeNormalMapFromMesh', low_poly=uv, high_poly=high,
+                 resolution=texture_size, cage_distance=0.05, ignore_backfaces=True)
+    ao = add('ao', 'BakeAmbientOcclusion', low_poly=uv, high_poly=high, resolution=texture_size,
+             samples=32, max_distance=0.71, strength=1.0, bias=0.01)
+    result = add('material', 'ApplyTextureToMesh', mesh=uv, base_color=albedo,
+                 metallic=['bake', 1], roughness=['bake', 2], normal_map=normal, occlusion=ao)
+    add('save', 'SaveGLB', mesh=result, filename_prefix='nexus_' + uid)
+    return graph
+
+
+class MeshComfy(Comfy):
+    def discover(self):
+        stats = self.stats()
+        require('freeVramMiB' in stats, 'Start ComfyUI with GPU acceleration enabled.', 409)
+        for folder, names in (('diffusion_models', [WEIGHTS]), ('vae', [SHAPE, TEXTURE]),
+                              ('background_removal', [MASK])):
+            files = self.call('/models/' + folder)
+            for name in names:
+                require(name in files, f'Install {name} in ComfyUI/models/{folder}.', 409)
+        files = self.call('/models/clip_vision')
+        encoder = next((item for item in ENCODERS if item in files), None)
+        require(encoder, f'Install {ENCODERS[0]} in ComfyUI/models/clip_vision.', 409)
+        # Ask for individual core schemas to avoid pulling the entire custom node registry.
+        for name in ('Trellis2Conditioning', 'RemeshMesh', 'BakeTextureFromVoxel', 'SaveGLB'):
+            require(name in self.call('/object_info/' + name), f'Update ComfyUI to include the {name} node.', 409)
+        return encoder, stats
+
+    def result(self, uid, record):
+        require(record.get('status', {}).get('status_str') == 'success',
+                'ComfyUI could not generate the mesh. Check VRAM, weights and node versions.', 502)
+        files = record.get('outputs', {}).get('save', {}).get('3d', [])
+        require(len(files) == 1 and isinstance(files[0], dict), 'ComfyUI did not export a single GLB.', 502)
+        item = files[0]
+        name = item.get('filename')
+        require(item.get('type') == 'output' and not item.get('subfolder') and isinstance(name, str)
+                and re.fullmatch('nexus_' + re.escape(uid) + r'_\d{5,8}_\.glb', name),
+                'ComfyUI returned an unexpected GLB reference.', 502)
+        with self.client.stream('GET', '/view', params={'filename': name, 'type': 'output'}) as response:
+            require(response.status_code == 200 and response.headers.get('content-encoding', 'identity') == 'identity',
+                    'The exported GLB is unavailable.', 502)
+            data = bytearray()
+            for chunk in response.iter_bytes():
+                require(len(data) + len(chunk) <= MAX_OUTPUT, 'GLB exceeds the 96 MiB output limit.', 502)
+                data.extend(chunk)
+        return bytes(data)
+
+    def generate(self, job, source, verify, publish):
+        """Persist the assigned prompt ID before dispatch. A lost acknowledgement is read-only recovery."""
+        uid = job['promptId']
+        submitted = job['status'] == 'running'
+        client_id = uid.replace('-', '')
+        with self.observe(client_id) as read:
+            if not submitted:
+                encoder, stats = self.discover()
+                require(stats['freeVramMiB'] >= 2048, 'Free GPU memory is low. Unload idle models before generating.', 409)
+                verify()
+                self.upload(source, f'nexus_{uid}.png')
+                graph = workflow(uid, encoder, **job['options'])
+                verify()
+                publish(5, 'Building a 3D model on this PC', stats)
+                try:
+                    receipt = self.call('/prompt', json=dict(prompt=graph, client_id=client_id, prompt_id=uid))
+                    require(receipt.get('prompt_id') == uid, 'Update ComfyUI to support client-assigned job IDs.', 409)
+                except httpx.HTTPError:
+                    pass
+            last_contact = time.monotonic()
+            while time.time() - job['created'] < 1800:
+                verify()
+                try:
+                    record = self.call('/history/' + uid).get(uid)
+                    if record:
+                        publish(97, 'Checking the exported model')
+                        data = self.result(uid, record)
+                        from v14.mesh_blender import validate_glb
+                        info = validate_glb(data)
+                        require(info['textures'] > 0, 'The generated GLB is missing its texture maps.', 502)
+                        return data, 'model.glb', 'model/gltf-binary', dict(
+                            info, model=MODEL, renderer='ComfyUI', device=job.get('device', ''), **job['options'])
+                    last_contact = time.monotonic()
+                except httpx.HTTPError:
+                    require(time.monotonic() - last_contact < 45, OFFLINE, 503)
+                deadline = time.monotonic() + .75
+                while time.monotonic() < deadline:
+                    frame = read(max(0, deadline - time.monotonic()))
+                    if frame is None:
+                        time.sleep(max(0, deadline - time.monotonic()))
+                        break
+                    update = mesh_progress(frame, uid)
+                    if update:
+                        publish(*update)
+            raise ImageError('3D generation timed out. Check the ComfyUI queue before trying again.', 504)
+
+
+def mesh_progress(frame, uid):
+    if not isinstance(frame, str):
+        return None
+    with suppress(ValueError, TypeError, AttributeError, RecursionError):
+        message = json.loads(frame)
+        data = message.get('data') or {}
+        if data.get('prompt_id') == uid and message.get('type') in {'executing', 'progress'}:
+            node = data.get('node')
+            stage = {'structure': (10, 15, 'Finding the silhouette'), 'shape': (25, 25, 'Building geometry'),
+                     'texture': (50, 20, 'Generating materials'), 'remesh': (50, 0, 'Remeshing'),
+                     'unwrap': (65, 0, 'Unwrapping UVs'), 'bake': (75, 0, 'Baking textures'),
+                     'normal': (80, 0, 'Baking normals'), 'ao': (85, 0, 'Baking occlusion'),
+                     'save': (95, 0, 'Exporting GLB')}.get(node)
+            if stage:
+                start, length, label = stage
+                value, total = data.get('value', 0), data.get('max', 1)
+                if type(value) is int and type(total) is int and 0 <= value <= total and total > 0:
+                    return start + length * value // total, label
+    return None
+
+
+def capabilities(adapter=MeshComfy):
+    from v14.mesh_blender import BLENDER_OPERATIONS, blender_available
+    blender = blender_available()
+    device, ready, message = {}, False, OFFLINE
+    try:
+        with closing(adapter(local_port())) as client:
+            _, device = client.discover()
+            ready = True
+            message = 'TRELLIS.2 is installed on this PC.'
+    except ImageError as exc:
+        message = str(exc)
+    except (httpx.HTTPError, KeyError, TypeError, AttributeError, OSError, ValueError):
+        pass
+    operations = (['generate'] if ready else []) + (list(BLENDER_OPERATIONS) if blender else [])
+    return dict(schemaVersion=1, blender=blender, comfyui=ready, operations=operations,
+                models=[dict(id=MODEL, ready=ready, message=message),
+                        dict(id='blender', ready=blender, message='Blender is installed.' if blender else
+                             'Install Blender or set NEXUS_BLENDER to its executable.')],
+                max_input_bytes=MAX_INPUT, max_output_bytes=MAX_OUTPUT, **device)

@@ -47,14 +47,14 @@ internal class StudioProviders(private val context: Context) {
         )
     }
 
-    private suspend fun transport(profile: PlatformV2?, route: StudioRoute, authorize: suspend () -> Unit = {}): StudioTransport {
+    internal suspend fun transport(profile: PlatformV2?, route: StudioRoute, authorize: suspend () -> Unit = {}): StudioTransport {
         PrivacyModeStore.requireUnprotectedTransport()
         val control = if (route == StudioRoute.GATEWAY) dependencies.imageOwner() else null
         val identity = control?.identity(requireNotNull(profile).engineeringConfig())
         return StudioTransport(dependencies.imageNetwork()(), control, profile, route, identity, authorize)
     }
 
-    private suspend fun policy(profile: PlatformV2): StudioRouterPolicy {
+    internal suspend fun policy(profile: PlatformV2): StudioRouterPolicy {
         val settings = profile.providerConnectionUid?.takeIf { it.isNotBlank() }?.let {
             dependencies.imageRouterSettings().loadSettings(it)
         }

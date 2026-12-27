@@ -1,0 +1,306 @@
+"""Bounded local 3D worker. Only the operator can select the Blender installation."""
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+import time
+
+_MIB = 1024 * 1024
+_MAX_BYTES = 96 * _MIB
+_WORKER = Path(__file__).resolve().with_name('mesh_blender_worker.py')
+_OUTPUTS = {
+    'render': ('preview.png', 'image/png'),
+    'turntable': ('turntable.zip', 'application/zip'),
+    'obj': ('obj.zip', 'application/zip'),
+    'fbx': ('model.fbx', 'application/octet-stream'),
+    'blend': ('model.blend', 'application/octet-stream'),
+    'stl': ('model.stl', 'model/stl'),
+    '3mf': ('model.3mf', 'model/3mf'),
+    'usdz': ('model.usdz', 'model/vnd.usdz+zip'),
+    'lod': ('lod.glb', 'model/gltf-binary'),
+    'remesh': ('remesh.glb', 'model/gltf-binary'),
+    'bake': ('bake.glb', 'model/gltf-binary'),
+}
+BLENDER_OPERATIONS = tuple(_OUTPUTS)
+
+
+class BlenderError(ValueError):
+    """Only static, user-safe messages cross the Gateway boundary."""
+
+
+def _require(ok, message='Use a valid GLB 2.0 with embedded, uncompressed triangle meshes.'):
+    if not ok:
+        raise BlenderError(message)
+
+
+def validate_options(operation, options=None):
+    _require(isinstance(operation, str) and operation in _OUTPUTS, 'Unsupported Blender operation.')
+    options = {} if options is None else options
+    _require(isinstance(options, dict), 'Expected 3D settings.')
+    ranges = {}
+    values = {}
+    if operation in ('render', 'turntable'):
+        movie = operation == 'turntable'
+        device = options.get('device', 'auto')
+        _require(device in ('auto', 'cpu', 'gpu'), 'Select auto, cpu or gpu for Cycles.')
+        values['device'] = device
+        ranges['size'] = (128, 1024 if movie else 2048, 512 if movie else 1024)
+        ranges['samples'] = (1, 32 if movie else 128, 4 if movie else 16)
+        if movie:
+            ranges['frames'] = (8, 48, 16)
+    elif operation in ('lod', 'remesh'):
+        ranges['targetTriangles'] = (100, 500000, 20000)
+    elif operation == 'bake':
+        ranges['size'] = (128, 2048, 1024)
+    for name, (low, high, default) in ranges.items():
+        value = options.get(name, default)
+        _require(type(value) is int and low <= value <= high, f'Choose {name} from {low} to {high}.')
+        values[name] = value
+    _require(not set(options) - set(values), 'Unsupported 3D setting.')
+    return values
+
+
+def _integer(value, minimum=0):
+    _require(type(value) is int and value >= minimum)
+    return value
+
+
+def _object(pairs):
+    result = dict(pairs)
+    _require(len(result) == len(pairs))
+    _require('uri' not in result, 'Embed all resources inside the GLB. External references are disabled.')
+    return result
+
+
+def _float(value):
+    number = float(value)
+    _require(math.isfinite(number))
+    return number
+
+
+def _image_size(b):
+    if b[:8] == b'\x89PNG\r\n\x1a\n' and b[12:16] == b'IHDR':
+        return struct.unpack_from('>II', b, 16)
+    if b[:2] == b'\xff\xd8':
+        pos = 2
+        while pos + 9 <= len(b) and b[pos] == 255:
+            if b[pos + 1] == 255:
+                pos += 1
+                continue
+            size = struct.unpack_from('>H', b, pos + 2)[0]
+            _require(size >= 2 and pos + 2 + size <= len(b))
+            if b[pos + 1] in (192, 193, 194):
+                return struct.unpack_from('>HH', b, pos + 5)
+            pos += size + 2
+    raise BlenderError('Use embedded PNG or JPEG textures.')
+
+
+def _inspect(data):
+    _require(isinstance(data, bytes) and 28 <= len(data) <= _MAX_BYTES, 'Use a GLB up to 96 MiB.')
+    magic, version, length, size, tag = struct.unpack_from('<4sIII4s', data)
+    _require(magic == b'glTF' and version == 2 and length == len(data) and tag == b'JSON')
+    _require(size <= 4 * _MIB and size % 4 == 0 and size + 28 <= length)
+    doc = json.loads(data[20:20 + size].decode('utf-8'), object_pairs_hook=_object,
+                     parse_float=_float, parse_constant=_float)
+    bin_size, tag = struct.unpack_from('<I4s', data, 20 + size)
+    _require(tag == b'BIN\0' and bin_size % 4 == 0 and size + 28 + bin_size == length)
+    _require(doc['asset']['version'] == '2.0' and len(doc['buffers']) == 1)
+    n = _integer(doc['buffers'][0]['byteLength'], 1)
+    _require(0 <= bin_size - n <= 3)
+    raw = memoryview(data)[28 + size:]
+    views, acc = doc['bufferViews'], doc['accessors']
+    _require(0 < len(views) <= 8192 and 0 < len(acc) <= 8192)
+    for v in views:
+        _require(_integer(v['buffer']) == 0 and _integer(v.get('byteOffset', 0)) + _integer(v['byteLength'], 1) <= n)
+        _require('EXT_meshopt_compression' not in v.get('extensions', {}))
+    total = 0
+    for a in acc:
+        _require('sparse' not in a, 'Expand sparse GLB accessors first.')
+        v = views[_integer(a['bufferView'])]
+        count = _integer(a['count'], 1)
+        total += count
+        _require(total <= 24000000)
+        width = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT2': 4, 'MAT3': 9, 'MAT4': 16}[a['type']]
+        unit = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}[a['componentType']]
+        stride = _integer(v.get('byteStride', width * unit), width * unit)
+        offset = _integer(a.get('byteOffset', 0))
+        _require(stride <= 252 and offset + (count - 1) * stride + width * unit <= v['byteLength'])
+    def entries(accessor, fmt):
+        view = views[accessor['bufferView']]
+        start = view.get('byteOffset', 0) + accessor.get('byteOffset', 0)
+        record = struct.Struct('<' + fmt)
+        stride = view.get('byteStride', record.size)
+        for index in range(accessor['count']):
+            yield record.unpack_from(raw, start + index * stride)
+
+    pixels = 0
+    for image in doc.get('images', []):
+        v = views[_integer(image['bufferView'])]
+        start = v.get('byteOffset', 0)
+        width, height = _image_size(raw[start:start + v['byteLength']])
+        pixels += width * height
+        _require(0 < width <= 8192 and 0 < height <= 8192 and pixels <= 64 * 1024 * 1024,
+                 'Reduce texture dimensions before importing.')
+    meshes = doc['meshes']
+    _require(0 < len(meshes) <= 2048 and len(doc.get('materials', [])) <= 1024)
+    counts, checked_positions, index_limits = [], set(), {}
+    for mesh in meshes:
+        verts = tris = 0
+        for p in mesh['primitives']:
+            _require(p.get('mode', 4) == 4 and 'KHR_draco_mesh_compression' not in p.get('extensions', {}))
+            ref = _integer(p['attributes']['POSITION'])
+            pos = acc[ref]
+            _require(pos['type'] == 'VEC3' and pos['componentType'] == 5126)
+            if ref not in checked_positions:
+                _require(pos['count'] <= 4000000 and all(math.isfinite(x) and math.isfinite(y) and math.isfinite(z)
+                                                          for x, y, z in entries(pos, '3f')))
+                checked_positions.add(ref)
+            _require(all(acc[_integer(i)]['count'] == pos['count'] for i in p['attributes'].values()))
+            if 'material' in p:
+                _require(_integer(p['material']) < len(doc.get('materials', [])))
+            verts += pos['count']
+            if 'indices' in p:
+                ref = _integer(p['indices'])
+                indices = acc[ref]
+                _require(indices['type'] == 'SCALAR' and indices['componentType'] in (5121, 5123, 5125))
+                size = indices['count']
+                if ref not in index_limits:
+                    _require(size <= 6000000)
+                    code = {5121: 'B', 5123: 'H', 5125: 'I'}[indices['componentType']]
+                    index_limits[ref] = max(i for i, in entries(indices, code))
+                _require(index_limits[ref] < pos['count'])
+            else:
+                size = pos['count']
+            _require(size % 3 == 0)
+            tris += size // 3
+        _require(tris > 0)
+        counts.append((verts, tris))
+    nodes = doc.get('nodes', [])
+    _require(len(nodes) <= 4096)
+    parents = {}
+    for index, node in enumerate(nodes):
+        _require('EXT_mesh_gpu_instancing' not in node.get('extensions', {}))
+        for child in node.get('children', []):
+            _require(_integer(child) < len(nodes) and child not in parents)
+            parents[child] = index
+    vertices = triangles = 0
+    for index, node in enumerate(nodes):
+        for _ in range(128):
+            if index not in parents:
+                break
+            index = parents[index]
+        else:
+            raise BlenderError('Remove cycles or reduce the GLB node depth.')
+        if 'mesh' in node:
+            v, t = counts[_integer(node['mesh'])]
+            vertices += v
+            triangles += t
+    if not nodes:
+        vertices, triangles = map(sum, zip(*counts))
+    _require(0 < triangles <= 2000000 and vertices <= 4000000,
+             'Use a model with at most two million triangles and four million vertices.')
+    return dict(format='glb', triangles=triangles, vertices=vertices, bytes=length,
+                materials=len(doc.get('materials', [])), textures=len(doc.get('images', [])))
+
+
+def validate_glb(data):
+    """Admission checks for bounded, self-contained core GLB. Not a topology certificate."""
+    try:
+        return _inspect(data)
+    except BlenderError:
+        raise
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, struct.error):
+        raise BlenderError('Invalid GLB structure. Re-export as embedded GLB 2.0.') from None
+
+
+def _executable():
+    configured = os.environ.get('NEXUS_BLENDER')
+    if configured:
+        path = Path(configured)
+        if path.is_absolute() and path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+        return None
+    path = shutil.which('blender')
+    if path:
+        return str(Path(path).resolve())
+    if os.name == 'nt':
+        base = Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'Blender Foundation'
+        for path in sorted(base.glob('Blender */blender.exe'), reverse=True):
+            if path.is_file():
+                return str(path)
+    return None
+
+
+def blender_available():
+    return _WORKER.is_file() and bool(_executable())
+
+
+def _run(executable, directory, cancelled, timeout=600):
+    # No client-provided path, shell text, code, or environment reaches the process.
+    command = [executable, '--background', '--factory-startup', '--disable-autoexec', '--threads', '4',
+               '--python-exit-code', '17', '--python', str(_WORKER), '--', str(directory)]
+    allowed = {'PATH', 'SYSTEMROOT', 'WINDIR', 'PROGRAMFILES', 'COMSPEC', 'PATHEXT', 'LANG', 'LC_ALL',
+               'CUDA_VISIBLE_DEVICES', 'HIP_VISIBLE_DEVICES', 'ROCR_VISIBLE_DEVICES'}
+    env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+    env.update({key: str(directory) for key in ('HOME', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'APPDATA',
+                                                'LOCALAPPDATA', 'BLENDER_USER_CONFIG', 'BLENDER_USER_SCRIPTS')})
+    with subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
+        end = time.monotonic() + timeout
+        try:
+            while process.poll() is None:
+                _require(not (cancelled and cancelled()), '3D job cancelled.')
+                _require(time.monotonic() < end, 'Blender timed out. Try lower detail or fewer frames.')
+                try:
+                    process.wait(timeout=0.25)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+        return process.returncode
+
+
+def process_glb(data, operation, options=None, cancelled=None):
+    """Return (bytes, safe basename, media type, metadata). No persistent plaintext files."""
+    settings = validate_options(operation, options)
+    _require(not (cancelled and cancelled()), '3D job cancelled.')
+    source = validate_glb(data)
+    executable = _executable()
+    _require(executable and _WORKER.is_file(), 'Install Blender 4.2+ or set NEXUS_BLENDER on the Gateway.')
+    name, mime = _OUTPUTS[operation]
+    try:
+        with tempfile.TemporaryDirectory(prefix='nexus-3d-') as work:
+            root = Path(work).resolve()
+            (root / 'input.glb').write_bytes(data)
+            (root / 'job.json').write_text(json.dumps(dict(operation=operation, output=name, options=settings)),
+                                           encoding='utf-8')
+            code = _run(executable, root, cancelled)
+            _require(not (cancelled and cancelled()), '3D job cancelled.')
+            receipt = root / 'receipt.json'
+            _require(receipt.is_file() and receipt.stat().st_size <= 8192,
+                     'Blender stopped without a result. Check Blender 4.2+ and available memory.')
+            meta = json.loads(receipt.read_text(encoding='utf-8'))
+            if meta.get('error') == 'gpu':
+                raise BlenderError('No supported Cycles GPU detected. Select CPU or check the driver.')
+            if meta.get('error') == 'geometry':
+                raise BlenderError('No usable geometry for this operation. Try a clean, closed static mesh.')
+            if meta.get('error') == 'version':
+                raise BlenderError('Update the Gateway to Blender 4.2 or later.')
+            target = root / name
+            _require(not code and meta.get('operation') == operation and target.is_file() and not target.is_symlink(),
+                     'Blender could not complete the requested conversion.')
+            _require(0 < target.stat().st_size <= _MAX_BYTES, 'Reduce detail. Export must fit within 96 MiB.')
+            result = target.read_bytes()
+            if name.endswith('.glb'):
+                meta.update(validate_glb(result))
+            meta.update(sourceTriangles=source['triangles'], bytes=len(result))
+            return result, name, mime, meta
+    except (OSError, json.JSONDecodeError, subprocess.SubprocessError):
+        raise BlenderError('The local Blender worker could not read or save the model. Check the installation and disk.') from None

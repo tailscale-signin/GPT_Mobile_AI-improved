@@ -30,6 +30,7 @@ class ConversationDeletion @Inject constructor(private val database: ChatDatabas
             selected.forEach {
                 if (!dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.deleteChat(context.noBackupFilesDir, it.id)) failedFiles++
                 if (!dev.chungjungsoo.gptmobile.studio.StudioLibrary.erase(context, it.id)) failedFiles++
+                if (!dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary.erase(context, it.id)) failedFiles++
                 dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureStorage.deleteChat(context, it.id)
                 settings?.prepareConversationCombinedDeletion(it.id)
                 combinedBudgetStore?.deleteConversation(it.id)

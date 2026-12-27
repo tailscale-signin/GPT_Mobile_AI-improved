@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
@@ -319,6 +321,13 @@ internal fun StudioImageActions(
     if (more) {
         val close = { more = false }
         StudioPanel("Image options", close, privateMode) {
+            val makeMesh = LocalMakeMesh.current
+            if (!privateMode && makeMesh != null) {
+                StudioAction(Icons.Rounded.ViewInAr, "Make 3D") {
+                    close()
+                    makeMesh(image.path)
+                }
+            }
             StudioAction(Icons.Rounded.Edit, "Edit prompt") {
                 close()
                 onEditPrompt()

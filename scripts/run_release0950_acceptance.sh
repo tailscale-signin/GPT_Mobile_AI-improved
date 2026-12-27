@@ -76,6 +76,8 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 highlight_editor_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceHighlightInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-highlight-instrumentation.txt"
 voice_highlight_status=${PIPESTATUS[0]}
+timeout 300s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/mesh-chat-instrumentation.txt"
+mesh_chat_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-workspace-isolation-instrumentation.txt"
 github_workspace_isolation_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveResponseInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/interactive-response-instrumentation.txt"
@@ -242,6 +244,7 @@ if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; f
 if [ "$highlight_editor_status" -ne 0 ]; then exit "$highlight_editor_status"; fi
 if [ "$highlight_isolation_status" -ne 0 ]; then exit "$highlight_isolation_status"; fi
 if [ "$voice_highlight_status" -ne 0 ]; then exit "$voice_highlight_status"; fi
+if [ "$mesh_chat_status" -ne 0 ]; then exit "$mesh_chat_status"; fi
 if [ "$github_workspace_isolation_status" -ne 0 ]; then exit "$github_workspace_isolation_status"; fi
 if [ "$interactive_response_status" -ne 0 ]; then exit "$interactive_response_status"; fi
 if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
@@ -503,6 +506,8 @@ for test in (
     check_instrumentation(folder / 'highlight-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest', test)
 for test in ('spokenSelectionKeepsItsOffsetsWhenReopenedInSavedText',):
     check_instrumentation(folder / 'voice-highlight-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceHighlightInstrumentedTest', test)
+for test in ('single', 'multi', 'combined', 'github', 'research', 'gateway', 'privateChat', 'voiceTranscript'):
+    check_instrumentation(folder / 'mesh-chat-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest', test)
 for test in ('isolationBelongsToTheDialogAndResetsWhenSwitchingTabsOrChats',):
     check_instrumentation(folder / 'github-workspace-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest', test)
 for test in (

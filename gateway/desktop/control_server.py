@@ -15,6 +15,7 @@ from desktop.control_security import verify_signature
 from desktop.control_store import ControlError
 from v14.gateway_automatic import crawler_path
 from v14.image_comfy import MAX_REQUEST, image_path
+from v14.mesh_comfy import MAX_OUTPUT as MESH_OUTPUT, MAX_REQUEST as MESH_REQUEST, mesh_path
 
 SAFE_ID = r'[A-Za-z0-9:_-]{1,200}'
 READ_EXACT = {'/gateway/identity', '/gateway/job-catalog', '/gateway/dashboard', '/gateway/capabilities',
@@ -48,7 +49,7 @@ def proxy_permission(route, method, payload, grant):
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/metadata', route))
     elif method == 'PUT':
         admitted = bool(re.fullmatch(r'/gateway/conversations/' + SAFE_ID + '/bookmarks/' + SAFE_ID, route))
-    if image_path(route, method) or crawler_path(route, method) or method == 'GET' and route == '/gateway/telemetry':
+    if mesh_path(route, method) or image_path(route, method) or crawler_path(route, method) or method == 'GET' and route == '/gateway/telemetry':
         if grant['role'] != 'owner':
             raise ControlError('owner_role_required', 403)
         admitted = True
@@ -106,7 +107,7 @@ def create_app(controller):
             if headers['host'] not in controller.allowed_hosts:
                 raise ControlError('invalid_host', 403)
             limit = 512 * 1024
-            if request.method == 'POST' and request.url.path == '/gateway/images/jobs':
+            if request.method == 'POST' and request.url.path in {'/gateway/images/jobs', '/gateway/3d/jobs'}:
                 # Authenticate an owner before accepting a larger, still signature-bound reference payload.
                 value = headers['authorization']
                 if not value.startswith('Bearer ') or len(value) > 263:
@@ -114,7 +115,7 @@ def create_app(controller):
                 early_grant = await asyncio.to_thread(store.authenticate, value[7:])
                 if early_grant['role'] != 'owner':
                     raise ControlError('owner_role_required', 403)
-                limit = MAX_REQUEST
+                limit = MESH_REQUEST if request.url.path == '/gateway/3d/jobs' else MAX_REQUEST
             body = bytearray()
             try:
                 async with asyncio.timeout(15):
@@ -308,6 +309,9 @@ def create_app(controller):
                     'x-nexus-execution-id', 'x-nexus-local-only'):
             if key in request.headers:
                 forwarded[key] = request.headers[key]
+        if mesh_path(route, request.method) and 'x-gateway-conversation-retention' in request.headers:
+            forwarded['x-gateway-conversation-retention'] = request.headers['x-gateway-conversation-retention']
+        output_limit = MESH_OUTPUT if mesh_path(route, request.method) and '/artifacts/' in route else 16 * 1024 * 1024
         client = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60)
         try:
             outgoing = client.build_request(request.method, target, params=request.query_params, content=raw, headers=forwarded)
@@ -321,7 +325,7 @@ def create_app(controller):
                 async for chunk in result.aiter_bytes():
                     now = time.monotonic()
                     size += len(chunk)
-                    if size > 16 * 1024 * 1024 or now - started > 900:
+                    if size > output_limit or now - started > 900:
                         raise RuntimeError('Control stream exceeded its bound; reconnect using the original receipt')
                     if now - checked > 5:
                         if not await asyncio.to_thread(store.grant, principal(request)):

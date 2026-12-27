@@ -1,0 +1,123 @@
+"""Authenticated owner API for local 3D Studio. Same surface through the signed proxy."""
+import asyncio
+from contextlib import asynccontextmanager
+import json
+import sqlite3
+import threading
+
+from cryptography.exceptions import InvalidTag
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, Response
+
+from v14.conversation_policy import verify_mutation_identity
+from v14.execution_binding import ExecutionBindingError
+from v14.gateway_automatic import verified_caller
+from v14.image_comfy import ImageError, require
+from v14.mesh_blender import BlenderError
+from v14.mesh_comfy import MAX_REQUEST, mesh_path
+from v14.mesh_jobs import MeshJobs
+from v14.state_lock import state_to_thread
+
+
+def install_mesh_routes(app, runtime, authorized, factory=MeshJobs):
+    service, lock = None, threading.Lock()
+    previous = app.router.lifespan_context
+    state = getattr(runtime, 'gateway_service', None)
+
+    def current():
+        nonlocal service
+        with lock:
+            if service is None:
+                require(getattr(runtime, 'GATEWAY_DURABLE_JOBS', True),
+                        'Enable durable Gateway jobs for 3D Studio.', 409, 'MESH_DISABLED')
+                service = factory(runtime, authorized)
+            return service
+
+    @asynccontextmanager
+    async def lifespan(application):
+        nonlocal service
+        async with previous(application):
+            try:
+                if MeshJobs.path(runtime).is_file() and getattr(runtime, 'GATEWAY_DURABLE_JOBS', True):
+                    try:
+                        await state_to_thread(state, current)
+                    except (OSError, sqlite3.Error, InvalidTag, ValueError):
+                        pass  # An unavailable optional journal must not block chat.
+                yield
+            finally:
+                if service is not None:
+                    await asyncio.to_thread(service.stop)
+                    service = None
+
+    app.router.lifespan_context = lifespan
+    router = APIRouter()
+
+    def execute(request, action, *args):
+        principal = request.state.principal
+        require(mesh_path(request.url.path.removeprefix('/v1'), request.method), 'Unknown 3D operation.', 404)
+        require(verified_caller(principal) and authorized(principal.id),
+                'Use an authorized owner device or local Gateway.', 403, 'MESH_OWNER_REQUIRED')
+        if request.method == 'POST':
+            verify_mutation_identity(request.headers, principal.id, runtime.gateway_conversations.gateway_id)
+        if action == 'models':
+            return current().models()
+        if action == 'submit':
+            require(request.headers.get('x-gateway-conversation-retention', 'full') == 'full',
+                    '3D Studio requires retained files on the local PC.', 409, 'MESH_RETENTION_REQUIRED')
+            try:
+                body = json.loads(args[0])
+            except (ValueError, TypeError, RecursionError):
+                raise ImageError('Supply a 3D job as JSON.') from None
+            return current().submit(principal.id, body)
+        if action == 'artifact':
+            data, mime = current().read(principal.id, args[0], action, args[1])
+            return Response(data, media_type=mime, headers={'X-Content-Type-Options': 'nosniff',
+                            'Content-Disposition': f'attachment; filename="{args[1]}"'})
+        return current().read(principal.id, *args)
+
+    async def run(request, action, *args):
+        try:
+            if action == 'submit':
+                body = await request.body()
+                require(len(body) <= MAX_REQUEST, '3D job exceeds the request limit.', 413)
+                args = (body,)
+            return await state_to_thread(state, execute, request, action, *args)
+        except (ImageError, ExecutionBindingError) as exc:
+            code = exc.code.replace('IMAGE_', 'MESH_')
+            return JSONResponse({'error': {'code': code, 'message': str(exc)}}, status_code=exc.status)
+        except BlenderError as exc:
+            return JSONResponse({'error': {'code': 'MESH_REQUEST_INVALID', 'message': str(exc)}}, status_code=400)
+        except (OSError, sqlite3.Error, InvalidTag, KeyError, TypeError, AttributeError, RecursionError, ValueError):
+            return JSONResponse({'error': {'code': 'MESH_UNAVAILABLE',
+                'message': 'Check 3D Studio and storage on the Gateway PC.'}}, status_code=503)
+
+    @router.get('/models')
+    async def models(request: Request):
+        return await run(request, 'models')
+
+    @router.post('/jobs')
+    async def create(request: Request):
+        return await run(request, 'submit')
+
+    @router.get('/jobs')
+    async def jobs(request: Request):
+        return await run(request, 'read')
+
+    @router.get('/jobs/{uid}')
+    async def read(request: Request, uid: str):
+        return await run(request, 'read', uid)
+
+    @router.post('/jobs/{uid}/cancel')
+    async def cancel(request: Request, uid: str):
+        return await run(request, 'read', uid, 'cancel')
+
+    @router.post('/jobs/{uid}/forget')
+    async def forget(request: Request, uid: str):
+        return await run(request, 'read', uid, 'forget')
+
+    @router.get('/jobs/{uid}/artifacts/{name}')
+    async def artifact(request: Request, uid: str, name: str):
+        return await run(request, 'artifact', uid, name)
+
+    for prefix in ('/gateway/3d', '/v1/gateway/3d'):
+        app.include_router(router, prefix=prefix)

@@ -1063,6 +1063,17 @@ class Supervisor:
                     if accepted:
                         self.publish(state='stopped')
                         return RESTART if action == 'restart' else 0
+                elif action == 'gateway-3d-studio':
+                    from desktop.mesh_studio import manager_request
+                    try:
+                        result = manager_request(self, self._request_payload)
+                    except (OSError, ValueError, KeyError, TypeError, requests.RequestException):
+                        # Keep host filenames and upstream errors out of logs and desktop state.
+                        self.respond({'id': ident, 'accepted': False, 'error': 'Check Gateway and the selected 3D Studio file.',
+                                      'error_code': 'studio_3d_unavailable'})
+                    else:
+                        self.respond({'id': ident, 'accepted': True, 'result': result})
+                    ident = None
                 elif action == 'desktop-search':
                     url = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/desktop-search'
                     response = self.http.post(url, headers={'X-Gateway-Management': self.token},

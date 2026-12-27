@@ -29,12 +29,26 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 
 @Composable
 internal fun StudioEntry(home: Boolean) {
+    val mesh = hiltViewModel<MeshSession>(key = "mesh-entry-$home")
+    LaunchedEffect(mesh) { mesh.bind(false) }
+    if (home) {
+        MeshButton { mesh.show() }
+    } else {
+        OutlinedButton(onClick = { mesh.show() }, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio Alpha") }
+    }
+    MeshStudio(mesh)
     val session = hiltViewModel<StudioSession>(key = if (home) "studio-home" else "studio-market")
     if (home) {
         IconButton(onClick = { session.show(StudioLaunch(library = true)) }, modifier = Modifier.testTag("images.home")) {
@@ -49,7 +63,11 @@ internal fun StudioEntry(home: Boolean) {
     if (session.sheet != null) {
         LaunchedEffect(session) { session.bind(false) }
         val jobs by session.jobs.collectAsStateWithLifecycle()
-        StudioHost(session, jobs)
+        val launch: (String) -> Unit = { path ->
+            session.dismiss()
+            mesh.show(MeshDraft(photos = listOf(MeshInput(path = path))))
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides launch) { StudioHost(session, jobs) }
     }
 }
 

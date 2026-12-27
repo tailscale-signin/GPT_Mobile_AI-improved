@@ -180,6 +180,12 @@ import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioHost
@@ -190,6 +196,9 @@ import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
+import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
+import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
@@ -790,6 +799,22 @@ private fun ChatScreenContent(
         studioJobs.filter { it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
     }
     val imageTurn = groupedMessages.userMessages.lastOrNull()?.id ?: 0
+    val mesh = hiltViewModel<MeshSession>(key = "mesh-chat-" + System.identityHashCode(chatViewModel))
+    LaunchedEffect(mesh, privateImages, isLoaded) { if (isLoaded) mesh.bind(privateImages) }
+    androidx.compose.runtime.SideEffect { mesh.afterTurn = imageTurn }
+    val meshJobs by mesh.records.collectAsStateWithLifecycle()
+    val meshReady = isLoaded && mesh.privateMode == privateImages && !hasNewerHistory && (!startup.visible || startup.canSubmit)
+    val chatMeshes = remember(meshJobs, chatRoom.id, chatRoom.createdAt, privateImages, mesh.privateMode) {
+        meshJobs.filter { mesh.privateMode == privateImages && it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
+    }
+    val makeMesh: ((String) -> Unit)? = if (privateImages || !meshReady) {
+        null
+    } else {
+        { file ->
+            studio.dismiss()
+            mesh.show(MeshDraft(photos = listOf(MeshInput(path = file))))
+        }
+    }
     val imageAllowed = isLoaded &&
         !hasNewerHistory &&
         !githubPromptMode &&
@@ -801,6 +826,17 @@ private fun ChatScreenContent(
         selectedAttachments.filter {
             it.status == ChatAttachmentDraft.Status.Ready && (it.attachment?.mimeType ?: it.mimeType).startsWith("image/")
         }.map { it.sourceFilePath }
+    }
+    fun openMesh() {
+        val text = chatViewModel.question.text.toString()
+        val form = MeshDraft(
+            text = text.trim().replaceFirst(Regex("(?i)^/3d\\b"), "").trim().take(1024),
+            photos = imageFiles.take(4).map { MeshInput(path = it) },
+            composer = true,
+            original = text
+        )
+        mesh.show(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() })
+        if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four ready photos are included. Other attachments stay in the draft."
     }
     val canReviewImages = imageAllowed && imageFiles.size == selectedAttachments.size && imageFiles.size <= 8
     fun imageForm(explicit: Boolean): StudioForm? = studio.composer.resolve(
@@ -860,26 +896,46 @@ private fun ChatScreenContent(
         githubScrollMode = promptAnchor.mode
         promptAnchorRevision++
     }
-    StudioHost(
-        session = studio,
-        jobs = if (privateImages) chatImages else studioJobs,
-        privateMode = privateImages,
-        afterTurn = imageTurn,
-        owner = chatViewModel::prepareStudioRoom,
-        onAttach = chatViewModel::addSelectedFile,
-        onText = { text ->
-            studio.composer.clear()
-            chatViewModel.question.edit { replace(0, length, text) }
-            submitWithPermissions()
+    if (isLoaded && mesh.privateMode == privateImages) {
+        MeshStudio(
+            session = mesh,
+            owner = chatViewModel::prepareStudioRoom,
+            onText = { submitWithPermissions() },
+            onConcept = { description ->
+                studio.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
+            }
+        ) { row, form ->
+            chatViewModel.studioAccepted(row.roomId, row.title)
+            if (form.composer && chatViewModel.question.text.toString() == form.original) {
+                chatViewModel.question.edit { replace(0, length, "") }
+                studio.composer.clear()
+                form.photos.map { it.path }.filter { it.isNotBlank() }.forEach(chatViewModel::removeSelectedFile)
+            }
+            followChatBottom()
         }
-    ) { launch, job ->
-        chatViewModel.studioAccepted(job.roomId, job.request.prompt)
-        if (launch.composer && chatViewModel.question.text.toString() == launch.draft) {
-            chatViewModel.question.edit { replace(0, length, "") }
-            studio.composer.clear()
-            launch.originalFiles.forEach(chatViewModel::removeSelectedFile)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) {
+        StudioHost(
+            session = studio,
+            jobs = if (privateImages) chatImages else studioJobs,
+            privateMode = privateImages,
+            afterTurn = imageTurn,
+            owner = chatViewModel::prepareStudioRoom,
+            onAttach = chatViewModel::addSelectedFile,
+            onText = { text ->
+                studio.composer.clear()
+                chatViewModel.question.edit { replace(0, length, text) }
+                submitWithPermissions()
+            }
+        ) { launch, job ->
+            chatViewModel.studioAccepted(job.roomId, job.request.prompt)
+            if (launch.composer && chatViewModel.question.text.toString() == launch.draft) {
+                chatViewModel.question.edit { replace(0, length, "") }
+                studio.composer.clear()
+                launch.originalFiles.forEach(chatViewModel::removeSelectedFile)
+            }
+            followChatBottom()
         }
-        followChatBottom()
     }
     LaunchedEffect(studio.selectedJob, chatImages.firstOrNull()?.stage) {
         if (studio.selectedJob != null && chatImages.firstOrNull()?.id == studio.selectedJob && !hasNewerHistory) {
@@ -1245,8 +1301,11 @@ private fun ChatScreenContent(
                     }
                 }
                 if (visibleUserMessages.isEmpty() && !hasOlderHistory) {
+                    chatMeshes.asReversed().forEach { job ->
+                        item(key = "mesh-" + job.id) { MeshCard(job, mesh) }
+                    }
                     chatImages.asReversed().forEach { job ->
-                        item(key = "image-" + job.id) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) }
+                        item(key = "image-" + job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
                     }
                 }
                 itemsIndexed(
@@ -1258,8 +1317,11 @@ private fun ChatScreenContent(
                 ) { visibleIndex, message ->
                     val index = firstVisibleTurn + visibleIndex
                     if (index == 0 && !hasOlderHistory) {
+                        chatMeshes.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
+                            key(job.id) { MeshCard(job, mesh) }
+                        }
                         chatImages.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
-                            key(job.id) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) }
+                            key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
                         }
                     }
                     val pairKey = chatMessagePairKey(message, index)
@@ -1512,8 +1574,11 @@ private fun ChatScreenContent(
                             debugMode = debugMode
                         )
                     }
+                    chatMeshes.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
+                        key(job.id) { MeshCard(job, mesh) }
+                    }
                     chatImages.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
-                        key(job.id) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) }
+                        key(job.id) { androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) } }
                     }
                 }
                 if (hasNewerHistory) {
@@ -1883,8 +1948,18 @@ private fun ChatScreenContent(
                                 null
                             },
                             onLibrary = { studio.show(StudioLaunch(library = true)) },
-                            imageSettings = if (canReviewImages) {
-                                { StudioComposerControl(chatViewModel.question, studio, privateImages) { checkNotNull(imageForm(true)) } }
+                            onMeshes = if (meshReady) ::openMesh else null,
+                            imageSettings = if (meshReady || canReviewImages) {
+                                {
+                                    val hint by remember(chatViewModel) {
+                                        derivedStateOf { meshHint(chatViewModel.question.text.toString()) }
+                                    }
+                                    if (hint && meshReady) {
+                                        MeshButton { openMesh() }
+                                    } else if (canReviewImages) {
+                                        StudioComposerControl(chatViewModel.question, studio, privateImages) { checkNotNull(imageForm(true)) }
+                                    }
+                                }
                             } else {
                                 null
                             },
@@ -1933,7 +2008,11 @@ private fun ChatScreenContent(
                                 }
                             }
                         ) {
-                            if (!openImages(false)) submitWithPermissions()
+                            if (meshReady && meshCommand(chatViewModel.question.text.toString())) {
+                                openMesh()
+                            } else if (!openImages(false)) {
+                                submitWithPermissions()
+                            }
                         }
                     }
                     if (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED) {
@@ -4155,6 +4234,7 @@ fun ChatInputBox(
     stopInProgress: Boolean = false,
     diagnostics: ComposerInputDiagnostics? = null,
     onPickScanPage: (() -> Unit)? = null,
+    onMeshes: (() -> Unit)? = null,
     onImages: (() -> Unit)? = null,
     onLibrary: (() -> Unit)? = null,
     imageSettings: (@Composable () -> Unit)? = null,
@@ -4380,6 +4460,12 @@ fun ChatInputBox(
                                     Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.attach_file))
                                 }
                                 androidx.compose.material3.DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }, containerColor = composerColors.surface, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+                                    if (onMeshes != null) {
+                                        DropdownMenuItem(colors = attachmentItemColors, text = { Text("3D Studio Alpha") }, onClick = {
+                                            attachmentMenu = false
+                                            onMeshes()
+                                        })
+                                    }
                                     if (onImages != null) {
                                         DropdownMenuItem(colors = attachmentItemColors, text = { Text("Create or edit image") }, onClick = {
                                             attachmentMenu = false

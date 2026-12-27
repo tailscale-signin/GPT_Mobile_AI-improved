@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Open 3D Studio Alpha to inspect and save GLB files in chat. Use OpenRouter for text or photo generation, or run TRELLIS.2 and Blender through the paired Windows Gateway.",
     "Keep GitHub checks on the selected revision, resume large comparisons and preserve verified work when a connection drops or an answer reaches its length limit.",
     "Show Debug Mode capture status, session counts and backup progress, preserve local logging choices, and resume Android logs safely after private chats.",
     "Restore large chat histories in smaller batches, show record counts and keep Debug Mode and reporting choices on this device.",
@@ -21,6 +22,7 @@
     "Coordinate Android build 155, Windows Gateway 18.1.8 and the six independent 1.0.1 plugins. The stable Android build remains the Latest release."
   ],
   "limitations": [
+    "3D Studio is experimental. Local generation requires ComfyUI and TRELLIS.2 weights. Local renders and conversions require Blender. Check meshes and scale before production or printing.",
     "Unified Reliability v2 is not complete. Seven of the 18 Gateway end-to-end scenarios still lack passing evidence.",
     "Location, microphone, memory, online image generation and remote tools depend on your permissions and provider setup. External providers may charge for requests.",
     "Automated checks cannot confirm performance, model availability or voice timing on your phone. Windows installation, pairing, local GPU inference and live provider behaviour still need device testing.",

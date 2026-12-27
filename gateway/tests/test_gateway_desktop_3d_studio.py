@@ -1,0 +1,319 @@
+"""3D Studio API, encrypted journal, dispatch, restart and signed proxy regression cases."""
+import base64
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import uuid
+import zlib
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+import httpx
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from desktop.control_server import ControlError, proxy_permission
+from gateway_security import DeviceStore
+from v14.config import Config
+from v14.identity import Admission
+from v14.image_comfy import ImageError, MIB, PNG
+from v14.inference_scheduler import FairInferenceScheduler
+from v14.mesh_comfy import ENCODERS, MASK, SHAPE, TEXTURE, WEIGHTS, MeshComfy, local_port, mesh_progress
+from v14.mesh_jobs import MeshJobs
+from v14.mesh_routes import install_mesh_routes
+from v14.service import LoadGuard, ServiceState
+
+ROOT = '/gateway/3d'
+JOBS = ROOT + '/jobs'
+UID = '8fe31bd2-391a-4944-8875-023f051adc82'
+JOB = JOBS + '/' + UID
+FILE = JOB + '/artifacts/model.glb'
+OWNER = {'Tailscale-User-Login': 'owner'}
+OTHER = {'Tailscale-User-Login': 'second'}
+
+
+def png():
+    def chunk(key, data):
+        return struct.pack('>I', len(data)) + key + data + struct.pack('>I', zlib.crc32(key + data))
+    return (PNG + chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 2, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress((b'\x00' + b'\x33\x44\x55' * 2) * 2)) + chunk(b'IEND', b''))
+
+
+def model():
+    positions = struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    body = positions + png()
+    body += bytes(-len(body) % 4)
+    header = json.dumps(dict(asset=dict(version='2.0'), buffers=[dict(byteLength=len(body))],
+        bufferViews=[dict(buffer=0, byteLength=36), dict(buffer=0, byteOffset=36, byteLength=len(png()))],
+        accessors=[dict(bufferView=0, componentType=5126, count=3, type='VEC3')],
+        meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])], nodes=[dict(mesh=0)],
+        images=[dict(bufferView=1, mimeType='image/png')])).encode()
+    header += b' ' * (-len(header) % 4)
+    return struct.pack('<4sIII4s', b'glTF', 2, len(body) + len(header) + 28, len(header), b'JSON') + header + \
+        struct.pack('<I4s', len(body), b'BIN\x00') + body
+
+
+REQUEST = dict(id=UID, operation='generate', input=base64.b64encode(png()).decode('ascii'), faces=14000, seed=90)
+
+
+class Backend:
+    def __init__(self):
+        self.posts = []
+        self.cancelled = []
+        self.started = threading.Event()
+        self.hold = self.lost = self.wrong_output = self.missing = False
+        self.output = model()
+
+    def dispatch(self, request):
+        path = request.url.path
+        if path == '/system_stats':
+            response = dict(devices=[dict(name='Test GPU', type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
+        elif path.startswith('/models/'):
+            response = dict(diffusion_models=[] if self.missing else [WEIGHTS],
+                            vae=[SHAPE, TEXTURE], background_removal=[MASK], clip_vision=[ENCODERS[0]])[path.split('/')[-1]]
+        elif path.startswith('/object_info/'):
+            response = {path.split('/')[-1]: {}}
+        elif path == '/upload/image':
+            name = request.read().split(b'filename="')[1].split(b'"')[0].decode()
+            response = dict(type='input', subfolder='', name=name)
+        elif path == '/prompt':
+            payload = json.loads(request.read())
+            self.posts.append(payload)
+            self.started.set()
+            if self.lost:
+                raise httpx.ReadTimeout('test-only')
+            response = dict(prompt_id=payload['prompt_id'])
+        elif path.startswith('/history/'):
+            uid = path.split('/')[-1]
+            filename = ('nexus_' + uid + '_00001_.glb') if not self.wrong_output else 'nexus_other_00001_.glb'
+            files = [dict(type='output', subfolder='', filename=filename)]
+            response = {} if self.hold else {uid: dict(status=dict(status_str='success'), outputs={'save': {'3d': files}})}
+        elif path.startswith('/api/jobs/') and path.endswith('/cancel'):
+            self.cancelled.append(path)
+            response = {'cancelled': True}
+        elif path == '/view':
+            return httpx.Response(200, content=self.output)
+        else:
+            raise AssertionError(path)
+        return httpx.Response(200, json=response)
+
+    def client(self, port):
+        class LocalMesh(MeshComfy):
+            @contextmanager
+            def observe(self, client_id):
+                yield lambda _: None
+        client = LocalMesh(port)
+        client.client.close()
+        client.client = httpx.Client(transport=httpx.MockTransport(self.dispatch), base_url=f'http://127.0.0.1:{port}')
+        return client
+
+
+class StudioTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.runtime = SimpleNamespace(GATEWAY_JOB_DB_PATH=self.root / 'data' / 'jobs.sqlite',
+            gateway_conversations=SimpleNamespace(gateway_id=lambda: 'gateway-1'),
+            selected_model_scheduler=FairInferenceScheduler())
+        self.backend = Backend()
+        self.allowed = True
+        self.rendered = []
+
+    def render(self, source, operation, options, cancelled):
+        self.rendered.append((source, operation, options))
+        return png(), 'preview.png', 'image/png', dict(operation=operation)
+
+    def client(self, shared=False):
+        app = FastAPI()
+        config = Config(mode='open_network', management_token='local-control') if shared else Config(
+            mode='trusted_proxy', trusted_users={name: dict(principalId=name, scopes=['chat', 'tools'] if
+            name != 'limited' else ['chat']) for name in ('owner', 'second', 'limited')}).validate()
+        app.add_middleware(LoadGuard, config=config, state=ServiceState())
+        app.add_middleware(Admission, config=config, store=DeviceStore(self.root / 'auth.db'))
+        def factory(runtime, check):
+            return MeshJobs(runtime, check, adapter=self.backend.client, renderer=self.render)
+        install_mesh_routes(app, self.runtime, lambda _: self.allowed, factory)
+        return TestClient(app, base_url='http://127.0.0.1:8090', client=('127.0.0.1', 1234),
+                          headers={} if shared else OWNER)
+
+    def wait(self, c, status='completed', path=JOB):
+        for _ in range(200):
+            info = c.get(path).json()
+            if info.get('status') == status:
+                return info
+            if info.get('status') in ('failed', 'completed', 'cancelled'):
+                self.fail(str(info))
+            time.sleep(.03)
+        self.fail(str(info))
+
+    def test_owned_generation_and_duplicate_receipt_after_restart(self):
+        self.backend.lost = True
+        with self.client() as client:
+            self.assertTrue(client.get('/v1' + ROOT + '/models').json()['comfyui'])
+            self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 200)
+            status = self.wait(client)
+            self.assertEqual(status['metadata']['triangles'], 1)
+            self.assertEqual(status['device'], 'Test GPU')
+            self.assertEqual(status['metadata']['device'], 'Test GPU')
+            self.assertEqual(status['artifacts'][0]['sha256'], hashlib.sha256(model()).hexdigest())
+            self.assertEqual(client.get(FILE).content, model())
+            self.assertEqual(client.get(JOBS, headers=OTHER).json(), {'jobs': []})
+            self.assertEqual(client.get(FILE, headers=OTHER).status_code, 404)
+            self.assertEqual(client.post(JOB + '/cancel', headers=OTHER).status_code, 404)
+            self.assertEqual(client.post(JOBS, json=dict(REQUEST, seed=20)).status_code, 409)
+            graph = self.backend.posts[0]['prompt']
+            self.assertEqual(graph['reduce']['inputs']['target_face_count'], 14000)
+            self.assertEqual(graph['shape']['inputs']['seed'], 90)
+            self.assertEqual(graph['save']['class_type'], 'SaveGLB')
+            self.assertEqual(graph['shape_stage']['inputs']['voxel'], ['voxel', 0])
+            self.assertEqual(graph['remesh']['inputs']['sign_mode.qef'], False)
+            self.assertNotIn('Trellis2UpsampleStage', [v['class_type'] for v in graph.values()])
+            self.assertNotIn('http:', json.dumps(graph))
+        data = MeshJobs.path(self.runtime).read_bytes()
+        self.assertNotIn(model(), data)
+        self.assertNotIn(UID.encode(), data)
+        with self.client() as client:
+            self.assertEqual(client.post(JOBS, json=REQUEST).json()['status'], 'completed')
+            self.assertEqual(client.get(FILE).content, model())
+            self.assertEqual(client.post(JOB + '/forget').json(), {'forgotten': True})
+            self.assertEqual(client.get(JOB).status_code, 404)
+        self.assertEqual(len(self.backend.posts), 1)
+
+    def test_reconnect_to_running_id_then_cancel_by_prompt(self):
+        self.backend.hold = True
+        with self.client() as client:
+            self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 200)
+            self.assertTrue(self.backend.started.wait(5))
+        self.assertEqual(self.backend.cancelled, [])
+        with self.client() as client:
+            self.assertEqual(client.get(JOB).json()['status'], 'running')
+            client.post(JOB + '/cancel')
+            self.wait(client, 'cancelled')
+            self.assertEqual(client.get(FILE).status_code, 404)
+        self.assertEqual(len(self.backend.posts), 1)
+        self.assertEqual(self.backend.cancelled, ['/api/jobs/' + self.backend.posts[0]['prompt_id'] + '/cancel'])
+
+    def test_blender_job_and_queue_cancellation(self):
+        self.backend.hold = True
+        with self.client() as client:
+            body = dict(id=UID, operation='render', input=base64.b64encode(model()).decode(), options=dict(size=128))
+            self.assertEqual(client.post(JOBS, json=body).status_code, 200)
+            self.wait(client)
+            self.assertEqual(client.get(JOB + '/artifacts/preview.png').content, png())
+            self.assertEqual(self.rendered[0][2]['size'], 128)
+            client.post(JOBS, json=dict(REQUEST, id=str(uuid.uuid4())))
+            self.assertTrue(self.backend.started.wait(5))
+            uid = str(uuid.uuid4())
+            self.assertEqual(client.post(JOBS, json=dict(body, id=uid)).status_code, 200)
+            self.assertEqual(client.post(JOBS + '/' + uid + '/cancel').json()['status'], 'cancelled')
+            self.assertEqual(len(self.rendered), 1)
+
+    def test_no_cloud_no_unknown_files_no_untrusted_operations(self):
+        with self.client() as client:
+            self.backend.missing = True
+            self.assertFalse(client.get(ROOT + '/models').json()['comfyui'])
+            for body in (dict(REQUEST, workflow={}), dict(REQUEST, texture_size=8192), dict(REQUEST, operation='shell'),
+                         dict(REQUEST, faces=True), dict(REQUEST, input='incomplete'), dict(REQUEST, operation='render')):
+                self.assertEqual(client.post(JOBS, json=body).status_code, 400)
+            self.assertEqual(client.post(JOBS, json=REQUEST, headers={'X-Gateway-Conversation-Retention': 'none'}).status_code, 409)
+            self.assertEqual(client.get(JOBS, headers={'Tailscale-User-Login': 'limited'}).status_code, 403)
+            self.assertEqual(client.post(JOBS, json=REQUEST, headers={'X-Gateway-Installation-Id': 'mismatched',
+                             'X-Gateway-Principal-Id': 'tailnet:owner'}).status_code, 409)
+            self.assertEqual(self.backend.posts, [])
+            self.backend.missing = False
+            self.backend.wrong_output = True
+            client.post(JOBS, json=REQUEST)
+            self.wait(client, 'failed')
+            self.assertEqual(client.get(FILE).status_code, 404)
+        with patch.dict(os.environ, {'NEXUS_COMFYUI_URL': 'https://renderer.invalid:8188'}):
+            with self.assertRaises(ImageError):
+                local_port()
+
+    def test_proxy_and_local_manager_are_scoped(self):
+        for path, verb in ((JOBS, 'POST'), (FILE, 'GET'), (JOBS, 'GET'), (JOB + '/forget', 'POST')):
+            proxy_permission(path, verb, {}, {'role': 'owner', 'repositories': '[]'})
+            with self.assertRaises(ControlError):
+                proxy_permission(path, verb, {}, {'role': 'guest', 'repositories': '[]'})
+        for path in (JOB + '/artifacts/../name', JOB + '/artifacts/a%2Fb', JOB + '/other'):
+            with self.assertRaises(ControlError):
+                proxy_permission(path, 'GET', {}, {'role': 'owner', 'repositories': '[]'})
+        with self.client(shared=True) as client:
+            self.assertEqual(client.get(JOBS).status_code, 403)
+            self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'wrong'}).status_code, 401)
+            self.assertEqual(client.get(JOBS, headers={'X-Gateway-Management': 'local-control'}).status_code, 200)
+
+    def test_progress_uses_prompt_and_node_identity(self):
+        frame = json.dumps(dict(type='progress', data=dict(prompt_id=UID, node='shape', value=10, max=20)))
+        self.assertIsNone(mesh_progress(frame, 'other'))
+        self.assertEqual(mesh_progress(frame, UID)[0], 37)
+
+    def test_native_dispatch_manager_and_save_only_verified_artifacts(self):
+        from desktop.mesh_studio import manager_request
+        from desktop.native_bridge import dispatch
+        source = self.root / 'asset.png'
+        source.write_bytes(png())
+
+        with self.client(shared=True) as client:
+            class SupervisorHTTP:
+                def request(self, method, url, **kw):
+                    return client.request(method, url, headers=kw['headers'], json=kw['json'])
+
+                @contextmanager
+                def get(self, url, **kw):
+                    response = client.get(url, headers=kw['headers'])
+                    yield SimpleNamespace(status_code=response.status_code, iter_content=response.iter_bytes)
+
+            supervisor = SimpleNamespace(http=SupervisorHTTP(), token='local-control', root=self.root,
+                                         cfg={'bind_host': '127.0.0.1', 'port': 8090})
+
+            def transport(root, action, payload):
+                self.assertEqual(action, 'gateway-3d-studio')
+                self.assertNotIn('path', payload)
+                self.assertNotIn('input', payload)
+                return {'result': manager_request(supervisor, payload)}
+
+            def run(action, **kw):
+                return dispatch(self.root, 'gateway-3d-studio', dict(action=action, **kw), None)
+
+            with patch('desktop.native_bridge.request', transport), patch.object(Path, 'home', return_value=self.root):
+                self.assertTrue(run('models')['comfyui'])
+                with self.assertRaises(ValueError):
+                    run('submit', id=UID, operation='generate', path='relative.png')
+                run('submit', id=UID, operation='generate', path=str(source), options={}, faces=10000)
+                for _ in range(150):
+                    if run('read', id=UID)['status'] == 'completed':
+                        break
+                    time.sleep(.05)
+                self.assertEqual(run('jobs')['jobs'][0]['status'], 'completed')
+                result = Path(run('save', id=UID)['path'])
+                self.assertEqual(result.parent, self.root / 'Documents' / 'NexusAI-3D')
+                self.assertEqual(result.read_bytes(), model())
+                self.assertNotEqual(result, Path(run('save', id=UID)['path']))
+                self.assertFalse(list(self.root.glob('studio-3d-*.bin')))
+
+    @unittest.skipUnless(os.getenv('NEXUS_TEST_BLENDER') == '1', 'Set NEXUS_TEST_BLENDER=1 for real Blender.')
+    def test_real_blender_over_gateway(self):
+        from test_mesh_blender import tetrahedron
+        from v14.mesh_blender import process_glb
+        self.render = process_glb
+        with self.client() as client:
+            body = dict(id=UID, operation='render', input=base64.b64encode(tetrahedron()).decode('ascii'),
+                        options=dict(size=128, samples=1, device='cpu'))
+            self.assertEqual(client.post(JOBS, json=body).status_code, 200)
+            for _ in range(180):
+                status = client.get(JOB).json()
+                if status['status'] not in ('queued', 'running'):
+                    break
+                time.sleep(.3)
+            self.assertEqual(status['status'], 'completed', status)
+            self.assertTrue(client.get(JOB + '/artifacts/preview.png').content.startswith(PNG))

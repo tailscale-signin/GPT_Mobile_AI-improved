@@ -157,6 +157,13 @@ internal class StudioTransport(
         PrivacyModeStore.requireUnprotectedTransport()
         require(path.startsWith("/") && !path.startsWith("//") && '\\' !in path && '#' !in path)
         require(path.split('/').none { it == "." || it == ".." })
+        val meshAlpha = route == StudioRoute.OPENROUTER && (path == "/alpha/3d" || path.startsWith("/alpha/3d/"))
+        val origin = if (meshAlpha) {
+            require(base == "https://openrouter.ai/api/v1")
+            base.removeSuffix("/v1")
+        } else {
+            base
+        }
         val encoded = body?.toString().orEmpty()
         val config = if (route == StudioRoute.GATEWAY) checkNotNull(profile).engineeringConfig() else null
         authorize()
@@ -173,7 +180,7 @@ internal class StudioTransport(
             val key = ApiCredentialRotator.parseKeys(profile?.token).firstOrNull()
             val longRequest = verb == HttpMethod.Post && route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER)
             try {
-                (signed?.http ?: http).prepareRequest(signed?.endpoint ?: base + path) {
+                (signed?.http ?: http).prepareRequest(signed?.endpoint ?: origin + path) {
                     method = verb
                     when (route) {
                         StudioRoute.GEMINI -> {
@@ -208,7 +215,8 @@ internal class StudioTransport(
                         setBody(encoded)
                     }
                 }.execute { response ->
-                    if (!response.status.isSuccess()) throw StudioHttpFailure(response.status.value)
+                    val artifactRedirect = meshAlpha && verb == HttpMethod.Get && path.endsWith("/content") && response.status.value == 302
+                    if (!response.status.isSuccess() && !artifactRedirect) throw StudioHttpFailure(response.status.value)
                     read(response)
                 }
             } catch (e: CancellationException) {
@@ -249,6 +257,15 @@ internal object StudioDownloads {
                     }
                 }
             }
+        }
+    }
+
+    suspend fun mesh(value: String, read: suspend (HttpResponse) -> Unit) {
+        PrivacyModeStore.requireUnprotectedTransport()
+        require(allowed(value))
+        client.prepareGet(value).execute { response ->
+            check(response.status.value == 200)
+            read(response)
         }
     }
 

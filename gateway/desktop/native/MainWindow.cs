@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private readonly WrapPanel sections = new();
     private static readonly Dictionary<string, string[]> Sections = new()
     {
-        ["Marketplace"] = ["Plugins", "Starter packs", "Installed", "Image Studio", "Web & PDF"],
+        ["Marketplace"] = ["Plugins", "Starter packs", "Installed", "Image Studio", "3D Studio", "Web & PDF"],
         ["Jobs"] = ["Tasks", "Schedules", "Approvals"],
         ["Diagnostics"] = ["Overview", "Performance", "Failures", "Events", "Benchmarks", "Reports"],
         ["Tools"] = ["Capabilities", "GitHub", "Coding agents", "Repositories", "Tests and release checks", "Environments", "Add-ons / MCP", "Analysis"],
@@ -494,6 +494,13 @@ public partial class MainWindow : Window
                     UpdateLayout();
                     if ((plugins.SelectedItem as ListBoxItem)?.Tag is not JsonObject entry || entry.Text("id") != "word-count")
                         throw new InvalidOperationException("Marketplace search did not select the requested plugin.");
+                    Navigate("Marketplace/3D Studio");
+                    await SettleSmokeReads(); UpdateLayout();
+                    if (!Ui.Descendants<ListBox>(page).Any(list =>
+                            System.Windows.Automation.AutomationProperties.GetName(list) == "3D Studio jobs on this PC"))
+                        throw new InvalidOperationException("3D Studio did not open from Marketplace.");
+                    Navigate("Marketplace/Plugins");
+                    await SettleSmokeReads(); UpdateLayout();
                 }
                 if (name == "Devices" && !Ui.Descendants<Button>(page).Any(button =>
                         System.Windows.Automation.AutomationProperties.GetName(button) == "Show pairing code"))

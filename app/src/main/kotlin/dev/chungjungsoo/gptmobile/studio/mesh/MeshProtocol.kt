@@ -1,0 +1,215 @@
+package dev.chungjungsoo.gptmobile.studio.mesh
+
+import java.util.UUID
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+
+internal const val MESH_PATH = "/gateway/3d"
+internal const val ROUTER_3D = "/alpha/3d"
+internal const val HY_MODEL = "tencent/hy-3d-3.6"
+internal const val INPUT_LIMIT = 32 * 1024 * 1024
+internal const val GLB_LIMIT = 64 * 1024 * 1024
+internal val meshViews = listOf("Front", "Back", "Left", "Right")
+internal val meshOps = linkedMapOf(
+    "generate" to "Generate model", "render" to "Render PNG", "turntable" to "Turntable frames",
+    "lod" to "Reduce triangles", "remesh" to "Retopologize", "bake" to "UV unwrap & bake",
+    "obj" to "OBJ + materials", "fbx" to "FBX", "blend" to "Blender project", "stl" to "STL",
+    "3mf" to "3MF", "usdz" to "USDZ"
+)
+internal val meshExtensions = mapOf(
+    "render" to "png", "turntable" to "zip", "obj" to "zip", "generate" to "glb",
+    "lod" to "glb", "remesh" to "glb", "bake" to "glb", "fbx" to "fbx", "blend" to "blend",
+    "stl" to "stl", "3mf" to "3mf", "usdz" to "usdz"
+)
+private val meshTerms = Regex("""(?i)(?:^/3d\b|\b(?:3[ -]?d|mesh|retopolog\w*|low[ -]?poly|high[ -]?poly|game asset|blender (?:asset|model)|model this|sculpt|glb|gltf|fbx|stl|usdz)\b)""")
+private val meshRequest = Regex("""(?i)^\s*(?:(?:please|can you|could you)\s+)?(?:create|make|build|generate|convert|model|sculpt|turn|design)\b""")
+
+internal fun meshHint(text: String) = meshTerms.containsMatchIn(text.take(4000))
+internal fun meshCommand(text: String): Boolean {
+    val prompt = text.trim()
+    return prompt.equals("/3d", true) ||
+        prompt.startsWith("/3d ", true) ||
+        (
+            meshRequest.containsMatchIn(prompt) &&
+                meshHint(prompt) &&
+                !prompt.endsWith('?') &&
+                !Regex("""(?i)\b(?:image|photo|picture|illustration|render) of\b""").containsMatchIn(prompt)
+            )
+}
+
+@Serializable
+internal data class MeshEngine(
+    val uid: String,
+    val authority: String,
+    val name: String,
+    val cloud: Boolean,
+    val operations: List<String>,
+    val textPrice: String = "",
+    val imagePrice: String = "",
+    val pbr: Boolean = false,
+    val multi: Boolean = false,
+    val minFaces: Int = 3000,
+    val maxFaces: Int = 200000,
+    val limit: Int = INPUT_LIMIT
+) {
+    fun price(photos: Int) = if (photos > 0) imagePrice else textPrice
+}
+
+@Serializable
+internal data class MeshOptions(
+    val faces: Int = 20000,
+    val texture: Int = 1024,
+    val seed: Int = 42,
+    val pbr: Boolean = true,
+    val device: String = "auto",
+    val frames: Int = 24,
+    val samples: Int = 16
+)
+
+@Serializable
+internal data class MeshRecord(
+    val id: String = UUID.randomUUID().toString(),
+    val roomId: Int = 0,
+    val roomCreated: Long = 0,
+    val afterTurn: Int = 0,
+    val created: Long = System.currentTimeMillis(),
+    val title: String,
+    val engine: MeshEngine? = null,
+    val operation: String = "import",
+    val options: MeshOptions = MeshOptions(),
+    val parent: String = "",
+    val refs: Int = 0,
+    val phase: String = "queued",
+    val remote: String = "",
+    val status: String = "Waiting to start",
+    val percent: Int? = null,
+    val file: String = "",
+    val favourite: Boolean = false,
+    val collection: String = "",
+    val receipt: String = ""
+) {
+    val active: Boolean get() = phase in setOf("queued", "sending", "running", "downloading")
+    val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty()
+    val extension: String get() = file.substringAfterLast('.', "")
+}
+
+internal fun JsonObject.str(k: String): String = (get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
+internal fun JsonObject.obj(k: String) = get(k) as? JsonObject ?: JsonObject(emptyMap())
+internal fun JsonObject.arr(k: String) = get(k) as? JsonArray ?: JsonArray(emptyList())
+internal fun safeRemote(id: String, cloud: Boolean): String {
+    require(if (cloud) id.matches(Regex("3d-[a-zA-Z0-9_-]{1,100}")) else id == UUID.fromString(id).toString())
+    return id
+}
+
+internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean): MeshEngine {
+    if (!cloud) {
+        val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter { it in meshOps }
+        return MeshEngine(uid, authority, name, false, ops, minFaces = 100, limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT))
+    }
+    val model = doc.arr("data").filterIsInstance<JsonObject>().single { it.str("id") == HY_MODEL }
+    val params = model.obj("supported_parameters")
+    require(JsonPrimitive("glb") in params.obj("output_format").arr("values"))
+    val price = model.obj("pricing")
+    fun usd(key: String) = price.str(key).takeIf { it.matches(Regex("[0-9]{1,6}([.][0-9]{1,8})?")) }.orEmpty()
+    val limits = params.obj("face_count")
+    return MeshEngine(
+        uid, authority, name, true, listOf("generate"), usd("request"), usd("image_request"),
+        "enable_pbr" in params, "images" in params, maxOf(3000, limits.str("min").toInt()),
+        minOf(200000, limits.str("max").toInt())
+    )
+}
+
+internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonObject(emptyMap())): JsonObject = buildJsonObject {
+    val target = requireNotNull(engine)
+    require(operation in target.operations && operation in meshOps && data.size == refs)
+    require(options.faces in target.minFaces..target.maxFaces && options.texture in listOf(512, 1024, 2048))
+    if (target.cloud) {
+        require(operation == "generate" && target.price(refs).isNotBlank())
+        put("model", HY_MODEL)
+        put("output_format", "glb")
+        put("face_count", options.faces)
+        if (target.pbr) put("enable_pbr", options.pbr)
+        if (routing.isNotEmpty()) put("provider", routing)
+        if (refs == 0) {
+            require(title.isNotBlank() && title.length <= 1024)
+            put("prompt", title)
+        } else {
+            require(refs in 1..(if (target.multi) 4 else 1))
+            fun url(i: Int) = "data:image/png;base64," + data[i]
+            put("image_url", url(0))
+            if (refs > 1) {
+                put(
+                    "images",
+                    buildJsonArray {
+                        for (i in 1 until refs) {
+                            add(
+                                buildJsonObject {
+                                    put("role", meshViews[i].lowercase() + "_view")
+                                    put("url", url(i))
+                                }
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    } else {
+        put("id", safeRemote(id, false))
+        put("operation", operation)
+        put("input", data.single())
+        if (operation == "generate") {
+            put("faces", options.faces)
+            put("texture_size", options.texture)
+            put("seed", options.seed)
+        } else {
+            put(
+                "options",
+                buildJsonObject {
+                    when (operation) {
+                        "render", "turntable" -> {
+                            put("device", options.device)
+                            put("size", if (operation == "render") options.texture else minOf(1024, options.texture))
+                            put("samples", options.samples)
+                            if (operation == "turntable") put("frames", options.frames)
+                        }
+                        "lod", "remesh" -> put("targetTriangles", options.faces)
+                        "bake" -> put("size", options.texture)
+                    }
+                }
+            )
+        }
+    }
+}
+
+internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
+    require(remote.isNotBlank() && doc.str("id") == remote)
+    val state = doc.str("status")
+    val pct = doc.str("progress").toIntOrNull()?.coerceIn(0, 100)
+    return when (state) {
+        "completed" -> copy(phase = "downloading", status = "Saving output", percent = 100)
+        "failed", "expired", "cancelled" -> copy(
+            phase = "failed",
+            status = when (state) {
+                "expired" -> "Provider file expired"
+                "cancelled" -> "Cancelled on Gateway"
+                else -> if (engine?.cloud == true) "Provider failed to create a model" else doc.str("message").take(150).ifBlank { "Local processing failed" }
+            }
+        )
+        "queued", "running", "in_progress" -> copy(
+            phase = "running",
+            percent = pct,
+            status = when {
+                state == "queued" -> "Queued"
+                doc.str("status_detail") == "finalizing" -> "Finalizing"
+                else -> "Processing"
+            }
+        )
+        else -> error("Unknown 3D job state")
+    }
+}

@@ -400,6 +400,9 @@ def retry_settings(root, args, pending):
 
 
 def dispatch(root, action, args, output):
+    if action == 'gateway-3d-studio':
+        from desktop.mesh_studio import native_request
+        return native_request(root, args, request)
     if action == 'gateway-image-studio':
         from desktop.image_setup import configure
         return configure(root, args, lambda note: emit('activity', {'message': note}, output))
@@ -767,6 +770,7 @@ def serve(root, incoming=sys.stdin, output=sys.stdout):
             safe = 'Gateway has no receipt for the original settings command. Review the saved change and use Retry original change to recover it explicitly.'
         if isinstance(error, ManagerRequestError):
             safe = {
+                'studio_3d_unavailable': 'Check Gateway and the selected 3D Studio file. Refresh jobs before retrying.',
                 'automatic_gateway_disabled': 'Turn on Automatic in AI settings, then try again.',
                 'private_network_required': 'Enable a private connection on this PC, then try again.',
                 'control_listener_unavailable': 'Start Gateway and enable Android controls on this PC.'

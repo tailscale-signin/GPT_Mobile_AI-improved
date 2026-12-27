@@ -1,0 +1,106 @@
+# Nexus AI 3D Studio Alpha
+
+Start with a static prop such as a ceramic mug. You can inspect an existing GLB on Android, generate one from a description or photo through OpenRouter, or keep a single-photo job on a paired Windows PC. Blender on the PC can then produce renders, lighter meshes and exports. Image Studio remains available to make reference images.
+
+| Goal | Where it runs | What to install or connect |
+| --- | --- | --- |
+| Open and inspect a GLB | Android | Nexus AI with 3D Studio and OpenGL ES 3.0 for the preview |
+| Create from text or one to four pictures | OpenRouter Global | Enabled OpenRouter profile with credits and 3D model access |
+| Generate a textured GLB from one image | Windows Gateway | Local GPU, ComfyUI and five model files |
+| Render, convert or process an existing GLB | Windows Gateway | Blender with the required importer, exporter or Cycles support |
+
+The four stages work independently. To try the viewer without any provider charges or PC setup, start at stage 1. For an existing prop and a local render, use stages 1 and 4.
+
+## 1. Import, inspect and organize on Android
+
+1. Open the chat attachment menu and choose **3D Studio Alpha**, or choose **Open 3D Studio Alpha** from Studio. In a supported composer, `/3d` also opens the tool.
+2. Select **Import GLB** and pick a self-contained binary glTF 2.0 file. Drag to orbit, pinch to zoom, adjust **Light**, or tap **Spin** and **Reset**. Switch between **Material**, **Clay** and **Wireframe**. Look at the underside, silhouette, thin parts, texture seams and back of the object.
+3. Check the triangle and vertex counts, materials, textures and dimensions in metres. Dimensions describe the file. A single picture cannot establish real-world scale.
+4. In **Library**, edit the name and collection, add favourites and search titles or collections. Processed copies link back to the source through **Related versions**. Use **Save GLB** or **Share** to keep an independent copy before deleting the chat or clearing app data.
+
+Use static triangles, the first UV set and embedded PNG or JPEG textures. The phone accepts GLBs up to 64 MiB, 500,000 vertices and 500,000 triangles, with additional limits on materials, textures and scene complexity. Export without animation, skinning, morph targets, sparse accessors, Draco, Meshopt or external resources. The interactive preview approximates materials. Check important assets in the target application under fresh lighting.
+
+Private and temporary chats allow local viewing only. Their session library is separate. Files saved or shared outside the session can persist.
+
+## 2. Create with OpenRouter on Android
+
+Use a normal chat. Select **Create → OpenRouter** and choose an enabled Global profile. Model discovery checks the current account for `tencent/hy-3d-3.6`, GLB support, face range, optional PBR and available pricing. It sends no asset for generation.
+
+- **Text** — Describe a single object in up to 1,024 characters. For example, “A glazed blue ceramic mug with a wide handle and a plain cream interior.”
+- **Images** — Add front, back, left and right references in that order, keeping the subject and proportions consistent. With pictures attached, the text field names the asset locally. To use only a description, remove the photos. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
+
+Choose a face target, enable PBR if offered and review the displayed base price in USD. Extra views and options can change the final charge. **Send to OpenRouter · Paid** sends the selected input to OpenRouter. Local Gateway processing never switches to this paid route automatically. The alpha API uses the Global region and does not offer zero data retention. Profiles requiring it are blocked.
+
+Keep the original profile available until the GLB downloads. **Stop waiting** stops local tracking. A submitted provider job may still complete and incur a charge. **Resume tracking** checks an existing job ID. If submission was uncertain and there is no ID, check provider activity before creating a new job. See [OpenRouter 3D Generation Alpha](https://openrouter.ai/docs/guides/overview/multimodal/3d-generation) for current availability, charges and retention.
+
+## 3. Generate locally with TRELLIS.2 on Windows
+
+Use matching Android and Windows Gateway builds containing 3D Studio. Start Gateway with durable jobs enabled. To submit from the phone, connect an authorized owner profile and choose **Check Gateway**. The shared network listener alone cannot submit 3D jobs. On the PC use **Marketplace → 3D Studio → Refresh engines and jobs**. The PC and each paired device have separate job lists.
+
+### Install ComfyUI
+
+1. Download [ComfyUI Portable for Windows](https://docs.comfy.org/installation/comfyui_portable_windows). For a desktop RTX 5070 Ti, choose the modern NVIDIA build. Extract the complete archive to a writable local folder. Keep the included Python environment separate from Gateway and llama.cpp.
+2. Use an up-to-date stable ComfyUI build. Native TRELLIS.2 [arrived in 0.34.0](https://blog.comfy.org/p/trellis2-and-pixal3d-are-now-native). This workflow also needs current mesh-processing nodes, client-assigned prompt IDs and per-job cancellation. The initial release number alone does not guarantee compatibility. Portable includes `update\update_comfyui_stable.bat`.
+3. Download the five files below from the linked Comfy Org repositories. Place them directly in the indicated subfolders of `ComfyUI_windows_portable\ComfyUI\models\`. Create missing folders. Allow roughly 9 GB for weights, plus space for ComfyUI, its dependencies, working data and exports.
+4. Start `run_nvidia_gpu.bat`. Keep that process running and verify [the local ComfyUI page](http://127.0.0.1:8188) opens on the PC. Restart ComfyUI after changing weights. Leave it bound to loopback. Only the authenticated Gateway needs to be reachable from the phone.
+
+| Folder under `models` | Exact filename |
+| --- | --- |
+| [diffusion_models](https://huggingface.co/Comfy-Org/TRELLIS.2/tree/main/diffusion_models) | `trellis_2_int8_convrot.safetensors` |
+| [vae](https://huggingface.co/Comfy-Org/TRELLIS.2/tree/main/vae) | `trellis_2_shape_vae_bf16.safetensors` |
+| [vae](https://huggingface.co/Comfy-Org/TRELLIS.2/tree/main/vae) | `trellis_2_texture_vae_bf16.safetensors` |
+| [clip_vision](https://huggingface.co/Comfy-Org/TRELLIS.2/tree/main/clip_vision) | `dino_v3_vit_l.safetensors` |
+| [background_removal](https://huggingface.co/Comfy-Org/BiRefNet/tree/main/background_removal) | `birefnet.safetensors` |
+
+The [alternative vision encoder](https://huggingface.co/Comfy-Org/Pixal3D/tree/main/clip_vision) is `dino_v3_L_naf_fp32.safetensors`. Install one encoder. Gateway submits its own fixed TRELLIS.2 graph, so the Pixal3D diffusion checkpoint in [ComfyUI’s combined tutorial](https://docs.comfy.org/tutorials/3d/trellis2) is unnecessary here. Review each model's terms, including the [DINOv3 licence](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md), before redistribution.
+
+For a different port, set the Windows user environment variable `NEXUS_COMFYUI_URL` to the full loopback address, for example `http://127.0.0.1:8190`. The running server must use the same port. Restart the Gateway supervisor after environment changes. Remote endpoints, authentication details in URLs and extra URL paths are rejected.
+
+### Run the first generation
+
+Use one centred, well-lit object on a simple background. On Android choose **Create → Add front image → Check Gateway → Run on Gateway**. On Windows choose the generation tool and **Choose file and run locally**, then select a PNG. Local generation takes a picture. For a text concept, make a reference in Image Studio first and check where that reference will be processed.
+
+Start with **20,000 faces**, **1,024 px textures** and **seed 42**. The native INT8 workflow uses a 512-resolution shape stage, remeshing, triangle reduction, UV unwrapping and texture baking. The target face count is approximate. The final result is a textured GLB. The workflow does not use the high-resolution shape upsampling branch.
+
+The 16 GB RTX 5070 Ti is a pilot target. [An independent Windows example](https://digitalgarden.si/blog/comfyui-3d-workflow/) demonstrates this reduced approach. [Microsoft’s reference implementation](https://github.com/microsoft/TRELLIS.2) specifies Linux testing and at least 24 GB. The two implementations have different requirements. Free VRAM depends on other workloads. Unload idle language models and try 512 px textures if memory is tight. A successful discovery check confirms basic prerequisites only.
+
+## 4. Render, optimize and export with Blender
+
+Install the [Blender 4.5 LTS Windows build](https://www.blender.org/releases/4-5/) or use a compatible installation. The worker rejects versions earlier than 4.2. The Windows UI recommends 4.3 or later. A portable build is fine if it includes the relevant import and export modules. Gateway checks `NEXUS_BLENDER` first, then `PATH`, then the Blender Foundation folders under Program Files.
+
+For a custom install, open **Edit environment variables for your account**, add `NEXUS_BLENDER` with the full path to `blender.exe` and restart the Gateway supervisor. For example, use `C:\Program Files\Blender Foundation\Blender 4.5\blender.exe`. A stale override prevents auto-detection. Remove or correct it after moving Blender.
+
+On Android open any eligible GLB and select a **Local Gateway tool**. On Windows refresh the engines, choose a tool and select a local GLB. The Gateway upload limit is 32 MiB decoded. A file that previews on Android can still need reduction before upload. Outputs are bounded to 96 MiB, subject to the phone’s smaller GLB limit.
+
+| Tool | Result and checks |
+| --- | --- |
+| Render PNG | Cycles still. Try CPU, 512 px and 4 samples on Android first. Auto can use CPU. An explicit GPU request reports an error if no supported Cycles GPU is detected. |
+| Turntable | ZIP of numbered PNG frames, 8–48 frames and up to 1,024 px per frame. Import as an image sequence in a video editor. |
+| Reduce triangles | A lighter GLB. Compare the silhouette and UV seams to the original. |
+| Retopologize | Geometry-only GLB. QuadriFlow may fall back to voxel remeshing. Inspect holes and edges before reuse. GLB exports triangles. |
+| UV unwrap and bake | GLB with a new UV atlas and baked base colour. Keep the source for other material channels. |
+| OBJ, FBX or Blender | OBJ ZIP with supporting material files, FBX or packed BLEND. Reopen in the destination tool and check materials. |
+| USDZ | Blender USD export where available, with a geometry-only fallback when Blender lacks USD support. |
+| STL or 3MF | Geometry in millimetres. Verify scale, watertightness and wall thickness in a slicer before printing. |
+
+On Windows use **Refresh engines and jobs**, select a completed result and choose **Save selected result**. The desktop verifies the byte count and SHA-256 digest and writes a new file under `%USERPROFILE%\Documents\NexusAI-3D`. On Android the result appears in the library after its verified download. Original assets stay separate from new derivatives.
+
+## Privacy, recovery and verification
+
+- Gateway stores job records and output chunks encrypted on disk. Terminal records expire after 24 hours. The external ComfyUI installation can retain uploads, history and output independently. Check its local folders when removing sensitive assets. Removing an Android library entry only removes that device’s copy.
+- On a lost connection, reconnect to the original Gateway and owner profile. Resume tracking or refresh the original job before submitting again. Gateway checks a dispatched ComfyUI job by prompt ID after restart. Interrupted Blender work must be started again if marked failed. **Cancel** targets the selected Gateway job. If cancellation is unconfirmed, check the ComfyUI queue on the PC.
+- If generation is missing, check the server port, filenames, GPU driver and ComfyUI version. If Blender tools are missing, verify its executable path and restart Gateway. If preview fails, export a smaller static GLB with embedded textures. A generated mesh can contain invented hidden surfaces, intersecting triangles or poor edge flow. Check collision, scale, UVs and topology in the destination engine.
+- A useful local acceptance test is to open a known GLB on the phone, render a CPU still, generate from a single PNG, disconnect and reconnect while tracking that same job, then open the exported GLB in Blender. Check materials under changed light and compare triangle count and dimensions. Finally cancel a second job and verify the first file stays usable.
+
+### Developer checks
+
+From `gateway` in a Python environment with the Gateway test dependencies and Blender installed, run these PowerShell commands. The Blender opt-in runs actual local processes. ComfyUI traffic in the automated tests uses fixtures.
+
+```powershell
+$env:NEXUS_TEST_BLENDER = '1'
+python -m unittest discover -s tests -p test_gateway_desktop_3d_studio.py -v
+python -m unittest discover -s tests -p test_mesh_blender.py -v
+python -m unittest discover -s tests -p test_gateway_desktop_image_studio.py -v
+```
+
+A Linux host test exercised an authenticated Gateway CPU render with Blender 4.3.2. Windows installation, live GPU inference, physical Android performance and paid OpenRouter jobs still require separate qualification.

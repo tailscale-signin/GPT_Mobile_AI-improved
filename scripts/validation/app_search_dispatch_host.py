@@ -150,7 +150,7 @@ for name in [
     "agent/AdaptiveIntelligenceController", "agent/tool/ResearchAcquisitionPlan", "agent/tool/ReadUrlOrigin", "agent/tool/ProResearchPresentation", "agent/tool/ProDiscoveryStopPolicy",
     "repository/SearchTaskRecovery", "agent/ResponseDetail", "github/GitHubRequestMaterial", "research/academic/ResearchConnectivityGate",
     "research/UniversalEvidenceMemory", "research/ScopedSearchEvidenceStore", "agent/tool/PassageSelection", "agent/tool/ClaimEvidenceGraph",
-    "repository/AppAssistedSearch", "agent/tool/ReadUrlFailureReceipt", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "agent/ToolExecutionBudget",
+    "repository/AppAssistedSearch", "agent/tool/ReadUrlFailureReceipt", "agent/tool/SearchFailureRecovery", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/tool/SnippetFingerprint", "agent/tool/SearchMergePolicy", "model/SearchSafeSearch", "model/SearchResultOrder", "agent/ToolExecutionBudget",
     "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
     "diagnostics/SearchEvidenceReceipt", "diagnostics/SearchEffortReceipt", "context/ProfileReasoningPreference",
     "agent/ToolCallBudgetCheckpoint", "github/GitHubTaskIntentScope",

@@ -76,6 +76,21 @@ class SearchEvidenceContractTest {
         assertFalse(instant.shouldExpandSearch(sources, reusedEvidence = true, reusedDiscovery = false))
     }
 
+    @Test fun instantCanUseASecondPublisherWhenTheQuestionNeedsOne() {
+        val sources = listOf(
+            source("https://first.example/a", "Titan moon Saturn atmospheric composition and surface temperature."),
+            source("https://news.first.example/b", "Titan moon Saturn atmospheric composition."),
+            source("https://other.example/c", "Titan moon Saturn observations."),
+            source("https://third.example/d", "Titan moon Saturn images.")
+        )
+        for (task in listOf("Titan moon Saturn from 2 sources", "Titan moon Saturn from two independent sources")) {
+            val selected = InstantSourceSelection.select(task, sources)
+            assertEquals(listOf("first.example", "other.example"), selected.take(2).map { SearchEvidenceContract.publisher(it) })
+            assertEquals(2, contract(IntelligenceEffort.INSTANT, task, selected).requestedSources)
+        }
+        assertEquals(1, InstantSourceSelection.select("Titan moon Saturn", sources).size)
+    }
+
     @Test fun instantSelectsOneRelevantPublisherAndRejectsInvalidUrls() {
         val sources = listOf(
             source("https://en.wikipedia.org/wiki/Titan", "Titan is the largest moon of Saturn."),

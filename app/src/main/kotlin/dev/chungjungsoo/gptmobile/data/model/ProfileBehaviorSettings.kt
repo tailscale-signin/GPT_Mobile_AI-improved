@@ -22,7 +22,9 @@ data class ProfileBehaviorSettings(
     val researchDepthOverride: Int? = null,
     val researchEnabledOverride: Boolean? = null,
     val academicSourcesAllowed: Boolean? = null,
-    val ultra: UltraAgentSettings = UltraAgentSettings()
+    val ultra: UltraAgentSettings = UltraAgentSettings(),
+    val webSearch: WebSearchOptions = WebSearchOptions(),
+    val webSearchPresets: List<WebSourcePreset> = emptyList()
 ) {
     fun withCrawlersEnabled(enabled: Boolean, nativeReaderAllowed: Boolean): ProfileBehaviorSettings = copy(
         crawlersEnabled = enabled,
@@ -33,7 +35,8 @@ data class ProfileBehaviorSettings(
     fun normalized() = copy(
         maxCrawlPages = maxCrawlPages.coerceIn(1, if (crawlerSettingsVersion == 1) 100 else 20),
         crawlerIntelligence = crawlerIntelligence?.normalized(),
-        ultra = ultra.normalized()
+        ultra = ultra.normalized(),
+        webSearch = webSearch.forProfile()
     )
 }
 

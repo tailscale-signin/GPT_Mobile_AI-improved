@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
+import dev.chungjungsoo.gptmobile.data.agent.tool.EffectiveSearchEngine
 import dev.chungjungsoo.gptmobile.data.agent.tool.namespaceMcpToolName
 import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.context.LlamaReasoningOptions
@@ -23,10 +24,14 @@ import dev.chungjungsoo.gptmobile.data.localruntime.localSamplingDefaults
 import dev.chungjungsoo.gptmobile.data.localruntime.resolvedEngineMaxTokens
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
+import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
 import dev.chungjungsoo.gptmobile.data.model.ProfileLabel
 import dev.chungjungsoo.gptmobile.data.model.SamplingCreativity
+import dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.model.WebSourcePreset
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.encodeProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
@@ -60,6 +65,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 @HiltViewModel
 class PlatformSettingViewModel @Inject constructor(
@@ -87,6 +93,68 @@ class PlatformSettingViewModel @Inject constructor(
     val featureSettings = settingRepository.observeFeatureSettings().stateIn(viewModelScope, SharingStarted.Eagerly, dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
     val pluginInstallations: StateFlow<Map<String, dev.chungjungsoo.gptmobile.data.marketplace.NativePluginInstallation>> = nativeMarketplaceRegistry?.state ?: MutableStateFlow(emptyMap())
     val effectiveSearchInventory = MutableStateFlow<List<dev.chungjungsoo.gptmobile.data.agent.tool.EffectiveSearchEngine>>(emptyList())
+    private val _searchTests = MutableStateFlow(SearchTestProgress())
+    internal val searchTests = _searchTests.asStateFlow()
+    private var searchTestJob: Job? = null
+
+    internal fun stopSearchTests() {
+        searchTestJob?.cancel()
+    }
+
+    internal fun testSelectedSearchEngines(approved: List<EffectiveSearchEngine>) {
+        if (searchTestJob?.isActive == true) return
+        val selected = approved.filter { it.authorized && it in effectiveSearchInventory.value }
+        if (selected.isEmpty()) return
+        searchTestJob = viewModelScope.launch {
+            _searchTests.value = SearchTestProgress(running = true)
+            fun record(line: String) = _searchTests.update { it.copy(rows = it.rows + line) }
+            try {
+                testApprovedEngines(
+                    agentToolResolver,
+                    platformUid,
+                    selected,
+                    safeSearch = {
+                        settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.WEB_SEARCH]?.searchSafeSearch ?: SearchSafeSearch.MODERATE
+                    },
+                    report = ::record
+                )
+            } catch (cancelled: CancellationException) {
+                record("Remaining tests cancelled.")
+                throw cancelled
+            } catch (_: Exception) {
+                record("Could not load the approved engines. Refresh inventory and retry.")
+            } finally {
+                _searchTests.update { it.copy(running = false) }
+            }
+        }
+    }
+
+    internal fun saveWebDefaults(options: WebSearchOptions, presets: List<WebSourcePreset>, onComplete: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val saved = runSuspendCatching {
+                val defaults = options.forProfile()
+                require(defaults.validationError() == null)
+                require(
+                    presets.size <= 20 &&
+                        presets.all {
+                            it.name.isNotBlank() &&
+                                it.name.length <= 40 &&
+                                it.domains.isNotEmpty() &&
+                                it.applyTo(WebSearchOptions()).normalized().validationError() == null
+                        }
+                )
+                behaviorMutex.withLock {
+                    settingRepository.mutateFeatureSettings { current ->
+                        val before = current.profileBehavior[platformUid] ?: ProfileBehaviorSettings()
+                        val updated = before.copy(webSearch = defaults, webSearchPresets = presets)
+                        current.copy(profileBehavior = current.profileBehavior + (platformUid to updated))
+                    }
+                }
+            }
+            onComplete(saved.isSuccess)
+        }
+    }
+
     fun refreshSearchInventory() {
         viewModelScope.launch {
             try {
@@ -925,16 +993,33 @@ class PlatformSettingViewModel @Inject constructor(
         _toolBindingState.update { it.copy(isSearchBackendDialogOpen = false) }
     }
 
-    fun selectSearchBackends(connectionUids: Set<String>, selectedTools: Set<ToolBindingSelection> = _toolBindingState.value.selectedMcpTools) {
+    fun selectSearchBackends(
+        connectionUids: Set<String>,
+        selectedTools: Set<ToolBindingSelection> = _toolBindingState.value.selectedMcpTools,
+        builtInChange: Boolean? = null
+    ) {
         viewModelScope.launch {
             runSuspendCatching {
-                val mcpChanged = selectedTools != _toolBindingState.value.selectedMcpTools
-                toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
-                toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
-                if (mcpChanged) paired?.requestSync()
-                _toolBindingState.update {
-                    it.copy(selectedSearchConnectionUids = connectionUids, selectedMcpTools = selectedTools, isSearchBackendDialogOpen = false, errorMessage = null)
+                behaviorMutex.withLock {
+                    val mcpChanged = selectedTools != _toolBindingState.value.selectedMcpTools
+                    if (builtInChange == true) {
+                        check(settingRepository.getFeatureSettings().isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Enable built-in search in Plugins & Tools first." }
+                        check(platformState.value?.let { !it.disableAllTools && !it.disableRemoteTools } == true) { "Enable online tools for this profile first." }
+                    }
+                    toolConnectionRepository.replaceWebSearchBindings(platformUid, connectionUids)
+                    toolConnectionRepository.replaceMcpToolBindings(platformUid, selectedTools.toList())
+                    if (builtInChange != null) {
+                        settingRepository.mutateFeatureSettings { current ->
+                            check(!builtInChange || current.isToolPluginEnabled(ToolPluginId.WEB_SEARCH)) { "Built-in search was paused. Review your choices." }
+                            current.withProfileToolPluginEnabled(platformUid, ToolPluginId.WEB_SEARCH, builtInChange)
+                        }
+                    }
+                    if (mcpChanged || builtInChange != null) paired?.requestSync()
+                    _toolBindingState.update {
+                        it.copy(selectedSearchConnectionUids = connectionUids, selectedMcpTools = selectedTools, isSearchBackendDialogOpen = false, errorMessage = null)
+                    }
                 }
+                refreshSearchInventory()
             }.onFailure(::showToolError)
         }
     }

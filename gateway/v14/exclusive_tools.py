@@ -19,7 +19,7 @@ round_catalog = ContextVar('exclusive_round_catalog', default=None)
 dispatch_binding = ContextVar('exclusive_dispatch_binding', default=None)
 MAX_RESULT_CHARS = 24000
 LEVEL_LIMITS = {'instant': (3, 2), 'medium': (5, 6), 'high': (8, 12),
-                'extra_high': (10, 18), 'pro': (12, 24)}
+                'extra_high': (10, 18), 'pro': (12, 24), 'ultra': (12, 24)}
 
 
 def fail(code, message, status=409):
@@ -38,32 +38,30 @@ def configured_names():
     return set(names)
 
 
-def catalog(runtime, marketplace=None, principal=None, installation=None):
+def catalog(runtime, marketplace=None, principal=None, installation=None, web_filters=None):
     from v14.exclusive_contract import digest
     from gateway_multisearch import search_shape
+    from v14.web_discovery import has_search_provider
+    from v14.web_intelligence import OPERATIONS, tool_definitions
     names = configured_names()
-    from v14.web_intelligence import tool_definitions
     selected, bindings = {}, {}
     # Expose installed public web tools on verified Gateway turns by default.
     # An explicit opt-out always wins. Missing optional packs still allow chat.
-    if web_enabled() and (getattr(runtime, 'gateway_web_intelligence', None) is not None
-                          or os.getenv('GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE') == '1'):
-        if getattr(runtime, 'gateway_web_intelligence', None) is None:
-            fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'Web Intelligence is unavailable.', 503)
-        for name, definition in tool_definitions().items():
-            selected[name] = definition
-            bindings[name] = digest(['web-intelligence-v1', definition])
+    installed = getattr(runtime, 'gateway_web_intelligence', None) is not None
+    web = web_enabled() and (installed or os.getenv('GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE') == '1')
+    if web and not installed:
+        fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'Web Intelligence is unavailable.', 503)
     if marketplace:
         from v14.paired_plugins import paired_definitions
         public, receipts = paired_definitions(runtime, principal, installation, marketplace)
-        if public.keys() & selected.keys():
+        if web and public.keys() & set(OPERATIONS):
             fail('EXCLUSIVE_TOOL_AMBIGUOUS', 'A public connection has an ambiguous name.')
         selected.update(public)
         bindings.update(receipts)
-    if not names:
-        return selected, bindings
-    definitions = runtime.get_all_mcp_tools()
-    configs = runtime.load_mcp_config()
+    if names & selected.keys() or (web and names.intersection(OPERATIONS)):
+        fail('EXCLUSIVE_TOOL_AMBIGUOUS', 'An exclusive tool has an ambiguous binding.')
+    definitions = runtime.get_all_mcp_tools() if names else ()
+    configs = runtime.load_mcp_config() if names else {}
     for item in definitions:
         fn = item.get('function', {})
         name = fn.get('name')
@@ -83,6 +81,28 @@ def catalog(runtime, marketplace=None, principal=None, installation=None):
         bindings[name] = digest([item, server, tool, meta.get('authorizationScope'), configs[server]])
     if names - selected.keys():
         fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'An authorized read tool is unavailable or unsupported.', 503)
+    filters = web_filters or {}
+    can_search = filters.get('allowSearch', True) and has_search_provider(names, selected.values()) if web else False
+    if filters:
+        # Keep the underlying binding checks while hiding raw providers from model requests.
+        for name, definition in list(selected.items()):
+            if ('allowedLinks' in filters or 'queryOverride' in filters or search_shape(definition)
+                    or (not filters.get('allowSearch', True) and name.startswith('paired_'))):
+                del selected[name]
+    if web:
+        # Bind only the available schemas. Supplied URLs and job recovery work without search.
+        builtin = tool_definitions(search_available=can_search)
+        if not filters.get('allowRead', True):
+            builtin = {n: d for n, d in builtin.items() if n == 'web_search'}
+        if filters:
+            # An earlier job cannot resume network work under a new turn's permission or cap.
+            builtin.pop('web_job_status', None)
+            if 'web_research' in builtin:
+                fn = builtin['web_research']['function']
+                fn['parameters']['properties'].pop('jobId', None)
+                fn['description'] = 'Read supplied HTTPS seeds' + (' or search for a query.' if can_search else '.')
+        web_bindings = {name: digest(['web-intelligence-v1', item]) for name, item in builtin.items()}
+        return {**builtin, **selected}, {**web_bindings, **bindings}
     return selected, bindings
 
 
@@ -126,17 +146,23 @@ def requested_web_call(messages, definitions, contract):
     if not isinstance(content, str):
         return None
     text = content.strip()
-    if len(text) > 8192:
+    filters = contract.get('webFilters', {})
+    reviewed = filters.get('queryOverride') if filters.get('forceSearch') else None
+    if len(text) > 8192 and not reviewed:
         return None
     match = re.match(r"(?i)^(?:please\s+)?(crawl|read|open|summari[sz]e|extract)\s+(?:this\s+(?:page|url|site)\s*[:\-]?\s*)?(https://[^\s<>\"']+)", text)
-    if match:
+    if reviewed and 'web_search' in definitions:
+        name = 'web_research' if 'web_research' in definitions else 'web_search'
+        args = {'query': reviewed}
+    elif match:
         link = match.group(2).rstrip('.,;!')
         name, args = ('web_crawl', {'seeds': [link]}) if match.group(1).lower() == 'crawl' else ('web_read', {'url': link})
     else:
         query = re.fullmatch(r"(?i)(?:please\s+)?(?:search the web for|research online|web research:)\s+([^\r\n]{1,512})", text)
-        if not query or '://' in query[1]:
+        if not query or '://' in query[1] or 'web_search' not in definitions:
             return None
-        name, args = 'web_research', {'query': query[1].strip()}
+        name = 'web_research' if 'web_research' in definitions else 'web_search'
+        args = {'query': filters.get('queryOverride', query[1].strip())}
     if name not in definitions:
         return None
     from v14.exclusive_contract import digest
@@ -156,6 +182,9 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
     messages = copy.deepcopy(payload['messages'])
     from v14.web_crawl_policy import LEVELS
     sources_left, pages_left, requests_left, _, _ = LEVELS[contract['level']]
+    filters = contract.get('webFilters', {})
+    pages_left = min(pages_left, filters.get('maxPages', pages_left))
+    cost_left = filters.get('maxCostMicrousd')
     bytes_left = 128 * 1024**2
     count = 0
     round_limit, call_limit = LEVEL_LIMITS[contract['level']]
@@ -165,7 +194,7 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             raise InterruptedError()
         if not authorized():
             fail('EXCLUSIVE_AUTHORITY_REVOKED', 'Gateway execution authority was revoked.', 403)
-        definitions, bindings = catalog(runtime, contract.get('marketplace'), contract['principal'], contract['installation'])
+        definitions, bindings = catalog(runtime, contract.get('marketplace'), contract['principal'], contract['installation'], filters)
         if bindings != contract['permissions']['tools']:
             fail('EXCLUSIVE_TOOL_BINDING_CHANGED', 'The authorized Gateway tool bindings changed.')
         request = dict(payload, messages=messages)
@@ -180,6 +209,14 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
         settings['client_tool_choice'] = 'auto' if definitions else 'none'
         message = requested_web_call(messages, definitions, contract) if round_number == 1 else None
         if message is None:
+            if round_number == 1 and filters.get('forceSearch'):
+                if 'web_search' not in definitions:
+                    fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'No approved search provider supports these web options.', 503)
+                # Let the model form concise terms. Never submit the full chat as search text.
+                instruction = {'role': 'system', 'content': (
+                    'The user requested a web search for this turn. Search with web_search before answering. '
+                    'Use only necessary public terms. If the search fails, report that limitation.')}
+                request['messages'] = [instruction, *messages]
             marker = round_catalog.set(definitions)
             try:
                 status, result = runtime.v12_delegate_model_round(request, settings, progress, cancel, hard_cancel)
@@ -193,10 +230,10 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             fail('EXCLUSIVE_INVALID_RESPONSE', 'The model returned an invalid response.', 502)
         calls = message.get('tool_calls') or []
         if not calls:
-            if count and contract['level'] in {'extra_high', 'pro'}:
+            if count and contract['level'] in {'extra_high', 'pro', 'ultra'}:
                 result = specialist_synthesis(runtime, payload, messages, result, contract, persist,
                                               authorized, cancel, hard_cancel, progress)
-            if count and contract['level'] in {'high', 'extra_high', 'pro'}:
+            if count and contract['level'] in {'high', 'extra_high', 'pro', 'ultra'}:
                 return verify_answer(runtime, payload, messages, result, contract, persist,
                                      authorized, cancel, hard_cancel, progress)
             return status, result
@@ -224,7 +261,7 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
         for call_id, name, args in admitted:
             if not authorized() or any(e is not None and e.is_set() for e in (cancel, hard_cancel)):
                 raise InterruptedError()
-            _, current = catalog(runtime, contract.get('marketplace'), contract['principal'], contract['installation'])
+            _, current = catalog(runtime, contract.get('marketplace'), contract['principal'], contract['installation'], filters)
             if current != bindings:
                 fail('EXCLUSIVE_TOOL_BINDING_CHANGED', 'The authorized Gateway tool bindings changed.')
             receipt = {'call_id': call_id, 'name': name, 'arguments_hash': digest(args),
@@ -246,6 +283,12 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                 try:
                     web_request = tool_request(name, args)
                     web_request.setdefault('options', {})['level'] = contract['level']
+                    if filters:
+                        web_request['options']['webFilters'] = dict(filters)
+                        if cost_left is not None:
+                            web_request['options']['webFilters']['maxCostMicrousd'] = cost_left
+                        if 'query' in web_request and 'queryOverride' in filters:
+                            web_request['query'] = filters['queryOverride']
                     acquiring = name in ('web_read', 'web_crawl', 'web_extract', 'web_research') and not args.get('jobId')
                     if name == 'web_search':
                         if requests_left <= 0:
@@ -267,6 +310,10 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                         lambda: not authorized() or any(e is not None and e.is_set() for e in (cancel, hard_cancel)))
                     if not authorized():
                         fail('EXCLUSIVE_AUTHORITY_REVOKED', 'Gateway execution authority was revoked.', 403)
+                    if cost_left is not None:
+                        cost_left = max(0, cost_left - result.get('providerReservedMicrousd', 0) - result.get('reservedCostMicrousd', 0))
+                    receipt.update({key: result[key] for key in ('providerReservedMicrousd', 'providerCostUnknown',
+                                    'reservedCostMicrousd', 'searchRequests', 'retryCount', 'downloadedBytes') if key in result})
                     receipt['source_count'] = len({p['evidenceId'] for p in result.get('results', [])
                                                    if isinstance(p, dict) and p.get('evidenceId') and p.get('text')
                                                    and not p.get('duplicateOf') and not p.get('nearDuplicateOf')})
@@ -285,6 +332,10 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
                     result = model_result(result)
                 except WebError as error:
                     requests_left -= getattr(error, 'physical_requests', 0)
+                    metrics = getattr(error, 'search_metrics', {})
+                    receipt.update(metrics)
+                    if cost_left is not None:
+                        cost_left = max(0, cost_left - metrics.get('providerReservedMicrousd', 0))
                     receipt.update(web_state='failed', source_count=0)
                     result = {'error': {'code': error.code, 'retryable': error.retryable}}
             else:
@@ -315,7 +366,7 @@ def specialist_synthesis(runtime, payload, messages, draft, contract, persist,
     from v14.exclusive_contract import digest, text_round_settings
     from v14.text_delivery import current_delivery
     scopes = ['Check whether the draft answers every part of the user request.']
-    if contract['level'] == 'pro':
+    if contract['level'] in {'pro', 'ultra'}:
         scopes.append('Check whether factual claims in the draft are supported by the observed tool evidence.')
     answer = ((draft.get('choices') or [{}])[0].get('message') or {}).get('content')
     if not isinstance(answer, str) or not answer.strip() or len(answer) > 64000:

@@ -84,7 +84,8 @@ internal object SearchResultMerger {
             // Register content aliases too; approximate comparisons always use the original representative.
             byUrl[candidate.url.key] = group
         }
-        val selected = roundRobin(buckets.indices.map { owner -> groups.filter { it.representative.ownerIndex == owner }.take(maxResults) }).take(totalResults)
+        val interleaved = roundRobin(buckets.indices.map { owner -> groups.filter { it.representative.ownerIndex == owner } })
+        val selected = SearchSelection.select(interleaved, policy.resultOrder, maxResults, minOf(totalResults, policy.totalResultLimit)) { it.representative }
         fun payload(group: Group, retain: Boolean): JsonObject = buildJsonObject {
             val representative = group.representative.source.toMutableMap()
             // Fill only absent metadata; never invent or combine conflicting snippets.

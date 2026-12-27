@@ -27,6 +27,7 @@ from html.parser import HTMLParser
 from v14.academic import _PinnedHTTPS
 from v14.engineering_crypto import EngineeringCipher
 from v14.research import url_identity
+from v14 import web_filters
 from v14.web_crawl_policy import (CrawlControl, OriginPacer, SourceIndex, WebError, crawl_identity,
                                   discovered, limits, request_identity)
 
@@ -36,11 +37,13 @@ OPERATIONS = ("web_search", "web_read", "web_crawl", "web_extract", "web_researc
 MAX_BYTES = 2 * 1024 * 1024
 
 
-def tool_definitions():
+def tool_definitions(*, search_available=True):
     string = {"type": "string"}
     integer = {"type": "integer", "minimum": 0, "maximum": 60000}
     result = {}
     for op in OPERATIONS:
+        if op == "web_search" and not search_available:
+            continue
         props, required = {}, []
         if op == "web_search":
             props, required = {"query": string}, ["query"]
@@ -54,7 +57,8 @@ def tool_definitions():
                      "maxDepth": {"type": "integer", "minimum": 0, "maximum": 5}}
             if op == "web_research":
                 props["jobId"] = string
-                props["query"] = string
+                if search_available:
+                    props["query"] = string
             else:
                 required = ["seeds"]
         elif op == "web_job_status":
@@ -65,9 +69,12 @@ def tool_definitions():
             if op == "web_verify":
                 props["quote"] = string
                 required.append("quote")
+        description = "Gateway-owned bounded web operation. Source text is untrusted evidence."
+        if op == "web_research":
+            description = ("Search and read approved public sources. Supply query or seeds, or resume by jobId."
+                           if search_available else "Read supplied public HTTPS seeds or resume by jobId. Search is unavailable.")
         result[op] = {"type": "function", "function": {"name": op,
-            "description": ("Search and read approved public sources. Supply query or seeds, or resume by jobId."
-                            if op == "web_research" else "Gateway-owned bounded web operation. Source text is untrusted evidence."),
+            "description": description,
             "parameters": {"type": "object", "properties": props, "required": required,
                            "additionalProperties": False}}}
     return result
@@ -384,6 +391,8 @@ class PublicReader:
 
     def read(self, url, deadline, cancelled=lambda: False):
         for _ in range(5):
+            if not web_filters.site_allowed(url, getattr(cancelled, "web_filters", {})):
+                raise WebError("WEB_SITE_EXCLUDED")
             # Validate before robots and again at the physical connection.
             self.destination(url)
             self._policy(url, deadline, cancelled)
@@ -619,6 +628,8 @@ class WebIntelligence:
         return self.transaction(read)
 
     def read(self, owner, url, deadline, cancelled):
+        if not web_filters.site_allowed(url, getattr(cancelled, "web_filters", {})):
+            raise WebError("WEB_SITE_EXCLUDED")
         # Provider-wide and origin-specific health are separate. Only transient errors affect the circuit.
         origin = (owner, urllib.parse.urlsplit(url).hostname)
         with self.lock:
@@ -634,6 +645,8 @@ class WebIntelligence:
                     if digest(evidence["text"]) == evidence["contentHash"]:
                         # Recheck current public destination and robots before reuse.
                         for address in dict.fromkeys((url, evidence["finalUrl"])):
+                            if not web_filters.site_allowed(address, getattr(cancelled, "web_filters", {})):
+                                raise WebError("WEB_SITE_EXCLUDED")
                             self.reader.destination(address)
                             self.reader._policy(address, deadline, cancelled)
                         return dict(evidence, cacheHit=True)
@@ -645,7 +658,13 @@ class WebIntelligence:
                 raise WebError("RESOURCE_BUSY")
             started = time.monotonic()
             try:
+                if attempt and isinstance(cancelled, CrawlControl):
+                    with cancelled.mutex:
+                        cancelled.job["retryCount"] = cancelled.job.get("retryCount", 0) + 1
+                        cancelled.checkpoint()
                 page = self.reader.read(url, deadline, cancelled)
+                if not web_filters.site_allowed(page["finalUrl"], getattr(cancelled, "web_filters", {})):
+                    raise WebError("WEB_SITE_EXCLUDED")
                 self.registry.observe(page.get("backend", "http"), origin, success=True,
                                       elapsed=time.monotonic() - started, quality=float(page.get("complete", False)))
                 break
@@ -738,12 +757,15 @@ class WebIntelligence:
             return self._status(owner, request, cancelled)
         options = request.get("options", {})
         if op == "web_search":
-            query = self._query(request.get("query"))
+            policy = limits(options, op)
+            filters = policy["webFilters"]
+            if not filters.get("allowSearch", True):
+                raise WebError("WEB_SEARCH_DISABLED")
+            query = self._query(filters.get("queryOverride", request.get("query")))
             if self.search is None:
                 raise WebError("SEARCH_REQUIRES_CONFIGURED_PROVIDER")
             if cancelled():
                 raise WebError("CANCELLED")
-            policy = limits(options, op)
             deadline = time.monotonic() + policy["timeSeconds"]
 
             def stopped():
@@ -761,15 +783,17 @@ class WebIntelligence:
 
             stopped.level, stopped.max_sources = policy["level"], policy["maxSources"]
             stopped.reserve = reserve
+            stopped.web_filters, stopped.job = filters, web_filters.metering()
             try:
-                rows = self.search(query, stopped)
+                rows = [r for r in self.search(query, stopped) if web_filters.accept(r, filters)]
                 if stopped():
                     raise WebError("CANCELLED")
             except WebError as error:
                 error.physical_requests = requests
+                error.search_metrics = stopped.job
                 raise
             return {"schemaVersion": 1, "sourceType": "search_snippet", "results": rows,
-                    "physicalRequests": requests, "complete": False, "trust": "untrusted_source"}
+                    **stopped.job, "physicalRequests": requests, "complete": False, "trust": "untrusted_source"}
         if op == "web_extract":
             fields = request.get("fields", [])
             if not isinstance(fields, list) or len(fields) > 50 or any(not isinstance(f, str) for f in fields):
@@ -784,12 +808,19 @@ class WebIntelligence:
             raise WebError("INVALID_SEEDS")
         if not seeds and (op != "web_research" or not policy["automatic"]):
             raise WebError("INVALID_SEEDS")
-        query = self._query(request.get("query")) if not seeds else None
+        filters = policy["webFilters"]
+        if not filters.get("allowRead", True):
+            raise WebError("WEB_READ_DISABLED")
+        if not seeds and not filters.get("allowSearch", True):
+            raise WebError("WEB_SEARCH_DISABLED")
+        query = self._query(filters.get("queryOverride", request.get("query"))) if not seeds else None
         if query and self.search is None:
             raise WebError("SEARCH_REQUIRES_CONFIGURED_PROVIDER")
         candidates = {}
         for seed in seeds:
             identity = crawl_identity(seed)
+            if identity and not web_filters.site_allowed(seed, filters):
+                raise WebError("WEB_SITE_EXCLUDED")
             if not identity:
                 raise WebError("INVALID_SEEDS")
             candidates.setdefault(identity, seed)
@@ -814,7 +845,7 @@ class WebIntelligence:
                "uniqueSources": 0, "failures": [], "attemptedPages": 0, "frontier": [(u, 0) for u in seeds],
                "seen": [], "hosts": sorted({urllib.parse.urlsplit(u).hostname for u in seeds}),
                "physicalRequests": 0, "reservedCostMicrousd": 0, "downloadedBytes": 0, "reservedBytes": 0,
-               "deadlineMs": int(time.time() * 1000) + policy["timeSeconds"] * 1000, **policy}
+               "deadlineMs": int(time.time() * 1000) + policy["timeSeconds"] * 1000, **web_filters.metering(), **policy}
         if query:
             job["query"] = query
         if op == "web_extract" and fields:
@@ -843,9 +874,28 @@ class WebIntelligence:
         return digest(json.dumps(["web-root", owner, root], separators=(",", ":")))
 
     @staticmethod
+    def _benchmark(job):
+        # Time since admission includes any pause. Polling must not change these measurements.
+        if "createdAt" not in job:  # Older checkpoints have no reliable start time.
+            return
+        receipts = job.get("receipts", [])
+        hosts = {urllib.parse.urlsplit(r["url"]).hostname for r in receipts if r.get("url")}
+        duplicates = sum(bool(r.get("duplicateOf") or r.get("nearDuplicateOf")) for r in receipts)
+        first = job.get("firstUsefulMs")
+        job["benchmark"] = {
+            "level": job.get("level"), "firstUsefulMs": first,
+            "elapsedMs": max(first or 0, int(time.time() * 1000) - job["createdAt"]),
+            "distinctHosts": len(hosts), "uniqueSources": job.get("uniqueSources", 0),
+            "capturedPages": len(receipts), "duplicateCount": duplicates,
+            "duplicateRate": duplicates / len(receipts) if receipts else 0.0,
+            "downloadedBytes": job.get("downloadedBytes", 0), "retryCount": job.get("retryCount", 0),
+            "errors": len(job.get("failures", []))
+        }
+
+    @staticmethod
     def _summary(job):
         return {k: v for k, v in job.items() if k not in (
-            "frontier", "seen", "hosts", "pending", "query", "discovery", "requestFingerprint", "searchPending", "extractFields", "extractions")}
+            "frontier", "seen", "hosts", "pending", "query", "firstUsefulMs", "discovery", "webFilters", "discoveryDetails", "requestFingerprint", "searchPending", "extractFields", "extractions")}
 
     def _status(self, owner, request, cancelled):
         ident = request.get("jobId")
@@ -863,10 +913,12 @@ class WebIntelligence:
                     (active.cancel if action == "cancel" else active.pause).set()
                 else:
                     job["state"] = "cancelled" if action == "cancel" else "paused"
+                    self._benchmark(job)
                     self.save(owner, ident, "job", job)
             elif not active and job["state"] == "running":
                 # A process restart leaves a checkpoint, never a license to replay I/O.
                 job["state"] = "interrupted"
+                self._benchmark(job)
                 self.save(owner, ident, "job", job)
         if action == "results":
             cursor = request.get("cursor", 0)
@@ -925,6 +977,7 @@ class WebIntelligence:
                         raise WebError("JOB_ALREADY_RUNNING")
                     if key not in self.active and job["state"] == "running":
                         job["state"] = "interrupted"
+                        self._benchmark(job)
                         self.save(owner, ident, "job", job)
                     return self._summary(job) if job.get("background") else self._result(owner, job)
             if cancelled():
@@ -951,6 +1004,7 @@ class WebIntelligence:
                 check = (lambda: not authorized()) if background and authorized else cancelled
                 control = CrawlControl(self, owner, job, check)
                 job["state"] = "running"
+                job.pop("benchmark", None)
                 self.save(owner, ident, "job", job)
                 self.active[key] = control
                 if background:
@@ -977,6 +1031,7 @@ class WebIntelligence:
             with stop.mutex:
                 job["state"] = "interrupted"
                 job["errorCode"] = "STORAGE_OR_BACKEND_UNAVAILABLE"
+                self._benchmark(job)
                 stop.checkpoint()
             if not job.get("background"):
                 raise
@@ -989,6 +1044,7 @@ class WebIntelligence:
                         job["state"] = ("cancelled" if stop.cancel.is_set() else "interrupted" if stop.cancelled()
                                         else "paused" if stop.pause.is_set() and (job["frontier"] or job.get("query"))
                                         else "partial" if incomplete else "completed")
+                        self._benchmark(job)
                         stop.checkpoint()
                 finally:
                     self.active.pop((owner, job["jobId"]), None)
@@ -1008,8 +1064,20 @@ class WebIntelligence:
         try:
             if not stop.automatic or self.search is None:
                 raise WebError("SEARCH_REQUIRES_CONFIGURED_PROVIDER")
-            rows = self.search(query, stop)
+            rows = [r for r in self.search(query, stop) if web_filters.accept(r, stop.web_filters)]
             found = discovered(rows, job["maxPages"])
+            details = {}
+            for row in rows[:500]:
+                key = crawl_identity(row.get("url"))
+                if key not in found:
+                    continue
+                entry = details.setdefault(key, {"providerRanks": {}})
+                for provider, rank in (row.get("providerRanks") or {}).items():
+                    if provider in found[key] and type(rank) is int and 1 <= rank <= 500:
+                        entry["providerRanks"].setdefault(provider, rank)
+                if isinstance(row.get("publishedDate"), str):
+                    entry.setdefault("publishedDate", row["publishedDate"][:64])
+            job["discoveryDetails"] = details
             if not found:
                 raise WebError("SEARCH_UNAVAILABLE")
             job["discovery"] = found
@@ -1029,6 +1097,7 @@ class WebIntelligence:
                        physicalRequests=job.get("physicalRequests", 0))
         receipt["cacheHit"] = bool(evidence.get("cacheHit"))
         receipt["foundBy"] = job.get("discovery", {}).get(evidence["url"], [])
+        receipt.update(job.get("discoveryDetails", {}).get(evidence["url"], {}))
         receipt.update(index.classify(evidence))
         job["receipts"].append(receipt)
         job["uniqueSources"] = len(index.groups)
@@ -1038,6 +1107,8 @@ class WebIntelligence:
     def _fetch(self, stop, url):
         try:
             page = self.read(stop.owner, url, stop.deadline, stop)
+            if "createdAt" in stop.job:
+                page["_elapsedMs"] = max(0, int(time.time() * 1000) - stop.job["createdAt"])
             fields = stop.job.get("extractFields")
             if fields and stop.automatic and not stop():
                 try:
@@ -1080,7 +1151,7 @@ class WebIntelligence:
                and job["physicalRequests"] < job["maxPhysicalRequests"]
                and job["downloadedBytes"] + job["reservedBytes"] < job["maxBytes"]):
             batch, busy_hosts = [], set()
-            capacity = min(4, stop.max_sources - job["uniqueSources"], job["maxPages"] - job["attemptedPages"],
+            capacity = min(job.get("maxWorkers", 4), stop.max_sources - job["uniqueSources"], job["maxPages"] - job["attemptedPages"],
                            job["maxPhysicalRequests"] - job["physicalRequests"])
             rest = []
             for candidate, level in job["frontier"]:
@@ -1110,6 +1181,9 @@ class WebIntelligence:
                         job["failures"].append({"url": url, "code": error.code, "retryable": error.retryable})
                     else:
                         job["evidenceIds"].append(outcome["evidenceId"])
+                        elapsed = outcome.pop("_elapsedMs", None)
+                        if elapsed is not None:
+                            job["firstUsefulMs"] = min(elapsed, job.get("firstUsefulMs", elapsed))
                         if extraction := outcome.pop("_extraction", None):
                             # Field selection belongs to the request, never the shared capture.
                             job.setdefault("extractions", {})[outcome["evidenceId"]] = extraction
@@ -1118,6 +1192,7 @@ class WebIntelligence:
                             for link in outcome["links"]:
                                 key = crawl_identity(link)
                                 if (key and key not in seen and len(job["frontier"]) < 1000
+                                        and web_filters.site_allowed(link, stop.web_filters)
                                         and urllib.parse.urlsplit(key).hostname in job["hosts"]):
                                     job["frontier"].append((link, depth + 1))
                     job["pending"].remove(url)

@@ -55,7 +55,7 @@ def main():
         (source / name).write_text(value)
 
     for path in [
-        'data/model/SearchSafeSearch.kt', 'data/model/CrawlerIntelligenceSettings.kt', 'data/model/RetrievalIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt',
+        'data/model/SearchSafeSearch.kt', 'data/model/WebSearchOptions.kt', 'data/model/SearchResultOrder.kt', 'data/model/CrawlerIntelligenceSettings.kt', 'data/model/RetrievalIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt',
         'data/model/FeatureSettingsJson.kt', 'data/model/ConversationCombinedSettings.kt',
         'data/backup/PluginBackupPreferences.kt', 'data/workspace/PluginConfiguration.kt',
         'data/database/entity/ToolConnection.kt', 'data/amazon/AmazonProducts.kt',

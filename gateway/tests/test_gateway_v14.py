@@ -110,6 +110,20 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(a['results'][0]['foundBy'],['a','b'])
         self.assertEqual([s['title'] for s in a['results']],['common','a','b'])
 
+    def test_desktop_retains_ranks_after_fusion_and_ignores_claims_from_raw_results(self):
+        from v14.research import desktop_sources
+        def execute(name, args, cancel_event=None):
+            prefix = [{'url': 'https://example.org/first'}] if name == 'a' else []
+            return prefix + [{'url': 'https://example.org/page', 'foundBy': ['untrusted'],
+                              'providerRanks': {'untrusted': 1}, 'publishedDate': '2025-10-09'}]
+        merged = desktop_sources(run_searches([('a', {}), ('b', {})], execute), 'a')
+        self.assertEqual(['a', 'b'], merged[1]['foundBy'])
+        self.assertEqual({'a': 2, 'b': 1}, merged[1]['providerRanks'])
+        self.assertEqual('2025-10-09', merged[1]['publishedDate'])
+        single = desktop_sources(execute('a', {}), 'a')
+        self.assertEqual({'a': 2}, single[1]['providerRanks'])
+        self.assertEqual(['a'], single[1]['foundBy'])
+
     def test_failure_preserves_other_engine_and_large_json_is_valid(self):
         def execute(name,args,cancel_event=None):
             if name == 'bad': raise RuntimeError('sensitive secret')

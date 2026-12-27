@@ -2520,6 +2520,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         if (exclusive) {
             val level = tools?.intelligenceEffort.gatewayExclusiveLevel()
+            val webTurn = WebTurnBindings.capture(context, gatewaySettings, platform.uid, acceptedTools, AppAssistedSearch.question(userMessages))
             // A photo grant covers this turn only. Keep the original messages in Room for explicit reuse.
             val photoCount = userMessages.lastOrNull()?.attachments.orEmpty().size
             val marketplace = if (photoCount == 0 && acceptedTools?.photoTextOnly != true && room?.privacyModeLocked == false) {
@@ -2535,7 +2536,7 @@ class ChatRepositoryImpl @Inject constructor(
             }
             emitAll(
                 completeChatWithPrivacy(visibleUsers, visibleAssistants, platform, runId, tools, stage)
-                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get), marketplace, acceptedTools?.maxToolCalls, photoCount))
+                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get), marketplace, acceptedTools?.maxToolCalls, photoCount, webFilters = webTurn.gateway(gatewaySettings)))
             )
             return@flow
         }
@@ -3360,14 +3361,16 @@ class ChatRepositoryImpl @Inject constructor(
                         val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty())
                         val safetyQuestion = dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(latestUser?.content.orEmpty())
                         val toolsDisabled = chatToolConfig?.allToolsDisabled == true || platform.disableAllTools || platform.disableRemoteTools
+                        val acceptedWeb = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
                         val appSearchRequested = !offlineEvidence &&
+                            acceptedWeb?.searchAllowed != false &&
                             !verificationOnlyRequested &&
                             !explicitResearch &&
                             !synthesisRun &&
                             !resumeWriterOnly &&
                             taskRecovery?.primaryOnly != true &&
                             !(safetyQuestion && (toolsDisabled || privateConversation)) &&
-                            AppAssistedSearch.requested(effectiveUserMessages)
+                            (AppAssistedSearch.requested(effectiveUserMessages) || acceptedWeb?.rules?.forceSearch == true && !toolsDisabled && !privateConversation)
                         val ordinaryTurn = chatToolConfig?.github == null &&
                             chatToolConfig?.combined == null &&
                             !repositoryTask &&
@@ -3429,7 +3432,7 @@ class ChatRepositoryImpl @Inject constructor(
                             }
                         }
                         val appSearchPlan = if (appSearchRequested) contextPlan.copy(authorizedTools = (contextPlan.authorizedTools + taskRoutedTools.filter { it.isWebSearchEngine() || it.realToolName == "read_url" && it.connectionUid == null }.map { it.tool.definition }).distinctBy { it.name }) else contextPlan
-                        val authorizedBoundedTools = bindAuthorizedTools(taskRoutedTools, behavior, connectedMemoryTools, localResearch, explicitResearch, appSearchPlan, acquisitionBudget, toolBudget, runId)
+                        val authorizedBoundedTools = bindAuthorizedTools(taskRoutedTools, behavior, connectedMemoryTools, localResearch, explicitResearch, appSearchPlan, acquisitionBudget, toolBudget, runId, searchPolicy)
                         val boundedTools = dev.chungjungsoo.gptmobile.data.assist.LocalAssistToolBinder.bind(
                             tools = authorizedBoundedTools,
                             candidates = if (lightweightInstant) emptyList() else settingRepository.fetchPlatformV2s().filter { it.compatibleType == ClientType.LITERT_LM },
@@ -4238,10 +4241,15 @@ class ChatRepositoryImpl @Inject constructor(
         flow {
             val lease = dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.enter()
             try {
+                val web = WebTurnBindings.capture(context, settingRepository.getFeatureSettings(), platform.uid, chatToolConfig, AppAssistedSearch.question(userMessages))
+                val offlineGitHub = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(userMessages.lastOrNull()?.content.orEmpty())
                 val policy = dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch.forEffort(
-                    chatToolConfig?.intelligenceEffort,
-                    searchAllowed = !AppAssistedSearch.offline(AppAssistedSearch.question(userMessages)) &&
-                        !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(userMessages.lastOrNull()?.content.orEmpty()),
+                    chatToolConfig?.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED.takeIf {
+                        web.rules.custom || !web.search || !web.read || offlineGitHub
+                    },
+                    searchAllowed = web.search && !offlineGitHub,
+                    pagesAllowed = web.read && !offlineGitHub,
+                    rules = web.rules,
                     answerDetail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(
                         userMessages.lastOrNull()?.content.orEmpty(),
                         chatToolConfig?.intelligenceEffort,
@@ -4454,7 +4462,8 @@ class ChatRepositoryImpl @Inject constructor(
         contextPlan: dev.chungjungsoo.gptmobile.data.context.ContextPlan,
         acquisitionBudget: ToolExecutionBudget,
         toolBudget: ToolExecutionBudget,
-        runId: String
+        runId: String,
+        searchPolicy: dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
     ): List<ResolvedAgentTool> = taskRoutedTools.filter { resolved ->
         (behavior.crawlersEnabled && resolved.selectionId() in behavior.crawlerToolIds) ||
             resolved in connectedMemoryTools ||
@@ -4474,7 +4483,7 @@ class ChatRepositoryImpl @Inject constructor(
             dynamicTools = resolved.dynamicTools?.let { dynamic ->
                 {
                     val discovered = dynamic()
-                    dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(bindAuthorizedTools(discovered, behavior, connectedMemoryTools, localResearch, explicitResearch, contextPlan.copy(authorizedTools = discovered.map { it.tool.definition }), acquisitionBudget, toolBudget, runId))
+                    dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(bindAuthorizedTools(discovered, behavior, connectedMemoryTools, localResearch, explicitResearch, contextPlan.copy(authorizedTools = discovered.map { it.tool.definition }), acquisitionBudget, toolBudget, runId, searchPolicy), policy = searchPolicy)
                 }
             },
             tool = toolAuthorizer.bind(boundBudget, resolved, runId, dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolIdentity.of(resolved.realToolName, resolved.connectionUid))
@@ -4728,13 +4737,15 @@ class ChatRepositoryImpl @Inject constructor(
         originalRequest: String?,
         recovering: Boolean,
         mandatoryDelegation: Boolean,
+        explicitWebSearch: Boolean,
         runId: String
     ): dev.chungjungsoo.gptmobile.data.readiness.PreparationPlan {
         val acceptedText = originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty()
         val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(acceptedText)
         val requiredIntent = !offlineEvidence &&
             (
-                dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(acceptedText).required ||
+                explicitWebSearch ||
+                    dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(acceptedText).required ||
                     Regex("(?iu)\\b(search|research|browse|look up|remember|forget|recall|previous conversation|my saved|my memory|github|repository|calendar|email|airbnb|pubmed|scholar)\\b").containsMatchIn(acceptedText) ||
                     dev.chungjungsoo.gptmobile.data.research.ResearchImplementationArtifact.requested(acceptedText) ||
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(acceptedText, chatToolConfig?.github != null).repository
@@ -5781,7 +5792,10 @@ class ChatRepositoryImpl @Inject constructor(
         policy: dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
     ): AppAssistedSearch.CacheAccess? {
         val engines = boundedTools.filter { it.isWebSearchEngine() }
-        if (!policy.reuseIdenticalRequests ||
+        val turn = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+        if (turn?.rules?.custom == true ||
+            turn?.pagesAllowed == false ||
+            !policy.reuseIdenticalRequests ||
             engines.isEmpty() ||
             user.chatId <= 0 ||
             user.attachments.isNotEmpty() ||
@@ -6700,11 +6714,15 @@ class ChatRepositoryImpl @Inject constructor(
             combined = chatToolConfig?.combined,
             toolCallCeilings = toolCallCeilings
         )
+        val webSettings = runFeatures.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()
         val searchPolicy = dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy(
+            totalResultLimit = webSettings.searchTotalResults.coerceIn(1, 100),
+            resultOrder = webSettings.searchResultOrder,
+            fetchLimitPerEngine = webSettings.searchResults.coerceIn(1, 10),
             reuseIdenticalRequests = runFeatures.reuseSearchRequests,
             dedupeUrls = runFeatures.deduplicateSearch,
             contentMode = if (runFeatures.deduplicateSearchContent) dev.chungjungsoo.gptmobile.data.agent.tool.SearchContentMode.ENABLED else dev.chungjungsoo.gptmobile.data.agent.tool.SearchContentMode.SHADOW,
-            safeSearch = runFeatures.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH]?.searchSafeSearch ?: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.MODERATE
+            safeSearch = webSettings.searchSafeSearch
         )
         val behavior = runFeatures.profileBehavior[platform.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
         val budgetSettings = runFeatures.tokenBudget.normalized()
@@ -6921,7 +6939,15 @@ class ChatRepositoryImpl @Inject constructor(
         val admittedPolicy = admission.admittedPolicy
         val runFeatures = admission.runFeatures
         val contextTurns = admission.contextTurns
-        val preparationPlan = planSendPreparation(effectiveUserMessages, assistantMessages, platform, chatToolConfig, taskRecovery?.originalRequest, taskRecovery != null, admittedPolicy.enabled, runId)
+        val web = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+        val explicitWebSearch = web?.searchAllowed == true &&
+            web.rules.forceSearch &&
+            !platform.disableAllTools &&
+            !platform.disableRemoteTools &&
+            chatToolConfig?.allToolsDisabled != true &&
+            chatToolConfig?.combined?.plan?.searchAllowed != false &&
+            !runId.startsWith("combined-synthesis:")
+        val preparationPlan = planSendPreparation(effectiveUserMessages, assistantMessages, platform, chatToolConfig, taskRecovery?.originalRequest, taskRecovery != null, admittedPolicy.enabled, explicitWebSearch, runId)
         if (!platform.excludesMemory() && preparationPlan.kind != dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT) {
             try {
                 if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK) {
@@ -6937,7 +6963,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         val unavailableConnections = mutableListOf<String>()
         val synthesisRun = runId.startsWith("combined-synthesis:")
-        val sourceAcquisitionRequested = chatToolConfig?.research?.let { selection ->
+        val sourceAcquisitionRequested = explicitWebSearch || chatToolConfig?.research?.let { selection ->
             selection.researchToggle &&
                 selection.depth > 0 &&
                 !synthesisRun &&
@@ -6958,6 +6984,7 @@ class ChatRepositoryImpl @Inject constructor(
         val resolvedTools = preparePrimaryTools(
             platform, chatToolConfig, effectiveUserMessages, taskRecovery, preparationPlan, preparationStarted, sourceAcquisitionRequested, supportsTools, privateConversation, contextTurns, runId, unavailableConnections,
             readReference = input.readReference,
+            searchPolicy = admission.searchPolicy,
             webEvidenceOnly = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                 chatToolConfig.github == null &&
                 chatToolConfig.combined == null &&
@@ -6994,6 +7021,7 @@ class ChatRepositoryImpl @Inject constructor(
         runId: String,
         unavailableConnections: MutableList<String>,
         readReference: GitHubReadReference?,
+        searchPolicy: dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy,
         webEvidenceOnly: Boolean,
         delegate: suspend (PlatformV2, String, Int) -> String,
         prepareRecovery: suspend (List<ResolvedAgentTool>) -> dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext?,
@@ -7007,6 +7035,15 @@ class ChatRepositoryImpl @Inject constructor(
             return emptyList()
         }
         var recovery: dev.chungjungsoo.gptmobile.data.agent.ResponseRecoveryContext? = null
+        val activeWeb = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+        fun restrictedWebTool(resolved: ResolvedAgentTool): Boolean {
+            val web = activeWeb ?: return false
+            if (!web.searchAllowed && resolved.isWebSearchEngine()) return true
+            if (!web.pagesAllowed && resolved.realToolName in setOf("read_url", "crawler")) return true
+            if (web.pagesAllowed && web.rules.allowedLinks == null) return false
+            return resolved.connectionUid != null &&
+                dev.chungjungsoo.gptmobile.data.research.ReaderCapabilityRegistry.readsUrl(resolved.tool.definition, resolved.realToolName)
+        }
         suspend fun resolveAuthorizedTools(cachedOnly: Boolean = true): List<ResolvedAgentTool> {
             val catalog = if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT || platform.disableAllTools || (!supportsTools && !sourceAcquisitionRequested)) {
                 emptyList()
@@ -7015,6 +7052,7 @@ class ChatRepositoryImpl @Inject constructor(
                     (readReference != null && (!resolved.nativeGitHub || resolved.connectionUid != chatToolConfig?.github?.connectionUid || dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(resolved.modelToolName) != readReference.kind?.operation)) ||
                         ((taskRecovery?.primaryOnly == true || chatToolConfig?.combined != null) && resolved.realToolName == "delegate_to_model") ||
                         (chatToolConfig?.combined?.plan?.searchAllowed == false && resolved.isWebSearchEngine()) ||
+                        restrictedWebTool(resolved) ||
                         privateConversation &&
                         (
                             resolved.connectionUid in factVault?.state?.value?.settings?.externalMemoryConnections.orEmpty() ||
@@ -7059,7 +7097,7 @@ class ChatRepositoryImpl @Inject constructor(
             if (dev.chungjungsoo.gptmobile.data.agent.CombinedTaskContract.from(task).historicalSurvey && !sourceAcquisitionRequested && !Regex("(?i)\\b(?:search|sources|citations|tools|verify|latest|current|today)\\b").containsMatchIn(task)) return emptyList()
             val acquired = java.util.concurrent.ConcurrentHashMap<String, ResolvedAgentTool>()
             val directory = dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog(emptyList(), effectiveUserMessages.lastOrNull()?.content.orEmpty(), githubMode = chatToolConfig?.github != null, acquireCold = { _, _ ->
-                val fresh = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(resolveAuthorizedTools(cachedOnly = false))
+                val fresh = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(resolveAuthorizedTools(cachedOnly = false), policy = searchPolicy)
                 fresh.forEach { acquired[it.modelToolName] = it }
                 fresh.map { it.tool.definition }
             })

@@ -490,25 +490,22 @@ class ToolConnectionsViewModel @Inject constructor(
         val id = ToolPluginId.WEB_SEARCH
         val resolver = agentToolResolver ?: return
         if (!features.value.isToolPluginEnabled(id) || _uiState.value.connectionHealth[id]?.status == ToolConnectionHealthStatus.CHECKING) return
-        fun report(status: ToolConnectionHealthStatus, message: String) {
-            _uiState.update { it.copy(connectionHealth = it.connectionHealth + (id to ToolConnectionHealth(status, message = message))) }
+        runSearchTest(id, "Looking up Toronto Public Library…") { resolver.testBuiltInWebSearch() }
+    }
+
+    private fun runSearchTest(id: String, message: String, action: suspend () -> dev.chungjungsoo.gptmobile.data.agent.AgentToolResult) {
+        fun report(health: ToolConnectionHealth) {
+            _uiState.update { it.copy(connectionHealth = it.connectionHealth + (id to health)) }
         }
-        report(ToolConnectionHealthStatus.CHECKING, "Looking up Toronto Public Library…")
+        report(ToolConnectionHealth(ToolConnectionHealthStatus.CHECKING, message = message))
         viewModelScope.launch {
+            val start = System.nanoTime()
             try {
-                val result = kotlinx.coroutines.withTimeoutOrNull(20_000) { resolver.testBuiltInWebSearch() }
-                val payload = (result?.content as? dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json)?.value as? kotlinx.serialization.json.JsonObject
-                val count = (payload?.get("results") as? kotlinx.serialization.json.JsonArray)?.size ?: 0
-                when {
-                    result == null -> report(ToolConnectionHealthStatus.OFFLINE, "Test timed out. Try again when online.")
-                    result.isError -> report(ToolConnectionHealthStatus.OFFLINE, "No result. Check connectivity and SafeSearch support.")
-                    count == 0 -> report(ToolConnectionHealthStatus.LIMITED, "The search returned no matches.")
-                    else -> report(ToolConnectionHealthStatus.ONLINE, "The built-in search returned a sample result.")
-                }
+                report(searchDiagnosticStatus(kotlinx.coroutines.withTimeoutOrNull(20_000) { action() }).health(start))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                report(ToolConnectionHealthStatus.OFFLINE, "Test failed. Check your connection.")
+                report(SearchDiagnosticStatus.UNAVAILABLE.health(start))
             }
         }
     }
@@ -554,18 +551,7 @@ class ToolConnectionsViewModel @Inject constructor(
     fun testSearchConnection(connection: ToolConnection) {
         val resolver = agentToolResolver ?: return
         if (_uiState.value.connectionHealth[connection.connectionUid]?.status == ToolConnectionHealthStatus.CHECKING) return
-        _uiState.update { it.copy(connectionHealth = it.connectionHealth + (connection.connectionUid to ToolConnectionHealth(ToolConnectionHealthStatus.CHECKING, message = "Testing search; one request…"))) }
-        viewModelScope.launch {
-            try {
-                val result = resolver.testSearchConnection(connection)
-                val observation = dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceHealth.observations.value[connection.connectionUid]
-                _uiState.update { it.copy(connectionHealth = it.connectionHealth + (connection.connectionUid to ToolConnectionHealth(if (result.isError) ToolConnectionHealthStatus.OFFLINE else ToolConnectionHealthStatus.ONLINE, message = observation?.message ?: if (result.isError) "Search test failed. Check credentials and access." else "Search connected. One request used.", checkedAt = System.currentTimeMillis()))) }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiState.update { it.copy(connectionHealth = it.connectionHealth + (connection.connectionUid to ToolConnectionHealth(ToolConnectionHealthStatus.OFFLINE, message = "Search test failed. Check the connection."))) }
-            }
-        }
+        runSearchTest(connection.connectionUid, "Testing search connection…") { resolver.testSearchConnection(connection) }
     }
 
     fun probeConnections(connections: List<ToolConnection> = _uiState.value.connections, force: Boolean = false) {

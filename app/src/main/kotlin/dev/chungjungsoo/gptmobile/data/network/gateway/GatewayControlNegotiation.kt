@@ -59,6 +59,7 @@ internal class GatewayControlNegotiation(
         val permittedHeaders = requestedHeaders.filterKeys { it.lowercase() !in profileHeaders }
         val permitted = config.copy(
             gatewayPhotoCount = 0,
+            gatewayWebFilters = null,
             gatewayMarketplace = null,
             gatewayMarketplaceCallLimit = null,
             gatewayExecutionTelemetry = false,
@@ -143,10 +144,30 @@ internal class GatewayControlNegotiation(
         diagnostic("CONTROL_NEGOTIATION · route=$identity · contract=$contract · requested=${requestedHeaders.keys.filter { it.startsWith("X-Gateway-", true) }.sorted()} · clientAllowed=${requested.keys.sorted()} · preparedForDispatch=${transmitted.keys.sorted()} · transmitted=Not measured · serverAdvertised=${capability?.acceptedRequestHeaders.orEmpty().distinct().sorted()} · serverAcknowledged=Not measured · serverCommit=${sourceCommit ?: "Not measured"} · effective=Not measured · gatewayVersion=${capability?.gatewayVersion ?: capability?.version ?: "unavailable"}")
         // Only the verified, saved exclusive turn may attach its profile grants to the chat POST.
         // Capability probes, direct models and ordinary chat never carry a marketplace selection.
-        val marketplace = exclusive?.takeIf {
+        val verifiedTurn = exclusive?.takeIf {
             photoCount == 0 && it.level == config.gatewayExclusiveLevel && config.requireGatewayConversation && gatewayStoresVisibleTurn(config)
-        }?.marketplace
+        }
+        if (photoCount == 0 &&
+            config.gatewayExclusiveLevel != null &&
+            (exclusive?.webFilters != null || config.gatewayWebFilters != null) &&
+            verifiedTurn?.webFilters == null
+        ) {
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_WEB_FILTER_UNSUPPORTED: The saved web controls no longer match this turn. No query was sent."
+            )
+        }
+        val marketplace = verifiedTurn?.marketplace
+        // Negotiate once before creating the durable command. Never retry an admitted POST at another level.
+        val level = if (config.gatewayExclusiveLevel == "ultra" &&
+            (photoCount > 0 || capability?.supportsFeature(GATEWAY_WEB_ULTRA) != true)
+        ) {
+            "pro"
+        } else {
+            config.gatewayExclusiveLevel
+        }
         return permitted.copy(
+            gatewayExclusiveLevel = level,
+            gatewayWebFilters = verifiedTurn?.webFilters?.negotiated(capability?.features.orEmpty()),
             gatewayPhotoCount = photoCount,
             gatewayMarketplace = marketplace,
             gatewayMarketplaceCallLimit = exclusive?.marketplaceCallLimit?.takeIf { marketplace != null },

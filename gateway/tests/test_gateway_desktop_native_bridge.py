@@ -379,7 +379,8 @@ class NativeBridgeTest(unittest.TestCase):
         args = dict(identity=IDENTITY, command_id='search-turn', model='selected', prompt='Find sources', mode='Search')
         client = Mock()
         receipt = dict(command_id='search-turn', conversation_id='thread', job_id='job')
-        sources = [{'title':'Observed document','url':'https://example.org/source','snippet':'Public excerpt'}]
+        sources = [{'title':'Observed document','url':'https://example.org/source','snippet':'Public excerpt',
+                    'foundBy': ['a', 'b'], 'providerRanks': {'a': 4, 'b': 2}, 'publishedDate': '2025-10-09'}]
         def complete(model, prompt, command, **kwargs):
             self.assertEqual(sources, kwargs['sources'])
             kwargs['on_event']('accepted',receipt)
@@ -392,6 +393,9 @@ class NativeBridgeTest(unittest.TestCase):
             events = PublicActivity(self.root,IDENTITY).replay('thread')['items']
             finding = next(e for e in events if e['sources'])
             self.assertEqual('https://example.org/source', finding['sources'][0]['url'])
+            self.assertEqual(['a', 'b'], finding['sources'][0]['foundBy'])
+            self.assertEqual({'a': 4, 'b': 2}, finding['sources'][0]['providerRanks'])
+            self.assertNotIn('snippet', finding['sources'][0])
             self.assertEqual(('search-turn', '1'), (finding['fact']['scope_id'], finding['fact']['value']))
             self.assertEqual(['final'], [e['event_type'] for e in events if e['event_type'] == 'final'])
             self.assertEqual('final', events[-1]['event_type'])

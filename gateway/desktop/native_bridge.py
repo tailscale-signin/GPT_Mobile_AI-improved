@@ -179,7 +179,8 @@ def chat_send(root, args, output):
                     if not found.get('sources'):
                         raise ValueError('No source records returned. Check the web search service in Tools → Add-ons / MCP.')
                     kwargs['sources'] = found['sources']
-                    sources = [{k: item[k] for k in ('url', 'title')} for item in found['sources']]
+                    sources = [{k: item[k] for k in ('url', 'title', 'foundBy', 'providerRanks', 'publishedDate') if k in item}
+                               for item in found['sources']]
                     fingerprint = hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
                     fact = dict(scope_id=command, criterion_id='search', subject_id='retrieved-sources',
                                 revision_id=fingerprint, value=str(len(sources)), evidence_id=fingerprint)

@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,8 +20,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.model.WebSourcePreset
+import dev.chungjungsoo.gptmobile.data.repository.ToolBindingSelection
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -35,6 +42,27 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h800dp-mdpi")
 class PluginSettingsUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun webSearchEditorAppliesReviewedKeywordsAndPresetForOneMessage() {
+        val profile = WebSearchOptions(languageTag = "fr-CA")
+        val saved = WebSourcePreset("Campus", listOf("georgebrown.ca"))
+        var accepted: WebSearchOptions? = null
+        compose.setContent {
+            MaterialTheme {
+                WebSearchEditor(profile, listOf(saved), "High · Android", "design user@example.com curriculum", {}) { value, _ ->
+                    accepted = value
+                }
+            }
+        }
+        compose.onNodeWithText("Search").performClick()
+        compose.onNodeWithText("Review public keywords").performScrollTo().performClick()
+        compose.onNodeWithText("Sites and saved lists").performScrollTo().performClick()
+        compose.onNodeWithText("Campus").performScrollTo().performClick()
+        compose.onNodeWithText("Apply once").performClick()
+        compose.runOnIdle {
+            assertEquals(profile.copy(mode = WebSearchMode.SEARCH, query = "design curriculum", includeDomains = saved.domains), accepted)
+        }
+    }
 
     @Test fun webSearchSwitchPageReaderAndSourcesReachTheIntendedControls() {
         val model = mockk<ToolConnectionsViewModel>(relaxUnitFun = true)
@@ -56,6 +84,36 @@ class PluginSettingsUiTest {
         compose.runOnIdle { assertEquals("shop", selected) }
         compose.onNodeWithText("Browse more sources").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("catalog", selected) }
+    }
+
+    @Test fun builtInSearchIsStagedUntilSaveAndRespectsAPausedMaster() {
+        val model = mockk<PlatformSettingViewModel>(relaxUnitFun = true)
+        val settings = MutableStateFlow(AppFeatureSettings().withProfileToolPluginEnabled("p", ToolPluginId.WEB_SEARCH, false))
+        val other = ToolBindingSelection("docs", "list_files")
+        val selection = PlatformSettingViewModel.ToolBindingState(
+            isSearchBackendDialogOpen = true,
+            selectedSearchConnectionUids = setOf("external"),
+            selectedMcpTools = setOf(other, ToolBindingSelection("search", "web_search"))
+        )
+        var state by mutableStateOf(selection)
+        every { model.platformUid } returns "p"
+        every { model.featureSettings } returns settings
+        every { model.platformState } returns MutableStateFlow<PlatformV2?>(PlatformV2(uid = "p", name = "Profile"))
+        every { model.closeSearchBackendDialog() } answers { state = selection.copy(isSearchBackendDialogOpen = false) }
+        compose.setContent { MaterialTheme { SearchBackendDialog(state, model) } }
+        compose.onNodeWithText("Built-In DuckDuckGo").assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        verify(exactly = 0) { model.selectSearchBackends(any(), any(), any()) }
+        compose.runOnIdle { state = selection }
+        compose.onNodeWithText("Built-In DuckDuckGo").assertIsOff()
+        compose.onNodeWithText("Built-In Only").performScrollTo().performClick()
+        compose.onNodeWithText("Built-In DuckDuckGo").assertIsOn()
+        compose.onNodeWithText("Save Engines").performClick()
+        verify(exactly = 1) { model.selectSearchBackends(emptySet(), setOf(other), true) }
+        compose.runOnIdle { settings.value = settings.value.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, false) }
+        compose.onNodeWithText("Built-In DuckDuckGo").assertIsNotEnabled()
+        compose.onNodeWithText("Built-In Only").assertIsNotEnabled()
     }
 
     @Test fun amazonRequiresAnExplicitChoiceBeforeAutomaticProviderAccess() {

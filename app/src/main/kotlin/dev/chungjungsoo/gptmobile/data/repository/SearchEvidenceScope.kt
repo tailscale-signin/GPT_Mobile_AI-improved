@@ -18,6 +18,8 @@ internal object SearchEvidenceScope {
                 buildJsonArray {
                     add(JsonPrimitive(policy.version))
                     add(JsonPrimitive(policy.fetchLimitPerEngine))
+                    add(JsonPrimitive(policy.totalResultLimit))
+                    add(JsonPrimitive(policy.resultOrder.name))
                     add(JsonPrimitive(policy.reuseIdenticalRequests))
                     add(JsonPrimitive(policy.dedupeUrls))
                     add(JsonPrimitive(policy.contentMode.name))

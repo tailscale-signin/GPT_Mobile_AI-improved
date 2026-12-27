@@ -124,9 +124,23 @@ internal class MultiCrawlerTool(
             require(engines.isNotEmpty()) { "Select at least one crawler reader in profile tool settings" }
             val action = (arguments["action"] as? JsonPrimitive)?.content ?: "fetch"
             val creating = action in setOf("fetch", "start")
-            if (creating || action == "resume") check(budgetBound) { "Crawler readers require the shared execution budget" }
-            val managed = if (creating) gateway?.start(arguments, callId, action == "fetch") { workStarted = true } else null
-            val created = if (creating && managed == null) create(arguments, action == "fetch", callId) else null
+            if (creating || action == "resume") {
+                check(budgetBound) { "Crawler readers require the shared execution budget" }
+                val effort = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+                check(effort?.pagesAllowed != false) { "This request excludes page reads." }
+                val rules = effort?.rules
+                if (rules != null && (rules.allowedLinks != null || rules.include.isNotEmpty() || rules.exclude.isNotEmpty())) {
+                    val links = listOfNotNull((arguments["url"] as? JsonPrimitive)?.content) +
+                        (arguments["seeds"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.content.orEmpty() }
+                    require(creating && (rules.allowedLinks == null || links.isNotEmpty()) && links.all { rules.acceptsLink(it) }) {
+                        "Start a new crawl with permitted links for this message."
+                    }
+                }
+            }
+            val publicQuery = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.rules?.publicQuery
+            val scoped = if (publicQuery != null) JsonObject(arguments + ("query" to JsonPrimitive(publicQuery))) else arguments
+            val managed = if (creating) gateway?.start(scoped, callId, action == "fetch") { workStarted = true } else null
+            val created = if (creating && managed == null) create(scoped, action == "fetch", callId) else null
             val job = managed ?: created?.job ?: run {
                 val id = (arguments["jobId"] as? JsonPrimitive)?.content.orEmpty()
                 requireNotNull(store.read(id)) { "Crawler job does not exist" }.also { require(it.scope.evidenceScope == scope.evidenceScope) { "Crawler job belongs to a different conversation or permission revision" } }
@@ -220,9 +234,13 @@ internal class MultiCrawlerTool(
         val urls = seeds.map(CrawlPolicy::url).distinct()
         val mode = if (single) "quick" else (args["mode"] as? JsonPrimitive)?.content ?: "smart"
         require(mode in setOf("quick", "smart", "deep"))
-        val pages = if (single) 1 else ((args["maxPages"] as? JsonPrimitive)?.intOrNull ?: if (mode == "deep") pageLimit else minOf(pageLimit, 10)).also { require(it in 1..pageLimit.coerceIn(1, 100)) }
-        val depth = if (mode == "deep") ((args["maxDepth"] as? JsonPrimitive)?.intOrNull ?: minOf(depthLimit, 2)).also { require(it in 0..depthLimit.coerceIn(0, 5)) } else 0
-        val workers = effectiveWorkers(mode)
+        // Freeze the level into new local jobs, leaving saved jobs bound to their original ceilings.
+        val effort = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+        val requestedPages = if (single) 1 else ((args["maxPages"] as? JsonPrimitive)?.intOrNull ?: if (mode == "deep") pageLimit else minOf(pageLimit, 10)).also { require(it in 1..pageLimit.coerceIn(1, 100)) }
+        val pages = minOf(requestedPages, effort?.pages ?: requestedPages)
+        require(pages > 0) { "This level has no page allowance." }
+        val depth = if (mode == "deep" && effort?.rules?.allowedLinks == null && effort?.rules?.include.isNullOrEmpty() && effort?.rules?.exclude.isNullOrEmpty()) ((args["maxDepth"] as? JsonPrimitive)?.intOrNull ?: minOf(depthLimit, 2)).also { require(it in 0..depthLimit.coerceIn(0, 5)) } else 0
+        val workers = minOf(effectiveWorkers(mode), effort?.parallelism ?: acquisitionWorkers)
         val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
         require(query.length <= 4000) { "Crawler query is too long" }
         val policy = processingPolicy()
@@ -598,6 +616,11 @@ internal class MultiCrawlerTool(
             put("maxSources", progress.maxSources)
             put("physicalRequests", progress.physicalRequests)
             put("downloadedBytes", progress.downloadedBytes)
+            put("providerReservedMicrousd", progress.providerReservedMicrousd)
+            put("providerCostUnknown", progress.providerCostUnknown)
+            put("readerReservedMicrousd", progress.readerReservedMicrousd)
+            put("retryCount", progress.retryCount)
+            put("searchRequests", progress.searchRequests)
         }
         put("capturedPages", job.pageIds.size)
         put("maxPages", job.maxPages)

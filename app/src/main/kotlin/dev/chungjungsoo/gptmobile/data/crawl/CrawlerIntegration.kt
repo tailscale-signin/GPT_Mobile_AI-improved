@@ -66,12 +66,14 @@ internal object CrawlerIntegration {
             val searchAllowed = features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.WEB_SEARCH) &&
                 chat?.isToolEnabled(listOf("web_search", ToolPluginId.WEB_SEARCH)) != false &&
                 tools.any { it.realToolName == "web_search" && it.connectionUid == null }
+            val webTurn = dev.chungjungsoo.gptmobile.data.repository.WebTurnBindings.capture(context, features, scope.profileUid, chat, chat?.webLinks.orEmpty().joinToString(" "))
             GatewayCrawlController(
                 store,
                 acceptedScope,
-                GatewayCrawlPlan.forLevel(effort.gatewayExclusiveLevel()).bounded(pageLimit.coerceIn(1, 100), config.crawlerMaxDepth.coerceIn(0, 5)),
-                searchAllowed,
+                GatewayCrawlPlan.forLevel(effort.gatewayExclusiveLevel()).bounded(pageLimit.coerceIn(1, 100), config.crawlerMaxDepth.coerceIn(0, 5), acquisitionWorkers.coerceIn(1, 8)),
+                searchAllowed && webTurn.search,
                 allowed,
+                webFilters = webTurn.gateway(features),
                 onCheckpoint = { job ->
                     if (job.state == "RUNNING") {
                         GatewayCrawlSyncWorker.schedule(context, job)

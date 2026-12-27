@@ -94,7 +94,7 @@ def main():
             declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal fun gatewayExclusiveConnectionKey(', '\n\n'),
         'ResponseDetail.kt': header('agent') + declaration('agent/ResponseDetail.kt', '@Serializable\nenum class ResponseDetail {', '\n\n    fun instruction(') + '\n}\n',
         'GatewayExclusiveTurn.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection\n' +
-            declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal class GatewayExclusiveTurn(', '\n\n'),
+            'internal class GatewayWebFilters\n' + declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal class GatewayExclusiveTurn(', '\n\n'),
         'GatewayAvailabilityModel.kt': header('network.gateway') + declaration('network/gateway/GatewayAvailability.kt', 'internal fun validGatewayAvailabilityModel(', '\n\n'),
         'GatewayProfilePolicy.kt': header('github') + 'import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.model.*\n' +
             'internal object GitHubAutonomousEngineeringPolicy {\n' +

@@ -78,6 +78,8 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun offlineRequestCannotReachAggregateOrReader() = runBlocking { cases().offlineRequestCannotReachAggregateOrReader() }
 
+    @Test fun scopedSearchNeverPromotesLocalMaterialOrARestrictedFollowup() = cases().scopedSearchNeverPromotesLocalMaterialOrARestrictedFollowup()
+
     @Test fun normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() = runBlocking { cases().normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() }
 
     @Test fun settledSearchFailuresProduceQualifiedPartialPackets() = runBlocking { cases().settledSearchFailuresProduceQualifiedPartialPackets() }

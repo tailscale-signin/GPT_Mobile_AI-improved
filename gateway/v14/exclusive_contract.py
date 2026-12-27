@@ -11,9 +11,9 @@ from contextvars import ContextVar
 from gateway_v13_runtime import has_llama_reasoning, serialized_reasoning_controls
 from v14.execution_binding import ExecutionBindingError
 
-LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro'})
+LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro', 'ultra'})
 DEFAULT_REASONING = {'instant': 'none', 'medium': 'low', 'high': 'medium',
-                     'extra_high': 'high', 'pro': 'xhigh'}
+                     'extra_high': 'high', 'pro': 'xhigh', 'ultra': 'xhigh'}
 CAPABILITY = 'gptmobile.gateway.exclusive-text.v2'
 OWNERS = ('inference', 'orchestration', 'planning', 'context', 'tools',
           'verification', 'recovery', 'finalization')
@@ -38,7 +38,7 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
         reject('EXCLUSIVE_STORAGE_UNAVAILABLE', 'Exclusive execution requires durable storage.', 503)
     if not can_chat or principal == 'network:shared' or not principal or not installation:
         reject('EXCLUSIVE_IDENTITY_REQUIRED', 'Exclusive execution requires a verified installation and principal.', 403)
-    if not isinstance(intent, dict) or set(intent) not in ({'version', 'level'}, {'version', 'level', 'marketplace'}, {'version', 'level', 'marketplace', 'max_calls'}) or type(intent['version']) is not int or intent['version'] not in (2, 3, 4) or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
+    if not isinstance(intent, dict) or (set(intent) - {'webFilters'}) not in ({'version', 'level'}, {'version', 'level', 'marketplace'}, {'version', 'level', 'marketplace', 'max_calls'}) or type(intent['version']) is not int or intent['version'] not in (2, 3, 4) or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
         reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported exclusive execution contract.')
     if metadata.get('store_conversation') is not True or not all(metadata.get(k) for k in ('command_id', 'client_conversation_id', 'profile_id')):
         reject('EXCLUSIVE_DURABILITY_REQUIRED', 'Exclusive execution requires a persistent command and profile.')
@@ -70,11 +70,21 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
         reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Invalid tool call limit.')
     if 'marketplace' in intent and (intent['version'] != 3 or not isinstance(intent['marketplace'], dict) or not intent['marketplace']):
         reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported public plugin selection.')
+    filters = None
+    if 'webFilters' in intent:
+        from v14.web_filters import normalize
+        from v14.web_crawl_policy import WebError
+        if intent['version'] != 3 or not isinstance(intent['webFilters'], dict):
+            reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported web options.')
+        try:
+            filters = normalize(intent['webFilters'])
+        except WebError:
+            reject('INVALID_WEB_FILTERS', 'Check the selected web restrictions.')
     if intent['version'] == 3:
         if runtime is None:
             reject('EXCLUSIVE_TOOL_POLICY_UNAVAILABLE', 'Gateway tool policy is unavailable.', 503)
         from v14.exclusive_tools import catalog
-        _, bindings = catalog(runtime, intent.get('marketplace'), principal, installation)
+        _, bindings = catalog(runtime, intent.get('marketplace'), principal, installation, filters)
     contract = {
         'version': intent['version'], 'mode': 'GATEWAY_EXCLUSIVE', 'installation': installation,
         'principal': principal, 'command_id': metadata['command_id'],
@@ -83,6 +93,8 @@ def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
         'permissions': {'tools': bindings if intent['version'] == 3 else []}, 'fallback': False,
         'budget': metadata.get('budget') or {},
     }
+    if filters:
+        contract['webFilters'] = filters
     if vision:
         contract.update(photos=photos, photo_provider=provider)
     if 'marketplace' in intent:

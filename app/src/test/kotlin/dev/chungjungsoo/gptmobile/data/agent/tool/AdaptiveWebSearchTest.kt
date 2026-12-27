@@ -22,6 +22,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWebSearchTest {
+    @Test fun readerAndEngineAdmissionsRespectSeparateRestrictionsAtEveryLevel() {
+        for (effort in IntelligenceEffort.entries) {
+            val offline = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false))
+            val links = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = false, pagesAllowed = true))
+            val titles = requireNotNull(AdaptiveWebSearch.forEffort(effort, pagesAllowed = false))
+            assertFalse(offline.reserveSearch())
+            assertFalse(offline.reservePage())
+            assertFalse(links.reserveSearch())
+            assertTrue(links.reservePage())
+            assertTrue(titles.reserveSearch())
+            assertFalse(titles.reservePage())
+            assertEquals(0, titles.usedPages)
+            assertEquals(0, links.usedSearches)
+        }
+    }
+
     @Test fun freshEffortPresetsSeparateTotalAcquisitionFromEachQuery() {
         val totals = listOf(3_000L, 6_000L, 30_000L, 60_000L, 120_000L, 60_000L)
         val queries = listOf(3_000L, 6_000L, 10_000L, 12_000L, 12_000L, 8_000L)

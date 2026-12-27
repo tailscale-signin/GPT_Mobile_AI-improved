@@ -28,6 +28,62 @@ import org.junit.Test
 
 class GatewayControlNegotiationTest {
     @Test
+    fun ultraNeedsAnExplicitCapabilityAndFallsBackBeforeCreatingTheCommand() = kotlinx.coroutines.test.runTest {
+        val payload = """{"model":"selected","messages":[{"role":"user","content":"hello"}]}"""
+        val levels = listOf("instant", "medium", "high", "extra_high", "pro", "ultra")
+        for (flag in listOf(null, JsonPrimitive("true"), JsonPrimitive(false), JsonPrimitive(true))) {
+            val features = mapOf("conversation_sync_v1" to JsonPrimitive(true)) +
+                if (flag == null) emptyMap() else mapOf(GATEWAY_WEB_ULTRA to flag)
+            val api = Fake(GatewayCapabilities(contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)), features = features))
+            val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+            for (level in levels) {
+                val request = ProviderRequestConfig(
+                    "https://ultra-web.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+                    queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+                    requireGatewayConversation = true, gatewayExclusiveLevel = level,
+                    onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+                )
+                val selected = kotlinx.coroutines.withContext(GatewayExclusiveTurn(level)) { negotiation.prepare(request) }
+                val body = Json.parseToJsonElement(gatewayConversationRequest(payload, selected).payload).jsonObject
+                val actual = body["gateway"]?.jsonObject?.get("exclusive_execution")?.jsonObject?.get("level")
+                val expected = if (level == "ultra" && flag != JsonPrimitive(true)) "pro" else level
+                assertEquals(JsonPrimitive(expected), actual)
+            }
+        }
+    }
+
+    @Test
+    fun filteredTurnBindsSearchOptionsOnlyToVerifiedExclusiveText() = kotlinx.coroutines.test.runTest {
+        val capabilities = GatewayCapabilities(
+            contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT)),
+            features = mapOf(
+                "conversation_sync_v1" to JsonPrimitive(true),
+                "web_filters_v1" to JsonPrimitive(true),
+                "web_filter_routes_v1" to Json.parseToJsonElement("""[{"safeSearch":["STRICT"]}]""")
+            )
+        )
+        val api = Fake(capabilities)
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val request = ProviderRequestConfig(
+            "https://web-filter-gateway.example/v1", null, providerType = "LLAMA", profileUid = "profile",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "conversation",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "medium",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        val filters = GatewayWebFilters(safeSearch = "STRICT", queryOverride = "approved", forceSearch = true)
+        val turn = GatewayExclusiveTurn("medium", webFilters = filters)
+        val selected = kotlinx.coroutines.withContext(turn) { negotiation.prepare(request) }
+        val payload = """{"model":"selected","messages":[{"role":"user","content":"User prompt"}]}"""
+        val body = Json.parseToJsonElement(gatewayConversationRequest(payload, selected).payload).jsonObject
+        val intent = body.getValue("gateway").jsonObject.getValue("exclusive_execution").jsonObject
+        assertEquals(JsonPrimitive("approved"), intent.getValue("webFilters").jsonObject["queryOverride"])
+        assertTrue(api.configurations.all { it.gatewayWebFilters == null })
+        val stale = GatewayExclusiveTurn("high", webFilters = filters)
+        val error = runCatching { kotlinx.coroutines.withContext(stale) { negotiation.prepare(request) } }.exceptionOrNull()
+        assertTrue(error is GatewayCapabilityDiscoveryException)
+    }
+
+    @Test
     fun gatewayPhotosRequireFreshVisionContractWithoutMarketplaceOrDowngrade() = kotlinx.coroutines.test.runTest {
         val request = ProviderRequestConfig(
             "https://photo-gateway.example/v1", null, providerType = "LLAMA", profileUid = "photo",
@@ -43,15 +99,25 @@ class GatewayControlNegotiationTest {
         val api = Fake(old)
         val negotiation = GatewayControlNegotiation(api, diagnostic = {})
         val grant = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}""").jsonObject
-        val turn = GatewayExclusiveTurn("medium", marketplace = grant, marketplaceCallLimit = 2, photoCount = 1)
+        val turn = GatewayExclusiveTurn(
+            "medium",
+            marketplace = grant,
+            marketplaceCallLimit = 2,
+            photoCount = 1,
+            webFilters = GatewayWebFilters(safeSearch = "STRICT")
+        )
         suspend fun prepare() = kotlinx.coroutines.withContext(turn) { negotiation.prepare(request) }
         assertTrue(runCatching { prepare() }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
         api.capability = old.copy(contracts = contracts + ("exclusiveVision" to listOf(GATEWAY_EXCLUSIVE_VISION_CONTRACT)))
         val selected = prepare()
         assertEquals(1, selected.gatewayPhotoCount)
+        assertNull(selected.gatewayWebFilters)
         assertNull(selected.gatewayMarketplace)
         assertNull(selected.gatewayMarketplaceCallLimit)
         val body = """{"model":"selected","messages":[{"role":"user","content":[{"type":"text","text":"describe"},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,/9j/2Q=="}}]}]}"""
+        assertThrows(GatewayTurnRejected::class.java) {
+            gatewayConversationRequest(body, selected.copy(gatewayWebFilters = JsonObject(emptyMap())))
+        }
         val accepted = gatewayConversationRequest(body, selected)
         val output = Json.parseToJsonElement(accepted.payload).jsonObject
         assertEquals(Json.parseToJsonElement(body).jsonObject["messages"], output["messages"])

@@ -1,6 +1,7 @@
 """Exercise the same admission, control and discovery boundaries used by phones."""
 import json
 import os
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -9,11 +10,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from desktop.control_server import ControlError, proxy_permission
+from v14.catalog import CatalogCache
 from v14.config import Config
-from v14.exclusive_tools import dispatch_binding, requested_web_call
+from v14.exclusive_tools import catalog, dispatch_binding, requested_web_call
+from v14.execution_binding import ExecutionBindingError
 from v14.gateway_automatic import scoped_capabilities
 from v14.identity import Admission, Principal, PrincipalResolver
-from v14.web_discovery import search, searxng_address
+from v14.web_discovery import search, search_configured, searxng_address
 from v14.web_intelligence import WebError, tool_definitions
 from v14.web_intelligence_routes import install_web_intelligence
 
@@ -40,10 +43,12 @@ class AutomaticTests(unittest.TestCase):
             caps = scoped_capabilities(base, caller)
             self.assertTrue(caps['features']['automatic_gateway_v1'])
             self.assertTrue(caps['features']['integrated_crawler_v1'])
+            self.assertTrue(caps['features']['web_ultra_v1'])
             self.assertFalse(caps['controlSettings']['pairing_required'])
             self.assertEqual(caps['principal_id'], caller.id)
         for caller in (SHARED, Principal('paired:viewer', SCOPES), Principal('tailnet:x', {'chat'})):
             self.assertFalse(scoped_capabilities(base, caller)['contracts']['exclusiveTools'])
+            self.assertFalse(scoped_capabilities(base, caller)['features']['web_ultra_v1'])
         self.assertEqual(base['contracts'], {})
         self.assertNotIn('principal_id', base)
         self.assertTrue(base['controlSettings']['pairing_required'])
@@ -71,7 +76,14 @@ class AutomaticTests(unittest.TestCase):
                 self.assertEqual(caps.status_code, 200)
                 self.assertEqual(caps.headers['cache-control'], 'no-store')
                 self.assertTrue(caps.json()['managedCrawlV1'])
+                self.assertTrue(caps.json()['web_ultra_v1'])
                 self.assertFalse(caps.json()['searchConfigured'])
+                self.assertNotIn('web_search', caps.json()['operations'])
+                self.assertIn('web_read', caps.json()['operations'])
+                with patch.dict(os.environ, {'WEB_INTELLIGENCE_SEARXNG': 'http://127.0.0.1:8787'}):
+                    ready = client.get(path + 'capabilities').json()
+                self.assertTrue(ready['searchConfigured'])
+                self.assertIn('web_search', ready['operations'])
                 headers = {'X-Gateway-Installation-ID': 'old', 'X-Gateway-Principal-ID': ACCOUNT.id}
                 self.assertEqual(client.post(path + 'execute', headers=headers, json={}).status_code, 409)
                 engine.execute.assert_not_called()
@@ -141,3 +153,172 @@ class AutomaticTests(unittest.TestCase):
             self.assertIsNone(searxng_address())
         os.environ['WEB_INTELLIGENCE_SEARXNG'] = 'http://127.0.0.1:8787/'
         self.assertEqual(searxng_address(), 'http://127.0.0.1:8787/search')
+
+    def test_seed_only_catalog_omits_search_and_direct_query_without_losing_reads(self):
+        runtime = SimpleNamespace(gateway_web_intelligence=object())
+        tools, bindings = catalog(runtime)
+        self.assertEqual(set(tools), set(tool_definitions()) - {'web_search'})
+        self.assertEqual(set(bindings), set(tools))
+        props = tools['web_research']['function']['parameters']['properties']
+        self.assertEqual(set(props), {'seeds', 'maxDepth', 'maxPages', 'jobId'})
+        def direct(text):
+            return requested_web_call([dict(role='user', content=text)], tools, {'hash': 'turn'})
+        self.assertIsNone(direct('search the web for apples'))
+        self.assertEqual(direct('read https://example.org')['tool_calls'][0]['function']['name'], 'web_read')
+        os.environ['WEB_INTELLIGENCE_SEARXNG'] = 'http://127.0.0.1:8787'
+        tools, ready = catalog(runtime)
+        self.assertIn('web_search', tools)
+        self.assertNotEqual(bindings['web_research'], ready['web_research'])
+        self.assertEqual(direct('search the web for apples')['tool_calls'][0]['function']['name'], 'web_research')
+
+    def _provider(self, tool='web_search', *, extra=False):
+        name = 'fixture_' + tool
+        schema = {'type': 'object', 'properties': {'q': {'type': 'string'}}, 'required': ['q']}
+        if extra:
+            schema['properties']['region'] = {'type': 'string'}
+            schema['required'].append('region')
+        item = {'type': 'function', 'function': {'name': name, 'parameters': schema}}
+        metadata = {name: {'server': 'fixture', 'tool': tool}}
+        configs = {'fixture': {'enabled': True}}
+        runtime = SimpleNamespace(gateway_web_intelligence=object(), load_mcp_config=lambda: configs,
+                                  mcp_tool_metadata=metadata, mcp_tools_cache=[item],
+                                  get_all_mcp_tools=Mock(return_value=[item]), _execute_mcp_tool_single=Mock())
+        cache = runtime.gateway_catalogue = CatalogCache(runtime)
+        key = cache.key('fixture', configs['fixture'])
+        cache.cache[key] = (time.monotonic(), [item], metadata)
+        cache.health[key] = {'connectionHealthy': True, 'authorized': True}
+        os.environ['GATEWAY_EXCLUSIVE_READ_TOOLS'] = json.dumps([name])
+        return runtime, key
+
+    def test_filter_capabilities_follow_schema_and_reserve_before_dispatch(self):
+        from v14 import web_filters
+        from v14.web_discovery import filter_routes
+        runtime, _ = self._provider()
+        props = runtime.mcp_tools_cache[0]['function']['parameters']['properties']
+        props.update(safesearch={'type': 'string', 'enum': ['moderate', 'strict']},
+                     language={'type': 'string', 'enum': ['fr-CA']}, country={'type': 'string', 'enum': ['CA']})
+        os.environ['WEB_INTELLIGENCE_SEARCH_LIMITS'] = '{"fixture_web_search":100}'
+        routes = filter_routes(runtime)
+        self.assertEqual([dict(safeSearch=['MODERATE', 'STRICT'], language=True, languageValues=['fr-CA'],
+                               region=True, regionValues=['CA'], maxCostMicrousd=100)], routes)
+        runtime.get_all_mcp_tools.assert_not_called()
+        def stop():
+            return False
+        stop.job = web_filters.metering()
+        stop.web_filters = web_filters.normalize(dict(safeSearch='STRICT', language='fr-CA', region='CA',
+            dateFrom='2025-12-31', dateTo='2025-12-31', timeZone='America/Toronto', includeUndated=False,
+            maxCostMicrousd=100, includeDomains=['example.org'], excludeDomains=['deny.example.org'],
+            queryOverride='reviewed'))
+        def dispatch(name, args, **kwargs):
+            self.assertEqual(100, stop.job['providerReservedMicrousd'])
+            self.assertEqual({'q': 'reviewed', 'safesearch': 'strict', 'language': 'fr-CA', 'country': 'CA'}, args)
+            return [{'url': 'https://example.org/x'},
+                    {'url': 'https://deny.example.org/x', 'publishedDate': '2025-12-31'},
+                    {'url': 'https://example.org/y', 'publishedDate': '2026-01-01T14:00:00+00:00'},
+                    {'url': 'https://news.example.org/z', 'publishedDate': '2026-01-01T01:00:00+00:00'}]
+        runtime._execute_mcp_tool_single.side_effect = dispatch
+        rows = search(runtime, 'private', stop)
+        self.assertEqual(['https://news.example.org/z'], [r['url'] for r in rows])
+        self.assertEqual({'fixture_web_search': 4}, rows[0]['providerRanks'])
+        with self.assertRaisesRegex(WebError, 'SEARCH_COST_UNAVAILABLE_OR_EXHAUSTED'):
+            search(runtime, 'private', stop)
+        self.assertEqual(1, runtime._execute_mcp_tool_single.call_count)
+
+    def test_restricted_provider_failures_never_call_a_less_restrictive_engine(self):
+        runtime, _ = self._provider()
+        os.environ.pop('WEB_INTELLIGENCE_SEARCH_LIMITS', None)
+        def stop():
+            return False
+        for filters in [dict(safeSearch='STRICT'), dict(region='CA'), dict(language='fr'),
+                        dict(maxCostMicrousd=0), dict(allowSearch=False)]:
+            stop.web_filters = filters
+            with self.assertRaises(WebError):
+                search(runtime, 'private', stop)
+        runtime._execute_mcp_tool_single.assert_not_called()
+        tools, _ = catalog(runtime, web_filters={'allowSearch': False, 'allowRead': False})
+        self.assertFalse(tools)
+        tools, _ = catalog(runtime, web_filters={'allowRead': False, 'queryOverride': 'public'})
+        self.assertEqual({'web_search'}, set(tools))
+
+    def test_unrelated_approved_read_and_unapproved_search_do_not_enable_discovery(self):
+        runtime, _ = self._provider('get_issue')
+        runtime.mcp_tools_cache.append(tool_definitions()['web_search'])
+        self.assertFalse(search_configured(runtime))
+        runtime.get_all_mcp_tools.assert_not_called()
+        tools, _ = catalog(runtime)
+        self.assertIn('fixture_get_issue', tools)
+        self.assertNotIn('web_search', tools)
+        with self.assertRaisesRegex(WebError, 'SEARCH_REQUIRES_CONFIGURED_PROVIDER'):
+            search(runtime, 'topic', lambda: False)
+        runtime._execute_mcp_tool_single.assert_not_called()
+
+    def test_readiness_uses_fresh_authorized_catalog_only_and_never_starts_discovery(self):
+        runtime, key = self._provider()
+        cache = runtime.gateway_catalogue
+        self.assertTrue(search_configured(runtime))
+        cache.health[key]['authorized'] = False
+        self.assertFalse(search_configured(runtime))
+        cache.health[key]['authorized'] = True
+        cache.cache[key] = (time.monotonic() - 301, *cache.cache[key][1:])
+        self.assertFalse(search_configured(runtime))
+        cache.cache.clear()
+        self.assertFalse(search_configured(runtime))
+        runtime.get_all_mcp_tools.assert_not_called()
+        runtime._execute_mcp_tool_single.assert_not_called()
+        self.assertFalse(cache.flights)
+
+    def test_missing_required_filter_excludes_managed_search_until_default_available(self):
+        runtime, _ = self._provider(extra=True)
+        self.assertFalse(search_configured(runtime))
+        tools, _ = catalog(runtime)
+        self.assertNotIn('web_search', tools)
+        self.assertIn('fixture_web_search', tools)
+        runtime.mcp_tools_cache[0]['function']['parameters']['properties']['region']['default'] = 'CA'
+        self.assertTrue(search_configured(runtime))
+        self.assertIn('web_search', catalog(runtime)[0])
+        runtime._execute_mcp_tool_single.return_value = [{'url': 'https://example.org'}]
+        self.assertEqual(search(runtime, 'topic', lambda: False)[0]['engine'], 'fixture_web_search')
+        self.assertEqual(runtime._execute_mcp_tool_single.call_args.args, ('fixture_web_search', {'q': 'topic', 'region': 'CA'}))
+
+    def test_builtin_search_name_cannot_authorize_itself_as_a_provider(self):
+        runtime, _ = self._provider()
+        os.environ['GATEWAY_EXCLUSIVE_READ_TOOLS'] = '["web_search"]'
+        self.assertFalse(search_configured(runtime))
+        with self.assertRaises(ExecutionBindingError):
+            catalog(runtime)
+        runtime._execute_mcp_tool_single.assert_not_called()
+
+    def test_six_search_levels_never_exceed_the_approved_provider_budget(self):
+        names = ['s%d_web_search' % n for n in range(8)]
+        os.environ['GATEWAY_EXCLUSIVE_READ_TOOLS'] = json.dumps(names)
+        definitions = {n: {'function': dict(tool_definitions()['web_search']['function'], name=n)} for n in names}
+        with patch('v14.web_discovery.catalog', return_value=(definitions, dict.fromkeys(names, 'binding'))):
+            for level, limit in [('instant', 2), ('medium', 2), ('high', 3), ('extra_high', 4), ('pro', 6), ('ultra', 6)]:
+                runtime = Mock()
+                runtime._execute_mcp_tool_single.return_value = [{'url': 'https://example.org/one'}]
+                stop = Mock(return_value=False, level=level, max_sources=10)
+                rows = search(runtime, 'topic', stop)
+                self.assertEqual(names[:limit], rows[0]['foundBy'], level)
+                self.assertEqual(limit, runtime._execute_mcp_tool_single.call_count)
+                self.assertEqual(limit, stop.reserve.call_count)
+
+    def test_ultra_spreads_hosts_preserves_attribution_and_stops_when_covered(self):
+        names = ['a_web_search', 'b_web_search']
+        os.environ['GATEWAY_EXCLUSIVE_READ_TOOLS'] = json.dumps(names)
+        definitions = {n: {'function': dict(tool_definitions()['web_search']['function'], name=n)} for n in names}
+        runtime = Mock()
+        rows = [{'url': 'https://example.org/%s' % i} for i in range(6)] + [{'url': 'https://docs.example.net/'}]
+        runtime._execute_mcp_tool_single.return_value = rows
+        stop = Mock(return_value=False, level='ultra', max_sources=2)
+        with patch('v14.web_discovery.catalog', return_value=(definitions, dict.fromkeys(names, 'binding'))):
+            result = search(runtime, 'topic', stop)
+            runtime._execute_mcp_tool_single.assert_called_once()
+            self.assertEqual([rows[0]['url'], rows[-1]['url']], [r['url'] for r in result[:2]])
+            self.assertEqual({'a_web_search': 7}, result[1]['providerRanks'])
+            self.assertEqual(['a_web_search'], result[1]['foundBy'])
+            self.assertEqual(4, len(result))
+            runtime._execute_mcp_tool_single.reset_mock()
+            stop.max_sources = 6
+            stop.reserve.side_effect = [None, WebError('PHYSICAL_BUDGET_EXHAUSTED')]
+            self.assertTrue(search(runtime, 'topic', stop))
+            runtime._execute_mcp_tool_single.assert_called_once()

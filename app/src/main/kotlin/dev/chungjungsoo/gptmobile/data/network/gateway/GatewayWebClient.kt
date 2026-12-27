@@ -29,6 +29,8 @@ import kotlinx.serialization.json.booleanOrNull
 internal class GatewayWebSession(
     val owner: String,
     val searchConfigured: Boolean = false,
+    val supportsUltra: Boolean = false,
+    val filterCapabilities: JsonObject = JsonObject(emptyMap()),
     val execute: suspend (JsonObject) -> JsonObject
 )
 
@@ -53,7 +55,12 @@ class GatewayWebClient @Inject internal constructor(
         val principal = (capabilities["principal_id"] as? JsonPrimitive)?.content ?: return null
         check(settings.verifiedAutomaticGateway(profile, gateway, principal)) { "The saved Gateway owner changed. Check your connection before continuing." }
         val identity = GatewayScopeIdentity(gateway, principal)
-        return GatewayWebSession("$key:$digest", capabilities["searchConfigured"] == JsonPrimitive(true)) { payload -> exchange(profile, identity, payload) }
+        return GatewayWebSession(
+            "$key:$digest",
+            searchConfigured = capabilities["searchConfigured"] == JsonPrimitive(true),
+            supportsUltra = capabilities[GATEWAY_WEB_ULTRA] == JsonPrimitive(true),
+            filterCapabilities = capabilities
+        ) { payload -> exchange(profile, identity, payload) }
     }
 
     private suspend fun exchange(profile: PlatformV2, owner: GatewayScopeIdentity? = null, body: JsonObject? = null): JsonObject {

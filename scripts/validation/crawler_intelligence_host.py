@@ -92,7 +92,7 @@ def main():
         'agent/tool/ResearchReaderOutcome.kt', 'agent/tool/PassageSelection.kt',
         'agent/tool/SearchEvidenceContract.kt', 'agent/tool/ClaimEvidenceGraph.kt',
         'agent/tool/SearchServiceHealth.kt', 'agent/tool/ProResearchPresentation.kt',
-        'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt', 'model/SearchSafeSearch.kt',
+        'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt',
         'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt', 'agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt',
         'context/ProfileReasoningPreference.kt',
         'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',

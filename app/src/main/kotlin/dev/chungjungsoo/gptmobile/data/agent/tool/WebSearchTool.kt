@@ -15,8 +15,6 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
-import java.net.URI
-import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -177,8 +175,16 @@ class WebSearchTool(
         if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.searchAllowed == false) {
             return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
         }
-        val request = parseRequest(arguments) ?: return error(callId, "Invalid web search request: ${validationErrors(arguments).joinToString("; ")}.")
+        val rules = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.rules ?: WebTurnRules()
+        val raw = parseRequest(arguments) ?: return error(callId, "Invalid web search request: ${validationErrors(arguments).joinToString("; ")}.")
 
+        val restricted = rules.include.isNotEmpty() || rules.exclude.isNotEmpty()
+        val request = raw.copy(
+            query = rules.publicQuery ?: raw.query,
+            includeDomains = if (restricted) rules.include else raw.includeDomains,
+            excludeDomains = if (restricted) rules.exclude else raw.excludeDomains,
+            rules = rules
+        )
         if (config.safeSearch == SearchSafeSearch.STRICT && config.safeSearch !in supportedSafeSearchModes()) {
             return structuredFailure(callId, SearchEvidenceOutcome.UNAVAILABLE, SafeSearchUnsupported().message.orEmpty(), failureCode = "SAFE_SEARCH_UNSUPPORTED", phase = "SEARCH_PRECHECK")
         }
@@ -233,6 +239,11 @@ class WebSearchTool(
                         parameter("q", braveSearchQuery(request.query, request.includeDomains, request.excludeDomains))
                         parameter("count", request.maxResults)
                         parameter("result_filter", "web")
+                        if (request.rules.language.isNotEmpty()) {
+                            val locale = Locale.forLanguageTag(request.rules.language)
+                            parameter("search_lang", locale.language)
+                            if (locale.country.length == 2) parameter("country", locale.country)
+                        }
                         parameter("text_decorations", false)
                         parameter("safesearch", config.safeSearch.name.lowercase(Locale.ROOT))
                         request.recencyDays?.let { parameter("freshness", braveSearchFreshness(it, clock)) }
@@ -360,6 +371,7 @@ class WebSearchTool(
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val city = dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.city(request.query)
         if (city != null &&
+            request.rules.acceptsDate(null) &&
             request.includeDomains.isEmpty() &&
             request.excludeDomains.isEmpty() &&
             (autoSearchEndpointTemplates == DEFAULT_AUTO_SEARCH_ENDPOINTS || weatherTransportUrl != null)
@@ -419,9 +431,7 @@ class WebSearchTool(
             } catch (_: Exception) {
                 null
             }
-            val filtered = results.orEmpty().filter {
-                matchesSearchDomains(it.string("url").orEmpty(), request.includeDomains, request.excludeDomains)
-            }
+            val filtered = results.orEmpty()
             if (filtered.isNotEmpty()) {
                 val content = JsonObject(
                     compactSearchResults(filtered, request.maxResults, listOf("Local search")) + mapOf(
@@ -570,10 +580,11 @@ class WebSearchTool(
         val bodyText = researchBody(response.bodyAsText())
         val root = NetworkClient.json.parseToJsonElement(bodyText).jsonObject
         val rawResults = root["results"]?.jsonArray ?: return null
-        return rawResults.mapNotNull { element ->
+        return rawResults.asSequence().take(MAX_CANDIDATE_ROWS).mapNotNull { element ->
             val obj = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
             val title = obj.string("title") ?: return@mapNotNull null
-            val url = obj.string("url") ?: return@mapNotNull null
+            val url = obj.string("url")?.let(::resolveSearchRedirect) ?: return@mapNotNull null
+            if (!request.accepts(url) || !request.rules.acceptsDate(obj.string("publishedDate"))) return@mapNotNull null
             val snippet = obj.string("snippet") ?: obj.string("description") ?: ""
             buildJsonObject {
                 put("title", title)
@@ -581,7 +592,7 @@ class WebSearchTool(
                 put("snippet", snippet)
                 obj.string("publishedDate")?.let { put("publishedDate", it) }
             }
-        }.take(request.maxResults)
+        }.take(request.maxResults).toList()
     }
 
     private suspend fun queryDuckDuckGo(request: WebSearchRequest): List<JsonObject> {
@@ -615,7 +626,12 @@ class WebSearchTool(
                             }
                         )
                         header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                        header("Accept-Language", "en-US,en;q=0.9")
+                        val language = request.rules.language
+                        header("Accept-Language", language.ifEmpty { "en-US,en;q=0.9" })
+                        if (language.isNotEmpty()) {
+                            val locale = Locale.forLanguageTag(language)
+                            if (locale.country.length == 2) parameter("kl", locale.country.lowercase(Locale.ROOT) + "-" + locale.language)
+                        }
                     }
                 }
                 if (response.status.value in AUTO_SEARCH_BACKOFF_STATUSES) {
@@ -632,23 +648,26 @@ class WebSearchTool(
                 if (response.status.value in 200..299) {
                     val html = researchBody(response.bodyAsText())
                     if (html.isNotBlank()) {
-                        val parsed = parseDuckDuckGoHtml(html, request.maxResults)
-                        if (parsed.isEmpty() && Regex("(?i)no results found|no results for|no more results").containsMatchIn(html) && !Regex("(?i)anomaly|captcha|challenge-form").containsMatchIn(html)) return emptyList()
-                        if (parsed.isNotEmpty()) {
-                            var filtered = parsed
-                            if (request.includeDomains.isNotEmpty()) {
-                                filtered = filtered.filter { result ->
-                                    val resultUrl = result["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                                    matchesSearchDomains(resultUrl, request.includeDomains, emptyList())
-                                }
-                            }
-                            if (request.excludeDomains.isNotEmpty()) {
-                                filtered = filtered.filter { result ->
-                                    val resultUrl = result["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                                    matchesSearchDomains(resultUrl, emptyList(), request.excludeDomains)
-                                }
-                            }
-                            return filtered.take(request.maxResults)
+                        val scoped = request.includeDomains.isNotEmpty() || request.excludeDomains.isNotEmpty()
+                        val parsed = parseDuckDuckGoHtml(html, if (scoped) MAX_CANDIDATE_ROWS else request.maxResults)
+                        val validEmpty = Regex("(?i)no results found|no results for|no more results").containsMatchIn(html) &&
+                            !Regex("(?i)anomaly|captcha|challenge-form").containsMatchIn(html)
+                        if (parsed.isNotEmpty() || validEmpty) {
+                            val accepted = parsed.filter { request.accepts(it.string("url").orEmpty()) && request.rules.acceptsDate(it.string("publishedDate")) }.take(request.maxResults)
+                            SearchServiceHealth.record(
+                                "builtin-duckduckgo",
+                                SearchServiceObservation(
+                                    "DuckDuckGo",
+                                    url,
+                                    "SUCCESS",
+                                    response.status.value,
+                                    true,
+                                    true,
+                                    clock.millis(),
+                                    message = if (accepted.isEmpty()) "Search responded with no matching results" else "Search connection responded"
+                                )
+                            )
+                            return accepted
                         }
                     }
                 }
@@ -712,20 +731,13 @@ class WebSearchTool(
 
     private fun extractActualUrl(rawUrl: String): String {
         if (rawUrl.isBlank()) return ""
-        val resolvedUrl = when {
+        val absolute = when {
             rawUrl.startsWith("//") -> "https:$rawUrl"
-            rawUrl.startsWith("/") && !rawUrl.startsWith("/l/?") && !rawUrl.startsWith("/html/?") -> "https://duckduckgo.com$rawUrl"
+            rawUrl.startsWith("/html/?") -> "https://duckduckgo.com/l/?" + rawUrl.substringAfter('?')
+            rawUrl.startsWith("/") -> "https://duckduckgo.com$rawUrl"
             else -> rawUrl
         }
-        val uri = runCatching { URI(resolvedUrl) }.getOrNull() ?: return resolvedUrl
-        val queryParams = uri.rawQuery?.split("&").orEmpty()
-        for (param in queryParams) {
-            val parts = param.split("=", limit = 2)
-            if (parts.size == 2 && parts[0] == "uddg") {
-                return runCatching { URLDecoder.decode(parts[1], StandardCharsets.UTF_8.name()) }.getOrDefault(resolvedUrl)
-            }
-        }
-        return resolvedUrl
+        return resolveSearchRedirect(absolute).orEmpty()
     }
 
     private fun cleanHtml(text: String): String {
@@ -768,7 +780,7 @@ class WebSearchTool(
         if (arguments["includeDomains"] != null && arguments["includeDomains"] !is JsonArray) errors += "includeDomains must be an array"
         if (arguments["excludeDomains"] != null && arguments["excludeDomains"] !is JsonArray) errors += "excludeDomains must be an array"
         if (!domainElementsAreStrings(arguments["includeDomains"]) || !domainElementsAreStrings(arguments["excludeDomains"])) errors += "domains must be strings"
-        if (includeDomains.any { !it.isValidDomain() } || excludeDomains.any { !it.isValidDomain() }) errors += "domains must be host names"
+        if (!(includeDomains + excludeDomains).all(::isSearchDomain)) errors += "domains must be host names"
         if (includeDomains.isNotEmpty() && excludeDomains.isNotEmpty()) errors += "includeDomains and excludeDomains cannot both be set"
         if (config.provider == WebSearchProvider.BRAVE && errors.isEmpty()) {
             runCatching {
@@ -839,27 +851,31 @@ class WebSearchTool(
             }
             WebSearchProvider.AUTO -> root["results"]?.jsonArray
         } ?: throw IllegalArgumentException("missing results")
-        val results = rawResults.take(request.maxResults).map { element ->
+        val results = rawResults.asSequence().take(MAX_CANDIDATE_ROWS).mapNotNull { element ->
             val value = element.jsonObject
+            val rawUrl = value.string("url") ?: throw MissingRequiredResultFieldException()
+            val url = resolveSearchRedirect(rawUrl) ?: return@mapNotNull null
+            val published = value.string("publishedDate") ?: value.string("published_date") ?: value.string("published_at") ?: value.string("date")
+            if (!request.accepts(url) || !request.rules.acceptsDate(published)) return@mapNotNull null
             val title = value.string("title")
-            val url = value.string("url")
             val snippet = value.string("snippet") ?: value.string("description") ?: value.highlights() ?: value.string("text") ?: value.string("summary")
                 ?: if (provider == WebSearchProvider.BRAVE) "" else null
-            if (title == null || url == null || snippet == null) throw MissingRequiredResultFieldException()
+            if (title == null || snippet == null) throw MissingRequiredResultFieldException()
             buildJsonObject {
                 put("title", if (provider == WebSearchProvider.BRAVE) cleanHtml(title) else title)
                 put("url", url)
                 put("snippet", if (provider == WebSearchProvider.BRAVE) cleanHtml(snippet) else snippet)
                 put("engine", engine)
-                (value.string("publishedDate") ?: value.string("date"))?.let { put("publishedDate", it) }
+                published?.let { put("publishedDate", it) }
             }
-        }
-        val filtered = if (provider == WebSearchProvider.BRAVE) {
-            results.filter { matchesSearchDomains(it.string("url").orEmpty(), request.includeDomains, request.excludeDomains) }
-        } else {
-            results
-        }
-        return compactSearchResults(filtered, request.maxResults, listOf(engine))
+        }.take(request.maxResults).toList()
+        return JsonObject(
+            compactSearchResults(results, request.maxResults, listOf(engine)) + (
+                "metrics" to buildJsonObject {
+                    put("foundCount", minOf(rawResults.size, MAX_CANDIDATE_ROWS))
+                }
+                )
+        )
     }
 
     private fun compactSearchResults(results: List<JsonObject>, maxResults: Int, engines: List<String> = emptyList()): JsonObject {
@@ -939,6 +955,7 @@ class WebSearchTool(
         val accessFailureRecords = ConcurrentHashMap<String, SearchServiceObservation>()
         val autoFailureRecords = ConcurrentHashMap<AtomicLong, java.util.concurrent.atomic.AtomicReference<RouteFailure?>>()
         const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
+        const val MAX_CANDIDATE_ROWS = 100
         const val AUTO_SEARCH_BACKOFF_MS = 5 * 60 * 1000L
         val AUTO_SEARCH_BACKOFF_STATUSES = setOf(202, 403, 429)
         val DEFAULT_AUTO_SEARCH_ENDPOINTS = listOf(
@@ -954,7 +971,8 @@ private data class WebSearchRequest(
     val maxResults: Int,
     val includeDomains: List<String>,
     val excludeDomains: List<String>,
-    val recencyDays: Int?
+    val recencyDays: Int?,
+    val rules: WebTurnRules = WebTurnRules()
 )
 
 private class MissingRequiredResultFieldException : Exception()
@@ -968,7 +986,7 @@ private fun List<String>.toJsonArray(): JsonArray = buildJsonArray {
     this@toJsonArray.forEach { add(JsonPrimitive(it)) }
 }
 
-private fun String.isValidDomain(): Boolean = isNotBlank() && !contains("/") && !contains(":") && none { it.isWhitespace() }
+private fun WebSearchRequest.accepts(url: String): Boolean = matchesSearchDomains(url, includeDomains, excludeDomains)
 
 private fun domainElementsAreStrings(element: JsonElement?): Boolean = element !is JsonArray ||
     element.all { value ->

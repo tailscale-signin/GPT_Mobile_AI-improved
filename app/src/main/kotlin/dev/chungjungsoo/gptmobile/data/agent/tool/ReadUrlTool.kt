@@ -146,10 +146,16 @@ class ReadUrlTool(
     )
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.pagesAllowed == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("This request excludes page reads."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
         documentContinuationError(arguments)?.let { return error(callId, "Read URL failed: $it", code = "INVALID_ARGUMENTS") }
         val start = parseUrl(arguments) ?: return error(callId, "Read URL failed: url must be a valid HTTP(S) URL without userinfo or fragment.")
         val url = start.toASCIIString()
         val metadata = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest] != null
+        if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.rules?.acceptsLink(url, metadata) == false) {
+            return AgentToolResult(callId, ToolResultContent.Text("The link is outside this message’s source selection."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
+        }
         suspend fun cached(): AgentToolResult {
             val missing = missingUntil[url]
             if (missing != null && missing.until > System.currentTimeMillis()) {
@@ -190,9 +196,6 @@ class ReadUrlTool(
         if (start.toASCIIString() in unavailableUrls) return sourceUnavailable(callId, "This source was already unavailable in this turn. Choose another source.", "TURN_SUPPRESSION", unavailableStatuses[start.toASCIIString()])
         if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(start.host)) return error(callId, "DNS_RECOVERY: waiting for network recovery after DNS failures on multiple services.")
         val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
-        if (policy?.searchAllowed == false) {
-            return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
-        }
         // A previously denied origin must not consume a page allowance. Check
         // redirects again inside read because they can change the origin.
         if (readUrlCacheOrigin(start) in deniedHosts) return deniedOrigin(callId)
@@ -371,6 +374,9 @@ class ReadUrlTool(
         var redirects = 0
         val seen = mutableSetOf(current.toASCIIString())
         while (true) {
+            if (kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.rules?.acceptsLink(current.toString(), robotsRequest != null) == false) {
+                throw ReadUrlException("Redirect outside the selected sources", redirectRefusal = RedirectRefusal.DOMAIN_SCOPE)
+            }
             if (!dev.chungjungsoo.gptmobile.data.research.researchDomainAllowed(current.toString(), includeDomains, excludeDomains)) throw ReadUrlException("redirect or source outside allowed domain scope", redirectRefusal = RedirectRefusal.DOMAIN_SCOPE)
             crawlerPolicy?.validate(current.toString(), metadata = robotsRequest != null)
             val authority = readUrlCacheOrigin(current)

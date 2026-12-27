@@ -84,7 +84,7 @@ for path in [
     'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchUrlIdentity.kt',
     'agent/tool/PassageSelection.kt', 'agent/tool/ClaimEvidenceGraph.kt', 'agent/tool/SearchEvidenceContract.kt',
     'agent/tool/ProResearchPresentation.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SnippetFingerprint.kt',
-    'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'model/SearchSafeSearch.kt', 'research/ResearchTimeouts.kt',
+    'agent/ResponseDetail.kt', 'github/GitHubRequestMaterial.kt', 'model/SearchSafeSearch.kt', 'model/SearchResultOrder.kt', 'research/ResearchTimeouts.kt',
     'agent/IntelligenceEffort.kt', 'agent/ResearchBudget.kt', 'agent/ToolOperationEffect.kt',
     'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
     'retrieval/RetrievalPageAdmission.kt', 'research/ResearchDocumentResult.kt', 'research/academic/ResearchConnectivityGate.kt',

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.crawl
 
 import dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebFilters
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,6 +20,7 @@ internal class GatewayCrawlController(
     private val searchAllowed: Boolean,
     private val allowed: suspend () -> Boolean,
     private val onCheckpoint: (CrawlJob) -> Unit = {},
+    private val webFilters: GatewayWebFilters? = null,
     private val connect: suspend () -> GatewayWebSession?
 ) {
     suspend fun session(): GatewayWebSession? {
@@ -41,9 +43,20 @@ internal class GatewayCrawlController(
         }
         seeds.forEach { CrawlerOriginCooldown.requireAvailable(it) }
         val deep = !single && args.crawlString("mode") == "deep"
-        val limits = plan.bounded(if (single) 1 else args.crawlInt("maxPages") ?: plan.pages, if (deep) args.crawlInt("maxDepth") ?: plan.depth else 0)
-        val question = args.crawlString("query").trim()
-        val request = limits.request(id, seeds, question, searchAllowed && remote.searchConfigured)
+        check(webFilters?.allowRead != false) { "Page reads are disabled for this turn." }
+        val filters = webFilters?.negotiated(remote.filterCapabilities, seeded = seeds.isNotEmpty())
+        val limits = plan.bounded(webFilters?.maxPages ?: plan.pages, plan.depth, webFilters?.maxWorkers?.coerceIn(1, 8) ?: plan.workers).bounded(
+            if (single) 1 else args.crawlInt("maxPages") ?: plan.pages,
+            if (deep && webFilters?.allowedLinks == null) args.crawlInt("maxDepth") ?: plan.depth else 0
+        ).negotiated(remote.supportsUltra)
+        val question = if (seeds.isEmpty()) (webFilters?.queryOverride ?: args.crawlString("query")).trim() else ""
+        val request = limits.request(
+            id,
+            seeds,
+            question,
+            searchAllowed && remote.searchConfigured && webFilters?.allowSearch != false && webFilters?.allowedLinks == null,
+            webFilters = filters
+        )
         val job = CrawlJob(
             id, scope, listOf("gateway"), limits.level, limits.pages, limits.depth,
             seeds.map { java.net.URI(it).host }.toSet(), emptyList(),
@@ -133,7 +146,15 @@ internal class GatewayCrawlController(
                     notice = when (state) {
                         "RUNNING" -> "Gateway is reading sources. Refresh to see the latest results."
                         "INTERRUPTED" -> "Gateway was interrupted. Resume to continue from saved pages."
-                        else -> "Gateway · ${progress.uniqueSources} unique sources · ${progress.physicalRequests} web requests"
+                        else ->
+                            "Gateway · ${progress.uniqueSources} unique sources · ${progress.physicalRequests} web requests" +
+                                " · ${progress.downloadedBytes} bytes · ${progress.retryCount} retries" +
+                                (if (progress.providerCostUnknown) " · search cost unknown" else " · search reserved ${progress.providerReservedMicrousd} µUSD") +
+                                " · reader reserved ${progress.readerReservedMicrousd} µUSD" +
+                                progress.benchmark?.let { stats ->
+                                    " · ${stats.distinctHosts} hosts · ${stats.duplicateCount} duplicates · ${stats.errors} errors" +
+                                        stats.firstUsefulMs?.let { " · first result $it ms" }.orEmpty() + " · total ${stats.elapsedMs} ms"
+                                }.orEmpty()
                     }
                 )
             }

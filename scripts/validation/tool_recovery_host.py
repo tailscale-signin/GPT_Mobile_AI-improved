@@ -47,11 +47,12 @@ def recovery_predicate(s):
 add(base+'agent/GatewayOutcomeRecovery.kt', recovery_predicate)
 add(base+'permissions/ScopedToolGrant.kt')
 add(base+'model/SearchSafeSearch.kt')
+add(base+'model/SearchResultOrder.kt')
 add(base+'retrieval/RetrievalDeadline.kt')
 for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','ToolProgressAndBudgetTest','ToolResultPreflightTest','ToolOutputBudgetRecoveryTest']:
     add(test+'agent/'+n+'.kt')
 
-for n in ['MeasuredAgentTool','MultiEngineSearchTool','AmazonCombinedTool','WebSearchEngineAdapter','WebSearchResults','SearchResultMerger','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchFailureRecovery','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
+for n in ['MeasuredAgentTool','MultiEngineSearchTool','AmazonCombinedTool','WebSearchEngineAdapter','WebSearchResults','SearchResultMerger','SearchSelection','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchFailureRecovery','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
     add(base+'agent/tool/'+n+'.kt')
 for n in ['TrustedSearchRecoveryTest','MeasuredAgentToolTest','AmazonCombinedToolTest']:
     add(test+'agent/tool/'+n+'.kt')

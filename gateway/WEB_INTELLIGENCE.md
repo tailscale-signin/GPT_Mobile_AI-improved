@@ -93,6 +93,21 @@ reported as unknown. A cancellation never restores budget or restarts work.
 | Balanced | high | 10 | 20 | 85 | 1 | 90 |
 | Deep | extra_high | 20 | 50 | 220 | 2 | 300 |
 | PRO | pro | 40 | 100 | 500 | 3 | 900 |
+| Ultra | ultra | 60 | 100 | 500 | 4 | 900 |
+
+Use the literal boolean `web_ultra_v1` from the verified host before
+selecting Ultra. Exclusive chat reports it under `features`, and managed
+web capabilities report it at the top level. Older hosts use PRO before
+the initial submission. Reconnect to existing jobs by ID.
+
+Ultra puts the highest ranked eligible page from each host first. It
+retains the original discovery ranks and stops early when distinct hosts
+cover the search target. Both PRO and Ultra try up to six approved search
+providers. Ultra processes up to eight distinct hosts in one batch. Other
+levels use up to four. `maxWorkers` can narrow this limit. For an older
+host that cannot enforce a lower worker ceiling, Android narrows the page
+count to keep the requested limit. Each host still has its own pacing
+and the same request, byte and paid-service limits apply.
 
 Select a level to apply these ceilings. Older seed-only callers without a
 level keep their original page and time defaults. Explicit options can
@@ -172,8 +187,14 @@ the built-in reader available. A URL never triggers an image download.
 
 Use WEB_INTELLIGENCE_SEARXNG with a loopback base such as
 `http://127.0.0.1:8787` for a local JSON-enabled search service. The Gateway
-only searches through configured providers. The searchConfigured flag is a
-configuration hint. Each tool binding is checked again before use.
+only searches through configured providers. The `searchConfigured` flag
+checks local configuration and current authorized MCP schemas without starting
+discovery or sending a query. Refresh the tool catalog after enabling an MCP
+provider or when its cached schema expires. A search provider must accept the
+query without additional required input, unless its admitted schema supplies defaults.
+The flag does not measure availability or result quality. The Gateway checks
+each binding again before use. Without an eligible engine, exclusive chats
+can still read supplied HTTPS links and resume existing jobs.
 
 Optional offline services require explicit operator configuration. Only use
 these services in an isolated environment without outbound access, proxies or
@@ -191,3 +212,36 @@ unavailable on read, and subsequent writes remove them in bounded batches.
 An opaque operation marker remains for seven more days to prevent a stale
 retry from initiating new network requests. Saving to the Android Research
 library creates a separate copy under the user's control.
+
+### Web filters, budgets and measurements
+
+The authenticated capabilities response advertises `web_filters_v1` and a list of
+`web_filter_routes_v1`. Each entry describes one compatible combination of SafeSearch,
+language, region and optional per-call cost ceiling. Discovery reads the current approved
+catalog without running a search. Refresh a stale catalog before retrying a filtered
+search. Strict searches require a compatible provider. A missing SafeSearch control
+only supports the existing default behavior. SearXNG accepts SafeSearch and language
+but does not expose an independent region field through this adapter.
+
+Managed requests use `options.webFilters`. Exclusive text requests carry the same
+object in `exclusive_execution.webFilters`. Search results are filtered by publication
+date in the selected time zone and by domain before acquisition. Date-free results
+are allowed unless `includeUndated` is false. The host needs time zone data for
+non-UTC zones. Links-only mode disables discovery and following links and blocks
+redirects outside the supplied list. Reviewed query text replaces provider search
+terms. The selected Gateway still processes the original chat for the answer.
+
+To enable capped search, set `WEB_INTELLIGENCE_SEARCH_LIMITS` to a JSON object
+mapping approved engine names to verified upper bounds in millionths of a US dollar
+per call, for example `{"local.searxng":0,"approved_web_search":1200}`. Use zero
+only for an independently verified free route. A cap excludes unknown prices. The
+Gateway reserves these amounts before dispatch, including failed attempts, and
+counts authorized reader charges against the same web cap. This does not authorize
+paid readers. Reservations are upper bounds and exclude model and helper charges.
+Downloaded bytes measure metered reader traffic, excluding provider RPC traffic.
+
+Terminal managed status includes a per-level `benchmark`. Time runs from job
+admission and includes any pauses. The first useful time records the earliest
+successful page acquired, or null when no page was retrieved. Duplicate rate is the
+share of captured pages marked exact or near duplicates. Repeated status polls
+preserve the same measurements. No additional search or crawl is launched.

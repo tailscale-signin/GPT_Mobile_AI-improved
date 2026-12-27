@@ -218,7 +218,7 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     val callLimit = config.gatewayMarketplaceCallLimit?.takeIf { config.gatewayMarketplace != null }?.coerceIn(1, 128)
     val commandId = if (persistent) {
         val exclusive = config.gatewayExclusiveLevel?.let { level ->
-            "|$level" + config.gatewayMarketplace?.let { "|plugins=" + researchHash(it.toString()) }.orEmpty() + callLimit?.let { "|calls=$it" }.orEmpty()
+            "|$level" + config.gatewayWebFilters?.let { "|web=" + researchHash(it.toString()) }.orEmpty() + config.gatewayMarketplace?.let { "|plugins=" + researchHash(it.toString()) }.orEmpty() + callLimit?.let { "|calls=$it" }.orEmpty()
         }.orEmpty()
         researchHash("${config.queueScope}|${config.requestRole}$exclusive|$serialized")
     } else {
@@ -227,13 +227,14 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     val metadata = buildJsonObject {
         put("store_conversation", persistent)
         config.gatewayExclusiveLevel?.let { level ->
-            check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro"))
+            check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro", "ultra"))
             check(payload["tools"] == null || payload["tools"].toString() == "[]") { "Exclusive execution cannot send client tools." }
             put(
                 "exclusive_execution",
                 buildJsonObject {
                     put("version", if (config.gatewayPhotoCount > 0) 4 else 3)
                     put("level", level)
+                    config.gatewayWebFilters?.let { put("webFilters", it) }
                     config.gatewayMarketplace?.let { put("marketplace", it) }
                     callLimit?.let { put("max_calls", it) }
                 }
@@ -270,7 +271,7 @@ private fun gatewayTextMessages(payload: JsonObject): JsonObject {
 /** Never send an image from a previous turn or quietly downgrade the current turn to text. */
 private fun validateGatewayPhotos(payload: JsonObject, config: ProviderRequestConfig) {
     fun reject(): Nothing = throw GatewayTurnRejected(GatewayTurnRejected.Reason.PHOTO)
-    if (config.gatewayPhotoCount !in 1..10 || config.gatewayMarketplace != null || config.gatewayMarketplaceCallLimit != null) reject()
+    if (config.gatewayPhotoCount !in 1..10 || config.gatewayWebFilters != null || config.gatewayMarketplace != null || config.gatewayMarketplaceCallLimit != null) reject()
     val messages = payload["messages"] as? JsonArray ?: reject()
     var count = 0
     var bytes = 0L

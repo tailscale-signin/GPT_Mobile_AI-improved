@@ -47,10 +47,49 @@ class GatewayCrawlTest {
     }
 
     @Test
+    fun observedResultsPreserveGatewayAttributionCostsAndFinalBenchmark() {
+        val ranks = buildJsonObject { put("approved", 3) }
+        val receipt = buildJsonObject {
+            put("evidenceId", source)
+            put("providerRanks", ranks)
+            put("foundBy", JsonArray(listOf(JsonPrimitive("approved"))))
+            put("publishedDate", "2025-10-09")
+        }
+        val measured = buildJsonObject {
+            status("completed").forEach { (key, value) -> put(key, value) }
+            put("receipts", JsonArray(listOf(receipt)))
+            put("searchRequests", 1)
+            put("providerReservedMicrousd", 100)
+            put("reservedCostMicrousd", 250)
+            put("retryCount", 1)
+            put(
+                "benchmark",
+                buildJsonObject {
+                    put("firstUsefulMs", 110)
+                    put("elapsedMs", 125)
+                    put("capturedPages", 1)
+                    put("distinctHosts", 1)
+                    put("duplicateCount", 0)
+                    put("errors", 0)
+                }
+            )
+        }
+        val progress = GatewayCrawlProgress("owner", "ultra", 5).observe(measured, 10)
+        assertEquals(ranks, progress.receipts[source]?.get("providerRanks"))
+        assertEquals(100L, progress.providerReservedMicrousd)
+        assertEquals(250L, progress.readerReservedMicrousd)
+        assertEquals(1, progress.retryCount)
+        assertFalse(progress.providerCostUnknown)
+        assertEquals(110L, progress.benchmark?.firstUsefulMs)
+        assertEquals(125L, progress.benchmark?.elapsedMs)
+        assertNull(GatewayCrawlProgress("owner", "pro", 5).observe(status("completed"), 10).benchmark)
+    }
+
+    @Test
     fun automaticResearchIsBoundedAndSeededReadsDoNotTransmitTheQuestion() {
-        val plans = listOf("instant", "medium", "high", "extra_high", "pro").map { GatewayCrawlPlan.forLevel(it) }
-        assertEquals(listOf(2, 5, 10, 20, 40), plans.map { it.sources })
-        assertEquals(listOf(0, 1, 1, 2, 3), plans.map { it.depth })
+        val plans = listOf("instant", "medium", "high", "extra_high", "pro", "ultra").map { GatewayCrawlPlan.forLevel(it) }
+        assertEquals(listOf(2, 5, 10, 20, 40, 60), plans.map { it.sources })
+        assertEquals(listOf(0, 1, 1, 2, 3, 4), plans.map { it.depth })
         val plan = plans.last().bounded(3, 1)
         val request = plan.request(id, listOf(url), "private context", false)
         assertEquals(3, plan.sources)
@@ -60,6 +99,36 @@ class GatewayCrawlTest {
         assertFalse("private context" in request.toString())
         assertTrue(runCatching { plan.request(id, emptyList(), "query", false) }.isFailure)
         assertEquals("query", plan.request(id, emptyList(), "query", true).crawlString("query"))
+    }
+
+    @Test
+    fun negotiatedCrawlKeepsAllSixLevelsAndNarrowsOlderHostsBeforeDispatch() {
+        val levels = listOf("instant", "medium", "high", "extra_high", "pro", "ultra")
+        val plans = levels.map { GatewayCrawlPlan.forLevel(it).bounded(100, 5, 8) }
+        assertEquals(levels, plans.map { it.negotiated(true).level })
+        assertEquals(levels.dropLast(1) + "pro", plans.map { it.negotiated(false).level })
+        assertEquals(listOf(4, 10, 20, 50, 100, 100), plans.map { it.pages })
+        assertEquals(listOf(12, 35, 85, 220, 500, 500), plans.map { it.requests })
+        assertEquals(listOf(15, 40, 90, 300, 900, 900), plans.map { it.seconds })
+        assertEquals(listOf(4, 4, 4, 4, 4, 8), plans.map { it.workers })
+        assertEquals(plans.take(5), plans.take(5).map { it.negotiated(false) })
+        assertEquals(plans[4], plans.last().negotiated(false))
+        val tight = plans.last().bounded(7, 1, 2).copy(bytes = 4096, requests = 8, seconds = 30)
+        val current = tight.negotiated(true)
+        val legacy = tight.negotiated(false)
+        assertEquals(7, current.pages)
+        assertEquals(2, legacy.pages)
+        assertEquals(2, legacy.sources)
+        assertEquals(1, legacy.depth)
+        assertEquals(4096, legacy.bytes)
+        assertEquals(8, legacy.requests)
+        assertEquals(30, legacy.seconds)
+        val oldOptions = legacy.request(id, listOf(url), "private", false)["options"] as JsonObject
+        val newOptions = current.request(id, listOf(url), "private", false)["options"] as JsonObject
+        assertFalse("maxWorkers" in oldOptions)
+        assertEquals(JsonPrimitive("pro"), oldOptions["level"])
+        assertEquals(JsonPrimitive("ultra"), newOptions["level"])
+        assertEquals(JsonPrimitive(2), newOptions["maxWorkers"])
     }
 
     @Test

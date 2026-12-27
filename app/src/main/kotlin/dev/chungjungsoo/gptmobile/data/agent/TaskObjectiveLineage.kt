@@ -76,9 +76,6 @@ internal class TaskObjectiveScope(
     companion object Key : CoroutineContext.Key<TaskObjectiveScope> {
         private val exclusion = Regex("(?iu)\\b(?:do not|don['’]t|never|without|exclude|avoid|no (?:tools|search|browsing|web research)|não|nao|no utilices|sin usar|ne pas|sans|nicht|ohne)\\b")
         private val noTools = Regex("(?iu)\\b(?:no tools|(?:do not|don['’]t|never) use (?:any )?tools|without (?:using )?tools)\\b")
-        private val noSearch = Regex("(?iu)\\b(?:no search|(?:do not|don['’]t|never) search|without searching)\\b")
-        private val noBrowsing = Regex("(?iu)\\b(?:no browsing|(?:do not|don['’]t|never) browse|without browsing)\\b")
-        private val noWebResearch = Regex("(?iu)\\b(?:no web research|(?:do not|don['’]t|never) (?:use|research (?:on|using)) the (?:web|internet)|without (?:using )?the (?:web|internet))\\b")
         private val researchCapabilities = setOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)
 
         fun accepted(lineage: TaskObjectiveLineage, request: String): TaskObjectiveScope {
@@ -86,10 +83,10 @@ internal class TaskObjectiveScope(
             val clauses = intent.split(Regex("(?<=[.!?;])\\s+|\\r?\\n"))
                 .map(String::trim).filter { it.isNotEmpty() && exclusion.containsMatchIn(it) }.distinct()
             // Do not silently lose an accepted constraint to make a child prompt fit.
+            val web = WebAcquisitionScope.from(intent)
             val blocked = buildSet {
-                if (noSearch.containsMatchIn(intent)) add(AgentToolCapability.WEB_SEARCH)
-                if (noBrowsing.containsMatchIn(intent)) add(AgentToolCapability.PAGE_READER)
-                if (noWebResearch.containsMatchIn(intent)) addAll(researchCapabilities)
+                if (!web.searchAllowed) add(AgentToolCapability.WEB_SEARCH)
+                if (!web.pagesAllowed) add(AgentToolCapability.PAGE_READER)
             }
             return TaskObjectiveScope(lineage, clauses, noTools.containsMatchIn(intent), blocked)
         }

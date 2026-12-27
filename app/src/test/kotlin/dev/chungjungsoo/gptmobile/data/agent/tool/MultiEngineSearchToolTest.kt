@@ -733,6 +733,31 @@ class MultiEngineSearchToolTest {
         }
     }
 
+    @Test fun savedOrderAndLimitApplyAcrossAllSearchLevels() = runBlocking {
+        for (level in IntelligenceEffort.entries) {
+            val provider = engine("rank-$level") { id, _ ->
+                val rows = listOf("a", "b", "c").mapIndexed { i, item ->
+                    buildJsonObject {
+                        put("url", "https://site.example/$item")
+                        put("snippet", "Useful source $item with a clear explanation")
+                        put("publishedDate", "2026-08-0${i + 1}")
+                    }
+                }
+                AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(rows)) }), false)
+            }
+            val selected = SearchMergePolicy(totalResultLimit = 2, resultOrder = dev.chungjungsoo.gptmobile.data.model.SearchResultOrder.NEWEST)
+            val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(level))) {
+                MultiEngineSearchTool(listOf(provider), policy = selected).execute("limit", buildJsonObject { put("query", "Compare kiln glazing techniques") })
+            }
+            val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results") as JsonArray
+            assertEquals(level.name, 2, items.size)
+            assertEquals(JsonPrimitive(2), result.executionReceipt?.get("returnedSources"))
+            if (level !in setOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST)) {
+                assertEquals("https://site.example/c", items.first().jsonObject.getValue("url").jsonPrimitive.content)
+            }
+        }
+    }
+
     @Test fun `legacy caps new total quotas and local over-return bounds remain separate`() = runBlocking {
         val engines = (0..2).map { owner ->
             engine("owner-$owner") { id, _ ->

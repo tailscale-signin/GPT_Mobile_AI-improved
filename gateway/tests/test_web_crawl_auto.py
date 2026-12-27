@@ -75,6 +75,95 @@ class ManagedCrawlTests(unittest.TestCase):
             with self.assertRaises(WebError):
                 self.web.execute(self.owner, {"operation": "web_research", "query": "do not dispatch"})
 
+    def test_all_six_managed_levels_carry_joint_limits_through_search_and_acquisition(self):
+        levels = [('instant', 2, 4, 12, 0, 15), ('medium', 5, 10, 35, 1, 40),
+                  ('high', 10, 20, 85, 1, 90), ('extra_high', 20, 50, 220, 2, 300),
+                  ('pro', 40, 100, 500, 3, 900), ('ultra', 60, 100, 500, 4, 900)]
+        visits = []
+        def search(query, stop):
+            visits.append((stop.level, stop.max_sources))
+            stop.reserve()
+            return [{'url': u} for u in self.urls[:3]]
+        self.web.search = search
+        for level, sources, pages, requests, depth, seconds in levels:
+            result = self.web.execute(self.owner, {'operation': 'web_research', 'query': 'topic',
+                                      'options': {'level': level}})
+            self.assertEqual((level, sources), visits[-1])
+            self.assertEqual((pages, requests, depth, seconds), tuple(result[k] for k in
+                             ('maxPages', 'maxPhysicalRequests', 'maxDepth', 'timeSeconds')))
+            self.assertEqual(min(3, sources), result['uniqueSources'])
+            self.assertEqual(1 + min(3, sources), result['physicalRequests'])
+            self.assertEqual(0, result['reservedCostMicrousd'])
+            self.assertEqual(128 * 1024**2, result['maxBytes'])
+
+            stats = result['benchmark']
+            self.assertEqual(level, stats['level'])
+            self.assertEqual(min(3, sources), stats['distinctHosts'])
+            self.assertEqual(min(3, sources), stats['uniqueSources'])
+            self.assertEqual(0, stats['duplicateRate'])
+            self.assertTrue(0 <= stats['firstUsefulMs'] <= stats['elapsedMs'])
+            self.assertEqual((0, 0, 0), tuple(stats[k] for k in ('downloadedBytes', 'retryCount', 'errors')))
+            status = self.web.execute(self.owner, {'operation': 'web_job_status', 'jobId': result['jobId']})
+            self.assertEqual(stats, status['benchmark'])
+
+    def test_managed_filter_scope_attribution_and_duplicate_telemetry(self):
+        def search(query, stop):
+            self.assertEqual('public', query)
+            return [dict(url=url, foundBy=['one', 'two'], publishedDate='2025-10-09',
+                         providerRanks={'one': 4, 'two': 3}) for url in self.urls[:3]]
+        self.web.search = search
+        self.reader.text = lambda url: 'repeated body'
+        policy = dict(queryOverride='public', includeDomains=['example.org'], excludeDomains=['page1.example.org'],
+                      maxWorkers=1, maxPages=2, dateFrom='2025-10-09')
+        result = self.web.execute(self.owner, dict(operation='web_research', query='private',
+                                  options=dict(level='ultra', webFilters=policy)))
+        self.assertEqual([self.urls[0], self.urls[2]], self.reader.calls)
+        self.assertEqual((1, 2), (result['maxWorkers'], result['maxPages']))
+        self.assertNotIn('webFilters', result)
+        self.assertEqual(0.5, result['benchmark']['duplicateRate'])
+        for row in result['results'] + result['receipts']:
+            self.assertEqual(['one', 'two'], row['foundBy'])
+            self.assertEqual({'one': 4, 'two': 3}, row['providerRanks'])
+            self.assertEqual('2025-10-09', row['publishedDate'])
+
+    def test_links_only_blocks_unlisted_urls_search_and_depth(self):
+        options = {'level': 'ultra', 'maxDepth': 3, 'webFilters': {'allowedLinks': self.urls[:1]}}
+        with self.assertRaisesRegex(WebError, 'WEB_SITE_EXCLUDED'):
+            self.web.execute(self.owner, dict(operation='web_research', seeds=self.urls[1:2], options=options))
+        with self.assertRaisesRegex(WebError, 'WEB_SEARCH_DISABLED'):
+            self.web.execute(self.owner, dict(operation='web_research', query='private', options=options))
+        self.assertFalse(self.reader.calls)
+        result = self.web.execute(self.owner, dict(operation='web_research', seeds=self.urls[:1], options=options))
+        self.assertEqual(0, result['maxDepth'])
+        self.assertEqual(self.urls[:1], self.reader.calls)
+
+    def test_malformed_filters_rejected_before_reading(self):
+        for filters in [dict(extra=True), dict(dateFrom='2025-01-01', dateTo='2024-01-01'), dict(maxCostMicrousd=True),
+                        dict(queryOverride=''), dict(safeSearch='strict'), dict(includeDomains=['bad url']),
+                        dict(allowSearch=False, queryOverride='public'), dict(allowedLinks=['file:///private'])]:
+            with self.assertRaisesRegex(WebError, 'INVALID_WEB_FILTERS'):
+                self.web.execute(self.owner, dict(operation='web_read', url=self.urls[0], options=dict(webFilters=filters)))
+        self.assertEqual([], self.reader.calls)
+
+    def test_ultra_batch_respects_profile_limits_and_pro_ceilings(self):
+        for level, requested, expected in [('pro', 8, 4), ('ultra', 8, 8), ('ultra', 2, 2)]:
+            batches = []
+            self.reader.before = lambda url, stop: batches.append(stop.job['attemptedPages'])
+            request = {'operation': 'web_research', 'seeds': self.urls[:8],
+                       'options': {'level': level, 'maxWorkers': requested, 'maxDepth': 1,
+                                   'maxPhysicalRequests': 8, 'maxPages': 8, 'maxBytes': 4096, 'timeSeconds': 30}}
+            result = self.web.execute(self.owner, request)
+            self.assertEqual(expected, batches[0])
+            self.assertEqual(expected, result['maxWorkers'])
+            self.assertEqual(8, result['uniqueSources'])
+            self.assertEqual(8, result['physicalRequests'])
+            self.assertEqual(4096, result['maxBytes'])
+            self.assertEqual(1, result['maxDepth'])
+            self.assertEqual(30, result['timeSeconds'])
+        for value in (True, 0, 9):
+            with self.assertRaisesRegex(WebError, 'INVALID_BUDGET'):
+                limits({'level': 'ultra', 'maxWorkers': value}, 'web_research')
+
     def test_standalone_search_charges_each_dispatch_even_on_failure(self):
         def search(query, stop):
             stop.reserve()

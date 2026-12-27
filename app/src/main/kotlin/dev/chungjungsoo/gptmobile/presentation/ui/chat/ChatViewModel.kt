@@ -586,6 +586,13 @@ class ChatViewModel @Inject constructor(
     private val _isChatToolSheetOpen = MutableStateFlow(false)
     val isChatToolSheetOpen = _isChatToolSheetOpen.asStateFlow()
 
+    private val _composerWebSearch = MutableStateFlow<dev.chungjungsoo.gptmobile.data.model.WebSearchOptions?>(null)
+    val composerWebSearch = _composerWebSearch.asStateFlow()
+
+    fun setComposerWebSearch(options: dev.chungjungsoo.gptmobile.data.model.WebSearchOptions?) {
+        _composerWebSearch.value = options?.normalized()
+    }
+
     private val _chatToolConfig = MutableStateFlow(ChatMcpToolConfig())
     val chatToolConfig = _chatToolConfig.asStateFlow()
     enum class SendPreparation { ROOM_LOAD, HISTORY_LOAD, MODEL_CHECK, GATEWAY_ROUTING, GATEWAY_CHECK, QUEUE_SAVE, TURN_SAVE, STARTUP_CHECK }
@@ -2372,7 +2379,17 @@ class ChatViewModel @Inject constructor(
                 captureCombinedTools(questionText, combinedPrior?.userMessages.orEmpty()).withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)
             }
             val settings = featureSettings.value
+            val web = _composerWebSearch.value?.takeUnless { attempt.voiceResponsePolicy?.translationOnly == true }
+            web?.validationError()?.let { throw IllegalArgumentException(it) }
             tools.copy(
+                webSearch = web,
+                webLinks = if (web?.mode == dev.chungjungsoo.gptmobile.data.model.WebSearchMode.LINKS_ONLY ||
+                    settings.profileBehavior.values.any { it.webSearch.mode == dev.chungjungsoo.gptmobile.data.model.WebSearchMode.LINKS_ONLY }
+                ) {
+                    dev.chungjungsoo.gptmobile.data.repository.WebTurnBindings.messageLinks(questionText).toList()
+                } else {
+                    emptyList()
+                },
                 reviewedResearchPlan = approvedResearchPlan?.takeIf {
                     tools.research?.researchToggle == true && it.matches(questionText) && tools.voiceResponsePolicy == null
                 },
@@ -2699,6 +2716,7 @@ class ChatViewModel @Inject constructor(
                         attempt.finish("DURABLY_QUEUED")
                         markStartupTurnAccepted(roomId)
                         if (nextMessageProfileUid.value == oneMessageUid) savedStateHandle["nextMessageProfileUid"] = null
+                        _composerWebSearch.compareAndSet(acceptedTools.webSearch, null)
                         if (question.text.toString() == questionText) {
                             savedStateHandle["photoTextOnly"] = false
                             question.clearText()
@@ -2722,6 +2740,7 @@ class ChatViewModel @Inject constructor(
                 }
                 return
             }
+            _composerWebSearch.compareAndSet(acceptedTools.webSearch, null)
             savedStateHandle["photoTextOnly"] = false
             queuedPrompts.addLast(QueuedPrompt(questionText, attachments.toList(), oneMessageUid, acceptedTools, githubModel, attempt))
             savedStateHandle["nextMessageProfileUid"] = null
@@ -6869,6 +6888,7 @@ class ChatViewModel @Inject constructor(
                     approvedResearchPlan = null
                 }
                 if (queued == null && _voiceAdmission.value?.requestId != attempt.requestId) {
+                    _composerWebSearch.compareAndSet(acceptedTools.webSearch, null)
                     if (question.text.toString() == questionText) {
                         savedStateHandle["photoTextOnly"] = false
                         question.clearText()

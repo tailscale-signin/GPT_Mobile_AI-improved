@@ -60,6 +60,8 @@ def main():
         receipt['ports'][name] = {'sha256': digest(text.encode()), 'boundary': boundary}
 
     whole(base + 'model/SearchSafeSearch.kt')
+    whole(base + 'model/WebSearchOptions.kt')
+    whole(base + 'model/SearchResultOrder.kt')
 
     for name in ['retrieval/RetrievalBudget', 'retrieval/RetrievalDispatchScope', 'retrieval/RetrievalEvidenceRanker',
                  'context/PhysicalAttemptBoundary', 'context/PreparationReplayFence', 'accounting/SpendBudget', 'agent/tool/SearchUrlIdentity']:

@@ -233,6 +233,9 @@
     "unavailable_tool_repair": true,
     "validatedToolArguments": true,
     "versionedJournal": true,
+    "web_filter_routes_v1": [],
+    "web_filters_v1": true,
+    "web_ultra_v1": true,
     "workflow_tool_profiles": true
   },
   "gatewayId": "gw_00000000000000000000000000000000",

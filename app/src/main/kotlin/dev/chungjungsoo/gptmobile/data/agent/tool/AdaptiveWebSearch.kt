@@ -24,16 +24,20 @@ internal class AdaptiveWebSearch(
     val timeoutMillis: Long,
     val searchAllowed: Boolean = true,
     val acquisitionTimeoutMillis: Long = timeoutMillis,
+    val pagesAllowed: Boolean = searchAllowed,
+    val rules: WebTurnRules = WebTurnRules(),
     private val nanoTime: () -> Long = System::nanoTime
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AdaptiveWebSearch> {
         fun forEffort(
             effort: IntelligenceEffort?,
             searchAllowed: Boolean = true,
-            answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null
+            answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null,
+            pagesAllowed: Boolean = searchAllowed,
+            rules: WebTurnRules = WebTurnRules()
         ): AdaptiveWebSearch? = effort?.let {
-            val budget = it.budget
-            AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed, acquisitionTimeoutMillis = budget.acquisitionMillis)
+            val budget = if (rules.conserve && it.ordinal > IntelligenceEffort.FAST.ordinal) IntelligenceEffort.FAST.budget else it.budget
+            AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed, acquisitionTimeoutMillis = budget.acquisitionMillis, pagesAllowed = pagesAllowed, rules = rules)
                 .apply { this.answerDetail = answerDetail }
         }
     }
@@ -44,7 +48,9 @@ internal class AdaptiveWebSearch(
 
     @Volatile var temperatureObservation: CurrentTemperature.Observation? = null
 
-    val enginePermits = kotlinx.coroutines.sync.Semaphore(effort.budget.parallelism)
+    val parallelism = minOf(effort.budget.parallelism, if (rules.conserve) 2 else Int.MAX_VALUE)
+    val enginePermits = kotlinx.coroutines.sync.Semaphore(parallelism)
+    val pagePermits = kotlinx.coroutines.sync.Semaphore(parallelism)
 
     /** One overlapping backup for a slow Instant search; it still spends the search allowance. */
     val backupPermits = kotlinx.coroutines.sync.Semaphore(1)
@@ -176,6 +182,30 @@ internal class AdaptiveWebSearch(
         reusedEvidence.incrementAndGet()
         avoidedEngineAttempts.addAndGet(previousDispatches.coerceIn(0, dispatches))
     }
+    private val firstSourceMillis = java.util.concurrent.atomic.AtomicLong(-1)
+    private var candidatesSeen = 0
+    private var duplicatesSeen = 0
+    private var engineErrors = 0
+    private var evidenceBytes = 0L
+    private val publishers = mutableSetOf<String>()
+
+    fun firstUsefulSource() {
+        firstSourceMillis.compareAndSet(-1, (nanoTime() - startedNanos).coerceAtLeast(0L) / 1_000_000L)
+    }
+
+    /** Only counts are exported. Hosts, text and URLs stay out of the benchmark. */
+    @Synchronized
+    fun measureSearch(candidates: Int, duplicates: Int, errors: Int, rows: List<JsonObject>, publisher: (JsonObject) -> String?) {
+        candidatesSeen += candidates
+        duplicatesSeen += duplicates.coerceIn(0, candidates)
+        engineErrors += errors
+        rows.forEach { row ->
+            if (publishers.size < 1000) publisher(row)?.let(publishers::add)
+            evidenceBytes += row.toString().toByteArray(Charsets.UTF_8).size
+        }
+    }
+
+    @Synchronized
     fun receipt() = dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt(
         effort,
         searchAllowed,
@@ -207,10 +237,17 @@ internal class AdaptiveWebSearch(
         acknowledged,
         recovery,
         sourceHealth,
-        acquisitionTimeoutMillis
+        acquisitionTimeoutMillis,
+        firstSourceMillis.get().takeIf { it >= 0 },
+        candidatesSeen,
+        duplicatesSeen,
+        publishers.size,
+        evidenceBytes,
+        engineErrors,
+        rules.conserve
     )
     fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
-    fun reservePage(): Boolean = searchAllowed && remainingAcquisitionMillis() > 0 && reserve(pageAttempts, pages)
+    fun reservePage(): Boolean = pagesAllowed && remainingAcquisitionMillis() > 0 && reserve(pageAttempts, pages)
 
     private fun reserve(count: AtomicInteger, limit: Int): Boolean {
         while (true) {
@@ -635,5 +672,64 @@ internal object AuthoritativeSearchEvidence {
             compareByDescending<JsonObject> { sufficient(normalized, listOf(it)) }
                 .thenByDescending { matches(host(it), official) }.thenByDescending { matches(host(it), preferred) }
         )
+    }
+}
+
+/** Immutable turn restrictions, independent of provider authorization. */
+internal data class WebTurnRules(
+    val forceSearch: Boolean = false,
+    val publicQuery: String? = null,
+    val allowedLinks: Set<String>? = null,
+    val include: List<String> = emptyList(),
+    val exclude: List<String> = emptyList(),
+    val language: String = "",
+    val firstDate: java.time.LocalDate? = null,
+    val lastDate: java.time.LocalDate? = null,
+    val zone: java.time.ZoneId = java.time.ZoneOffset.UTC,
+    val includeUndated: Boolean = true,
+    val avoid: List<String> = emptyList(),
+    val conserve: Boolean = false
+) {
+    val custom: Boolean get() = forceSearch ||
+        publicQuery != null ||
+        allowedLinks != null ||
+        include.isNotEmpty() ||
+        exclude.isNotEmpty() ||
+        language.isNotBlank() ||
+        firstDate != null ||
+        lastDate != null ||
+        !includeUndated ||
+        avoid.isNotEmpty() ||
+        conserve
+
+    fun acceptsDate(value: String?): Boolean {
+        if (firstDate == null && lastDate == null && includeUndated) return true
+        val raw = value?.trim()?.takeIf { it.length in 10..64 } ?: return includeUndated
+        val day = runCatching {
+            if (raw.length == 10) java.time.LocalDate.parse(raw) else java.time.Instant.parse(raw).atZone(zone).toLocalDate()
+        }.getOrNull() ?: return includeUndated
+        return (firstDate == null || day >= firstDate) && (lastDate == null || day <= lastDate)
+    }
+
+    fun acceptsLink(url: String, robots: Boolean = false): Boolean {
+        if (include.isEmpty() && exclude.isEmpty() && allowedLinks == null) return true
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        val host = uri.host?.trimEnd('.') ?: return false
+        fun matches(filter: String) = host.equals(filter, true) || host.endsWith(".$filter", true)
+        if ((include.isNotEmpty() && include.none(::matches)) || exclude.any(::matches)) return false
+        if (allowedLinks == null) return true
+        return allowedLinks.any { link ->
+            val seed = runCatching { URI(link.substringBefore('#')) }.getOrNull() ?: return@any false
+            seed.scheme.equals(uri.scheme, true) &&
+                seed.host.equals(host, true) &&
+                seed.port == uri.port &&
+                (
+                    robots &&
+                        uri.rawPath == "/robots.txt" &&
+                        uri.rawQuery == null ||
+                        seed.rawPath.orEmpty().ifEmpty { "/" } == uri.rawPath.orEmpty().ifEmpty { "/" } &&
+                        seed.rawQuery == uri.rawQuery
+                    )
+        }
     }
 }

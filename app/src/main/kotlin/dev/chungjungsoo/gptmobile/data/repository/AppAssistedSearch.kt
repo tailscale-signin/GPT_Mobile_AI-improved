@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent
 import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.WebAcquisitionScope
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
 import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
@@ -377,9 +378,7 @@ internal object AppAssistedSearch {
 
     private fun searchSources(result: AgentToolResult): List<JsonObject> = normalizedSearchSources(searchPayload(result))
 
-    private val offlineRequest = Regex("(?i)\\b(?:do not|don't|dont|without|no)\\s+(?:use\\s+)?(?:search(?:ing)?|brows(?:e|ing)|web|internet|online)\\b")
-    fun offline(text: String): Boolean = offlineRequest.containsMatchIn(text) ||
-        Regex("(?i)\\b(?:stay offline|offline only|use only (?:the )?(?:supplied|provided|attached) (?:text|evidence|documents?))\\b").containsMatchIn(text)
+    private fun skipAutomaticSearch(text: String): Boolean = !WebAcquisitionScope.from(text).automatic
 
     private val explicitSearch = Regex("(?i)\\b(?:search (?:the )?(?:web|online|internet)|look (?:it |this |that )?up|browse (?:the )?(?:web|internet)|verify (?:online|with sources)|find (?:current|latest) (?:sources|news|information))\\b")
     private val currentInformation = Regex("(?i)\\b(?:(?:latest|current|breaking|recent|today'?s?)\\s+(?:news|headlines|updates|weather|prices?|scores?)|(?:news|headlines|weather|scores?)\\s+(?:today|right now)|what'?s happening (?:in|today))\\b")
@@ -405,17 +404,21 @@ internal object AppAssistedSearch {
 
     fun requested(messages: List<MessageV2>): Boolean {
         val current = messages.lastOrNull()?.content.orEmpty().trim()
-        return !offline(current) && !offline(question(messages)) && (requested(current) || followUp.matches(current) && requested(question(messages)))
+        val resolved = question(messages)
+        if (resolved == current) return requested(current)
+        return !skipAutomaticSearch(resolved) && (requested(current) || followUp.matches(current) && requested(resolved))
     }
     internal fun medicalEvidenceNeeded(text: String): Boolean =
         dev.chungjungsoo.gptmobile.data.agent.SafetyCriticalIntent.needsEvidence(text) &&
             !SourceAcquisitionIntent.from(text).diagnostics
 
     fun requested(text: String): Boolean {
-        val intent = SourceAcquisitionIntent.from(text)
+        val scope = WebAcquisitionScope.from(text)
+        if (!scope.automatic) return false
+        val intent = SourceAcquisitionIntent.from(text, scope)
         // A diagnostic task receives authorized tools and its own execution
         // instructions; its sentence is not substituted for a factual query.
-        return !offline(text) && !intent.diagnostics && (direct.city(text) != null || direct.currency(text) || medicalEvidenceNeeded(text) || intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
+        return !intent.diagnostics && (direct.city(text) != null || direct.currency(text) || medicalEvidenceNeeded(text) || intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
     }
     fun inventoryRequest(text: String): Boolean = Regex("(?is)^\\s*(?:(?:please )?(?:list|show|tell me) (?:all )?(?:the |your )?(?:available )?tools(?: you (?:have|can use))?|what tools (?:do you have|you have|can you use))\\s*[?.!]*\\s*$").matches(text)
     fun question(messages: List<MessageV2>): String {
@@ -429,7 +432,11 @@ internal object AppAssistedSearch {
                     !followUp.matches(text) &&
                     !explicitSearch.matches(text) &&
                     !Regex("(?i)^(?:please )?(?:search (?:online|the web|the internet)(?: and find out)?|look (?:it|this|that) up|verify (?:it|this|that)(?: online)?)[.!?]*$").matches(text)
-            }?.content?.take(1200) ?: current
+            }?.content?.let { prior ->
+                // Check the complete earlier request before taking a query prefix. An opt-out
+                // at the end must still apply when the user follows up with "look it up".
+                if (prior.length > 1200 && skipAutomaticSearch(prior)) prior else prior.take(1200)
+            } ?: current
         } else {
             current
         }
@@ -596,7 +603,7 @@ internal object AppAssistedSearch {
         state?.begin()
         cacheAccess?.inherited = null
         cacheAccess?.receivedAtMillis = null
-        if (policy?.searchAllowed == false || offline(question(messages))) {
+        if (policy?.searchAllowed == false || (policy?.rules?.forceSearch != true && (policy?.pagesAllowed == false || skipAutomaticSearch(question(messages))))) {
             state?.attempted = false
             policy?.plannedEngines(0)
             policy?.plannedPages(0)
@@ -612,7 +619,7 @@ internal object AppAssistedSearch {
         if (search == null) {
             return withoutSearch(unavailableReason(), messages, maxCharacters, policy, cacheAccess, state, emit)
         }
-        val task = IntelligenceExecutionPolicy.lookupQuery(question(messages))
+        val task = policy?.rules?.publicQuery ?: IntelligenceExecutionPolicy.lookupQuery(question(messages))
         val arguments = searchArguments(task, recovery, state, policy)
         val call = ProviderEvent.ToolCall("$runId:app-search${if (recovery) ":recovery" else ""}", search.modelToolName, arguments)
         val settledReadEvidence = SettledSearchReadEvidence(call.callId)

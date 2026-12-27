@@ -62,6 +62,44 @@ class WebSearchToolTest {
         assertEquals(0, web.requestCount)
     }
 
+    @Test fun configuredEnginesFilterBeforeTakingTheRequestedCount() = runBlocking {
+        val rows = """[{"url":"https://notallowed.example/a","title":"Wrong","snippet":"Wrong"},
+                      {"url":"https://allowed.example/ok","title":"Right","snippet":"Right"}]"""
+        for (provider in WebSearchProvider.entries.filterNot { it == WebSearchProvider.AUTO }) {
+            val body = when (provider) {
+                WebSearchProvider.FIRECRAWL -> """{"data":{"web":$rows}}"""
+                WebSearchProvider.BRAVE -> """{"web":{"results":$rows}}"""
+                else -> """{"results":$rows}"""
+            }
+            val endpoint = server("/filter", body)
+            val request = JsonObject(arguments() + ("maxResults" to JsonPrimitive(1)))
+            val result = tool(provider, endpoint.url("/filter")).execute("scoped", request)
+            val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+            assertEquals(provider.name, "Right", items.single().jsonObject.getValue("title").jsonPrimitive.content)
+        }
+    }
+
+    @Test fun builtinSearchAppliesDomainRulesBeforeLimitsAndRefreshesHealth() = runBlocking {
+        val endpoint = server(
+            "/restricted",
+            """<html><a href="https://notallowed.example/" class="result-link">Wrong</a>
+                <a href="https://allowed.example/page?uddg=topic" class="result-link">Right</a></html>"""
+        )
+        val search = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            NetworkClient(CIO).also { networkClients += it },
+            clock,
+            autoSearchEndpointTemplates = listOf(endpoint.url("/restricted?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0)
+        ).owned()
+        val result = search.execute("scope", JsonObject(arguments() + ("maxResults" to JsonPrimitive(1))))
+        val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
+        assertEquals("https://allowed.example/page?uddg=topic", items.single().jsonObject.getValue("url").jsonPrimitive.content)
+        val observation = SearchServiceHealth.observations.value.getValue("builtin-duckduckgo")
+        assertEquals("SUCCESS", observation.outcome)
+        assertTrue('?' !in observation.route)
+    }
+
     @Test fun automaticSearchAppliesSavedFilteringWithoutAdvertisingUnsupportedDates() = runBlocking {
         for ((mode, expected) in listOf(
             dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.OFF to "-2",

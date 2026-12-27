@@ -20,6 +20,7 @@ internal object EffectiveSourcePolicy {
                 field is JsonPrimitive &&
                 when (key) {
                     in booleanFields -> !field.isString && field.booleanOrNull != null
+                    "searchResultOrder" -> field.isString && dev.chungjungsoo.gptmobile.data.model.SearchResultOrder.entries.any { it.name == field.content }
                     "searchSafeSearch" -> field.isString && field.content in setOf("OFF", "MODERATE", "STRICT")
                     "strategy" -> field.isString && field.content in setOf("FAST", "ADAPTIVE", "DEEP")
                     else -> !field.isString && field.longOrNull?.let { it in 0..Int.MAX_VALUE.toLong() } == true
@@ -71,7 +72,7 @@ internal object EffectiveSourcePolicy {
         put(
             "search",
             buildJsonObject {
-                fields(search, setOf("timeoutSeconds", "maxOutputCharacters", "searchResults", "searchSafeSearch", "searchDefaultsVersion")).forEach { (key, value) -> put(key, value) }
+                fields(search, setOf("timeoutSeconds", "maxOutputCharacters", "searchResults", "searchTotalResults", "searchResultOrder", "searchSafeSearch", "searchDefaultsVersion")).forEach { (key, value) -> put(key, value) }
                 put("settings_origin", if (searchConfigured) "SERVICE_OVERRIDE" else "APPLICATION_DEFAULT")
                 (search["retrievalIntelligence"] as? JsonObject)?.let { put("retrieval", retrieval(it)) }
             }

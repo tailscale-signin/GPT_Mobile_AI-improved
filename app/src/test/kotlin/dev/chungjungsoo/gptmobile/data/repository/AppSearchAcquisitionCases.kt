@@ -668,14 +668,21 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun offlineRequestCannotReachAggregateOrReader() {
-        for (allowed in listOf(false, true)) {
+        for ((allowed, text) in listOf(
+            false to "Is Orion Example dead?",
+            true to "Do not search the web. Is Orion Example dead?",
+            true to "Avoid web search. Latest news in Toronto?",
+            true to "Search my saved chats for the latest prices.",
+            true to "Search this repository for the latest news.",
+            true to "Search my notes and search the web for current news."
+        )) {
             val forbidden = tool("offline", "web_search") { _, _ -> error("Offline task dispatched search") }
             val aggregate = MultiEngineSearchTool(listOf(forbidden))
             val events = mutableListOf<ApiState>()
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO, searchAllowed = allowed))
             val evidence = withContext(policy) {
                 AppAssistedSearch.prepare(
-                    listOf(MessageV2(content = if (allowed) "Do not search the web. Is Orion Example dead?" else "Is Orion Example dead?", platformType = null)),
+                    listOf(MessageV2(content = text, platformType = null)),
                     listOf(ResolvedAgentTool(aggregate, null, "Aggregate", "web_search", "web_search")),
                     trace(),
                     "offline",
@@ -690,6 +697,16 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(0, policy.usedPages)
             assertTrue(events.isEmpty())
         }
+    }
+
+    fun scopedSearchNeverPromotesLocalMaterialOrARestrictedFollowup() {
+        fun messages(vararg text: String) = text.map { MessageV2(content = it, platformType = null) }
+        assertFalse(AppAssistedSearch.requested("Search my saved chats for current weather."))
+        assertFalse(AppAssistedSearch.requested("Avoid web search. Latest news in Toronto?"))
+        assertFalse(AppAssistedSearch.requested(messages("Search my saved chats for news.", "Look it up")))
+        assertFalse(AppAssistedSearch.requested(messages("Latest news " + "context ".repeat(160) + " No web search.", "Look it up")))
+        assertTrue(AppAssistedSearch.requested("Search the web for GitHub documentation."))
+        assertTrue(AppAssistedSearch.requested(messages("Who wrote this book?", "Look it up")))
     }
 
     fun contextFittingUsesRequestedSourceLimitAndDeeperPassages() {

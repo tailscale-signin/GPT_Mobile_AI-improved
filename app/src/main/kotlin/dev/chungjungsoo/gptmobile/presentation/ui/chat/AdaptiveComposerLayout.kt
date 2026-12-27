@@ -27,6 +27,7 @@ internal fun AdaptiveComposerLayout(
     maxHeight: Dp,
     attachmentsEnabled: Boolean,
     extraTrailingWidth: Int = 0,
+    webSearchEnabled: Boolean = false,
     editor: @Composable () -> Unit,
     actions: @Composable () -> Unit
 ) {
@@ -60,7 +61,7 @@ internal fun AdaptiveComposerLayout(
                 expandedTextHeight = textHeight.roundToPx().coerceAtLeast(lineHeight),
                 controlsHeight = controls.height,
                 inset = 16.dp.roundToPx(),
-                compactLeading = (if (attachmentsEnabled) 64.dp else 16.dp).roundToPx(),
+                compactLeading = (if (attachmentsEnabled) 64.dp else 16.dp).roundToPx() + if (webSearchEnabled) 48.dp.roundToPx() else 0,
                 compactTrailing = 64.dp.roundToPx() + extraTrailingWidth,
                 textTop = 12.dp.roundToPx(),
                 textGap = 8.dp.roundToPx()

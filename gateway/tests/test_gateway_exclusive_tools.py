@@ -81,6 +81,40 @@ class ExclusiveToolsTests(unittest.TestCase):
         finally:
             physical_observer.reset(token)
 
+    def test_verified_search_uses_reviewed_terms_and_hides_raw_tools(self):
+        from unittest.mock import Mock
+        self.runtime.gateway_web_intelligence = Mock()
+        self.runtime.gateway_web_intelligence.execute.return_value = dict(
+            results=[], providerReservedMicrousd=120, providerCostUnknown=False, searchRequests=1, physicalRequests=1)
+        self.runtime.rounds = 1  # Direct web action precedes synthesis.
+        with patch.dict(os.environ, {'WEB_INTELLIGENCE_SEARXNG': 'http://127.0.0.1:8888',
+                                     'GATEWAY_AUTOMATIC': '1', 'GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE': '1'}):
+            self.data = payload()
+            self.data['gateway']['exclusive_execution'].update(version=3, level='medium', webFilters={
+                'forceSearch': True, 'allowRead': False, 'safeSearch': 'STRICT',
+                'queryOverride': 'public only', 'maxCostMicrousd': 120})
+            self.contract = admit(self.data, 'local:single-user', 'gateway', durable=True,
+                                  can_chat=True, runtime=self.runtime)
+            self.data.pop('gateway')
+            status, _ = self.execute()
+            self.assertEqual(status, 200)
+            request = self.runtime.gateway_web_intelligence.execute.call_args.args[1]
+            self.assertEqual('web_search', request['operation'])
+            self.assertEqual('public only', request['query'])
+            self.assertEqual('STRICT', request['options']['webFilters']['safeSearch'])
+            self.assertEqual(120, request['options']['webFilters']['maxCostMicrousd'])
+            self.assertEqual([], self.runtime.calls)
+            self.assertEqual(120, dict(self.receipts)['tool_result']['providerReservedMicrousd'])
+
+    def test_malformed_filter_selection_cannot_be_admitted(self):
+        for filters in [dict(forceSearch=True, allowSearch=False), dict(maxCostMicrousd=-1),
+                        dict(allowedLinks=[], queryOverride='disallowed')]:
+            data = payload()
+            data['gateway']['exclusive_execution'].update(version=3, webFilters=filters)
+            with self.assertRaises(ExecutionBindingError):
+                admit(data, 'local:single-user', 'gateway', durable=True, can_chat=True, runtime=self.runtime)
+        self.assertFalse(self.runtime.calls)
+
     def test_read_rounds_and_receipts(self):
         verify(self.contract, principal='local:single-user', installation='gateway', model='local')
         token = physical_observer.set((self.contract, lambda *args: None))
@@ -128,7 +162,7 @@ class ExclusiveToolsTests(unittest.TestCase):
         self.assertEqual(0, self.runtime.rounds)
 
     def test_specialist_count_follows_intelligence_level(self):
-        for level, expected in [('instant', 0), ('medium', 0), ('high', 0), ('extra_high', 1), ('pro', 2)]:
+        for level, expected in [('instant', 0), ('medium', 0), ('high', 0), ('extra_high', 1), ('pro', 2), ('ultra', 2)]:
             data = payload()
             data['gateway']['exclusive_execution'].update(version=3, level=level)
             contract = admit(data, 'local:single-user', 'gateway', durable=True, can_chat=True, runtime=self.runtime)
@@ -143,7 +177,7 @@ class ExclusiveToolsTests(unittest.TestCase):
                 physical_observer.reset(token)
             self.assertEqual(200, status)
             self.assertEqual(expected, receipts.count('agent'), level)
-            self.assertEqual(int(level in {'high', 'extra_high', 'pro'}), receipts.count('verification'), level)
+            self.assertEqual(int(level in {'high', 'extra_high', 'pro', 'ultra'}), receipts.count('verification'), level)
 
     def test_review_revises_once_and_rejects_unverified_answer(self):
         from v14.exclusive_tools import verify_answer

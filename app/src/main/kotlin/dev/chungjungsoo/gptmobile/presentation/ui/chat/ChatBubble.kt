@@ -477,7 +477,7 @@ fun OpponentChatBubble(
             }
         },
         sources = if (!isLoading && showSourceBar && !statusOnly) {
-            @Composable { ChatResponseSources(answer = text, events = sourceToolEvents, contentIdentity = contentIdentity, isLoading = false) }
+            @Composable { ChatResponseSources(answer = text, events = sourceToolEvents, contentIdentity = contentIdentity, isLoading = false, invocations = invocations) }
         } else {
             null
         }

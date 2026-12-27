@@ -78,6 +78,7 @@ data class ProviderRequestConfig(
     internal val maskedDirectRoute: String? = null,
     /** True only for a negotiated, authenticated per-attempt telemetry contract. */
     internal val gatewayExecutionTelemetry: Boolean = false,
+    internal val gatewayWebFilters: kotlinx.serialization.json.JsonObject? = null,
     internal val gatewayMarketplace: kotlinx.serialization.json.JsonObject? = null,
     internal val gatewayMarketplaceCallLimit: Int? = null,
     /** Nonzero only after the original Gateway negotiated the isolated photo contract. */

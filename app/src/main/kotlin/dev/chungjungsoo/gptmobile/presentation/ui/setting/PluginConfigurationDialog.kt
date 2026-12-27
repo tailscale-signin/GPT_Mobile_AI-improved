@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonProducts
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
@@ -32,6 +33,7 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginRecommendationGroup
 import dev.chungjungsoo.gptmobile.data.model.PluginRecommendations
+import dev.chungjungsoo.gptmobile.data.model.SearchResultOrder
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
@@ -53,6 +55,7 @@ internal fun PluginConfigurationDialog(
 ) {
     var config by remember(id) { mutableStateOf(features.pluginExecution[id] ?: (if (isAmazon) features.pluginExecution[ToolPluginId.AMAZON_SEARCH] else null) ?: PluginExecutionSettings()) }
     var options by remember(id) { mutableStateOf(features) }
+    var resultOrderMenu by remember(id) { mutableStateOf(false) }
     var marketplaceMenu by remember(id) { mutableStateOf(false) }
     var validCrawlerBudget by remember(id) { mutableStateOf(true) }
     var retrievalValid by remember(id) { mutableStateOf(true) }
@@ -141,7 +144,32 @@ internal fun PluginConfigurationDialog(
                 if (id == ToolPluginId.WEB_SEARCH) {
                     SettingsPanel("Search") {
                         PluginSlider("Results per engine", config.searchResults, 1..10) { config = config.copy(searchResults = it) }
-                        Text("Search uses only selected, authorized engines. DuckDuckGo HTML and Lite share one provider; a selected independent engine can cover an outage.", style = MaterialTheme.typography.bodySmall)
+                        PluginSlider("Results across engines per search", config.searchTotalResults, 1..100) { config = config.copy(searchTotalResults = it) }
+                        Column {
+                            TextButton(onClick = { resultOrderMenu = true }) { Text("Result order · ${config.searchResultOrder.label()}") }
+                            DropdownMenu(expanded = resultOrderMenu, onDismissRequest = { resultOrderMenu = false }) {
+                                SearchResultOrder.entries.forEach { order ->
+                                    DropdownMenuItem(
+                                        text = { Text(order.label()) },
+                                        onClick = {
+                                            config = config.copy(searchResultOrder = order)
+                                            resultOrderMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            when (config.searchResultOrder) {
+                                SearchResultOrder.BALANCED -> "Alternate between engines in their selected order."
+                                SearchResultOrder.VARIED_HOSTS -> "Prefer different hostnames before repeating a site. Sites can share a publisher."
+                                SearchResultOrder.NEWEST -> "Show recent publication dates first. Unknown dates stay at the end."
+                                SearchResultOrder.PASSAGES -> "Prefer results with a snippet or page excerpt over bare links."
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text("Applies to merged results on this device. A focused lookup can prioritize an official source. Intelligence and provider limits may return fewer results. Search requests and page reads have separate limits.", style = MaterialTheme.typography.bodySmall)
+                        Text("Search uses only selected, authorized engines. DuckDuckGo HTML and Lite share one provider.", style = MaterialTheme.typography.bodySmall)
                         Text("SafeSearch · ${config.searchSafeSearch.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.labelLarge)
                         Row {
                             dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.entries.forEach { mode ->
@@ -154,6 +182,9 @@ internal fun PluginConfigurationDialog(
                         PluginSwitch("Combine duplicate URLs", options.deduplicateSearch) { options = options.copy(deduplicateSearch = it) }
                         PluginSwitch("Reuse identical searches", options.reuseSearchRequests) { options = options.copy(reuseSearchRequests = it) }
                         PluginSwitch("Group similar coverage (trial)", options.deduplicateSearchContent) { options = options.copy(deduplicateSearchContent = it) }
+                        DetailsSection("Search and crawling · Instant to Ultra") {
+                            SearchPowerPreview(config)
+                        }
                         TextButton(onClick = onConnection) { Text("Manage connections") }
                         Text("Choose engines and crawlers in each model profile.", style = MaterialTheme.typography.bodySmall)
                     }
@@ -286,6 +317,49 @@ internal fun PluginConfigurationDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun SearchPowerPreview(config: PluginExecutionSettings) {
+    var position by remember { mutableStateOf(IntelligenceEffort.BALANCED.ordinal) }
+    val levels = IntelligenceEffort.entries
+    val level = levels[position]
+    val budget = level.budget
+    val retrieval = config.retrievalIntelligence.normalized()
+    val helper = dev.chungjungsoo.gptmobile.data.retrieval.RetrievalLimits.forEffort(level, retrieval)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Preview · ${level.title}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Slider(
+            value = position.toFloat(),
+            onValueChange = { position = kotlin.math.round(it).toInt().coerceIn(levels.indices) },
+            valueRange = 0f..levels.lastIndex.toFloat(),
+            steps = levels.size - 2
+        )
+        Text(
+            when (level) {
+                IntelligenceEffort.INSTANT -> "Start with one useful source. A second publisher can help with a conflict or a request for two sources."
+                IntelligenceEffort.FAST -> "Try a short lookup and use another reader when available."
+                IntelligenceEffort.BALANCED -> "Broaden the search when context is missing."
+                IntelligenceEffort.DEEP -> "Explore several angles and compare page excerpts."
+                IntelligenceEffort.PRO -> "Allow more time for slow sources and conflicting evidence."
+                IntelligenceEffort.ULTRA -> "Explore more topics in parallel within the same page and search ceilings as PRO."
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text("Up to ${budget.searches} search attempts · ${minOf(config.searchTotalResults, budget.results)} results per merged search")
+        Text("Up to ${budget.pages} page reads · ${budget.parallelism} parallel workers · ${budget.acquisitionMillis / 1000} s acquisition window")
+        if (retrieval.enabled) {
+            Text("Search helper · up to ${helper.pages} pages and ${helper.workers} workers with these settings.", style = MaterialTheme.typography.bodySmall)
+        }
+        Text("Preview only. Choose the level in chat. Provider access, profile limits and available time can reduce these numbers. Gateway jobs use separate limits.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun SearchResultOrder.label() = when (this) {
+    SearchResultOrder.BALANCED -> "Balanced"
+    SearchResultOrder.VARIED_HOSTS -> "More sites"
+    SearchResultOrder.NEWEST -> "Newest first"
+    SearchResultOrder.PASSAGES -> "Excerpts first"
 }
 
 @Composable

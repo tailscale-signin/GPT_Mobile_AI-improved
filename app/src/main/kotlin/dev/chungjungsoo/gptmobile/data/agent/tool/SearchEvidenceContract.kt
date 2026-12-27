@@ -81,7 +81,12 @@ internal data class SearchEvidenceContract(
         private val sourceCount = Regex("""(?i)\b(\d{1,4})\s+(?:(?:independent|different|distinct|separate)\s+)?(?:sources?|publishers?|articles?|papers?)\b""")
         private val independentCount = Regex("""(?i)\b(\d{1,4})\s+(?:independent|different|separate)\s+(?:sources?|publishers?)\b""")
         private fun requestedCount(task: String, pattern: Regex) =
-            pattern.findAll(task.take(4000)).maxOfOrNull { it.groupValues[1].toInt() } ?: 0
+            pattern.findAll(task.take(4000).replace(Regex("""(?i)\btwo\b"""), "2")).maxOfOrNull { it.groupValues[1].toInt() } ?: 0
+
+        fun needsSecondPublisher(task: String, sources: List<JsonObject>): Boolean =
+            requestedCount(task, sourceCount) >= 2 ||
+                AuthoritativeSearchEvidence.verificationRequested(task) ||
+                AuthoritativeSearchEvidence.conflicts(task, sources)
 
         private val materialClaim = Regex("""(?i)\b(?:dead|die|died|alive|passed away|death|disputed|controversial|retracted|safety|recall|medical|treatment|dosage|legal|financial|investment|election)\b""")
 
@@ -129,12 +134,18 @@ internal data class SearchEvidenceContract(
             return reports.map { it.first }
         }
 
+        // Android installs the OkHttp suffix database without opening it at startup.
+        // Portable workers without that database retain a conservative fallback.
+        @Volatile internal var registrableDomain: ((String) -> String?)? = null
+
         /** Conservative publisher grouping. A count of groups is never a claim of independent reporting. */
         fun publisher(source: JsonObject): String? {
             val original = listOf("originalUrl", "syndicatedFrom", "canonicalUrl").firstNotNullOfOrNull { key -> host(source.text(key)) }
             val domain = original ?: host(source.text("url")) ?: return null
+            registrableDomain?.invoke(domain)?.let { return it }
+            if (domain.contains(':') || domain.all { it.isDigit() || it == '.' }) return domain
             val labels = domain.split('.')
-            val sharedCountrySuffix = labels.takeLast(2).joinToString(".") in setOf("co.uk", "com.au", "co.nz", "co.jp", "co.in", "com.br", "com.mx", "com.cn")
+            val sharedCountrySuffix = labels.last().length == 2 && labels.getOrNull(labels.lastIndex - 1) in setOf("ac", "co", "com", "edu", "gov", "net", "org")
             return labels.takeLast(if (sharedCountrySuffix) 3 else 2).joinToString(".")
         }
 
@@ -263,9 +274,8 @@ internal data class SearchEvidenceContract(
     }
 }
 
-/** Select one publisher for a quick lookup. Search results are discovery leads;
- * only the selected site's pages are opened. Explicit verification still reports
- * missing independent evidence through the normal evidence contract.
+/** Keep quick lookups narrow. A specific comparison or a conflict may use a second
+ * publisher from authorized results, without adding page slots or extending the deadline.
  */
 internal object InstantSourceSelection {
     private val news = Regex("""(?i)\b(?:news|breaking|today|latest|died|dead|alive|election)\b""")
@@ -312,7 +322,12 @@ internal object InstantSourceSelection {
         }
         val ranked = sources.take(100).filter { host(it) != null }.sortedByDescending(::score)
         val selected = ranked.firstOrNull() ?: return emptyList()
-        val publisher = host(selected)
-        return ranked.filter { host(it) == publisher }
+        val primary = ranked.filter { host(it) == host(selected) }
+        if (!SearchEvidenceContract.needsSecondPublisher(task, ranked)) return primary
+        val publisher = SearchEvidenceContract.publisher(selected) ?: return primary
+        val alternate = ranked.firstOrNull {
+            score(it) > 0 && SearchEvidenceContract.publisher(it)?.let { group -> group != publisher } == true
+        } ?: return primary
+        return listOf(selected, alternate) + primary.drop(1)
     }
 }

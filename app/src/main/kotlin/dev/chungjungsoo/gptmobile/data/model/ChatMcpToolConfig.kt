@@ -54,7 +54,12 @@ data class ChatMcpToolConfig(
     val photoTextOnly: Boolean = false,
     /** Accepted only for a matching Research turn. Never stored as a profile or chat preference. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val reviewedResearchPlan: dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan? = null
+    val reviewedResearchPlan: dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan? = null,
+    /** Keep the accepted message's restrictions through durable queue restoration. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val webSearch: WebSearchOptions? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val webLinks: List<String> = emptyList()
 ) {
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,

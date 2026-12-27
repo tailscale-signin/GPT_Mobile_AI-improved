@@ -24,6 +24,8 @@ import dev.chungjungsoo.gptmobile.data.localruntime.MAX_HIGH_RAM_CONTEXT_TOKENS
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
+import dev.chungjungsoo.gptmobile.data.model.WebSourcePreset
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.network.gateway.PairedMarketplaceSync
 import dev.chungjungsoo.gptmobile.data.repository.FakeLocalModelRepository
@@ -60,6 +62,24 @@ class PlatformSettingViewModelTest {
 
     @org.junit.After fun resetMainDispatcher() {
         kotlinx.coroutines.Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `saving web defaults keeps profile permissions and rejects invalid changes`() = runTest {
+        val settings = FakeSettingRepository()
+        settings.features.value = settings.features.value.withProfileToolPluginEnabled("profile-1", ToolPluginId.WEB_SEARCH, false)
+        val model = testViewModel(settings = settings, platformUid = "profile-1")
+        val options = WebSearchOptions(query = "private", languageTag = "fr-CA", narrowMobile = true, avoidEngines = listOf("external"))
+        val list = WebSourcePreset("Local", listOf("toronto.ca"))
+        val saved = mutableListOf<Boolean>()
+        model.saveWebDefaults(options, listOf(list)) { saved += it }
+        model.saveWebDefaults(options.copy(zoneId = "invalid"), emptyList()) { saved += it }
+        runCurrent()
+        assertEquals(listOf(true, false), saved)
+        val behavior = settings.features.value.profileBehavior.getValue("profile-1")
+        assertEquals(options.forProfile(), behavior.webSearch)
+        assertEquals(listOf(list), behavior.webSearchPresets)
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", ToolPluginId.WEB_SEARCH))
     }
 
     @Test
@@ -298,6 +318,41 @@ class PlatformSettingViewModelTest {
         model.toggleDisableRemoteTools()
         runCurrent()
         assertEquals(listOf(false to false, true to false, true to true), atSync)
+    }
+
+    @Test
+    fun `search picker saves the built-in choice for this profile without changing connected engines`() = runTest {
+        val settings = FakeSettingRepository()
+        val stored = FakeToolConnectionDao().apply { upsertConnection(testConnection("search")) }
+        val paired = mockk<PairedMarketplaceSync>(relaxUnitFun = true)
+        val model = testViewModel(dao = stored, settings = settings, platformUid = "profile-1", paired = paired)
+        model.selectSearchBackends(setOf("search"), builtInChange = false)
+        runCurrent()
+        val saved = settings.features.value
+        assertFalse(saved.isToolPluginEnabledForProfile("profile-1", ToolPluginId.WEB_SEARCH))
+        assertTrue(saved.isToolPluginEnabledForProfile("profile-2", ToolPluginId.WEB_SEARCH))
+        assertTrue(saved.isToolPluginEnabled(ToolPluginId.WEB_SEARCH))
+        assertEquals("search", stored.bindings.single().connectionUid)
+        model.selectSearchBackends(emptySet(), builtInChange = true)
+        runCurrent()
+        assertTrue(settings.features.value.isToolPluginEnabledForProfile("profile-1", ToolPluginId.WEB_SEARCH))
+        assertTrue(stored.bindings.isEmpty())
+        io.mockk.verify(exactly = 2) { paired.requestSync() }
+    }
+
+    @Test
+    fun `paused web access or invalid bindings cannot grant built-in search`() = runTest {
+        val settings = FakeSettingRepository()
+        settings.features.value = settings.features.value.withProfileToolPluginEnabled("profile-1", ToolPluginId.WEB_SEARCH, false)
+        val model = testViewModel(settings = settings, platformUid = "profile-1")
+        model.selectSearchBackends(setOf("missing"), builtInChange = true)
+        runCurrent()
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", ToolPluginId.WEB_SEARCH))
+        settings.features.value = settings.features.value.withToolPluginEnabled(ToolPluginId.WEB_ACCESS, false)
+        model.selectSearchBackends(emptySet(), builtInChange = true)
+        runCurrent()
+        assertTrue(model.toolBindingState.value.errorMessage != null)
+        assertFalse(settings.features.value.isToolPluginSelected("profile-1", ToolPluginId.WEB_SEARCH))
     }
 
     @Test

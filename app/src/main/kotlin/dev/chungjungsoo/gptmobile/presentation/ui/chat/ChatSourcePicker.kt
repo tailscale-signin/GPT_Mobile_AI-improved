@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog as Dialog
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdrop
@@ -85,20 +86,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun ChatResponseSources(answer: String, events: List<ToolEvent>, contentIdentity: Any, isLoading: Boolean, modifier: Modifier = Modifier) {
+internal fun ChatResponseSources(answer: String, events: List<ToolEvent>, contentIdentity: Any, isLoading: Boolean, modifier: Modifier = Modifier, invocations: List<ModelInvocation> = emptyList()) {
     key(contentIdentity) {
         val finishedAnswer = if (isLoading) "" else answer
         val sources by produceState(ChatSources(emptyList(), emptyList()), events, finishedAnswer) {
             value = withContext(Dispatchers.Default) { collectChatSources(finishedAnswer, events) }
         }
-        ChatSourcePicker(sources, contentIdentity, modifier)
+        ChatSourcePicker(sources, contentIdentity, modifier, review = sourceReviewInput(finishedAnswer, events, invocations))
     }
 }
 
 /** Compact transparent provenance action beside the response's other actions. */
 @Composable
-internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifier: Modifier = Modifier, showEmpty: Boolean = false) {
-    if (sources.isEmpty && !showEmpty) return
+internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifier: Modifier = Modifier, showEmpty: Boolean = false, review: SourceReviewInput? = null) {
+    if (sources.isEmpty && !showEmpty && review == null) return
     var origin by remember(contentIdentity) { mutableStateOf<Offset?>(null) }
     var center by remember { mutableStateOf(Offset.Zero) }
     val label = pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size)
@@ -117,7 +118,7 @@ internal fun ChatSourcePicker(sources: ChatSources, contentIdentity: Any, modifi
         Text(sources.sources.size.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Icon(Icons.Rounded.Public, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
     }
-    origin?.let { anchor -> SourceListDialog(sources, anchor) { origin = null } }
+    origin?.let { anchor -> SourceListDialog(sources, anchor, review) { origin = null } }
 }
 
 @Composable
@@ -149,7 +150,11 @@ internal fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modi
 }
 
 @Composable
-internal fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: () -> Unit) {
+internal fun SourceListDialog(sources: ChatSources, origin: Offset, review: SourceReviewInput? = null, onDismiss: () -> Unit) {
+    var showReview by remember { mutableStateOf(false) }
+    if (showReview && review != null) {
+        SourceEvidenceDialog(review, onBack = { showReview = false }, onDone = onDismiss)
+    }
     val progress = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
     var center by remember { mutableStateOf<Offset?>(null) }
@@ -216,6 +221,9 @@ internal fun SourceListDialog(sources: ChatSources, origin: Offset, onDismiss: (
                     Column {
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                            if (review != null) {
+                                TextButton(onClick = { showReview = true }, modifier = Modifier.testTag("response-source-review")) { Text("Review") }
+                            }
                             IconButton(onClick = dismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.chat_sources_close)) }
                         }
                         Text(stringResource(R.string.chat_sources_summary, pluralStringResource(R.plurals.chat_source_count, sources.sources.size, sources.sources.size), sources.openedCount), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

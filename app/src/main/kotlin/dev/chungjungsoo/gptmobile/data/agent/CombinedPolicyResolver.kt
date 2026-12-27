@@ -222,8 +222,7 @@ object CombinedPolicyResolver {
             verificationCost?.let { costReserves["verification"] = it }
             used += verification
         }
-        val searchAllowed = !Regex("(?i)\\b(?:do not|don't|never|without)\\s+(?:web[ -]?)?(?:search|browse)(?:ing)?\\b|\\bno (?:web |internet )?search\\b")
-            .containsMatchIn(requested.userPrompt)
+        val searchAllowed = WebAcquisitionScope.from(requested.userPrompt).searchAllowed
         val finite = workItems.ifEmpty {
             requested.participantUids.filterNot { it in blocked }.map { CombinedWorkItem("contributor:$it", CombinedRunRole.CONTRIBUTOR) } +
                 listOf(CombinedWorkItem("verification", CombinedRunRole.VERIFIER, maxOf(1, researchCalls), required = false, reason = "OPTIONAL_VERIFICATION_RESERVE")) +

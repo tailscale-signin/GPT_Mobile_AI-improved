@@ -506,7 +506,7 @@ async def v14_capabilities(request: Request, model: str = ""):
     except asyncio.TimeoutError:
         return JSONResponse({"error": {"code": "capability_read_busy", "retryable": True}},
                             status_code=503, headers={"Retry-After": "5"})
-    return scoped_capabilities(result, request.state.principal)
+    return scoped_capabilities(result, request.state.principal, runtime)
 
 
 @app.get("/gateway/v18")
@@ -520,7 +520,7 @@ async def v14_capabilities(request: Request, model: str = ""):
 @app.get("/gateway/v14")
 @app.get("/v1/gateway/v14")
 def v14_contract(request: Request):
-    return scoped_capabilities(capabilities(), request.state.principal)
+    return scoped_capabilities(capabilities(), request.state.principal, runtime)
 
 
 @app.get("/gateway/ready")
@@ -557,7 +557,7 @@ def live():
 @app.post('/gateway/admin/desktop-search')
 def desktop_search(payload: dict):
     from gateway_multisearch import search_shape
-    from v14.research import sources
+    from v14.research import desktop_sources
     query = payload.get('query')
     probe = payload == {'available': True}
     if not probe and (set(payload) != {'query'} or not isinstance(query, str) or not 1 <= len(query.strip()) <= 4096):
@@ -574,13 +574,9 @@ def desktop_search(payload: dict):
         if probe:
             return {'available': True, 'engine': name}
         response = runtime.execute_mcp_tool(name, args)
-        records = {}
-        if not (isinstance(response, dict) and (response.get('error') or response.get('isError'))):
-            for url, record in sources(response):
-                records.setdefault(url, record)
-                if len(records) == 12:
-                    break
-        return {'engine': name, 'sources': list(records.values())}
+        records = desktop_sources(response, name)
+        providers = dict.fromkeys(provider for row in records for provider in row["foundBy"])
+        return {'engine': ", ".join(providers) or name, 'sources': records}
     return {'available': False, 'engine': None, 'sources': []}
 
 

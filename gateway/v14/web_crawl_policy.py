@@ -24,6 +24,7 @@ LEVELS = {
     "high": (10, 20, 85, 1, 90),
     "extra_high": (20, 50, 220, 2, 300),
     "pro": (40, 100, 500, 3, 900),
+    "ultra": (60, 100, 500, 4, 900),
 }
 
 
@@ -54,12 +55,19 @@ def limits(options, operation, *, explicit_seeds=False):
         return min(value, maximum)
 
     pages = cap("maxPages", 1 if single else 10 if legacy else pages, pages, 100)
+    from v14.web_filters import normalize
+    web = normalize(options.get("webFilters"))
+    pages = min(pages, web.get("maxPages", pages))
+    workers = min(8 if level == "ultra" else 4, web.get("maxWorkers", 8))
+    if "allowedLinks" in web:
+        depth = 0
     initial_depth = 0 if single else int(operation == "web_crawl") if legacy else depth
     return {
-        "automatic": automatic, "background": background, "level": level,
+        "automatic": automatic, "background": background, "level": level, "webFilters": web,
         "maxPages": pages, "maxSources": cap("maxSources", sources, min(pages, sources), 100),
         "maxPhysicalRequests": cap("maxPhysicalRequests", pages * 5 if legacy else requests, requests, 500),
         "maxDepth": cap("maxDepth", initial_depth, depth, 5, 0),
+        "maxWorkers": cap("maxWorkers", workers, min(workers, pages), 8),
         "maxBytes": cap("maxBytes", 128 * 1024**2, 128 * 1024**2, 128 * 1024**2),
         "timeSeconds": cap("timeSeconds", 30 if legacy else seconds, seconds, 900),
         "maxCostMicrousd": cap("maxCostMicrousd", 0, 500000, 500000, 0),
@@ -151,7 +159,10 @@ class CrawlControl:
         self.cancelled = cancelled
         self.automatic = job.get("automatic", True) and os.getenv("GATEWAY_AUTOMATIC", "1") == "1"
         self.level, self.max_sources = job.get("level", "high"), job.get("maxSources", job["maxPages"])
-        self.allow_remote = job.get("allowRemote", False)
+        self.web_filters = job.get("webFilters", {})
+        # Remote renderers cannot enforce restrictions at each redirect.
+        self.allow_remote = job.get("allowRemote", False) and not any(
+            k in self.web_filters for k in ("allowedLinks", "includeDomains", "excludeDomains"))
         self.allow_cache = job.get("allowCache", False)
         self.allow_paid = job.get("allowPaid", False)
 
@@ -165,7 +176,9 @@ class CrawlControl:
         with self.mutex:
             job = self.job
             if (self() or not self.allow_remote or not self.allow_paid
-                    or job.get("reservedCostMicrousd", 0) + amount > job.get("maxCostMicrousd", 0)):
+                    or job.get("reservedCostMicrousd", 0) + amount > job.get("maxCostMicrousd", 0)
+                    or "maxCostMicrousd" in self.web_filters and job.get("reservedCostMicrousd", 0) +
+                    job.get("providerReservedMicrousd", 0) + amount > self.web_filters["maxCostMicrousd"]):
                 raise WebError("COST_BUDGET_EXHAUSTED")
             job["reservedCostMicrousd"] = job.get("reservedCostMicrousd", 0) + amount
             self.checkpoint()

@@ -7,7 +7,7 @@ from v14.web_intelligence import WebError, WebIntelligence, OPERATIONS
 
 
 def install_web_intelligence(app, runtime, transaction, authorized):
-    from v14.web_discovery import search as discover, search_configured
+    from v14.web_discovery import search as discover, search_configured, filter_routes
     from v14.crawler_worker import readiness
     from v14.gateway_automatic import automatic_enabled, web_enabled, verified_caller
     from v14.conversation_policy import verify_mutation_identity
@@ -45,9 +45,11 @@ def install_web_intelligence(app, runtime, transaction, authorized):
             return JSONResponse({"error": {"code": "PERMISSION_DENIED"}}, status_code=403)
         identity = await asyncio.to_thread(installation)
         managed = bool(identity and automatic_enabled() and web_enabled())
-        return {"schemaVersion": 1, "operations": list(OPERATIONS), "gateway_id": identity,
-                "gatewayId": identity, "principal_id": principal.id, "managedCrawlV1": managed,
-                "searchConfigured": managed and search_configured(), "localWorkers": await asyncio.to_thread(readiness), "backends": [
+        configured = managed and await asyncio.to_thread(search_configured, runtime)
+        return {"schemaVersion": 1, "operations": [op for op in OPERATIONS if configured or op != "web_search"], "gateway_id": identity,
+                "gatewayId": identity, "principal_id": principal.id, "managedCrawlV1": managed, "web_ultra_v1": managed,
+                "web_filters_v1": managed, "web_filter_routes_v1": filter_routes(runtime) if managed else [],
+                "searchConfigured": configured, "localWorkers": await asyncio.to_thread(readiness), "backends": [
             {"id": "http", "capabilities": ["read", "crawl", "extract"], "available": True},
             {"id": "gateway_mcp_search", "capabilities": ["search"], "availability": "discovered_on_request"},
             {"id": "crawl4ai_offline", "capabilities": ["render"],

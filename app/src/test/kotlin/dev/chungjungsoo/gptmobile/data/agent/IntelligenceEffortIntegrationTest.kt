@@ -112,7 +112,7 @@ class IntelligenceEffortIntegrationTest {
         val legacy = GitHubIntelligenceLevel.DEEP_ENGINEERING
         assertEquals(listOf(0, 25, 50, 75, 100, 100), IntelligenceEffort.entries.map { it.combinedStop })
         assertEquals(
-            listOf("instant", "medium", "high", "extra_high", "pro", "pro"),
+            listOf("instant", "medium", "high", "extra_high", "pro", "ultra"),
             IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() }
         )
         assertEquals(legacy, legacy.forControls(null))

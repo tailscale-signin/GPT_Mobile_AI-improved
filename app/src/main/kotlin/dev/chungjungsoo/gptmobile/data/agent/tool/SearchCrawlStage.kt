@@ -63,11 +63,15 @@ internal class SearchCrawlStage(
 
     suspend fun execute(callId: String, sources: List<JsonObject>, query: String = ""): JsonObject = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val allowed = effort == null || effort.searchAllowed && effort.pagesAllowed
+        val effectivePages = if (allowed) minOf(pageLimit, effort?.pages ?: pageLimit) else 0
+        val effectiveWorkers = minOf(workers, effort?.parallelism ?: workers, effectivePages)
         val urls = rankPageCandidates(query, sources).mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }
             .mapNotNull { runCatching { dev.chungjungsoo.gptmobile.data.crawl.CrawlPolicy.url(it) }.getOrNull() }
             .distinctBy(::canonicalSearchUrl)
+            .filter { effort?.rules?.acceptsLink(it) != false }
             .filterNot { canonicalSearchUrl(it) in deniedPages }
-            .take(minOf(pageLimit, effort?.pages ?: pageLimit))
+            .take(effectivePages)
         val acquisitionOnly = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null
         val processingKey = if (acquisitionOnly) "acquisition-only" else "crawler:" + dev.chungjungsoo.gptmobile.data.crawl.crawlHash(query.take(4000))
         val pending = AtomicInteger()
@@ -102,7 +106,7 @@ internal class SearchCrawlStage(
                 if (contract.acquisitionReady(enriched) && !contract.shouldExpandSearch(enriched, false, false)) sufficient.set(true)
             }
         }
-        List(minOf(workers, urls.size)) {
+        List(minOf(effectiveWorkers, urls.size)) {
             async {
                 while (true) {
                     if (sufficient.get()) break
@@ -113,7 +117,7 @@ internal class SearchCrawlStage(
                     val key = "$pageKey:$processingKey"
                     val result = locks[(pageKey.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
                         if (pageKey in deniedPages) return@withLock null
-                        if (!stillEnabled() || effort?.searchAllowed == false) return@withLock null
+                        if (!allowed || !stillEnabled()) return@withLock null
                         if (caching) {
                             cache[key]?.let { saved ->
                                 val reusable = reusable(saved.reader)
@@ -124,11 +128,12 @@ internal class SearchCrawlStage(
                                 cache.remove(key, saved)
                             }
                         }
-                        permits.withPermit {
+                        // Overlapping search topics share the turn's width in addition to the reader limit.
+                        suspend fun capture(): JsonObject? = permits.withPermit {
                             // Do not spend a page slot on a native-only route
                             // that the shared DNS gate cannot currently admit.
                             // Other configured readers remain eligible.
-                            if (sufficient.get() || acquisitionClosed || !stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages)) return@withPermit null
+                            if (sufficient.get() || acquisitionClosed || !allowed || !stillEnabled() || (effort != null && effort.usedPages >= effort.pages)) return@withPermit null
                             if (crawlers.isNotEmpty() && crawlers.all { it.connectionUid == null && it.realToolName == "read_url" } && !nativeDnsAvailable(url)) {
                                 dnsDeferred.incrementAndGet()
                                 return@withPermit null
@@ -145,19 +150,21 @@ internal class SearchCrawlStage(
                                 failed(url, "No enabled reader returned usable page evidence.", pageKey in deniedPages)
                             }
                         }
+                        if (effort == null) capture() else effort.pagePermits.withPermit { capture() }
                     }
                     record(index, result)
                 }
             }
         }.awaitAll()
-        val pages = if (stillEnabled() && effort?.searchAllowed != false) captured.filterNotNull() else emptyList()
+        val pages = if (allowed && stillEnabled()) captured.filterNotNull() else emptyList()
         buildJsonObject {
             put("owner", "search")
             put("requestedPages", urls.size)
             put("attemptedPages", attemptedPages.get())
             put("completedPages", pages.count { it["status"] == JsonPrimitive("completed") })
-            put("effectivePageLimit", pageLimit)
-            put("acquisitionWorkers", workers)
+            put("effectivePageLimit", effectivePages)
+            put("acquisitionWorkers", effectiveWorkers)
+            effort?.let { put("intelligenceEffort", it.effort.name) }
             put("cacheHits", reusedPages.get())
             put("dnsDeferredPages", dnsDeferred.get())
             put("retainedBytes", retainedBytes.get())
@@ -215,9 +222,10 @@ internal class SearchCrawlStage(
             val arguments = if (managed) JsonObject(baseArguments + ("query" to JsonPrimitive(query.take(4000)))) else baseArguments
             // The native reader reserves after validating the URL. Each external reader is a separate attempt.
             val native = reader.connectionUid == null && reader.realToolName in setOf("read_url", "crawler")
-            if (!native && effort?.reservePage() == false) break
+            val remaining = minOf(attemptDeadline, effort?.remainingAcquisitionMillis() ?: attemptDeadline)
+            if (remaining <= 0 || !native && effort?.reservePage() == false) break
             val result = try {
-                withTimeoutOrNull(attemptDeadline) { reader.tool.execute(callId + ":" + reader.modelToolName, arguments) }
+                withTimeoutOrNull(remaining) { reader.tool.execute(callId + ":" + reader.modelToolName, arguments) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

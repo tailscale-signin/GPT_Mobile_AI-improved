@@ -15,9 +15,12 @@ data class SearchMergePolicy(
     val maxContentComparisons: Int = 20_000,
     // Captured for this aggregate; a rollback creates a new policy, never new allowance.
     val recoverTransientReadMembers: Boolean = true,
-    val safeSearch: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch? = null
+    val safeSearch: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch? = null,
+    val totalResultLimit: Int = 100,
+    val resultOrder: dev.chungjungsoo.gptmobile.data.model.SearchResultOrder = dev.chungjungsoo.gptmobile.data.model.SearchResultOrder.BALANCED
 ) {
     init {
+        require(totalResultLimit in 1..100)
         require(version > 0 && fetchLimitPerEngine in 1..10)
         require(snippetThreshold in 0.0..1.0 && titleThreshold in 0.0..1.0)
         require(maxCandidates in 1..2000 && maxContentComparisons in 0..100_000)

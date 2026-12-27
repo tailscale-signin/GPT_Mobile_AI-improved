@@ -11,6 +11,18 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 @Serializable
+data class GatewayCrawlBenchmark(
+    val firstUsefulMs: Long?,
+    val elapsedMs: Long,
+    val distinctHosts: Int,
+    val capturedPages: Int,
+    val duplicateCount: Int,
+    val errors: Int
+) {
+    val duplicateRate: Double get() = if (capturedPages == 0) 0.0 else duplicateCount.toDouble() / capturedPages
+}
+
+@Serializable
 data class GatewayCrawlProgress(
     val owner: String,
     val level: String,
@@ -20,7 +32,13 @@ data class GatewayCrawlProgress(
     val uniqueSources: Int = 0,
     val physicalRequests: Int = 0,
     val downloadedBytes: Long = 0,
-    val receipts: Map<String, JsonObject> = emptyMap()
+    val receipts: Map<String, JsonObject> = emptyMap(),
+    val providerReservedMicrousd: Long = 0,
+    val providerCostUnknown: Boolean = false,
+    val readerReservedMicrousd: Long = 0,
+    val retryCount: Int = 0,
+    val searchRequests: Int = 0,
+    val benchmark: GatewayCrawlBenchmark? = null
 )
 
 internal data class GatewayCrawlPlan(
@@ -30,14 +48,33 @@ internal data class GatewayCrawlPlan(
     val requests: Int,
     val depth: Int,
     val seconds: Int,
-    val bytes: Int = 128 * 1024 * 1024
+    val bytes: Int = 128 * 1024 * 1024,
+    val workers: Int = 4
 ) {
-    fun bounded(maxPages: Int, maxDepth: Int): GatewayCrawlPlan {
-        require(maxPages in 1..100 && maxDepth in 0..5)
-        return copy(sources = minOf(sources, maxPages), pages = minOf(pages, maxPages), depth = minOf(depth, maxDepth))
+    fun bounded(maxPages: Int, maxDepth: Int, maxWorkers: Int = workers): GatewayCrawlPlan {
+        require(maxPages in 1..100 && maxDepth in 0..5 && maxWorkers in 1..8)
+        return copy(
+            sources = minOf(sources, maxPages),
+            pages = minOf(pages, maxPages),
+            depth = minOf(depth, maxDepth),
+            workers = minOf(workers, maxWorkers, maxPages)
+        )
     }
 
-    fun request(id: String, seeds: List<String>, query: String, searchAllowed: Boolean, background: Boolean = true): JsonObject {
+    fun negotiated(supportsUltra: Boolean): GatewayCrawlPlan {
+        if (supportsUltra) return this
+        // Older hosts batch up to four pages and ignore maxWorkers. Restrict pages if a tighter limit applies.
+        val legacy = if (level == "ultra") forLevel("pro") else this
+        val maxPages = if (workers < minOf(4, sources)) minOf(pages, workers) else pages
+        return legacy.bounded(maxPages, depth, workers).copy(
+            sources = minOf(legacy.sources, sources, maxPages),
+            requests = minOf(legacy.requests, requests),
+            seconds = minOf(legacy.seconds, seconds),
+            bytes = minOf(legacy.bytes, bytes)
+        )
+    }
+
+    fun request(id: String, seeds: List<String>, query: String, searchAllowed: Boolean, background: Boolean = true, webFilters: JsonObject? = null): JsonObject {
         require(seeds.size <= pages) { "Use at most $pages public URLs at the selected research depth." }
         require(query.length <= 4000)
         require(seeds.isNotEmpty() || searchAllowed && query.isNotBlank()) { "Provide public URLs or enable Web search and configure a search provider on the Gateway." }
@@ -52,10 +89,12 @@ internal data class GatewayCrawlPlan(
                 "options",
                 buildJsonObject {
                     put("level", level)
+                    webFilters?.let { put("webFilters", it) }
                     put("automatic", true)
                     put("background", background)
                     put("maxSources", sources)
                     put("maxPages", pages)
+                    if (level == "ultra" || workers < minOf(4, pages, sources)) put("maxWorkers", workers)
                     put("maxDepth", depth)
                     put("maxPhysicalRequests", requests)
                     put("maxBytes", bytes)
@@ -72,6 +111,7 @@ internal data class GatewayCrawlPlan(
             "high" -> GatewayCrawlPlan(level, 10, 20, 85, 1, 90)
             "extra_high" -> GatewayCrawlPlan(level, 20, 50, 220, 2, 300)
             "pro" -> GatewayCrawlPlan(level, 40, 100, 500, 3, 900)
+            "ultra" -> GatewayCrawlPlan(level, 60, 100, 500, 4, 900, workers = 8)
             else -> error("Unknown crawler effort")
         }
     }
@@ -104,10 +144,33 @@ internal fun GatewayCrawlProgress.observe(status: JsonObject, maxPages: Int): Ga
     val records = observations.associate { row ->
         val source = row.crawlString("evidenceId")
         require(source.matches(Regex("[a-f0-9]{64}")))
-        source to JsonObject(row.filterKeys { it in setOf("cacheHit", "duplicateOf", "nearDuplicateOf", "foundBy", "contentHash") })
+        source to JsonObject(row.filterKeys { it in setOf("cacheHit", "duplicateOf", "nearDuplicateOf", "foundBy", "providerRanks", "publishedDate", "contentHash") })
     }
     require(records.size == observations.size)
-    return copy(jobId = id, attemptedPages = attempts, uniqueSources = sources, physicalRequests = requests, downloadedBytes = bytes, receipts = records)
+    val retries = status.crawlInt("retryCount") ?: retryCount
+    val searches = status.crawlInt("searchRequests") ?: searchRequests
+    val searchReserve = (status["providerReservedMicrousd"] as? JsonPrimitive)?.longOrNull ?: providerReservedMicrousd
+    val readerReserve = (status["reservedCostMicrousd"] as? JsonPrimitive)?.longOrNull ?: readerReservedMicrousd
+    require(retries in retryCount..500 && searches in searchRequests..requests)
+    require(searchReserve in providerReservedMicrousd..3_000_000L && readerReserve in readerReservedMicrousd..500_000L)
+    val stats = (status["benchmark"] as? JsonObject)?.let { row ->
+        val first = (row["firstUsefulMs"] as? JsonPrimitive)?.longOrNull
+        val elapsed = requireNotNull((row["elapsedMs"] as? JsonPrimitive)?.longOrNull)
+        val hosts = requireNotNull(row.crawlInt("distinctHosts"))
+        val captured = requireNotNull(row.crawlInt("capturedPages"))
+        val duplicates = requireNotNull(row.crawlInt("duplicateCount"))
+        val errors = requireNotNull(row.crawlInt("errors"))
+        require(elapsed >= 0 && (first == null || first in 0..elapsed))
+        require(captured in sources..attempts && hosts in 0..captured && duplicates in 0..captured && errors >= 0)
+        GatewayCrawlBenchmark(first, elapsed, hosts, captured, duplicates, errors)
+    }
+    return copy(
+        benchmark = stats,
+        jobId = id, attemptedPages = attempts, uniqueSources = sources, physicalRequests = requests, downloadedBytes = bytes,
+        receipts = records, retryCount = retries, searchRequests = searches, providerReservedMicrousd = searchReserve,
+        readerReservedMicrousd = readerReserve,
+        providerCostUnknown = providerCostUnknown || status["providerCostUnknown"] == JsonPrimitive(true) || "searchRequests" !in status
+    )
 }
 
 /** The hash covers the original UTF-8 text, before any display excerpt or passage projection. */

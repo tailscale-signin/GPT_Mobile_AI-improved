@@ -53,7 +53,7 @@ def main():
         'presentation/ui/voice/VoiceIntroductionProgress.kt',
         'data/model/FeatureMaturity.kt', 'data/model/ProfileDisplayName.kt', 'data/model/PluginRecommendations.kt',
         'data/model/PluginExecutionSettings.kt',
-        'data/model/RetrievalIntelligenceSettings.kt', 'data/model/SearchSafeSearch.kt', 'data/amazon/AmazonProducts.kt',
+        'data/model/RetrievalIntelligenceSettings.kt', 'data/model/SearchSafeSearch.kt', 'data/model/SearchResultOrder.kt', 'data/amazon/AmazonProducts.kt',
         'presentation/ui/voice/VoiceSetupPresentation.kt', 'data/voice/VoiceInstallPlan.kt',
         'data/voice/MediaPipeSpeechCatalog.kt', 'data/voice/MediaPipeSpeechVoices.kt',
         'data/voice/VoiceRecognitionModelCatalog.kt', 'data/voice/VoiceSpeechBackend.kt',

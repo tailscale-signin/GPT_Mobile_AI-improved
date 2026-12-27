@@ -232,7 +232,10 @@ fun ChatScreen(
     val privateChat by remember(chatViewModel) {
         chatViewModel.chatRoom.map { it.privacyModeLocked || it.privacyModeEnabled }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = true)
+    val sourcePins = rememberSourcePins(chatViewModel)
     CompositionLocalProvider(
+        LocalSourcePins provides sourcePins,
+        LocalWebRefinement provides chatViewModel::refineWebSources,
         LocalUniversalProgressInHeader provides false,
         LocalPrivateChat provides privateChat,
         LocalEphemeralCharts provides ephemeralCharts,
@@ -1855,6 +1858,23 @@ private fun ChatScreenContent(
                             chatRoom.conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) &&
                             dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(chatToolConfig)
                         ChatInputBox(
+                            webSearchAction = {
+                                val targets = when {
+                                    startup.visible -> startup.selection.profileUids
+                                    chatToolConfig.github != null -> listOfNotNull(chatToolConfig.github?.mainProfileUid)
+                                    nextMessageProfileUid != null -> listOfNotNull(nextMessageProfileUid)
+                                    else -> activePlatformUids.filterNot { it in disabledPlatformUids }
+                                }
+                                WebSearchComposer(
+                                    model = chatViewModel,
+                                    chatId = chatRoom.id,
+                                    profiles = targets.mapNotNull { enabledPlatformLookup[it] },
+                                    config = chatToolConfig,
+                                    features = featureSettings,
+                                    enabled = sendPreparation.isEmpty() && (!startup.visible || startup.selection.ready),
+                                    privateChat = if (startup.visible) startup.selection.privacySelected else chatRoom.privacyModeEnabled || chatRoom.privacyModeLocked
+                                )
+                            },
                             privacyAction = if (startup.visible && startup.selection.ready || emptyDraft) {
                                 {
                                     ComposerPrivacyControl(
@@ -3583,6 +3603,7 @@ internal fun ChatMessagePair(
                             identity = "${message.id}:${selectedProfile?.uid}:${selectedRunId.orEmpty()}:$assistantRevisionIndex",
                             answer = displayedAssistantContent,
                             events = provenanceToolEvents,
+                            invocationsByRun = invocationsByRun,
                             sources = if (isSourceResponse) listOfNotNull(selectedSource) else synthesisMessage?.effectiveCombinedSources().orEmpty(),
                             manifest = sourceManifest,
                             finalAnswer = isCombinedConversation,
@@ -4230,6 +4251,7 @@ fun ChatInputBox(
     composerActions: (@Composable (leadingActions: @Composable () -> Unit, trailingActions: @Composable () -> Unit) -> Unit)? = null,
     outsideAction: (@Composable () -> Unit)? = null,
     privacyAction: (@Composable () -> Unit)? = null,
+    webSearchAction: (@Composable () -> Unit)? = null,
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
@@ -4479,6 +4501,7 @@ fun ChatInputBox(
                                 }
                             }
                         }
+                        webSearchAction?.invoke()
                     }
                     val sendControl: @Composable () -> Unit = {
                         if (imageSettings != null && chatEnabled && !isPreparingSend) {
@@ -4541,6 +4564,7 @@ fun ChatInputBox(
                             maxHeight = availableHeight * 0.40f,
                             extraTrailingWidth = if (imageSettings != null && chatEnabled && !isPreparingSend && !isRunning) imageActionWidth else 0,
                             attachmentsEnabled = attachmentsEnabled,
+                            webSearchEnabled = webSearchAction != null,
                             editor = {
                                 androidx.compose.runtime.CompositionLocalProvider(
                                     androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(composerColors.accent, composerColors.accent.copy(alpha = 0.3f))

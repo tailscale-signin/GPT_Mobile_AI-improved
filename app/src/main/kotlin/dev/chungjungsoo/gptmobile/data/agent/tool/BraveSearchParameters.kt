@@ -34,9 +34,8 @@ internal fun braveSearchFreshness(days: Int, clock: Clock): String {
 }
 
 internal fun matchesSearchDomains(url: String, includeDomains: List<String>, excludeDomains: List<String>): Boolean {
-    val uri = runCatching { URI(url) }.getOrNull() ?: return false
-    if (uri.scheme?.lowercase() !in setOf("http", "https")) return false
-    val host = uri.host?.trimEnd('.') ?: return false
+    val identity = SearchUrlIdentity.parse(url) ?: return false
+    val host = runCatching { URI(identity.key).host?.trimEnd('.') }.getOrNull() ?: return false
     fun matches(domain: String) = host.equals(domain, ignoreCase = true) || host.endsWith(".$domain", ignoreCase = true)
     return (includeDomains.isEmpty() || includeDomains.any(::matches)) && excludeDomains.none(::matches)
 }

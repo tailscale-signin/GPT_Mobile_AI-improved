@@ -5,6 +5,13 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class SearchEvidenceScopeTest {
+    @Test fun changingResultOrderOrCeilingDoesNotReuseAnEarlierSelection() {
+        fun scope(policy: dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy) = SearchEvidenceScope.create(7, "profile", "revision", listOf("search" to null), policy)
+        val default = dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy()
+        assertNotEquals(scope(default), scope(default.copy(totalResultLimit = 4)))
+        assertNotEquals(scope(default), scope(default.copy(resultOrder = dev.chungjungsoo.gptmobile.data.model.SearchResultOrder.NEWEST)))
+    }
+
     @Test fun scopeIsStableAcrossTurnsAndBoundToAuthority() {
         val engines = listOf("search" to "credential")
         val original = SearchEvidenceScope.create(7, "profile", "revision", engines)

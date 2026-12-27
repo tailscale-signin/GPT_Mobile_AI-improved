@@ -341,7 +341,8 @@ internal data class GatewayControlState(
     val pendingCommand: GatewayControlCommand? = null,
     val qualifiedReadRoutes: List<GatewayQualifiedReadRoute> = emptyList(),
     val readRouteRegistrationAllowed: Boolean = false,
-    val pairingExpiresAt: Long? = null
+    val pairingExpiresAt: Long? = null,
+    val awaitingFirstSettings: Boolean = false
 ) {
     val writable: Boolean get() = phase == GatewayControlPhase.LIVE && snapshot?.role == "owner" && !revocationPending
 }

@@ -88,11 +88,16 @@ internal fun GatewaySetupHeading(title: String, description: String) {
     }
 }
 
+/** In-memory only. Keep a plain address available after a decline, never retain a submitted secret. */
+internal class GatewayAddressInput {
+    var expanded by mutableStateOf(false)
+    var address by mutableStateOf("")
+}
+
 @Composable
-internal fun GatewayManualAddress(busy: Boolean, onConnect: (String, Boolean) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    // A manually entered LAN address may contain a one-time secret in its fragment.
-    var address by remember { mutableStateOf("") }
+internal fun GatewayManualAddress(busy: Boolean, input: GatewayAddressInput = remember { GatewayAddressInput() }, onConnect: (String, Boolean) -> Unit) {
+    var expanded by input::expanded
+    var address by input::address
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = {
@@ -139,6 +144,42 @@ internal fun GatewayRequestActions(disabled: Boolean, privateLink: Boolean = fal
         if (!privateLink) {
             TextButton(onClick = { request(true) }, enabled = !disabled, modifier = Modifier.testTag("gateway_use_code")) {
                 Text("Use a pairing code instead")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GatewayApprovedOfflinePanel(profile: PlatformV2, busy: Boolean, retry: () -> Unit, leave: () -> Unit) {
+    GatewaySetupHeading("Approved on Windows", profile.name.take(100) + " · " + gatewayDisplayAddress(profile.apiUrl))
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Waiting for PC settings", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
+            Text("Check Wi-Fi and keep Gateway running. We’ll retry automatically using the approval you already gave.", style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = retry, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("gateway_retry_settings")) { Text("Retry now") }
+            TextButton(onClick = leave, enabled = !busy, modifier = Modifier.fillMaxWidth().testTag("gateway_leave_approved")) { Text("Back to connections") }
+            Text("You can return to this PC later. To remove access, open Devices on Windows.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+internal fun GatewaySavedConnections(profiles: List<PlatformV2>, busy: Boolean, select: (PlatformV2) -> Unit) {
+    Text("Saved connections", style = MaterialTheme.typography.titleLarge)
+    for (pc in profiles) {
+        Surface(
+            onClick = { select(pc) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().testTag("gateway_saved_${pc.uid}"),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(Icons.Rounded.Computer, null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(pc.name.take(100), style = MaterialTheme.typography.titleMedium)
+                    Text(gatewayDisplayAddress(pc.apiUrl), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -216,7 +257,7 @@ internal fun GatewayPcSummary(profile: PlatformV2, state: GatewayControlState?, 
         }
         GatewayControlPhase.SAVING -> "Applying settings…"
         GatewayControlPhase.RECONCILING -> "Checking the original change"
-        GatewayControlPhase.STALE -> "Offline · Last known settings"
+        GatewayControlPhase.STALE -> if (state.awaitingFirstSettings) "Approved · Waiting for PC settings" else "Offline · Last known settings"
         GatewayControlPhase.CONFLICT -> "Settings changed on the PC"
         GatewayControlPhase.REVOKED -> "Access revoked"
     }

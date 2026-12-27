@@ -68,6 +68,23 @@ void CheckPhoneAndMarketplace()
         Check(request.Confirmed(receipt, true) && !request.Confirmed(receipt, false), "Check the local decision receipt");
         receipt["pairing_id"] = "ask_second_popup";
         Check(!request.Confirmed(receipt, true), "Another phone's receipt cannot confirm approval");
+        var result = phone.DeepClone().AsObject();
+        foreach (string state in new[] { "approved", "denied", "cancelled", "awaiting_confirmation" })
+        {
+            result["state"] = state;
+            Check(request.Reconcile(RequestList(manual, result), 1002) == state,
+                "Recover the exact local decision after a lost receipt: " + state);
+        }
+        result["state"] = "approved";
+        Check(request.Reconcile(RequestList(result), 1180) is null &&
+              request.Reconcile(RequestList(result, result), 1002) is null &&
+              request.Reconcile(RequestList(manual), 1002) is null, "Expired, ambiguous and absent receipts cannot confirm pairing");
+        foreach (string field in new[] { "key_fingerprint", "device_id", "repositories", "approval_match" })
+        {
+            var changed = result.DeepClone().AsObject();
+            changed[field] = "changed";
+            Check(request.Reconcile(RequestList(changed), 1002) is null, "Do not accept another grant's " + field);
+        }
         var device = new JsonObject { ["device_id"] = "old_grant", ["revoked"] = false, ["key_fingerprint"] = request.Fingerprint };
         Check(!request.Trusted(device), "A pre-existing grant for the same phone cannot confirm a new request");
         device["device_id"] = "new_grant";
@@ -96,18 +113,25 @@ void CheckPhoneAndMarketplace()
         try
         {
             var data = signalRoot.CreateSubdirectory("data");
-            var wake = new PhoneApprovalSignals(signalRoot.FullName);
+            long ticks = 0;
+            var wake = new PhoneApprovalSignals(signalRoot.FullName, () => ticks);
             string heartbeat = Path.Combine(data.FullName, "phone-approval-listening.json");
             Check(wake.Observe() == "" && File.ReadAllText(heartbeat) == "{}", "Desktop announces availability without phone metadata");
             string wakeFile = Path.Combine(data.FullName, "phone-approval-ready.json");
             File.WriteAllText(wakeFile, """{"signal":"abc"}""");
-            string first = wake.Observe();
+            string first = wake.Observe()!;
             File.WriteAllText(wakeFile, """{"signal":"def"}""");
-            Check(first.Length > 0 && wake.Observe() != first, "Independent signals wake a tray window without a timestamp race");
+            File.SetLastWriteTimeUtc(heartbeat, DateTime.UtcNow.AddMinutes(-1));
+            ticks += 6000;
+            Check(wake.Observe(bridgeBusy: true) is null && File.GetLastWriteTimeUtc(heartbeat) > DateTime.UtcNow.AddSeconds(-15),
+                "A busy supervisor cannot expire the desktop pairing listener");
+            Check(first.Length > 0 && wake.Observe() is { Length: > 0 } second && first != second,
+                "A request arriving during a slow decision wakes the tray once the bridge is free");
             File.WriteAllText(wakeFile, new string('a', 513));
             Check(wake.Observe() == "", "Ignore oversized signals");
             wake.Stop();
-            Check(!File.Exists(heartbeat), "Closed window withdraws pairing availability");
+            ticks += 6000;
+            Check(wake.Observe() is null && !File.Exists(heartbeat), "Late ticks cannot re-advertise a closed window");
         }
         finally { signalRoot.Delete(recursive: true); }
     }

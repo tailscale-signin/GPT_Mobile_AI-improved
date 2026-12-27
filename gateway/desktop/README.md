@@ -18,7 +18,11 @@ Gateway connects Nexus AI to your model backend and approved PC tools. The Windo
 
 A request lasts up to three minutes. Select **Decline** for a request you did not send. If you close the popup, the request stays under **Devices** until it expires or you cancel it on the phone. Select **Check for requests** there to refresh the list. If the app has fully exited, open Windows Gateway again and send a fresh request. The popup requires the updated Android and Windows apps, **Automatic** enabled, and a private network connection.
 
-For an older version, select **Devices → Show pairing code** on Windows and **Use a pairing code instead** on your phone when available. Enter the four characters. The code lasts three minutes, accepts either case and excludes I, O, 0 and 1. Five wrong attempts lock it. Select **New code** on the PC to replace it. You can also use a private QR invitation.
+If the phone shows **Approved on Windows**, it already has permission. Leave Gateway running and reconnect to the same Wi-Fi. Nexus AI retries the settings download automatically. **Retry now** checks the same PC. **Back to connections** stops setup and keeps the approval on Windows. To finish later, select the same PC again.
+
+If an approval or decline takes longer than expected, let Windows check its status before trying again. No new pairing request is needed while the original request is still pending.
+
+For an older version, select **Devices → Show pairing code** on Windows and **Use a pairing code instead** beneath the matching PC or the manual address on your phone. Enter the four characters. The code lasts three minutes, accepts either case and excludes I, O, 0 and 1. Five wrong attempts lock it. Select **New code** on the PC to replace it. You can also use a private QR invitation.
 
 New owners can change Gateway settings and use approved repositories. Use **Devices → Revoke access** to disconnect a trusted phone. Previously trusted phones keep their device keys.
 

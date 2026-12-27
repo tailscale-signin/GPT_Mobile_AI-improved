@@ -4,7 +4,7 @@ The ordinary key-free inference listener never grants access to this record.
 Engineering admission shares its transaction with the existing job admission table.
 """
 import base64
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, ExitStack
 import hashlib
 import hmac
 import ipaddress
@@ -737,7 +737,9 @@ class ControlStore:
         if (not isinstance(name, str) or len(name) > 100 or not name.strip()
                 or any(unicodedata.category(c) in {'Cc', 'Cf', 'Cs', 'Zl', 'Zp'} for c in name)):
             raise ControlError('invalid_device_name')
-        with self.tx() as db:
+        # Commit the new claim before consuming a valid fallback code. A full
+        # queue, revoked key or failed write must not strand the owner's code.
+        with ExitStack() as admission, self.tx() as db:
             if payload['installation_id'] != self.installation(db):
                 raise ControlError('installation_changed', 409)
             row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=? AND expires>?', (self.digest(code), self.now())).fetchone()
@@ -750,7 +752,7 @@ class ControlStore:
                 else:
                     if challenge is None:
                         raise ControlError('pairing_code_required', 401)
-                    challenge.consume(supplied)
+                    admission.enter_context(challenge.reserve(supplied))
                 self._request_approval(db, code, name, payload['public_key'], approval_expiry, peer, popup)
                 created = True
                 row = db.execute('SELECT * FROM gateway_control_pairing WHERE code_hash=?', (self.digest(code),)).fetchone()

@@ -113,14 +113,26 @@ internal class GatewayControlRepository @Inject constructor(
         }
     }
 
+    // A verified grant survives a restart even if the first /settings read was interrupted.
+    private val GatewayControlBinding.awaitingFirstSettings: Boolean
+        get() = snapshot == null &&
+            engineeringBindingConfirmed &&
+            role == "owner" &&
+            !connectedAccount &&
+            !revoked &&
+            !revocationPending &&
+            pending == null &&
+            token.isNotBlank() &&
+            principalId == "paired:$deviceId"
+
     private fun publish(profile: PlatformV2, phase: GatewayControlPhase, binding: GatewayControlBinding? = null, message: String? = null, fresh: Boolean = false, deviceFingerprint: String? = null, pairingExpiresAt: Long? = null) {
         mutable.update {
             val previous = it[profile.uid]
             it + (
                 profile.uid to GatewayControlState(
                     phase,
-                    binding?.snapshot ?: previous?.snapshot,
-                    binding?.lastConfirmedAtMillis ?: if (fresh) System.currentTimeMillis() else previous?.receivedAtMillis,
+                    if (binding != null) binding.snapshot else previous?.snapshot,
+                    binding?.lastConfirmedAtMillis ?: if (fresh) System.currentTimeMillis() else previous?.receivedAtMillis.takeIf { binding == null },
                     message,
                     binding?.engineeringBindingConfirmed ?: false,
                     profile.name.take(120),
@@ -130,7 +142,8 @@ internal class GatewayControlRepository @Inject constructor(
                     binding?.pending,
                     binding?.qualifiedReadRoutes.orEmpty().filter { route -> binding != null && usableReadRoute(binding, route) },
                     binding != null && !binding.connectedAccount && !binding.revoked && !binding.revocationPending && binding.engineeringBindingConfirmed,
-                    pairingExpiresAt
+                    pairingExpiresAt,
+                    awaitingFirstSettings = phase == GatewayControlPhase.STALE && binding?.awaitingFirstSettings == true
                 )
                 )
         }
@@ -185,7 +198,7 @@ internal class GatewayControlRepository @Inject constructor(
         if (waiting) {
             requireNotNull(pendingPair)
             // A restarted phone can still cancel an in-flight request when the PC is offline.
-            if (pendingPair.requestedApproval && states.value[profile.uid]?.phase != GatewayControlPhase.PAIRING) {
+            if (pendingPair.code.startsWith("ask_") && states.value[profile.uid]?.phase != GatewayControlPhase.PAIRING) {
                 publishWaiting(profile, pendingPair, "Checking the request on the PC…")
             }
             finishLocked(profile, pendingPair)
@@ -209,7 +222,11 @@ internal class GatewayControlRepository @Inject constructor(
             if (binding.pending != null) {
                 reconcile(profile, binding)
             } else {
-                val observed = snapshot(binding)
+                val observed = if (binding.awaitingFirstSettings) {
+                    withTimeoutOrNull(8_000) { snapshot(binding) } ?: throw IOException("Could not read Gateway settings.")
+                } else {
+                    snapshot(binding)
+                }
                 check(observed.revision >= (binding.snapshot?.revision ?: 0))
                 val updated = binding.copy(snapshot = observed, lastConfirmedAtMillis = System.currentTimeMillis())
                 save(updated)
@@ -219,15 +236,15 @@ internal class GatewayControlRepository @Inject constructor(
             val cleared = binding.copy(token = "", revoked = true, revocationPending = false)
             save(cleared)
             publish(profile, GatewayControlPhase.REVOKED, cleared, "This phone no longer has access. Saved jobs remain on the Gateway.")
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            publish(
-                profile,
-                if (binding.pending == null) GatewayControlPhase.STALE else GatewayControlPhase.RECONCILING,
-                binding,
-                if (binding.pending == null) "Offline or changed certificate. Showing the last confirmed setting; refresh before applying changes." else "The original change has no confirmed receipt yet. Refresh checks it without resending."
-            )
+        } catch (failure: Exception) {
+            if (failure is CancellationException && !binding.awaitingFirstSettings) throw failure
+            val message = when {
+                binding.awaitingFirstSettings -> "The PC approved this phone. Reconnect to load settings."
+                binding.pending != null -> "The original change has no confirmed receipt yet. Refresh checks it without resending."
+                else -> "Offline or changed certificate. Refresh to check the last confirmed settings before applying changes."
+            }
+            publish(profile, if (binding.pending == null) GatewayControlPhase.STALE else GatewayControlPhase.RECONCILING, binding, message)
+            if (failure is CancellationException) throw failure
         }
     }
 
@@ -360,23 +377,21 @@ internal class GatewayControlRepository @Inject constructor(
             offer.code, offer.expiresAt, alias, keys.publicKey(alias), gatewayPort = offer.gatewayPort,
             requestedApproval = deviceName != null
         )
-        // The saved ticket permits a lookup of an existing claim after an interrupted response.
-        // Only this first call includes the flag which can create a new popup.
-        if (pending.requestedApproval) savePairing(pending)
+        // Persist only the discovery ticket and key. After an interruption the PC can look up
+        // an existing claim without receiving the short code or a second popup request.
+        savePairing(pending)
         val accepted = try {
             claim(pending, code, deviceName)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: SSLException) {
-            if (!pending.requestedApproval) throw failure
+        } catch (_: SSLException) {
             vault.delete(pairingReference(profile.uid))
             throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.CHANGED)
-        } catch (lost: IOException) {
-            if (!pending.requestedApproval) throw lost
+        } catch (_: IOException) {
             publishWaiting(profile, pending, "Checking whether the request reached the PC…")
             return@withLock
         } catch (failure: Exception) {
-            if (pending.requestedApproval) vault.delete(pairingReference(profile.uid))
+            vault.delete(pairingReference(profile.uid))
             throw failure
         }
         withContext(NonCancellable) {
@@ -444,6 +459,13 @@ internal class GatewayControlRepository @Inject constructor(
         return (error?.get("code") as? JsonPrimitive)?.contentOrNull
     }
 
+    private suspend fun pairingExchange(pending: GatewayControlPairing, path: String, body: String): GatewayControlResponse {
+        val remaining = pending.expiresAt * 1000 - System.currentTimeMillis()
+        return withTimeoutOrNull(remaining.coerceIn(1, 8_000)) {
+            transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", path, body)
+        } ?: throw IOException("The PC did not respond to the pairing request.")
+    }
+
     private suspend fun claim(pending: GatewayControlPairing, pairingCode: String? = null, requestDevice: String? = null): GatewayControlPairing {
         val body = buildJsonObject {
             put("installation_id", pending.installationId)
@@ -452,9 +474,9 @@ internal class GatewayControlRepository @Inject constructor(
             put("public_key", pending.publicKey)
             if (pairingCode != null) put("pairing_code", pairingCode)
         }.toString()
-        val result = transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", "/gateway/pairing/claim", body)
-        if (pending.requestedApproval && result.status !in setOf(200, 201, 202)) {
-            if (result.status == 408 || result.status in 500..599) throw IOException("Could not confirm the pairing request.")
+        val result = pairingExchange(pending, "/gateway/pairing/claim", body)
+        if (result.status == 408 || result.status in 500..599) throw IOException("Could not confirm the pairing request.")
+        if (pending.code.startsWith("ask_") && pairingCode == null && result.status !in setOf(200, 201, 202)) {
             when (errorCode(result)) {
                 "access_revoked" -> throw GatewayPairingCodeRejected(GatewayPairingCodeRejected.Reason.REVOKED)
                 "installation_changed", "approval_unverified" -> throw GatewayPairingRequestRejected(GatewayPairingRequestRejected.Reason.CHANGED)
@@ -492,7 +514,7 @@ internal class GatewayControlRepository @Inject constructor(
             put("pairing_id", requireNotNull(pending.pairingId))
             put("public_key", pending.publicKey)
         }.toString()
-        return transport.exchange(pending.endpoint, pending.fingerprint, pending.installationId, pending.code, pending.keyAlias, "POST", path, body)
+        return pairingExchange(pending, path, body)
     }
 
     /** Stop locally before attempting a withdrawal. A dropped response must never restart polling. */
@@ -592,8 +614,14 @@ internal class GatewayControlRepository @Inject constructor(
             engineeringBindingConfirmed = text("role") == "owner" && (verifiedEndpoint == URI(pending.originalEndpoint) || sameOwner?.engineeringBindingConfirmed == true),
             pending = previous?.pending
         )
-        save(binding)
-        vault.delete(pairingReference(profile.uid))
+        withContext(NonCancellable) {
+            save(binding)
+            vault.delete(pairingReference(profile.uid))
+        }
+        if (binding.awaitingFirstSettings) {
+            refreshLocked(profile, binding)
+            return
+        }
         binding = binding.copy(snapshot = snapshot(binding), lastConfirmedAtMillis = System.currentTimeMillis())
         save(binding)
         publish(profile, GatewayControlPhase.LIVE, binding, "Connected to this PC.", fresh = true)

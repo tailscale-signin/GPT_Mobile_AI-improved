@@ -114,6 +114,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
     val codePrompt by model.codePrompt.collectAsStateWithLifecycle()
     var selected by rememberSaveable(initialProfileUid, initialPairingLink) { mutableStateOf(initialProfileUid) }
     var addConnection by rememberSaveable { mutableStateOf(false) }
+    val manualInput = remember(initialProfileUid, initialPairingLink, addConnection) { GatewayAddressInput() }
     var menu by remember { mutableStateOf(false) }
     val linkedAddress = remember(initialPairingLink) {
         initialPairingLink?.let { runCatching { GatewayPairingLink.parse(it, System.currentTimeMillis() / 1000).profileEndpoint }.getOrNull() }
@@ -125,6 +126,8 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
         if (profiles.any { it.uid == uid }) {
             selected = uid
             addConnection = false
+            manualInput.address = ""
+            manualInput.expanded = false
             model.consumeConnection(uid)
         }
     }
@@ -137,13 +140,15 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
     val state = profile?.let { states[it.uid] }
     val waiting = pending != null || state?.phase == GatewayControlPhase.PAIRING
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(profile, lifecycle, waiting, codePrompt) {
+    val readingFirstSettings = state?.awaitingFirstSettings == true
+    LaunchedEffect(profile, lifecycle, waiting, codePrompt, readingFirstSettings) {
         if (profile == null || codePrompt != null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 model.refresh(profile)
                 delay(
                     when {
+                        readingFirstSettings -> 5_000L
                         waiting -> 2_000L
                         model.states.value[profile.uid]?.phase == GatewayControlPhase.RECONCILING -> 5_000L
                         else -> 30_000L
@@ -182,8 +187,21 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         else -> null
                     }
                     if (notice != null) GatewayConnectionNotice(notice)
+                    if (pending != null && profile != null && readingFirstSettings) {
+                        GatewayApprovedOfflinePanel(profile, busy, retry = { model.refresh(profile, forceNetwork = true) }, leave = { model.leaveApprovedPc(profile) })
+                        return@content
+                    }
                     if (waiting && profile != null && state != null) {
                         GatewayApprovalPanel(profile, state, busy) { model.cancelPairing(profile, state.deviceFingerprint) }
+                        return@content
+                    }
+                    if (profiles.isNotEmpty() && !addConnection && initialPairingLink == null && profile == null) {
+                        GatewaySavedConnections(profiles, busy) { pc ->
+                            selected = pc.uid
+                            permissionDenied = false
+                            model.clearError()
+                        }
+                        GatewayAutomaticModeRow(automatic, busy, model::setAutomatic)
                         return@content
                     }
                     if (profiles.isNotEmpty() && !addConnection && linkedAddress == null && (profiles.size > 1 || profile == null)) {
@@ -219,12 +237,12 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         if (initialPairingLink == null) {
                             GatewaySetupHeading("Pair your PC", "Open Windows Gateway on the same private Wi-Fi. Select your PC here, then approve the request on Windows.")
                             if (automatic != null) {
-                                NearbyGatewayPicker(automatic == true, busy) { pc ->
+                                NearbyGatewayPicker(automatic == true, busy) { pc, useCode ->
                                     permissionDenied = false
-                                    model.connectNearby(pc)
+                                    model.connectNearby(pc, useCode)
                                 }
                             }
-                            GatewayManualAddress(busy) { address, useCode ->
+                            GatewayManualAddress(busy, manualInput) { address, useCode ->
                                 manualConnect(address) { model.connectAddress(address, useCode = useCode) }
                             }
                             GatewayAutomaticModeRow(automatic, busy, model::setAutomatic)
@@ -254,7 +272,9 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                                 GatewayAutomaticModeRow(automatic, busy, model::setAutomatic)
-                                if (!unpaired || admission != null) {
+                                // A revoked or disconnected PC must never trap an existing exclusive route.
+                                val required = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl) in exclusiveConnections
+                                if (required || (!unpaired || admission != null) && state?.phase != GatewayControlPhase.REVOKED) {
                                     HorizontalDivider()
                                     GatewayExclusiveModeRow(profile, exclusiveConnections, busy, model::setExclusive)
                                 }
@@ -504,8 +524,8 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
                                 else -> field.choices.associateWith { it.replaceFirstChar(Char::uppercase) }
                             }
                             GatewayControlFieldEditor(field, value, snapshot.effective[field.wire], live && field.wire in snapshot.writableFields, choices) { newValue ->
-                                if (draftRevision == null) draftRevision = snapshot.revision
-                                draft = draft + (field.wire to newValue)
+                                draft = if (newValue == snapshot.desired[field.wire]) draft - field.wire else draft + (field.wire to newValue)
+                                draftRevision = if (draft.isEmpty()) null else draftRevision ?: snapshot.revision
                             }
                         }
                     }
@@ -539,7 +559,7 @@ private fun GatewayControlSettingsContent(profile: PlatformV2, state: GatewayCon
             }
         }
         if (draft.isNotEmpty()) {
-            Text("Local draft · ${draft.size} change(s). Changes are sent only when you apply them.", style = MaterialTheme.typography.bodySmall)
+            Text(if (draft.size == 1) "1 unsaved change" else "${draft.size} unsaved changes", style = MaterialTheme.typography.titleSmall)
             if (draftRevision != snapshot.revision || state.phase == GatewayControlPhase.CONFLICT) {
                 Text("The PC has a newer revision. Compare requested and effective values before applying your draft.", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {

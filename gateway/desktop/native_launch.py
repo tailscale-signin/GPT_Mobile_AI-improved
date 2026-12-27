@@ -56,16 +56,16 @@ def start_phone_notifications(manager):
         value = json.loads(prefs.read_text(encoding='utf-8-sig'))
         if not isinstance(value, dict) or value.get('tray', True) is not True:
             return
-    if not manager.tray.ready.wait(3) or not manager.tray.available:
+    if not manager.tray.ready.wait(3):
         return
-    # TLS starts asynchronously alongside the tray. Keep the wait bounded
-    # and interruptible on the observer thread, away from engine startup.
+    # At sign-in, Explorer can finish starting after the tray thread. Wait
+    # briefly for the icon and TLS together, away from engine startup.
     for _ in range(30):
-        if controls.description()['enabled']:
+        if manager.tray.available and controls.description()['enabled']:
             break
         if manager.observer_stop.wait(.1):
             return
-    if manager.observer_stop.is_set() or not controls.description()['enabled']:
+    if manager.observer_stop.is_set() or not manager.tray.available or not controls.description()['enabled']:
         return
     # A normal foreground launch already owns the native lock. Avoid starting
     # a second frozen interpreter while its supervisor is coming up.

@@ -7,6 +7,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -197,6 +199,7 @@ class GatewayControlRepositoryTest {
 
         val stale = requireNotNull(restarted.states.value[profile.uid])
         assertEquals(GatewayControlPhase.STALE, stale.phase)
+        assertFalse(stale.awaitingFirstSettings)
         assertEquals(confirmed.snapshot, stale.snapshot)
         assertEquals(confirmed.receivedAtMillis, stale.receivedAtMillis)
         assertEquals(saved().lastConfirmedAtMillis, stale.receivedAtMillis)
@@ -445,6 +448,112 @@ class GatewayControlRepositoryTest {
         restarted.refresh(profile)
         assertEquals(listOf(JsonPrimitive(true), null), flags)
         coVerify(exactly = 1) { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/finish", any()) }
+    }
+
+    @Test fun lostShortCodeResponseRecoversWithoutResendingTheCodeOrCreatingAPopup() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val codes = mutableListOf<JsonPrimitive?>()
+        coEvery { keys.publicKey(any()) } returns "phone"
+        coEvery { transport.exchange(offer.endpoint, offer.fingerprint, "pc", offer.code, any(), "POST", "/gateway/pairing/claim", any()) } coAnswers {
+            val payload = json.decodeFromString<JsonObject>(arg<String>(7))
+            assertFalse("request_approval" in payload)
+            codes += payload["pairing_code"] as? JsonPrimitive
+            if (codes.size == 1) awaitCancellation()
+            GatewayControlResponse(200, """{"pairing_id":"ask_recovered","state":"awaiting_confirmation","expires_at":${offer.expiresAt}}""")
+        }
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/finish", any()) } returns
+            GatewayControlResponse(202, "{}")
+        val first = repository()
+        first.pairWithCode(profile, offer, "Z5G8")
+        val waiting = requireNotNull(first.states.value[profile.uid])
+        assertEquals(GatewayControlPhase.PAIRING, waiting.phase)
+        assertFalse(waiting.awaitingFirstSettings)
+        assertFalse(requireNotNull(vault.read(vault.references().single())).decodeToString().contains("Z5G8"))
+        val restarted = repository()
+        restarted.refresh(profile)
+        restarted.refresh(profile)
+        assertEquals(waiting.deviceFingerprint, restarted.states.value[profile.uid]?.deviceFingerprint)
+        assertEquals(listOf(JsonPrimitive("Z5G8"), null), codes)
+        coVerify(exactly = 2) { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/finish", any()) }
+    }
+
+    @Test fun interruptedCodeClaimThatNeverReachedThePcClearsWithoutReplayingOrFinishing() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val bodies = mutableListOf<JsonObject>()
+        coEvery { keys.publicKey(any()) } returns "phone"
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/claim", any()) } coAnswers {
+            bodies += json.decodeFromString<JsonObject>(arg<String>(7))
+            if (bodies.size == 1) GatewayControlResponse(503, "{}") else GatewayControlResponse(401, """{"error":{"code":"pairing_code_required"}}""")
+        }
+        repository().pairWithCode(profile, offer, "Z5G8")
+        val restarted = repository()
+        restarted.refresh(profile)
+        restarted.refresh(profile)
+        assertEquals(GatewayControlPhase.UNPAIRED, restarted.states.value[profile.uid]?.phase)
+        assertTrue(vault.references().isEmpty())
+        assertEquals(2, bodies.size)
+        assertEquals(setOf("installation_id", "device_name", "public_key"), bodies.last().keys)
+        coVerify(exactly = 0) { transport.exchange(any(), any(), any(), any(), any(), "POST", "/gateway/pairing/finish", any()) }
+    }
+
+    @Test fun approvedPhoneRestartsAfterInterruptedFirstSettingsReadAndOnlyRetriesSettings() = runTest {
+        val offer = codeOffer(System.currentTimeMillis() / 1000 + 120)
+        val paths = mutableListOf<String>()
+        var reads = 0
+        coEvery { keys.publicKey(any()) } returns "phone"
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            val path = arg<String>(6)
+            paths += path
+            when (path) {
+                "/gateway/pairing/claim" -> GatewayControlResponse(200, """{"pairing_id":"ask_phone","state":"awaiting_confirmation","expires_at":${offer.expiresAt}}""")
+                "/gateway/pairing/finish" -> GatewayControlResponse(200, """{"endpoint":"${offer.endpoint}","installation_id":"pc","principal_id":"$principal","device_id":"${initial.deviceId}","role":"owner","token":"owner-token","fingerprint":"${offer.fingerprint}","gateway_port":8090,"engineering_connection":true}""")
+                "/gateway/settings" -> {
+                    assertEquals("GET", arg<String>(5))
+                    assertEquals("owner-token", arg<String>(3))
+                    when (++reads) {
+                        1 -> throw CancellationException("screen closed")
+                        2 -> throw IOException("offline")
+                        3 -> awaitCancellation()
+                        else -> GatewayControlResponse(200, json.encodeToString(controlSnapshot(principal, 2)))
+                    }
+                }
+                else -> error("Unexpected request")
+            }
+        }
+        val first = repository()
+        first.requestPairing(profile, offer, "Phone")
+        assertTrue(runCatching { first.refresh(profile) }.exceptionOrNull() is CancellationException)
+        assertEquals(setOf(key), vault.references())
+        assertTrue(saved().engineeringBindingConfirmed)
+        val restarted = repository()
+        repeat(3) { attempt ->
+            val controls = if (attempt == 0) first else restarted.also { it.refresh(profile) }
+            val stale = requireNotNull(controls.states.value[profile.uid])
+            assertEquals(GatewayControlPhase.STALE, stale.phase)
+            assertTrue(stale.awaitingFirstSettings)
+            assertFalse(stale.writable)
+            assertNull(stale.pairingExpiresAt)
+            assertNull(stale.deviceFingerprint)
+            assertNull(stale.snapshot)
+            assertNull(stale.receivedAtMillis)
+        }
+        restarted.refresh(profile)
+        val live = requireNotNull(restarted.states.value[profile.uid])
+        assertTrue(live.writable)
+        assertFalse(live.awaitingFirstSettings)
+        assertEquals(listOf("/gateway/pairing/claim", "/gateway/pairing/finish") + List(4) { "/gateway/settings" }, paths)
+    }
+
+    @Test fun accessDeniedOnFirstSettingsReadRevokesTheGrantInsteadOfOfferingReconnect() = runTest {
+        seed(initial.copy(snapshot = null))
+        coEvery { transport.exchange(any(), any(), any(), any(), any(), "GET", "/gateway/settings", any()) } returns
+            GatewayControlResponse(403, "{}")
+        val controls = repository()
+        controls.refresh(profile)
+        val revoked = requireNotNull(controls.states.value[profile.uid])
+        assertEquals(GatewayControlPhase.REVOKED, revoked.phase)
+        assertFalse(revoked.awaitingFirstSettings)
+        assertTrue(saved().token.isEmpty())
     }
 
     @Test fun cancelUsesTheReviewedTicketAndNeverResumesEvenIfThePcIsOffline() = runTest {

@@ -3,12 +3,14 @@
 An offer is public and grants nothing. The device signs a claim over pinned
 TLS, and the Windows owner compares the display code before granting access.
 """
+from contextlib import contextmanager
 import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import stat
 import time
 from urllib.parse import urlsplit
 
@@ -24,7 +26,10 @@ def popup_available(root):
     """The native window refreshes a marker every five seconds, including in the tray."""
     marker = root / 'data' / 'phone-approval-listening.json'
     try:
-        return marker.is_file() and not marker.is_symlink() and 0 <= time.time() - marker.stat().st_mtime <= 15
+        # Read the timestamp before sampling the clock. A concurrent refresh
+        # must not briefly look like a heartbeat from the future.
+        info = marker.lstat()
+        return stat.S_ISREG(info.st_mode) and 0 <= time.time() - info.st_mtime <= 15
     except OSError:
         return False
 
@@ -126,6 +131,12 @@ class PairingCode:
             self._value = ''
 
     def consume(self, supplied):
+        with self.reserve(supplied):
+            pass
+
+    @contextmanager
+    def reserve(self, supplied):
+        """Keep a valid code available if the pairing transaction is rejected."""
         # Count across all LAN peers and all discovery tickets, after checking
         # device signatures. Discovery alone cannot open or reset this window.
         with self._lock:
@@ -135,6 +146,7 @@ class PairingCode:
                 raise ControlError('pairing_code_invalid', 401)
             if self._remaining and isinstance(supplied, str) and len(supplied) == 4 and supplied.isascii():
                 if hmac.compare_digest(self._value, supplied.upper()):
+                    yield
                     self._deadline = 0
                     return
             self._remaining = max(0, self._remaining - 1)

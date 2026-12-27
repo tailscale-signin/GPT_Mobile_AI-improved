@@ -1434,6 +1434,7 @@
     "gateway/desktop/native/MainWindow.PhoneApprovals.cs",
     "gateway/desktop/native_launch.py",
     "gateway/desktop/phone_approval.py",
+    "gateway/desktop/tray.py",
     "gateway/tests/test_gateway_control_tls.py",
     "gateway/tests/test_gateway_pairing_notifications.py",
     "gateway/v14/job_catalog.py",

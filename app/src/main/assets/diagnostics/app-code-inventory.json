@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b71cd962c5f98bd24811be7a09802aa5475ee8e9cd9514504dc97fb3cf381fb9",
+  "source_digest": "4217e9784f0a6151bf49dd442a1872d806c40b927ae5646623cf1d21de7e6675",
   "file_count": 4601,
-  "indexed_line_count": 820558,
+  "indexed_line_count": 820751,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 923,
-      "indexed_line_count": 174879
+      "indexed_line_count": 174972
     },
     {
       "id": "accessibility_and_localization",
@@ -115,7 +115,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 60,
-      "indexed_line_count": 11164
+      "indexed_line_count": 11193
     },
     {
       "id": "network",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 549,
-      "indexed_line_count": 107006
+      "indexed_line_count": 107007
     },
     {
       "id": "research",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 454,
-      "indexed_line_count": 136507
+      "indexed_line_count": 136577
     },
     {
       "id": "authentication_service",
@@ -9208,8 +9208,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringClient.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "097ff2c3210c56ec0e69a3a33a9f666b71253d020b4a4429f249c4001cb09a49",
-      "indexed_lines": 791
+      "sha256": "5779e8f1c8d82423690403cee6f91ae81bf3865cff80ae688320710923732027",
+      "indexed_lines": 792
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringControlObservations.kt",
@@ -15109,8 +15109,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlModels.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "bd1468b5c914bc5a147b8a30468a2b482371403dc17ee1868e42314e4d5a4f17",
-      "indexed_lines": 347
+      "sha256": "a1185f7ba386a255d3f7d18245157b34ebafb3efc369d15573c879a25c5aeb23",
+      "indexed_lines": 348
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlNegotiation.kt",
@@ -15123,8 +15123,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlRepository.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "0720d7686e19beecde0525530fe17dcfca2ca27cd3a44214a74003d21ca1a280",
-      "indexed_lines": 990
+      "sha256": "c1731ff762257f81115038893204d8878df0f29c9ddb8185188f9fe8caf6ad3b",
+      "indexed_lines": 1018
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayControlTransport.kt",
@@ -24146,22 +24146,22 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayConnectionPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "683238e394d17ab5cc512fc1b0e53d93c4add5c375473be348dd709d6f4f97c1",
-      "indexed_lines": 246
+      "sha256": "768001644a8613c3773ae7017342064118da1b08cc973a35a359c3ef71249ae5",
+      "indexed_lines": 287
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ffc7e6ad2594b4d2f637ddfcf8713c965be99e512a81afcd787ca6917a19b326",
-      "indexed_lines": 975
+      "sha256": "d4a38655d1a73c0263c703d94f52e220c6d960a007def4f69debe6e943952347",
+      "indexed_lines": 995
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "dd3af19c18970c34183af35699a4a6df6ef255a7aa54144ad700a0685b3acdc1",
-      "indexed_lines": 607
+      "sha256": "4f0c002d71c3a533c5e6c4eb9ea3c63ce495f359490bb5e8922fa63c3ce4b78c",
+      "indexed_lines": 629
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayDiagnosticPanel.kt",
@@ -24797,8 +24797,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/NearbyGatewayPicker.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "dc6182db173ad364a6a2808fd5dd4c88d5d1816cf1d61c53ae496f4ad7308b8b",
-      "indexed_lines": 203
+      "sha256": "2825488199745fdd745c317db682d4b24e0602a5e1dcdf3533c3100ed31e0456",
+      "indexed_lines": 213
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/NewChatInsightsSettingsPanel.kt",
@@ -28962,15 +28962,15 @@
       "path": "gateway/desktop/control_settings.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b216dfbaff14b9ce3cdf7ef47b984060f3962e1d7e2998b197e6f5e071772877",
-      "indexed_lines": 395
+      "sha256": "6fe2c7e09193e60cccd34787fc158c8baba96e6db5b16b6c482dbb5d8b4a7a05",
+      "indexed_lines": 399
     },
     {
       "path": "gateway/desktop/control_store.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "21f77054a7a3868d17279a8476b075a17c75099cf5fd55610dd18a612f8d4d3b",
-      "indexed_lines": 984
+      "sha256": "5cb79392e72896ed32bc04c9a4f26a1f3f3210347327d5fcdfb490fd264a31af",
+      "indexed_lines": 986
     },
     {
       "path": "gateway/desktop/conversation_client.py",
@@ -29109,8 +29109,8 @@
       "path": "gateway/desktop/manager.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "01d96756f5ac5b2012657af719ba412b19e8758a56837d7b4178224a3f87679d",
-      "indexed_lines": 1192
+      "sha256": "3e5e5e41bdd7e8086def3e647e1c76f229a536272ba3ebcc61459fa0f4168d78",
+      "indexed_lines": 1194
     },
     {
       "path": "gateway/desktop/marketplace.py",
@@ -29249,15 +29249,15 @@
       "path": "gateway/desktop/native/Core/PhoneApproval.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "6ad47226fa086de98919e1ee96ead6f8972994c1fcbfb16c85b499a83f1bf5c2",
-      "indexed_lines": 67
+      "sha256": "fca09790be1498d52af49425cd6f9ae74f9d2ed050cf6298df5a128080f40de3",
+      "indexed_lines": 79
     },
     {
       "path": "gateway/desktop/native/Core/PhoneApprovalSignals.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "db140ae15c9a90db1c724fb6a0b09b81b96f0be3a1185734f942936a87a762e9",
-      "indexed_lines": 28
+      "sha256": "079e0a1551ef55a8b483ba16f6873b8031ef8195a53b9be1cb6cd0a519a7ef56",
+      "indexed_lines": 36
     },
     {
       "path": "gateway/desktop/native/Core/PluginCatalog.cs",
@@ -29438,8 +29438,8 @@
       "path": "gateway/desktop/native/MainWindow.PhoneApprovals.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9ad9c57c014d4b1405c1581045df5c08fe4e0f4e89fda03ce80bb61efe544686",
-      "indexed_lines": 248
+      "sha256": "5f210fd3e2d46dfb1e6c7cc5d943bb200626a64ac6181e45e530b3cbe536e4e7",
+      "indexed_lines": 275
     },
     {
       "path": "gateway/desktop/native/MainWindow.Preferences.cs",
@@ -29522,15 +29522,15 @@
       "path": "gateway/desktop/native_launch.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "150c2ae5c4400d62d6d803a58680d8001e86a3f11b8f6aa4bc03e2aced68f758",
+      "sha256": "2fd789b2a362d84e4a97f2dcf2c5e36878626298baf27b3fa7369e3204aadc41",
       "indexed_lines": 114
     },
     {
       "path": "gateway/desktop/phone_approval.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "76bad035f9ca51d7f3370e8ceedb34f85d54d4dd2492a87b915248a240b9a4f0",
-      "indexed_lines": 143
+      "sha256": "963c0bc453aff2efebfbcf98b202bc0b00780e2bc869f7eeb138faeeaaf28b8b",
+      "indexed_lines": 155
     },
     {
       "path": "gateway/desktop/phone_panel.py",
@@ -29641,8 +29641,8 @@
       "path": "gateway/desktop/tray.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "953e572fdecf557b7535f07c5e851513cefafcac98e3f7ff3ae9dc322ea269e6",
-      "indexed_lines": 171
+      "sha256": "9a734af9f4d38bd0703c600f7f8a1fe9fd821dedc584d2e7f44c08ee9e68064d",
+      "indexed_lines": 174
     },
     {
       "path": "gateway/desktop/ui.py",

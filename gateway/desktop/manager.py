@@ -864,7 +864,9 @@ class Supervisor:
                 return f'Gateway {self.status.get("state", "starting")} | {clients if clients is not None else "—"} clients | {active if active is not None else "—"} open jobs'
             self.tray = TrayIcon(tooltip, {
                 'dashboard': lambda: self.open_window('dashboard'), 'settings': lambda: self.open_window('settings'),
-                'restart': lambda: request(self.root, 'restart'), 'stop': lambda: request(self.root, 'stop')}).start()
+                # The normal stop command outlives this tray and closes the
+                # hidden notification window only after a successful stop.
+                'restart': lambda: request(self.root, 'restart'), 'stop': lambda: self.open_window('stop')}).start()
         def observe():
             from desktop.host_metrics import HostMetrics
             from desktop.native_launch import start_phone_notifications

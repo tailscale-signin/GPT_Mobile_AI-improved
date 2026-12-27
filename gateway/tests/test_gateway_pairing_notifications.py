@@ -71,8 +71,43 @@ class NotificationStartupTests(unittest.TestCase):
             native_launch.start_phone_notifications(self.manager)
             start.assert_called_once()
 
+    def test_slow_windows_sign_in_can_register_the_tray_after_the_thread_starts(self):
+        self.tray.available = False
+        def register_icon(timeout):
+            self.tray.available = True
+            return False
+        with patch.object(self.manager.observer_stop, 'wait', side_effect=register_icon), \
+                patch('desktop.native_launch.subprocess.Popen') as start:
+            native_launch.start_phone_notifications(self.manager)
+            start.assert_called_once()
+
+    def test_tray_exit_closes_notifications_only_after_an_accepted_stop(self):
+        from desktop import entry, manager
+        supervisor = manager.Supervisor.__new__(manager.Supervisor)
+        supervisor.headless = False
+        supervisor.root = self.root
+        atomic_json(self.root / 'current.json', {'version': '18.0.0', 'previous': None, 'pending': False})
+        with patch('desktop.tray.TrayIcon') as icon, patch('desktop.manager.threading.Thread'), \
+                patch('desktop.manager.subprocess.Popen') as start:
+            supervisor.start_desktop_observer()
+            actions = icon.call_args.args[1]
+            actions['stop']()
+            args = start.call_args.args[0]
+        self.assertEqual(['stop', '--root', str(self.root)], args[1:])
+        with patch.object(sys, 'argv', args), patch('desktop.entry.request') as request, \
+                patch('desktop.window_lifecycle.close_windows') as close:
+            request.side_effect = RuntimeError('active work')
+            with self.assertRaisesRegex(RuntimeError, 'active work'):
+                entry.main()
+            close.assert_not_called()
+            request.side_effect = None
+            self.assertEqual(0, entry.main())
+            request.assert_called_with(self.root, 'stop')
+            close.assert_called_once_with(self.root)
+
     def test_headless_service_opt_out_or_unavailable_listener_never_starts_ui(self):
-        with patch('desktop.native_launch.subprocess.Popen') as start:
+        with patch('desktop.native_launch.subprocess.Popen') as start, \
+                patch.object(self.manager.observer_stop, 'wait', return_value=False):
             for obj, attr, disabled in ((self.manager, 'headless', True), (self.manager, 'service', object()),
                                         (self.manager, 'cfg', {'access': 'loopback'}), (self.tray, 'available', False),
                                         (self.controls, 'endpoint', 'https://100.89.1.1:8091'),

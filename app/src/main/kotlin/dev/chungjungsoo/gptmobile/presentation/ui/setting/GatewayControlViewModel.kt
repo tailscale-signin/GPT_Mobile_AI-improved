@@ -127,6 +127,7 @@ internal class GatewayControlViewModel @Inject constructor(
     private val networkSettings = MutableStateFlow<Map<Pair<String, String>, JsonObject>>(emptyMap())
     val networkOverview = networkSettings.asStateFlow()
     private var refreshJob: Job? = null
+    private var refreshTarget: Pair<String, String>? = null
     private var lastUnavailable: Pair<Pair<String, String>, Long>? = null
 
     private val preparationStatus = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -153,9 +154,9 @@ internal class GatewayControlViewModel @Inject constructor(
         }
         repository.refresh(profile)
         val state = repository.states.value[profile.uid] ?: return
-        when (state.phase) {
-            GatewayControlPhase.PAIRING -> mutableError.value = null
-            GatewayControlPhase.LIVE -> {
+        when {
+            state.phase == GatewayControlPhase.PAIRING || state.awaitingFirstSettings -> mutableError.value = null
+            state.phase == GatewayControlPhase.LIVE -> {
                 mutableError.value = null
                 completeConnection(profile, request.previous, null)
             }
@@ -167,7 +168,15 @@ internal class GatewayControlViewModel @Inject constructor(
     }
 
     fun refresh(profile: PlatformV2, forceNetwork: Boolean = false) {
-        if (refreshJob?.isActive == true || action?.isActive == true || mutablePrompt.value != null) return
+        if (action?.isActive == true || mutablePrompt.value != null) return
+        val target = profile.uid to profile.apiUrl
+        if (enrollment?.profile?.let { it.uid != profile.uid || it.apiUrl != profile.apiUrl } == true) return
+        if (refreshJob?.isActive == true) {
+            if (refreshTarget == target) return
+            // A stalled refresh for the previous PC must not block the newly selected one.
+            refreshJob?.cancel()
+        }
+        refreshTarget = target
         refreshJob = viewModelScope.launch {
             try {
                 enrollment?.let {
@@ -298,7 +307,7 @@ internal class GatewayControlViewModel @Inject constructor(
         if (admission.enabled) settings.selectVerifiedEngineeringGateway(profile)
     }
 
-    fun connectNearby(pc: NearbyGateway) = connectAddress(pc.address, discovery = pc)
+    fun connectNearby(pc: NearbyGateway, useCode: Boolean = false) = connectAddress(pc.address, discovery = pc, useCode = useCode)
 
     fun connectAddress(address: String, link: String? = null, discovery: NearbyGateway? = null, useCode: Boolean = false, savedUid: String? = null) = launchAction {
         refreshJob?.cancelAndJoin()
@@ -371,6 +380,10 @@ internal class GatewayControlViewModel @Inject constructor(
                         }
                     }
                     GatewayControlPhase.LIVE, GatewayControlPhase.RECONCILING, GatewayControlPhase.CONFLICT, GatewayControlPhase.PAIRING -> null
+                    GatewayControlPhase.STALE -> {
+                        check(repository.states.value[profile.uid]?.awaitingFirstSettings == true)
+                        null
+                    }
                     else -> error("Saved Gateway unavailable")
                 }
             }
@@ -403,9 +416,17 @@ internal class GatewayControlViewModel @Inject constructor(
         repository.states.value[profile.uid]?.message?.takeIf { it != "Pairing cancelled." }?.let { mutableError.value = it }
     }
 
+    /** Leave the setup screen without withdrawing a grant already confirmed on Windows. */
+    fun leaveApprovedPc(profile: PlatformV2) = launchAction {
+        if (enrollment?.profile != profile || repository.states.value[profile.uid]?.awaitingFirstSettings != true) return@launchAction
+        refreshJob?.cancelAndJoin()
+        if (enrollment?.profile == profile && repository.states.value[profile.uid]?.awaitingFirstSettings == true) clearEnrollment()
+    }
+
     private suspend fun completeConnection(profile: PlatformV2, previous: PlatformV2?, admission: GatewayAdmissionSetting?) {
-        val phase = repository.states.value[profile.uid]?.phase
-        if (phase == GatewayControlPhase.PAIRING) {
+        val state = repository.states.value[profile.uid]
+        val phase = state?.phase
+        if (phase == GatewayControlPhase.PAIRING || state?.awaitingFirstSettings == true) {
             enrollment = Enrollment(profile, previous)
             mutablePending.value = profile
             return
@@ -580,6 +601,7 @@ internal class GatewayControlViewModel @Inject constructor(
             } catch (failure: GatewayDirectConnectionException) {
                 mutableError.value = failure.failure.guidance
             } catch (failure: GatewayPairingRequestRejected) {
+                mutablePrompt.value = null
                 mutableError.value = when (failure.reason) {
                     GatewayPairingRequestRejected.Reason.UNAVAILABLE -> "Open Windows Gateway and try again, or use the code in Devices."
                     GatewayPairingRequestRejected.Reason.BUSY -> "Gateway is busy. Try pairing again in three minutes."

@@ -34,6 +34,19 @@ internal sealed record PhoneApproval(
         device.Text("key_fingerprint") == Fingerprint && Scope.Text("device_id", "") is { Length: > 0 } deviceId &&
         device.Text("device_id") == deviceId;
 
+    // A lost bridge receipt is ambiguous. Only the same request, phone, expiry
+    // and grants can resolve it. A status read must never resubmit the decision.
+    public string? Reconcile(JsonObject reply, long now)
+    {
+        if (now >= Expires) return null;
+        var rows = reply.Array("items").OfType<JsonObject>()
+            .Where(row => row.Text("pairing_id") == Id).Take(2).ToArray();
+        if (rows.Length != 1) return null;
+        var original = rows[0].DeepClone().AsObject();
+        original["state"] = "awaiting_confirmation";
+        return JsonNode.DeepEquals(Scope, original) ? rows[0].Text("state", "") : null;
+    }
+
     public JsonObject Decision(bool approve, long now) =>
         now < Expires
             ? new JsonObject { ["pairing_id"] = Id, ["approved"] = approve }
@@ -59,8 +72,7 @@ internal sealed class PhoneApprovalQueue
     }
 
     public bool Contains(PhoneApproval current, long now) =>
-        now < current.Expires && Pending.Any(item => item.Id == current.Id &&
-            item.Match == current.Match && item.Fingerprint == current.Fingerprint && item.Expires == current.Expires);
+        now < current.Expires && Pending.Any(item => item.Id == current.Id && JsonNode.DeepEquals(item.Scope, current.Scope));
 
     public PhoneApproval? Next(long now) =>
         Pending.FirstOrDefault(item => item.Expires > now && displayed.Add(item.Id));

@@ -353,6 +353,23 @@ class PairedControlTlsTests(unittest.TestCase):
         self.assertEqual(429, post(offer(), 'claim', claim).status_code)
         self.assertEqual([], self.control.store.devices())
 
+    def test_owner_can_decline_but_cannot_approve_after_disabling_automatic(self):
+        from desktop.configuration import gateway_automation, save_gateway_automation
+        from desktop.control_store import ControlError
+        _, offer, post, _ = self.nearby_clients()
+        atomic_json(self.root / 'data' / 'phone-approval-listening.json', {})
+        claim = dict(installation_id='tls-integration-pc', device_name='Android',
+                     public_key=self.public, request_approval=True)
+        ident = post(offer(), 'claim', claim).json()['pairing_id']
+        original = gateway_automation(self.root)
+        save_gateway_automation(self.root, original, dict(original, automatic=False))
+        with self.assertRaises(ControlError) as failed:
+            self.control.local('control-pairing-confirm', dict(pairing_id=ident, approved=True))
+        self.assertEqual('automatic_gateway_disabled', failed.exception.code)
+        decision = self.control.local('control-pairing-confirm', dict(pairing_id=ident, approved=False))
+        self.assertEqual('denied', decision['state'])
+        self.assertEqual([], self.control.store.devices())
+
     def test_popup_over_real_tls_rejects_replay_and_reconciles_cancel_race(self):
         from concurrent.futures import ThreadPoolExecutor
         from urllib.parse import parse_qs, urlsplit
@@ -363,6 +380,7 @@ class PairedControlTlsTests(unittest.TestCase):
         self.control.supervisor.token = uuid.uuid4().hex
         atomic_json(self.root / 'data' / 'phone-approval-listening.json', {})
         with patch('desktop.phone_approval.private_lan_ip', side_effect=lambda ip: ip == '127.0.0.1'), \
+                patch('desktop.configuration.private_lan_ip', side_effect=lambda ip: ip if ip == '127.0.0.1' else None), \
                 patch.dict('os.environ', {'GATEWAY_MANAGEMENT_TOKEN': self.control.supervisor.token}):
             link = offer(self.root, '127.0.0.1', '127.0.0.1', self.control.connection_port(), 'tls-integration-pc')
             token = parse_qs(urlsplit(link).query)['code'][0]
@@ -464,6 +482,8 @@ class PairedControlTlsTests(unittest.TestCase):
         finish['pairing_id'] = post(ticket, 'claim', claim).json()['pairing_id']
         claim['pairing_code'] = self.control.local('control-pairing-code', {})['code']
         self.assertEqual(429, post(offer(), 'claim', claim).status_code)
+        # This otherwise-valid code must still work after a rejected admission.
+        self.assertEqual(claim['pairing_code'], self.control.local('control-pairing-code', {})['code'])
         self.control.local('control-pairing-confirm', dict(pairing_id=finish['pairing_id'], approved=True))
         grant = post(ticket, 'finish', finish).json()
         self.assertTrue(grant['engineering_connection'])

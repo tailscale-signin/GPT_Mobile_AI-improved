@@ -364,6 +364,10 @@ class Controller:
                     pass
                 return value
             if action == 'control-pairing-confirm':
+                if payload['approved'] is True and str(payload['pairing_id']).startswith('ask_'):
+                    # The owner may have disabled Automatic or changed the
+                    # listener while the dialog was open. Still allow Decline.
+                    self.phone_endpoint()
                 return self.store.pairing_confirm(payload['pairing_id'], payload['approved'])
             if action == 'control-devices':
                 return {'items': self.store.devices()}

@@ -142,9 +142,10 @@ class GatewayEngineeringClient internal constructor(
                             setBody(body)
                         }
                         timeout {
-                            connectTimeoutMillis = if (path == "capabilities") 1_500 else 10_000
-                            requestTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
-                            socketTimeoutMillis = if (path == "capabilities") 4_000 else 120_000
+                            val discovery = path == "capabilities" || requestPath == "gateway/identity?connect=1"
+                            connectTimeoutMillis = if (discovery) 1_500 else 10_000
+                            requestTimeoutMillis = if (discovery) 4_000 else 120_000
+                            socketTimeoutMillis = if (discovery) 4_000 else 120_000
                         }
                     }.executeObserved(path) { response ->
                         if (repositoryRequest) GitHubDispatchAccounting.responded(body != null, response.status.value, repositoryRequestId, response.headers["X-Request-ID"])

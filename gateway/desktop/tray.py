@@ -113,6 +113,9 @@ class TrayIcon:
                     add_icon()
                     return 0
                 if message == 0x0113:  # WM_TIMER
+                    if not self.available:
+                        add_icon()
+                        return 0
                     data.tip = self.tooltip()[:127]
                     notify(1, c.byref(data))
                     return 0

@@ -28,10 +28,13 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginPack
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayUpdateStatus
+import dev.chungjungsoo.gptmobile.data.network.gateway.NearbyGateway
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.net.InetAddress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -141,6 +144,81 @@ class GatewayEngineeringSettingsTest {
         compose.onNodeWithTag("gateway_use_code").performClick()
         compose.runOnIdle { assertEquals(listOf("192.168.1.42" to false, "192.168.1.42" to true), actions) }
         assertEquals("192.168.1.42:8090", gatewayDisplayAddress("192.168.1.42#never-render-this"))
+    }
+
+    @Test fun approvedPhoneRetriesSettingsWithoutRepeatingTheApproval() {
+        profiles.value = emptyList()
+        pending.value = profile
+        states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.STALE, awaitingFirstSettings = true))
+        showDialog()
+        compose.onNodeWithText("Approved on Windows").assertIsDisplayed()
+        compose.onNodeWithTag("gateway_phone_key_fingerprint").assertDoesNotExist()
+        compose.onNodeWithTag("gateway_cancel_pairing").assertDoesNotExist()
+        compose.onNodeWithTag("gateway_retry_settings").performScrollTo().performClick()
+        verify(exactly = 1) { model.refresh(profile, forceNetwork = true) }
+        compose.onNodeWithTag("gateway_leave_approved").performScrollTo().performClick()
+        verify(exactly = 1) { model.leaveApprovedPc(profile) }
+        verify(exactly = 0) { model.connectAddress(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { model.cancelPairing(any(), any()) }
+    }
+
+    @Test fun savedPcsWithIdenticalNamesRequireSelectingTheIntendedAddress() {
+        val second = profile.copy(uid = "second-pc", apiUrl = "http://192.168.0.7:8090/v1")
+        profiles.value = listOf(profile, second)
+        states.value = mapOf(second.uid to GatewayControlState(GatewayControlPhase.UNPAIRED))
+        compose.setContent { MaterialTheme { GatewayControlSettingsDialog({}, model = model) } }
+        compose.onNodeWithText("Saved connections").assertIsDisplayed()
+        compose.onNodeWithText("192.168.0.7:8090").assertIsDisplayed()
+        compose.onNodeWithTag("gateway_request").assertDoesNotExist()
+        verify(exactly = 0) { model.refresh(any(), any()) }
+        compose.onNodeWithTag("gateway_saved_second-pc").performClick()
+        compose.onNodeWithTag("gateway_request").performScrollTo().performClick()
+        verify(exactly = 1) { model.connectAddress(second.apiUrl, savedUid = second.uid) }
+        verify(exactly = 0) { model.refresh(profile, any()) }
+    }
+
+    @Test fun nearbyCodeFallbackUsesTheSelectedPcAndDoesNotStartOnDiscovery() {
+        val pc = requireNotNull(NearbyGateway.from("Workspace", "_gptmobile._tcp.", InetAddress.getByName("192.168.0.7"), 8090))
+        val actions = mutableListOf<Pair<NearbyGateway, Boolean>>()
+        compose.setContent {
+            MaterialTheme { NearbyGatewayChoice(pc, false) { selected, useCode -> actions += selected to useCode } }
+        }
+        compose.onNodeWithText("Pair with Workspace").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(actions.isEmpty()) }
+        compose.onNodeWithTag("gateway_discovery_code").performClick()
+        compose.onNodeWithTag("gateway_discovery_connect").performClick()
+        compose.runOnIdle { assertEquals(listOf(pc to true, pc to false), actions) }
+    }
+
+    @Test fun retryRetainsPlainAddressesAndClearsInvitationSecrets() {
+        val manual = GatewayAddressInput()
+        compose.setContent { MaterialTheme { GatewayManualAddress(false, manual) { _, _ -> } } }
+        compose.onNodeWithTag("gateway_manual").performClick()
+        val field = compose.onNodeWithTag("gateway_address")
+        field.performTextReplacement("192.168.1.42")
+        compose.onNodeWithTag("gateway_request").performClick()
+        compose.runOnIdle { assertEquals("192.168.1.42", manual.address) }
+        field.performTextReplacement("http://192.168.1.42:8090/v1#private")
+        compose.onNodeWithTag("gateway_request").performClick()
+        compose.runOnIdle { assertEquals("", manual.address) }
+    }
+
+    @Test fun revertingCapacityClearsTheUnsavedDraft() {
+        states.value = mapOf(
+            profile.uid to GatewayControlState(
+                GatewayControlPhase.LIVE,
+                snapshot.copy(desired = JsonObject(enabled + ("workers" to JsonPrimitive(2))), writableFields = listOf("workers")),
+                engineeringBindingConfirmed = true
+            )
+        )
+        showDialog()
+        compose.onNodeWithText("Models and capacity").performScrollTo().performClick()
+        val worker = compose.onNodeWithText("Worker limit")
+        worker.performScrollTo().performTextReplacement("3")
+        compose.onNodeWithText("1 unsaved change").assertExists()
+        worker.performTextReplacement("2")
+        compose.onNodeWithText("Apply settings").assertDoesNotExist()
+        verify(exactly = 0) { model.apply(any(), any(), any(), any()) }
     }
 
     @Test fun codePromptRequiresFourUnambiguousCharactersAndClearsAfterSubmitting() {
@@ -357,6 +435,21 @@ class GatewayEngineeringSettingsTest {
         compose.onNodeWithText("Ready for engineering jobs").assertDoesNotExist()
         compose.onNodeWithText("Confirm this phone").assertDoesNotExist()
         verify(exactly = 0) { model.apply(any(), any(), any(), any()) }
+    }
+
+    @Test fun revokedPcCanStillReleaseAnExistingExclusiveRoute() {
+        val key = gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+        val routes = MutableStateFlow(setOf(key))
+        every { model.exclusiveConnections } returns routes
+        states.value = mapOf(profile.uid to GatewayControlState(GatewayControlPhase.REVOKED))
+        showDialog()
+        val toggle = compose.onNodeWithTag("gateway_exclusive_${profile.uid}")
+        toggle.performScrollTo().assertIsOn().performClick()
+        verify(exactly = 1) { model.setExclusive(profile, false) }
+        compose.runOnIdle { routes.value = emptySet() }
+        toggle.assertDoesNotExist()
+        verify(exactly = 0) { model.setExclusive(profile, true) }
+        verify(exactly = 0) { model.connectAddress(any(), any(), any(), any(), any()) }
     }
 
     @Test fun legacyAccountShowsReadinessAndRefreshWithoutToggle() {

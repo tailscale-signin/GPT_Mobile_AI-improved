@@ -16,7 +16,8 @@ public partial class MainWindow
     private readonly Dictionary<string, PhoneApproval> pendingTrust = [];
     private string? lastPhoneSignal;
     private DateTime nextNearbyCheck;
-    private bool nearbyBusy, deciding;
+    private bool readingSignal, nearbyBusy, deciding;
+    private Action<JsonObject>? reconcileDecision;
     private int decisionVersion;
     private Window? phonePopup;
     private PhoneApproval? displayedPhone;
@@ -31,26 +32,34 @@ public partial class MainWindow
     // touch only a liveness marker. Do not spawn a bridge process on every tick.
     private async Task ObservePhones(bool force = false)
     {
-        if (closed || captureMode || nearbyBusy || deciding) return;
+        if (closed || captureMode || readingSignal) return;
+        bool busy = nearbyBusy || deciding;
+        string? signal;
+        readingSignal = true;
+        try { signal = await Task.Run(() => phoneSignals.Observe(busy)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Still let the owner check requests and pair using a code.
+            signal = "";
+        }
+        finally { readingSignal = false; }
+        if (closed || signal is null || nearbyBusy || deciding ||
+            (!force && lastPhoneSignal == signal && DateTime.UtcNow < nextNearbyCheck)) return;
+        lastPhoneSignal = signal;
         nearbyBusy = true;
         int version = decisionVersion;
         bool Stale() => closed || version != decisionVersion;
         try
         {
-            string signal;
-            try { signal = await Task.Run(phoneSignals.Observe); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                // Still let the owner check requests and pair using a code.
-                signal = "";
-            }
-            if (closed) { phoneSignals.Stop(); return; }
-            if (Stale() || (!force && lastPhoneSignal == signal && DateTime.UtcNow < nextNearbyCheck)) return;
-            lastPhoneSignal = signal;
             var result = await Call("control-pairing-list");
             if (Stale()) return;
             if (result["items"] is not JsonArray) throw new InvalidOperationException();
             phoneRequests.Update(result, PhoneTime);
+            if (reconcileDecision is { } reconcile)
+            {
+                reconcileDecision = null;
+                reconcile(result);
+            }
             if (displayedPhone is { } visible && !phoneRequests.Contains(visible, PhoneTime))
                 phonePopup?.Close();
             if (phonePopup is null && phoneRequests.Next(PhoneTime) is { } next)
@@ -216,7 +225,8 @@ public partial class MainWindow
 
         async Task Decide(bool allow)
         {
-            if (captureMode || deciding || closed || !review.IsLoaded || !phoneRequests.Contains(request, PhoneTime)) return;
+            if (captureMode || deciding || reconcileDecision is not null || closed ||
+                !review.IsLoaded || !phoneRequests.Contains(request, PhoneTime)) return;
             deciding = true;
             decisionVersion++;
             actions.IsEnabled = false;
@@ -233,9 +243,26 @@ public partial class MainWindow
             }
             catch (Exception)
             {
-                notice.Text = "Couldn’t confirm. Check Devices before trying again.";
-                if (!closed) PhoneNotice(notice.Text);
-                actions.IsEnabled = request.Expires > PhoneTime;
+                if (closed) return;
+                notice.Text = "Checking whether Gateway received your decision…";
+                PhoneNotice(notice.Text);
+                reconcileDecision = result =>
+                {
+                    var state = request.Reconcile(result, PhoneTime);
+                    if (state == "approved") pendingTrust[request.Id] = request;
+                    actions.IsEnabled = state == "awaiting_confirmation";
+                    notice.Text = state switch
+                    {
+                        "approved" => "Approved. Keep Nexus AI open to finish pairing.",
+                        "denied" => "Request declined.",
+                        "cancelled" => "Request cancelled on the phone.",
+                        "awaiting_confirmation" when allow && result.Text("phone_endpoint", "").Length == 0 =>
+                            "Check Automatic in AI center and your private network. Decline this request and send a new one after setup.",
+                        "awaiting_confirmation" => "Still pending. Compare the groups again and choose Approve or Decline.",
+                        _ => "Request unavailable. Check Trusted devices before trying again."
+                    };
+                    PhoneNotice(notice.Text);
+                };
             }
             finally
             {

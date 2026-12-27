@@ -138,7 +138,7 @@ private fun nearbyGateways(context: Context, picker: Boolean) = callbackFlow<Lis
 }
 
 @Composable
-internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (NearbyGateway) -> Unit) {
+internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (NearbyGateway, Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val picker = Build.VERSION.SDK_INT >= 37 &&
@@ -168,17 +168,7 @@ internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (Ne
             Text("Nearby PCs", style = MaterialTheme.typography.titleMedium)
             if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
             for (pc in found) {
-                Button(
-                    onClick = { connect(pc) },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("gateway_discovery_connect")
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text("Pair with " + pc.label, style = MaterialTheme.typography.titleSmall)
-                        Text(pc.address, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+                NearbyGatewayChoice(pc, busy, connect)
             }
             if (found.isEmpty()) {
                 Text(
@@ -198,6 +188,26 @@ internal fun NearbyGatewayPicker(automatic: Boolean, busy: Boolean, connect: (Ne
                     TextButton(onClick = { request++ }, enabled = !busy) { Text("Search again") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun NearbyGatewayChoice(pc: NearbyGateway, busy: Boolean, connect: (NearbyGateway, Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Button(
+            onClick = { connect(pc, false) },
+            enabled = !busy,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("gateway_discovery_connect")
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Text("Pair with " + pc.label, style = MaterialTheme.typography.titleSmall)
+                Text(pc.address, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        TextButton(onClick = { connect(pc, true) }, enabled = !busy, modifier = Modifier.testTag("gateway_discovery_code")) {
+            Text("Use a pairing code instead")
         }
     }
 }

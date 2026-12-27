@@ -1,4 +1,5 @@
 """Bounded local 3D worker. Only the operator can select the Blender installation."""
+from io import BytesIO
 import json
 import math
 import os
@@ -8,6 +9,10 @@ import struct
 import subprocess
 import tempfile
 import time
+from zipfile import BadZipFile, ZipFile, ZIP_STORED
+import zlib
+
+from .voice_process import child_environment, external_dll_search
 
 _MIB = 1024 * 1024
 _MAX_BYTES = 96 * _MIB
@@ -243,14 +248,20 @@ def _run(executable, directory, cancelled, timeout=600):
     # No client-provided path, shell text, code, or environment reaches the process.
     command = [executable, '--background', '--factory-startup', '--disable-autoexec', '--threads', '4',
                '--python-exit-code', '17', '--python', str(_WORKER), '--', str(directory)]
-    allowed = {'PATH', 'SYSTEMROOT', 'WINDIR', 'PROGRAMFILES', 'COMSPEC', 'PATHEXT', 'LANG', 'LC_ALL',
-               'CUDA_VISIBLE_DEVICES', 'HIP_VISIBLE_DEVICES', 'ROCR_VISIBLE_DEVICES'}
-    env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+    # Strip PyInstaller DLL paths from both the environment and Windows loader
+    # while starting Blender. The Gateway DLL lock must not cover rendering.
+    env = child_environment()
+    # Bound auxiliary importer and numeric thread pools separately from Cycles.
+    env.update(MALLOC_ARENA_MAX='2', OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
+    env.update({key: value for key, value in os.environ.items()
+                if key.upper() in {'PROGRAMFILES', 'HIP_VISIBLE_DEVICES', 'ROCR_VISIBLE_DEVICES'}})
     env.update({key: str(directory) for key in ('HOME', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'APPDATA',
                                                 'LOCALAPPDATA', 'BLENDER_USER_CONFIG', 'BLENDER_USER_SCRIPTS')})
-    with subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
+    with external_dll_search():
+        child = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    with child as process:
         end = time.monotonic() + timeout
         try:
             while process.poll() is None:
@@ -265,6 +276,50 @@ def _run(executable, directory, cancelled, timeout=600):
                 process.kill()
                 process.wait()
         return process.returncode
+
+
+def _verify_png(data, size):
+    # Check the rendered file without decoding full-size textures in the Gateway.
+    message = 'Blender produced an incomplete or incorrectly sized PNG. Check available disk space.'
+    _require(data.startswith(b'\x89PNG\r\n\x1a\n'), message)
+    view = memoryview(data)
+    offset, image = 8, False
+    while offset + 12 <= len(data):
+        length, tag = struct.unpack_from('>I4s', data, offset)
+        end = offset + 8 + length
+        _require(end + 4 <= len(data), message)
+        _require(zlib.crc32(view[offset + 4:end]) == struct.unpack_from('>I', data, end)[0], message)
+        if offset == 8:
+            _require(tag == b'IHDR' and length == 13 and
+                     struct.unpack_from('>IIBB', data, offset + 8) == (size, size, 8, 6), message)
+        if tag == b'IDAT' and length:
+            image = True
+        if tag == b'IEND':
+            _require(length == 0 and image and end + 4 == len(data), message)
+            return
+        offset = end + 4
+    raise BlenderError(message)
+
+
+def _verify_render(result, settings, meta):
+    frames, size = settings.get('frames', 1), settings['size']
+    _require(meta.get('size') == size and meta.get('frames') == frames and
+             meta.get('samples') == settings['samples'] and meta.get('requestedDevice') == settings['device'] and
+             meta.get('device') in ('CPU', 'OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI') and
+             (settings['device'] == 'auto' or (settings['device'] == 'cpu') == (meta['device'] == 'CPU')),
+             'The renderer settings could not be verified.')
+    if frames == 1:
+        _verify_png(result, size)
+        return
+    message = 'The rendered turntable is incomplete. Check free disk space or reduce the frame count.'
+    try:
+        with ZipFile(BytesIO(result)) as archive:
+            _require(archive.namelist() == [f'frame-{i:03}.png' for i in range(frames)], message)
+            for entry in archive.infolist():
+                _require(entry.compress_type == ZIP_STORED and entry.file_size <= size * size * 4 + _MIB, message)
+                _verify_png(archive.read(entry), size)
+    except (BadZipFile, RuntimeError, ValueError, OSError):
+        raise BlenderError(message) from None
 
 
 def process_glb(data, operation, options=None, cancelled=None):
@@ -288,7 +343,7 @@ def process_glb(data, operation, options=None, cancelled=None):
                      'Blender stopped without a result. Check Blender 4.2+ and available memory.')
             meta = json.loads(receipt.read_text(encoding='utf-8'))
             if meta.get('error') == 'gpu':
-                raise BlenderError('No supported Cycles GPU detected. Select CPU or check the driver.')
+                raise BlenderError('Cycles GPU unavailable or failed during rendering. Check drivers and free VRAM, or select CPU.')
             if meta.get('error') == 'geometry':
                 raise BlenderError('No usable geometry for this operation. Try a clean, closed static mesh.')
             if meta.get('error') == 'version':
@@ -298,6 +353,8 @@ def process_glb(data, operation, options=None, cancelled=None):
                      'Blender could not complete the requested conversion.')
             _require(0 < target.stat().st_size <= _MAX_BYTES, 'Reduce detail. Export must fit within 96 MiB.')
             result = target.read_bytes()
+            if operation in ('render', 'turntable'):
+                _verify_render(result, settings, meta)
             if name.endswith('.glb'):
                 meta.update(validate_glb(result))
             meta.update(sourceTriangles=source['triangles'], bytes=len(result))

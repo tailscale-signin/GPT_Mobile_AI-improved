@@ -23,7 +23,17 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.ensureActive
 
-internal enum class MeshShading { Material, Clay, Wireframe }
+internal enum class MeshShading(val label: String, val code: Int, val lit: Boolean = false) {
+    Material("Material", 0, true),
+    Clay("Clay", 1, true),
+    Wireframe("Wireframe", 2),
+    BaseColor("Base colour", 3),
+    Normals("Normals", 4),
+    Roughness("Roughness", 5),
+    Metallic("Metallic", 6),
+    Occlusion("Occlusion", 7),
+    Checker("UV checker", 8)
+}
 
 internal data class MeshCamera(
     val yaw: Float = 0f,
@@ -168,12 +178,15 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         Matrix.multiplyMM(viewProjection, 0, projection, 0, transform, 0)
         GL.glUniformMatrix4fv(location("mvp"), 1, false, viewProjection, 0)
         GL.glUniformMatrix4fv(location("mv"), 1, false, transform, 0)
-        GL.glUniform1i(location("mode"), view.shading.ordinal)
+        GL.glUniform1i(location("mode"), view.shading.code)
         val azimuth = Math.toRadians(view.light.toDouble())
         GL.glUniform3f(location("key"), sin(azimuth).toFloat(), 0.7f, cos(azimuth).toFloat())
         parts.forEachIndexed { i, part ->
             val material = part.surface
-            if (view.shading == MeshShading.Material) bindSurface(material)
+            if (!wire && view.shading != MeshShading.Clay) {
+                bindSurface(material)
+                if (view.shading == MeshShading.Checker) GL.glUniform1i(location("hasUv"), if (part.hasUv) 1 else 0)
+            }
             val offset = i * 3
             GL.glBindBuffer(GL.GL_ARRAY_BUFFER, buffers[offset])
             val stride = GLB_VERTEX_FLOATS * 4
@@ -245,7 +258,7 @@ uniform sampler2D baseMap, mrMap, normalMap, aoMap, emissiveMap;
 uniform vec4 baseFactor, pbr;
 uniform vec3 emissiveFactor, key;
 uniform float threshold;
-uniform bool hasNormals, unlit;
+uniform bool hasNormals, unlit, hasUv;
 uniform int mode;
 in vec3 point;
 in vec3 norm;
@@ -280,17 +293,33 @@ void main() {
     float metal = 0.;
     float rough = .7;
     float ao = 1.;
-    if (mode == 0) {
+    if (mode != 1) {
         vec4 texel = texture(baseMap, uv);
         base = baseFactor * tint * vec4(pow(texel.rgb, vec3(2.2)), texel.a);
         vec4 mr = texture(mrMap, uv);
         metal = pbr.x * mr.b;
-        rough = max(.10, pbr.y * mr.g);
+        rough = pbr.y * mr.g;
         ao = mix(1., texture(aoMap, uv).r, pbr.w);
         emissive = emissiveFactor * pow(texture(emissiveMap, uv).rgb, vec3(2.2));
-        if (hasNormals) n = normalAt(dx, dy, n);
+        if (hasNormals && (mode == 0 || mode == 4)) n = normalAt(dx, dy, n);
         if (base.a < threshold) discard;
-        if (unlit) {
+        if (mode == 8) {
+            vec2 cell = floor(uv * 12.);
+            vec3 checkColor = mix(vec3(.11, .23, .27), vec3(.72, .94, .91), mod(cell.x + cell.y, 2.));
+            result = vec4(hasUv ? checkColor : vec3(1., .38, .18), base.a);
+            return;
+        }
+        if (mode == 4) {
+            result = vec4(n * .5 + .5, base.a);
+            return;
+        }
+        if (mode >= 5 && mode <= 7) {
+            float channel = mode == 5 ? rough : (mode == 6 ? metal : ao);
+            result = vec4(vec3(channel), base.a);
+            return;
+        }
+        rough = max(.10, rough);
+        if (unlit || mode == 3) {
             result = vec4(pow(base.rgb, vec3(1. / 2.2)), base.a);
             return;
         }

@@ -156,4 +156,10 @@ class GlbTest {
             assertThrows(Exception::class.java) { inspectGlb(file) }
         }
     }
+
+    @Test fun reportsFirstUvChannelPerPrimitiveForTheChecker() {
+        assertEquals(true, readGlbScene(fixture()).parts.single().hasUv)
+        val plain = scene.replace(""","TEXCOORD_0":2""", "")
+        assertEquals(false, readGlbScene(fixture(plain)).parts.single().hasUv)
+    }
 }

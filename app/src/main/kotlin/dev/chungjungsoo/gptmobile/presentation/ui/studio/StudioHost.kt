@@ -35,6 +35,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
@@ -48,8 +49,10 @@ internal fun StudioEntry(home: Boolean) {
     } else {
         OutlinedButton(onClick = { mesh.show() }, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio Alpha") }
     }
-    MeshStudio(mesh)
     val session = hiltViewModel<StudioSession>(key = if (home) "studio-home" else "studio-market")
+    MeshStudio(mesh, onConcept = { description ->
+        session.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
+    })
     if (home) {
         IconButton(onClick = { session.show(StudioLaunch(library = true)) }, modifier = Modifier.testTag("images.home")) {
             Icon(Icons.Rounded.PhotoLibrary, "Images", tint = MaterialTheme.colorScheme.primary)

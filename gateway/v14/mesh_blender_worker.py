@@ -72,22 +72,23 @@ def configure_cycles(scene, choice):
                     for d in prefs.devices:
                         d.use = d.id == gpu.id
                     scene.cycles.device = 'GPU'
-                    return backend
+                    return backend, gpu.name[:128]
             except (TypeError, RuntimeError):
                 continue
         if choice == 'gpu':
             raise MissingGPU()
-    return 'CPU'
+    return 'CPU', 'CPU'
 
 
 def render(objects, dest, options):
     scene = bpy.context.scene
-    engine = configure_cycles(scene, options['device'])
+    engine, device_name = configure_cycles(scene, options['device'])
     scene.cycles.samples = options['samples']
     scene.render.resolution_x = scene.render.resolution_y = options['size']
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGBA'
+    scene.render.image_settings.color_depth = '8'
     scene.render.film_transparent = True
     scene.render.use_stamp = False
     scene.world = bpy.data.worlds.new('Studio')
@@ -110,24 +111,65 @@ def render(objects, dest, options):
     bpy.ops.object.camera_add()
     camera = scene.camera = bpy.context.object
     camera.data.type = 'ORTHO'
-    camera.data.ortho_scale = radius * 2.15
     camera.data.clip_start = max(radius * .001, .00001)
     camera.data.clip_end = max(10 * radius, 1)
     frames = options.get('frames', 1)
+    # Fit to the widest projected bounds over the whole orbit. A fixed scale prevents
+    # zoom pulsing between frames and leaves less unused space around long props.
+    views = []
+    extent = 0.0
     for i in range(frames):
         angle = math.tau * i / frames + .45
-        camera.location = center + radius * Vector((4 * math.sin(angle), -4 * math.cos(angle), 1.65))
-        camera.rotation_euler = (center - camera.location).to_track_quat('-Z', 'Y').to_euler()
-        path = dest if frames == 1 else dest.with_name(f'frame-{i:03}.png')
-        scene.render.filepath = str(path)
-        finished(bpy.ops.render.render(write_still=True))
-        if frames > 1:
-            with ZipFile(dest, 'a') as archive:
-                archive.write(path, path.name)
-            path.unlink()
-            if dest.stat().st_size > 96 * 1024 * 1024:
-                raise InvalidMesh()
-    return dict(renderer='Cycles', device=engine, size=options['size'], samples=options['samples'], frames=frames)
+        offset = radius * Vector((4 * math.sin(angle), -4 * math.cos(angle), 1.65))
+        rotation = (-offset).to_track_quat('-Z', 'Y')
+        views.append((center + offset, rotation.to_euler()))
+        inverse = rotation.inverted()
+        for corner in corners:
+            point = inverse @ (corner - center)
+            extent = max(extent, abs(point.x), abs(point.y))
+    if not math.isfinite(extent) or extent <= 1e-6:
+        raise InvalidMesh()
+    camera.data.ortho_scale = extent * 2.18
+
+    def draw():
+        for i, (position, rotation) in enumerate(views):
+            camera.location = position
+            camera.rotation_euler = rotation
+            path = dest if frames == 1 else dest.with_name(f'frame-{i:03}.png')
+            scene.render.filepath = str(path)
+            try:
+                finished(bpy.ops.render.render(write_still=True))
+            except (RuntimeError, InvalidMesh):
+                if scene.cycles.device == 'GPU':
+                    raise MissingGPU() from None
+                raise
+            if frames > 1:
+                with ZipFile(dest, 'w' if i == 0 else 'a') as archive:
+                    archive.write(path, path.name)
+                path.unlink()
+                if dest.stat().st_size > 96 * 1024 * 1024:
+                    raise InvalidMesh()
+
+    receipt = render_device(scene, options['device'], engine, device_name, draw)
+    return dict(receipt, renderer='Cycles', size=options['size'], samples=options['samples'], frames=frames)
+
+
+def render_device(scene, choice, engine, device_name, draw):
+    fallback = None
+    if choice == 'auto' and engine == 'CPU':
+        fallback = 'No supported Cycles GPU found'
+    try:
+        draw()
+    except MissingGPU:
+        if choice != 'auto':
+            raise
+        # Enumeration can succeed before kernel loading or VRAM allocation fails.
+        # Restart the entire orbit so no archive mixes two backends or stale frames.
+        fallback = engine + ' render failed. Retried locally on CPU'
+        scene.cycles.device = 'CPU'
+        engine, device_name = 'CPU', 'CPU'
+        draw()
+    return dict(device=engine, requestedDevice=choice, deviceName=device_name, fallbackReason=fallback)
 
 
 def joined(objects):

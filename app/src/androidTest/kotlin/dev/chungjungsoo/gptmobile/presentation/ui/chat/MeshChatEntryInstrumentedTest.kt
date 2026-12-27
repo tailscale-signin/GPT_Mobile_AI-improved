@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -61,6 +62,8 @@ class MeshChatEntryInstrumentedTest {
 
     @Test fun research() = exercise(NewChatType.RESEARCH)
 
+    @Test fun researchLanding() = exercise(NewChatType.RESEARCH, landing = true)
+
     @Test fun github() = exercise(NewChatType.GITHUB)
 
     @Test fun gateway() = exercise(NewChatType.SINGLE, gateway = true)
@@ -69,7 +72,7 @@ class MeshChatEntryInstrumentedTest {
 
     @Test fun voiceTranscript() = exercise(NewChatType.SINGLE, voice = true)
 
-    private fun exercise(type: NewChatType, gateway: Boolean = false, privateChat: Boolean = false, voice: Boolean = false) {
+    private fun exercise(type: NewChatType, gateway: Boolean = false, privateChat: Boolean = false, voice: Boolean = false, landing: Boolean = false) {
         val profiles = List(if (type.isCountValid(1)) 1 else 2) {
             PlatformV2(name = "Offline fixture $it", model = "fixture-$it", apiUrl = "https://mesh.invalid/v1")
         }
@@ -111,6 +114,12 @@ class MeshChatEntryInstrumentedTest {
                                 LaunchedEffect(model) {
                                     model.isLoaded.first { it }
                                     configure(model, profiles, type)
+                                    if (landing) {
+                                        // Present this empty draft as a research room without changing saved settings.
+                                        val offline = model.featureSettings.value.copy(researchChatIds = setOf(model.chatRoom.value.id))
+                                        ChatViewModel::class.java.getDeclaredField("featureSettings").apply { isAccessible = true }
+                                            .set(model, MutableStateFlow(offline))
+                                    }
                                     configured = true
                                     ready.set(model to mesh)
                                 }
@@ -126,6 +135,7 @@ class MeshChatEntryInstrumentedTest {
         compose.waitUntil(30000) { ready.get()?.second?.privateMode == privateChat }
         val (model, mesh) = checkNotNull(ready.get())
         if (voice) compose.onNodeWithTag("voice_chat_transcript").assertIsDisplayed()
+        if (landing) compose.onNodeWithTag("research_launcher").assertExists()
         compose.onNodeWithTag("mesh.open").assertDoesNotExist()
         compose.onNodeWithTag("chat_attach").assertIsEnabled().performClick()
         compose.onNodeWithText("3D Studio Alpha").performClick()
@@ -149,7 +159,11 @@ class MeshChatEntryInstrumentedTest {
         closeStudio()
         val command = "/3d brass camera"
         input.performTextReplacement(command)
-        compose.onNodeWithTag("chat_send").assertIsEnabled().performClick()
+        if (landing) {
+            compose.onNodeWithTag("research_start").assertIsEnabled().performScrollTo().performClick()
+        } else {
+            compose.onNodeWithTag("chat_send").assertIsEnabled().performClick()
+        }
         verifyReview(mesh, command, "brass camera", privateChat)
         closeStudio()
         compose.runOnIdle {

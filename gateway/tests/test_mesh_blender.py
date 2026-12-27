@@ -1,15 +1,19 @@
 """Host admission regressions plus opt-in real Blender integration tests."""
+from contextlib import contextmanager
 from io import BytesIO
 import json
 import os
 from pathlib import Path
+import runpy
 import struct
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree
 from zipfile import ZipFile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from v14 import mesh_blender as worker
@@ -98,7 +102,91 @@ class AdmissionTests(unittest.TestCase):
                     command = create.call_args.args[0]
                     self.assertIn('--disable-autoexec', command)
                     self.assertIn('--factory-startup', command)
-                    self.assertNotIn('API_TOKEN', create.call_args.kwargs['env'])
+                    env = create.call_args.kwargs['env']
+                    self.assertNotIn('API_TOKEN', env)
+                    self.assertEqual(env['MALLOC_ARENA_MAX'], '2')
+                    for key in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
+                        self.assertEqual(env[key], '1')
+
+    def test_frozen_blender_launch_restores_dll_search_before_waiting(self):
+        states = []
+
+        @contextmanager
+        def isolate():
+            states.append('isolated')
+            yield
+            states.append('restored')
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(sys, '_MEIPASS', folder, create=True), \
+                patch.object(sys, 'frozen', True, create=True), patch.object(worker, 'external_dll_search', isolate), \
+                patch.object(worker.subprocess, 'Popen') as create, patch.dict(os.environ, PATH=os.pathsep.join(
+                    (folder, str(Path(folder) / 'lib'), '/system/blender'))):
+            def spawn(*args, **kwargs):
+                self.assertEqual(states, ['isolated'])
+                return create.return_value
+
+            def poll():
+                self.assertEqual(states, ['isolated', 'restored'])
+                return 0
+
+            create.side_effect = spawn
+            create.return_value.__enter__.return_value.poll.side_effect = poll
+            worker._run('blender', Path(folder), None)
+            self.assertTrue(create.return_value.__enter__.return_value.poll.called)
+            self.assertEqual(create.call_args.kwargs['env']['PATH'], '/system/blender')
+
+    def test_failed_graphics_device_reruns_only_auto_and_reports_actual_backend(self):
+        with patch.dict(sys.modules, bpy=SimpleNamespace(), mathutils=SimpleNamespace(Vector=None)):
+            script = runpy.run_path(str(worker._WORKER))
+        unavailable = script['MissingGPU']
+        run = script['render_device']
+        scene = SimpleNamespace(cycles=SimpleNamespace(device='GPU'))
+        calls = []
+
+        def draw():
+            calls.append(scene.cycles.device)
+            if scene.cycles.device == 'GPU':
+                raise unavailable()
+
+        with self.assertRaises(unavailable):
+            run(scene, 'gpu', 'OPTIX', 'GPU 0', draw)
+        self.assertEqual(calls, ['GPU'])
+        calls.clear()
+        receipt = run(scene, 'auto', 'OPTIX', 'GPU 0', draw)
+        self.assertEqual(calls, ['GPU', 'CPU'])
+        self.assertEqual(receipt['device'], 'CPU')
+        self.assertIn('OPTIX', receipt['fallbackReason'])
+        receipt = run(scene, 'cpu', 'CPU', 'CPU', draw)
+        self.assertIsNone(receipt['fallbackReason'])
+
+    def test_invalid_png_or_partial_frame_sequence_is_not_released(self):
+        def chunk(kind, payload):
+            return struct.pack('>I', len(payload)) + kind + payload + struct.pack('>I', zlib.crc32(kind + payload))
+
+        frame = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 128, 128, 8, 6, 0, 0, 0))
+                 + chunk(b'IDAT', zlib.compress(bytes((128 * 4 + 1) * 128))) + chunk(b'IEND', b''))
+        opts = dict(device='cpu', size=128, samples=1)
+        receipt = dict(device='CPU', requestedDevice='cpu', size=128, samples=1, frames=1)
+        worker._verify_render(frame, opts, receipt)
+        for invalid in (frame[:-1], frame + b'trailing bytes', frame[:-5] + b'X' + frame[-4:]):
+            with self.assertRaises(worker.BlenderError):
+                worker._verify_render(invalid, opts, receipt)
+        with self.assertRaises(worker.BlenderError):
+            worker._verify_render(frame, dict(opts, device='gpu'), dict(receipt, requestedDevice='gpu'))
+        with self.assertRaises(worker.BlenderError):
+            worker._verify_render(frame, dict(opts, size=512), dict(receipt, size=512))
+        opts.update(frames=8)
+        receipt.update(frames=8)
+        for count, bad_frame in [(7, False), (8, True), (8, False)]:
+            data = BytesIO()
+            with ZipFile(data, 'w') as archive:
+                for index in range(count):
+                    archive.writestr(f'frame-{index:03}.png', frame[:-2] if index == 5 and bad_frame else frame)
+            if count == 8 and not bad_frame:
+                worker._verify_render(data.getvalue(), opts, receipt)
+            else:
+                with self.assertRaises(worker.BlenderError):
+                    worker._verify_render(data.getvalue(), opts, receipt)
 
     def test_no_receipt_does_not_publish_and_removes_private_input(self):
         with patch.object(worker, '_executable', return_value='blender'), patch.object(worker, '_run', return_value=0) as run:
@@ -123,6 +211,9 @@ class LocalBlenderTests(unittest.TestCase):
                 self.assertEqual(Path(name).name, name)
                 if operation == 'render':
                     self.assertEqual(receipt['device'], 'CPU')
+                    self.assertEqual(receipt['requestedDevice'], 'cpu')
+                    self.assertEqual(receipt['deviceName'], 'CPU')
+                    self.assertIsNone(receipt['fallbackReason'])
                     self.assertEqual(mime, 'image/png')
                     self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n'))
                 elif operation in ('turntable', 'obj', '3mf', 'usdz'):

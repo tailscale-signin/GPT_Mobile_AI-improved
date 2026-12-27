@@ -48,15 +48,23 @@ def png():
             chunk(b'IDAT', zlib.compress((b'\x00' + b'\x33\x44\x55' * 2) * 2)) + chunk(b'IEND', b''))
 
 
-def model():
+def model(edit=None):
     positions = struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0)
-    body = positions + png()
+    texcoords = struct.pack('<6f', 0, 0, 1, 0, 0, 1)
+    body = positions + texcoords + png()
     body += bytes(-len(body) % 4)
-    header = json.dumps(dict(asset=dict(version='2.0'), buffers=[dict(byteLength=len(body))],
-        bufferViews=[dict(buffer=0, byteLength=36), dict(buffer=0, byteOffset=36, byteLength=len(png()))],
-        accessors=[dict(bufferView=0, componentType=5126, count=3, type='VEC3')],
-        meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])], nodes=[dict(mesh=0)],
-        images=[dict(bufferView=1, mimeType='image/png')])).encode()
+    doc = dict(asset=dict(version='2.0'), buffers=[dict(byteLength=len(body))],
+        bufferViews=[dict(buffer=0, byteLength=36), dict(buffer=0, byteOffset=36, byteLength=24),
+                     dict(buffer=0, byteOffset=60, byteLength=len(png()))],
+        accessors=[dict(bufferView=0, componentType=5126, count=3, type='VEC3'),
+                   dict(bufferView=1, componentType=5126, count=3, type='VEC2')],
+        meshes=[dict(primitives=[dict(attributes=dict(POSITION=0, TEXCOORD_0=1), material=0)])],
+        nodes=[dict(mesh=0)], scenes=[dict(nodes=[0])], scene=0,
+        materials=[dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0)))],
+        textures=[dict(source=0)], images=[dict(bufferView=2, mimeType='image/png')])
+    if edit:
+        edit(doc)
+    header = json.dumps(doc).encode()
     header += b' ' * (-len(header) % 4)
     return struct.pack('<4sIII4s', b'glTF', 2, len(body) + len(header) + 28, len(header), b'JSON') + header + \
         struct.pack('<I4s', len(body), b'BIN\x00') + body
@@ -72,6 +80,7 @@ class Backend:
         self.uploads = []
         self.posts = []
         self.cancelled = []
+        self.cancel_accepted = True
         self.started = threading.Event()
         self.hold = self.lost = self.wrong_output = self.missing = False
         self.output = model()
@@ -103,7 +112,7 @@ class Backend:
             response = {} if self.hold else {uid: dict(status=dict(status_str='success'), outputs={'save': {'3d': files}})}
         elif path.startswith('/api/jobs/') and path.endswith('/cancel'):
             self.cancelled.append(path)
-            response = {'cancelled': True}
+            response = {'cancelled': self.cancel_accepted}
         elif path == '/view':
             return httpx.Response(200, content=self.output)
         else:
@@ -135,7 +144,8 @@ class StudioTest(unittest.TestCase):
 
     def render(self, source, operation, options, cancelled):
         self.rendered.append((source, operation, options))
-        return png(), 'preview.png', 'image/png', dict(operation=operation)
+        return png(), 'preview.png', 'image/png', dict(operation=operation, device='CPU', size=options['size'],
+            samples=4, fallbackReason='No supported Cycles GPU found')
 
     def client(self, shared=False):
         app = FastAPI()
@@ -201,6 +211,75 @@ class StudioTest(unittest.TestCase):
             self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
             self.assertEqual(client.post(JOBS, json=test).json()['status'], 'failed')
             self.assertEqual(len(self.backend.posts), 1)
+
+    def test_sample_needs_visible_textured_geometry_and_never_recancels_finished_prompt(self):
+        self.backend.cancel_accepted = False
+        broken = [
+            lambda doc: doc['meshes'][0]['primitives'][0].pop('material'),
+            lambda doc: doc['meshes'][0]['primitives'][0]['attributes'].pop('TEXCOORD_0'),
+            lambda doc: doc['materials'][0]['pbrMetallicRoughness']['baseColorTexture'].update(index=-1),
+            lambda doc: doc['textures'][0].update(source=5),
+            lambda doc: doc['scenes'][0].update(nodes=[]),
+        ]
+        with self.client() as client:
+            for mutate in broken:
+                uid = str(uuid.uuid4())
+                self.backend.output = model(mutate)
+                client.post(JOBS, json=dict(id=uid, operation='smoke')).raise_for_status()
+                failed = self.wait(client, 'failed', JOBS + '/' + uid)
+                self.assertIn('base colour', failed['message'])
+                self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+            self.assertEqual(self.backend.cancelled, [])
+            self.backend.output = model()
+            client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
+            self.assertEqual(self.wait(client)['metadata']['baseColorMaps'], 1)
+            self.assertTrue(client.get(ROOT + '/models').json()['qualified'])
+
+    def test_disconnected_gpu_during_discovery_leaves_blender_available(self):
+        original = self.backend.dispatch
+        calls = []
+        def unplug(request):
+            if request.url.path == '/system_stats':
+                calls.append(True)
+                if len(calls) == 2:
+                    return httpx.Response(200, json=dict(devices=[]))
+            return original(request)
+
+        with self.client() as client, patch.object(self.backend, 'dispatch', unplug), \
+                patch('v14.mesh_blender.blender_available', return_value=True):
+            result = client.get(ROOT + '/models')
+            self.assertEqual(result.status_code, 200)
+            self.assertIn('render', result.json()['operations'])
+            self.assertNotIn('generate', result.json()['operations'])
+            self.assertNotIn('smoke', result.json()['operations'])
+            self.assertIn('GPU changed', result.json()['models'][0]['message'])
+
+    def test_owner_revocation_stops_active_prompt_and_does_not_expose_a_file(self):
+        self.backend.hold = True
+        with self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
+            self.assertTrue(self.backend.started.wait(5))
+            self.allowed = False
+            self.assertEqual(client.get(JOB).status_code, 403)
+            for _ in range(150):
+                if self.backend.cancelled:
+                    break
+                time.sleep(.03)
+            self.assertEqual(self.backend.cancelled, ['/api/jobs/' + self.backend.posts[0]['prompt_id'] + '/cancel'])
+            self.allowed = True
+            self.assertEqual(self.wait(client, 'failed')['artifacts'], [])
+            self.assertEqual(client.get(FILE).status_code, 404)
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+
+    def test_cancel_declined_must_not_report_cancelled(self):
+        self.backend.cancel_accepted = False
+        self.backend.hold = True
+        with self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
+            self.assertTrue(self.backend.started.wait(5))
+            client.post(JOB + '/cancel').raise_for_status()
+            self.assertIn('could not be confirmed', self.wait(client, 'failed')['message'])
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
 
     def test_gpu_retest_cancellation_closes_gate_without_affecting_blender(self):
         with self.client() as client:
@@ -301,7 +380,9 @@ class StudioTest(unittest.TestCase):
             self.backend.hold = True
             body = dict(id=UID, operation='render', input=base64.b64encode(model()).decode(), options=dict(size=128))
             self.assertEqual(client.post(JOBS, json=body).status_code, 200)
-            self.wait(client)
+            completed = self.wait(client)
+            self.assertIn('Cycles · CPU · 128 px', completed['message'])
+            self.assertIn('No supported Cycles GPU found', completed['message'])
             self.assertEqual(client.get(JOB + '/artifacts/preview.png').content, png())
             self.assertEqual(self.rendered[0][2]['size'], 128)
             client.post(JOBS, json=dict(REQUEST, id=str(uuid.uuid4())))
@@ -419,4 +500,6 @@ class StudioTest(unittest.TestCase):
                     break
                 time.sleep(.3)
             self.assertEqual(status['status'], 'completed', status)
+            self.assertEqual(status['metadata']['device'], 'CPU')
+            self.assertIn('Cycles · CPU · 128 px', status['message'])
             self.assertTrue(client.get(JOB + '/artifacts/preview.png').content.startswith(PNG))

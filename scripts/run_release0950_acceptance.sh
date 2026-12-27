@@ -507,7 +507,7 @@ for test in (
     check_instrumentation(folder / 'highlight-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest', test)
 for test in ('spokenSelectionKeepsItsOffsetsWhenReopenedInSavedText',):
     check_instrumentation(folder / 'voice-highlight-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceHighlightInstrumentedTest', test)
-for test in ('single', 'multi', 'combined', 'github', 'research', 'gateway', 'privateChat', 'voiceTranscript'):
+for test in ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript'):
     check_instrumentation(folder / 'mesh-chat-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest', test)
 for test in ('isolationBelongsToTheDialogAndResetsWhenSwitchingTabsOrChats',):
     check_instrumentation(folder / 'github-workspace-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest', test)

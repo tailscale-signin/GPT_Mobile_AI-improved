@@ -71,6 +71,12 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
         }
     )
 
+    fun purgeInputs(row: MeshRecord) {
+        if (row.phase != "queued") {
+            for (i in 0..3) File(directory(row.id), "ref-$i").delete()
+        }
+    }
+
     suspend fun load() = withContext(Dispatchers.IO) {
         lock.withLock {
             if (loaded) return@withLock
@@ -80,8 +86,18 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
                         val doc = AtomicFile(File(dir, "asset.json")).readFully()
                         val row = codec.decodeFromString<MeshRecord>(doc.decodeToString())
                         require(dir == directory(row.id))
-                        if (row.file.isNotEmpty()) artifact(row)
-                        row
+                        require(row.refs in 0..4)
+                        purgeInputs(row)
+                        if (row.file.isNotEmpty() && !artifact(row).isFile) {
+                            val remote = row.remote.isNotBlank() && row.engine != null
+                            row.copy(
+                                phase = if (remote) "paused" else "failed",
+                                file = "",
+                                status = if (remote) "Local file missing. Resume to download again." else "Local file missing. Import the original again."
+                            )
+                        } else {
+                            row
+                        }
                     }.getOrNull()
                 }.sortedByDescending { it.created }
             }

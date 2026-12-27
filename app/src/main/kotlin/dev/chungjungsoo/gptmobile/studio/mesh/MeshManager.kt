@@ -188,6 +188,7 @@ class MeshManager @Inject constructor(
 
     internal suspend fun start(row: MeshRecord, inputs: List<MeshInput>) = withContext(Dispatchers.IO) {
         val engine = requireNotNull(row.engine)
+        library.load()
         check(inputs.size == row.refs && row.refs <= 4)
         if (row.operation == "smoke") require(!engine.cloud && inputs.isEmpty() && "smoke" in engine.operations)
         owner(row)
@@ -227,6 +228,7 @@ class MeshManager @Inject constructor(
             if (!it.active) it else it.copy(phase = if (it.remote.isBlank()) "stopped" else "paused", status = "Tracking stopped. Remote work may continue.")
         }
         if (row.phase !in setOf("stopped", "paused")) return@withContext
+        library.purgeInputs(row)
         WorkManager.getInstance(context).cancelUniqueWork(WORK_KEY + id)
         if (row.engine?.cloud == false && row.remote.isNotBlank()) {
             val doc = bind(row).first.json("$MESH_PATH/jobs/${safeRemote(row.remote, false)}/cancel", JsonObject(emptyMap()))
@@ -246,6 +248,10 @@ class MeshManager @Inject constructor(
         val base = if (engine.cloud) ROUTER_3D else "$MESH_PATH/jobs"
         val dir = library.directory(id)
         if (row.phase == "queued") {
+            if (row.operation == "generate") {
+                val capabilities = client.json((if (engine.cloud) ROUTER_3D else MESH_PATH) + "/models")
+                row.confirmCurrentOffer(discoverMesh(capabilities, engine.uid, client.authority, engine.name, engine.cloud))
+            }
             val body = row.payload(List(row.refs) { Base64.getEncoder().encodeToString(File(dir, "ref-$it").readBytes()) }, provider)
             row = active(id) {
                 check(it.phase == "queued")
@@ -256,6 +262,7 @@ class MeshManager @Inject constructor(
             check(engine.cloud || remote == id)
             row = active(id) { it.copy(phase = "running", remote = remote, status = "Submitted") }
         }
+        library.purgeInputs(row)
         if (row.remote.isBlank()) {
             active(id) { it.copy(phase = "failed", status = "Submission uncertain. Check provider activity before repeating.") }
             return true
@@ -283,9 +290,9 @@ class MeshManager @Inject constructor(
                         val name = artifact.str("name")
                         require(name.matches(Regex("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,100}")))
                         client.exchange("$path/artifacts/$name") { streamArtifact(it, tmp, artifact) }
-                        val meta = doc.obj("metadata")
-                        listOf("Windows Gateway", if (row.operation in setOf("generate", "smoke")) "TRELLIS.2" else "Blender", meta.str("device").take(72), meta.str("renderer").take(64)).filter { it.isNotBlank() }.joinToString(" · ")
+                        meshReceipt(row.operation, doc.obj("metadata"))
                     }
+                    if (row.operation == "turntable") MeshFrames(tmp, row.options.frames, minOf(1024, row.options.texture)).validate()
                     val facts = if (ext == "glb") inspectGlb(tmp).let { " · ${it.triangles} triangles · ${it.materials} materials" } else ""
                     owner(row)
                     active(id) {
@@ -316,7 +323,7 @@ class MeshManager @Inject constructor(
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             currentCoroutineContext().ensureActive()
             val row = library.records.value.firstOrNull { it.id == id && it.active } ?: return true
-            val uncertain = row.phase == "sending" && row.remote.isBlank() && e !is StudioHttpFailure
+            val uncertain = row.phase == "sending" && row.remote.isBlank() && (e !is StudioHttpFailure || e.code >= 500 || e.code == 408)
             val retry = row.remote.isNotEmpty() && attempt < 5 && (e is IOException || e is TimeoutCancellationException || e is StudioHttpFailure && (e.code == 429 || e.code >= 500))
             finished = !retry
             active(id) {
@@ -330,7 +337,7 @@ class MeshManager @Inject constructor(
         } finally {
             withContext(NonCancellable) {
                 val row = library.records.value.firstOrNull { it.id == id }
-                if (row != null && row.phase != "queued") repeat(row.refs) { File(library.directory(id), "ref-$it").delete() }
+                if (row != null) library.purgeInputs(row)
             }
         }
         return finished

@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import re
+import struct
 import time
 from contextlib import closing, suppress
 
@@ -137,6 +138,60 @@ def workflow(uid, encoder, *, faces=20000, texture_size=1024, seed=42):
     return graph
 
 
+def generated_model(data):
+    """Only qualify the actual scene and its base colour, never an unattached image."""
+    from v14.mesh_blender import validate_glb
+    info = validate_glb(data)
+    # The general Blender validator has bounded and validated both chunks. The
+    # fixed TRELLIS graph has an additional contract with the Android viewer.
+    error = 'The generated GLB needs a visible mesh with embedded base colour and first-set UVs.'
+
+    def item(items, index):
+        require(isinstance(items, list) and type(index) is int and 0 <= index < len(items), error, 502)
+        return items[index]
+
+    try:
+        length = struct.unpack_from('<I', data, 12)[0]
+        doc = json.loads(data[20:20 + length])
+        nodes = doc.get('nodes', [])
+        scenes = doc.get('scenes')
+        if scenes:
+            scene = item(scenes, doc.get('scene', 0))
+            pending = list(scene.get('nodes', []))
+            visited, visible = set(), set()
+            while pending:
+                index = pending.pop()
+                node = item(nodes, index)
+                require(index not in visited, error, 502)
+                visited.add(index)
+                pending.extend(node.get('children', []))
+                if 'mesh' in node:
+                    visible.add(node['mesh'])
+        elif nodes:
+            visible = {node['mesh'] for node in nodes if 'mesh' in node}
+        else:
+            visible = set(range(len(doc['meshes'])))
+        require(visible, error, 502)
+        sources = set()
+        for mesh in visible:
+            for primitive in item(doc['meshes'], mesh)['primitives']:
+                uv = item(doc['accessors'], primitive['attributes']['TEXCOORD_0'])
+                kind = uv['componentType']
+                require(uv['type'] == 'VEC2' and kind in (5121, 5123, 5126)
+                        and uv.get('normalized', False) is (kind != 5126), error, 502)
+                material = item(doc['materials'], primitive['material'])
+                color = material['pbrMetallicRoughness']['baseColorTexture']
+                require(color.get('texCoord', 0) == 0 and 'extensions' not in color, error, 502)
+                source = item(doc['textures'], color['index'])['source']
+                image = item(doc['images'], source)
+                require(image['mimeType'] in ('image/png', 'image/jpeg'), error, 502)
+                sources.add(source)
+        require(sources, error, 502)
+        return dict(info, baseColorMaps=len(sources))
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+        raise ImageError(error, 502) from None
+
+
 class MeshComfy(Comfy):
     def discover(self):
         stats = self.stats()
@@ -154,9 +209,10 @@ class MeshComfy(Comfy):
             require(name in self.call('/object_info/' + name), f'Update ComfyUI to include the {name} node.', 409)
         # Stable fields only. Free memory fluctuates even when nothing has changed.
         system = self.call('/system_stats')
-        gpu = system['devices'][0]
-        require(gpu.get('name', gpu.get('type')) == stats['device'], 'GPU changed during discovery.', 409)
-        self.setup = fingerprint([self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
+        gpu = next(iter(system.get('devices') or []), {})
+        require(gpu.get('name', gpu.get('type')) == stats['device'] and gpu.get('type') != 'cpu',
+                'GPU changed during discovery. Check the device and refresh.', 409)
+        self.setup = fingerprint(['textured-scene-v2', self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
                                   {k: system.get('system', {}).get(k) for k in
                                    ('comfyui_version', 'pytorch_version', 'python_version', 'argv')},
                                   workflow('sample', encoder, **SMOKE_OPTIONS), SMOKE_PNG.hex()])
@@ -207,11 +263,11 @@ class MeshComfy(Comfy):
                 try:
                     record = self.call('/history/' + uid).get(uid)
                     if record:
-                        publish(97, 'Checking the exported model')
+                        # A terminal history entry has already left the queue. Sending a
+                        # second cancellation can mask the real processing/export error.
+                        publish(97, 'Checking the exported model', finished=record.get('status', {}).get('status_str') in ('success', 'error'))
                         data = self.result(uid, record)
-                        from v14.mesh_blender import validate_glb
-                        info = validate_glb(data)
-                        require(info['textures'] > 0, 'The generated GLB is missing its texture maps.', 502)
+                        info = generated_model(data)
                         return data, 'model.glb', 'model/gltf-binary', dict(
                             info, model=MODEL, renderer='ComfyUI', device=job.get('device', ''), **job['options'])
                     last_contact = time.monotonic()

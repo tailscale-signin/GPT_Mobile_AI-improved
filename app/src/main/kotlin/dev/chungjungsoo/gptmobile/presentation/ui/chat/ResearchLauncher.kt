@@ -84,6 +84,9 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
+import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
+import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -217,7 +220,7 @@ internal fun ResearchPermissions(
 }
 
 @Composable
-private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean) {
+private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean, onMeshes: (() -> Unit)?) {
     val context = LocalContext.current
     val coroutine = rememberCoroutineScope()
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -235,6 +238,12 @@ private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean) {
             Icon(Icons.Rounded.Add, "Attach")
         }
         FadingDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (onMeshes != null) {
+                DropdownMenuItem(text = { Text("3D Studio Alpha") }, onClick = {
+                    menu = false
+                    onMeshes()
+                })
+            }
             DropdownMenuItem(text = { Text("Attach a file") }, onClick = {
                 menu = false
                 picker.launch("*/*")
@@ -259,6 +268,8 @@ internal fun ResearchLauncher(
     participants: List<String>,
     canSend: Boolean,
     gatewayBlocker: String?,
+    onMeshes: (() -> Unit)?,
+    meshPanel: @Composable ((() -> Unit)?) -> Unit,
     onSubmit: () -> Unit,
     onManageProfiles: () -> Unit,
     onProfileSettings: (String) -> Unit,
@@ -280,12 +291,25 @@ internal fun ResearchLauncher(
     val policy = selection.intelligence ?: features.researchFeature.intelligence
     val routeReady = remember(policy, profiles) { policy?.researchRouteIssue(profiles) == null }
     val submitEnabled = selection.researchToggle && canSend && enabled && questionReady && blocked == null && routeReady
-    fun submit() {
+    val openMesh = onMeshes?.takeIf { enabled }
+    val reviewMesh = openMesh?.takeIf { meshCommand(input.text.toString()) }
+    fun submitResearch() {
         if (!submitEnabled) return
         focus.clearFocus(force = true)
         keyboard?.hide()
         onSubmit()
     }
+    fun submit() {
+        if (reviewMesh != null) {
+            focus.clearFocus(force = true)
+            keyboard?.hide()
+            reviewMesh()
+        } else {
+            submitResearch()
+        }
+    }
+    // Keep the same permission, profile and readiness checks when sending the draft as text.
+    meshPanel(if (submitEnabled) ::submitResearch else null)
     BoxWithConstraints(modifier.navigationBarsPadding(), contentAlignment = Alignment.Center) {
         val compact = maxHeight < 510.dp
         Column(
@@ -335,7 +359,8 @@ internal fun ResearchLauncher(
                                 }
                             }
                         )
-                        ResearchAttachButton(model, enabled)
+                        if (openMesh != null && meshHint(input.text.toString())) MeshButton(openMesh)
+                        ResearchAttachButton(model, enabled, openMesh)
                     }
                     ResearchRunOptions(
                         selection = selection,
@@ -365,11 +390,17 @@ internal fun ResearchLauncher(
                     ) {
                         Button(
                             onClick = ::submit,
-                            enabled = submitEnabled,
+                            enabled = reviewMesh != null || submitEnabled,
                             contentPadding = PaddingValues(horizontal = 14.dp),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("research_start")
                         ) {
-                            Text(if (preparing.isEmpty()) "Start research" else "Starting…")
+                            Text(
+                                when {
+                                    reviewMesh != null -> "Review 3D"
+                                    preparing.isEmpty() -> "Start research"
+                                    else -> "Starting…"
+                                }
+                            )
                             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(start = 6.dp).size(18.dp))
                         }
                     }

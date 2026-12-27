@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -86,6 +87,15 @@ internal fun MeshViewer(file: File, modifier: Modifier = Modifier) {
     }
 }
 
+private enum class ModelView(val yaw: Float, val tilt: Float) {
+    Front(0f, 0f),
+    Back(180f, 0f),
+    Left(90f, 0f),
+    Right(-90f, 0f),
+    Top(0f, 90f),
+    Bottom(0f, -90f)
+}
+
 @Composable
 private fun MeshControls(preview: MeshPreview, onFailure: () -> Unit) {
     var shading by rememberSaveable { mutableStateOf(MeshShading.Material) }
@@ -95,16 +105,26 @@ private fun MeshControls(preview: MeshPreview, onFailure: () -> Unit) {
     MeshViewport(preview, shading, light, playing, reset, onFailure) { playing = false }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (mode in MeshShading.entries) {
-            FilterChip(selected = mode == shading, onClick = { shading = mode }, label = { Text(mode.name) })
+            FilterChip(selected = mode == shading, onClick = { shading = mode }, label = { Text(mode.label) })
         }
     }
+    val explanation = when (shading) {
+        MeshShading.Checker -> "Uneven squares reveal UV stretching. Orange marks geometry without UVs."
+        MeshShading.Normals -> "View-space normals include the normal map where available."
+        MeshShading.Roughness -> "Dark areas are smooth. Light areas are rough."
+        MeshShading.Metallic -> "White shows metal. Black shows nonmetal."
+        MeshShading.Occlusion -> "Dark areas are occluded. White means no occlusion."
+        MeshShading.BaseColor -> "Base colour with vertex tint, before lighting."
+        else -> null
+    }
+    if (explanation != null) Text(explanation, style = MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Light", style = MaterialTheme.typography.labelMedium)
         Slider(
             value = light,
             onValueChange = { light = it },
             valueRange = -180f..180f,
-            enabled = shading != MeshShading.Wireframe,
+            enabled = shading.lit,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = "Light angle" }
         )
         TextButton(onClick = { playing = !playing }) { Text(if (playing) "Pause" else "Spin") }
@@ -168,6 +188,16 @@ private fun MeshViewport(
             }
         }
     }
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        for (view in ModelView.entries) {
+            TextButton(onClick = {
+                stop()
+                yaw = view.yaw
+                tilt = view.tilt
+                zoom = 1f
+            }, modifier = Modifier.testTag("mesh.view." + view.name)) { Text(view.name) }
+        }
+    }
     Box(Modifier.fillMaxWidth().height(300.dp)) {
         AndroidView(
             factory = { surface },
@@ -182,7 +212,7 @@ private fun MeshViewport(
                 detectTransformGestures { _, pan, factor, _ ->
                     stop()
                     yaw = (yaw + pan.x * 180f / size.width) % 360f
-                    tilt = (tilt + pan.y * 180f / size.height).coerceIn(-89f, 89f)
+                    tilt = (tilt + pan.y * 180f / size.height).coerceIn(-90f, 90f)
                     zoom = (zoom * factor).coerceIn(0.3f, 6f)
                 }
             }.semantics {
@@ -199,11 +229,11 @@ private fun MeshViewport(
                         true
                     },
                     CustomAccessibilityAction("Tilt up") {
-                        tilt = (tilt - 20f).coerceAtLeast(-89f)
+                        tilt = (tilt - 20f).coerceAtLeast(-90f)
                         true
                     },
                     CustomAccessibilityAction("Tilt down") {
-                        tilt = (tilt + 20f).coerceAtMost(89f)
+                        tilt = (tilt + 20f).coerceAtMost(90f)
                         true
                     },
                     CustomAccessibilityAction("Zoom in") {

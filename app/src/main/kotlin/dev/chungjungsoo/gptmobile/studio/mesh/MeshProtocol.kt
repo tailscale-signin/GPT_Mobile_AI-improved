@@ -219,3 +219,41 @@ internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
         else -> error("Unknown 3D job state")
     }
 }
+
+/** Re-check only unsent work, using discovery from the same authenticated client. */
+internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
+    val reviewed = requireNotNull(engine)
+    check(current.uid == reviewed.uid && current.cloud == reviewed.cloud && current.authority == reviewed.authority)
+    check(operation in current.operations) { "3D · This operation is no longer available. Refresh the engine before sending." }
+    if (current.cloud) {
+        check(current.price(refs).isNotEmpty() && reviewed.price(refs).isNotEmpty() && current.price(refs).toBigDecimal().compareTo(reviewed.price(refs).toBigDecimal()) == 0) {
+            "3D · The base price changed. Review it before sending a new request."
+        }
+        check(current.pbr == reviewed.pbr && (refs < 2 || current.multi) && options.faces in current.minFaces..current.maxFaces) {
+            "3D · The model options changed. Review your settings before sending."
+        }
+    }
+}
+
+internal fun meshReceipt(operation: String, metadata: JsonObject): String {
+    fun field(key: String) = metadata.str(key).filterNot { it.isISOControl() }.take(110).trim()
+    fun positive(key: String) = field(key).toIntOrNull()?.takeIf { it > 0 }
+    val localModel = operation == "generate" || operation == "smoke"
+    return buildList {
+        add("Windows Gateway")
+        add(if (localModel) "TRELLIS.2" else ("Blender " + field("blender")).trim())
+        add(field("renderer"))
+        add(field("method"))
+        add(field("device"))
+        add(field("deviceName"))
+        positive("size")?.let { add("$it px") }
+        positive("samples")?.let { add("$it samples") }
+        positive("frames")?.takeIf { it > 1 }?.let { add("$it frames") }
+        if (operation == "remesh" || operation == "lod") {
+            positive("sourceTriangles")?.let { add("Source $it triangles") }
+        }
+        if (field("geometryOnly") == "true") add("Geometry only")
+        if (field("printabilityChecked") == "false") add("Printability unverified")
+        if (field("fallbackReason").isNotEmpty()) add(field("fallbackReason"))
+    }.filter { it.isNotEmpty() }.distinct().joinToString(" · ")
+}

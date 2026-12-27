@@ -275,11 +275,13 @@ class MeshJobs:
             except Exception:
                 message = 'Could not complete this 3D job. Check local memory, software and storage.'
             state = 'failed'
-            if job['status'] == 'running' and job['operation'] in ('generate', 'smoke'):
+            if job['status'] == 'running' and job['operation'] in ('generate', 'smoke') and not job.get('finished'):
                 try:
                     require(local_port() == job['port'], '3D server changed.', 409)
                     with closing(self.adapter(job['port'])) as client:
-                        client.call('/api/jobs/' + job['promptId'] + '/cancel', json={})
+                        result = client.call('/api/jobs/' + job['promptId'] + '/cancel', json={})
+                        require(isinstance(result, dict) and result.get('cancelled') is not False,
+                                'Local job cancellation was declined.', 502)
                 except Exception:
                     message = 'Check the local ComfyUI queue. Stopping this specific job could not be confirmed.'
                     state = 'failed_cancel'
@@ -299,7 +301,10 @@ class MeshJobs:
             if generate:
                 require(local_port() == job['port'], 'The local 3D server changed. Start a new job.', 409)
 
-        def publish(value, message, device=None):
+        def publish(value, message, device=None, *, finished=False):
+            if finished:
+                with self.lock:
+                    job['finished'] = True
             verify()
             with self.lock:
                 if value >= job['progress'] or device:
@@ -328,6 +333,15 @@ class MeshJobs:
             message = '3D job completed on this PC'
             if job['operation'] == 'smoke':
                 message = 'Local GPU test passed. Refresh engines to enable generation.'
+            elif job['operation'] in ('render', 'turntable'):
+                # The desktop job list shows this summary even without opening the file.
+                info = result[3]
+                if info.get('device'):
+                    message = f"Cycles · {info['device']} · {info['size']} px · {info['samples']} samples"
+                    if info.get('frames', 1) > 1:
+                        message += f" · {info['frames']} frames"
+                    if info.get('fallbackReason'):
+                        message += ' · ' + info['fallbackReason']
             self._finish(job, 'completed', message, result)
         finally:
             self.scheduler.release(ticket)

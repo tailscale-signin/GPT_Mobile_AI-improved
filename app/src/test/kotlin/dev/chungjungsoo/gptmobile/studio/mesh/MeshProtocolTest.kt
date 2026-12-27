@@ -1,12 +1,19 @@
 package dev.chungjungsoo.gptmobile.studio.mesh
 
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class MeshProtocolTest {
     private fun doc(value: String) = Json.parseToJsonElement(value).jsonObject
@@ -129,5 +136,80 @@ class MeshProtocolTest {
         assertTrue(pending.copy(phase = "paused").canResume)
         assertFalse(pending.copy(phase = "paused", remote = "").canResume)
         assertEquals(pending, Json.decodeFromString<MeshRecord>(Json.encodeToString(MeshRecord.serializer(), pending)))
+    }
+
+    @Test
+    fun localReceiptsShowActualDeviceAndReducedExportLimitations() {
+        val receipt = meshReceipt("turntable", doc("""{"device":"CPU","deviceName":"Threadripper","renderer":"Cycles","requestedDevice":"auto","fallbackReason":"GPU unavailable","samples":16,"frames":24,"size":1024}"""))
+        listOf("CPU", "Threadripper", "Cycles", "GPU unavailable", "16 samples", "24 frames", "1024 px").forEach { assertTrue(it in receipt) }
+        assertTrue("Geometry only" in meshReceipt("usdz", doc("""{"geometryOnly":true}""")))
+        assertFalse("null" in meshReceipt("render", doc("""{"fallbackReason":null}""")))
+    }
+
+    @Test
+    fun staleDiscoveryCannotAuthorizeSendingToADifferentOrMoreExpensiveEngine() {
+        row.confirmCurrentOffer(global.copy(textPrice = "1.40"))
+        assertThrows(IllegalStateException::class.java) { row.confirmCurrentOffer(global.copy(textPrice = "1.5")) }
+        assertThrows(IllegalStateException::class.java) { row.confirmCurrentOffer(global.copy(uid = "another")) }
+        assertThrows(IllegalStateException::class.java) { row.copy(refs = 4).confirmCurrentOffer(global.copy(multi = false)) }
+        assertThrows(IllegalStateException::class.java) { row.copy(refs = 1).confirmCurrentOffer(global.copy(imagePrice = "1.8")) }
+        val pc = row.copy(engine = local, refs = 1)
+        pc.confirmCurrentOffer(local)
+        assertThrows(IllegalStateException::class.java) { pc.confirmCurrentOffer(local.copy(operations = listOf("smoke"))) }
+    }
+
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test
+    fun stoppingOrRecoveringAJobPurgesTemporaryPhotosWithoutDeletingOutput() {
+        val library = MeshLibrary(folder.root)
+        val dir = library.directory(row.id).also { it.mkdirs() }
+        val refs = (0..3).map { File(dir, "ref-$it").apply { writeText("photo") } }
+        val result = File(dir, "model.glb").apply { writeText("art") }
+        library.purgeInputs(row)
+        assertTrue(refs.all(File::exists))
+        library.purgeInputs(row.copy(phase = "stopped"))
+        assertFalse(refs.any(File::exists))
+        assertTrue(result.exists())
+    }
+
+    private fun archive(count: Int = 8, alternate: String? = null, side: Int = 512): File {
+        val file = folder.newFile()
+        ZipOutputStream(file.outputStream()).use { zip ->
+            repeat(count) { index ->
+                val pixels = ByteBuffer.allocate(64).apply {
+                    putLong(-8552249625308161526L)
+                    putInt(13)
+                    putInt(0x49484452)
+                    putInt(side)
+                    putInt(side)
+                    putInt(index)
+                }.array()
+                val name = if (index == 0 && alternate != null) alternate else "frame-" + index.toString().padStart(3, '0') + ".png"
+                zip.putNextEntry(
+                    ZipEntry(name).apply {
+                        method = ZipEntry.STORED
+                        size = pixels.size.toLong()
+                        compressedSize = size
+                        crc = CRC32().apply { update(pixels) }.value
+                    }
+                )
+                zip.write(pixels)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    @Test
+    fun turntableAcceptsOnlyNumberedFramesWithExpectedHeadersAndBoundedMemory() {
+        val frames = MeshFrames(archive(), 8, 512)
+        frames.validate()
+        assertEquals(7, ByteBuffer.wrap(frames.read(7)).getInt(24))
+        assertEquals(4, MeshFrames(archive(), 48, 1024).sample)
+        assertThrows(IllegalArgumentException::class.java) { frames.read(8) }
+        for (bad in listOf(archive(7), archive(9), archive(alternate = "../other.png"), archive(side = 2048))) {
+            assertThrows(IllegalArgumentException::class.java) { MeshFrames(bad, 8, 512).validate() }
+        }
     }
 }

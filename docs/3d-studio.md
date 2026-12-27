@@ -13,10 +13,12 @@ The four stages work independently. To try the viewer without any provider charg
 
 ## 1. Import, inspect and organize on Android
 
-1. Open the chat attachment menu and choose **3D Studio Alpha**, or choose **Open 3D Studio Alpha** from Studio. In a supported composer, `/3d` also opens the tool.
-2. Select **Import GLB** and pick a self-contained binary glTF 2.0 file. Drag to orbit, pinch to zoom, adjust **Light**, or tap **Spin** and **Reset**. Switch between **Material**, **Clay** and **Wireframe**. Look at the underside, silhouette, thin parts, texture seams and back of the object.
+1. Open the chat attachment menu and choose **3D Studio Alpha**, or choose **Open 3D Studio Alpha** from Studio. Use `/3d` in the composer, including the Research start screen.
+2. Select **Import GLB** and pick a self-contained binary glTF 2.0 file. Drag to orbit, pinch to zoom, adjust **Light**, or tap **Spin** and **Reset**. Switch between **Material**, **Clay** and **Wireframe**. Use the six preset views to check the silhouette and underside.
 3. Check the triangle and vertex counts, materials, textures and dimensions in metres. Dimensions describe the file. A single picture cannot establish real-world scale.
 4. In **Library**, edit the name and collection, add favourites and search titles or collections. Processed copies link back to the source through **Related versions**. Use **Save GLB** or **Share** to keep an independent copy before deleting the chat or clearing app data.
+
+For a material check, choose **Base colour** to see the surface without scene lighting. **Normals** includes the normal map in view space. In **Roughness**, lighter areas are rougher. In **Metallic**, white means metal. **Occlusion** darkens recessed areas where the map specifies it. Switch to **UV checker** to find stretched squares. Orange marks parts without UV coordinates.
 
 Use static triangles, the first UV set and embedded PNG or JPEG textures. The phone accepts GLBs up to 64 MiB, 500,000 vertices and 500,000 triangles, with additional limits on materials, textures and scene complexity. Export without animation, skinning, morph targets, sparse accessors, Draco, Meshopt or external resources. The interactive preview approximates materials. Check important assets in the target application under fresh lighting.
 
@@ -29,13 +31,13 @@ Use a normal chat. Select **Create → OpenRouter** to opt in for this form and 
 - **Text** — Describe a single object in up to 1,024 characters. For example, “A glazed blue ceramic mug with a wide handle and a plain cream interior.”
 - **Images** — Add front, back, left and right references in that order, keeping the subject and proportions consistent. With pictures attached, the text field names the asset locally. To use only a description, remove the photos. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
 
-Choose a face target, enable PBR if offered and review the displayed base price in USD. Extra views and options can change the final charge. **Send to OpenRouter · Paid** sends the selected input to OpenRouter. Local Gateway processing never switches to this paid route automatically. The alpha API uses the Global region and does not offer zero data retention. Profiles requiring it are blocked.
+Choose a face target, enable PBR if offered and review the displayed base price in USD. Extra views and options can change the final charge. **Send to OpenRouter · Paid** sends the selected input to OpenRouter. Android checks the current offer again before uploading. If the base price or required options changed, review the new offer and start a new request. Local Gateway processing never switches to this paid route automatically. The alpha API uses the Global region and does not offer zero data retention. Profiles requiring it are blocked.
 
 Keep the original profile available until the GLB downloads. **Stop waiting** stops local tracking. A submitted provider job may still complete and incur a charge. **Resume tracking** checks an existing job ID. If submission was uncertain and there is no ID, check provider activity before creating a new job. See [OpenRouter 3D Generation Alpha](https://openrouter.ai/docs/guides/overview/multimodal/3d-generation) for current availability, charges and retention.
 
 ## 3. Generate locally with TRELLIS.2 on Windows
 
-Use matching Android and Windows Gateway builds containing 3D Studio. Start Gateway with durable jobs enabled. To submit from the phone, connect an authorized owner profile and choose **Check Gateway**. The shared network listener alone cannot submit 3D jobs. On the PC use **Marketplace → 3D Studio → Refresh engines and jobs**. The PC and each paired device have separate job lists.
+Use matching Android and Windows Gateway builds containing 3D Studio. Start Gateway with durable jobs enabled. To submit from the phone, connect an authorized owner profile and choose **Check Gateway**. The shared network listener alone cannot submit 3D jobs. On the PC use **Marketplace → 3D Studio → Check engines and jobs**. The PC and each paired device have separate job lists.
 
 ### Install ComfyUI
 
@@ -62,13 +64,13 @@ Discovery checks for a GPU, the named model files and essential nodes. Generatio
 
 1. On Android open **Create**, choose **Check Gateway**, select the PC if prompted, then choose **Run local GPU test**. On Windows choose **GPU test · sample mug** under **Tool**, press **Run local GPU test** and confirm. Run the test once on either device.
 2. Gateway sends its built-in drawing of a blue mug to local ComfyUI. This test uses no personal photo and no OpenRouter credits. It runs the actual shape, texture and export stages with a 3,000-face target, 512 px textures and seed 42. Allow several minutes and keep the PC awake.
-3. On Windows choose **Refresh engines and jobs** to check progress. On Android wait for the test to finish or resume tracking. The sample GLB is available like any other result. Gateway checks the exported mesh and embedded textures before enabling **PNG → textured GLB**. Refresh the other device to see the change.
+3. Windows refreshes active jobs automatically. Choose **Check engines and jobs** to reconnect. On Android wait for the test to finish or resume tracking. The sample GLB is available like any other result. Gateway checks for geometry in the active scene with usable UVs and an embedded base colour texture before enabling **PNG to textured GLB**. If you passed the older, less strict test, run the sample once again after upgrading. Refresh the other device to see the change.
 
 The encrypted test result is shared by the Gateway installation and survives restarts and normal job expiry. Personal job lists stay separate. The check covers the reported GPU and VRAM capacity, local port, reported software versions and startup arguments, selected encoder and generation workflow. Gateway cannot detect a weight replacement that keeps the same filename. Run the test again after changing files or drivers. A new test suspends photo generation until it passes. If it fails or is cancelled, inspect the job message, free GPU memory, check the model folders and rerun. A successful small test cannot guarantee enough memory for every photo or texture size.
 
 ### Run the first generation
 
-Use one centred, well-lit object on a simple background. On Android choose **Create → Add front image → Check Gateway → Run on Gateway**. On Windows choose the generation tool and **Choose file and run locally**, then select a PNG. Local generation takes a picture. For a text concept, make a reference in Image Studio first and check where that reference will be processed.
+Use one centred, well-lit object on a simple background. On Android choose **Create → Add front image → Check Gateway → Run on Gateway**. On Windows choose the generation tool and **Choose PNG and generate**, then select a PNG. Local generation takes a picture. For a text concept, make a reference in Image Studio first and check where that reference will be processed.
 
 Start with **20,000 faces**, **1,024 px textures** and **seed 42**. The native INT8 workflow uses a 512-resolution shape stage, remeshing, triangle reduction, UV unwrapping and texture baking. The target face count is approximate. The final result is a textured GLB. The workflow does not use the high-resolution shape upsampling branch.
 
@@ -84,8 +86,8 @@ On Android open any eligible GLB and select a **Local Gateway tool**. On Windows
 
 | Tool | Result and checks |
 | --- | --- |
-| Render PNG | Cycles still. Try CPU, 512 px and 4 samples on Android first. Auto can use CPU. An explicit GPU request reports an error if no supported Cycles GPU is detected. |
-| Turntable | ZIP of numbered PNG frames, 8–48 frames and up to 1,024 px per frame. Import as an image sequence in a video editor. |
+| Render PNG | Cycles still. Try CPU, 512 px and 4 samples on Android first. Auto can retry on CPU if GPU rendering fails. Check the device and fallback reason in the result. An explicit GPU request fails if the GPU is unavailable. |
+| Turntable | ZIP of numbered PNG frames, 8–48 frames and up to 1,024 px per frame. Open the result on Android to play, pause, scrub or step through the loop. The preview samples large frames to conserve memory. Save the ZIP for full resolution. |
 | Reduce triangles | A lighter GLB. Compare the silhouette and UV seams to the original. |
 | Retopologize | Geometry-only GLB. QuadriFlow may fall back to voxel remeshing. Inspect holes and edges before reuse. GLB exports triangles. |
 | UV unwrap and bake | GLB with a new UV atlas and baked base colour. Keep the source for other material channels. |
@@ -93,12 +95,12 @@ On Android open any eligible GLB and select a **Local Gateway tool**. On Windows
 | USDZ | Blender USD export where available, with a geometry-only fallback when Blender lacks USD support. |
 | STL or 3MF | Geometry in millimetres. Verify scale, watertightness and wall thickness in a slicer before printing. |
 
-On Windows use **Refresh engines and jobs**, select a completed result and choose **Save selected result**. The desktop verifies the byte count and SHA-256 digest and writes a new file under `%USERPROFILE%\Documents\NexusAI-3D`. On Android the result appears in the library after its verified download. Original assets stay separate from new derivatives.
+On Windows use **Check engines and jobs**, select a completed result and choose **Save result**. The desktop verifies the byte count and SHA-256 digest and writes a new file under `%USERPROFILE%\Documents\NexusAI-3D`. On Android the result appears in the library after its verified download. Original assets stay separate from new derivatives.
 
 ## Privacy, recovery and verification
 
 - Gateway stores job records and output chunks encrypted on disk. Terminal records expire after 24 hours. The external ComfyUI installation can retain uploads, history and output independently. Check its local folders when removing sensitive assets. Removing an Android library entry only removes that device’s copy.
-- On a lost connection, reconnect to the original Gateway and owner profile. Resume tracking or refresh the original job before submitting again. Gateway checks a dispatched ComfyUI job by prompt ID after restart. Interrupted Blender work must be started again if marked failed. **Cancel** targets the selected Gateway job. If cancellation is unconfirmed, check the ComfyUI queue on the PC.
+- On a lost connection, reconnect to the original Gateway and owner profile. If a downloaded result is missing, resume tracking to fetch it with the original job ID while it is available. Import missing local originals again. Gateway checks a dispatched ComfyUI job by prompt ID after restart. Interrupted Blender work must be started again if marked failed. **Cancel** targets the selected Gateway job. If cancellation is unconfirmed, check the ComfyUI queue on the PC.
 - If generation is missing, check the server port, filenames, GPU driver and ComfyUI version. If Blender tools are missing, verify its executable path and restart Gateway. If preview fails, export a smaller static GLB with embedded textures. A generated mesh can contain invented hidden surfaces, intersecting triangles or poor edge flow. Check collision, scale, UVs and topology in the destination engine.
 - A useful local acceptance test is to open a known GLB on the phone, render a CPU still, generate from a single PNG, disconnect and reconnect while tracking that same job, then open the exported GLB in Blender. Check materials under changed light and compare triangle count and dimensions. Finally cancel a second job and verify the first file stays usable.
 

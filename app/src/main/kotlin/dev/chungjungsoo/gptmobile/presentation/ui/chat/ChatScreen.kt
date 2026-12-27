@@ -511,7 +511,7 @@ private fun ChatScreenContent(
     var reopenChoice by remember(chatRoom.id, githubDecisionScope) { mutableStateOf<Pair<String, Int>?>(null) }
     val showResearchPanels = researchPanelsVisible(allowResearchPanels, chatToolConfig)
     val context = LocalContext.current
-    val researchLanding = when {
+    val researchLandingCandidate = when {
         !showTopBar || !allowResearchPanels || chatToolConfig.github != null -> false
         startup.visible -> startup.selection.ready && startup.selection.mode == dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH
         startup.destination || !isLoaded || !showResearchPanels || chatRoom.id !in featureSettings.researchChatIds -> false
@@ -813,6 +813,11 @@ private fun ChatScreenContent(
     val chatMeshes = remember(meshJobs, chatRoom.id, chatRoom.createdAt, privateImages, mesh.privateMode) {
         meshJobs.filter { mesh.privateMode == privateImages && it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
     }
+    // A file-only conversation already has a transcript, even before the first text message.
+    val researchLanding = researchLandingCandidate && chatMeshes.isEmpty() && chatImages.isEmpty()
+    LaunchedEffect(mesh.visible) {
+        if (mesh.visible) voiceControls?.pauseCapture?.invoke()
+    }
     val makeMesh: ((String) -> Unit)? = if (privateImages || !meshReady) {
         null
     } else {
@@ -902,24 +907,27 @@ private fun ChatScreenContent(
         githubScrollMode = promptAnchor.mode
         promptAnchorRevision++
     }
-    if (isLoaded && mesh.privateMode == privateImages) {
-        MeshStudio(
-            session = mesh,
-            owner = chatViewModel::prepareStudioRoom,
-            onText = { submitWithPermissions() },
-            onConcept = { description ->
-                studio.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
+    val meshPanel: @Composable ((() -> Unit)?) -> Unit = { sendText ->
+        if (isLoaded && mesh.privateMode == privateImages) {
+            MeshStudio(
+                session = mesh,
+                owner = chatViewModel::prepareStudioRoom,
+                onText = sendText?.takeIf { mesh.draft?.original == chatViewModel.question.text.toString() },
+                onConcept = { description ->
+                    studio.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
+                }
+            ) { row, form ->
+                chatViewModel.studioAccepted(row.roomId, row.title)
+                if (form.composer && chatViewModel.question.text.toString() == form.original) {
+                    chatViewModel.question.edit { replace(0, length, "") }
+                    studio.composer.clear()
+                    form.photos.map { it.path }.filter { it.isNotBlank() }.forEach(chatViewModel::removeSelectedFile)
+                }
+                followChatBottom()
             }
-        ) { row, form ->
-            chatViewModel.studioAccepted(row.roomId, row.title)
-            if (form.composer && chatViewModel.question.text.toString() == form.original) {
-                chatViewModel.question.edit { replace(0, length, "") }
-                studio.composer.clear()
-                form.photos.map { it.path }.filter { it.isNotBlank() }.forEach(chatViewModel::removeSelectedFile)
-            }
-            followChatBottom()
         }
     }
+    if (!researchLanding) meshPanel(submitWithPermissions)
     androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides makeMesh) {
         StudioHost(
             session = studio,
@@ -1176,6 +1184,8 @@ private fun ChatScreenContent(
                     participants = if (startup.visible) startup.selection.profileUids else activePlatformUids,
                     canSend = canUseChat && (!startup.visible || startup.canSubmit),
                     gatewayBlocker = gatewayWriteBlocker,
+                    onMeshes = if (meshReady) ::openMesh else null,
+                    meshPanel = meshPanel,
                     onSubmit = {
                         if (draft.effortPreset == null) {
                             chatViewModel.setConversationResearch(options)
@@ -1915,7 +1925,7 @@ private fun ChatScreenContent(
                                     val hint by remember(chatViewModel) {
                                         derivedStateOf { meshHint(chatViewModel.question.text.toString()) }
                                     }
-                                    if (hint && meshReady) {
+                                    if (hint && meshReady && studio.composer.editingPrompt == null) {
                                         MeshButton { openMesh() }
                                     } else if (canReviewImages) {
                                         StudioComposerControl(chatViewModel.question, studio, privateImages) { checkNotNull(imageForm(true)) }
@@ -1969,7 +1979,7 @@ private fun ChatScreenContent(
                                 }
                             }
                         ) {
-                            if (meshReady && meshCommand(chatViewModel.question.text.toString())) {
+                            if (meshReady && studio.composer.editingPrompt == null && meshCommand(chatViewModel.question.text.toString())) {
                                 openMesh()
                             } else if (!openImages(false)) {
                                 submitWithPermissions()

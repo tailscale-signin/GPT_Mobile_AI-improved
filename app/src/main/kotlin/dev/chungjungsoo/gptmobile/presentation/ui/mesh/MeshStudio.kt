@@ -82,7 +82,10 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("3D Studio  ·  " + (row.engine?.name ?: "On device"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             Text(row.title, maxLines = 2)
-            if (row.active) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (row.active) {
+                val pct = row.percent
+                if (pct == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+            }
             Text(listOfNotNull(row.status, row.percent?.takeIf { row.active }?.let { "$it%" }, row.extension.uppercase().ifEmpty { null }, row.collection.ifBlank { null }, if (row.favourite) "★" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -171,6 +174,7 @@ private fun MeshForm(
     val photos = form.photos
     val generate = form.operation == "generate"
     val settings = form.options
+    var seedText by remember(session.draft?.operation) { mutableStateOf(settings.seed.toString()) }
     val permission = "android.permission.ACCESS_LOCAL_NETWORK"
     val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) session.discover(false) else session.error = "Allow local network access to reach Gateway."
@@ -232,7 +236,7 @@ private fun MeshForm(
             when {
                 !generate -> form.source != null
                 engine.cloud -> engine.price(photos.size).isNotEmpty() && (photos.isNotEmpty() || form.text.isNotBlank()) && (photos.size <= 1 || engine.multi)
-                else -> photos.size == 1
+                else -> photos.size == 1 && seedText.toIntOrNull() == settings.seed
             }
         Text(
             engine.name + " · " + when {
@@ -260,7 +264,19 @@ private fun MeshForm(
             }) { "$it px" }
         }
         if (!engine.cloud && generate) {
-            OutlinedTextField(settings.seed.toString(), { it.toIntOrNull()?.takeIf { n -> n >= 0 }?.let { n -> session.draft = form.copy(options = settings.copy(seed = n)) } }, label = { Text("Seed") }, singleLine = true)
+            OutlinedTextField(
+                value = seedText,
+                onValueChange = { value ->
+                    if (value.length <= 10 && value.all { it in '0'..'9' }) {
+                        seedText = value
+                        value.toIntOrNull()?.let { session.draft = form.copy(options = settings.copy(seed = it)) }
+                    }
+                },
+                label = { Text("Seed") },
+                singleLine = true,
+                isError = seedText.toIntOrNull() == null
+            )
+            if (seedText.toIntOrNull() == null) Text("Enter a seed from 0 to 2147483647.")
         }
         if (form.operation in setOf("render", "turntable")) {
             Choices("Render device", listOf("auto", "gpu", "cpu"), settings.device, { session.draft = form.copy(options = settings.copy(device = it)) }) { it.uppercase() }
@@ -325,6 +341,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         val file = store.artifact(row)
         when (row.extension) {
             "glb" -> MeshViewer(file, Modifier.fillMaxWidth())
+            "zip" -> if (row.operation == "turntable") MeshTurntable(file, row.options)
             "png" -> StudioPreview(file.path, row.title, Modifier.fillMaxWidth().height(240.dp), edge = 1024)
         }
         Text(row.receipt, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)

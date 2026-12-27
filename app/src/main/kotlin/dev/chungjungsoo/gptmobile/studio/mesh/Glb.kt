@@ -40,7 +40,7 @@ internal data class GlbScene(
 
 internal data class GlbTexture(val image: Int, val wrapS: Int, val wrapT: Int)
 
-internal data class GlbPart(val vertices: FloatBuffer, val indices: IntBuffer, val surface: GlbSurface)
+internal data class GlbPart(val vertices: FloatBuffer, val indices: IntBuffer, val surface: GlbSurface, val hasUv: Boolean)
 
 internal data class GlbSurface(
     val color: FloatArray,
@@ -365,7 +365,7 @@ private class GlbReader(private val root: JsonObject, private val data: ByteBuff
         if (points != null && faces != null) {
             points.rewind()
             faces.rewind()
-            parts += GlbPart(points, faces, surface)
+            parts += GlbPart(points, faces, surface, uv != null)
         }
     }
 }

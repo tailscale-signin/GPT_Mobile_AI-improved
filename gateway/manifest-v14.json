@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.8",
   "schemaVersion": 1,
-  "sourceCommit": "38254e9b950233fb507d5990e84a528ec8a5727f",
+  "sourceCommit": "5d510bd69f49b54e2d03ff755353d064ed13c1ef",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -201,7 +201,7 @@
     "desktop/conversation_client.py": "0093f64c4f10b10f7fc6c1f5b139df370997658911b292a62ac44ebeb32a87d1",
     "desktop/dashboard.py": "445fb6e0e38d990fa00e5cd2ce23f0857b955799edf9a540f25470668b9740d4",
     "desktop/dashboard_model.py": "00a5e6b80b142d54c0c9f7a0191a3ba8eb5c967c1f28adeb40afe266e0fc741d",
-    "desktop/development_profiles.py": "97eeae2fec1280bd843508065eefd5dfadfb15812a61e22d6bb40fe19fd2fb5d",
+    "desktop/development_profiles.py": "c943a1cd83701e4593733af5d237f4ae8ee0f19661bbe4b776abedd0431cdce7",
     "desktop/engineering_composer.py": "3b5e48078ccdca4e2b7b100e2ffc2f0bfbaa685e36795800ff0b886c1b02598c",
     "desktop/engineering_setup.py": "540d2dabd25624fc4fe77c88e9016d0cb04e33365792bfcc72ab432c91460539",
     "desktop/engineering_setup_panel.py": "fcb491bd6a0a381d9789cc6f04d3d9ece18f70f2fe09a692c6d7f86752e39b91",

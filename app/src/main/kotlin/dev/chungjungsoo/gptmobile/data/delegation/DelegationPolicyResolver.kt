@@ -127,7 +127,7 @@ object DelegationPolicyResolver {
             if (primary == null) appendLine("Primary not selected here; role conflicts and independence must be checked for the actual chat.")
             when {
                 !policy.enabled -> appendLine("ULTRA is off.")
-                custom -> appendLine(admission?.explanation ?: "Select a primary profile to check helpers and review for each step.")
+                custom -> appendLine(admission?.explanation ?: DelegationAdmissionResolver.requiredPlanIssue(policy) ?: "Select a primary profile to check helpers and review for each step.")
                 else -> {
                     val selected = if (admission != null) {
                         appendLine(admission.explanation)

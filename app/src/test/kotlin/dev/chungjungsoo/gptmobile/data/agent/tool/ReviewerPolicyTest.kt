@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import org.junit.Assert.assertEquals
@@ -28,6 +29,38 @@ class ReviewerPolicyTest {
         reviewMode = DelegationReviewMode.REQUIRED,
         taskPlan = DelegationTaskPlan(steps = listOf(DelegationPlanStep("extract", workerUid = pinned.uid, outputTokens = 256)))
     ).withRemoteWorkersAllowed(true).normalized()
+
+    @Test fun requiredPlanBudgetMatchesBothPreviewsAndDoesNotBlockOptionalWork() {
+        val first = custom.taskPlan.steps.single().copy(role = DelegationTemplate.Role.STRUCTURED_COMPARISON)
+        val second = first.copy(id = "check", dependsOn = listOf(first.id))
+        val short = custom.copy(taskPlan = DelegationTaskPlan(steps = listOf(first, second)), maxLocalModelCalls = 3)
+        val denied = DelegationAdmissionResolver.resolvePreparation(short, pool, writer)
+        assertTrue(denied.blocked)
+        assertNull(denied.worker)
+        assertTrue("at least 4 specialist calls" in denied.explanation)
+        assertTrue(denied.explanation in DelegationPolicyResolver.preview(short, pool))
+        assertTrue(denied.explanation in DelegationPolicyResolver.preview(short, pool, writer))
+        assertFalse(DelegationAdmissionResolver.resolvePreparation(short.copy(maxLocalModelCalls = 4), pool, writer).blocked)
+        assertFalse(DelegationAdmissionResolver.resolvePreparation(short.copy(reviewMode = DelegationReviewMode.BEST_EFFORT), pool, writer).blocked)
+        assertNull(DelegationAdmissionResolver.requiredPlanIssue(short.copy(enabled = false)))
+        assertNull(DelegationAdmissionResolver.requiredPlanIssue(short.copy(taskPlan = short.taskPlan.copy(ultra = true))))
+    }
+
+    @Test fun requiredResearchUsesDependencyOrderAndAllowsRetainedEvidence() {
+        val research = custom.taskPlan.steps.single()
+        val compare = research.copy(id = "compare", role = DelegationTemplate.Role.STRUCTURED_COMPARISON, dependsOn = listOf(research.id))
+        val researchFirst = custom.copy(taskPlan = DelegationTaskPlan(steps = listOf(compare, research)), maxLocalModelCalls = 3)
+        assertNull(DelegationAdmissionResolver.requiredPlanIssue(researchFirst))
+        val researchLast = researchFirst.copy(
+            taskPlan = DelegationTaskPlan(steps = listOf(research.copy(dependsOn = listOf(compare.id)), compare.copy(dependsOn = emptyList())))
+        )
+        assertTrue("at least 4 specialist calls" in DelegationAdmissionResolver.requiredPlanIssue(researchLast).orEmpty())
+        val disabled = researchFirst.copy(researchEnabled = false)
+        assertTrue("Specialist web research" in DelegationAdmissionResolver.resolvePreparation(disabled, pool, writer).explanation)
+        val two = researchFirst.copy(taskPlan = DelegationTaskPlan(steps = listOf(research, research.copy(id = "more"))), maxCallsPerTurn = 1)
+        assertTrue("2 research requests" in DelegationAdmissionResolver.resolvePreparation(two, pool, writer).explanation)
+        assertNull(DelegationAdmissionResolver.requiredPlanIssue(two.copy(maxCallsPerTurn = 2)))
+    }
 
     @Test fun customStepReservesItsOwnReviewerWithoutChangingSingleHelperAdmission() {
         val single = DelegationAdmissionResolver.resolve(custom, pool, writer)

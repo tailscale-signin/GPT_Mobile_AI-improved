@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "In Ultra → Team and limits, check how many calls your custom plan needs for required review. If the limits are too low, Ultra explains what to change before the first specialist runs.",
     "In Virtual Assistant → Personalization, turn on Predict my next reply and Learn my wording. Press Space to insert a suggestion, edit it and tap Send when ready. Private and temporary chats stay excluded.",
     "GitHub chat opens with the header collapsed. Tap a reply to see how long it took.",
     "In Settings → Gateway, tap a nearby PC and compare the three groups on both screens. Choose Approve and remember on Windows to pair without typing a code.",

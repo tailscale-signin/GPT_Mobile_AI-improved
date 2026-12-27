@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import kotlin.math.roundToInt
@@ -88,9 +90,12 @@ internal fun UltraLimitControls(
             modifier = Modifier.testTag("delegation_advanced")
         )
         val teamCalls = if (config.reviewerEnabled) 3 else 2
-        if (config.enabled && (config.effectiveLocalModelCalls() < teamCalls || config.maxOutputTokens < 128)) {
+        val planIssue = remember(config) { DelegationAdmissionResolver.requiredPlanIssue(config) }
+        val teamIssue = config.enabled && (config.effectiveLocalModelCalls() < teamCalls || config.maxOutputTokens < 128)
+        if (planIssue != null || teamIssue) {
             Text(
-                "Profile teams need at least $teamCalls calls and 128 output tokens per call. Check Calls and tokens.",
+                planIssue ?: "Profile teams need at least $teamCalls calls and 128 output tokens per call. Check Calls and tokens.",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall
             )

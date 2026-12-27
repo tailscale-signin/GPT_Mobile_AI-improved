@@ -26,6 +26,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanStep
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationTemplate
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
@@ -292,6 +296,26 @@ class UltraLimitControlsTest {
         set.performClick()
         compose.onNodeWithText("2 min 7 s").assertIsDisplayed()
         compose.runOnIdle { assertEquals(initial.copy(preparationTimeoutSeconds = 127), settings) }
+    }
+
+    @Test fun requiredReviewWarningClearsOnlyAfterSavingEnoughCalls() {
+        val step = DelegationPlanStep("first", DelegationTemplate.Role.STRUCTURED_COMPARISON)
+        settings = initial.copy(
+            taskPlan = DelegationTaskPlan(steps = listOf(step, step.copy(id = "second"))),
+            reviewMode = DelegationReviewMode.REQUIRED,
+            maxLocalModelCalls = 3
+        ).normalized()
+        show()
+        val warning = compose.onNodeWithText("at least 4 specialist calls", substring = true)
+        warning.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("delegation_advanced").performScrollTo().performClick()
+        compose.onNodeWithText("Calls and tokens").performScrollTo().performClick()
+        compose.onNodeWithText("Specialist calls per turn").performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_number_input").performTextReplacement("4")
+        compose.onNodeWithTag("ultra_number_cancel").performClick()
+        warning.assertExists()
+        editNumber("Specialist calls per turn", 4)
+        warning.assertDoesNotExist()
     }
 
     @Test fun profileTeamWarningTracksReviewerAndMinimumOutputLimit() {

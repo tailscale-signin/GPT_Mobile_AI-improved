@@ -1658,6 +1658,9 @@ internal class LocalDelegationCoordinator(
         } catch (_: IllegalArgumentException) {
             return LocalResearchResult("[UNVERIFIED] Invalid task plan; review its steps and dependencies.", 0, 0, 0, LocalResearchOutcome.FAILED)
         }
+        dev.chungjungsoo.gptmobile.data.delegation.DelegationAdmissionResolver.requiredPlanIssue(config)?.let { issue ->
+            return LocalResearchResult("[REVIEW_REJECTED] $issue", 0, 0, 0, LocalResearchOutcome.FAILED)
+        }
         val deployments = profiles().sortedBy { it.uid }.joinToString { it.uid + ":" + dev.chungjungsoo.gptmobile.data.delegation.CanonicalModelIdentity.resolve(it).deployment }
         val fingerprint = plan.fingerprint(kotlinx.serialization.json.Json.encodeToString(ModelDelegationSettings.serializer(), config) + deployments + dev.chungjungsoo.gptmobile.data.research.researchHash(task))
         val journal = researchJournal

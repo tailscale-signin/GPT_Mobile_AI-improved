@@ -560,6 +560,16 @@ class LocalDelegationCoordinatorTest {
         val short = run(policy.copy(maxLocalModelCalls = 1), team, true).prepare(task, emptyList(), "short")
         assertEquals(LocalResearchOutcome.FAILED, short.outcome)
         assertTrue(calls.isEmpty())
+        saved = null
+        val twoSteps = policy.copy(
+            taskPlan = policy.taskPlan.copy(steps = listOf(step, step.copy(id = "check", dependsOn = listOf(step.id)))),
+            maxLocalModelCalls = 3
+        )
+        val insufficient = run(twoSteps, team, true).prepare(task, emptyList(), "underfunded")
+        assertEquals(LocalResearchOutcome.FAILED, insufficient.outcome)
+        assertTrue("at least 4 specialist calls" in insufficient.handoff)
+        assertTrue(calls.isEmpty())
+        assertNull(saved)
         val failed = run(policy, team, false).prepare(task, emptyList(), "malformed")
         assertEquals(LocalResearchOutcome.FAILED, failed.outcome)
         assertTrue(failed.handoff.startsWith("[REVIEW_REJECTED]"))

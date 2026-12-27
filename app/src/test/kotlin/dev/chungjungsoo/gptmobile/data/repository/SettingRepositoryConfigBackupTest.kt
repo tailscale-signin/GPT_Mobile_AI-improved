@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatPlatformModelV2Dao
+import dev.chungjungsoo.gptmobile.data.database.dao.EnabledPlatformRoute
 import dev.chungjungsoo.gptmobile.data.database.dao.PlatformV2Dao
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatPlatformModelV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
@@ -158,6 +159,11 @@ private class BackupFakeSecretVault : SecretVault {
 private class BackupFakePlatformV2Dao(
     val platforms: MutableList<PlatformV2> = mutableListOf()
 ) : PlatformV2Dao {
+    override suspend fun hasPlatforms(): Boolean = platforms.isNotEmpty()
+    override suspend fun enabledPlatforms(): List<PlatformV2> = platforms.filter { it.enabled }
+    override suspend fun enabledPlatformRoutes(freeConnectionUid: String): List<EnabledPlatformRoute> =
+        enabledPlatforms().map { EnabledPlatformRoute(it.compatibleType, it.apiUrl) }
+    override suspend fun platformsWithLegacyTokens(): List<PlatformV2> = platforms.filter { it.token != null }
     override suspend fun getPlatforms(): List<PlatformV2> = platforms.toList()
 
     override fun observePlatforms(): Flow<List<PlatformV2>> = flowOf(platforms.toList())

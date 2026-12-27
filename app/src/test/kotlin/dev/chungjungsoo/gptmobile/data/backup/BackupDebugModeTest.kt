@@ -59,6 +59,24 @@ class BackupDebugModeTest {
     }
 
     @Test
+    fun recoveryReusesUnchangedSettingsAndReadsRestoredValuesImmediately() = fixture { _, settings ->
+        val raw = """{ "freeCatalogVersion": 3, "futureOption": true }"""
+        edit {
+            it[theme] = 2
+            it[features] = raw
+        }
+        val first = settings.getFeatureSettings()
+        assertEquals(3, first.freeCatalogVersion)
+        assertTrue(first === settings.mutateFeatureSettings { it.copy() })
+        assertEquals(raw, data.first()[features])
+        edit { it[features] = """{"freeCatalogVersion":7}""" }
+        assertEquals(7, settings.getFeatureSettings().freeCatalogVersion)
+        edit { it[features] = "{" }
+        assertTrue(runCatching { settings.mutateFeatureSettings { it.copy(freeCatalogVersion = 9) } }.isFailure)
+        assertEquals("{", data.first()[features])
+    }
+
+    @Test
     fun restoringOldSettingsKeepsTheLocalSwitchInAllFourCombinations() = fixture { backup, settings ->
         for (local in listOf(true, false)) {
             for (archived in listOf(false, true)) {

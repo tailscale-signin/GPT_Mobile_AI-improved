@@ -141,6 +141,15 @@ class SettingRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun hasSavedPlatformV2(): Boolean = platformV2Dao.hasPlatforms()
+
+    override suspend fun hasEnabledPlatformV2(): Boolean =
+        platformV2Dao.enabledPlatformRoutes(dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog.CONNECTION_UID).any { route ->
+            // A newly restored profile may not have passed the next startup's retirement sweep yet.
+            val provider = FreeAiProvider.fromApiUrl(route.apiUrl)
+            provider?.isRetired != true && (route.compatibleType != ClientType.FREE || provider != null)
+        }
+
     override suspend fun fetchPlatformV2s(): List<PlatformV2> {
         val cached = platformV2Cache.get()
         if (cached != null) return cached
@@ -191,16 +200,16 @@ class SettingRepositoryImpl @Inject constructor(
     }
 
     private suspend fun migrateAssistPermissions(settings: AppFeatureSettings): AppFeatureSettings {
-        val profiles = platformV2Dao.getPlatforms()
         val selected = settings.localAssistPolicy.profileUid
         if (settings.localAssistPolicy.permissionVersion >= 1 &&
             settings.settingsHome.schemaVersion >= 2 &&
             settings.llamaReasoningMigrationVersion >= 1 &&
             settings.githubCopilotDefaultsVersion >= dev.chungjungsoo.gptmobile.data.github.GitHubCopilotDefaults.VERSION &&
-            (selected == null || profiles.any { it.uid == selected })
+            (selected == null || platformV2Dao.getPlatformByUid(selected) != null)
         ) {
             return settings
         }
+        val profiles = platformV2Dao.getPlatforms()
         return settingDataSource.mutateFeatureSettings { current ->
             normalizeFeatureReferences(current, profiles)
         }
@@ -287,10 +296,16 @@ class SettingRepositoryImpl @Inject constructor(
     override suspend fun ensureFreeModels() = connectionMutation.withLock {
         val catalog = dev.chungjungsoo.gptmobile.data.free.FreeModelCatalog
         val settings = settingDataSource.getFeatureSettings()
+        val enabled = platformV2Dao.enabledPlatforms()
+        val byUid = if (settings.freeCatalogVersion < catalog.VERSION || enabled.any { it.providerConnectionUid != null }) {
+            providerConnectionDao.getConnections().associateBy { it.uid }
+        } else {
+            emptyMap()
+        }
         // Run independently of the version marker: restores must not revive retired routes.
-        platformV2Dao.getPlatforms().filter { it.enabled }.forEach { stored ->
+        enabled.forEach { stored ->
             val resolved = try {
-                resolvePlatformToken(stored)
+                resolvePlatformToken(stored, byUid)
             } catch (_: IllegalArgumentException) {
                 platformV2Dao.editPlatform(stored.copy(enabled = false))
                 return@forEach
@@ -301,7 +316,7 @@ class SettingRepositoryImpl @Inject constructor(
         }
         invalidatePlatformCache()
         if (settings.freeCatalogVersion >= catalog.VERSION) return@withLock
-        val connections = providerConnectionDao.getConnections().filter { it.compatibleType == ClientType.FREE }
+        val connections = byUid.values.filter { it.compatibleType == ClientType.FREE }
         val unified = ProviderConnection(uid = catalog.CONNECTION_UID, name = catalog.NAME, compatibleType = ClientType.FREE, apiUrl = FreeAiProvider.default.apiUrl)
         providerConnectionDao.upsert(unified)
         val profiles = platformV2Dao.getPlatforms()
@@ -311,9 +326,10 @@ class SettingRepositoryImpl @Inject constructor(
             val provider = FreeAiProvider.fromApiUrl(endpoint) ?: return@forEach
             platformV2Dao.editPlatform(securePlatform(provider.applyTo(profile.copy(apiUrl = endpoint)).copy(providerConnectionUid = unified.uid, enabled = profile.enabled && !(settings.freeCatalogVersion < 2 && provider.isDemo && profile.uid == "builtin-free-porchlm"))))
         }
+        // Re-read once after reparenting. Each seed has its own UID and provider.
+        val current = if (settings.freeCatalogVersion < 2) platformV2Dao.getPlatforms() else emptyList()
         FreeAiProvider.active.filter { settings.freeCatalogVersion < 2 }.forEach { provider ->
             val uid = "builtin-free-${provider.name.lowercase()}"
-            val current = platformV2Dao.getPlatforms()
             if (current.none { it.uid == uid || it.compatibleType == ClientType.FREE && FreeAiProvider.fromApiUrl(it.apiUrl) == provider }) {
                 platformV2Dao.addPlatform(provider.applyTo(PlatformV2(uid = uid, name = provider.displayName, enabled = dev.chungjungsoo.gptmobile.data.permissions.ProviderPrivacyPolicy.forProvider(provider).enabledByDefault && provider.isAvailable, providerConnectionUid = unified.uid, timeout = 300)))
             }
@@ -330,7 +346,7 @@ class SettingRepositoryImpl @Inject constructor(
         // Migration is one-way. Once V2 profiles exist, never replace them with
         // legacy DataStore state: doing so can destroy user-edited profiles,
         // credentials, tool bindings, and per-profile settings on a later startup.
-        if (platformV2Dao.getPlatforms().isNotEmpty()) {
+        if (hasSavedPlatformV2()) {
             return
         }
 
@@ -387,7 +403,7 @@ class SettingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun migrateSecrets(): List<SecretMigrationError> = buildList {
-        platformV2Dao.getPlatforms().forEach { platform ->
+        platformV2Dao.platformsWithLegacyTokens().forEach { platform ->
             val plaintext = platform.token ?: return@forEach
             val source = "profile:${platform.uid}"
             try {

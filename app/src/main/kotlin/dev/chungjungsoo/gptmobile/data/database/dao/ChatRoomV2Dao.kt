@@ -15,6 +15,10 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 @Dao
 interface ChatRoomV2Dao : RunPolicySnapshotAccess {
 
+    // Recovery needs membership across both active and archived rooms, never drafts or sort order.
+    @Query("SELECT chat_id FROM chats_v2")
+    suspend fun existingChatIds(): List<Int>
+
     @Query("SELECT EXISTS(SELECT 1 FROM chats_v2 LIMIT 1)")
     suspend fun hasSavedChats(): Boolean
 

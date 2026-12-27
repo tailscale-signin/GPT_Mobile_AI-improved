@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
@@ -55,7 +57,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
     private var lastOAuthCallback: String? = null
     private var lastOAuthLaunchUri: String? = null
     private var lastOAuthLaunchTime: Long = 0L
-    private var startupLauncherEntryPending = false
+    private var startupLauncherEntryPending by mutableStateOf(false)
 
     @Volatile
     private var keepSplashOnScreen = true
@@ -66,6 +68,9 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        (application as? dev.chungjungsoo.gptmobile.presentation.GPTMobileApp)?.startupDisplay?.let { display ->
+            fullyDrawnReporter.addOnReportDrawnListener(display::onDrawn)
+        }
         startupLauncherEntryPending = savedInstanceState == null &&
             (intent?.action == Intent.ACTION_MAIN || intent?.action == null) &&
             intent?.data == null
@@ -77,11 +82,15 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
         setContent {
+            val isReady by mainViewModel.isReady.collectAsStateWithLifecycle()
+            val startupError by mainViewModel.startupError.collectAsStateWithLifecycle()
+            // The system splash already covers recovery. Avoid building a second hidden
+            // theme, spinner and report host. A retry after an error still shows progress.
+            if (!isReady && startupError == null && keepSplashOnScreen) return@setContent
+
             val navController = rememberNavController()
             val currentEntry = navController.currentBackStackEntryAsState().value
             val currentRoute = currentEntry?.destination?.route
-            val isReady by mainViewModel.isReady.collectAsStateWithLifecycle()
-            val startupError by mainViewModel.startupError.collectAsStateWithLifecycle()
             LaunchedEffect(currentRoute) {
                 if (shouldCompleteIssueReportSetup(currentRoute)) issueReportViewModel.completeSetup()
             }
@@ -119,6 +128,7 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                                             SetupNavGraph(
                                                 navController = navController,
                                                 startDestination = startup.startDestination,
+                                                launcherPending = { startupLauncherEntryPending },
                                                 toolConnectionsViewModel = toolConnectionsViewModel,
                                                 onLaunchOAuth = ::launchOAuth,
                                                 onReportIssue = openReport,
@@ -129,14 +139,16 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                                 }
                             }
                             LaunchedEffect(navController) {
+                                // The adaptive shell can install its graph during measurement.
+                                navController.currentBackStackEntryFlow.first()
                                 val openStartup = startup == MainViewModel.SplashEvent.OpenHome &&
                                     shouldOpenStartupChat(
                                         startupLauncherEntryPending,
                                         navController.currentDestination?.route,
                                         mainViewModel.pendingNavigation.value.isNotEmpty()
                                     )
-                                startupLauncherEntryPending = false
                                 if (openStartup) navController.navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
+                                startupLauncherEntryPending = false
                                 navController.observeNotificationDeepLinks()
                                 keepSplashOnScreen = false
                                 androidx.compose.runtime.withFrameNanos { }

@@ -118,6 +118,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -597,11 +598,18 @@ class ChatViewModel @Inject constructor(
     private val _chatPlatformModels = MutableStateFlow<Map<String, String>>(emptyMap())
     val chatPlatformModels = _chatPlatformModels.asStateFlow()
 
-    private val _catalogEntries = MutableStateFlow<List<CatalogEntry>>(emptyList())
-    val catalogEntries = _catalogEntries.asStateFlow()
+    // Only the model picker needs the bundled catalog. Share its first read across reopenings.
+    val catalogEntries: StateFlow<List<CatalogEntry>> = flow {
+        emit(modelCatalogRepository.getCachedVisibleEntries())
+    }.catch { failure ->
+        if (failure is CancellationException || failure !is Exception) throw failure
+        // Downloaded models still have stable IDs when their display names cannot be read.
+        android.util.Log.w("ChatViewModel", "Local model names unavailable")
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
     val downloadedLocalModels: StateFlow<List<DownloadedLocalModelOption>> = combine(
         localModelRepository.observeAll(),
-        _catalogEntries
+        catalogEntries
     ) { models, catalog ->
         val names = catalog.associate { it.id to it.displayName }
         models.filter { it.status == LocalModelStatus.READY }.map { model ->
@@ -1079,10 +1087,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             toolApprovals?.answers?.collect { recordAnswer(it.approval.previewQuestion(), it.choice) }
         }
-        loadAvailableChatTools()
-        viewModelScope.launch {
-            _catalogEntries.value = modelCatalogRepository.getCachedVisibleEntries()
-        }
+        // Startup restores its profile and privacy lock before loading tools in restoreStartupSelection.
+        if (!startupDestination) loadAvailableChatTools()
     }
 
     private fun observeSelectedGatewayModels() {

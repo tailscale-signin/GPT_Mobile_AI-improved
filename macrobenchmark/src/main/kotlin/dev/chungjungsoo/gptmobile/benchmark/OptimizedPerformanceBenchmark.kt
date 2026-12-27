@@ -6,7 +6,6 @@ import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
-import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -25,7 +24,7 @@ class OptimizedPerformanceBenchmark {
     @Test fun coldStartWithoutProfile() = coldStart(false)
 
     @Test fun coldStartWithProfile() = coldStart(true)
-    private fun coldStart(profile: Boolean) = benchmark.measureRepeated(benchmarkTargetPackage(), listOf(StartupTimingMetric()), mode(profile), startupMode = StartupMode.COLD, iterations = 10, setupBlock = { pressHome() }) { startActivityAndWait() }
+    private fun coldStart(profile: Boolean) = benchmark.measureLauncherStart(StartupMode.COLD, mode(profile))
 
     @Test fun longChatWithoutProfile() = longChat(false)
 

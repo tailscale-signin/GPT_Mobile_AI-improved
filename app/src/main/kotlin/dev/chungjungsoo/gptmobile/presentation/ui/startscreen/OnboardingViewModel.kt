@@ -43,7 +43,7 @@ internal class OnboardingViewModel @Inject constructor(
         val hasLocalData = try {
             profiles.read {
                 chats.hasSavedChats() ||
-                    settings.fetchPlatformV2s().isNotEmpty() ||
+                    settings.hasSavedPlatformV2() ||
                     settings.fetchProviderConnections().isNotEmpty() ||
                     backups.hasSavedSettings() ||
                     settings.fetchPlatforms().any { it.enabled || it.token != null }

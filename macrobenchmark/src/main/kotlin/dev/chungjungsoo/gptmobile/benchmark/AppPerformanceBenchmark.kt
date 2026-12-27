@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,11 +22,39 @@ import org.junit.runner.RunWith
 private val PACKAGE get() = benchmarkTargetPackage()
 private fun fixture(stream: Boolean = false) = Intent().setComponent(ComponentName(PACKAGE, "dev.chungjungsoo.gptmobile.presentation.ui.benchmark.ChatBenchmarkActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("stream", stream)
 
+/** Keep the trace open through the real launch controls, including on a fresh installation. */
+internal fun MacrobenchmarkRule.measureLauncherStart(start: StartupMode, compilation: CompilationMode) {
+    val target = PACKAGE
+    val ready = By.res(Pattern.compile("introduction_continue|chat_message_input")).pkg(target).enabled(true)
+    val picker = By.res("chat_startup_profile_picker").pkg(target).enabled(true)
+    var firstControl: String? = null
+    measureRepeated(
+        packageName = target,
+        metrics = listOf(StartupTimingMetric()),
+        compilationMode = compilation,
+        startupMode = start,
+        iterations = 10,
+        setupBlock = { pressHome() }
+    ) {
+        startActivityAndWait()
+        val control = checkNotNull(device.wait(Until.findObject(ready), 15_000)?.resourceName) {
+            "Launcher did not reach an enabled introduction or chat input. Check recovery, setup and migration."
+        }
+        check(firstControl == null || firstControl == control) { "Launcher destination changed during sampling." }
+        firstControl = control
+        if (control == "chat_message_input") {
+            check(device.wait(Until.hasObject(picker), 10_000)) { "Startup profile selection never became interactive." }
+        }
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class AppPerformanceBenchmark {
     @get:Rule val benchmark = MacrobenchmarkRule()
 
-    @Test fun coldStart() = benchmark.measureRepeated(PACKAGE, listOf(StartupTimingMetric()), CompilationMode.None(), startupMode = StartupMode.COLD, iterations = 10, setupBlock = { pressHome() }) { startActivityAndWait() }
+    @Test fun coldStart() = benchmark.measureLauncherStart(StartupMode.COLD, CompilationMode.None())
+
+    @Test fun warmStart() = benchmark.measureLauncherStart(StartupMode.WARM, CompilationMode.None())
 
     @OptIn(ExperimentalMetricApi::class)
     @Test

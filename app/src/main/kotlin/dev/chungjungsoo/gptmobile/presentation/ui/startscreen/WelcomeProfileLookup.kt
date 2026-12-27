@@ -18,7 +18,7 @@ internal class WelcomeProfileLookup(private val scope: CoroutineScope) {
     private var active: Job? = null
 
     suspend fun destination(progress: OnboardingProgress, settings: SettingRepository): WelcomeDestination = read {
-        val hasProfiles = settings.fetchPlatformV2s().any { it.enabled }
+        val hasProfiles = settings.hasEnabledPlatformV2()
         val hasLegacyProfiles = !hasProfiles && settings.fetchPlatforms().any { it.enabled || it.token != null }
         welcomeDestination(progress, hasProfiles, hasLegacyProfiles)
     }

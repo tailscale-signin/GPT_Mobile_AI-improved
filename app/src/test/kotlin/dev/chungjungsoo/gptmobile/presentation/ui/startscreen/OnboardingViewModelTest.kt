@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.startscreen
 
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
-import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.dto.Platform
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
@@ -113,7 +112,8 @@ class OnboardingViewModelTest {
         assertFalse(progress.completed)
         assertEquals(emptyList<WelcomeDestination>(), destinations)
 
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Restored"))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
         read.complete(progress)
         advanceUntilIdle()
         assertEquals(listOf(WelcomeDestination.HOME), destinations)
@@ -123,10 +123,12 @@ class OnboardingViewModelTest {
     }
 
     @Test fun restoredDisabledProfileCountsAsLocalDataButNeedsSetup() = runTest(dispatcher) {
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Free", enabled = false))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns false
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()
         assertEquals(true, model.state.value.hasLocalData)
+        coVerify(exactly = 0) { settings.fetchPlatformV2s() }
         var destination: WelcomeDestination? = null
         model.restored { destination = it }
         advanceUntilIdle()
@@ -134,7 +136,8 @@ class OnboardingViewModelTest {
     }
 
     @Test fun enabledRestoredProfileGoesHomeWithoutReadingLegacyCredentials() = runTest(dispatcher) {
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Restored"))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
         coEvery { settings.fetchPlatforms() } throws IllegalStateException("Unavailable vault")
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()
@@ -143,6 +146,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(WelcomeDestination.HOME), destinations)
         coVerify(exactly = 0) { settings.fetchPlatforms() }
+        coVerify(exactly = 0) { settings.fetchPlatformV2s() }
     }
 
     @Test fun restoredLegacyCredentialsStillOpenMigration() = runTest(dispatcher) {
@@ -191,9 +195,9 @@ class OnboardingViewModelTest {
         model.openBackupRestore {}
         advanceUntilIdle()
         val release = CompletableDeferred<Unit>()
-        coEvery { settings.fetchPlatformV2s() } coAnswers {
+        coEvery { settings.hasSavedPlatformV2() } coAnswers {
             withContext(NonCancellable) { release.await() }
-            emptyList()
+            false
         }
         val destinations = mutableListOf<WelcomeDestination>()
         try {
@@ -212,7 +216,8 @@ class OnboardingViewModelTest {
         }
         assertEquals(true, model.state.value.hasLocalData)
         assertEquals(emptyList<WelcomeDestination>(), destinations)
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Recovered"))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
         model.finishAndRoute { destinations.add(it) }
         advanceUntilIdle()
         assertEquals(listOf(WelcomeDestination.HOME), destinations)
@@ -221,7 +226,8 @@ class OnboardingViewModelTest {
     @Test fun turningTheOnlyFreeProfileOffReturnsToSetup() = runTest(dispatcher) {
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Free", enabled = false))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns false
         var destination: WelcomeDestination? = null
         model.finishAndRoute { destination = it }
         advanceUntilIdle()
@@ -231,7 +237,8 @@ class OnboardingViewModelTest {
     @Test fun aProfileConnectedDuringTheTourOpensChatWithoutRepeatingSetup() = runTest(dispatcher) {
         val model = OnboardingViewModel(store, settings, chats, backups)
         advanceUntilIdle()
-        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "created-during-tour", name = "My AI"))
+        coEvery { settings.hasSavedPlatformV2() } returns true
+        coEvery { settings.hasEnabledPlatformV2() } returns true
         var destination: WelcomeDestination? = null
         model.finishAndRoute { destination = it }
         advanceUntilIdle()

@@ -30,6 +30,8 @@ import kotlinx.serialization.json.Json
 class SettingDataSourceImpl @Inject constructor(
     private val dataStore: DataStore<Preferences>
 ) : SettingDataSource {
+    private val featureSnapshots = SettingsSnapshotCache(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode)
+
     val apiStatusMap = mapOf(
         ApiType.OPENAI to booleanPreferencesKey("openai_status"),
         ApiType.ANTHROPIC to booleanPreferencesKey("anthropic_status"),
@@ -163,11 +165,17 @@ class SettingDataSourceImpl @Inject constructor(
         dataStore.edit { pref ->
             // Do not overwrite malformed/future configuration with defaults on an edit.
             val raw = pref[featureSettingsKey]
-            val current = raw?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode) ?: AppFeatureSettings()
+            val current = raw?.let { featureSnapshots.read(it) } ?: AppFeatureSettings()
             val next = transform(current).advanceAssistEpoch(current)
-            val encoded = dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson.merge(raw, current, next)
-            pref[featureSettingsKey] = encoded
-            result = dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson.decode(encoded)
+            // Recovery commonly finds no dangling conversations. Keep the original bytes,
+            // including unknown fields, and avoid re-encoding the entire settings history.
+            if (raw != null && next == current) {
+                result = current
+            } else {
+                val encoded = dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson.merge(raw, current, next)
+                pref[featureSettingsKey] = encoded
+                result = featureSnapshots.read(encoded)
+            }
         }
         return checkNotNull(result)
     }
@@ -256,7 +264,7 @@ class SettingDataSourceImpl @Inject constructor(
     override fun observeFeatureSettings(): Flow<AppFeatureSettings> = dataStore.data
         .map { it[featureSettingsKey] }
         .distinctUntilChanged()
-        .map { raw -> raw?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode) ?: AppFeatureSettings() }
+        .map { raw -> raw?.let { featureSnapshots.read(it) } ?: AppFeatureSettings() }
         .flowOn(Dispatchers.Default)
 
     override suspend fun updateStatus(apiType: ApiType, status: Boolean) {

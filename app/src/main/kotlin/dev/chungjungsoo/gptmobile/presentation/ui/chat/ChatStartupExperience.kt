@@ -79,6 +79,9 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
     val activeProfiles by model.activePlatformUids.collectAsStateWithLifecycle()
     val modes = remember(features) { availableNewChatTypes(features) }
     val visible = model.startupDestination && !accepted
+    if (visible) {
+        androidx.activity.compose.ReportDrawnWhen { selection.ready && !selection.updating }
+    }
     val localAvailable = dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable()
     val enabledProfiles = remember(profiles, localAvailable) {
         profiles.filter { it.enabled && (localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) }

@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -84,6 +86,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.WelcomeDestination
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceNavigation
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun SetupNavGraph(
     navController: NavHostController,
@@ -91,15 +94,18 @@ fun SetupNavGraph(
     onLaunchOAuth: (String) -> Unit = {},
     onReportIssue: () -> Unit,
     onReportVoiceDownload: () -> Unit = onReportIssue,
-    startDestination: String = Route.CHAT_LIST
+    startDestination: String = Route.CHAT_LIST,
+    launcherPending: () -> Boolean = { false }
 ) {
     val currentEntry by navController.currentBackStackEntryAsState()
     SettingsGlassBackdropHost(isSettingsDestination(currentEntry?.destination?.route)) {
         dev.chungjungsoo.gptmobile.presentation.navigation.AppNavigationShell(navController, currentEntry?.destination?.route) {
-            Column(Modifier.fillMaxSize()) {
+            val benchmark = dev.chungjungsoo.gptmobile.BuildConfig.BUILD_TYPE.let { it == "benchmark" || it == "benchmarkOptimized" }
+            val root = Modifier.fillMaxSize()
+            Column(if (benchmark) root.semantics { testTagsAsResourceId = true } else root) {
                 Box(Modifier.weight(1f)) {
                     SettingsTypographyScope(enabled = isSettingsDestination(currentEntry?.destination?.route)) {
-                        AppNavHost(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination)
+                        AppNavHost(navController, toolConnectionsViewModel, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination, launcherPending)
                     }
                 }
                 BenchmarkExecutionBanner(
@@ -120,7 +126,8 @@ private fun AppNavHost(
     onLaunchOAuth: (String) -> Unit,
     onReportIssue: () -> Unit,
     onReportVoiceDownload: () -> Unit,
-    startDestination: String
+    startDestination: String,
+    launcherPending: () -> Boolean
 ) {
     var newChatOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
     val conversationRouter: dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationRoutingViewModel = hiltViewModel()
@@ -153,7 +160,7 @@ private fun AppNavHost(
         predictivePopEnterTransition = { _ -> backSlideFadeEnter() },
         predictivePopExitTransition = { _ -> backSlideFadeExit() }
     ) {
-        homeScreenNavigation(navController) { newChatOrigin = it }
+        homeScreenNavigation(navController, launcherPending) { newChatOrigin = it }
         newChatNavigation(navController) { newChatOrigin }
         voiceNavigation(navController, onReportDownload = onReportVoiceDownload) { newChatOrigin }
         migrationScreenNavigation(navController)
@@ -306,8 +313,18 @@ fun NavGraphBuilder.setupNavigation(
     }
 }
 
-fun NavGraphBuilder.homeScreenNavigation(navController: NavHostController, onNewChatOrigin: (androidx.compose.ui.geometry.Offset) -> Unit = {}) {
+fun NavGraphBuilder.homeScreenNavigation(
+    navController: NavHostController,
+    launcherPending: () -> Boolean = { false },
+    onNewChatOrigin: (androidx.compose.ui.geometry.Offset) -> Unit = {}
+) {
     composable(Route.CHAT_LIST) { entry ->
+        // Keep the Home back-stack entry for Back, deep links and the navigation rail.
+        // Its history, search and archive observers should start when Home is visited.
+        if (remember(entry) { launcherPending() }) {
+            val current by navController.currentBackStackEntryAsState()
+            if (launcherPending() || current != entry || navController.currentBackStackEntry != entry) return@composable
+        }
         val home: HomeViewModel = hiltViewModel()
         val requestedTab by entry.savedStateHandle.getStateFlow("requested_home_tab", "").collectAsStateWithLifecycle()
         LaunchedEffect(requestedTab) {

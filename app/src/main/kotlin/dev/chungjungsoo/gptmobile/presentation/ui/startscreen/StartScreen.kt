@@ -98,6 +98,9 @@ fun StartScreen(
     var gatewayOpen by rememberSaveable { mutableStateOf(false) }
     val activation by viewModel.pendingProviderActivation.collectAsStateWithLifecycle()
     activation?.let { dev.chungjungsoo.gptmobile.presentation.ui.setting.ProviderActivationDialog(it, viewModel::confirmProviderActivation, viewModel::dismissProviderActivation) }
+    if (!replay) {
+        androidx.activity.compose.ReportDrawnWhen { state.progress != null && !state.saving }
+    }
     val progress = state.progress
     val savingModel by viewModel.providerSaving.collectAsStateWithLifecycle()
     val profiles by viewModel.platformState.collectAsStateWithLifecycle()

@@ -19,6 +19,7 @@ import dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver
 import dev.chungjungsoo.gptmobile.data.agent.CombinedQualityReport
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
+import dev.chungjungsoo.gptmobile.data.catalog.CatalogEntry
 import dev.chungjungsoo.gptmobile.data.chat.ConversationReadStateStore
 import dev.chungjungsoo.gptmobile.data.chat.GenerationCompletionStore
 import dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityObservation
@@ -34,6 +35,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
+import dev.chungjungsoo.gptmobile.data.database.entity.LocalModel
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnResult
@@ -45,6 +47,7 @@ import dev.chungjungsoo.gptmobile.data.datastore.SettingDataSourceImpl
 import dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
+import dev.chungjungsoo.gptmobile.data.localmodel.LocalModelStatus
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
@@ -124,6 +127,8 @@ class ChatViewModelStartupTest {
     private val store = ViewModelStore()
     private val viewModelJobs = mutableListOf<Job>()
     private val repository = mockk<ChatRepository>(relaxed = true)
+    private val localModels = mockk<LocalModelRepository>(relaxed = true)
+    private val catalog = mockk<ModelCatalogRepository>(relaxed = true)
     private val coordinator = mockk<AgentRunCoordinator>(relaxed = true)
     private val messages = MutableStateFlow<List<MessageV2>>(emptyList())
     private val runs = MutableStateFlow<List<AgentRun>>(emptyList())
@@ -137,6 +142,8 @@ class ChatViewModelStartupTest {
 
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
+        every { localModels.observeAll() } returns flowOf(emptyList())
+        coEvery { catalog.getCachedVisibleEntries() } returns emptyList()
         every { coordinator.activeRuns } returns activeRuns
         every { coordinator.streamMessages } returns MutableStateFlow(emptyMap())
         every { coordinator.notices } returns MutableSharedFlow<AgentRunNotice>()
@@ -183,6 +190,73 @@ class ChatViewModelStartupTest {
         assertEquals(ConversationMode.STANDARD, model.chatRoom.value.conversationMode)
         assertFalse(model.startupFirstTurnAccepted.value)
         coVerify(exactly = 0) { repository.createDraftChat(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun startupLoadsToolsOnceForTheRestoredProfileAndRefreshesOnChange() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val connections = mockk<ToolConnectionRepository>(relaxed = true)
+        coEvery { connections.getAllConnections() } returns emptyList()
+        coEvery { connections.listBindingsByProfile(any()) } returns emptyList()
+        profiles = profiles.map { it.copy(disableRemoteTools = it.uid == "profile-1") }
+        val pending = CompletableDeferred<List<PlatformV2>>()
+        val model = createViewModel(
+            chatId = 0,
+            startup = true,
+            profileLoad = pending,
+            toolConnections = connections,
+            testFeatures = features.copy(lastChatProfileUids = listOf("profile-2"))
+        )
+        runCurrent()
+        coVerify(exactly = 0) { connections.getAllConnections() }
+        pending.complete(profiles)
+        // The connection read runs on real IO, so wait with a wall-clock timeout.
+        suspend fun awaitWebSearch(enabled: Boolean) = withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                model.availableChatTools.first { tools -> tools.any { it.id == "web_search" && it.isEnabled == enabled } }
+            }
+        }
+        awaitWebSearch(true)
+        coVerify(exactly = 1) { connections.getAllConnections() }
+        coVerify(exactly = 1) { connections.listBindingsByProfile("profile-2") }
+        model.selectStartupProfile("profile-1")
+        awaitWebSearch(false)
+        coVerify(exactly = 2) { connections.getAllConnections() }
+        coVerify(exactly = 1) { connections.listBindingsByProfile("profile-1") }
+    }
+
+    @Test fun localCatalogLoadsOnlyWhenTheModelPickerSubscribesAndSurvivesReopening() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val installed = LocalModel("offline", "revision", "model.gguf", "models", 1024L, LocalModelStatus.READY)
+        val downloads = MutableStateFlow(listOf(installed))
+        every { localModels.observeAll() } returns downloads
+        coEvery { catalog.getCachedVisibleEntries() } returns listOf(
+            CatalogEntry(id = "offline", displayName = "Offline model"),
+            CatalogEntry(id = "new", displayName = "New model")
+        )
+        val model = createViewModel(chatId = 0, startup = true)
+        withTimeout(5_000) { model.startupSelection.first { it.ready } }
+        runCurrent()
+        coVerify(exactly = 0) { catalog.getCachedVisibleEntries() }
+        withTimeout(5_000) { model.downloadedLocalModels.first { rows -> rows.singleOrNull()?.displayName == "Offline model" } }
+        advanceTimeBy(5_001)
+        runCurrent()
+        downloads.value = listOf(installed.copy(catalogEntryId = "new"))
+        withTimeout(5_000) { model.downloadedLocalModels.first { rows -> rows.singleOrNull()?.displayName == "New model" } }
+        coVerify(exactly = 1) { catalog.getCachedVisibleEntries() }
+        coVerify(exactly = 0) { catalog.getVisibleEntries() }
+    }
+
+    @Test fun unreadableCatalogLeavesInstalledModelIdsUsableWithoutFetchingRemoteData() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val installed = LocalModel("imported", "revision", "custom.gguf", "models", 1024L, LocalModelStatus.READY)
+        every { localModels.observeAll() } returns flowOf(listOf(installed))
+        coEvery { catalog.getCachedVisibleEntries() } throws IllegalStateException("Unavailable")
+        val model = createViewModel(chatId = 0, startup = true)
+        val rows = withTimeout(5_000) { model.downloadedLocalModels.first { it.isNotEmpty() } }
+        runCurrent()
+        assertEquals("imported", rows.single().displayName)
+        coVerify(exactly = 1) { catalog.getCachedVisibleEntries() }
+        coVerify(exactly = 0) { catalog.getVisibleEntries() }
     }
 
     @Test fun startupPrivacyLocksAnAutosavedDraftAndSurvivesModeChanges() = runTest(dispatcher) {
@@ -2535,10 +2609,6 @@ class ChatViewModelStartupTest {
         if (!startup && restoredState?.get<Boolean>("startup") != true) coEvery { settings.ensureConversationIdentity(any()) } returns "conversation-7"
         every { settings.observeDebugMode() } returns flowOf(false)
         every { settings.observeFeatureSettings() } returns (featureHistory ?: flowOf(currentFeatures))
-        val localModels = mockk<LocalModelRepository>(relaxed = true)
-        every { localModels.observeAll() } returns flowOf(emptyList())
-        val catalog = mockk<ModelCatalogRepository>(relaxed = true)
-        coEvery { catalog.getCachedVisibleEntries() } returns emptyList()
         val completions = mockk<GenerationCompletionStore>(relaxed = true)
         every { completions.items } returns MutableStateFlow(emptyList())
         configureDependencies()

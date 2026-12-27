@@ -20,6 +20,11 @@ interface SettingRepository {
 
     suspend fun fetchPlatforms(): List<Platform>
     suspend fun fetchPlatformV2s(): List<PlatformV2>
+    suspend fun hasSavedPlatformV2(): Boolean = fetchPlatformV2s().isNotEmpty()
+
+    /** Initial navigation only. Dispatch still resolves credentials and verifies provider permissions. */
+    suspend fun hasEnabledPlatformV2(): Boolean = fetchPlatformV2s().any { it.enabled }
+
     fun observePlatformV2s(): Flow<List<PlatformV2>>
     fun observePlatformV2ByUid(uid: String): Flow<PlatformV2?>
     fun observeThemes(): Flow<ThemeSetting> = kotlinx.coroutines.flow.flow { emit(fetchThemes()) }

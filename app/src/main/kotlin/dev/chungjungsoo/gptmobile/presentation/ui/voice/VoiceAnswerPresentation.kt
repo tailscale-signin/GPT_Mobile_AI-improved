@@ -24,10 +24,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalResponseHighlights
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseDocument
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponsePage
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatAnswerFeedback
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostText
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostWriter
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberPrivacyProtectedText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.sharedHighlightPageKey
 
@@ -42,6 +46,7 @@ internal fun VoiceAnswerPresentation(
     enabled: Boolean = true,
     hasAdditionalDetails: Boolean = false,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    animateResponse: Boolean = true,
     details: @Composable () -> Unit
 ) {
     if (!enabled) {
@@ -62,7 +67,7 @@ internal fun VoiceAnswerPresentation(
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Spoken answer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (speech.isNotBlank()) {
-            SpokenPassage(speech, text, identity, privacyProtectedValues, color)
+            SpokenPassage(speech, text, identity, privacyProtectedValues, color, isLoading, animateResponse)
         } else if (!isLoading && hasDetails) {
             Text("This response contains visual details. Open them below.", style = MaterialTheme.typography.bodyMedium)
         } else if (!isLoading) {
@@ -85,16 +90,21 @@ private const val SPOKEN_PAGE = "voice:spoken"
 
 /** Spoken text can omit URLs and markup. Its character offsets never apply to raw Markdown. */
 @Composable
-private fun SpokenPassage(speech: String, text: String, identity: Any, privacyValues: List<String>, color: Color) {
+private fun SpokenPassage(speech: String, text: String, identity: Any, privacyValues: List<String>, color: Color, streaming: Boolean = false, animate: Boolean = false) {
+    val writer = rememberGhostWriter(identity, speech, streaming, animate && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects)
+    val ghost = rememberGhostText(0, speech.length, writer)
     val annotated = rememberPrivacyProtectedText(AnnotatedString(speech), values = privacyValues, sourceText = text)
     val style = MaterialTheme.typography.bodyLarge.copy(color = color)
     val surface = Modifier.testTag("voice_spoken_answer").chatAnswerFeedback()
     if (LocalResponseHighlights.current == null) {
-        SelectionContainer { Text(annotated, surface, style = style) }
+        SelectionContainer { Text(annotated, surface.then(ghost.modifier), style = style, onTextLayout = ghost.layout) }
     } else {
         ResponseDocument(identity) {
             ResponsePage(SPOKEN_PAGE, annotated, style) { value, ink, layout ->
-                Text(value, surface.then(ink), style = style, onTextLayout = layout)
+                Text(value, surface.then(ink).then(ghost.modifier), style = style, onTextLayout = {
+                    ghost.layout(it)
+                    layout(it)
+                })
             }
         }
     }

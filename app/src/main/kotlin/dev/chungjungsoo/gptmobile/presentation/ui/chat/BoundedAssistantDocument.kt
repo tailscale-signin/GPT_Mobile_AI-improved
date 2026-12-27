@@ -144,7 +144,8 @@ internal fun BoundedInlineAssistantDocument(
     proseColor: Color?,
     outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
     articleCards: @Composable (String) -> Unit = {},
-    streaming: Boolean = false
+    streaming: Boolean = false,
+    animateStreaming: Boolean = true
 ) {
     // Keep text and ranges in one committed snapshot. A replacement can shrink the
     // answer; old offsets must never index the newer text while preparation runs.
@@ -176,7 +177,7 @@ internal fun BoundedInlineAssistantDocument(
                     CombinedDocumentBlock(index, range.start, block, researchHash(block), CombinedDocuments.slicePassages(ready.text, range.start, range.end, ready.wording?.passages.orEmpty()), range.openingFence, range.closingFence, range.tableHeader)
                 }
             }
-        }, outputTrace, articleCards, streaming = streaming, inline = true, pageVersion = { index -> InlineDocumentPageKey(index, ready.replacement, ready.frames[index], ready.passageRevision) })
+        }, outputTrace, articleCards, streaming = streaming, animateStreaming = animateStreaming, inline = true, pageVersion = { index -> InlineDocumentPageKey(index, ready.replacement, ready.frames[index], ready.passageRevision) })
     }
 }
 
@@ -191,6 +192,7 @@ private fun DocumentViewport(
     articleCards: @Composable (String) -> Unit,
     onVisiblePage: (() -> Unit)? = null,
     streaming: Boolean = false,
+    animateStreaming: Boolean = false,
     pageVersion: (Int) -> Any = { page },
     initialBlock: Int = 0,
     inline: Boolean = false
@@ -200,11 +202,14 @@ private fun DocumentViewport(
     val viewport = (LocalConfiguration.current.screenHeightDp * 0.7f).coerceAtLeast(240f).dp
     val renderPage: @Composable (Int, androidx.compose.ui.unit.Dp) -> Unit = { index, pendingHeight ->
         val latestPage by rememberUpdatedState(page)
-        // Restarting only a producer preserves its previous value while a
-        // new page loads. Key the state too, so old bytes/attribution never
-        // render under a new document or page revision.
-        val loaded by key(identity, index, pageVersion(index)) {
-            produceState(DocumentPageState()) {
+        // Appends to the same inline page keep the existing layout while loading.
+        // Replacements, attribution changes and archived revisions still clear it.
+        val version = pageVersion(index)
+        val owner = remember(version) {
+            if (version is InlineDocumentPageKey) version.copy(frame = version.frame.copy(end = version.frame.start)) else version
+        }
+        val loaded by key(identity, index, owner) {
+            produceState(DocumentPageState(), version) {
                 value = try {
                     val read = latestPage
                     val block = read(index)
@@ -241,7 +246,7 @@ private fun DocumentViewport(
                     LocalHighlightBlock provides if (count > 1) index else -1,
                     LocalCombinedDocumentVisuals provides loaded.visuals
                 ) {
-                    ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = pendingHeight, onContentDrawn = onVisiblePage)
+                    ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = animateStreaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = pendingHeight, onContentDrawn = onVisiblePage)
                 }
                 articleCards(block.text)
             }

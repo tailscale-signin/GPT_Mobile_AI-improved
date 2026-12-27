@@ -1,0 +1,154 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextLayoutResult
+import kotlin.math.round
+
+internal val LocalGhostWriter = compositionLocalOf<GhostWriter?> { null }
+
+private class GhostClock {
+    val frame = mutableLongStateOf(0L)
+    var now = 0L
+    var lastFrame: Long? = null
+    var text = ""
+    var streaming = false
+    var reveal = GhostReveal.Empty
+
+    fun tick(time: Long) {
+        lastFrame?.let { now += (time - it).coerceAtLeast(0L) }
+        lastFrame = time
+        frame.longValue = now
+    }
+}
+
+internal class GhostWriter(val source: String, val reveal: GhostReveal, val now: () -> Long)
+
+/** One clock per live answer. Only the draw pass reads its changing value. */
+@Composable
+internal fun rememberGhostWriter(
+    identity: Any,
+    text: String,
+    streaming: Boolean,
+    enabled: Boolean,
+    onStart: (() -> () -> Unit)? = null
+): GhostWriter? {
+    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val animate = enabled && scale > 0f
+    val clock = remember(identity) { GhostClock() }
+    val reveal = remember(clock, text, streaming, animate) {
+        when {
+            !animate || !streaming && !clock.streaming || !text.startsWith(clock.text) -> GhostReveal.Empty
+            else -> clock.reveal.append(text, clock.text.length, clock.now)
+        }
+    }
+    SideEffect {
+        clock.text = text
+        clock.streaming = streaming
+        clock.reveal = reveal
+        if (reveal == GhostReveal.Empty) clock.lastFrame = null
+    }
+    if (reveal == GhostReveal.Empty) return null
+    LaunchedEffect(clock, reveal) {
+        val finish = onStart?.invoke()
+        try {
+            while (clock.now < reveal.finishesAt) withFrameMillis(clock::tick)
+            clock.lastFrame = null
+        } finally {
+            finish?.invoke()
+        }
+    }
+    return remember(clock, reveal) { GhostWriter(text, reveal) { clock.frame.longValue } }
+}
+
+private class GlyphMask {
+    private val paint = Paint()
+    private var measured: TextLayoutResult? = null
+    private var writer: GhostWriter? = null
+    private var boxes = emptyList<Pair<Int, Rect>>()
+    var layout: TextLayoutResult? = null
+
+    fun draw(scope: ContentDrawScope, active: GhostWriter, start: Int, end: Int) = with(scope) {
+        val result = layout
+        val now = active.now()
+        if (result == null || now >= active.reveal.finishesAt) {
+            drawContent()
+            return@with
+        }
+        if (measured !== result || writer !== active) {
+            measured = result
+            writer = active
+            boxes = glyphBoxes(result, active, start, end)
+        }
+        if (boxes.isEmpty()) {
+            drawContent()
+            return@with
+        }
+        // Mask the original rendered ink. Keep link colours, highlighted code,
+        // selection, accessibility text, line breaks and hit targets unchanged.
+        val canvas = drawContext.canvas
+        canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        try {
+            drawContent()
+            for (i in boxes.indices) {
+                val (offset, box) = boxes[i]
+                val alpha = active.reveal.alpha(offset, now)
+                if (alpha < 1f) drawRect(Color.Black, box.topLeft, box.size, 1f - alpha, blendMode = BlendMode.DstOut)
+            }
+        } finally {
+            canvas.restore()
+        }
+    }
+}
+
+/** Match from the growing edge. Markdown delimiters are absent from the laid-out
+ * string. Never guess across another node or scan a settled paragraph. */
+private fun glyphBoxes(result: TextLayoutResult, writer: GhostWriter, start: Int, end: Int): List<Pair<Int, Rect>> {
+    val text = result.layoutInput.text.text
+    val first = maxOf(start, writer.reveal.first)
+    var source = minOf(writer.source.length, end) - 1
+    return buildList {
+        for (i in text.indices.reversed()) {
+            if (source < first) break
+            while (source >= first && writer.source[source] != text[i]) source--
+            if (source < first) break
+            if (!text[i].isWhitespace()) {
+                val bounds = result.getBoundingBox(i)
+                // Integer edges prevent adjacent masks from leaving hairline gaps.
+                val box = Rect(round(bounds.left), round(bounds.top), round(bounds.right), round(bounds.bottom))
+                if (!box.isEmpty && lastOrNull()?.second != box) add(source to box)
+            }
+            source--
+        }
+    }
+}
+
+internal class GhostText(val modifier: Modifier, val layout: (TextLayoutResult) -> Unit)
+
+/** Apply directly to Text, inside any padding or horizontal scrolling. */
+@Composable
+internal fun rememberGhostText(start: Int, end: Int, writer: GhostWriter? = LocalGhostWriter.current): GhostText {
+    if (writer == null || end <= writer.reveal.first || start >= writer.reveal.end) return NoGhostText
+    val mask = remember(start) { GlyphMask() }
+    return remember(mask, writer, start, end) {
+        // Keep frame invalidations inside the active text, away from the list item.
+        GhostText(Modifier.graphicsLayer().drawWithContent { mask.draw(this, writer, start, end) }) { mask.layout = it }
+    }
+}
+
+private val NoGhostText = GhostText(Modifier) {}

@@ -576,6 +576,7 @@ fun OpponentChatBubble(
                             isLoading = isLoading,
                             privacyProtectedValues = privacyProtectedValues,
                             enabled = !holdGitHubAnswer,
+                            animateResponse = debugSettings.responseAnimation,
                             hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
                             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         ) {

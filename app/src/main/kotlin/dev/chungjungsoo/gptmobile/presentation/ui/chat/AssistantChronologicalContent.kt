@@ -237,27 +237,28 @@ internal fun AssistantChronologicalContent(
                                             }
                                         } else {
                                             if (requiresPagedAssistantResponse(response.length)) {
-                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = isLoading)
+                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = isLoading, animateStreaming = animateResponse)
                                             } else {
-                                                if (isLoading || !splitForPassageIndicators && !debugSettings.researchFeature.articleCards) {
-                                                    // Standard and Combined replies without citation cards use
-                                                    // one Markdown tree: no paragraph splitting or extra work.
-                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = isLoading, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
-                                                } else {
+                                                val split = !isLoading && (splitForPassageIndicators || debugSettings.researchFeature.articleCards)
+                                                val blocks = if (split) {
                                                     val prepared by produceState<PreparedResearchBlocks?>(null, response, splitForPassageIndicators) {
                                                         value = withContext(Dispatchers.Default) {
                                                             PreparedResearchBlocks(response, splitForPassageIndicators, researchResponseBlocks(response, splitParagraphs = splitForPassageIndicators))
                                                         }
                                                     }
-                                                    val blocks = prepared?.takeIf { it.response == response && it.splitParagraphs == splitForPassageIndicators }?.blocks
-                                                    if (blocks == null) {
-                                                        // Keep prose responsive while preparing citation boundaries.
-                                                        ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:pending"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex:pending", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
-                                                    } else {
-                                                        blocks.forEachIndexed { blockIndex, block ->
-                                                            ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
-                                                            passageIndicators(block.text)
-                                                        }
+                                                    prepared?.takeIf { it.response == response && it.splitParagraphs == splitForPassageIndicators }?.blocks
+                                                } else {
+                                                    null
+                                                }
+                                                // A pending citation scan or one unchanged block must not
+                                                // unmount the reply and replay it on the last token.
+                                                if (blocks == null || blocks.singleOrNull()?.text == response) {
+                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = isLoading, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
+                                                    if (blocks != null) passageIndicators(response)
+                                                } else {
+                                                    blocks.forEachIndexed { blockIndex, block ->
+                                                        ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index:$blockIndex"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = block.text, contentIdentity = "$answerIdentity:$rendererIndex:$blockIndex", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
+                                                        passageIndicators(block.text)
                                                     }
                                                 }
                                             }

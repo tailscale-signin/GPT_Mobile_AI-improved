@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -298,6 +299,7 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         check(themes.distinctBy { it.id }.size == 19 && routes.distinctBy { it.name }.size == 9)
         var theme by mutableStateOf(themes.first())
         val temporary = Route("Temporary")
+        lateinit var pageScroll: ScrollState
         var current by mutableStateOf<Route?>(null)
         var source by mutableStateOf<String?>(null)
         val settings = AppFeatureSettings(messageTimestamps = false, researchFeature = ResearchFeatureSettings(articleCards = false))
@@ -315,7 +317,8 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                         LocalUniversalProgressInHeader provides false,
                         LocalVoiceMessageControls provides route.voice
                     ) {
-                        Column(Modifier.fillMaxSize().background(scheme.background).verticalScroll(rememberScrollState())) {
+                        pageScroll = rememberScrollState()
+                        Column(Modifier.fillMaxSize().background(scheme.background).verticalScroll(pageScroll)) {
                             Reply(
                                 route.profiles,
                                 route.combined,
@@ -396,15 +399,24 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                 add.assertDoesNotExist()
                 compose.runOnIdle { source = second.platformType }
                 awaitAnswer(second)
+                // At large font sizes the saved-reply panel pushes the toolbar below the
+                // viewport. Its own horizontal scroller cannot move the page vertically.
+                compose.runOnIdle { pageScroll.dispatchRawDelta(pageScroll.maxValue.toFloat()) }
+                compose.mainClock.advanceTimeByFrame()
+                compose.onNodeWithText(second.content, useUnmergedTree = true).assertIsDisplayed()
                 stars.assertDoesNotExist()
                 favoriteControl("Favorite", openOverflow = true).performClick()
                 compose.mainClock.advanceTimeBy(1_568)
                 stars.assertIsDisplayed()
                 compose.runOnIdle {
                     check(messages.single { it.id == second.id }.isFavorite)
+                    check(messages.single { it.id == synthesis.id }.isFavorite)
+                    // The tab switch retains the tallest reply's viewport.
+                    pageScroll.dispatchRawDelta(-pageScroll.value.toFloat())
                     source = null
                 }
                 awaitAnswer(synthesis)
+                compose.onNodeWithText(synthesis.content, useUnmergedTree = true).assertIsDisplayed()
                 stars.assertIsDisplayed()
             }
         }

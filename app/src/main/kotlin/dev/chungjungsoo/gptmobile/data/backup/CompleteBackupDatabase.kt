@@ -119,7 +119,7 @@ internal object CompleteBackupDatabase {
         checkActive()
         RunPolicySnapshotDatabase.validateReferences(source)
         checkActive()
-        dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.validateReferences(source)
+        dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.validateReferences(source, checkActive)
         checkActive()
     }
 
@@ -197,10 +197,14 @@ internal object CompleteBackupDatabase {
         source: SupportSQLiteDatabase,
         destination: SupportSQLiteDatabase,
         selection: CompleteBackupSelection,
-        checkActive: () -> Unit
+        checkActive: () -> Unit,
+        sourceAlreadyNormalized: Boolean = false,
+        onMessagesCleared: (Long) -> Unit = {}
     ): SectionRestore {
         validate(source, destination, checkActive)
-        return SectionRestore { check, progress -> copySections(source, destination, selection, check, progress) }
+        return SectionRestore { check, progress ->
+            copySections(source, destination, selection, check, progress, sourceAlreadyNormalized, onMessagesCleared)
+        }
     }
 
     private fun copySections(
@@ -208,17 +212,25 @@ internal object CompleteBackupDatabase {
         destination: SupportSQLiteDatabase,
         selection: CompleteBackupSelection,
         checkActive: () -> Unit,
-        onRowsCopied: (Int) -> Unit
+        onRowsCopied: (Int) -> Unit,
+        sourceAlreadyNormalized: Boolean,
+        onMessagesCleared: (Long) -> Unit
     ) {
         checkActive()
-        val selectedTables = tablesFor(selection.normalized())
+        val normalized = selection.normalized()
+        val selectedTables = tablesFor(normalized)
         if (selectedTables.isEmpty()) return
         val protectedChatIds = if ("chats_v2" in selectedTables) lockedConversationIds(destination) else emptyList()
 
         val order = dependencyOrder(destination)
-        order.asReversed()
-            .filter { it in selectedTables }
-            .forEach { destination.execSQL("DELETE FROM ${quote(it)}") }
+        order.asReversed().filter { it in selectedTables }.forEach { table ->
+            checkActive()
+            if (table == "messages_v2" && destination.inTransaction()) {
+                clearMessages(destination, checkActive, onMessagesCleared)
+            } else {
+                destination.execSQL("DELETE FROM ${quote(table)}")
+            }
+        }
 
         order.filter { it in selectedTables }.forEach { table ->
             copyCompatibleRows(source, destination, table, selection, checkActive, onRowsCopied)
@@ -241,12 +253,15 @@ internal object CompleteBackupDatabase {
             }
         }
 
-        if (selection.normalized().includes(CompleteBackupSection.CONVERSATIONS) && !selection.normalized().includes(CompleteBackupSection.AGENT_HISTORY)) {
-            dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.retainPublishedOnly(destination)
+        // A modern archive already passed through this same selection in the isolated
+        // Room database. Do not decode every revision again under the live write lock.
+        checkActive()
+        if (normalized.includes(CompleteBackupSection.CONVERSATIONS) && !normalized.includes(CompleteBackupSection.AGENT_HISTORY)) {
+            if (!sourceAlreadyNormalized) dev.chungjungsoo.gptmobile.data.database.CombinedDocumentDatabase.retainPublishedOnly(destination, checkActive)
             destination.execSQL("UPDATE agent_runs SET status='INTERRUPTED', terminal_error='BACKUP_RESTORED' WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT','WAITING_MEMORY', 'WAITING_REMOTE_JOB')")
         }
-        if (CompleteBackupSection.AGENT_HISTORY in selection.normalized().sections) {
-            RunPolicySnapshotDatabase.normalizeInlineRecords(destination)
+        if (normalized.includes(CompleteBackupSection.AGENT_HISTORY)) {
+            if (!sourceAlreadyNormalized) RunPolicySnapshotDatabase.normalizeInlineRecords(destination)
             destination.execSQL(
                 "UPDATE agent_runs SET status = 'INTERRUPTED', terminal_error = 'BACKUP_RESTORED' " +
                     "WHERE status IN ('QUEUED', 'RUNNING', 'WAITING_PROVIDER_LIMIT','WAITING_MEMORY', 'WAITING_REMOTE_JOB')"
@@ -262,7 +277,31 @@ internal object CompleteBackupDatabase {
         }
         if ("chats_v2" in selectedTables) {
             quarantineRestoredGatewayQueue(destination)
-            rebuildSearch(destination)
+            checkActive()
+            // Room has already indexed the replacement messages and their revisions
+            // during insertion. Older databases without the full trigger set need a rebuild.
+            if (!hasMessageSearchSync(destination)) rebuildSearch(destination)
+        }
+    }
+
+    private fun hasMessageSearchSync(database: SupportSQLiteDatabase): Boolean = database.query(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND tbl_name='messages_v2' AND name IN (" +
+            "'room_fts_content_sync_messages_search_BEFORE_DELETE', 'room_fts_content_sync_messages_search_AFTER_INSERT', " +
+            "'room_fts_content_sync_messages_search_BEFORE_UPDATE', 'room_fts_content_sync_messages_search_AFTER_UPDATE')"
+    ).use { it.moveToFirst() && it.getInt(0) == 4 }
+
+    // Both search indexes run delete triggers for every old message. Bound the work
+    // between checkpoints without releasing the transaction or disabling those triggers.
+    private fun clearMessages(database: SupportSQLiteDatabase, checkActive: () -> Unit, progress: (Long) -> Unit) {
+        val sql = "DELETE FROM messages_v2 WHERE message_id IN (SELECT message_id FROM messages_v2 ORDER BY message_id LIMIT $PAGE_ROWS)"
+        database.compileStatement(sql).use { statement ->
+            var cleared = 0L
+            do {
+                checkActive()
+                val count = statement.executeUpdateDelete()
+                cleared += count
+                if (count > 0) progress(cleared)
+            } while (count == PAGE_ROWS)
         }
     }
 

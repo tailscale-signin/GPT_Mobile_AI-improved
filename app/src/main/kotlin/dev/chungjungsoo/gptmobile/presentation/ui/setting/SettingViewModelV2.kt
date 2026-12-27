@@ -663,6 +663,7 @@ class SettingViewModelV2 @Inject constructor(
                 isRestoring = false,
                 bytesWritten = null,
                 restoreProgress = null,
+                restoreQuiet = false,
                 restorePreview = null,
                 isInspectingRestore = false,
                 restoreUri = null,
@@ -768,13 +769,20 @@ class SettingViewModelV2 @Inject constructor(
     // The UI owns the idle timer. A blocked provider may ignore coroutine cancellation.
     // Real phase or byte changes reset the timer, so slow transfers can keep making progress.
     private fun watchRestoreProgress(timeoutMs: Long, trace: BackupTrace?, stalled: () -> Unit): Job = viewModelScope.launch {
-        _backupUi.map { it.restoreProgress }.distinctUntilChanged().collectLatest {
+        _backupUi.map { it.restoreProgress }.distinctUntilChanged().collectLatest { progress ->
             coroutineScope {
-                if (trace != null) {
-                    launch {
-                        delay(15_000L)
-                        trace.quiet()
+                // The transaction still owns the writer. Show a quiet interval even
+                // when all diagnostic recording is off, without aborting a commit.
+                launch {
+                    delay(15_000L)
+                    _backupUi.update { ui ->
+                        if (ui.isWorking && ui.isRestoring && !ui.canCancelRestore && ui.restoreProgress == progress) {
+                            ui.copy(restoreQuiet = true)
+                        } else {
+                            ui
+                        }
                     }
+                    trace?.quiet()
                 }
                 delay(timeoutMs)
                 stalled()
@@ -903,7 +911,7 @@ class SettingViewModelV2 @Inject constructor(
             ) { progress ->
                 _backupUi.update { ui ->
                     if (!ui.isWorking || !ui.isRestoring || generation != backupOperationGeneration) throw CancellationException()
-                    ui.copy(restoreProgress = progress)
+                    if (ui.restoreProgress == progress) ui else ui.copy(restoreProgress = progress, restoreQuiet = false)
                 }
                 trace?.progress(progress)
             }
@@ -1062,7 +1070,8 @@ class SettingViewModelV2 @Inject constructor(
         val requiresRecoveryKey: Boolean = false,
         val recentBackups: List<dev.chungjungsoo.gptmobile.data.backup.RecentBackup> = emptyList(),
         val message: String? = null,
-        val isError: Boolean = false
+        val isError: Boolean = false,
+        val restoreQuiet: Boolean = false
     ) {
         val canCancelRestore: Boolean
             get() = isWorking &&

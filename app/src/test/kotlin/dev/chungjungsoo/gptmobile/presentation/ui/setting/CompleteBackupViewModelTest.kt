@@ -612,6 +612,41 @@ class CompleteBackupViewModelTest {
     }
 
     @Test
+    fun debugOffShowsQuietWritesUntilRealProgressAndStillWaitsForCommit() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        val completed = CompletableDeferred<BackupRestoreResult>()
+        lateinit var report: (RestoreProgress) -> Unit
+        coEvery { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) } coAnswers {
+            report = arg<(RestoreProgress) -> Unit>(5)
+            report(RestoreProgress(RestorePhase.APPLYING, messagesCleared = 128))
+            completed.await()
+        }
+        viewModel.restoreSourceSelected(uri)
+        runCurrent()
+        viewModel.confirmRestore()
+        runCurrent()
+        assertFalse(viewModel.debugMode.value)
+        assertFalse(viewModel.backupUi.value.restoreQuiet)
+        advanceTimeBy(15_001L)
+        assertTrue(viewModel.backupUi.value.restoreQuiet)
+        assertFalse(viewModel.backupUi.value.canCancelRestore)
+        report(RestoreProgress(RestorePhase.APPLYING, messagesCleared = 128))
+        assertTrue(viewModel.backupUi.value.restoreQuiet)
+        report(RestoreProgress(RestorePhase.APPLYING, rowsCopied = 128))
+        runCurrent()
+        assertFalse(viewModel.backupUi.value.restoreQuiet)
+        assertEquals(null, viewModel.restoreCompleted.value)
+        advanceTimeBy(15_001L)
+        assertTrue(viewModel.backupUi.value.restoreQuiet)
+        val result = BackupRestoreResult(true, "Restored")
+        completed.complete(result)
+        advanceUntilIdle()
+        assertFalse(viewModel.backupUi.value.restoreQuiet)
+        assertFalse(viewModel.backupUi.value.isBusy)
+        assertEquals(result, viewModel.restoreCompleted.value)
+    }
+
+    @Test
     fun confirmedRestoreTimesOutOnlyBeforeTheLiveTransaction() = runTest(dispatcher) {
         val uri = mockk<Uri>()
         coEvery { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) } coAnswers {

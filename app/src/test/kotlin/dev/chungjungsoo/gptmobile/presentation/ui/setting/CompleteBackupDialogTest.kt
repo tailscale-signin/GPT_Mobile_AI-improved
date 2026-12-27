@@ -176,6 +176,20 @@ class CompleteBackupDialogTest {
     }
 
     @Test
+    fun replacingMessagesShowsSeparateProgressBeforeTheFirstCopy() {
+        var progress by androidx.compose.runtime.mutableStateOf(RestoreProgress(RestorePhase.APPLYING, messagesCleared = 128))
+        compose.setContent {
+            MaterialTheme { RestoreWorkingContent(progress) }
+        }
+        compose.onNodeWithTag("restore_replacing_messages").assertIsDisplayed()
+        compose.onNodeWithTag("restore_records").assertDoesNotExist()
+        compose.onNodeWithTag("restore_percentage").assertDoesNotExist()
+        compose.runOnIdle { progress = RestoreProgress(RestorePhase.APPLYING, rowsCopied = 256) }
+        compose.onNodeWithTag("restore_replacing_messages").assertDoesNotExist()
+        compose.onNodeWithTag("restore_records").assertIsDisplayed()
+    }
+
+    @Test
     fun restorePhaseWithoutMeasuredBytesRetainsAnimatedBarWithoutFakePercentage() {
         compose.setContent {
             MaterialTheme {

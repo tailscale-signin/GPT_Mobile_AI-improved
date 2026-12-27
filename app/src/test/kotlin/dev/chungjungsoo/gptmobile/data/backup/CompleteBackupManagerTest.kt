@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.database.AgentToolBindingDatabase
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentToolBinding
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatPlatformModelV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.LocalModel
@@ -27,6 +28,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.OpenRouterBatchCacheEntity
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.datastore.SettingDataSourceImpl
+import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
@@ -1494,6 +1497,97 @@ class CompleteBackupManagerTest {
         assertEquals("Current", dao.getChatRooms().single().title)
         assertTrue(manager.restore(uri, selection = selection).success)
         assertEquals("Saved", dao.getChatRooms().single().title)
+    }
+
+    @Test
+    fun reviewedDebugBackupRestoresChatsWithDebugOffAndRollsBackAnInterruptedPage() = runBlocking {
+        val local = SettingDataSourceImpl(preferences)
+        val theme = intPreferencesKey("theme_mode")
+        val selection = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS, CompleteBackupSection.CONVERSATIONS))
+        val folder = File(context.cacheDir, "debug-restore-${UUID.randomUUID()}").apply { check(mkdir()) }
+        val previousDebug = LocalDiagnosticsPolicy.enabled
+        try {
+            LocalDiagnosticsPolicy.setEnabled(true)
+            local.updateDebugMode(true)
+            preferences.edit { it[theme] = 2 }
+            val chats = database.chatRoomDao()
+            val messages = database.messageDao()
+            chats.addChatRoom(ChatRoomV2(id = 7, title = "Saved"))
+            messages.insertMessageList(
+                (1..257).map { id ->
+                    MessageV2(
+                        id = id,
+                        chatId = 7,
+                        content = "savedtoken $id",
+                        platformType = "profile",
+                        revisions = listOf(AssistantRevision(content = "revisiontoken $id", createdAt = id.toLong()))
+                    )
+                }
+            )
+            val plain = File(folder, "plain.zip")
+            val saved = manager.backup(Uri.fromFile(plain), selection, encrypt = false)
+            assertTrue(saved.message, saved.success)
+
+            // Current exports omit this switch. Reproduce an older archive that carried
+            // both the switch and log permissions through password verification and review.
+            val stage = File(folder, "snapshot").apply { check(mkdir()) }
+            val manifest = CompleteBackupArchive.read(plain, stage, Long.MAX_VALUE)
+            assertFalse("debug_mode" in manifest.preferences)
+            val enabled = BackupValue("boolean", "true")
+            val old = manifest.copy(
+                preferences = manifest.preferences + ("debug_mode" to enabled),
+                sharedPreferences = manifest.sharedPreferences + ("app_diagnostics" to mapOf("tracking" to enabled))
+            )
+            CompleteBackupArchive.write(plain, old, old.files.keys.associateWith { File(stage, it) })
+            val encrypted = File(folder, "old.gptbackup")
+            encrypted.outputStream().use { CompleteBackupCrypto.encrypt(plain, it, "test-password") }
+
+            local.updateDebugMode(false)
+            LocalDiagnosticsPolicy.setEnabled(false)
+            preferences.edit { it[theme] = 1 }
+            val logs = context.getSharedPreferences("app_diagnostics", Context.MODE_PRIVATE)
+            logs.edit().putBoolean("tracking", false).commit()
+            chats.updateTitle(7, "Current", true)
+            messages.addMessages(MessageV2(id = 258, chatId = 7, content = "currenttoken", platformType = null))
+            val uri = Uri.fromFile(encrypted)
+            val preview = manager.previewRestore(uri, "test-password")
+            val before = manager.lastCommittedRestoreIdentity()
+            val interrupted = manager.restoreReviewedWithProgress(uri, "test-password", selection, null, preview) { progress ->
+                if (progress.messagesCleared > 0) error("Stop after one page")
+            }
+            assertFalse(interrupted.success)
+            assertEquals("Current", chats.getChatRooms().single().title)
+            assertEquals(258, messages.loadMessages(7).size)
+            assertEquals(listOf(7), messages.searchMessagesFts("currenttoken"))
+            assertEquals(1, preferences.data.first()[theme])
+            assertFalse(local.getDebugMode())
+            assertNull(RestoreStoreJournal(vault).read())
+            assertEquals(before, manager.lastCommittedRestoreIdentity())
+
+            val progress = mutableListOf<RestoreProgress>()
+            val result = kotlinx.coroutines.withTimeout(60_000L) {
+                manager.restoreReviewedWithProgress(uri, "test-password", selection, null, preview, progress::add)
+            }
+            assertTrue(result.message, result.success)
+            assertEquals(128L, progress.first { it.messagesCleared > 0 }.messagesCleared)
+            assertTrue(progress.any { it.phase == RestorePhase.APPLYING && it.rowsCopied >= 258L })
+            assertEquals(RestorePhase.FINALIZING, progress.last().phase)
+            assertTrue(before != manager.lastCommittedRestoreIdentity())
+            assertEquals("Saved", chats.getChatRooms().single().title)
+            assertEquals(257, messages.loadMessages(7).size)
+            assertEquals("revisiontoken 257", messages.message(257)?.revisions?.single()?.content)
+            assertTrue(messages.searchMessagesFts("currenttoken").isEmpty())
+            assertEquals(listOf(7), messages.searchMessagesFts("savedtoken"))
+            assertEquals(listOf(7), messages.searchMessagesFts("revisiontoken"))
+            assertEquals(2, preferences.data.first()[theme])
+            assertFalse(local.observeDebugMode().first())
+            assertFalse(LocalDiagnosticsPolicy.enabled)
+            assertFalse(logs.getBoolean("tracking", false))
+            assertNull(RestoreStoreJournal(vault).read())
+        } finally {
+            LocalDiagnosticsPolicy.setEnabled(previousDebug)
+            folder.deleteRecursively()
+        }
     }
 
     @Test

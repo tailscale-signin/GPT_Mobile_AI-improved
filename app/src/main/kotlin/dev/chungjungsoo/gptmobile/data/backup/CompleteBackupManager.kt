@@ -696,7 +696,20 @@ class CompleteBackupManager @Inject constructor(
             }
 
             val sectionRestore = source?.let {
-                CompleteBackupDatabase.prepareSectionRestore(it, database.openHelper.writableDatabase, effective, preparing)
+                var lastClearUpdate = 0L
+                CompleteBackupDatabase.prepareSectionRestore(
+                    it,
+                    database.openHelper.writableDatabase,
+                    effective,
+                    preparing,
+                    sourceAlreadyNormalized = !convertedLegacy
+                ) { cleared ->
+                    val now = System.nanoTime()
+                    if (lastClearUpdate == 0L || now - lastClearUpdate >= 150_000_000L) {
+                        onProgress(RestoreProgress(RestorePhase.APPLYING, messagesCleared = cleared))
+                        lastClearUpdate = now
+                    }
+                }
             }
             val lockToolState = effective.includes(CompleteBackupSection.TOOLS) || effective.includes(CompleteBackupSection.CREDENTIALS)
             if (lockToolState) dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.lock()

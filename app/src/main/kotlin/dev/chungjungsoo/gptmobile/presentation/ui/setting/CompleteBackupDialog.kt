@@ -134,7 +134,7 @@ fun CompleteBackupDialog(
                         }
                     } else {
                         Text(
-                            stringResource(R.string.backup_restore_applying),
+                            stringResource(if (state.restoreQuiet) R.string.backup_restore_waiting_for_progress else R.string.backup_restore_applying),
                             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -327,6 +327,13 @@ internal fun RestoreWorkingContent(progress: RestoreProgress?, inspecting: Boole
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.End).testTag("restore_percentage")
+            )
+        }
+        if (progress != null && progress.messagesCleared > 0L) {
+            Text(
+                stringResource(R.string.backup_restore_replacing_messages, progress.messagesCleared),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag("restore_replacing_messages")
             )
         }
         if (progress != null && progress.rowsCopied > 0L) {

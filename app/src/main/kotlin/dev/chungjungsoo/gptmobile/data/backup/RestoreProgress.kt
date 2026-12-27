@@ -28,7 +28,8 @@ data class RestoreProgress(
     val completedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val databaseCheckpoint: Long = 0L,
-    val rowsCopied: Long = 0L
+    val rowsCopied: Long = 0L,
+    val messagesCleared: Long = 0L
 ) {
     val fraction: Float?
         get() = if (totalBytes > 0L) {

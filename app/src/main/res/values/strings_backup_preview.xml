@@ -43,5 +43,7 @@
     <string name="backup_progress_read">%1$s read</string>
     <string name="backup_restore_applying">Keep Nexus AI open while it finishes. Changes are in progress.</string>
     <string name="backup_select_all">Select all</string>
+    <string name="backup_restore_waiting_for_progress">No new progress for at least 15 seconds. Keep Nexus AI open while it finishes this step.</string>
+    <string name="backup_restore_replacing_messages">Replacing existing messages · %1$,d processed</string>
     <string name="backup_restore_rows">%1$,d records copied</string>
 </resources>

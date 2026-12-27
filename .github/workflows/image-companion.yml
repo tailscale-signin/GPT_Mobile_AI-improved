@@ -2,6 +2,20 @@ name: Image companion qualification
 on:
   push:
     branches: [main, feature/windows-native-benchmark-kit]
+    paths:
+      - 'image-plugin/**'
+      - 'plugin-api/**'
+      - 'app/src/modular/cpp/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/**'
+      - '.github/workflows/image-companion.yml'
+      # Every release intent needs fresh, same-commit push evidence.
+      - 'app/build.gradle.kts'
+      - 'release-scope.json'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'scripts/modular/**'
   pull_request:
     paths:
       - 'image-plugin/**'

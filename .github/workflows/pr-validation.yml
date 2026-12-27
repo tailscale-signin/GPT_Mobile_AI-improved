@@ -47,6 +47,21 @@ jobs:
         run: python3 scripts/check_unified_reliability_pr.py --head-ref "$HEAD_REF"
       - name: Verify scoped release files and disclosures
         run: python3 scripts/check_release_scope.py --commit "$GITHUB_SHA"
+      - name: Rebuild the review indexes and compare them with this revision
+        run: |
+          python3 scripts/generate_repository_reference.py
+          python3 scripts/generate_app_audit_inventory.py
+          git diff --exit-code --stat
+      - name: Retain the exact review indexes
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: review-indexes-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            docs/architecture/feature-map.json
+            app/src/main/assets/diagnostics/app-code-inventory.json
 
   validate:
     name: Unit tests, heap checks and review APK

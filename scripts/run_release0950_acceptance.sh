@@ -2,6 +2,17 @@
 set -euo pipefail
 acceptance_output=app/build/acceptance-0950
 mkdir -p "$acceptance_output"
+# CI builds one APK pair. Both suites run on each API. Only the joined evidence can pass.
+shard=${ACCEPTANCE_SHARD:-all}
+case "$shard" in
+  all|library|interface) ;;
+  *) echo "Unknown acceptance shard" >&2; exit 2 ;;
+esac
+if [[ "${1:-}" == --verify ]]; then
+  for suite in library interface; do
+    test "$(cat "$acceptance_output/$suite.receipt")" = "$GITHUB_SHA/$ACCEPTANCE_EMULATOR_API/$suite"
+  done
+else
 # Preserve the original status while retaining evidence even when preparation
 # fails before any instrumentation starts. Never clear away boot/setup ANRs.
 capture_acceptance_diagnostics() {
@@ -33,6 +44,7 @@ adb shell pm list instrumentation > "$acceptance_output/instrumentations.txt"
 # Gradle's connected-test cleanup uninstalls the app. Run explicit named cases
 # directly, validate their actual protocol packets, then collect private files.
 set +e
+if [[ "$shard" == all || "$shard" == library ]]; then
 # Keep host evidence even when the guest stops responding. Restrict process
 # output to emulator counters and never record command lines or environments.
 record_emulator_host() {
@@ -145,6 +157,8 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 inference_origin_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/ultra-profile-instrumentation.txt"
 ultra_profile_status=${PIPESTATUS[0]}
+fi
+if [[ "$shard" == all || "$shard" == interface ]]; then
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/glass-instrumentation.txt"
 glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-controls-instrumentation.txt"
@@ -234,6 +248,7 @@ done
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseSwipeInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-swipe-instrumentation.txt"
 swipe_status=${PIPESTATUS[0]}
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.AuditActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/audit-actions-instrumentation.txt"
+audit_actions_status=${PIPESTATUS[0]}
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubAiAuditControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-ai-audit-instrumentation.txt"
 audit_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.localmodel.NativeModelSourceInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/model-source-instrumentation.txt"
@@ -248,20 +263,54 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 voice_message_controls_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceTranscriptInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-transcript-instrumentation.txt"
 voice_transcript_status=${PIPESTATUS[0]}
+fi
 set -e
 timeout 10s adb logcat -d > "$acceptance_output/logcat.txt"
-settings_home_artifact_status=0
-timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review settings-home > "$acceptance_output/settings-home.tar" || settings_home_artifact_status=$?
-voice_artifact_status=0
-timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review voice-chat > "$acceptance_output/voice-chat.tar" || voice_artifact_status=$?
+if [[ "$shard" == all || "$shard" == library ]]; then
 adb exec-out run-as dev.melo.gptmobile.improved cat files/acceptance-0950-performance.json > "$acceptance_output/performance.json" || true
-for github_fixture_case in bound-read owned-deletion; do
-  adb exec-out run-as dev.melo.gptmobile.improved cat "files/github-$github_fixture_case-evidence.json" > "$acceptance_output/github-$github_fixture_case-evidence.json"
-done
 adb exec-out run-as dev.melo.gptmobile.improved cat files/acceptance-0950-editor.png > "$acceptance_output/editor-rtl-200-percent.png" || true
 adb exec-out run-as dev.melo.gptmobile.improved cat files/acceptance-0950-plan-dialog.png > "$acceptance_output/plan-dialog-rtl-200-percent.png" || true
 for picker_theme in light dark-rtl; do
   adb exec-out run-as dev.melo.gptmobile.improved cat "files/picker-$picker_theme-200-percent.png" > "$acceptance_output/picker-$picker_theme-200-percent.png"
+done
+if [ "$privacy_migration_status" -ne 0 ]; then exit "$privacy_migration_status"; fi
+if [ "$agent_persistence_status" -ne 0 ]; then exit "$agent_persistence_status"; fi
+if [ "$backup_restore_status" -ne 0 ]; then exit "$backup_restore_status"; fi
+if [ "$profile_tool_registry_status" -ne 0 ]; then exit "$profile_tool_registry_status"; fi
+if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
+if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; fi
+if [ "$highlight_editor_status" -ne 0 ]; then exit "$highlight_editor_status"; fi
+if [ "$voice_highlight_status" -ne 0 ]; then exit "$voice_highlight_status"; fi
+if [ "$favorite_voice_jump_status" -ne 0 ]; then exit "$favorite_voice_jump_status"; fi
+if [ "$mesh_chat_status" -ne 0 ]; then exit "$mesh_chat_status"; fi
+if [ "$github_workspace_isolation_status" -ne 0 ]; then exit "$github_workspace_isolation_status"; fi
+if [ "$interactive_response_status" -ne 0 ]; then exit "$interactive_response_status"; fi
+if [ "$offline_photo_ocr_status" -ne 0 ]; then exit "$offline_photo_ocr_status"; fi
+if [ "$research_options_status" -ne 0 ]; then exit "$research_options_status"; fi
+if [ "$research_windows_status" -ne 0 ]; then exit "$research_windows_status"; fi
+if [ "$research_chart_status" -ne 0 ]; then exit "$research_chart_status"; fi
+if [ "$batch_research_status" -ne 0 ]; then exit "$batch_research_status"; fi
+if [ "$batch_explorer_status" -ne 0 ]; then exit "$batch_explorer_status"; fi
+if [ "$composer_prediction_status" -ne 0 ]; then exit "$composer_prediction_status"; fi
+if [ "$reply_suggestions_status" -ne 0 ]; then exit "$reply_suggestions_status"; fi
+if [ "$inference_origin_status" -ne 0 ]; then exit "$inference_origin_status"; fi
+if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
+if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
+if [ "$gateway_profile_card_status" -ne 0 ]; then exit "$gateway_profile_card_status"; fi
+if [ "$privacy_profile_selection_status" -ne 0 ]; then exit "$privacy_profile_selection_status"; fi
+if [ "$editor_status" -ne 0 ]; then exit "$editor_status"; fi
+if [ "$performance_status" -ne 0 ]; then exit "$performance_status"; fi
+if [ "$memory_status" -ne 0 ]; then exit "$memory_status"; fi
+if [ "$native_memory_status" -ne 0 ]; then exit "$native_memory_status"; fi
+if [ "$tool_budget_fence_status" -ne 0 ]; then exit "$tool_budget_fence_status"; fi
+fi
+if [[ "$shard" == all || "$shard" == interface ]]; then
+settings_home_artifact_status=0
+timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review settings-home > "$acceptance_output/settings-home.tar" || settings_home_artifact_status=$?
+voice_artifact_status=0
+timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review voice-chat > "$acceptance_output/voice-chat.tar" || voice_artifact_status=$?
+for github_fixture_case in bound-read owned-deletion; do
+  adb exec-out run-as dev.melo.gptmobile.improved cat "files/github-$github_fixture_case-evidence.json" > "$acceptance_output/github-$github_fixture_case-evidence.json"
 done
 for glass_state in off 40dp stacked; do
   adb exec-out run-as dev.melo.gptmobile.improved cat "files/glass-$glass_state.png" > "$acceptance_output/glass-$glass_state.png"
@@ -272,11 +321,8 @@ for conversation_theme in light dark; do
     adb exec-out run-as dev.melo.gptmobile.improved cat "files/conversation-glass-$conversation_state-$conversation_theme.png" > "$acceptance_output/conversation-glass-$conversation_state-$conversation_theme.png"
   done
 done
+if [ "$audit_actions_status" -ne 0 ]; then exit "$audit_actions_status"; fi
 if [ "$secret_vault_status" -ne 0 ]; then exit "$secret_vault_status"; fi
-if [ "$privacy_migration_status" -ne 0 ]; then exit "$privacy_migration_status"; fi
-if [ "$agent_persistence_status" -ne 0 ]; then exit "$agent_persistence_status"; fi
-if [ "$backup_restore_status" -ne 0 ]; then exit "$backup_restore_status"; fi
-if [ "$profile_tool_registry_status" -ne 0 ]; then exit "$profile_tool_registry_status"; fi
 if [ "$local_voice_status" -ne 0 ]; then exit "$local_voice_status"; fi
 if [ "$voice_entry_status" -ne 0 ]; then exit "$voice_entry_status"; fi
 if [ "$voice_conversation_status" -ne 0 ]; then exit "$voice_conversation_status"; fi
@@ -308,33 +354,13 @@ if [ "$prompt_delivery_status" -ne 0 ]; then exit "$prompt_delivery_status"; fi
 if [ "$startup_content_status" -ne 0 ]; then exit "$startup_content_status"; fi
 if [ "$startup_transition_status" -ne 0 ]; then exit "$startup_transition_status"; fi
 if [ "$glass_status" -ne 0 ]; then exit "$glass_status"; fi
-if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
-if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; fi
-if [ "$highlight_editor_status" -ne 0 ]; then exit "$highlight_editor_status"; fi
 if [ "$highlight_isolation_status" -ne 0 ]; then exit "$highlight_isolation_status"; fi
-if [ "$voice_highlight_status" -ne 0 ]; then exit "$voice_highlight_status"; fi
-if [ "$favorite_voice_jump_status" -ne 0 ]; then exit "$favorite_voice_jump_status"; fi
-if [ "$mesh_chat_status" -ne 0 ]; then exit "$mesh_chat_status"; fi
-if [ "$github_workspace_isolation_status" -ne 0 ]; then exit "$github_workspace_isolation_status"; fi
-if [ "$interactive_response_status" -ne 0 ]; then exit "$interactive_response_status"; fi
-if [ "$offline_photo_ocr_status" -ne 0 ]; then exit "$offline_photo_ocr_status"; fi
-if [ "$research_options_status" -ne 0 ]; then exit "$research_options_status"; fi
-if [ "$research_windows_status" -ne 0 ]; then exit "$research_windows_status"; fi
-if [ "$research_chart_status" -ne 0 ]; then exit "$research_chart_status"; fi
-if [ "$batch_research_status" -ne 0 ]; then exit "$batch_research_status"; fi
-if [ "$batch_explorer_status" -ne 0 ]; then exit "$batch_explorer_status"; fi
-if [ "$composer_prediction_status" -ne 0 ]; then exit "$composer_prediction_status"; fi
-if [ "$reply_suggestions_status" -ne 0 ]; then exit "$reply_suggestions_status"; fi
-if [ "$inference_origin_status" -ne 0 ]; then exit "$inference_origin_status"; fi
-if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
-if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
-if [ "$gateway_profile_card_status" -ne 0 ]; then exit "$gateway_profile_card_status"; fi
-if [ "$privacy_profile_selection_status" -ne 0 ]; then exit "$privacy_profile_selection_status"; fi
-if [ "$editor_status" -ne 0 ]; then exit "$editor_status"; fi
-if [ "$performance_status" -ne 0 ]; then exit "$performance_status"; fi
-if [ "$memory_status" -ne 0 ]; then exit "$memory_status"; fi
-if [ "$native_memory_status" -ne 0 ]; then exit "$native_memory_status"; fi
-if [ "$tool_budget_fence_status" -ne 0 ]; then exit "$tool_budget_fence_status"; fi
+fi
+if [[ "$shard" != all ]]; then
+  printf '%s/%s/%s\n' "$GITHUB_SHA" "$ACCEPTANCE_EMULATOR_API" "$shard" > "$acceptance_output/$shard.receipt"
+  exit 0
+fi
+fi
 python3 - <<'CHECK'
 import json
 import os

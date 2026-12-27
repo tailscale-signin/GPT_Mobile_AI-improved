@@ -1,4 +1,4 @@
-"""Publish the six independently qualified APKs bound to one signed Android release."""
+"""Publish changed independently qualified APKs bound to one signed Android release."""
 import argparse
 import json
 import os
@@ -33,24 +33,35 @@ def api(path):
     return json.loads(output("gh", "api", API + path))
 
 
-def requested(scope, previous, before_source):
+def publication_plan(scope, previous, before_source):
     if "companionPublication" not in scope:
-        return False
+        return ()
     request = scope["companionPublication"]
     if not isinstance(request, dict) or set(request) != set(SLUGS.values()):
         raise ValueError("A companion publication requires all six independent versions")
     if not set(RUNS).issubset(scope["requiredWorkflows"]):
         raise ValueError("All companion builds must be required for this release")
+    planned = []
+    previous_request = previous.get("companionPublication", {})
     for name, short in SLUGS.items():
         slug, _, version, code = spec(name)
         if version != request[short]:
             raise ValueError("Companion publication version mismatch for " + slug)
         old_version, old_code = version_identity(before_source(slug + "/build.gradle.kts"))
+        # Carry forward a previously reviewed artifact only when both its release
+        # identity and the manifest entry are unchanged. Reject code-only edits.
+        if previous_request.get(short) == version:
+            if (old_version, old_code) != (version, int(code)):
+                raise ValueError("Companion identity changed without a new request for " + slug)
+            continue
         if tuple(map(int, version.split("."))) <= tuple(map(int, old_version.split("."))) or int(code) <= old_code:
             raise ValueError("Companion version and code must advance for " + slug)
-    if request == previous.get("companionPublication"):
-        raise ValueError("Companion publication was already requested")
-    return True
+        planned.append(short)
+    return tuple(planned)
+
+
+def requested(scope, previous, before_source):
+    return bool(publication_plan(scope, previous, before_source))
 
 
 def checked_run(receipt, name, sha):
@@ -81,10 +92,13 @@ def extract(archive, artifact, target):
             shutil.copyfileobj(source, destination)
 
 
-def fetch(receipt, sha):
+def fetch(receipt, sha, planned):
     QUALIFIED.mkdir(parents=True)
     archive = QUALIFIED / "artifact.zip"
     for name, (_, companions) in RUNS.items():
+        companions = [short for short in companions if short in planned]
+        if not companions:
+            continue
         run_id = checked_run(receipt, name, sha)
         items = api(f"actions/runs/{run_id}/artifacts?per_page=100")
         if len(items["artifacts"]) != items["total_count"]:
@@ -117,12 +131,14 @@ def release_id(tag):
     return ids
 
 
-def publish(sha, cert, tools):
-    slugs = [short + "-plugin" for short in SLUGS.values()]
+def publish(sha, cert, tools, planned=tuple(SLUGS.values())):
+    slugs = [short + "-plugin" for short in planned]
     if identity(QUALIFIED, slugs) != identity(SIGNED, slugs):
         raise ValueError("Companion payload changed during signing")
     releases = {}
     for name, short in SLUGS.items():
+        if short not in planned:
+            continue
         slug, _, version, _ = spec(name)
         apk = SIGNED / (slug + ".apk")
         verify_package(apk, name, cert, tools)
@@ -132,7 +148,7 @@ def publish(sha, cert, tools):
         sums.write_text(f"{sha256(apk)}  {apk.name}\n")
         releases[f"{slug}-v{version}"] = (apk, sums)
 
-    # Verify all six drafts before making any new tag public. A retry can only
+    # Verify all planned drafts before making any new tag public. A retry can only
     # reconcile the same release ID, target commit and signed bytes.
     ids = {}
     for tag, paths in releases.items():
@@ -179,18 +195,18 @@ def main():
         return output("git", "show", before + ":" + path)
 
     scope = json.loads(Path("release-scope.json").read_text())
-    ready = requested(scope, json.loads(previous("release-scope.json")), previous)
+    planned = publication_plan(scope, json.loads(previous("release-scope.json")), previous)
     if action == "intent":
         with Path(os.environ["GITHUB_OUTPUT"]).open("a") as result:
-            result.write(f"publish={str(ready).lower()}\n")
+            result.write(f"publish={str(bool(planned)).lower()}\n")
         return
     tag = "v" + scope["version"]
-    if not ready or api("releases/latest")["tag_name"] != tag or api("git/ref/tags/" + tag)["object"]["sha"] != sha:
+    if not planned or api("releases/latest")["tag_name"] != tag or api("git/ref/tags/" + tag)["object"]["sha"] != sha:
         raise ValueError("Signed Android release on the requested commit is required")
     if action == "fetch":
-        fetch(json.loads(Path("build/host-receipt/release-checks.json").read_text()), sha)
+        fetch(json.loads(Path("build/host-receipt/release-checks.json").read_text()), sha, planned)
         return
-    proofs = publish(sha, os.environ["EXPECTED_CERT_SHA256"], Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0")
+    proofs = publish(sha, os.environ["EXPECTED_CERT_SHA256"], Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0", planned)
     if api("releases/latest")["tag_name"] != tag:
         raise ValueError("The stable Android release is no longer Latest")
     Path("build/companion-publication.json").write_text(json.dumps({"source": sha, "releases": proofs}, indent=2))

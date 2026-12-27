@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/release-build.yml
+      - scripts/check_device_signoff.py
       - gradle/verification-metadata.xml
       - scripts/await_release_checks.py
       - scripts/release_signing_inputs.py
@@ -444,6 +445,10 @@ jobs:
           pin=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
           [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
           echo "sha256=$pin" >> "$GITHUB_OUTPUT"
+      - name: Require physical phone and Windows sign-off on the release SHA
+        env:
+          NEXUS_DEVICE_SIGNOFF: ${{ vars.NEXUS_DEVICE_SIGNOFF }}
+        run: python3 scripts/check_device_signoff.py
       - name: Sign and verify APKs and bundle
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

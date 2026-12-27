@@ -2,6 +2,19 @@ name: Maps companion qualification
 on:
   push:
     branches: [main, feature/windows-native-benchmark-kit]
+    paths:
+      - 'maps-plugin/**'
+      - 'plugin-api/**'
+      - 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MapsCompanion.kt'
+      - '.github/workflows/maps-companion.yml'
+      # Every release intent needs fresh, same-commit push evidence.
+      - 'app/build.gradle.kts'
+      - 'release-scope.json'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'scripts/modular/**'
   pull_request:
     paths:
       - 'maps-plugin/**'

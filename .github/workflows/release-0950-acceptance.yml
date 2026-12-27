@@ -33,25 +33,9 @@ env:
   ISSUE_REPORT_ORIGIN: ${{ vars.ISSUE_REPORT_ORIGIN }}
   ISSUE_REPORT_GITHUB_ENABLED: ${{ vars.ISSUE_REPORT_GITHUB_ENABLED || 'true' }}
 jobs:
-  emulator:
+  packages:
     runs-on: ubuntu-latest
-    # API 36 reached the old hour limit after 231 tests in run 52134624704.
-    # Allow time for the remaining suites and evidence upload. Keep all step and ADB limits.
     timeout-minutes: 80
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        include:
-          - api: 34
-            profile: pixel_2
-            # AOSP Launcher3 avoids the cold Google Pixel Launcher ANR observed
-            # before instrumentation on the API 34 google_apis guest (run 43822499387).
-            # Keep Google APIs coverage on API 36; never ignore process errors.
-            target: default
-          - api: 36
-            profile: pixel_c
-            target: google_apis
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -67,7 +51,6 @@ jobs:
           packages: 'platforms;android-37.0 build-tools;37.0.0'
       - name: Provision verified memory model outside Gradle
         run: python3 scripts/provision_memory_model.py
-      - run: sudo chmod 666 /dev/kvm
       - name: Install Vulkan build prerequisites
         timeout-minutes: 8
         run: bash scripts/install_android_native_dependencies.sh
@@ -148,6 +131,59 @@ jobs:
         run: |
           python3 scripts/select_android_test_apk.py app/build/intermediates/apk/debug --application-id dev.melo.gptmobile.improved --abi x86_64
           python3 scripts/select_android_test_apk.py app/build/intermediates/apk/androidTest/debug --application-id dev.melo.gptmobile.improved.test
+      - name: Share the exact tested APK pair across all devices
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: acceptance-packages-${{ github.sha }}
+          retention-days: 2
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          path: |
+            app/build/intermediates/apk/debug/
+            app/build/intermediates/apk/androidTest/debug/
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: acceptance-build-${{ github.run_attempt }}
+          retention-days: 14
+          path: |
+            acceptance-*.log
+            ${{ runner.temp }}/acceptance-kapt-gc.log*
+            ${{ runner.temp }}/acceptance-production-gc.log*
+            ${{ runner.temp }}/acceptance-package-gc.log
+
+  emulator:
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        api: [34, 36]
+        shard: [library, interface]
+        include:
+          - api: 34
+            profile: pixel_2
+            # AOSP Launcher3 avoids the cold Google Pixel Launcher ANR observed
+            # before instrumentation on the API 34 google_apis guest (run 43822499387).
+            # Keep Google APIs coverage on API 36; never ignore process errors.
+            target: default
+          - api: 36
+            profile: pixel_c
+            target: google_apis
+    env:
+      ACCEPTANCE_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: acceptance-packages-${{ github.sha }}
+          path: app/build/intermediates/apk
+      - run: sudo chmod 666 /dev/kvm
       # Keep the reviewed upstream action and its SDK/AVD/cleanup implementation.
       # Its early MENU key caused cold Pixel Launcher ANRs before our readiness
       # checks could run. Verify and remove only that call before loading it.
@@ -180,14 +216,41 @@ jobs:
         if: always()
         with:
           retention-days: 14
-          name: acceptance-0950-api${{ matrix.api }}-${{ matrix.profile }}
+          name: acceptance-0950-api${{ matrix.api }}-${{ matrix.shard }}
+          overwrite: true
+          if-no-files-found: error
           path: |
-            app/build/reports/androidTests/
-            app/build/outputs/androidTest-results/
             app/build/acceptance-0950/
-            app/build/outputs/apk/**/output-metadata.json
-            app/build/intermediates/apk/**/output-metadata.json
-            acceptance-*.log
-            ${{ runner.temp }}/acceptance-kapt-gc.log*
-            ${{ runner.temp }}/acceptance-production-gc.log*
-            ${{ runner.temp }}/acceptance-package-gc.log
+
+  verify:
+    needs: emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - api: 34
+            profile: pixel_2
+            # AOSP Launcher3 avoids the cold Google Pixel Launcher ANR observed
+            # before instrumentation on the API 34 google_apis guest (run 43822499387).
+            # Keep Google APIs coverage on API 36; never ignore process errors.
+            target: default
+          - api: 36
+            profile: pixel_c
+            target: google_apis
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: acceptance-0950-api${{ matrix.api }}-*
+          merge-multiple: true
+          path: app/build/acceptance-0950
+      - name: Verify both shard receipts and every instrumented method
+        env:
+          ACCEPTANCE_EMULATOR_API: ${{ matrix.api }}
+          ACCEPTANCE_EMULATOR_TARGET: ${{ matrix.target }}
+        run: bash scripts/run_release0950_acceptance.sh --verify

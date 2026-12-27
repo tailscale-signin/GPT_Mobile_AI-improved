@@ -40,6 +40,23 @@ class CompanionPublicationTests(unittest.TestCase):
         for source in ('versionCode = 999999\nversionName = "1.0.0"', 'versionCode = 1\nversionName = "99.0.0"'):
             self.assertRaises(ValueError, gate.requested, self.scope, {}, lambda _: source)
 
+    def test_unchanged_versions_are_a_noop_and_only_bumped_packages_are_published(self):
+        def source(path):
+            return Path(__file__).resolve().parents[2].joinpath(path).read_text()
+
+        self.assertFalse(gate.requested(self.scope, self.scope, source))
+        before = dict(companionPublication=dict(self.request, image="1.0.0"))
+        image_upgrade = lambda path: 'versionCode = 1\nversionName = "1.0.0"' if path.startswith("image-") else source(path)
+        self.assertEqual(("image",), gate.publication_plan(self.scope, before, image_upgrade))
+        with self.assertRaises(ValueError):
+            gate.publication_plan(self.scope, self.scope, lambda path: source(path).replace("versionCode = 2", "versionCode = 1"))
+        with self.assertRaises(ValueError):
+            gate.publication_plan(self.scope, before, source)
+        with patch.object(gate, "checked_run", side_effect=RuntimeError) as checked:
+            gate.QUALIFIED.rmdir()
+            self.assertRaises(RuntimeError, gate.fetch, {}, SHA, ("image",))
+            checked.assert_called_once_with({}, "Image companion qualification", SHA)
+
     def test_only_the_verified_workflow_at_the_same_main_push_attempt_can_supply_an_apk(self):
         for name, (workflow, _) in gate.RUNS.items():
             row = dict(name=name, headSha=SHA, runId=301, attempt=2, status="completed", conclusion="success")

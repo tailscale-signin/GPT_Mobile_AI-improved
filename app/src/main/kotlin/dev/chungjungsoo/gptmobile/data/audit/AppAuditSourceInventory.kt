@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f83de24b541cf8c93cf10d10466333ae752ece2b9cb372b11684d15c4610f830"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "5c433e59cee37ba62d2179b84b59266337190cab883dfde2031806bb8c0f957d"
+    val sourceDigest: String = "fa411470ba65290316a2b89ba21e2d255c084e4ce4961ff87650acea307219f4"
     val fileCount: Int = 4609
-    val lineCount: Int = 822331
+    val lineCount: Int = 822342
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,14 +46,14 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 73, 9430),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 927, 175806),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 927, 175808),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8418),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 398, 78803),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 35818),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),
-        AppAuditSourceArea("model_providers", "Model providers and adapters", 87, 12314),
-        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 72, 7386),
+        AppAuditSourceArea("model_providers", "Model providers and adapters", 87, 12319),
+        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 72, 7390),
         AppAuditSourceArea("local_inference", "Local inference and admission", 122, 15527),
         AppAuditSourceArea("gateway_client", "Android gateway client", 60, 11193),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14641),

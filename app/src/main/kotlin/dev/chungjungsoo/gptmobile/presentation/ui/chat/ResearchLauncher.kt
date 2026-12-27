@@ -80,6 +80,7 @@ import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
+import dev.chungjungsoo.gptmobile.data.model.isPresetBlockedByIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
@@ -204,7 +205,8 @@ internal fun ResearchPermissions(
 ) {
     if (!features.researchFeature.enabled || !selection.researchToggle) return
     val policy = selection.intelligence ?: features.researchFeature.intelligence
-    if (policy?.supported == false) return
+    // A profile grant cannot turn global Research intelligence back on.
+    if (policy?.supported == false || selection.isPresetBlockedByIntelligenceSettings(features)) return
     val papers = selection.scope != ResearchContentScope.WEB_ONLY
     val blockedProfiles = profiles.filter { it.enabled && it.uid in selectedUids }.filter {
         val startBlocked = researchStartBlockReason(selection, features, it.uid, !it.disableAllTools && !it.disableRemoteTools) != null

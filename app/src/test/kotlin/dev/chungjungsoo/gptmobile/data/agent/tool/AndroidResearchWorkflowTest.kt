@@ -1,20 +1,25 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.accounting.ModelPrice
 import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.research.ResearchAnalysisSource
+import dev.chungjungsoo.gptmobile.data.research.ResearchCompletionPlanner
+import dev.chungjungsoo.gptmobile.data.research.ResearchCompletionRoute
 import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchJournal
 import dev.chungjungsoo.gptmobile.data.research.ResearchModelCoordinator
@@ -161,7 +166,12 @@ class AndroidResearchWorkflowTest {
 
     private fun verifyResearchPreset(effort: IntelligenceEffort, target: Int) = runTest {
         val first = PlatformV2(uid = "first", name = "Chat", model = "gpt-4.1", apiUrl = "https://api.openai.com/v1")
-        val selected = first.copy(uid = "selected", model = "gpt-4.1-mini")
+        val selected = first.copy(
+            uid = "selected",
+            compatibleType = ClientType.OPENROUTER,
+            apiUrl = "https://openrouter.ai/api/v1",
+            model = "xiaomi/mimo-v2.6-flash"
+        )
         val profiles = listOf(first, selected)
         val launch = MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY).withEffortPreset(effort)
         val settings = launch.applyTo(ModelDelegationSettings())
@@ -171,6 +181,16 @@ class AndroidResearchWorkflowTest {
         assertEquals(selected, policy.writer.currentProfile(profiles))
         val worker = requireNotNull(policy.worker.currentProfile(profiles))
         assertEquals(selected, worker)
+        assertTrue(policy.permitsCloudRoute(policy.worker, selected.uid, helpersAllowed = false))
+        assertFalse(policy.permitsCloudRoute(policy.worker, first.uid, helpersAllowed = false))
+        val task = "Research documented device request limits"
+        val rate = ModelPrice(selected.model, 1_000_000, 1_000_000, "Test rate", policy.acceptedAtMillis)
+        val completion = ResearchCompletionPlanner.assess(
+            policy, task, worker, ResearchCompletionRoute(selected, local = false, price = rate), null,
+            TokenBudgetSettings(), 2048, policy.cloudBudgetMicros, policy.acceptedAtMillis
+        )
+        assertNull(completion.blocker)
+        assertTrue(completion.writerReserveMicros > 0)
         val initial = ResearchRootRecord(
             chatId = 1,
             rootWorkId = "1:2",
@@ -203,8 +223,17 @@ class AndroidResearchWorkflowTest {
             assertTrue(reads.add(url))
             AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage This manual covers ${url.substringAfter("//").substringBefore('.')}.") }), false)
         }
-        val key = requireNotNull(policy.worker.modelKey)
-        val endpoint = ResearchModelEndpoint(worker.uid, worker.model, key, false, { true }, requestBudget = { ResearchModelRequestBudget(512, 4096, true) }) { stage, prompt, _ ->
+        // A missing canonical identity cannot count as an independent reviewer.
+        val key = policy.worker.modelKey.orEmpty()
+        val endpoint = ResearchModelEndpoint(
+            worker.uid,
+            worker.model,
+            key,
+            false,
+            { policy.permitsCloudRoute(policy.worker, selected.uid, helpersAllowed = false) },
+            providerHost = "openrouter.ai",
+            requestBudget = { ResearchModelRequestBudget(512, 4096, true) }
+        ) { stage, prompt, _ ->
             val body = when (stage) {
                 ResearchModelStage.PLAN -> """{"questions":[{"id":"Q1","text":"What is the documented device request limit?"}],"queries":["device request limits manuals","parallel page requests specifications"]}"""
                 ResearchModelStage.EXTRACT -> {
@@ -228,7 +257,7 @@ class AndroidResearchWorkflowTest {
                 journal,
                 modelCoordinator = coordinator,
                 memoryAvailable = { true }
-            ).run("Research documented device request limits", "preset-${effort.name}")
+            ).run(task, "preset-${effort.name}")
         }
         val snapshot = requireNotNull(journal.snapshot)
         assertEquals("${snapshot.phase}: ${snapshot.notes}", LocalResearchOutcome.SUCCESS, result.outcome)

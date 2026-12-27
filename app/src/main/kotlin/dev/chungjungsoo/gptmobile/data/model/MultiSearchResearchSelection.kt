@@ -88,11 +88,15 @@ data class MultiSearchResearchSelection(
     }
 }
 
+internal fun MultiSearchResearchSelection.isPresetBlockedByIntelligenceSettings(settings: AppFeatureSettings): Boolean =
+    effortPreset != null && settings.researchFeature.intelligence?.enabled == false
+
 fun researchStartBlockReason(selection: MultiSearchResearchSelection, settings: AppFeatureSettings, profileUid: String, networkAllowed: Boolean): String? = when {
     !selection.researchToggle -> "Research is off"
     selection.depth <= 0 -> "Increase Research Depth to unlock"
     !settings.researchFeature.enabled -> "Research is disabled in settings"
     selection.effortPreset != null && (selection.intelligence ?: settings.researchFeature.intelligence)?.supported == false -> "Update the app to use these Research settings"
+    selection.isPresetBlockedByIntelligenceSettings(settings) -> "Enable Research intelligence in settings"
     !settings.delegationFor(profileUid).deepResearch.enabled -> "Deep Research is disabled for this AI profile"
     !settings.isToolPluginEnabled(ToolPluginId.DEEP_RESEARCH) -> "Enable Deep Research in Plugins & Tools"
     !settings.isToolPluginSelected(profileUid, ToolPluginId.DEEP_RESEARCH) -> "Enable Deep Research for this AI profile"

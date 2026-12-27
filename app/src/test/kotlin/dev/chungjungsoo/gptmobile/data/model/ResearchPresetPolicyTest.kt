@@ -228,6 +228,21 @@ class ResearchPresetPolicyTest {
     }
 
     @Test
+    fun disabledGlobalResearchIntelligenceStopsEveryPresetBeforeStartingEvenWithSavedRunOptions() {
+        val plugin = mapOf(ToolPluginId.DEEP_RESEARCH to true)
+        val features = AppFeatureSettings(toolPluginStates = plugin, profileBehavior = mapOf("a" to ProfileBehaviorSettings(toolPluginStates = plugin)))
+        val off = features.copy(researchFeature = ResearchFeatureSettings(intelligence = ResearchIntelligenceSettings(enabled = false)))
+        val legacy = features.copy(researchFeature = ResearchFeatureSettings(intelligence = null))
+        val web = MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY, intelligence = ResearchIntelligenceSettings.forNewResearch())
+        for (effort in IntelligenceEffort.entries) {
+            val launch = web.withEffortPreset(effort)
+            assertEquals("Enable Research intelligence in settings", researchReadinessReason(launch, off, "a", true))
+            assertNull(researchReadinessReason(launch, legacy, "a", true))
+            assertNull(researchReadinessReason(launch, features, "a", true))
+        }
+    }
+
+    @Test
     fun presetCannotBypassNetworkPluginProfileOrAcademicPermissions() {
         val plugin = mapOf(ToolPluginId.DEEP_RESEARCH to true)
         val behavior = ProfileBehaviorSettings(toolPluginStates = plugin, academicSourcesAllowed = false)

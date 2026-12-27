@@ -1466,7 +1466,10 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatHeaderTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflowTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ResearchPresetDelivery.kt",
-    "scripts/validation/research_workflow_host.py"
+    "scripts/validation/research_workflow_host.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/MultiSearchResearchSelection.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ProviderPricingRepository.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/pricing/ProviderPricingRepositoryTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

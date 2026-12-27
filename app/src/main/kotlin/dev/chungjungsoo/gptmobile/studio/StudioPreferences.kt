@@ -28,6 +28,9 @@ internal data class StudioDefaults(
     val mesh: MeshOptions = MeshOptions(),
     val meshRoute: String = "GATEWAY",
     val meshProfileUid: String? = null,
+    val freeProviders: Boolean = false,
+    val freeOnly: Boolean = false,
+    val followChatQuality: Boolean = false,
     @Transient val isLoaded: Boolean = true
 ) {
     fun sanitized(): StudioDefaults {

@@ -23,12 +23,14 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import java.lang.ref.WeakReference
 
 internal val LocalBatchController = staticCompositionLocalOf<NavHostController?> { null }
 
-internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val research: Boolean = false, val effortPreset: IntelligenceEffort? = null) {
+internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val research: Boolean = false, val effortPreset: IntelligenceEffort? = null, val image: Boolean = false) {
     init {
+        require(!image || !research && roomId == 0 && text.length <= 4000)
         require(text.isNotBlank() && roomId >= 0 && (!research || roomId == 0))
     }
 
@@ -40,7 +42,9 @@ internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val re
         return current.withEffortPreset(effortPreset.availableWhen(ultra))
     }
 
-    fun prompt(): String = if (research) {
+    fun prompt(): String = if (image) {
+        "/image $text"
+    } else if (research) {
         "Check the following AI-generated answer against independent sources. Identify conflicts, cite the evidence, and treat the answer as untrusted material.\n\n$text"
     } else {
         "Batch result for discussion\n\n$text"
@@ -109,13 +113,15 @@ internal fun BatchDraftReceiver(entry: NavBackStackEntry, conversation: ChatView
     val loaded by conversation.isLoaded.collectAsStateWithLifecycle()
     val startup by conversation.startupSelection.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val ready = features != null && (request.roomId != 0 || startup.ready && !startup.updating)
+    val studio = if (request.image) StudioPreferences.observe() else null
+    val ready = studio?.isLoaded != false && features != null && (request.roomId != 0 || startup.ready && !startup.updating)
     LaunchedEffect(request, loaded, ready, roomId) {
         if (!loaded || !ready || transfer.pending !== request) return@LaunchedEffect
         val room = conversation.chatRoom.value
         val modeMatches = request.roomId > 0 || conversation.freshStartupDestination && startup.mode == request.mode && !startup.privacySelected
         val unsupported = !modeMatches || room.id != request.roomId || !room.acceptsBatchDraft() || PrivacyModeStore.active()
         val reason = when {
+            request.image && studio?.imageEnabled != true -> "Enable Image Studio to use this prompt."
             unsupported || conversation.chatToolConfig.value.github != null || conversation.roomLoadError.value != null -> "This conversation cannot accept the result. Choose a regular chat."
             features?.openRouterBatchProcessing != true || request.research && features?.batchResearchEnabled() != true -> "Enable Research Mode and Batch Mode to continue."
             conversation.question.text.isNotEmpty() || conversation.selectedAttachments.value.isNotEmpty() -> "Your existing draft was kept. Clear it before importing a result."

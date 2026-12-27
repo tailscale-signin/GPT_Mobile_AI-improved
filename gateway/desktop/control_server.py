@@ -144,7 +144,10 @@ def create_app(controller):
             if headers['host'] not in controller.allowed_hosts:
                 raise ControlError('invalid_host', 403)
             limit = _CONTROL_LIMIT
-            if request.method == 'POST' and request.url.path in {'/gateway/images/jobs', '/gateway/3d/jobs', '/chat/completions'}:
+            if request.url.path == '/gateway/images/cloud' and (
+                    'x-melo-private-route' in headers or len(headers.getlist('x-gateway-conversation-retention')) > 1):
+                raise ControlError('private_image_route_refused', 403)
+            if request.method == 'POST' and request.url.path in {'/gateway/images/jobs', '/gateway/images/cloud', '/gateway/3d/jobs', '/chat/completions'}:
                 # Authenticate an owner before accepting a larger, still signature-bound reference payload.
                 value = headers['authorization']
                 if not value.startswith('Bearer ') or len(value) > 263:
@@ -347,10 +350,10 @@ def create_app(controller):
                     'x-nexus-execution-id', 'x-nexus-local-only'):
             if key in request.headers:
                 forwarded[key] = request.headers[key]
-        if mesh_path(route, request.method) and 'x-gateway-conversation-retention' in request.headers:
+        if (mesh_path(route, request.method) or route == '/gateway/images/cloud') and 'x-gateway-conversation-retention' in request.headers:
             forwarded['x-gateway-conversation-retention'] = request.headers['x-gateway-conversation-retention']
         output_limit = MESH_OUTPUT if mesh_path(route, request.method) and '/artifacts/' in route else 16 * 1024 * 1024
-        client = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60)
+        client = httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=145 if route == '/gateway/images/cloud' else 60)
         try:
             outgoing = client.build_request(request.method, target, params=request.query_params, content=raw, headers=forwarded)
             result = await client.send(outgoing, stream=True)
@@ -377,6 +380,8 @@ def create_app(controller):
                             'x-gateway-id', 'x-nexus-gateway-id', 'x-gateway-principal-id', 'x-gateway-admission-error', 'x-gateway-command-id',
                             'x-gateway-conversation-id', 'x-gateway-detach-safe', 'x-gateway-job-id',
                             'x-gateway-execution-mode', 'x-gateway-policy-hash') if name in result.headers}
+        if route == '/gateway/images/cloud':
+            response_headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
         return StreamingResponse(stream(), status_code=result.status_code, headers=response_headers)
 
     return app

@@ -13,7 +13,8 @@ import uuid
 
 import httpx
 from v14.engineering_crypto import EngineeringCipher
-from v14.image_comfy import Comfy, ImageError, MIB, frame_update, parse_job, require, workflow
+from v14.image_comfy import Comfy, ImageError, MIB, frame_update, parse_job, png_pixels, require, workflow
+from v14.image_tools import LocalTools, tool_settings
 from v14.inference_scheduler import install_scheduler
 from v14.state_lock import PhysicalStateCall
 
@@ -26,15 +27,39 @@ UNAVAILABLE = 'Start ComfyUI on the PC and check Image Studio in Gateway Marketp
 def settings(root):
     if root:
         path = Path(root) / 'data' / 'image-studio.json'
-        if path.is_file() and not path.is_symlink() and path.stat().st_size <= 512:
-            mode = json.loads(path.read_text(encoding='utf-8')).get('mode')
+        try:
+            if not path.is_file() or path.is_symlink() or path.stat().st_size > 512:
+                return None
+            selection = json.loads(path.read_text(encoding='utf-8'))
+            mode = selection.get('mode') if isinstance(selection, dict) else None
+            if mode == 'tools':
+                return tool_settings(selection.get('tools'))
             if mode == 'managed':
                 return 8198, Path(root) / 'image-studio' / 'scratch'
             if mode == 'external':
                 return 8188, None
+        except (OSError, ValueError, RecursionError):
+            return None  # A partial or invalid profile must never activate another renderer.
     elif os.getenv('GATEWAY_IMAGE_STUDIO') == '1':
         return 8188, None
     return None
+
+
+def memory_wait_seconds():
+    # Give a locally configured llama.cpp idle timer a chance to release VRAM.
+    # Never change a chat profile or unload a model belonging to another client.
+    root = os.getenv('GATEWAY_DESKTOP_ROOT')
+    if root:
+        path = Path(root) / 'data' / 'llama-server.json'
+        try:
+            if path.is_file() and not path.is_symlink() and path.stat().st_size <= 65536:
+                profile = json.loads(path.read_text(encoding='utf-8-sig'))
+                idle = profile.get('sleep_idle_seconds') if isinstance(profile, dict) else None
+                if type(idle) is int and idle > 0:
+                    return min(320, idle + 10)
+        except (ValueError, OSError, RecursionError):
+            pass
+    return 12
 
 
 def sampler_eta(first, current):
@@ -108,7 +133,7 @@ class ImageJobs(JournalQueue):
         config = self.configuration()
         require(config, STOPPED, 409, 'IMAGE_PLUGIN_DISABLED')
         require(expected is None or config[0] == expected, 'The renderer changed. Select the model again.', 409)
-        client = self.adapter(*config)
+        client = LocalTools(*config) if len(config) == 3 else self.adapter(*config)
         try:
             yield client
         finally:
@@ -185,7 +210,8 @@ class ImageJobs(JournalQueue):
                 return existing
             require(not self.storage_paused, STORAGE_PAUSED, 503, 'IMAGE_STORAGE_UNAVAILABLE')
         with self.renderer() as client:
-            model = next((x for x in client.models() if x['id'] == raw.get('model')), None)
+            models = client.models(str(raw.get('model')).partition('/')[0]) if isinstance(client, LocalTools) else client.models()
+            model = next((x for x in models if x['id'] == raw.get('model')), None)
             request = parse_job(raw, model)
             require(not request['private'] or client.managed_root, 'Private images require the managed renderer on this PC.', 409)
             port = client.port
@@ -317,11 +343,9 @@ class ImageJobs(JournalQueue):
             else:
                 row = self.db.execute('SELECT request FROM images WHERE key=?', (key,)).fetchone()
                 request = json.loads(self.cipher.decrypt('image-request:' + key, row[0]))
-        # An unqualified device reservation is exclusive under the shared scheduler's memory policy.
-        ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
-                                        job_id=key, job_kind='image', byte_length=len(json.dumps(request)))
-        try:
-            with self.renderer(job['port']) as client:
+        with self.renderer(job['port']) as client:
+            ticket = self._reserve(job, request, client, cancelled, verify)
+            try:
                 with self._render(job, request, client, verify) as result:
                     self.scheduler.release(ticket)
                     ticket = None
@@ -331,12 +355,61 @@ class ImageJobs(JournalQueue):
                             self._finish(job, 'completed', 'Rendered on this PC', result)
                         if not self._journal_or_wait(save):
                             raise InterruptedError()
-        finally:
-            if ticket is not None:
+            finally:
+                if ticket is not None:
+                    self.scheduler.release(ticket)
+
+    def _reserve(self, job, request, client, cancelled, verify):
+        # Use an exclusive ticket, including when the chat backend advertises several parallel slots.
+        size = len(json.dumps(request))
+        frames = math.ceil(request['width'] * request['height'] / 1048576)
+        working_mib = 512 + 256 * request['count'] * frames
+        deadline = None
+        while True:
+            ticket = self.scheduler.acquire('background', timeout=300, cancelled=cancelled, validate=verify,
+                                            job_id=job['key'], job_kind='image', byte_length=size)
+            try:
+                require(time.time() - job['created'] < 1800, 'Image job expired. Start a new render.', 409)
+                if job['status'] == 'running' or isinstance(client, LocalTools):
+                    return ticket
+                self._stats(client, job)
+                if job.get('freeVramMiB', working_mib) >= working_mib:
+                    return ticket
+                if deadline is None:
+                    deadline = time.monotonic() + memory_wait_seconds()
+                    if client.managed_root:
+                        with suppress(httpx.HTTPError, ImageError, ValueError):
+                            client.call('/free', json={'unload_models': True, 'free_memory': True})
+                require(time.monotonic() < deadline, 'GPU memory is low. Unload an idle model before rendering.', 409)
+            except BaseException:
                 self.scheduler.release(ticket)
+                raise
+            # Never hold the slot while waiting for an unrelated allocation to clear.
+            self.scheduler.release(ticket)
+            with self.lock:
+                job['message'] = 'Waiting for free GPU memory. Close unused models on the PC.'
+                self.lock.wait_for(cancelled, timeout=1)
+            verify()
+
+    def _mark_running(self, job, verify, **details):
+        with self.lock:
+            verify()
+            running = dict(job, status='running', started=time.time(), message='Rendering on this PC', **details)
+            self._save(running)
+            job.update(running)
 
     @contextmanager
     def _render(self, job, request, client, verify):
+        if isinstance(client, LocalTools):
+            # Synchronous APIs have no recoverable server job ID. A lost response is terminal.
+            require(job['status'] != 'running', 'The local tool was interrupted. Check the PC before starting a new job.', 409)
+            model = job['weights']
+            require(model in client.models(model['family']), 'The local image tool changed or went offline.', 409)
+            self._mark_running(job, verify, device=model['name'])
+            result = client.render(model, request)
+            verify()
+            yield [result]
+            return
         uid = job['promptId']
         sources = request['references'] + ([request['mask']] if 'mask' in request else [])
         inputs = [f"nexus_{job['clientId']}_{i}.png" for i in range(len(sources))]
@@ -348,18 +421,10 @@ class ImageJobs(JournalQueue):
             with client.observe(job['clientId']) as read:
                 if not submitted:
                     require(job['weights'] in client.models(), 'Model changed on the PC. Select the model again.', 409)
-                    self._stats(client, job)
-                    # Keep margin for the VAE and frame batch. ComfyUI handles model offload.
-                    working_mib = 512 + 256 * request['count'] * math.ceil(request['width'] * request['height'] / 1048576)
-                    require(job.get('freeVramMiB', working_mib) >= working_mib, 'GPU memory is low. Unload an idle model before rendering.', 409)
                     for data, name in zip(sources, inputs):
                         verify()
                         client.upload(data, name)
-                    with self.lock:
-                        verify()
-                        running = dict(job, status='running', started=time.time(), message='Rendering on this PC')
-                        self._save(running)
-                        job.update(running)
+                    self._mark_running(job, verify)
                     submitted = True
                     try:
                         receipt = client.call('/prompt', json={'prompt': graph, 'client_id': job['clientId'], 'prompt_id': uid})
@@ -379,6 +444,10 @@ class ImageJobs(JournalQueue):
                             require(len(entries) == job['count'], 'ComfyUI returned an incomplete result.', 502)
                             outputs = [item['filename'] for item in entries]
                             result = [client.output(item) for item in entries]
+                            if job['weights']['family'] == 'realesrgan':
+                                require(png_pixels(result[0])[1] == (request['width'], request['height']),
+                                        'Real-ESRGAN did not return an image at double the source size.', 502)
+                                require(result[0][25] in (4, 6), 'The upscaler did not return the alpha channel.', 502)
                             with suppress(httpx.HTTPError, ImageError):
                                 self._stats(client, job)
                             verify()

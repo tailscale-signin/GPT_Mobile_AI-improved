@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -38,6 +39,7 @@ internal fun BatchResultDestinations(text: String, level: Int) {
     val batch: OpenRouterSettingsViewModel = hiltViewModel()
     val context = LocalContext.current
     val features by bridge.features.collectAsStateWithLifecycle(initialValue = null)
+    val image = StudioPreferences.observe().imageEnabled
     val allowed = features?.openRouterBatchProcessing == true
     val research = features?.batchResearchEnabled() == true
     var rooms by remember { mutableStateOf<List<BatchChatChoice>?>(null) }
@@ -69,6 +71,13 @@ internal fun BatchResultDestinations(text: String, level: Int) {
                         Text("Review the result before sending. Returning to an open chat closes this Batch screen.")
                         TextButton(onClick = { open(BatchChatDraft(text)) }, enabled = allowed, modifier = Modifier.testTag("batch_new_chat")) { Text("New chat") }
                         TextButton(onClick = { open(BatchChatDraft(text, research = true, effortPreset = batchEffort(level))) }, enabled = research, modifier = Modifier.testTag("batch_new_research")) { Text("Check with Research Mode · ${batchEffort(level).availableWhen(features?.ultraIntelligenceEnabled == true).title}") }
+                        if (image) {
+                            TextButton(
+                                onClick = { open(BatchChatDraft(text, image = true)) },
+                                enabled = allowed && text.length <= 4000,
+                                modifier = Modifier.testTag("batch_image_draft")
+                            ) { Text(if (text.length <= 4000) "Use as Image Studio prompt" else "Image prompts must fit 4,000 characters") }
+                        }
                         if (features != null && !research) Text("Enable Batch Mode and Research Mode in Plugins & Tools.")
                         OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Find an existing chat") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }

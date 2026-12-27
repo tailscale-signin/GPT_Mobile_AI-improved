@@ -113,7 +113,7 @@ internal static class RenderStudio
 
     internal static string[] ImageModels(JsonObject status)
     {
-        if (status.Text("state") != "ready" || status.Text("mode") is not ("managed" or "external")) return [];
+        if (status.Text("state") != "ready" || status.Text("mode") is not ("managed" or "external" or "tools")) return [];
         return status.Array("models").OfType<JsonValue>().Select(value => value.TryGetValue<string>(out var model)
             ? model.Trim() : "").Where(model => model.Length > 0).Distinct().ToArray();
     }

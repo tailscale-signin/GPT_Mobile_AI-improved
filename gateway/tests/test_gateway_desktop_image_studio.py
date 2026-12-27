@@ -1,7 +1,8 @@
 """Exercise actual admission, queue, encrypted store, workflow encoding and response decoding."""
 import base64
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
@@ -27,8 +28,9 @@ from desktop.native_bridge import dispatch
 from gateway_security import DeviceStore
 from v14.config import Config
 from v14.identity import Admission
-from v14.image_comfy import Comfy, ENCODER, FLUX, ImageError, MIB, PNG, VAE, frame_update, png_pixels
-from v14.image_jobs import ImageJobs, settings, sampler_eta
+from v14.image_comfy import Comfy, ENCODER, FLUX, ImageError, MIB, PNG, UPSCALE, VAE, frame_update, png_pixels
+from v14.image_jobs import ImageJobs, memory_wait_seconds, settings, sampler_eta
+from v14.image_tools import LocalTools, tool_settings
 from v14.image_routes import install_image_routes
 from v14.inference_scheduler import FairInferenceScheduler
 
@@ -40,12 +42,12 @@ RAW = dict(id=ID, prompt='a test rendering of an arctic lighthouse', seed=15, wi
 OWNER = {'Tailscale-User-Login': 'owner@example.com'}
 
 
-def png(side=256, note=False):
+def png(side=256, note=False, alpha=False):
     def chunk(name, body):
         return struct.pack('>I', len(body)) + name + body + struct.pack('>I', zlib.crc32(name + body))
-    return (PNG + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 2, 0, 0, 0)) +
+    return (PNG + chunk(b'IHDR', struct.pack('>IIBBBBB', side, side, 8, 6 if alpha else 2, 0, 0, 0)) +
             (chunk(b'tEXt', b'prompt\0private') if note else b'') +
-            chunk(b'IDAT', zlib.compress((b'\0' + b'\xaa\x85\x04' * side) * side)) + chunk(b'IEND', b''))
+            chunk(b'IDAT', zlib.compress((b'\0' + (b'\xaa\x85\x04\x80' if alpha else b'\xaa\x85\x04') * side) * side)) + chunk(b'IEND', b''))
 
 
 def preview(prompt):
@@ -67,7 +69,8 @@ class Backend:
                 devices=[dict(type='cuda', name='Fixture GPU', vram_free=9000 * MIB, vram_total=16000 * MIB)]))
         if path.startswith('/models/'):
             return httpx.Response(200, json={'checkpoints': ['example.safetensors', '../bad.safetensors', 'bad.pkl'],
-                'diffusion_models': [FLUX], 'text_encoders': [ENCODER], 'vae': [VAE]}[path.split('/')[-1]])
+                'diffusion_models': [FLUX], 'text_encoders': [ENCODER], 'vae': [VAE],
+                'upscale_models': getattr(self, 'upscalers', [])}[path.split('/')[-1]])
         if path == '/upload/image':
             data = req.read()
             self.uploads.append(data)
@@ -93,7 +96,7 @@ class Backend:
             return httpx.Response(200, json={uid: dict(status=dict(status_str='error' if self.failed else 'success'),
                                                      outputs={output: dict(images=[entry])})})
         if path == '/view':
-            return httpx.Response(200, content=png(note=True))
+            return httpx.Response(200, content=png(note=True, alpha=getattr(self, 'alpha', False)))
         if path in ('/history', '/free'):
             return httpx.Response(200, json={})
         raise AssertionError(path)
@@ -305,6 +308,283 @@ class StudioTests(unittest.TestCase):
             self.assertIn('Flux2Scheduler', nodes)
             self.assertNotIn('SaveImage', nodes)
 
+    def test_comfy_upscale_keeps_alpha_and_requires_exact_size(self):
+        self.host.upscalers = ['../bad.pth', UPSCALE]
+        self.host.alpha = True
+        src = base64.b64encode(png(128, note=True, alpha=True)).decode()
+        with self.client() as c:
+            entry = c.get(BASE + '/models').json()['models'][-1]
+            self.assertEqual(entry['family'], 'realesrgan')
+            self.assertEqual((1, 1), (entry['maxReferences'], entry['maxCount']))
+            job = dict(id=ID, model=entry['id'])
+            for invalid in ({}, dict(references=[src, src]), dict(references=[src], count=2),
+                            dict(references=[src], seed=12), dict(references=[src], mask=src)):
+                self.assertEqual(c.post(BASE + '/jobs', json=dict(job, **invalid)).status_code, 400)
+            c.post(BASE + '/jobs', json=dict(job, references=[src])).raise_for_status()
+            state = self.wait(c)
+            self.assertEqual((256, 256, None), (state['width'], state['height'], state['seed']))
+            self.assertEqual(c.get(PATH + '/results/0').content, png(alpha=True))
+            self.assertNotIn(b'prompt\0private', self.host.uploads[0])
+            graph = self.host.posts[0]['prompt']
+            self.assertEqual([item['class_type'] for item in graph.values()],
+                             ['LoadImage', 'UpscaleModelLoader', 'ImageUpscaleWithModel', 'JoinImageWithAlpha', 'PreviewImage'])
+            self.assertEqual(graph['4']['inputs']['alpha'], ['1', 1])
+            self.assertEqual(graph['2']['inputs']['model_name'], UPSCALE)
+            c.post(PATH + '/forget').raise_for_status()
+            c.post(BASE + '/jobs', json=dict(job, references=[base64.b64encode(png()).decode()])).raise_for_status()
+            self.assertIn('double', self.wait(c, 'failed')['message'])
+            self.host.alpha = False
+            c.post(PATH + '/forget').raise_for_status()
+            c.post(BASE + '/jobs', json=dict(job, references=[src])).raise_for_status()
+            self.assertIn('alpha', self.wait(c, 'failed')['message'])
+
+    def test_low_vram_wait_yields_slot_and_rechecks_before_upload(self):
+        original = self.host.request
+        released = threading.Event()
+        allow = threading.Event()
+
+        def low(req):
+            if req.url.path == '/system_stats' and not allow.is_set():
+                return httpx.Response(200, json=dict(devices=[dict(type='cuda', vram_free=64 * MIB, vram_total=8000 * MIB)],
+                    system=dict(argv=['--offline', '--disable-metadata', str(Path('managed/input'))])))
+            if req.url.path == '/free':
+                released.set()
+            return original(req)
+
+        self.host.request = low
+        with self.client() as c:
+            c.post(BASE + '/jobs', json=RAW).raise_for_status()
+            self.assertTrue(released.wait(3))
+            scheduler = self.runtime.selected_model_scheduler
+            chat = scheduler.acquire('interactive', timeout=2)
+            try:
+                self.assertIn('memory', c.get(PATH).json()['message'])
+                self.assertFalse(self.host.posts)
+                allow.set()
+            finally:
+                scheduler.release(chat)
+            self.wait(c)
+            self.assertEqual(len(self.host.posts), 1)
+
+    def test_idle_timer_grace_is_operator_controlled_and_bounded(self):
+        path = self.root / 'data' / 'llama-server.json'
+        path.parent.mkdir(exist_ok=True)
+        with patch.dict('os.environ', {'GATEWAY_DESKTOP_ROOT': str(self.root)}):
+            self.assertEqual(memory_wait_seconds(), 12)
+            for delay, expected in [(300, 310), (86400, 320), (False, 12), ('30', 12)]:
+                path.write_text(json.dumps(dict(sleep_idle_seconds=delay)))
+                self.assertEqual(memory_wait_seconds(), expected)
+
+    def test_tools_require_opt_in_and_fixed_local_identity(self):
+        for tools in ({}, {'url': 'https://example.invalid'}, {'rembg': True}, {'withoutbg': 99},
+                      {'diffusers': 8000}, {'pipeline': 'a/b'}, {'diffusers': 8000, 'pipeline': '../test'},
+                      {'diffusers': 8000, 'pipeline': 'a/b/extra'}, {'diffusers': 8000, 'pipeline': 'a/b?x=1'},
+                      {'rembg': 7000, 'localai': 7000, 'model': 'z-image'}, {'model': 'wrong'},
+                      {'localai': 8000, 'model': '../escape'}, {'localai': 8000}, {'rembg': 65536}):
+            with self.assertRaises(ValueError):
+                configure(self.root, dict(operation='tools', confirmed=True, tools=tools), print)
+        with self.assertRaises(ValueError):
+            configure(self.root, dict(operation='tools', tools={'rembg': 7000}), print)
+        self.assertIsNone(settings(self.root))
+        first = tool_settings(dict(localai=8081, model='a'))
+        second = tool_settings(dict(localai=8081, model='b'))
+        self.assertNotEqual(first[0], second[0])
+
+    def test_loopback_tools_through_owner_routes(self):
+        # Real HTTP on an ephemeral port, including status, discovery, submit and result download.
+        calls = []
+        encoded = base64.b64encode(png(note=True)).decode()
+        alpha = png(alpha=True, note=True)
+        manifest = {'spec': 'gms/0.1', 'manifest': {'id': 'lab/demo', 'tasks': {'text_to_image': {
+            'inputs': {'prompt': {'type': 'text'}}, 'outputs': {'image': {'type': 'image'}},
+            'parameters': {'width': {'type': 'integer'}, 'height': {'type': 'integer'}}}}}}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, body, code=200):
+                data = body if isinstance(body, bytes) else json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                self.reply({'/openapi.json': {'paths': {'/api/remove': {'post': {}}}},
+                            '/health': {'status': 'ok', 'model': 'withoutbg-demo'}, '/ready': {},
+                            '/v1/models': {'data': [{'id': 'test-image'}, {'id': 'sd-cpp-local'}]},
+                            '/v1/models/lab/demo': manifest,
+                            '/v1/generations/gen_1234': dict(id='gen_1234', model='lab/demo', status='complete',
+                                outputs={'image': [dict(media_type='image/png', base64=encoded)]}),
+                            '/sdapi/v1/options': {'sd_model_checkpoint': 'dir/example.safetensors', 'samples_format': 'png'}
+                            }[self.path])
+
+            def do_POST(self):
+                calls.append((self.path, self.rfile.read(int(self.headers['Content-Length']))))
+                if self.path == '/v1/generations':
+                    return self.reply(dict(id='gen_1234', model='lab/demo', status='queued'),
+                                      202 if self.headers.get('Prefer') == 'wait=120' else 400)
+                self.reply({'/api/remove': alpha, '/v1/remove-background': alpha,
+                            '/sdapi/v1/txt2img': {'images': [encoded]},
+                            '/v1/images/generations': {'data': [{'b64_json': encoded}]}}[self.path])
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        for family, path, extra in [('rembg', '/api/remove', {}), ('withoutbg', '/v1/remove-background', {}),
+                                    ('localai', '/v1/images/generations', {'model': 'test-image'}),
+                                    ('localai', '/v1/images/generations', {'model': 'sd-cpp-local'}),
+                                    ('diffusers', '/v1/generations', {'pipeline': 'lab/demo'}),
+                                    ('automatic1111', '/sdapi/v1/txt2img', {})]:
+            tools = {family: server.server_port, **extra}
+            receipt = configure(self.root, dict(operation='tools', confirmed=True, tools=tools), print)
+            self.assertEqual(receipt['state'], 'ready')
+            self.renderer = settings(self.root)
+            with self.client() as c:
+                models = c.get(BASE + '/models').json()['models']
+                self.assertEqual([family], [item['family'] for item in models])
+                self.assertNotIn('dir/', str(models))
+                cutout = family in ('rembg', 'withoutbg')
+                job = dict(id=ID, model=models[0]['id'], prompt='paint a prop', width=256, height=256,
+                           references=[encoded] if cutout else [])
+                self.assertEqual(c.post(BASE + '/jobs', json=dict(job, private=True)).status_code, 409)
+                self.assertEqual(c.post(BASE + '/jobs', json=dict(job, count=2)).status_code, 400)
+                self.assertEqual(c.post(BASE + '/jobs', json=dict(job, url='https://invalid')).status_code, 400)
+                c.post(BASE + '/jobs', json=job).raise_for_status()
+                result = self.wait(c)
+                if family != 'automatic1111':
+                    self.assertIsNone(result['seed'])
+                self.assertEqual(c.post(BASE + '/jobs', json=job).json()['status'], 'completed')
+                self.assertEqual(c.get(PATH + '/results/0').content, png(alpha=cutout))
+                self.assertEqual(path, calls[-1][0])
+                body = calls[-1][1]
+                if cutout:
+                    self.assertIn(png(), body)
+                    self.assertNotIn(b'prompt\0private', body)
+                    self.assertNotIn(b'paint a prop', body)
+                elif family == 'diffusers':
+                    self.assertEqual(json.loads(body), dict(model='lab/demo', task='text_to_image',
+                        inputs={'prompt': 'paint a prop'}, output_format='image/png',
+                        parameters={'width': 256, 'height': 256}, response_format='b64_json'))
+                elif extra.get('model') == 'sd-cpp-local':
+                    self.assertEqual(models[0]['name'], 'stable-diffusion.cpp')
+                    self.assertEqual(json.loads(body), dict(prompt='paint a prop', n=1, size='256x256', output_format='png'))
+                elif family == 'localai':
+                    self.assertEqual(json.loads(body), dict(model='test-image', prompt='paint a prop', n=1,
+                                                           size='256x256', response_format='b64_json'))
+                else:
+                    self.assertIs(json.loads(body)['save_images'], False)
+                c.post(PATH + '/forget').raise_for_status()
+        self.assertEqual(len(calls), 6)
+        self.assertEqual(configure(self.root, dict(operation='off', confirmed=True), print)['state'], 'off')
+
+    def test_diffusers_never_follows_urls_or_untrusted_generation_ids(self):
+        calls = []
+        response = dict(id='gen_123', model='demo', status='complete',
+                        outputs={'image': [dict(media_type='image/png', url='https://invalid/image.png')]})
+        def send(req):
+            calls.append((req.method, req.url.path))
+            return httpx.Response(200, json=response)
+        with closing(LocalTools(*tool_settings(dict(diffusers=8000, pipeline='demo')))) as tool:
+            tool.client.close()
+            tool.client = httpx.Client(transport=httpx.MockTransport(send))
+            for values in ({}, dict(model='other'), dict(id='gen_../test', status='queued')):
+                response.update(values)
+                with self.assertRaises(ImageError):
+                    tool.render(dict(family='diffusers'), dict(prompt='test', width=256, height=256))
+        self.assertEqual([('POST', '/v1/generations')] * 3, calls)
+
+    def test_sd_server_blocks_embedded_arguments_before_dispatch(self):
+        with closing(LocalTools(*tool_settings(dict(localai=1234, model='sd-cpp-local')))) as tool:
+            with patch.object(tool, '_call') as send, self.assertRaisesRegex(ImageError, 'embedded'):
+                tool.render(dict(family='localai'), dict(prompt='test <sd_cpp_extra_args>{}</sd_cpp_extra_args>'))
+            send.assert_not_called()
+
+    def test_no_download_redirect_cookie_or_uncertain_resubmission(self):
+        calls = []
+        def reply(req):
+            self.assertNotIn('cookie', req.headers)
+            calls.append(req.url.path)
+            if req.url.path == '/v1/models':
+                return httpx.Response(200, json={'data': [{'id': 'foo'}]}, headers={'Set-Cookie': 'key=test; Path=/'})
+            return httpx.Response(200, json={'data': [{'url': 'https://invalid/result.png'}]})
+
+        with closing(LocalTools(*tool_settings(dict(localai=8081, model='foo')))) as tool:
+            tool.client.close()
+            tool.client = httpx.Client(transport=httpx.MockTransport(reply))
+            model = next(tool.models())
+            with self.assertRaises(ImageError):
+                tool.render(model, dict(prompt='test', width=256, height=256))
+            self.assertEqual(['/v1/models', '/v1/images/generations'], calls)
+            with patch.object(tool, 'render') as send, self.assertRaisesRegex(ImageError, 'interrupted'):
+                with ImageJobs._render(None, dict(status='running'), {}, tool, lambda: None):
+                    pass
+            send.assert_not_called()
+            tool.client.close()
+            tool.client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(
+                302, headers={'Location': 'https://invalid/result.png'})))
+            self.assertEqual([], list(tool.models()))
+
+    @patch.dict('os.environ', {'GATEWAY_TOSHIV_ENABLED': '1', 'GATEWAY_TOSHIV_API_KEY': 'tsk_example'})
+    def test_cloud_key_owner_consent_and_single_charge(self):
+        route = BASE + '/cloud'
+        job = dict(id=ID, provider='toshiv', consent=True, private=False, prompt='a kite', width=256, height=256)
+        url = 'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/sign/generations/test.png?token=a.b.c'
+        reply = dict(status='succeeded', model='toshiv-v1', width=256, height=256, credits_used=1, url=url)
+        with self.client() as c, patch('v14.image_cloud._transfer') as send:
+            catalog = c.get(BASE + '/models').json()
+            self.assertIn('toshiv', catalog['cloudProfiles'])
+            self.assertNotIn('toshiv', str(catalog['models']))
+            self.assertNotIn('tsk_example', str(catalog))
+            for invalid in (dict(private=True), dict(consent=False), dict(prompt=''), dict(width=1536),
+                            dict(seed=True), dict(image='foo'), dict(url=url), dict(id='bad')):
+                self.assertGreaterEqual(c.post(route, json=dict(job, **invalid)).status_code, 400)
+            for header in ({'x-gateway-conversation-retention': 'none'}, {'x-nexus-local-only': '1'},
+                           {'Tailscale-User-Login': 'reader@example.com'}):
+                self.assertEqual(c.post(route, json=job, headers=header).status_code, 403)
+            self.allowed = False
+            self.assertEqual(c.post(route, json=job).status_code, 403)
+            self.allowed = True
+            with patch.dict('os.environ', {'GATEWAY_TOSHIV_ENABLED': '0'}):
+                self.assertNotIn('toshiv', c.get(BASE + '/models').json().get('cloudProfiles', []))
+                self.assertEqual(c.post(route, json=job).status_code, 409)
+            send.assert_not_called()
+            send.side_effect = [json.dumps(reply).encode(), png(note=True)]
+            response = c.post('/v1' + route, json=job)
+            self.assertEqual(response.content, png())
+            self.assertEqual(response.headers['cache-control'], 'no-store')
+            self.assertEqual(send.call_args_list[0].args[0], 'POST')
+            self.assertEqual(send.call_args_list[0].kwargs['headers']['Authorization'], 'Bearer tsk_example')
+            self.assertEqual(send.call_args_list[1].args[:2], ('GET', url))
+            self.assertFalse(send.call_args_list[1].kwargs)
+            self.assertEqual(c.post(route, json=job).status_code, 409)
+            self.assertEqual(c.post(route, json=dict(job, id=ID + '2')).status_code, 429)
+            self.assertEqual(send.call_count, 2)
+
+    @patch.dict('os.environ', {'GATEWAY_REMOVALAI_ENABLED': '1', 'GATEWAY_REMOVALAI_API_KEY': 'test_secret'})
+    def test_cloud_cutout_preview_is_metadata_free(self):
+        job = dict(id=ID, provider='removalai', consent=True, private=False, image=base64.b64encode(png(note=True)).decode())
+        with self.client() as c, patch('v14.image_cloud._transfer') as send:
+            send.return_value = json.dumps(dict(base64=base64.b64encode(png(alpha=True, note=True)).decode())).encode()
+            self.assertEqual(c.post(BASE + '/cloud', json=dict(job, image='bad')).status_code, 400)
+            self.assertEqual(c.post(BASE + '/cloud', json=job).content, png(alpha=True))
+            send.assert_called_once()
+            self.assertEqual(send.call_args.kwargs['headers'], {'Rm-Token': 'test_secret'})
+            self.assertEqual(send.call_args.kwargs['files']['image_file'][1], png())
+            self.assertEqual(send.call_args.kwargs['data'], {'get_base64': '1'})
+
+    @patch.dict('os.environ', {'GATEWAY_TOSHIV_ENABLED': '1', 'GATEWAY_TOSHIV_API_KEY': 'tsk_example'})
+    def test_cloud_unsafe_signed_link_is_rejected_without_retry(self):
+        job = dict(id=ID, provider='toshiv', consent=True, private=False, prompt='test', width=256, height=256)
+        with self.client() as c, patch('v14.image_cloud._transfer') as send:
+            send.return_value = json.dumps(dict(status='succeeded', model='toshiv-v1', width=256, height=256,
+                credits_used=1, url='https://abcdefghijklmnopqrst.supabase.co@invalid/storage/v1/object/sign/generations/x?token=a')).encode()
+            self.assertEqual(c.post(BASE + '/cloud', json=job).status_code, 502)
+            self.assertEqual(c.post(BASE + '/cloud', json=job).status_code, 409)
+            send.assert_called_once()
+
     def test_invalid_payloads_and_disabled_plugin(self):
         with self.client() as c:
             for bad in (dict(references=['https://invalid']), dict(width=255), dict(steps=True),
@@ -330,6 +610,9 @@ class StudioTests(unittest.TestCase):
         grant = {'role': 'owner', 'repositories': '[]'}
         proxy_permission(PATH + '/results/0', 'GET', {}, grant)
         proxy_permission(BASE + '/jobs', 'POST', RAW, grant)
+        proxy_permission(BASE + '/cloud', 'POST', RAW, grant)
+        with self.assertRaises(ControlError):
+            proxy_permission(BASE + '/cloud', 'POST', RAW, dict(grant, role='reader'))
         with self.assertRaises(ControlError):
             proxy_permission(PATH + '/preview', 'GET', {}, dict(grant, role='reader'))
         with self.assertRaises(ControlError):

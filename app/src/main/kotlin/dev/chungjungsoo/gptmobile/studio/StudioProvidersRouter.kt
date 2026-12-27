@@ -57,7 +57,7 @@ internal class StudioRouterPolicy(val routing: OpenRouterProviderRouting, settin
             routing.allowFallbacks?.let { put("allow_fallbacks", it) }
             val automatic = when (quality) {
                 StudioQuality.INSTANT -> "latency"
-                StudioQuality.PRO -> "price"
+                StudioQuality.PRO, StudioQuality.ULTRA -> "price"
                 else -> null
             }
             (routing.sort ?: automatic?.takeIf { routing.order.isNullOrEmpty() })?.let { put("sort", it) }
@@ -149,7 +149,7 @@ internal fun routerPayload(request: StudioRequest, policy: StudioRouterPolicy, i
         if (request.ratio.isNotBlank()) put("aspect_ratio", request.ratio)
     }
     if (model.qualities.isNotEmpty()) {
-        val index = request.quality.ordinal * (model.qualities.size - 1) / 4
+        val index = minOf(request.quality.ordinal, 4) * (model.qualities.size - 1) / 4
         put("quality", model.qualities[index])
     }
     if (model.supportsSeed) request.seed?.let { put("seed", it) }

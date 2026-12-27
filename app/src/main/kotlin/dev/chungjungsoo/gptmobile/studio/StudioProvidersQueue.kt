@@ -46,17 +46,23 @@ internal fun gatewayImagePayload(request: StudioRequest, jobId: String, inputs: 
 }
 
 internal fun hordeImagePayload(request: StudioRequest) = buildJsonObject {
-    require(request.references.isEmpty() && request.count == 1)
+    val account = request.model.provider == "horde"
+    require(request.references.isEmpty() && request.count in 1..(if (account) 4 else 1))
+    if (account && request.model.id != "horde-account") {
+        require(validHordeName(request.model.id))
+        put("models", JsonArray(listOf(JsonPrimitive(request.model.id))))
+    }
     require(request.prompt.length <= 1000) { "AI Horde accepts image descriptions up to 1,000 characters." }
     put("prompt", request.prompt)
     put("r2", true)
     put("nsfw", false)
     put("censor_nsfw", true)
     putJsonObject("params") {
-        put("width", 512)
-        put("height", 512)
-        put("steps", listOf(8, 14, 20, 25, 30)[request.quality.ordinal])
-        put("n", 1)
+        val (width, height) = if (account) request.dimensions() else 512 to 512
+        put("width", width)
+        put("height", height)
+        put("steps", listOf(8, 14, 20, 25, 30, 40)[request.quality.ordinal])
+        put("n", request.count)
         request.seed?.let { put("seed", it.toString()) }
     }
 }
@@ -111,7 +117,7 @@ internal suspend fun StudioTransport.renderGateway(
                 require(count in 1..request.count)
                 val receipt = StudioReceipt(
                     request.model.id,
-                    "Windows Gateway · ComfyUI",
+                    if (request.model.family in setOf("flux2", "checkpoint")) "Windows Gateway · ComfyUI" else "Windows Gateway · ${request.model.label}",
                     state.textAt("device").orEmpty().take(100),
                     memoryMiB = state.longAt("vramUsedMiB")?.takeIf { it >= 0 },
                     durationMs = state.longAt("durationMs")?.takeIf { it >= 0 },
@@ -173,16 +179,19 @@ internal suspend fun StudioTransport.renderHorde(
         check(!state.flagAt("faulted")) { "AI Horde could not complete this image." }
         if (state.flagAt("done")) {
             val result = retryStudioRead { json("$STUDIO_HORDE/status/$id") }
-            val output = result.listAt("generations").firstOrNull() ?: error("AI Horde returned no image.")
-            check(!output.flagAt("censored") && output.textAt("state") !in setOf("censored", "faulted")) { "AI Horde declined this request." }
-            val url = requireNotNull(output.textAt("img"))
-            val receipt = StudioReceipt(
-                output.textAt("model")?.take(160) ?: "Not reported",
-                "AI Horde",
-                costUsd = 0.0,
-                seed = output.longAt("seed")
-            )
-            return listOf(StudioOutput(download(url), receipt))
+            val generations = result.listAt("generations")
+            check(generations.size == request.count) { "AI Horde did not complete all requested images." }
+            return generations.map { output ->
+                check(!output.flagAt("censored") && output.textAt("state") !in setOf("censored", "faulted")) { "AI Horde declined this request." }
+                val url = requireNotNull(output.textAt("img"))
+                val receipt = StudioReceipt(
+                    output.textAt("model")?.take(160) ?: "Not reported",
+                    "AI Horde",
+                    costUsd = 0.0,
+                    seed = output.longAt("seed")
+                )
+                StudioOutput(download(url), receipt)
+            }
         }
         val position = state.intAt("queue_position")
         val label = if ((state.intAt("processing") ?: 0) > 0) "Generating on AI Horde" else "AI Horde queue" + (position?.let { " · $it" } ?: "")

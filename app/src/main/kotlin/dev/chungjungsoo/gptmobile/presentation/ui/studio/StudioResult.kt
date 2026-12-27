@@ -90,6 +90,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
@@ -205,6 +206,12 @@ internal fun StudioResult(
                             TextButton(onClick = onResume) { Text(stringResource(R.string.retry)) }
                         } else if (enabled) {
                             TextButton(onClick = { onEditPrompt(job.request) }) { Text("Edit prompt") }
+                            if (!privateMode && job.stage == StudioStage.FAILED && job.request.model.cloud) {
+                                TextButton(
+                                    onClick = { onDraft(job.request.retryForm().changeModel(StudioRoute.FREE)) },
+                                    modifier = Modifier.testTag("studio.reviewAlternative")
+                                ) { Text("Review another free provider") }
+                            }
                         }
                     }
                     IconButton(onClick = { dismissed = true }) { Icon(Icons.Rounded.Close, "Dismiss request") }

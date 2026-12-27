@@ -3,9 +3,11 @@ package dev.chungjungsoo.gptmobile.presentation.ui.studio
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +31,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,30 +46,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.studio.StudioDeviceVision
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Each stroke packs its diameter relative to the short edge, then normalized x and y pairs.
-internal fun writeStudioMask(directory: File, width: Int, height: Int, strokes: List<FloatArray>): String {
-    require(width in 1..2048 && height in 1..2048 && strokes.isNotEmpty())
+internal fun writeStudioMask(directory: File, width: Int, height: Int, strokes: List<FloatArray>, subject: Bitmap? = null): String {
+    require(width in 1..2048 && height in 1..2048 && (strokes.isNotEmpty() || subject != null))
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val file = File(directory, "${UUID.randomUUID()}.png")
     try {
         val canvas = Canvas(bitmap)
         canvas.drawColor(android.graphics.Color.BLACK)
+        if (subject != null) {
+            canvas.drawBitmap(subject, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             strokeCap = Paint.Cap.ROUND
@@ -90,7 +102,7 @@ internal fun writeStudioMask(directory: File, width: Int, height: Int, strokes: 
 }
 
 @Composable
-internal fun StudioBrush(source: String, privateMode: Boolean, onClose: () -> Unit, onSave: (String) -> Unit) {
+internal fun StudioBrush(source: String, privateMode: Boolean, onClose: () -> Unit, onSave: (String) -> Unit) = key(source, privateMode) {
     val photo = studioPhoto(source, 2048)
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -100,19 +112,78 @@ internal fun StudioBrush(source: String, privateMode: Boolean, onClose: () -> Un
     var strokes by if (privateMode) remember { mutableStateOf(arrayListOf<FloatArray>()) } else rememberSaveable { mutableStateOf(arrayListOf<FloatArray>()) }
     val current = remember { mutableStateListOf<Offset>() }
     val accent = MaterialTheme.colorScheme.primary
+    val bitmap = photo.bitmap
+    var hasModels by remember { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
+    var tap by remember { mutableStateOf(false) }
+    // Save only coordinates for normal conversations. Recreate the matte after rotation.
+    var point by if (privateMode) remember { mutableStateOf<FloatArray?>(null) } else rememberSaveable { mutableStateOf<FloatArray?>(null) }
+    var subject by remember { mutableStateOf<Bitmap?>(null) }
+    var selectionFailed by remember { mutableStateOf(false) }
+    val selecting = point != null && subject == null
+    val hasSelection = strokes.isNotEmpty() || subject != null
+    LaunchedEffect(Unit) { hasModels = withContext(Dispatchers.IO) { StudioDeviceVision.installed(context) } }
+    LaunchedEffect(bitmap, point) {
+        val xy = point ?: return@LaunchedEffect
+        val sourcePhoto = bitmap ?: return@LaunchedEffect
+        try {
+            subject = StudioDeviceVision.selection(context, sourcePhoto, xy[0], xy[1])
+            tap = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            point = null
+            selectionFailed = true
+            hasModels = withContext(Dispatchers.IO) { StudioDeviceVision.installed(context) }
+        }
+    }
+    if (showTools && bitmap != null) {
+        StudioVisionDialog(
+            bitmap,
+            privateMode,
+            onClose = {
+                showTools = false
+                tap = hasModels
+            },
+            onRefresh = { hasModels = it }
+        )
+    }
     val canAdd = strokes.size < 128 && strokes.sumOf { it.size } < 16000
-    FadingDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FadingDialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = if (privateMode) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+        )
+    ) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.systemBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Cancel selection") }
                     Text("Paint area", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { strokes = ArrayList(strokes.dropLast(1)) }, enabled = !saving && strokes.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            if (strokes.isNotEmpty()) {
+                                strokes = ArrayList(strokes.dropLast(1))
+                            } else {
+                                point = null
+                                subject = null
+                            }
+                        },
+                        enabled = !saving && !selecting && hasSelection
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, "Undo stroke")
                     }
-                    TextButton(onClick = { strokes = arrayListOf() }, enabled = !saving && strokes.isNotEmpty()) { Text("Clear") }
+                    TextButton(
+                        onClick = {
+                            strokes = arrayListOf()
+                            point = null
+                            subject = null
+                            selectionFailed = false
+                        },
+                        enabled = !saving && !selecting && hasSelection
+                    ) { Text("Clear") }
                 }
-                val bitmap = photo.bitmap
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     if (photo.failed) {
                         Text("Choose this photo again to restore access.")
@@ -123,6 +194,15 @@ internal fun StudioBrush(source: String, privateMode: Boolean, onClose: () -> Un
                         val width = minOf(maxWidth, maxHeight * ratio)
                         Box(Modifier.size(width, width / ratio).clipToBounds()) {
                             Image(bitmap.asImageBitmap(), "Photo to edit", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                            subject?.let { mask ->
+                                Image(
+                                    mask.asImageBitmap(),
+                                    "Selected subject",
+                                    Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.FillBounds,
+                                    colorFilter = ColorFilter.tint(accent.copy(alpha = 0.65f))
+                                )
+                            }
                             Box(
                                 Modifier.fillMaxSize()
                                     .drawWithContent {
@@ -143,8 +223,20 @@ internal fun StudioBrush(source: String, privateMode: Boolean, onClose: () -> Un
                                             for (i in 1 until current.size) drawLine(ink, current[i - 1], current[i], diameter, StrokeCap.Round)
                                         }
                                     }
-                                    .pointerInput(brushSize, saving, canAdd) {
-                                        if (saving || !canAdd) return@pointerInput
+                                    .pointerInput(brushSize, saving, canAdd, tap, selecting) {
+                                        if (saving || selecting) return@pointerInput
+                                        if (tap) {
+                                            detectTapGestures { offset ->
+                                                selectionFailed = false
+                                                subject = null
+                                                point = floatArrayOf(
+                                                    (offset.x / size.width).coerceIn(0f, 1f),
+                                                    (offset.y / size.height).coerceIn(0f, 1f)
+                                                )
+                                            }
+                                            return@pointerInput
+                                        }
+                                        if (!canAdd) return@pointerInput
                                         awaitEachGesture {
                                             val first = awaitFirstDown()
                                             first.consume()
@@ -175,6 +267,9 @@ internal fun StudioBrush(source: String, privateMode: Boolean, onClose: () -> Un
                 }
                 Text(
                     when {
+                        selecting -> "Finding the subject on this device…"
+                        selectionFailed -> "Couldn’t isolate this subject. Try another point or use the brush."
+                        tap -> "Tap an object to select it. Paint to add details."
                         error -> "Couldn’t save the selection. Check available storage."
                         !canAdd -> "Stroke limit reached. Undo a stroke or use the selection."
                         else -> "Paint over what you want to change."
@@ -183,24 +278,35 @@ internal fun StudioBrush(source: String, privateMode: Boolean, onClose: () -> Un
                     modifier = Modifier.padding(top = 8.dp)
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Brush", style = MaterialTheme.typography.labelLarge)
-                    Slider(brushSize, { brushSize = it }, Modifier.weight(1f), valueRange = 0.01f..0.3f)
+                    TextButton(
+                        onClick = {
+                            selectionFailed = false
+                            if (hasModels) tap = !tap else showTools = true
+                        },
+                        modifier = Modifier.testTag("studio.vision.tap"),
+                        enabled = !saving && !selecting && bitmap != null
+                    ) { Text(if (tap) "Use brush" else "Select object") }
+                    Slider(brushSize, { brushSize = it }, Modifier.weight(1f), enabled = !tap && !selecting, valueRange = 0.01f..0.3f)
                     Button(
-                        enabled = !saving && strokes.isNotEmpty() && bitmap != null,
+                        enabled = !saving && !selecting && hasSelection && bitmap != null,
                         onClick = {
                             val original = bitmap ?: return@Button
                             saving = true
                             scope.launch {
+                                var pending: File? = null
                                 try {
                                     val path = withContext(Dispatchers.IO) {
-                                        writeStudioMask(File(context.cacheDir, "studio-masks"), original.width, original.height, strokes)
+                                        writeStudioMask(File(context.cacheDir, "studio-masks"), original.width, original.height, strokes, subject)
+                                            .also { pending = File(it) }
                                     }
                                     onSave(path)
+                                    pending = null
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {
                                     error = true
                                 } finally {
+                                    pending?.let { file -> withContext(NonCancellable + Dispatchers.IO) { file.delete() } }
                                     saving = false
                                 }
                             }

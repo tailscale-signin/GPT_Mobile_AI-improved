@@ -11,7 +11,7 @@ import kotlinx.coroutines.ensureActive
 internal const val STUDIO_MIB = 1_048_576L
 internal const val STUDIO_PAID_TIMEOUT_MS = 480_000L
 
-internal val StudioRoute.paidRender get() = this == StudioRoute.OPENROUTER || this == StudioRoute.GEMINI
+internal val StudioRoute.paidRender get() = this == StudioRoute.OPENROUTER || this == StudioRoute.GEMINI || this == StudioRoute.FREE
 
 /** Never repeat a POST that may have reached a paid provider. Only unsent requests or status reads retry. */
 internal fun StudioJob.waitForNetwork(error: Exception, attempt: Int): Boolean {

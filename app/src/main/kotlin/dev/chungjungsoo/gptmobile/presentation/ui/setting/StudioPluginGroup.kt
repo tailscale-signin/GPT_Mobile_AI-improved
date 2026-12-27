@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.FreeImageSettings
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.title
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
@@ -146,6 +147,7 @@ internal fun StudioPluginGroup(
                 }
             }
         }
+        if (StudioKind.IMAGE in entries && defaults.imageEnabled) FreeImageSettings()
         if (failed) Text("Could not save this change. Try again.", color = MaterialTheme.colorScheme.error)
         StudioHint("Switching a studio off blocks new jobs and hides its settings. Saved work and defaults stay intact.")
     }

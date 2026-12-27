@@ -93,6 +93,13 @@ class BatchResearchBridgeTest {
     fun resultBodyNeverEntersNavigationArguments() {
         val body = "Answer\n?startupPrivate=true&enabled=other#secret"
         val research = BatchChatDraft(body, research = true)
+        val image = BatchChatDraft(body, image = true)
+        assertEquals(NewChatType.SINGLE, image.mode)
+        assertEquals("/image $body", image.prompt())
+        assertFalse(image.route.contains("secret"))
+        assertThrows(IllegalArgumentException::class.java) { BatchChatDraft(body, 46, image = true) }
+        assertThrows(IllegalArgumentException::class.java) { BatchChatDraft(body, research = true, image = true) }
+        assertThrows(IllegalArgumentException::class.java) { BatchChatDraft("x".repeat(4001), image = true) }
         assertEquals(NewChatType.RESEARCH, research.mode)
         assertEquals(Route.STARTUP_CHAT + "&startupChatMode=RESEARCH", research.route)
         assertTrue(research.prompt().endsWith(body))

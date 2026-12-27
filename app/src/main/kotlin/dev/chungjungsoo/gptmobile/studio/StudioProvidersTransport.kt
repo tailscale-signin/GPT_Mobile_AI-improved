@@ -124,15 +124,17 @@ internal class StudioTransport(
     private val route: StudioRoute,
     private val ownerIdentity: String? = null,
     private val authorize: suspend () -> Unit = {},
-    private val beforePost: () -> Unit = {}
+    private val beforePost: () -> Unit = {},
+    private val hordeKey: String = "0000000000"
 ) {
     private val base = when (route) {
         StudioRoute.OPENROUTER -> OpenRouterIdentity.endpoint(requireNotNull(profile).apiUrl.ifBlank { OpenRouterIdentity.endpoints.first() })
         StudioRoute.GEMINI -> GEMINI_BASE
         StudioRoute.GATEWAY -> requireNotNull(profile).apiUrl.trim().trimEnd('/')
         StudioRoute.HORDE -> FreeAiProvider.AI_HORDE.apiUrl
-        StudioRoute.DEVICE -> error("Device renders do not use a network connection.")
+        StudioRoute.DEVICE, StudioRoute.FREE -> error("Device renders do not use a network connection.")
     }
+    val pairedGateway get() = route == StudioRoute.GATEWAY && !ownerIdentity.isNullOrBlank()
     val authority: String = profile?.let {
         OpenRouterIdentity.digest(ConfiguredDispatchAuthority.profileRevision(it) + "/" + ownerIdentity.orEmpty())
     }.orEmpty()
@@ -182,7 +184,7 @@ internal class StudioTransport(
             // signing, even with an ID. Polls and downloads never request a new render.
             if (verb == HttpMethod.Post) beforePost()
             val key = ApiCredentialRotator.parseKeys(profile?.token).firstOrNull()
-            val longRequest = verb == HttpMethod.Post && route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER)
+            val longRequest = verb == HttpMethod.Post && (route in setOf(StudioRoute.GEMINI, StudioRoute.OPENROUTER) || pairedGateway && path == STUDIO_CLOUD_BRIDGE)
             val gatewayUpload = route == StudioRoute.GATEWAY && verb == HttpMethod.Post && encoded.length > 1_048_576
             try {
                 (signed?.http ?: http).prepareRequest(signed?.endpoint ?: origin + path) {
@@ -202,9 +204,9 @@ internal class StudioTransport(
                         }
                         StudioRoute.HORDE -> {
                             header("Client-Agent", "Nexus-AI:2:https://github.com/tailscale-signin/GPT_Mobile_AI-improved")
-                            if (verb != HttpMethod.Get) header("apikey", "0000000000")
+                            if (verb != HttpMethod.Get) header("apikey", hordeKey)
                         }
-                        StudioRoute.DEVICE -> error("Offline only")
+                        StudioRoute.DEVICE, StudioRoute.FREE -> error("Offline only")
                     }
                     timeout {
                         connectTimeoutMillis = 5_000L
@@ -237,7 +239,7 @@ internal class StudioTransport(
 
 /** Signed downloads are never authenticated with the generation credential or sent through a redirect. */
 internal object StudioDownloads {
-    private val client by lazy {
+    internal val client by lazy {
         HttpClient(OkHttp) {
             install(PrivateExternalServiceGate)
             followRedirects = false

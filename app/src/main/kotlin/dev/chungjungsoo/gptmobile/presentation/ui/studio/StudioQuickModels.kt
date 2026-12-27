@@ -103,6 +103,7 @@ internal fun StudioQuickModels(
                 }
             }
             if (open) {
+                if (!privateMode && route == StudioRoute.FREE) item { FreeImageSettings { onLoad(route) } }
                 when {
                     loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     error != null || choices.isEmpty() -> item {

@@ -64,6 +64,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.hostedCutout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -126,8 +127,18 @@ internal fun StudioComposer(
                         onValueChange = { onChange(form.copy(prompt = it.take(4000))) },
                         modifier = Modifier.fillMaxWidth().testTag("studio.prompt"),
                         shape = RoundedCornerShape(22.dp),
-                        label = { Text(if (form.operation == StudioOperation.CREATE) "Description" else "Instructions") },
-                        placeholder = { Text(form.operation.hint) },
+                        label = {
+                            Text(
+                                if (current?.hostedCutout == true) {
+                                    "Pixelbin asset path"
+                                } else if (form.operation == StudioOperation.CREATE) {
+                                    "Description"
+                                } else {
+                                    "Instructions"
+                                }
+                            )
+                        },
+                        placeholder = { Text(if (current?.hostedCutout == true) "props/gate.png" else form.operation.hint) },
                         minLines = 3,
                         maxLines = 6
                     )
@@ -177,6 +188,8 @@ internal fun StudioComposer(
                                 onChange(form.changeModel(StudioRoute.entries.find { it.title == title }))
                             }
                         }
+                        if (!privateMode && form.route == StudioRoute.FREE) FreeImageSettings(onRefresh)
+                        FreeEstimate(current, form)
                         val enabled = options.isNotEmpty() && !loading
                         Row(
                             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(enabled = enabled) { selectModel = true }.padding(vertical = 10.dp),
@@ -193,6 +206,7 @@ internal fun StudioComposer(
                             current == null && !loading -> when (form.route) {
                                 StudioRoute.OPENROUTER, StudioRoute.GEMINI -> "Enable a profile with a compatible model, then refresh."
                                 StudioRoute.GATEWAY -> "Connect your Gateway and enable Image Rendering, then refresh."
+                                StudioRoute.FREE -> "Enable a compatible free profile or select another renderer."
                                 StudioRoute.HORDE -> "AI Horde needs a text prompt in Create mode."
                                 else -> "For generation, install the on-device image engine in Plugins and import a compatible Stable Diffusion model. Enhance, Upscale and Remove background also work with built-in photo tools."
                             }
@@ -200,6 +214,7 @@ internal fun StudioComposer(
                             form.route == null -> "Auto uses only your connected Gateway and device."
                             form.route == StudioRoute.HORDE -> "Public community workers receive this prompt. Never include sensitive information."
                             current?.cloud == true -> "Prompts and selected photos are sent to ${current.route.title}."
+                            current?.id == "device-subject" -> "Magic Touch extracts the subject at the centre of the image on this phone."
                             current?.route == StudioRoute.DEVICE -> "This model renders a 512 × 512 square and centre-crops photos."
                             else -> null
                         }
@@ -259,18 +274,20 @@ internal fun StudioComposer(
         }
     }
     confirm?.let { request ->
-        val route = request.model.route.title
+        val route = if (request.model.route == StudioRoute.FREE) request.model.label else request.model.route.title
         FadingAlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("Send to $route?") },
             text = {
                 val content = if (request.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
-                val charge = if (request.model.route == StudioRoute.HORDE) {
+                val charge = if (request.model.route == StudioRoute.FREE) {
+                    request.freeNotice()
+                } else if (request.model.route == StudioRoute.HORDE) {
                     "A volunteer worker will process it."
                 } else {
                     stringResource(R.string.studio_charge_notice) + " " + request.model.price
                 }
-                Text("$route will receive $content for ${request.model.label}. $charge")
+                Text("$route will receive $content. $charge")
             },
             confirmButton = {
                 TextButton(
@@ -446,7 +463,10 @@ internal fun StudioReview(
         }
         if (model?.cloud == true) {
             val content = if (form.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
-            val charge = if (model.route == StudioRoute.HORDE) {
+            FreeEstimate(model, form)
+            val charge = if (model.route == StudioRoute.FREE) {
+                "Review the selected profile and its billing limits."
+            } else if (model.route == StudioRoute.HORDE) {
                 "Public community workers can read this prompt. Avoid sensitive information."
             } else {
                 stringResource(R.string.studio_charge_notice) + " " + model.price

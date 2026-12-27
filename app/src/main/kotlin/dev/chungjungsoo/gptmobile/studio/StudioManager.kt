@@ -139,8 +139,16 @@ class StudioManager @Inject constructor(
         .filter { it.enabled && !settings.providerActivationRequired(it) }
 
     private suspend fun resolve(model: StudioModel): PlatformV2? {
+        StudioPreferences.read(context).permitImage(model)
         if (model.route == StudioRoute.DEVICE) return null
         check(!privacy.state.value.enabled) { "Privacy mode only allows on-device images." }
+        if (model.route == StudioRoute.FREE || model.route == StudioRoute.HORDE && model.provider == "horde") {
+            check(StudioPreferences.read(context).freeProviders && FreeProfiles.revision(context, model.provider) == model.authority.substringBefore(':')) {
+                "Image profile changed. Refresh models."
+            }
+            if (model.route != StudioRoute.FREE || !freeSource(model.provider).onPc) return null
+            check(model.profileUid.isNotBlank() && ':' in model.authority)
+        }
         if (model.profileUid.isBlank() && model.route == StudioRoute.HORDE) return null
         return checkNotNull(profiles().singleOrNull { it.uid == model.profileUid }) {
             "Enable the selected image profile and check its permissions."
@@ -153,7 +161,9 @@ class StudioManager @Inject constructor(
             providers.models(emptyList(), route) + StudioFiles.tools
         } else {
             check(!privateMode && !privacy.state.value.enabled) { "Privacy mode only allows on-device images." }
-            providers.models(profiles(), route)
+            val prefs = StudioPreferences.read(context)
+            if (prefs.freeOnly && route in setOf(StudioRoute.OPENROUTER, StudioRoute.GEMINI)) return@withContext emptyList()
+            providers.models(if (route == StudioRoute.HORDE) emptyList() else profiles(), route)
         }
     }
 

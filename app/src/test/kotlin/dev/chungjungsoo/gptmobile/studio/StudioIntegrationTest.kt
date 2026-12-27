@@ -36,8 +36,8 @@ class StudioIntegrationTest {
 
     @Test fun qualityPresetsRespectOverridesAndDistilledModels() {
         val defaults = StudioQuality.entries.map { StudioPolicy.prepare(request.copy(quality = it)) }
-        assertEquals(listOf("512", "1K", "1.5K", "2K", "4K"), defaults.map { it.resolution })
-        assertEquals(listOf(8, 14, 20, 30, 40), defaults.map { it.steps })
+        assertEquals(listOf("512", "1K", "1.5K", "2K", "4K", "4K"), defaults.map { it.resolution })
+        assertEquals(listOf(8, 14, 20, 30, 40, 50), defaults.map { it.steps })
         assertEquals(4, StudioPolicy.prepare(request.copy(model = device.copy(family = "flux2"))).steps)
         val custom = StudioPolicy.prepare(request.copy(steps = 9, resolution = "2K", style = "Ink"))
         assertEquals(9, custom.steps)

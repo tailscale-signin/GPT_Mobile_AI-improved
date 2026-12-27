@@ -200,7 +200,7 @@ internal object StudioFiles {
     }
 
     fun prepare(dir: File, request: StudioRequest): StudioRequest {
-        if (request.operation != StudioOperation.EXPAND) return StudioPolicy.prepare(request)
+        if (request.operation != StudioOperation.EXPAND || request.model.route == StudioRoute.FREE && request.model.provider == "imagekit") return StudioPolicy.prepare(request)
         val original = requireNotNull(BitmapFactory.decodeFile(request.references.first()))
         val canvas = Bitmap.createBitmap(original.width * 5 / 4, original.height * 5 / 4, Bitmap.Config.ARGB_8888)
         val rect = Rect(0, 0, original.width, original.height).apply { offset((canvas.width - width()) / 2, (canvas.height - height()) / 2) }

@@ -61,6 +61,7 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.faceChoices
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.FreeImageSettings
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChoices
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSettings
@@ -149,7 +150,7 @@ internal fun StudioDefaultsEditor(
         engines = emptyList()
         missing = false
         checking = false
-        if (route == null || blocked || refresh == 0 && route !in listOf("DEVICE", "HORDE", "TRIPO")) return@LaunchedEffect
+        if (route == null || blocked || refresh == 0 && route !in listOf("DEVICE", "HORDE", "TRIPO", "FREE")) return@LaunchedEffect
         checking = true
         try {
             if (image) {
@@ -240,6 +241,7 @@ internal fun StudioDefaultsEditor(
                         StudioHeading(if (image) "Renderer" else "Engine")
                         StudioGroup {
                             if (image) {
+                                FreeImageSettings { refresh++ }
                                 val options = listOf("Auto · Gateway or device") + StudioRoute.entries.map { it.title }
                                 StudioSelect("Connection", draft.image.route?.title ?: options.first(), options) { idx ->
                                     val next = StudioRoute.entries.getOrNull(idx - 1)
@@ -249,6 +251,7 @@ internal fun StudioDefaultsEditor(
                                     when (draft.image.route) {
                                         null -> "Use a paired Gateway or this device. Never switch to cloud automatically."
                                         StudioRoute.DEVICE -> "Install the on-device image engine and import a compatible model."
+                                        StudioRoute.FREE -> "Add a provider above and refresh. Only enabled profiles appear."
                                         StudioRoute.HORDE -> "Public community workers can see your request."
                                         else -> "Select a compatible model from an enabled profile. Review every cloud job before sending."
                                     }

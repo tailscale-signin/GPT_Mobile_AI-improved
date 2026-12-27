@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 internal fun StudioQuickQuality(quality: StudioQuality, onChange: (StudioQuality) -> Unit) {
     val colours = MaterialTheme.colorScheme
     val enabled = quickMotionEnabled()
-    val pro = quality == StudioQuality.PRO
+    val pro = quality >= StudioQuality.PRO
     val label = quality.name.lowercase().replaceFirstChar { it.uppercase() }
     val last = StudioQuality.entries.lastIndex
     val position by animateFloatAsState(
@@ -49,7 +49,13 @@ internal fun StudioQuickQuality(quality: StudioQuality, onChange: (StudioQuality
         label = "Image quality level"
     )
     val track by animateColorAsState(
-        if (pro) Color(0xFF1C509B) else colours.primary,
+        if (quality == StudioQuality.ULTRA) {
+            Color(0xFF9648EA)
+        } else if (pro) {
+            Color(0xFF1C509B)
+        } else {
+            colours.primary
+        },
         tween(if (enabled) 360 else 0),
         label = "Image quality colour"
     )

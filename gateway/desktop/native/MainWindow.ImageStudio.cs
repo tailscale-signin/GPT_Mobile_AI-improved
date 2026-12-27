@@ -40,7 +40,43 @@ public partial class MainWindow
             Ui.Text("Use your own installation", 19, bold: true),
             Ui.Text("Start ComfyUI on this PC. Add a Stable Diffusion checkpoint for masked edits. This setup may keep reference files, so private jobs need the managed renderer.", 15, "MutedBrush"),
             Ui.Actions(existing)));
-        var choices = StudioColumns(managed, external);
+        var toolSetup = Ui.Column(
+            Ui.Text("Use only trusted services configured for offline use on 127.0.0.1. A service can store inputs. This replaces ComfyUI as the active renderer.", 14, "MutedBrush"));
+        var endpoints = new Dictionary<string, (CheckBox Enabled, TextBox Port)>();
+        void Endpoint(string key, string title, int defaultPort)
+        {
+            var row = new StackPanel();
+            var enabled = Ui.Toggle(row, title, false);
+            var port = Ui.Field(row, title + " port", defaultPort.ToString());
+            port.MaxLength = 5;
+            port.IsEnabled = false;
+            enabled.Checked += (_, _) => port.IsEnabled = true;
+            enabled.Unchecked += (_, _) => port.IsEnabled = false;
+            endpoints[key] = (enabled, port);
+            toolSetup.Children.Add(row);
+        }
+        Endpoint("rembg", "rembg cutout", 7000);
+        Endpoint("withoutbg", "withoutBG cutout", 8000);
+        Endpoint("automatic1111", "AUTOMATIC1111 with PNG output", 7860);
+        Endpoint("localai", "LocalAI, stable-diffusion.cpp or compatible local image API", 8081);
+        var modelId = Ui.Field(toolSetup, "Exact local model ID (use sd-cpp-local for sd-server)");
+        modelId.MaxLength = 128;
+        modelId.IsEnabled = false;
+        endpoints["localai"].Enabled.Checked += (_, _) => modelId.IsEnabled = true;
+        endpoints["localai"].Enabled.Unchecked += (_, _) => modelId.IsEnabled = false;
+        Endpoint("diffusers", "Hugging Face Diffusers · local GMS server", 8000);
+        var pipeline = Ui.Field(toolSetup, "Exact Diffusers pipeline ID (owner/model)");
+        pipeline.MaxLength = 128;
+        pipeline.IsEnabled = false;
+        endpoints["diffusers"].Enabled.Checked += (_, _) => pipeline.IsEnabled = true;
+        endpoints["diffusers"].Enabled.Unchecked += (_, _) => pipeline.IsEnabled = false;
+        var enableTools = StudioButton("Use selected tools", true);
+        enableTools.Click += (_, _) => Run(() => Change("tools"));
+        toolSetup.Children.Add(Ui.Actions(enableTools));
+        var toolCard = new Expander { Header = "Other local image tools", Content = toolSetup };
+        var choices = Ui.Column(StudioColumns(managed, external),
+            Ui.Card(Ui.Column(Ui.Text("For 2× upscaling, install RealESRGAN_x2plus.pth in the ComfyUI models/upscale_models folder, then refresh.", 14, "MutedBrush"),
+                toolCard)));
         refresh.Click += (_, _) => Run(() => Change("status"));
         off.Click += (_, _) => Run(() => Change("off"));
         install.Click += (_, _) => Run(() => Change("install"));
@@ -80,6 +116,8 @@ public partial class MainWindow
             string[] names = RenderStudio.ImageModels(result);
             headline.Text = state switch
             {
+                "ready" when mode == "tools" && names.Length > 0 => "Local tools ready",
+                "waiting" when mode == "tools" => "Start the selected tools",
                 "ready" when names.Length > 0 => mode == "managed" ? "Managed renderer ready" : "ComfyUI connected",
                 "waiting" => "Waiting for ComfyUI",
                 "empty" => "Add a model to start rendering",
@@ -105,6 +143,17 @@ public partial class MainWindow
             install.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
             checkFiles.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             existing.IsEnabled = mode != "external";
+            if (mode == "tools")
+            {
+                var tools = result.Object("tools");
+                foreach (var (key, entry) in endpoints)
+                {
+                    entry.Enabled.IsChecked = tools.ContainsKey(key);
+                    if (entry.Enabled.IsChecked == true) entry.Port.Text = tools.Text(key);
+                }
+                modelId.Text = tools.Text("model", "");
+                pipeline.Text = tools.Text("pipeline", "");
+            }
             managedTitle.Text = installed ? "Manage local files" : "Install a local renderer";
             managedDetail.Text = "Gateway runs ComfyUI and FLUX.2 Klein 4B for image creation and reference edits. " +
                 (installed ? "It starts automatically when enabled." : "Allow 26 GB of free space.");
@@ -125,6 +174,33 @@ public partial class MainWindow
         async Task Change(string operation)
         {
             if (!Active() || !controls.IsEnabled) return;
+            var args = new JsonObject { ["operation"] = operation };
+            if (operation != "status") args["confirmed"] = true;
+            if (operation == "tools")
+            {
+                var tools = new JsonObject();
+                foreach (var (key, entry) in endpoints)
+                {
+                    if (entry.Enabled.IsChecked != true) continue;
+                    if (!int.TryParse(entry.Port.Text, out int port) || port < 1024 || port > 65535)
+                    {
+                        details.Text = "Choose ports from 1024 to 65535.";
+                        entry.Port.Focus();
+                        return;
+                    }
+                    tools[key] = port;
+                }
+                if (tools.Count == 0)
+                {
+                    details.Text = "Select at least one local tool.";
+                    return;
+                }
+                if (tools.ContainsKey("localai")) tools["model"] = modelId.Text.Trim();
+                if (tools.ContainsKey("diffusers")) tools["pipeline"] = pipeline.Text.Trim();
+                if (MessageBox.Show(this, "Allow the selected services on this PC to process prompts or photos from paired devices? Check that each service runs locally with no paid or external fallback.",
+                    "Use local image tools", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+                args["tools"] = tools;
+            }
             if (operation == "install" && MessageBox.Show(this,
                 "Download and verify ComfyUI from GitHub and FLUX.2 Klein model files from Hugging Face? This needs up to 14 GB of downloads and 26 GB of free space. Gateway will start the renderer on this PC.",
                 "Install Image Studio", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
@@ -138,6 +214,7 @@ public partial class MainWindow
             {
                 "install" => "Preparing the local renderer…",
                 "external" => "Connecting to ComfyUI…",
+                "tools" => "Checking local tools…",
                 "managed" => "Starting the managed renderer…",
                 "off" => "Turning off rendering…",
                 _ => "Checking this PC…"
@@ -145,8 +222,6 @@ public partial class MainWindow
             details.Text = "";
             meter.IsIndeterminate = !ReducedMotion;
             meter.Visibility = ReducedMotion ? Visibility.Collapsed : Visibility.Visible;
-            var args = new JsonObject { ["operation"] = operation };
-            if (operation != "status") args["confirmed"] = true;
             var work = imageSetupWork;
             try
             {
@@ -165,7 +240,7 @@ public partial class MainWindow
                 headline.Text = "Refresh to check the renderer";
                 details.Text = error.Message;
                 off.Visibility = Visibility.Visible;
-                choices.Visibility = Visibility.Collapsed;
+                choices.Visibility = Visibility.Visible;
             }
             finally
             {

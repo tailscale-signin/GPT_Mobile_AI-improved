@@ -7,6 +7,9 @@ import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.freeSource
+import dev.chungjungsoo.gptmobile.studio.hostedCutout
+import dev.chungjungsoo.gptmobile.studio.pixelbinAsset
 import kotlinx.serialization.Serializable
 
 internal val StudioRoute.title: String
@@ -16,6 +19,7 @@ internal val StudioRoute.title: String
         StudioRoute.OPENROUTER -> "OpenRouter"
         StudioRoute.GEMINI -> "Gemini"
         StudioRoute.HORDE -> "AI Horde"
+        StudioRoute.FREE -> "Free providers"
     }
 
 internal val StudioOperation.title: String
@@ -94,9 +98,10 @@ internal data class StudioForm(
 
     fun select(candidates: List<StudioModel>): StudioModel? {
         if (key != null) return candidates.firstOrNull { it.key == key }
-        return candidates.firstOrNull {
+        val suggested = candidates.filterNot { it.hostedCutout }
+        return suggested.firstOrNull {
             operation in it.operations && references.size in it.minReferences..it.maxReferences
-        } ?: candidates.firstOrNull { operation in it.operations }
+        } ?: suggested.firstOrNull { operation in it.operations }
     }
 
     /** Saved output settings and pinned retries require explicit review if capabilities change. */
@@ -118,6 +123,11 @@ internal data class StudioForm(
     fun problem(model: StudioModel?): String? {
         if (model == null) return if (key != null) "The selected model is unavailable. Choose another model." else "Choose a model for ${operation.title.lowercase()}."
         if (key != null && key != model.key) return "The saved model is unavailable. Choose a new model."
+        if (model.hostedCutout) {
+            if (key == null) return "Choose the hosted file tool explicitly."
+            if (style.isNotBlank()) return "Select Original style for a hosted file."
+            if (!pixelbinAsset.matches(prompt.trim())) return "Enter a Pixelbin asset path such as props/gate.png."
+        }
         unsupportedOption(model)?.let { return "$it is unavailable for this model. Review the settings before sending." }
         if (operation !in model.operations) return "Choose a model with support for ${operation.title.lowercase()}."
         val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)
@@ -128,6 +138,7 @@ internal data class StudioForm(
         if (needsPrompt && prompt.isBlank()) return "Enter a description."
         if (prompt.length > 4000) return "Shorten the description to 4,000 characters."
         val maxPrompt = when (model.route) {
+            StudioRoute.FREE -> freeSource(model.provider).promptLimit
             StudioRoute.HORDE -> 1000
             StudioRoute.GATEWAY -> 4000
             StudioRoute.DEVICE -> if (model.id == "device-tools") 8000 else 2000

@@ -14,6 +14,7 @@ import httpx
 from v14.conversation_policy import verify_mutation_identity
 from v14.execution_binding import ExecutionBindingError
 from v14.gateway_automatic import verified_caller
+from v14 import image_cloud
 from v14.image_comfy import ImageError, MAX_REQUEST, PNG, image_path, require
 from v14.image_jobs import ImageJobs, STOPPED, UNAVAILABLE, settings
 from v14.state_lock import state_to_thread
@@ -59,10 +60,26 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
                 'Use an authorized owner device or local Gateway.', 403, 'IMAGE_OWNER_REQUIRED')
         if request.method == 'POST':
             verify_mutation_identity(request.headers, principal.id, runtime.gateway_conversations.gateway_id)
-        if operation in ('models', 'submit') and factory is ImageJobs:
+        if operation == 'cloud':
+            require(request.headers.get('x-gateway-conversation-retention', 'full') == 'full',
+                    'Cloud images are unavailable in private mode.', 403)
+            data, mime = image_cloud.render(runtime, principal.id, args[0], authorized)
+            return Response(data, media_type=mime, headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store'})
+        if operation == 'submit' and factory is ImageJobs:
             require(settings(os.getenv('GATEWAY_DESKTOP_ROOT')), STOPPED, 409, 'IMAGE_PLUGIN_DISABLED')
         if operation == 'models':
-            return current().models()
+            profiles = image_cloud.profiles()
+            try:
+                if factory is ImageJobs:
+                    require(settings(os.getenv('GATEWAY_DESKTOP_ROOT')), STOPPED, 409, 'IMAGE_PLUGIN_DISABLED')
+                result = current().models()
+            except (ImageError, httpx.HTTPError):
+                if not profiles:
+                    raise
+                result = dict(schemaVersion=1, models=[])
+            if profiles:
+                result['cloudProfiles'] = profiles
+            return result
         if operation == 'submit':
             try:
                 body = json.loads(args[0])
@@ -79,7 +96,7 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
 
     async def run(request, operation, *args):
         try:
-            if operation == 'submit':
+            if operation in ('submit', 'cloud'):
                 body = await request.body()
                 require(len(body) <= MAX_REQUEST, 'Image request exceeds 12 MiB.', 413)
                 args = (body,)
@@ -99,6 +116,10 @@ def install_image_routes(app, runtime, authorized, factory=ImageJobs):
     @router.post('/jobs')
     async def create(request: Request):
         return await run(request, 'submit')
+
+    @router.post('/cloud')
+    async def cloud(request: Request):
+        return await run(request, 'cloud')
 
     @router.get('/jobs/{uid}')
     async def read(request: Request, uid: str):

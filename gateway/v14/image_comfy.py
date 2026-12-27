@@ -15,6 +15,7 @@ JOB_ID = r'[a-zA-Z0-9_-]{8,100}'
 FLUX = 'flux-2-klein-4b.safetensors'
 ENCODER = 'qwen_3_4b_fp4_flux2.safetensors'
 VAE = 'flux2-vae.safetensors'
+UPSCALE = 'RealESRGAN_x2plus.pth'
 PNG = b'\x89PNG\r\n\x1a\n'
 
 
@@ -36,7 +37,7 @@ def image_path(path, method):
     tail = path.removeprefix('/gateway/images/')
     if method == 'GET':
         return tail == 'models' or bool(re.fullmatch('jobs/' + JOB_ID + r'(?:/results/[0-3]|/preview)?', tail))
-    return method == 'POST' and (tail == 'jobs' or bool(re.fullmatch('jobs/' + JOB_ID + '/(?:cancel|forget)', tail)))
+    return method == 'POST' and (tail in ('jobs', 'cloud') or bool(re.fullmatch('jobs/' + JOB_ID + '/(?:cancel|forget)', tail)))
 
 
 def png_pixels(data):
@@ -72,18 +73,23 @@ def parse_job(raw, model):
     require(isinstance(raw, dict) and not set(raw) - allowed, 'Unsupported image setting.')
     require(isinstance(raw.get('id'), str) and re.fullmatch(JOB_ID, raw['id']), 'Use a unique image job identifier.')
     require(model and raw.get('model') == model['id'], 'Select an installed image model on the PC.', 409, 'IMAGE_MODEL_UNAVAILABLE')
-    flux = model['family'] == 'flux2'
+    family = model['family']
+    flux = family == 'flux2'
+    transform = family in ('rembg', 'withoutbg', 'realesrgan')
+    if transform or family in ('localai', 'diffusers'):
+        require(not raw.keys() & {'seed', 'negative', 'guidance', 'steps'}, 'This tool does not support generation controls.')
     job = dict(prompt='', negative='', width=1024, height=1024, seed=uuid.uuid4().int % 2147483648,
                count=1, steps=4 if flux else 20, guidance=1.0 if flux else 7.0, strength=0.65,
                references=[], private=False)
     job.update(raw)
     for key in ('prompt', 'negative'):
         require(isinstance(job[key], str) and len(job[key]) <= 4000 and '\x00' not in job[key], 'Invalid image prompt.')
-    require(job['prompt'].strip() and (not flux or not job['negative']), 'Check the prompt and model capabilities.')
+    require((transform or job['prompt'].strip()) and (not flux or not job['negative']), 'Check the prompt and model capabilities.')
     require(type(job['private']) is bool, 'Invalid private image setting.')
     for field, low, high in [('width', 256, 1536), ('height', 256, 1536), ('steps', 1, 50),
                              ('seed', 0, 2147483647), ('count', 1, 4)]:
         require(type(job[field]) is int and low <= job[field] <= high, 'Unsupported image ' + field + '.')
+    require(job['count'] <= model.get('maxCount', 4), 'Too many images for this model.')
     for field, low, high in [('strength', 0.01, 1), ('guidance', 1, 15)]:
         require(type(job[field]) in (float, int) and low <= job[field] <= high, 'Unsupported image ' + field + '.')
     divisor = 16 if flux else 8
@@ -104,6 +110,15 @@ def parse_job(raw, model):
         first = first or dimensions
         if 'mask' in job:
             require(dimensions == first, 'Mask and source dimensions must match.')
+    if transform:
+        require(first and len(refs) == 1, 'Choose one source photo for this tool.')
+        scale = 2 if family == 'realesrgan' else 1
+        width, height = first
+        require(max(first) * scale <= 4096 and width * height * scale**2 <= 16000000,
+                'Use an image up to 2048 pixels per side and 4 megapixels for upscaling.')
+        job.update(width=width * scale, height=height * scale)
+    if transform or family in ('localai', 'diffusers'):
+        job['seed'] = None
     return job
 
 
@@ -116,6 +131,13 @@ def workflow(model, job, uploads):
         graph[key] = {'class_type': name, 'inputs': inputs}
         return [key, 0]
 
+    if model['family'] == 'realesrgan':
+        source = add('LoadImage', image=uploads[0])
+        model_node = add('UpscaleModelLoader', model_name=UPSCALE)
+        result = add('ImageUpscaleWithModel', upscale_model=model_node, image=source)
+        # LoadImage's second output is the inverse alpha mask. Comfy resizes it to the output.
+        rgba = add('JoinImageWithAlpha', image=result, alpha=[source[0], 1])
+        return graph, add('PreviewImage', images=rgba)[0]
     flux = model['family'] == 'flux2'
     size = dict(width=job['width'], height=job['height'])
     if flux:
@@ -234,7 +256,16 @@ class Comfy:
                 if encoder and VAE in files('vae'):
                     models.insert(0, dict(id='flux2/' + weights, name='FLUX.2 Klein 4B' + (' FP8' if 'fp8' in weights else ''),
                                           weights=weights, encoder=encoder, family='flux2', maxReferences=3, mask=False, negative=False))
-        return [dict(model, maxCount=4, maxSize=1536, private=self.managed_root is not None) for model in models[:200]]
+        result = [dict(model, maxCount=4, maxSize=1536, private=self.managed_root is not None) for model in models[:200]]
+        try:
+            upscalers = self.call('/models/upscale_models')
+        except (ImageError, httpx.HTTPError, ValueError):
+            upscalers = []  # Older ComfyUI installations can still generate images.
+        if isinstance(upscalers, list) and UPSCALE in upscalers:
+            result.append(dict(id='realesrgan/' + UPSCALE, name='Real-ESRGAN 2x', family='realesrgan',
+                               maxCount=1, maxSize=1536, maxReferences=1, private=self.managed_root is not None,
+                               mask=False, negative=False))
+        return result
 
     def upload(self, data, name):
         pixels, _ = png_pixels(base64.b64decode(data, validate=True))

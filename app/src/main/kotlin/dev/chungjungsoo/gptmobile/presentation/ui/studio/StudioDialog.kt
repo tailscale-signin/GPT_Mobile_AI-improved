@@ -43,6 +43,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.studio.StudioDeviceVision
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
@@ -130,6 +131,7 @@ internal fun StudioDialog(
         )
     }
     var review by rememberSaveable { mutableStateOf(reviewFirst && !editor && draft.prompt.isNotBlank()) }
+    var cutoutReview by rememberSaveable { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     val nested = detail != null || library != startInLibrary || lastDetail != null || advanced
     val back: () -> Unit = {
@@ -160,20 +162,37 @@ internal fun StudioDialog(
         LaunchedEffect(Unit) { if (startInLibrary) library = true else onDismiss() }
         return
     }
+    val destination = if (cutoutReview) StudioRoute.DEVICE else draft.route
     if (!library) {
-        LaunchedEffect(draft.route, privateMode) {
-            if (draft.route == null || models.none { it.route == draft.route }) load(draft.route)
+        LaunchedEffect(destination, privateMode, cutoutReview) {
+            if (cutoutReview || destination == null || models.none { it.route == destination }) load(destination)
         }
     }
     if (!library && !advanced && review) {
+        // Keep the editor draft intact when the user backs out of a one-shot cutout.
+        val candidate = if (cutoutReview) {
+            draft.changeModel(StudioRoute.DEVICE, StudioDeviceVision.model.key).copy(
+                operation = StudioOperation.REMOVE_BACKGROUND,
+                prompt = "Remove the background around the center subject.",
+                mask = null,
+                style = ""
+            )
+        } else {
+            draft
+        }
         StudioReview(
-            draft,
+            candidate,
             models,
             privateMode,
             loading,
             error,
-            onClose = { if (editor) review = false else back() },
+            onClose = {
+                cutoutReview = false
+                if (editor) review = false else back()
+            },
             onAdvanced = {
+                draft = candidate
+                cutoutReview = false
                 review = false
                 advanced = true
             },
@@ -202,6 +221,10 @@ internal fun StudioDialog(
                             onClose = back,
                             onAdvanced = { advanced = true },
                             onReview = { review = true },
+                            onCutout = {
+                                cutoutReview = true
+                                review = true
+                            },
                             onLoad = load
                         )
                         return@content

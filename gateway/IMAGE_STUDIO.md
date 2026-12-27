@@ -10,7 +10,39 @@ Open **Marketplace → Image Studio** on the PC. Choose a renderer and confirm t
 
 For masked editing, place a compatible self-contained Stable Diffusion or SDXL `.safetensors` checkpoint directly in ComfyUI's `models/checkpoints` folder. The managed installation is under `image-studio/ComfyUI_windows_portable/ComfyUI` in the Gateway data root. File discovery cannot guarantee that every checkpoint contains a compatible text encoder and VAE. FLUX.2 accepts up to three references. Checkpoint workflows accept one reference, an optional aligned mask and a negative prompt. A white mask selects pixels to edit. Output sides range from 256 to 1536 pixels in multiples of 16 for FLUX or 8 for checkpoints.
 
+## Upscale and use other local tools
+
+For 2× upscaling with either ComfyUI profile, place the trusted [Real-ESRGAN x2plus weight](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/model_zoo.md) named `RealESRGAN_x2plus.pth` directly under `models/upscale_models`. Refresh and select **Real-ESRGAN 2x** on your phone. Provide one PNG up to 2048 pixels on each side and four megapixels total. Gateway doubles both dimensions, preserves transparency and checks the resulting PNG against its size limits.
+
+For other services, start the desired tools yourself. In **Other local image tools**, select each running tool, set its port and confirm **Use selected tools**. This switches the active renderer away from ComfyUI. Gateway only probes selected ports on `127.0.0.1`. Keep them bound to loopback. Only select trusted services configured to use local models. A service can retain inputs or forward them elsewhere, so disable cloud and paid fallbacks first. Private jobs require the managed renderer.
+
+| Tool | What to enable | Limits |
+| --- | --- | --- |
+| [rembg](https://github.com/danielgatis/rembg) | HTTP server with OpenAPI discovery and `/api/remove` | One PNG in, transparent PNG at original dimensions out |
+| [withoutBG](https://withoutbg.com/docs/open-model/docker) | Local open model service with `/health`, `/ready` and `/v1/remove-background` | Same cutout limits as rembg |
+| [AUTOMATIC1111](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API) | Start with `--api`, load your checkpoint and set the sample format to PNG | One text-to-image result with seed, steps, guidance and negative prompt |
+| [LocalAI](https://localai.io/docs/models/capabilities/vision/image-generation/) or compatible image server | Enter an exact local ID from `/v1/models`. Require base64 PNG via `/v1/images/generations` | One text-to-image result at the requested dimensions. No URL downloads, API keys or advanced controls |
+| [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/server/api.md) | Start `sd-server` with a local image checkpoint. Choose the LocalAI / stable-diffusion.cpp option, set the port (usually 1234) and enter `sd-cpp-local` | Uses the server’s current model and OpenAI-compatible API. One PNG, no embedded server arguments. Shares the LocalAI slot |
+| [Hugging Face Diffusers](https://huggingface.co/docs/diffusers/main/en/using-diffusers/serve) | Run `diffusers serve` with a locally available model. Enter its exact pipeline ID, for example `black-forest-labs/FLUX.2-klein-4B`. The default port is 8000, so give withoutBG a different port if using both | Requires a GMS 0.1 build with a text-to-image manifest, width and height controls and one inline PNG. Older example servers returning URLs are unsupported |
+
+These services return one final image with no intermediate previews. Diffusers jobs can run for up to three minutes and the server may retain results for an hour. Cancellation discards a late result. The service may continue processing until it finishes. Check the PC if the connection fails. Gateway never resends a dispatched request after a restart.
+
+## Optional cloud profiles with keys held on the PC
+
+Cloud forwarding is disabled by default. These profiles send content outside the PC and can spend paid credits. Use a separate provider account with no paid balance or automatic top-up. Keep keys in the Gateway process environment, away from phone settings, logs and source control. Set both variables in the appropriate row and restart Gateway. To disable a profile, remove its enable flag and restart. Turning off a local renderer does not change these independent cloud settings.
+
+| Provider | PC environment variables | Local limits |
+| --- | --- | --- |
+| [Toshiv](https://toshiv.com/api-access) | `GATEWAY_TOSHIV_ENABLED=1` and `GATEWAY_TOSHIV_API_KEY` | One text prompt up to 2,000 characters, sides 256–1024 in multiples of 16, optional seed 0–2147483647. Maximum 50 requests per installation. One credit per image at these dimensions. |
+| [Removal.AI](https://removal.ai/api-documentation/) | `GATEWAY_REMOVALAI_ENABLED=1` and `GATEWAY_REMOVALAI_API_KEY` | One PNG up to 8 MiB. Maximum ten requests per UTC calendar month. Only transparent previews up to 262,144 pixels are accepted. The API has no documented preview-only switch. Account settings determine charges even for rejected results. |
+
+Check the provider dashboard before using either profile. Gateway enforces a seven-second interval per provider and records a one-way request ID hash, service, time and allowance period in `gateway-image-cloud.sqlite`. Failed and interrupted calls consume a local slot. These counters cannot track provider usage elsewhere, account resets or billing. Gateway never automatically retries or falls back to a cloud profile.
+
+Owner clients discover configured names via the optional `cloudProfiles` field of `GET /gateway/images/models`, separate from the local `models` list. Send one authenticated `POST /gateway/images/cloud` after review with a unique `id`, `provider`, `consent: true` and `private: false`. For `toshiv`, include `prompt`, `width`, `height` and optional `seed`. For `removalai`, include only `image` as bare base64 PNG alongside the four common fields. The response is a PNG or JPEG. Private and local-only requests are refused. No cloud image, prompt or provider link is saved in the Gateway image journal. The providers have their own retention policies.
+
 ## Progress and recovery
+
+When measured GPU memory is low, Gateway releases the scheduling slot while it waits for memory, then checks again before uploading to ComfyUI. It requests memory cleanup from the managed renderer only. Allow time for the configured llama.cpp idle timer, up to 320 seconds. Gateway never stops chat processes. If memory stays low, close unused models and try again.
 
 A job uses the shared inference scheduler. Check the active model and free GPU memory if it remains queued. The sampler reports progress and optional previews for that prompt only. Once two timed samples are available, the remaining sampling time can be estimated. VRAM usage is the highest sampled **device-wide** usage, including other applications. The device label comes from ComfyUI. Neither reading proves the GPU attribution of an individual kernel.
 

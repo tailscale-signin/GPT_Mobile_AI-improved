@@ -2,11 +2,11 @@ package dev.chungjungsoo.gptmobile.studio
 
 import kotlinx.serialization.Serializable
 
-enum class StudioRoute { DEVICE, GATEWAY, OPENROUTER, GEMINI, HORDE }
+enum class StudioRoute { DEVICE, GATEWAY, OPENROUTER, GEMINI, HORDE, FREE }
 
 enum class StudioOperation { CREATE, EDIT, ENHANCE, UPSCALE, STYLE, INPAINT, EXPAND, REMOVE_BACKGROUND, RESTORE, COLORIZE, VARIATION }
 
-enum class StudioQuality { INSTANT, FAST, BALANCED, ADVANCED, PRO }
+enum class StudioQuality { INSTANT, FAST, BALANCED, ADVANCED, PRO, ULTRA }
 
 @Serializable
 data class StudioModel(

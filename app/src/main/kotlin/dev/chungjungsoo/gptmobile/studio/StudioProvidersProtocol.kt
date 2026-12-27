@@ -78,15 +78,24 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
     check(document.intAt("schemaVersion") == 1) { "Update Windows Gateway to use Image Studio." }
     return document.listAt("models").mapNotNull { entry ->
         val id = entry.textAt("id")?.takeIf { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) } ?: return@mapNotNull null
-        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "checkpoint") } ?: return@mapNotNull null
+        val family = entry.textAt("family")?.takeIf { it in setOf("flux2", "checkpoint", "rembg", "withoutbg", "realesrgan", "localai", "automatic1111", "diffusers") } ?: return@mapNotNull null
+        val label = entry.textAt("name")?.take(160) ?: id
+        if (family in setOf("rembg", "withoutbg", "realesrgan")) {
+            return@mapNotNull StudioModel(
+                StudioRoute.GATEWAY, id, label, uid,
+                operations = listOf(if (family == "realesrgan") StudioOperation.UPSCALE else StudioOperation.REMOVE_BACKGROUND),
+                minReferences = 1, maxReferences = 1, family = family, price = "Local"
+            )
+        }
+        val tuning = family !in setOf("localai", "diffusers")
         val max = (entry.intAt("maxReferences") ?: 0).coerceIn(0, 3)
         val edge = (entry.intAt("maxSize") ?: 1024).coerceAtMost(1536)
         StudioModel(
-            StudioRoute.GATEWAY, id, entry.textAt("name")?.take(160) ?: id, uid,
+            StudioRoute.GATEWAY, id, label, uid,
             operations = studioActions(0, max) - StudioOperation.REMOVE_BACKGROUND, maxReferences = max, ratios = studioRatios + "4:5",
             resolutions = mapOf("512" to 512, "768" to 768, "1K" to 1024, "1.5K" to 1536).filterValues { it <= edge }.keys.toList(),
-            maxCount = (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = true,
-            supportsNegative = entry.flagAt("negative"), supportsSteps = true, supportsGuidance = true,
+            maxCount = (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = tuning,
+            supportsNegative = tuning && entry.flagAt("negative"), supportsSteps = tuning, supportsGuidance = tuning,
             supportsMask = entry.flagAt("mask"), supportsSize = edge >= 1536, family = family, price = "Local"
         )
     }

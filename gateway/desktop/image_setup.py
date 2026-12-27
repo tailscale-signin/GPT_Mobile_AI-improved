@@ -21,6 +21,7 @@ from desktop.configuration import atomic_json
 from v14.engineering_crypto import EngineeringCipher
 from v14.image_comfy import Comfy, ENCODER, FLUX, VAE, ImageError
 from v14.image_jobs import settings
+from v14.image_tools import LocalTools, NAMES, tool_settings
 from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 
@@ -194,6 +195,14 @@ def probe(root):
     result = {'installed': (root / 'image-studio' / 'ComfyUI_windows_portable' / 'ComfyUI' / 'main.py').is_file()}
     if not config:
         return dict(result, state='off', message='Image rendering is off.')
+    if len(config) == 3:
+        with closing(LocalTools(*config)) as client:
+            available = list(client.models())
+        ready = {item['family'] for item in available}
+        missing = [label for key, label in NAMES.items() if key in config[2] and key not in ready]
+        note = 'Check selected tools on this PC. Offline or incompatible: ' + ', '.join(missing) if missing else 'Local tools ready.'
+        return dict(result, mode='tools', tools=config[2], state='ready' if ready else 'waiting',
+                    message=' · '.join(filter(None, [note, usage(root)])), models=[item['name'] for item in available])
     result.update(mode='managed' if config[1] else 'external')
     client = Comfy(*config)
     try:
@@ -211,7 +220,11 @@ def probe(root):
 def configure(root, args, report):
     if args == {'operation': 'status'}:
         return probe(root)
-    if set(args) != {'operation', 'confirmed'} or args['confirmed'] is not True or args['operation'] not in ('off', 'install', 'external', 'managed'):
+    if args.get('operation') == 'tools':
+        if set(args) != {'operation', 'confirmed', 'tools'} or args['confirmed'] is not True:
+            raise ValueError('Confirm local image tools on this PC.')
+        tool_settings(args['tools'])
+    elif set(args) != {'operation', 'confirmed'} or args['confirmed'] is not True or args['operation'] not in ('off', 'install', 'external', 'managed'):
         raise ValueError('Choose and confirm an Image Studio option on this PC.')
     folder = root / 'image-studio'
     guard = StateDirectoryLock(folder / 'install')
@@ -226,7 +239,10 @@ def configure(root, args, report):
             mode = 'managed'
         if mode == 'managed' and not (folder / 'ComfyUI_windows_portable' / 'ComfyUI' / 'main.py').is_file():
             raise ValueError('Install the managed renderer first.')
-        atomic_json(root / 'data' / 'image-studio.json', {'mode': mode}, retry_windows_sharing=True)
+        selection = {'mode': mode}
+        if mode == 'tools':
+            selection['tools'] = args['tools']
+        atomic_json(root / 'data' / 'image-studio.json', selection, retry_windows_sharing=True)
         return probe(root)
     finally:
         guard.release()

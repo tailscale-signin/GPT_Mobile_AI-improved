@@ -32,7 +32,7 @@ internal data class SettingsSearchEntry(
     val keywords: String = ""
 )
 
-internal val imageStudioEntry = SettingsSearchEntry("image-studio", "Image Studio", "Plugins & Tools › Image Studio", SettingsSearchDestination.TOOLS, "image-studio", "create edit image plugin model ratio resolution style default generation renderer")
+internal val imageStudioEntry = SettingsSearchEntry("image-studio", "Image Studio", "Plugins & Tools › Image Studio", SettingsSearchDestination.TOOLS, "image-studio", "create edit image plugin model ratio resolution style default generation renderer free image providers cloudflare lightcanvas imagekit ai horde")
 internal val meshStudioEntry = SettingsSearchEntry("3d-studio", "3D Studio", "Plugins & Tools › 3D Studio", SettingsSearchDestination.TOOLS, "3d-studio", "create mesh model texture GLB plugin profile default turntable")
 internal val tripoEntry = SettingsSearchEntry(ToolPluginId.TRIPO, "Tripo 3D", "Plugins & Tools › Tripo 3D", SettingsSearchDestination.TOOLS, ToolPluginId.TRIPO, "3d studio tripo api key plugin image studio multi-view mesh glb")
 internal val batchEntry = SettingsSearchEntry("batch-mode", "Batch Mode", "Plugins & Tools › Batch Mode", SettingsSearchDestination.TOOLS, "batch-mode", "OpenRouter batch processing batches plugin new chat queue jobs prompts pricing")

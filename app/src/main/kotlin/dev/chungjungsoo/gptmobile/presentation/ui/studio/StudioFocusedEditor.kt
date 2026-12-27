@@ -61,6 +61,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerOverlayAnchor
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.trackComposerAnchor
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 
 private val suggestions = listOf("Warmer light", "Black & white", "Closer crop")
@@ -77,10 +78,26 @@ internal fun StudioFocusedEditor(
     onClose: () -> Unit,
     onAdvanced: () -> Unit,
     onReview: () -> Unit,
-    onLoad: (StudioRoute?) -> Unit
+    onLoad: (StudioRoute?) -> Unit,
+    onCutout: (() -> Unit)? = null
 ) {
     val source = form.references.first()
     val photo = studioPhoto(source, 1600)
+    val showCloud = !privateMode && StudioPreferences.observe().freeProviders
+    var cloud by remember(source, showCloud) { mutableStateOf(false) }
+    if (showCloud && cloud && photo.bitmap != null) {
+        StudioCloudOcrDialog(photo.bitmap, privateMode, onClose = { cloud = false })
+    }
+    var tools by remember(source, privateMode) { mutableStateOf(false) }
+    if (tools && photo.bitmap != null) {
+        StudioVisionDialog(
+            photo.bitmap,
+            privateMode,
+            onClose = { tools = false },
+            onRefresh = { onLoad(StudioRoute.DEVICE) },
+            onCutout = onCutout
+        )
+    }
     val colours = MaterialTheme.colorScheme
     val motion = quickMotionEnabled()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -153,6 +170,28 @@ internal fun StudioFocusedEditor(
             TextButton(onClick = { compare.value = !compare.value }) { Text(if (preview) "Show original" else "Show edit") }
         }
         LazyRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            item {
+                FilterChip(
+                    selected = tools,
+                    enabled = photo.bitmap != null,
+                    onClick = { tools = true },
+                    modifier = Modifier.testTag("studio.vision.show"),
+                    label = { Text("On-device tools", style = MaterialTheme.typography.labelMedium) },
+                    shape = CircleShape
+                )
+            }
+            if (showCloud) {
+                item {
+                    FilterChip(
+                        selected = cloud,
+                        enabled = photo.bitmap != null,
+                        onClick = { cloud = true },
+                        modifier = Modifier.testTag("studio.ocr.cloud"),
+                        label = { Text("Cloud OCR", style = MaterialTheme.typography.labelMedium) },
+                        shape = CircleShape
+                    )
+                }
+            }
             items(suggestions) { suggestion ->
                 FilterChip(
                     selected = form.prompt == suggestion,

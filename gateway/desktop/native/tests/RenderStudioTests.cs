@@ -114,6 +114,12 @@ internal static class RenderStudioTests
         image["state"] = "ready";
         check(!RenderStudio.WatchRenderer(image), "A ready engine needs no startup checks");
         check(RenderStudio.ImageModels(image).SequenceEqual(["FLUX"]), "List only distinct, named models");
+        image["mode"] = "tools";
+        image["models"] = new JsonArray("rembg", "withoutBG", "stable-diffusion.cpp", "Diffusers · lab/demo");
+        check(RenderStudio.ImageModels(image).SequenceEqual(["rembg", "withoutBG", "stable-diffusion.cpp", "Diffusers · lab/demo"]),
+            "List available local image tools");
+        image["mode"] = "other";
+        check(RenderStudio.ImageModels(image).Length == 0, "Do not list models from unknown renderers");
         check(RenderStudio.Hardware(image) == "", "No guessed GPU or memory details");
         image["freeVramMiB"] = 0;
         check(RenderStudio.Hardware(image).Contains("VRAM"), "Zero memory and unmeasured memory stay distinct");

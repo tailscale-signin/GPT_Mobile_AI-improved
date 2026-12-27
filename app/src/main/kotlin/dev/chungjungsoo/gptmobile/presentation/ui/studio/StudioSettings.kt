@@ -65,7 +65,7 @@ internal fun StudioSettings(form: StudioForm, model: StudioModel, onChange: (Stu
     var advanced by rememberSaveable { mutableStateOf(false) }
     val title = MaterialTheme.typography.titleSmall
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (model.qualities.size > 1 || model.supportsSteps || model.resolutions.size > 1) {
+        if (model.cloud || model.qualities.size > 1 || model.supportsSteps || model.resolutions.size > 1) {
             val quality = form.quality.name.lowercase().replaceFirstChar { it.uppercase() }
             Row(Modifier.fillMaxWidth()) {
                 Text("Quality", Modifier.weight(1f), style = title)
@@ -78,12 +78,12 @@ internal fun StudioSettings(form: StudioForm, model: StudioModel, onChange: (Stu
                     contentDescription = "Render quality"
                     stateDescription = quality
                 },
-                valueRange = 0f..4f,
-                steps = 3
+                valueRange = 0f..StudioQuality.entries.lastIndex.toFloat(),
+                steps = StudioQuality.entries.size - 2
             )
             Row {
                 Text("Instant", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                Text("Pro", style = MaterialTheme.typography.labelMedium)
+                Text("Ultra", style = MaterialTheme.typography.labelMedium)
             }
         }
         if (!form.custom || !model.supportsSize) {

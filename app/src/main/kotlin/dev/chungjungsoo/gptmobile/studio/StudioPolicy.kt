@@ -114,11 +114,11 @@ internal object StudioPolicy {
         }
         copy(
             prompt = listOfNotNull(instruction, prompt.trim(), style.takeIf { it.isNotBlank() }?.let { "Visual style: $it." }).filter(String::isNotBlank).joinToString(" "),
-            resolution = resolution.ifBlank { sizes.getOrNull((sizes.size - 1) * level / 4).orEmpty() },
+            resolution = resolution.ifBlank { sizes.getOrNull((sizes.size - 1) * minOf(4, level) / 4).orEmpty() },
             steps = steps ?: if (model.family == "flux2") {
                 4
             } else if (model.supportsSteps) {
-                listOf(8, 14, 20, 30, 40)[level]
+                listOf(8, 14, 20, 30, 40, 50)[level]
             } else {
                 null
             }

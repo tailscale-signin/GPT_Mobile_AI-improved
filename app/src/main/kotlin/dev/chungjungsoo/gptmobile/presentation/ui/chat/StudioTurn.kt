@@ -36,7 +36,7 @@ internal fun studioSurface(
     else -> StudioSurface.SINGLE
 }
 
-/** Chat effort is a legacy fallback only. A saved render profile is independent of reasoning depth. */
+/** Follow chat depth only on opt-in. Explicit choices on the current image draft still win. */
 internal class StudioTurn(val surface: StudioSurface, val effort: IntelligenceEffort?, val defaults: StudioDefaults) {
     val privateMode = surface == StudioSurface.PRIVATE || surface == StudioSurface.TEMPORARY
     val canGenerateModel get() = defaults.meshEnabled && !privateMode
@@ -50,14 +50,15 @@ internal class StudioTurn(val surface: StudioSurface, val effort: IntelligenceEf
         explicit: Boolean
     ): StudioForm? {
         if (!defaults.imageEnabled) return null
+        val level = StudioQuality.entries.getOrNull(effort?.ordinal ?: -1) ?: StudioQuality.BALANCED
         return draft.resolve(
             text,
             files,
             latest,
-            StudioQuality.entries[(effort?.ordinal ?: StudioQuality.BALANCED.ordinal).coerceAtMost(StudioQuality.PRO.ordinal)],
+            level,
             privateMode,
             explicit,
-            defaults.image
+            if (defaults.followChatQuality && effort != null) defaults.image.copy(quality = level) else defaults.image
         )
     }
 }

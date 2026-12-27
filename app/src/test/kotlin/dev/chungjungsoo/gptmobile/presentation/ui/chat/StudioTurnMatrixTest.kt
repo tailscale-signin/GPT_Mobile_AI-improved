@@ -11,6 +11,8 @@ import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.freeModels
+import dev.chungjungsoo.gptmobile.studio.freeSource
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
@@ -31,6 +33,29 @@ class StudioTurnMatrixTest(private val mode: String, private val depth: String) 
         fun cases(): List<Array<String>> = StudioSurface.entries.flatMap { mode ->
             IntelligenceEffort.entries.map { effort -> arrayOf(mode.name, effort.name) }
         }.also { assertEquals(54, it.size) }
+    }
+
+    @Test fun freeProfileHonorsChatEffortAndPrivateDeviceOnlyRouting() {
+        val renderer = freeModels(freeSource("cloudflare")).first()
+        val effort = IntelligenceEffort.valueOf(depth)
+        val saved = StudioDefaults(
+            image = StudioForm(route = renderer.route, key = renderer.key),
+            freeProviders = true,
+            freeOnly = true,
+            followChatQuality = true
+        ).sanitized()
+        val turn = StudioTurn(StudioSurface.valueOf(mode), effort, saved)
+        val draft = StudioChatDraft()
+        val form = requireNotNull(turn.image(draft, "/image A stone gate", emptyList(), null, false))
+        val offline = mode == "PRIVATE" || mode == "TEMPORARY"
+        val model = if (offline) StudioModel(StudioRoute.DEVICE, "local", "Local") else renderer
+        assertEquals(if (offline) null else renderer.key, form.key)
+        assertEquals(model.route, form.route)
+        assertEquals(StudioQuality.entries[effort.ordinal], form.quality)
+        assertEquals("A stone gate", form.prompt)
+        StudioPolicy.validate(form.request(model), offline)
+        draft.configure(form.copy(quality = StudioQuality.FAST))
+        assertEquals(StudioQuality.FAST, turn.image(draft, "/image New scene", emptyList(), null, false)?.quality)
     }
 
     @Test fun savedOptionsPrivacyAndIndependentGatesReachReview() {

@@ -45,6 +45,7 @@ public partial class MainWindow
     }
 
     private bool appendingDraft;
+    private const string DraftNotice = "Added to the draft. Review it before sending.";
     private async Task AppendDraft(string value)
     {
         if (appendingDraft) return;
@@ -68,7 +69,7 @@ public partial class MainWindow
             if (view != epoch || closed || scope != loadedScope || chat != CID(openedConversation)) return;
             if (!result.Flag("saved")) throw new InvalidOperationException("Open Chat to check the draft before trying again.");
             Navigate("Chat");
-            status.Text = "Added to the draft. Review it before sending.";
+            status.Text = DraftNotice;
         }
         finally { appendingDraft = false; }
     }
@@ -389,6 +390,7 @@ public partial class MainWindow
         layout.SizeChanged+=(_,_)=>{bool wide=layout.ActualWidth>=800;rail.Visibility=wide?Visibility.Visible:Visibility.Collapsed;layout.ColumnDefinitions[0].Width=new GridLength(wide?205:0);};
         FillWindow(layout);
         reader.Loaded+=(_,_)=>{if(bookmarkTarget is {} id && rendered.TryGetValue(id,out var node)){follow.Restore(false,0);node.BringIntoView();bookmarkTarget=null;}
+            else if(welcome.Visibility == Visibility.Visible) reader.ScrollToTop();
             else if(readingPositions.TryGetValue(readingKey,out var saved))follow.Restore(saved.Follow,saved.Offset);else follow.Jump();};
         Run(async()=>{
             if (previousFlush != null) await previousFlush();

@@ -145,6 +145,7 @@ public partial class MainWindow : Window
             lastSection[destination] = section;
         }
         string next = destination + (section is null ? "" : "/" + section);
+        if (status.Text == DraftNotice) status.Text = "";
         if (route != next && route.Length > 0 && CacheRoute(route))
             views[route] = (page, pageScroll.Content, pageScroll.VerticalOffset);
         bool repeat = next == route;
@@ -363,13 +364,13 @@ public partial class MainWindow : Window
     {
         // Refresh and install can rebuild the detail pane. Find the current control
         // each time, and verify the nested viewport actually exposes it at 900×600.
-        async Task<T> Reach<T>(string name) where T : FrameworkElement
+        async Task<T> Reach<T>(string name, bool scroll = true) where T : FrameworkElement
         {
             UpdateLayout();
             var control = Ui.Descendants<T>(pageScroll).SingleOrDefault(item =>
                 System.Windows.Automation.AutomationProperties.GetName(item) == name && item.IsEnabled && item.IsVisible)
                 ?? throw new InvalidOperationException("Unavailable Marketplace control: " + name);
-            control.BringIntoView();
+            if (scroll) control.BringIntoView();
             UpdateLayout();
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
             UpdateLayout();
@@ -394,16 +395,19 @@ public partial class MainWindow : Window
         if (!seed.Flag("saved")) throw new InvalidOperationException("Could not seed the disposable chat draft.");
 
         await ActivateButton("Install · Word counter");
-        (await Reach<TextBox>("Plugin input")).Text = "Nexus AI";
+        (await Reach<TextBox>("Plugin input", scroll: false)).Text = "Nexus AI";
+        await Reach<Button>("Run", scroll: false);
         await ActivateButton("Run");
-        string output = (await Reach<TextBox>("Plugin result")).Text;
+        string output = (await Reach<TextBox>("Plugin result", scroll: false)).Text;
+        await Reach<Button>("Add to chat draft", scroll: false);
+        await Reach<Button>("Copy result", scroll: false);
         if (output.ReplaceLineEndings("\n") != "Words: 2\nCharacters: 8\nLines: 1\nUTF-8 bytes: 8")
             throw new InvalidOperationException("Word counter did not run on the disposable installation.");
+        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-result.png"));
         await ActivateButton("Refresh");
         if ((await Reach<TextBox>("Plugin input")).Text != "Nexus AI" ||
             (await Reach<TextBox>("Plugin result")).Text != output)
             throw new InvalidOperationException("Refreshing Marketplace lost the plugin input or result.");
-        Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-result.png"));
         await ActivateButton("Add to chat draft");
         await SettleSmokeReads();
         string expected = prior + "\n\nGateway result · Word counter\n" + output;

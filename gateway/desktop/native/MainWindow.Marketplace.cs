@@ -41,6 +41,7 @@ public partial class MainWindow
         PluginCatalog? catalog = null;
         var session = new PluginWorkspace();
         JsonObject? displayed = null;
+        FrameworkElement? readyControls = null;
         bool writing = false, rebuilding = false, observing = false;
         int revision = 0;
         DateTime nextCheck = DateTime.UtcNow.AddSeconds(20);
@@ -94,6 +95,14 @@ public partial class MainWindow
         FillWindow(workspace);
 
         bool Active() => !closed && viewEpoch == epoch;
+        void Reveal(FrameworkElement group)
+        {
+            // Wait for the card to acquire its final size before scrolling its inner viewport.
+            group.Dispatcher.InvokeAsync(() =>
+            {
+                if (Active() && group.IsVisible) group.BringIntoView();
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
         void OpenPlugin(string id)
         {
             requestedPlugin = id;
@@ -106,6 +115,7 @@ public partial class MainWindow
             // Keep focus, selection and scroll position when only another tool changed.
             if (!packs && active != null && JsonNode.DeepEquals(active, displayed)) return;
             displayed = active;
+            readyControls = null;
             detail.Children.Clear();
             Present(detail);
             scroller.ScrollToTop();
@@ -255,7 +265,7 @@ public partial class MainWindow
                     try
                     {
                         draftText = PluginCatalog.ForDraft(selected, result.Text);
-                        runStatus.Text = "Ready. Add the result to a draft to review it before sending.";
+                        runStatus.Text = "Ready to review. Nothing has been sent to chat.";
                     }
                     catch (InvalidOperationException error) { runStatus.Text = error.Message; }
                     if (data != null && PluginCatalog.LookupExample(input.Text, data) is { } next)
@@ -289,7 +299,7 @@ public partial class MainWindow
                     var reply = await Call("gateway-plugins", request);
                     if (!Active()) return;
                     Display(PluginCatalog.ReadOutput(reply, id));
-                    result.BringIntoView();
+                    Reveal(output);
                 }
                 catch (Exception error)
                 {
@@ -298,11 +308,11 @@ public partial class MainWindow
                 }
                 finally { writing = false; busy.Visibility = Visibility.Hidden; workspace.IsEnabled = true; }
             }
-            detail.Children.Add(Ui.Card(Ui.Column(Ui.Text("Input", 18, bold: true), input,
+            readyControls = Ui.Column(Ui.Text("Input", 18, bold: true), input,
                 Ui.Actions(Ui.Button("Run", () => Run(Execute), true),
                     Ui.Button("Use example", () => { input.Text = example; input.Focus(); }),
-                    Ui.Button("Clear", () => { input.Clear(); input.Focus(); })),
-                runStatus, output)));
+                    Ui.Button("Clear", () => { input.Clear(); input.Focus(); })));
+            detail.Children.Add(Ui.Card(Ui.Column(readyControls, runStatus, output)));
         }
 
         static string StateLabel(JsonObject item) => item.Text("state") switch
@@ -393,6 +403,9 @@ public partial class MainWindow
                     "install" or "install_enable" or "enable" => "Ready on this PC. Run the example or enter your own input.",
                     _ => ""
                 };
+                if (action is "install" or "install_enable" or "enable" && readyControls != null &&
+                    displayed.Text("id", "") == id)
+                    Reveal(readyControls);
             }
             catch (Exception error)
             {

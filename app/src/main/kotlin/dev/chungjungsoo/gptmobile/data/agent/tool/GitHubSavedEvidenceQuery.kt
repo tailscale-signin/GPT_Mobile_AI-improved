@@ -20,7 +20,7 @@ internal object GitHubSavedEvidenceQuery {
     private val invalidEscape = Regex("~(?![01])")
     private val arrayIndex = Regex("[1-9][0-9]*")
 
-    data class Result(val body: JsonObject, val errorCode: String? = null)
+    data class Result(val body: JsonObject, val errorCode: String? = null, val recovery: JsonObject? = null)
 
     fun schema(): JsonObject = buildJsonObject {
         put("type", "object")

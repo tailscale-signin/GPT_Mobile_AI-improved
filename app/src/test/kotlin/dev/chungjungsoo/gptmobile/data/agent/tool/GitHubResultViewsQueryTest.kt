@@ -50,6 +50,56 @@ class GitHubResultViewsQueryTest {
         assertEquals(request["commit_sha"], identity.getValue("revision").jsonObject["commit_sha"])
     }
 
+    @Test fun smallIssuedHandleUsesOnlyAnAdmittedSiblingForTheSameLocalQuery() {
+        val views = GitHubResultViews()
+        val source = buildJsonObject {
+            put("items", JsonArray(List(13) { json("""{"number":$it,"title":"Task $it","details":"${"x".repeat(160)}"}""") }))
+        }
+        val original = views.present("scope", "github_ci", "github_ci", AgentToolResult("origin", ToolResultContent.Json(source), false), request)
+        val cursor = body(original).getValue("recovery_call").jsonObject.getValue("arguments").jsonObject.getValue("view_cursor").jsonPrimitive.content
+        assertTrue(cursor.endsWith(":1536"))
+        val query = json("""{"path":"/items","select":["/number","/title"],"limit":100}""")
+        val failed = views.read("scope", "github_ci", "github_ci", cursor, "small", query = query, queryAllowance = 1536)
+        assertEquals("SAVED_VIEW_PAGE_CAPACITY", failed.errorCode)
+        assertEquals(JsonPrimitive("SAVED_QUERY_RECORD_TOO_LARGE"), body(failed)["query_error"])
+        assertEquals(JsonPrimitive("READ_ORIGINAL_PAGE"), body(failed)["recovery_action"])
+        assertEquals(body(original)["recovery_call"], body(failed)["recovery_call"])
+        assertFalse(failed.dispatched)
+        val read = views.read("scope", "github_ci", "github_ci", cursor, "query", query = query, queryAllowance = 8192)
+        assertFalse(read.toString(), read.isError)
+        assertFalse(read.dispatched)
+        val recovery = requireNotNull(read.executionReceipt).getValue("saved_query_recovery").jsonObject
+        assertEquals(JsonPrimitive(8192), recovery["effective_bytes"])
+        assertEquals(JsonPrimitive(false), recovery["source_coverage_advanced"])
+        val page = body(read)
+        assertTrue(page.toString().encodeToByteArray().size <= 8192)
+        assertEquals(JsonPrimitive(13), page.getValue("query_result").jsonObject["returned_records"])
+        assertEquals(JsonPrimitive(largestCursor(body(original))), page.getValue("recovery_call").jsonObject.getValue("arguments").jsonObject["view_cursor"])
+        assertEquals(JsonPrimitive(GitHubRepositoryStateStore.digest(source.toString())), page["source_sha256"])
+        assertNull(GitHubSavedPageRange.fromPage(page))
+        val unissued = cursor.substringBeforeLast(':') + ":8000"
+        assertTrue(views.read("scope", "github_ci", "github_ci", unissued, "forged", query = query).isError)
+    }
+
+    @Test fun resizingPreservesTheRecordBoundaryAndRespectsTheCurrentOutputAllowance() {
+        val views = GitHubResultViews()
+        val original = present(views)
+        val cursor = largestCursor(body(original))
+        val query = json("""{"path":"","limit":100}""")
+        val first = views.read("scope", "github_ci", "github_ci", cursor, "small", query = query, queryAllowance = 4200)
+        assertFalse(first.isError)
+        assertTrue(body(first).toString().encodeToByteArray().size <= 4096)
+        val recipe = body(first).getValue("continuation_call").jsonObject.getValue("arguments").jsonObject
+        val issued = recipe.getValue("view_cursor").jsonPrimitive.content
+        assertTrue(issued.endsWith(":4096"))
+        val next = views.read("scope", "github_ci", "github_ci", issued, "next", query = recipe.getValue("view_query").jsonObject)
+        assertFalse(next.isError)
+        val previous = body(first).getValue("query_result").jsonObject
+        val current = body(next).getValue("query_result").jsonObject
+        assertEquals(previous["returned_end"], current["returned_offset"])
+        assertEquals(previous["query_sha256"], current["query_sha256"])
+    }
+
     @Test fun compressedSourceQueriesUseTheOriginalIntegrityCheckedBody() {
         val views = GitHubResultViews()
         val source = JsonArray(

@@ -25,18 +25,6 @@ internal object GitHubOwnerSteps {
     const val GATEWAY = "GATEWAY_NOT_ASSIGNED"
     const val LOGS_OFF = "APP_LOGS_OFF"
 
-    /** Rights that reach beyond the work in one repository, the most harmful first. */
-    private val broadScopes = linkedMapOf(
-        "delete_repo" to "delete repositories",
-        "admin:enterprise" to "manage enterprises",
-        "admin:org" to "manage organizations and their members",
-        "admin:org_hook" to "manage organization webhooks",
-        "site_admin" to "administer the GitHub server",
-        "delete:packages" to "delete packages",
-        "admin:public_key" to "manage your SSH keys",
-        "admin:ssh_signing_key" to "manage your SSH signing keys",
-        "admin:gpg_key" to "manage your GPG keys"
-    )
     private const val NAMED_RIGHTS = 3
 
     fun runningBuild() = Build(BuildConfig.APP_SOURCE_REPOSITORY, BuildConfig.APP_SOURCE_BRANCH, BuildConfig.APP_COMMIT)
@@ -73,7 +61,7 @@ internal object GitHubOwnerSteps {
                 ((row as? JsonObject)?.get("permission_observation") as? JsonObject)?.text("oauth_scopes")?.takeIf(String::isNotBlank)
             }
         }?.split(',')?.map(String::trim)?.toSet() ?: return null
-        val rights = broadScopes.filterKeys { it in scopes }.values.toList()
+        val rights = GitHubCredentialScope.broadScopes.filterKeys { it in scopes }.values.toList()
         if (rights.isEmpty()) return null
         val more = (rights.size - NAMED_RIGHTS).takeIf { it > 0 }?.let { " It has $it more ${if (it == 1) "right" else "rights"} of this kind." }.orEmpty()
         return Step(

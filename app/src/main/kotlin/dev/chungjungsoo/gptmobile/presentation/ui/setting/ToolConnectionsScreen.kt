@@ -1402,7 +1402,7 @@ private fun ConnectionDetailsStep(
     if (provider?.type == ToolConnectionType.GITHUB) {
         GitHubSetupOverview(
             title = "GitHub connection",
-            description = "Sign in with GitHub or use a personal access token to choose which repositories this connection can access."
+            description = "Use a fine-grained token for this repository only. Grant the permissions your tasks need. Replace and revoke tokens with enterprise administration or repository deletion access."
         )
         Spacer(Modifier.height(20.dp))
     }

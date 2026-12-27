@@ -146,6 +146,7 @@ internal object ToolArgumentValidator {
     /** A safe read recipe is constructed from the actual registered schema; no ID is inferred. */
     fun rejection(callId: String, toolName: String, arguments: JsonObject, schema: JsonObject, validationErrors: List<String> = errors(arguments, schema), readRules: Set<dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.ReadRule> = emptySet(), ciRejections: Set<dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationArguments.CiRejection> = emptySet(), searchValidationOwner: GitHubSearchValidationEvidence.Owner? = null, catalog: ProgressiveToolCatalog? = null): AgentToolResult {
         val selectors = catalog?.singleActionSelectors(arguments).orEmpty()
+        val localSelection = if (toolName == ProgressiveToolCatalog.NAME) catalog?.localAcquisitionCorrection(arguments) else null
         val operation = toolName.githubOperationFamily()
         val selector = selectorProblem(operation, arguments, schema)
         val prConstraints = ciRejections.takeIf { operation == "github_pr" }.orEmpty()
@@ -162,6 +163,7 @@ internal object ToolArgumentValidator {
         val savedView = canonicalSavedViewCorrection(toolName, arguments, schema)
         val correction = when {
             selectors.isNotEmpty() -> null
+            localSelection != null -> localSelection
             savedView != null -> savedView
             // Reacquire only the same local action schema. The new proposal
             // must still provide the requested baseline on the same connection.
@@ -195,6 +197,10 @@ internal object ToolArgumentValidator {
                     put("dispatched", false)
                     put("retryable", false)
                     put("corrected_proposal_limit", selectors.size.coerceAtLeast(1))
+                    if (localSelection != null) {
+                        val unknown = (arguments["names"] as JsonArray) - (localSelection["names"] as? JsonArray).orEmpty().toSet()
+                        if (unknown.isNotEmpty()) put("unknown_names", JsonArray(unknown))
+                    }
                     if (selectors.isNotEmpty()) {
                         put(
                             "correction_calls",

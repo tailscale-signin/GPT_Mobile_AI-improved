@@ -255,13 +255,13 @@ internal fun recoveredPinnedRead(
 }
 
 /** One collection owns one window; feedback survives rounds without crossing runs or profiles. */
-internal class AdaptiveBatchScope(maximum: Int) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class AdaptiveBatchScope(maximum: Int, issueReadWidth: Int = 5) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<AdaptiveBatchScope>
-    val window = AdaptiveBatchWindow(maximum)
+    val window = AdaptiveBatchWindow(maximum, issueReadWidth)
 }
 
 /** Bounded AIMD window. It never exceeds the profile's existing tool budget. */
-internal class AdaptiveBatchWindow(maximum: Int) {
+internal class AdaptiveBatchWindow(maximum: Int, private val issueReadWidth: Int = 5) {
     val maximum = maximum.coerceIn(1, 20)
     var concurrency = minOf(5, this.maximum)
         private set
@@ -270,7 +270,7 @@ internal class AdaptiveBatchWindow(maximum: Int) {
     private val lanes = linkedMapOf<String, Lane>()
     private fun lane(key: String): Lane = lanes.getOrPut(key) {
         if (lanes.size >= 128) lanes.remove(lanes.keys.first())
-        Lane(minOf(5, maximum))
+        Lane(GitHubRoundPolicy.initialLaneWidth(key, maximum, issueReadWidth))
     }
 
     fun capacity(key: String): Int = if (key == "default") concurrency else lane(key).concurrency

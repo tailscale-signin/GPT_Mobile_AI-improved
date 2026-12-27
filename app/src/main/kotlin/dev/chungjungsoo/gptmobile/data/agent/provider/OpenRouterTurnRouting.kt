@@ -79,7 +79,22 @@ internal data class OpenRouterTurnRouting(
                 constraints.finalResponseSchemaJson == null &&
                 constraints.combined == null &&
                 role in setOf("primary", "provider_output_limit_continuation")
+            val hostFallback = constraints.allowSameModelHostFallback &&
+                constraints.gitHubIntelligenceLevel != null &&
+                (apiUrl.isNullOrBlank() || apiUrl.trim().trimEnd('/') in OpenRouterIdentity.endpoints) &&
+                fixedModel &&
+                policy.allowFallbacks != false &&
+                constraints.combined == null &&
+                !constraints.sourceTranslation &&
+                !constraints.requireGatewayConversation &&
+                constraints.gatewayExclusiveLevel == null &&
+                constraints.restoredGatewayJob == null &&
+                role in setOf("primary", "github-task-resume", "github-execution-continuation", "github-output-continuation")
             val provider = when {
+                constraints.lockSelectedRoute && hostFallback -> policy.copy(
+                    allowFallbacks = true,
+                    requireParameters = policy.requireParameters ?: true.takeUnless { plainAnswer }
+                )
                 constraints.lockSelectedRoute -> policy.copy(allowFallbacks = false)
                 automatic -> policy.copy(
                     sort = requestedSort,

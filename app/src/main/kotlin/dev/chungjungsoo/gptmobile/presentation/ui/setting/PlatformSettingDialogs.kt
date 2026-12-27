@@ -1843,7 +1843,10 @@ private fun OpenRouterAdvancedSettingsDialog(
                         number("presence_penalty", presPenaltyText, initialParsed.presencePenalty)
                         number("repetition_penalty", repPenaltyText, initialParsed.repetitionPenalty)
                         number("seed", seedText, initialParsed.seed)
-                        if (streamOverride != initialParsed.stream) fields["stream"] = streamOverride?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull
+                        if (streamOverride != initialParsed.stream) {
+                            val stream = streamOverride
+                            if (stream == null) fields.remove("stream") else fields["stream"] = kotlinx.serialization.json.JsonPrimitive(stream)
+                        }
                         val routing = ((fields["provider"] as? kotlinx.serialization.json.JsonObject)?.toMap().orEmpty()).toMutableMap()
                         if (allowFallbacks != (initialParsed.provider?.allowFallbacks ?: OpenRouterOptions.DEFAULT_PROVIDER_ALLOW_FALLBACKS)) routing["allow_fallbacks"] = kotlinx.serialization.json.JsonPrimitive(allowFallbacks)
                         if (sortStrategy != initialSort) {

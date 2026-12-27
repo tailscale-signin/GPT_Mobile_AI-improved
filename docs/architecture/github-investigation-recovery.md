@@ -63,3 +63,47 @@ bash gradlew :app:testDebugUnitTest \
 For device qualification, repeat the read-only preset on a pinned revision with a truncated tree and two known Kotlin files. Expect one completed named selection, a targeted range read and no repeated terminal cursor. Repeat with a missing file and require incomplete coverage. Interrupt a multi-directory comparison and verify that the same revision resumes, then change the head and verify that its old progress is rejected. Exercise the DNS cooldown, an interrupted accepted stream, a refused wait after earlier tool activity and an output limit after a reader change. Verify the terminal result, continuation count and remote operation receipts across process restart.
 
 A live service can still lose connectivity or impose an output ceiling. Host fixtures cannot establish device behavior, provider availability or exhaustive repository coverage.
+
+## Bulk issue repair and evidence quality
+
+A captured 13-issue run made 19 primary model calls, four claim-extraction calls and 19 tool calls. Six were discovery calls and three failed. It had a complete list but no full issue-context receipts and passed one of 15 criteria. Some source readers were already available. Both schema admission and the decision to read actual reports matter. A high token allowance alone cannot fix a missing prerequisite.
+
+### What happens before the first engineering draft
+
+1. The runner checks workspace authority, task state, time and call limits. A positive latest-PR placement directive requests the live open-PR inventory and exact PR head. Code reads and writes use that task binding. The saved workspace stays unchanged. An ambiguous, unavailable or incompatible branch stops dependent writes.
+2. A complete live inventory freezes membership. The list contains compact rows and validated read arguments, with additional detail on demand. A list or search hit never counts as reading an issue body. Native batches issue independent, individually charged context calls. The same approval, cancellation and rate limits apply to every call.
+3. The six effort settings target 1, 2, 3, 4, 6 and 8 independent reads per batch. Available context, source capacity, outstanding proof and cleanup obligations can reduce the batch. With enough room, Pro needs three batches for 13 reports and Ultra needs two. The runner can split these further. A bulk request does not authorize parallel writes.
+4. The model receives a short issue checklist alongside retained tool observations. It focuses on the next issue and links its diagnosis, source, change, revision checks and any authorized closure to separate evidence. A failed report stays recoverable while other reports advance. A terminal claim requires verified proof even after restart.
+5. A read-only attempt with a frozen nonempty intake can publish a bounded negative status and next read without a second model pass. Positive claims, unresolved writes, approval requests and tests still use the verification ledger. Mutable facts can be refreshed together before publishing. An old receipt never becomes current just because it was reused.
+
+### Routing and credentials
+
+Select the engineering profile in the GitHub workspace. Use a configured, permitted high-capability model for diagnosis and patching. A separate remote helper for reporting requires both team consent and reporting consent. Profile streaming, provider fallback and the same-model GitHub fallback control are separate choices. Keep provider restrictions and privacy controls in place. Large working windows require matching route information and remain bounded by the effective settings. Do not infer a host limit from the marketing name of a model.
+
+Use a fine-grained token scoped to the selected repository with only the necessary read and write permissions. Replace the credential through Manage connections, verify access, then revoke the superseded token. Classic credentials require exact write approval. A detected administrative or deletion scope blocks native writes. A missing scope header supplies no proof of narrow permissions.
+
+### How to compare runs
+
+Run `python3 scripts/validation/github_issue_metrics.py capture1.zip capture2.zip` locally against complete, single-run diagnostic exports. Output contains counts only. A missing cache count stays unknown. The cache ratio uses the sum of reported cached tokens divided by the sum of measured primary input tokens, and requires coverage of every primary call. A complete receipt proves that the app obtained a body. Verify actual model delivery separately in the request trace. The delivered summary can omit criteria beyond its 64-row limit.
+
+Use the same controlled repository, starting revision and policy on both sides of each comparison. Use disposable copies for mutation trials. Test at least the following cases before tuning defaults.
+
+| Scenario | Required observation |
+| --- | --- |
+| Thirteen ordinary open reports | Every body acquired once, no orphan tool results |
+| Empty intake | Verified zero without a patch |
+| Multiple inventory pages | Freeze only a complete consistent traversal |
+| Duplicate issue titles | Separate issue numbers and state |
+| Large issue body | Visible truncation, original available for continuation |
+| Narrow model window | Required reads retained within capacity |
+| Three local argument errors | Independent safe read or explicit bounded stop |
+| Changed PR head | Refresh or reject stale selectors before editing |
+| Incomplete tree with known path | Try the matching pinned path |
+| Incomplete tree without known path | Explain coverage limits |
+| Expired mutable state | Refresh only required facts |
+| Pending write or lost response | Reconcile before another mutation |
+| Process restart | Recover cohort and verified phases |
+| Overprivileged credential | Stop automatic writes |
+| Provider missing cache details | Unknown cache ratio |
+
+For a comparable 13-report workload, aim for acquisition by round four, at most one discovery call, under five percent failed calls and over seventy percent cached primary input when reported. These are experiment targets. Rank successful work by independently verified patches and tests. Track closure, cost and elapsed time separately.

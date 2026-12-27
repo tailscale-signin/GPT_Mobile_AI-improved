@@ -89,6 +89,18 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
         workspace.selection?.let { Text("${it.fullName} · ${it.ref}", style = MaterialTheme.typography.bodySmall) }
         onManageConnections?.let { manage -> TextButton(onClick = manage) { Text("Manage connections") } }
         GitHubProfilePicker(state.profiles, state.selectedProfileUid ?: state.profileUid ?: state.profileOverrideUid, onProfile)
+        val primary = state.profiles.singleOrNull { it.uid == state.profileUid }
+        if (primary?.model == "openai/gpt-5.6-luna" && state.privacyModeLocked == false) {
+            val candidates = state.profiles.filter { it.enabled && !it.batchMode && dev.chungjungsoo.gptmobile.data.github.GitHubReportingProfile.engineeringCandidate(it.model) }
+            if (candidates.isNotEmpty()) {
+                Text("Choose an engineering profile for diagnosis and patches. You can keep Luna for summaries and claim extraction.", style = MaterialTheme.typography.bodySmall)
+                candidates.forEach { candidate ->
+                    OutlinedButton(onClick = { onProfile(candidate.uid) }) {
+                        Text("Use " + aiProfileDisplayName(candidate.name) + " (" + candidate.model + ")")
+                    }
+                }
+            }
+        }
         OutlinedButton(onClick = { state.profileUid?.let { inspection = it to false } }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_test_connection")) { Text("Test AI connection") }
         state.profileUid?.takeIf { state.privacyModeLocked == false }?.let {
             DetailsSection("Advanced tool configuration") { ProfileToolIntelligencePanel(it, state.profileSettings, state.context, onSettings, onManageConnections) }
@@ -126,6 +138,14 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
             GitHubCreativitySettings(state.profileSettings.sampling, state.profileUid != null) {
                 onSettings(state.profileSettings.copy(sampling = it))
             }
+            if (state.profiles.singleOrNull { it.uid == state.profileUid }?.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.OPENROUTER) {
+                GitHubOverrideSwitch(
+                    "Same-model provider fallback",
+                    "Allow OpenRouter to use another eligible host for the selected model during GitHub work. Connection and profile restrictions take precedence.",
+                    state.profileSettings.allowSameModelHostFallback,
+                    state.privacyModeLocked == false
+                ) { onSettings(state.profileSettings.copy(allowSameModelHostFallback = it)) }
+            }
             GitHubRecoveryConsultSetting(state, onSettings)
             run {
                 val key = state.patchReviewerKey
@@ -138,6 +158,15 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 ) { enabled -> onSettings(state.profileSettings.copy(primaryPatchReviewConsent = key.takeIf { enabled })) }
             }
             run {
+                val reporting = state.reportingProfileKey
+                GitHubOverrideSwitch(
+                    "Luna summaries and claim extraction",
+                    state.reportingProfileName?.let {
+                        "Send this workspace’s request, progress and selected evidence to $it for reporting. This may cost extra. Only the engineering profile can plan or use repository tools."
+                    } ?: "Choose Luna as a cloud helper in Ultra mode and allow remote workers. General engineering delegation is optional.",
+                    reporting != null && reporting == state.profileSettings.reportingProfileConsent,
+                    reporting != null && state.privacyModeLocked == false
+                ) { enabled -> onSettings(state.profileSettings.copy(reportingProfileConsent = reporting.takeIf { enabled })) }
                 val key = state.engineeringTeamKey
                 GitHubOverrideSwitch(
                     "Engineering team",

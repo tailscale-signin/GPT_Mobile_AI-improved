@@ -37,6 +37,18 @@ class ToolConnectionRepository internal constructor(
 
     suspend fun getConnection(connectionUid: String): ToolConnection? = listConnections().firstOrNull { it.connectionUid == connectionUid }
 
+    /** Only expose a classification to approval code. The vault copy never leaves this method. */
+    internal suspend fun gitHubWriteRisk(connection: ToolConnection): dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk {
+        val bytes = connection.secretRef?.let { secretVault.read(it) }
+            ?: return dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk.UNCONFIRMED
+        return try {
+            val host = dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(connection.endpointUrl).hostIdentity
+            dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.risk(host, bytes)
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
     suspend fun upsertConnection(
         connection: ToolConnection,
         credential: ByteArray? = null,

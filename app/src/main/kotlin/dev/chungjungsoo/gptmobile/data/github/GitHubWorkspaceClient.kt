@@ -3099,6 +3099,7 @@ class GitHubWorkspaceClient(
             scheduler.executeForPath("/graphql", priority = requestPriority, readOnly = readOnlyQuery) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
+                    if (!readOnlyQuery) GitHubCredentialScope.requireWritable(apiOrigins.hostIdentity, credential.token)
                     rateLimits.requireAvailable("graphql")
                 } catch (rejected: IllegalStateException) {
                     if (!readOnlyQuery) {
@@ -3125,6 +3126,7 @@ class GitHubWorkspaceClient(
                         }.toString()
                     )
                 }
+                GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, response.headers["X-OAuth-Scopes"])
                 GitHubDispatchAccounting.responded(!readOnlyQuery, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "GRAPHQL", response.headers::get))
                 if (!readOnlyQuery && response.status.value in 400..499 && response.status.value != 408) GitHubMutationAttempts.rejected()
                 rateLimits.record(response.headers, response.status.value)
@@ -3609,6 +3611,7 @@ class GitHubWorkspaceClient(
             scheduler.executeForPath(path, key = if (method == HttpMethod.Get && !forceLive) cacheKey else null, priority = requestPriority, readOnly = method == HttpMethod.Get) {
                 try {
                     check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
+                    if (method != HttpMethod.Get) GitHubCredentialScope.requireWritable(apiOrigins.hostIdentity, credential.token)
                     // Queued reads may have passed their first check before another
                     // request established a negative repository/ref observation.
                     if (method == HttpMethod.Get && !expectedOwnedRefAbsence) credential.refAvailability.requireAvailable(path)
@@ -3643,6 +3646,7 @@ class GitHubWorkspaceClient(
                         setBody(body.toString())
                     }
                 }
+                GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, response.headers["X-OAuth-Scopes"])
                 GitHubDispatchAccounting.responded(method != HttpMethod.Get, response.status.value, observationId, response.headers["X-GitHub-Request-Id"], expectedAbsence = expectedOwnedRefAbsence, apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
                 var responseObservedAtMillis = System.currentTimeMillis()
                 rateLimits.record(response.headers, response.status.value, responseObservedAtMillis)
@@ -3658,6 +3662,7 @@ class GitHubWorkspaceClient(
                         header("X-GitHub-Api-Version", API_VERSION)
                         if (credential.token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${credential.token}")
                     }
+                    GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, response.headers["X-OAuth-Scopes"])
                     GitHubDispatchAccounting.responded(false, response.status.value, recoveryObservationId, response.headers["X-GitHub-Request-Id"], apiObservation = GitHubApiContract.headers(API_VERSION, "REST", response.headers::get))
                     observationId = recoveryObservationId
                     responseObservedAtMillis = System.currentTimeMillis()

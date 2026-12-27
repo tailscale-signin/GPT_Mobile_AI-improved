@@ -158,7 +158,7 @@ internal class PreviewSummaryNarrator(
             else -> "Done so far: ${names.dropLast(1).joinToString(", ")} and ${names.last()}."
         }
         val problem = when {
-            failed.isEmpty() -> "Every step finished."
+            failed.isEmpty() -> "The recorded tool calls finished."
             else -> {
                 val reason = failed.mapNotNull { it.detail }.distinct().singleOrNull()?.trimEnd('.')?.let { ": ${lower(it)}" }.orEmpty()
                 "${failed.size} of the ${steps.size} steps did not finish$reason."

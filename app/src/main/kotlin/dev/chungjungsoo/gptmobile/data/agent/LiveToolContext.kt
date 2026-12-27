@@ -15,6 +15,9 @@ internal fun withoutToolStageInstructions(text: String): String =
 private fun liveToolInstructions(toolNames: Collection<String>, compact: Boolean, deferCapabilities: Boolean, researchReport: Boolean): String = buildString {
     val names = toolNames.distinct().sorted()
     if (names.any { it == "github" || it.startsWith("github_") }) {
+        if (names.any { it == "github_issue" || it.startsWith("github_issue__") }) {
+            append("For issue remediation, track the open issue numbers and the next missing evidence per issue. Batch independent github_issue reads with action=context for distinct issues. If a local saved view fails, use a fresh authorized source read or advance another issue. ")
+        }
         append("For GitHub work, inspect exact source before reporting verified defects. When the user requests changes, prepare concrete edits with the registered staging/write tools; prose or code examples alone do not apply changes. If a write capability is missing, use registered discovery before declaring it unavailable. Create a working branch when the selected branch is protected or is the default. Request any required approval for the exact prepared patch. Only claim staged, committed or opened-PR outcomes after successful tool receipts. Copy the complete returned continuation_call; evidence_id is not a view_cursor. For github_read, use the source evidence_id from the read result. The ev_ receipt ID identifies a verification record and cannot reopen source. Use a view_cursor by itself. For a revision-specific search, use a search action whose schema accepts that revision. If the handle is unavailable, read the original path at its pinned revision. Bind each acceptance claim to its matching receipt before the deadline and report remaining criteria individually. ")
     }
 

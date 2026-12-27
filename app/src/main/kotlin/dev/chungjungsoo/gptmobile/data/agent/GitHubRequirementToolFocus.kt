@@ -44,7 +44,8 @@ internal object GitHubRequirementToolFocus {
         }.sortedBy { (_, phase) -> state(phase) == "BLOCKED" }
         for ((row, phase) in phases) {
             when (phase.text("stage")) {
-                "DIAGNOSIS" -> return focus(row, "DIAGNOSIS", "Inspect this issue report and pinned source", listOf("github_issue", "github_read", "github_search"))
+                "DIAGNOSIS" -> return focus(row, "DIAGNOSIS", "Inspect this issue report and pinned source", listOf("github_issue", "github_read", "github_search"), mapOf("github_issue" to "context"))
+                "ACTION" -> return focus(row, "ACTION", "Verify the published change explicitly references this issue before considering closure", listOf("github_context", "github_diff", "github_issue"), mapOf("github_context" to "commits"))
                 "CHANGE" -> return focus(row, "CHANGE", "Prepare and commit the issue repair or targeted diagnostics", listOf("github_stage_patch", "github_commit", "github_read"))
                 "TEST" -> return focus(row, "TEST", "Inspect workflow runs and test jobs at the published revision", listOf("github_ci", "github_context"))
                 "CLOSURE" -> return focus(row, "CLOSURE", "Read the issue, apply the authorized guarded update, and read back its state", listOf("github_issue"))

@@ -54,6 +54,9 @@ class ProgressiveToolCatalog(
     private val taskFeatureSelection = ReviewedFeatureSelection(task)
     private val namedProducts = if (githubMode) IndexedFeatureToolSelection(task) else null
     private val candidates = definitions.filter { it.modelVisible }.associateBy { it.name }.toMutableMap()
+    private var liveVisibleNames: Set<String> = candidates.keys.toSet()
+    private var stableNames = emptySet<String>()
+    private var hardSchemaRoom: Long? = null
     private val historicalFailureContracts = candidates.mapValues { contractFingerprint(it.value) }
     private fun failureGuidance(tool: AgentToolDefinition): JsonArray? {
         if (historicalFailureContracts[tool.name] != contractFingerprint(tool)) return null
@@ -119,8 +122,20 @@ class ProgressiveToolCatalog(
         if (selected.first != contractFingerprint(tool)) return tool
         return schemaProjections.project(tool, selected.second) ?: tool
     }
-    private fun presentedSchemas(): Map<String, String> = active.mapNotNull(candidates::get)
-        .associate { it.name to ToolContractFingerprint.schema(presented(it).inputSchema) }
+    private fun advertisedNames(): Set<String> = if (stableNames.isEmpty()) {
+        active
+    } else {
+        (stableNames - NAME) + active.filter { name -> name in liveVisibleNames && candidates[name]?.let(::isGitHubTool) != true }
+    }
+
+    private fun stableContract(tool: AgentToolDefinition): AgentToolDefinition =
+        if (actionSelections[tool.name]?.second == GitHubSavedQuerySelection.ACTION) presented(tool) else tool
+
+    private fun advertised(tool: AgentToolDefinition): AgentToolDefinition =
+        if (tool.name in stableNames && isGitHubTool(tool)) stableContract(tool) else presented(tool)
+
+    private fun presentedSchemas(): Map<String, String> = advertisedNames().mapNotNull(candidates::get)
+        .associate { it.name to ToolContractFingerprint.schema(advertised(it).inputSchema) }
     private data class ExecutionBinding(val source: AgentToolDefinition, val executable: AgentToolDefinition)
     private val executionBindings = mutableMapOf<String, ExecutionBinding>()
     private val deferredEngineering = setOf("github_write", "github_commit", "github_stage_patch", "github_release", "github_watch_checks")
@@ -359,7 +374,7 @@ class ProgressiveToolCatalog(
             put("authorized_tools", candidates.size)
             put("inventory_entries_listed", if (listedInventoryVersion == inventoryVersion(candidates.values.sortedBy { it.name })) listedInventory.size else 0)
             put("schemas_ever_advertised", candidates.values.count { "${it.name}:${contractFingerprint(it)}" in advertisedContracts })
-            put("schemas_selected_for_next_round", active.size)
+            put("schemas_selected_for_next_round", advertisedNames().size)
             put("distinct_tools_dispatched", current.size)
             put("dispatched_calls", current.sumOf { it.succeeded.toLong() + it.failed + it.unknown })
             put("successful_calls", current.sumOf { it.succeeded.toLong() })
@@ -497,11 +512,34 @@ class ProgressiveToolCatalog(
     }
 
     @Synchronized
+    internal fun schemaRoom(tokens: Long) {
+        hardSchemaRoom = tokens.coerceAtLeast(0)
+    }
+
+    @Synchronized
+    internal fun stableOffer(name: String): Boolean = name in stableNames
+
+    private fun stableContracts(definitions: Collection<AgentToolDefinition>, fallback: List<AgentToolDefinition>): List<AgentToolDefinition>? {
+        if (!githubUpfront || reconciliationOnly || stagedRequiredOperations.isNotEmpty()) return null
+        val available = hardSchemaRoom ?: contextCeilingTokens?.let { contextSchemaAllowance(it).toLong() } ?: return null
+        // Keep the entire authorized GitHub contract stable across objective and evidence
+        // changes. Local saved queries retain their explicitly requested cursor contract.
+        val github = definitions.filter {
+            isGitHubTool(it) && !taskFeatureSelection.declined(it) && namedProducts?.excludes(it) != true
+        }.map(::stableContract)
+        return GitHubRoundPolicy.stable(github, fallback.filterNot(::isGitHubTool), available, { it.name }) {
+            providerSchemaTokens(it, githubMode)
+        }
+    }
+
+    @Synchronized
     fun selected(allowed: List<AgentToolDefinition>, exchanges: List<AgentToolExchange> = emptyList(), observeAuthorization: Boolean = true): List<AgentToolDefinition> {
         val definitions = allowed.filter { it.modelVisible }.associateBy { it.name }
         // Provider wrappers can receive an already projected subset. Only the
         // runner's live allowed inventory can revoke the preceding admission.
         if (observeAuthorization) {
+            liveVisibleNames = definitions.keys.toSet()
+            stableNames = emptySet()
             schemaProjections.retainAuthorized(definitions.values)
             acquiredActions.removeAll { saved ->
                 val current = definitions[saved.name]
@@ -545,7 +583,7 @@ class ProgressiveToolCatalog(
         val contracts = ordered.distinct().mapNotNull(definitions::get)
         val presented = contracts.map(::presented)
         var remaining = contextSchemaAllowance(contextCeilingTokens) - 256
-        val admitted = if (contextCeilingTokens == null) {
+        val fallback = if (contextCeilingTokens == null) {
             presented
         } else {
             buildList {
@@ -558,6 +596,9 @@ class ProgressiveToolCatalog(
                 }
             }
         }
+        val stable = stableContracts(definitions.values, fallback)
+        val admitted = stable ?: fallback
+        if (observeAuthorization) stableNames = stable?.mapTo(hashSetOf()) { it.name }.orEmpty()
         // Keep only the bounded advertised window for terminal invalidation, not
         // another full authorized catalog. Immutable copies also detect callers
         // mutating a schema that was previously admitted by reference.
@@ -566,7 +607,7 @@ class ProgressiveToolCatalog(
                 tool.name to (lastAdmittedContracts[tool.name]?.takeIf { it == tool } ?: PreparedTurn.freezeDefinition(tool))
             }
         }
-        if (!githubMode || !proactiveSelection || exchanges.isEmpty()) return admitted
+        if (stable != null || !githubMode || !proactiveSelection || exchanges.isEmpty()) return admitted
         val priority = (pending + listOfNotNull(next) + requirementFocusNames).toSet()
         val (pinned, ordinary) = admitted.partition { it.name in priority }
         return pinned + objectiveRanking.forSession(ordinary, exchanges)
@@ -858,7 +899,7 @@ class ProgressiveToolCatalog(
         // candidates as well, so the trace never reports an empty omission summary merely
         // because filtering happened in an earlier admission stage.
         return (candidates.values + allowed).distinctBy { it.name }
-            .filterNot { it.name == NAME || !verifiedOutputPending && it.name in active && it.name in allowedNames && (requirementOfferNames?.contains(it.name) != false || it.name in pending) }
+            .filterNot { it.name == NAME || !verifiedOutputPending && it.name in allowedNames && (it.name in stableNames || it.name in active && (requirementOfferNames?.contains(it.name) != false || it.name in pending)) }
             .associate { tool ->
                 tool.name to when {
                     !tool.modelVisible -> "HIDDEN_COMPATIBILITY_SCHEMA"
@@ -874,7 +915,7 @@ class ProgressiveToolCatalog(
     internal fun recordSelection(allowed: List<AgentToolDefinition>, selected: List<AgentToolDefinition>) {
         selected.filter { it.name in candidates }.forEach { advertisedContracts += "${it.name}:${contractFingerprint(it)}" }
         advertisedSelectorContracts = selected.filter { it.modelVisible }.mapNotNull { selectedTool ->
-            candidates[selectedTool.name]?.takeIf { it.modelVisible && selectedTool == presented(it) }
+            candidates[selectedTool.name]?.takeIf { it.modelVisible && selectedTool == advertised(it) }
                 ?.let { it.name to (contractFingerprint(it) to contractFingerprint(selectedTool)) }
         }.toMap()
         val omitted = selectionOmissions(allowed)
@@ -1048,11 +1089,18 @@ class ProgressiveToolCatalog(
         val name = (normalized["names"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         if (name != null) {
             val candidate = candidates[name]?.takeIf { it.modelVisible && name.length in 1..160 } ?: return arguments
-            if (advertisedSelectorContracts[name] != (contractFingerprint(candidate) to contractFingerprint(presented(candidate)))) return arguments
+            if (advertisedSelectorContracts[name] != (contractFingerprint(candidate) to contractFingerprint(advertised(candidate)))) return arguments
             normalized["names"] = JsonArray(listOf(JsonPrimitive(name)))
         }
         val corrected = JsonObject(normalized)
         return corrected.takeIf { ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() } ?: arguments
+    }
+
+    @Synchronized
+    internal fun localAcquisitionCorrection(arguments: JsonObject): JsonObject? {
+        if (!githubMode) return null
+        return GitHubRoundPolicy.localSelection(arguments, liveVisibleNames.intersect(candidates.keys))
+            ?.takeIf { ToolArgumentValidator.errors(it, definition.inputSchema).isEmpty() }
     }
 
     /** Split an invalid local action selection only when every exact tool supports that action. */
@@ -1068,7 +1116,7 @@ class ProgressiveToolCatalog(
         if (names.size !in 2..12 || names.distinct().size != names.size) return emptyList()
         return names.map { name ->
             val literal = (name as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return emptyList()
-            val candidate = candidates[literal]?.takeIf { it.modelVisible } ?: return emptyList()
+            val candidate = candidates[literal]?.takeIf { it.modelVisible && literal in liveVisibleNames } ?: return emptyList()
             if (schemaProjections.project(candidate, action) == null) return emptyList()
             val selector = JsonObject(arguments + ("names" to JsonArray(listOf(name))) + ("catalog_only" to JsonPrimitive(true)))
             if (ToolArgumentValidator.errors(selector, definition.inputSchema).isNotEmpty()) return emptyList()
@@ -1103,7 +1151,7 @@ class ProgressiveToolCatalog(
                             "ambiguous_selectors",
                             JsonArray(
                                 ambiguous.map { (requested, resolution) ->
-                                    val visible = resolution.alternatives.filter { candidates[it]?.modelVisible == true }
+                                    val visible = resolution.alternatives.filter { it in liveVisibleNames && candidates[it]?.modelVisible == true }
                                     buildJsonObject {
                                         put("requested_name", requested)
                                         put("alternatives", JsonArray(visible.take(4).map(::JsonPrimitive)))
@@ -1245,7 +1293,7 @@ class ProgressiveToolCatalog(
         val names = (arguments["names"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.take(12).map(::resolveName)
         // An action switch can change the advertised contract without adding a tool name.
         // Capture the old wire schemas before changing or restoring that selection.
-        val previousActive = active.toSet()
+        val previousActive = advertisedNames().toSet()
         val previousSchemas = presentedSchemas()
         if ("action" in arguments && names.size != 1) {
             val batch = if (githubMode) {
@@ -1264,7 +1312,8 @@ class ProgressiveToolCatalog(
                     definition.name,
                     arguments,
                     definition.inputSchema,
-                    listOf("The requested tools cannot share a local saved-query selection.")
+                    listOf("The requested tools cannot share a local saved-query selection."),
+                    catalog = this
                 )
             }
             for (name in batch) actionSelections[name] = contractFingerprint(candidates.getValue(name)) to GitHubSavedQuerySelection.ACTION
@@ -1315,7 +1364,7 @@ class ProgressiveToolCatalog(
                             // Suggestions are names only. Do not change the active selection, acquire
                             // another connection, or bind the rejected action to a similar tool.
                             val matches = ranked(requestedName.content, explicitDiscovery = true)
-                                .asSequence().filter { it.modelVisible }.map { it.name }.take(3).map(::JsonPrimitive).toList()
+                                .asSequence().filter { it.modelVisible && it.name in liveVisibleNames }.map { it.name }.take(3).map(::JsonPrimitive).toList()
                             if (matches.isNotEmpty()) put("visible_name_suggestions", JsonArray(matches))
                         }
                     } else {
@@ -1434,6 +1483,7 @@ class ProgressiveToolCatalog(
             }
             // GitHub mode mounts the complete authorized GitHub catalog at admission.
             // Its compact inventory is listed in one bounded batch when possible.
+            val advertisedNames = advertisedNames()
             val items = inventory.drop(cursor).take(if (githubUpfront) 256 else 12)
             val next = cursor + items.size
             if (listedInventoryVersion != version) {
@@ -1458,7 +1508,7 @@ class ProgressiveToolCatalog(
                                         val observation = observations[tool.name]?.takeIf { it.contract == contractFingerprint(tool) }
                                         put("name", tool.name)
                                         put("description", tool.description.take(160))
-                                        put("currently_advertised", tool.name in active)
+                                        put("currently_advertised", tool.name in advertisedNames)
                                         put(
                                             "operational_status",
                                             if (observation == null) {
@@ -1502,9 +1552,9 @@ class ProgressiveToolCatalog(
                             )
                         )
                         put("authorized_tool_count", inventory.size)
-                        put("available_next_round", JsonArray(active.map { name -> buildJsonObject { put("name", name) } }))
-                        put("catalog_unchanged", previousActive == active && previousSchemas == presentedSchemas())
-                        put("newly_advertised", JsonArray(active.filterNot { it in previousActive }.map(::JsonPrimitive)))
+                        put("available_next_round", JsonArray(advertisedNames.map { name -> buildJsonObject { put("name", name) } }))
+                        put("catalog_unchanged", previousActive == advertisedNames && previousSchemas == presentedSchemas())
+                        put("newly_advertised", JsonArray(advertisedNames.filterNot { it in previousActive }.map(::JsonPrimitive)))
                         put("inventory_version", version)
                         put("contract_version", 1)
                         put("returned", items.size)
@@ -1585,19 +1635,20 @@ class ProgressiveToolCatalog(
                 PendingDiscovery(tool.name, contractFingerprint(tool), actionSelections[tool.name]?.second)
             }
         }
-        val admitted = found.filter { it.name in active }
+        val advertisedNames = advertisedNames()
+        val admitted = found.filter { it.name in advertisedNames }
         discovered.addAll(admitted.map { it.name })
         val currentEpoch = acquisitionState?.invoke()?.revision
         if (currentEpoch != acquiredActionsEpoch) acquiredActions.clear()
         acquiredActionsEpoch = currentEpoch
         for (tool in admitted) {
-            val selector = (presented(tool).inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
+            val selector = (advertised(tool).inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
             val actions = (selector?.get("enum") as? JsonArray).orEmpty() + listOfNotNull(selector?.get("const"))
             actions.filterIsInstance<JsonPrimitive>().filter { it.isString }.forEach { action ->
                 acquiredActions += ActionContract(tool.name, contractFingerprint(tool), action.content)
             }
         }
-        val unchanged = previousActive == active && previousSchemas == presentedSchemas()
+        val unchanged = previousActive == advertisedNames && previousSchemas == presentedSchemas()
         val result = buildJsonObject {
             if (repositoryHint != null) {
                 val contextArguments = buildJsonObject {
@@ -1608,7 +1659,7 @@ class ProgressiveToolCatalog(
                 // schema must support the exact call before it can be proposed.
                 admitted.firstOrNull {
                     (it.name == "repository_graph" || it.name.startsWith("repository_graph__")) &&
-                        ToolArgumentValidator.errors(contextArguments, presented(it).inputSchema).isEmpty()
+                        ToolArgumentValidator.errors(contextArguments, advertised(it).inputSchema).isEmpty()
                 }?.let { graph ->
                     put(
                         "repository_context_call",
@@ -1625,7 +1676,7 @@ class ProgressiveToolCatalog(
                     admitted.map { tool ->
                         buildJsonObject {
                             put("name", tool.name)
-                            put("description", presented(tool).description.take(800))
+                            put("description", advertised(tool).description.take(800))
                             failureGuidance(tool)?.let { put("recent_failure_guidance", it) }
                             selectedFeatures.route(tool.name)?.let { feature ->
                                 put("feature_id", feature.id)
@@ -1635,13 +1686,15 @@ class ProgressiveToolCatalog(
                     }
                 )
             )
-            put("schema_budget_excluded", JsonArray(found.filterNot { it.name in active }.map { JsonPrimitive(it.name) }))
+            put("schema_budget_excluded", JsonArray(found.filterNot { it.name in advertisedNames }.map { JsonPrimitive(it.name) }))
             put("schema_token_allowance", schemaAllowance)
             put("schema_allowance_scope", "OPTIONAL_SCHEMA_WINDOW")
             put("schema_allowance_is_wire_limit", false)
             put(
                 "required_schema_policy",
-                if (githubUpfront && upfrontEngineering.isNotEmpty()) {
+                if (stableNames.isNotEmpty()) {
+                    "GITHUB_AUTHORIZED_SCHEMAS_UPFRONT"
+                } else if (githubUpfront && upfrontEngineering.isNotEmpty()) {
                     "GITHUB_ENGINEERING_SCHEMAS_UPFRONT"
                 } else if (githubUpfront) {
                     "GITHUB_OPERATION_SCHEMAS_ON_DEMAND"
@@ -1653,8 +1706,8 @@ class ProgressiveToolCatalog(
                     "REQUEST_REQUIRED_SCHEMAS_FIRST"
                 }
             )
-            put("wire_schema_estimate_tokens", (active.mapNotNull(candidates::get) + definition).sumOf { schemaTokens(presented(it)).toLong() })
-            put("selected_actions", JsonObject(active.mapNotNull { name -> actionSelections[name]?.takeIf { it.first == candidates[name]?.let(::contractFingerprint) }?.let { name to JsonPrimitive(it.second) } }.toMap()))
+            put("wire_schema_estimate_tokens", (advertisedNames.mapNotNull(candidates::get) + definition).sumOf { schemaTokens(advertised(it)).toLong() })
+            put("selected_actions", JsonObject(advertisedNames.mapNotNull { name -> actionSelections[name]?.takeIf { it.first == candidates[name]?.let(::contractFingerprint) }?.let { name to JsonPrimitive(it.second) } }.toMap()))
             put("wire_context_budget_enforced", true)
             put("selection_policy", "Explicitly requested capabilities receive priority; other authorized capabilities remain discoverable. Availability still requires the next request's context admission. Executable permissions are unchanged.")
             // A deferred native directory has no connection-state callback. Its
@@ -1703,11 +1756,11 @@ class ProgressiveToolCatalog(
             }
             put("authorized_tool_count", candidates.size)
             put("remaining_tool_count", candidates.size - discovered.count { it in candidates })
-            put("advertised_tool_count", active.size)
+            put("advertised_tool_count", advertisedNames.size)
             put("coverage", coverage())
             acquisitionState?.invoke()?.let { put("connection_discovery", it.receipt()) }
             put("catalog_unchanged", unchanged)
-            put("newly_advertised", JsonArray(active.filterNot { it in previousActive }.map(::JsonPrimitive)))
+            put("newly_advertised", JsonArray(advertisedNames.filterNot { it in previousActive }.map(::JsonPrimitive)))
             if (unchanged) {
                 put(
                     "next_step",

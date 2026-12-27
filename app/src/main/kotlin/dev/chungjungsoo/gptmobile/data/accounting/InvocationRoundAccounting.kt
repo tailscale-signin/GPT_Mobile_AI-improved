@@ -61,6 +61,7 @@ internal class InvocationRoundAccounting(
     private var providerGenerationCompleted = false
     private var failureTransportComplete: Boolean? = null
     val inputCounter = ProviderUsageCounter()
+    val cachedInputCounter = ProviderUsageCounter()
     val outputCounter = ProviderUsageCounter()
     private val recoveryAttempts = linkedMapOf<String, GatewayRecoveryUsage>()
     private val recoveryAttemptEvidence = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
@@ -130,6 +131,13 @@ internal class InvocationRoundAccounting(
         put("input_reservation", kotlinx.serialization.json.JsonPrimitive(record.inputTokens))
         put("output_reservation", kotlinx.serialization.json.JsonPrimitive(record.outputTokens))
         put("input", inputCounter.evidence())
+        // Missing cache details remain unknown. Only a final measurement of
+        // this invocation can be divided by its final measured input count.
+        cachedInputCounter.value?.takeIf {
+            measuredUsageSource(cachedInputCounter.source, cachedInputCounter.phase) &&
+                measuredUsageSource(inputCounter.source, inputCounter.phase) &&
+                it in 0L..(inputCounter.value ?: -1L)
+        }?.let { put("cached_input_tokens", it) }
         put("output", outputCounter.evidence())
         put("final_usage_complete", kotlinx.serialization.json.JsonPrimitive(!estimatedUsage()))
         // costMicros remains a token-price estimate, even when the token counts are final.
@@ -336,6 +344,7 @@ internal class InvocationRoundAccounting(
                 }
                 event.gatewayTiming?.takeIf { it.observedFields().isNotEmpty() }?.let { gatewayTiming = it }
                 inputCounter.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
+                cachedInputCounter.accept(event.cachedPromptTokens, event.cumulative, event.inputSource, event.phase)
                 outputCounter.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
                 input = inputCounter.value?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
                 output = outputCounter.value?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
@@ -567,6 +576,13 @@ internal class InvocationRoundAccounting(
             requestReplayAllowed = diagnosticFailure?.requestReplayAllowed,
             usageObservations = kotlinx.serialization.json.buildJsonObject {
                 put("input", inputCounter.evidence())
+                // Missing cache details remain unknown. Only a final measurement of
+                // this invocation can be divided by its final measured input count.
+                cachedInputCounter.value?.takeIf {
+                    measuredUsageSource(cachedInputCounter.source, cachedInputCounter.phase) &&
+                        measuredUsageSource(inputCounter.source, inputCounter.phase) &&
+                        it in 0L..(inputCounter.value ?: -1L)
+                }?.let { put("cached_input_tokens", it) }
                 put("output", outputCounter.evidence())
                 admission?.physicalAttemptId?.let { put("physical_attempt_id", it) }
                 transport?.let { put("http_terminal", it) }

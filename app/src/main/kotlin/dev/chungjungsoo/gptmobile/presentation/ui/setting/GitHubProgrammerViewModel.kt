@@ -48,6 +48,8 @@ data class GitHubProgrammerState(
     val profileSettings: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride = dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile,
     val patchReviewerKey: String? = null,
     val patchReviewerName: String? = null,
+    val reportingProfileKey: String? = null,
+    val reportingProfileName: String? = null,
     val engineeringTeamKey: String? = null,
     val engineeringTeamDescription: String? = null,
     val recoveryAdvisors: Map<String, PlatformV2> = emptyMap(),
@@ -350,6 +352,13 @@ class GitHubProgrammerViewModel @Inject constructor(
                     val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, it, session.chatId ?: mutable.value.chatId)
                     dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.configured(it, enabled, features, policy, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
                 }
+                val reporter = team?.takeIf {
+                    it.worker.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.OPENROUTER &&
+                        it.worker.model == "openai/gpt-5.6-luna" &&
+                        !it.worker.batchMode &&
+                        context != null &&
+                        dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, context, session.chatId ?: mutable.value.chatId).remoteWorkersAllowed()
+                }
                 val teamDescription = team?.let {
                     val helper = "Helper: ${it.worker.name} (${it.worker.model})."
                     val review = it.reviewer?.let { reviewer -> " Reviewer: ${reviewer.name} (${reviewer.model})." }.orEmpty()
@@ -363,7 +372,7 @@ class GitHubProgrammerViewModel @Inject constructor(
                 } else {
                     emptyList()
                 }
-                mutable.update { it.copy(responseAnimation = features.responseAnimation, patchReviewerKey = patchReviewer?.consent, patchReviewerName = patchReviewer?.profile?.let { profile -> "${profile.name} (${profile.model})" }, recoveryAdvisors = recoveryProfiles(false), recoveryExecutionProfiles = recoveryProfiles(true), engineeringTeamKey = team?.consent, engineeringTeamDescription = teamDescription, profiles = enabled, profileUid = uid, selectedProfileUid = requestedUid, profileOverrideUid = session.profileUid ?: storedUid, profileSettings = features.githubProfileOverrides[uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context = context, prepareIndex = prepare, sourcePriorityPaths = sourcePriorityPaths, draftLoaded = it.draftLoaded && previousKey == nextKey, conversationResolved = retainResolvedConversation, conversationRestoreFailed = false, error = it.error.takeUnless(::isRestoreError)) }
+                mutable.update { it.copy(responseAnimation = features.responseAnimation, patchReviewerKey = patchReviewer?.consent, patchReviewerName = patchReviewer?.profile?.let { profile -> "${profile.name} (${profile.model})" }, recoveryAdvisors = recoveryProfiles(false), recoveryExecutionProfiles = recoveryProfiles(true), reportingProfileKey = reporter?.consent, reportingProfileName = reporter?.worker?.name, engineeringTeamKey = team?.consent, engineeringTeamDescription = teamDescription, profiles = enabled, profileUid = uid, selectedProfileUid = requestedUid, profileOverrideUid = session.profileUid ?: storedUid, profileSettings = features.githubProfileOverrides[uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context = context, prepareIndex = prepare, sourcePriorityPaths = sourcePriorityPaths, draftLoaded = it.draftLoaded && previousKey == nextKey, conversationResolved = retainResolvedConversation, conversationRestoreFailed = false, error = it.error.takeUnless(::isRestoreError)) }
                 if (previousKey != nextKey || !mutable.value.draftLoaded) {
                     try {
                         val restored = nextKey?.let { latestDrafts[it]?.text ?: drafts.read(it) }.orEmpty()

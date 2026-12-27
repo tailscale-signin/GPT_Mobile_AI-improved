@@ -39,6 +39,23 @@ class OpenRouterTurnRoutingTest {
         url: String? = "https://openrouter.ai/api/v1"
     ) = OpenRouterTurnRouting.resolve(policy, model, url, request, backups, "opaque")
 
+    @Test fun githubHostFailoverNeedsConsentAndKeepsTheModelAndPrivacyPolicy() {
+        val locked = pro.copy(
+            lockSelectedRoute = true,
+            gitHubIntelligenceLevel = dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE
+        )
+        val request = locked.copy(allowSameModelHostFallback = true).forRole("primary")
+        assertEquals(false, route(locked).provider.allowFallbacks)
+        assertEquals(original.copy(allowFallbacks = true), route(request).provider)
+        assertTrue(route(request).fallbackModels.isEmpty())
+        val restricted = OpenRouterPolicy.resolve(original.copy(allowFallbacks = false), OpenRouterProviderRouting(allowFallbacks = true))
+        assertEquals(false, route(request, restricted).provider.allowFallbacks)
+        assertEquals(false, route(request, model = "openrouter/auto").provider.allowFallbacks)
+        assertEquals(false, route(request, url = "https://proxy.invalid/api/v1").provider.allowFallbacks)
+        assertEquals(false, route(request.forRole("github-claim-extraction")).provider.allowFallbacks)
+        assertEquals(false, route(request.copy(gitHubIntelligenceLevel = null)).provider.allowFallbacks)
+    }
+
     @Test fun automaticSortingWithoutToolsDoesNotTurnOptionalSamplingIntoAHostRequirement() {
         val policy = OpenRouterProviderRouting(only = listOf("selected"), dataCollection = "deny", zdr = true, allowFallbacks = false)
         for (level in IntelligenceEffort.entries) {

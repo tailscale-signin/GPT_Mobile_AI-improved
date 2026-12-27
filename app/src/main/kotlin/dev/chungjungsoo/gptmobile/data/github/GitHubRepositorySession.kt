@@ -220,6 +220,12 @@ internal class GitHubRepositorySession(
         }
         val needsRoot = boundedRead && bounded["truncated"] == JsonPrimitive(true) && bounded["tree"] == JsonArray(emptyList())
         if (!continueDiscovery && !needsRoot) return bounded
+        return advanceTree(context, bounded, if (continueDiscovery) 4 else 1, retryDiscovery)
+    }
+
+    private suspend fun advanceTree(context: GitHubTaskSnapshot, bounded: JsonObject, limit: Int, retryDiscovery: Boolean): JsonObject {
+        val scope = blobScope(context)
+        val key = "phone-graph:tree-v$GITHUB_TREE_CACHE_VERSION:${context.treeSha}"
         return PhoneRepositoryTreeDiscovery.advance(
             bounded,
             fetch = { sha ->
@@ -230,7 +236,7 @@ internal class GitHubRepositorySession(
                 ).also { if (it["truncated"] == JsonPrimitive(false)) store.write(scope, directoryKey, it) }
             },
             retryFailed = retryDiscovery,
-            directoryLimit = if (continueDiscovery) 4 else 1,
+            directoryLimit = limit,
             checkpoint = { store.write(scope, key, it) }
         )
     }
@@ -1663,7 +1669,7 @@ internal class GitHubRepositorySession(
         val recovery: JsonObject? = null,
         val outsideScopePathHints: List<String> = emptyList()
     ) {
-        val cacheKey get() = "search-page-v7:$searchId:$cursor:$batchSize:$maxNewBlobs:${GitHubRepositoryStateStore.digest(priorCoverage.toString())}"
+        val cacheKey get() = "search-page-v8:$searchId:$cursor:$batchSize:$maxNewBlobs:${GitHubRepositoryStateStore.digest(priorCoverage.toString())}"
         val fromStart get() = priorCoverage?.get("from_start")?.jsonPrimitive?.booleanOrNull == true
     }
 
@@ -1689,7 +1695,7 @@ internal class GitHubRepositorySession(
     }
 
     private suspend fun search(context: GitHubTaskSnapshot, args: JsonObject, budget: GitHubReadWorkBudget = GitHubReadWorkBudget(readOperationTimeoutMs)): JsonObject {
-        val request = budget.run { prepareSearch(context, args, tree(context, boundedRead = true)) } ?: throw readBudgetExpired(context, "search_prepare")
+        val request = budget.run { prepareSearch(context, args, searchTree(context, args, budget)) } ?: throw readBudgetExpired(context, "search_prepare")
         cachedSource(scope, request.cacheKey)?.let { cached ->
             return withSearchRecovery(withSearchScopeHints(JsonObject(cached + mapOf("cache_hit" to JsonPrimitive(true), "new_blobs" to JsonPrimitive(0))), request), request.recovery)
         }
@@ -1742,6 +1748,27 @@ internal class GitHubRepositorySession(
     private fun withSearchRecovery(result: JsonObject, recovery: JsonObject?): JsonObject =
         if (recovery == null) result else JsonObject(result + ("recovery" to recovery))
 
+    /** Expand a partial recursive tree on a fresh path search only. An issued
+     * continuation must stay on its observed inventory or restart at zero. */
+    private suspend fun searchTree(context: GitHubTaskSnapshot, args: JsonObject, budget: GitHubReadWorkBudget): JsonObject {
+        val initial = tree(context, boundedRead = true)
+        if (initial["truncated"] != JsonPrimitive(true) ||
+            args["mode"] != JsonPrimitive("paths") ||
+            args["index_cursor"] !in setOf(null, JsonPrimitive(0)) ||
+            "search_id" in args
+        ) {
+            return initial
+        }
+        // Reserve time for reporting the known candidates even when directory
+        // discovery stalls. Each verified directory checkpoints independently.
+        return try {
+            budget.run(minOf(4_000L, budget.remainingMs / 2)) { advanceTree(context, initial, 3, false) } ?: initial
+        } catch (failure: GitHubReadValidation) {
+            if (failure.code != "EVIDENCE_REVISION_MISMATCH" || failure.details["reason"] != JsonPrimitive(GitHubRepositoryIndex.MISSING_TREE_IDENTITY)) throw failure
+            initial
+        }
+    }
+
     private suspend fun prepareSearch(context: GitHubTaskSnapshot, args: JsonObject, data: JsonObject): SearchRequest {
         val query = args.s("query")
         val mode = args.s("mode").ifBlank { "literal" }
@@ -1764,9 +1791,15 @@ internal class GitHubRepositorySession(
             options.json().forEach { (key, value) -> put(key, value) }
         }
         val requestedSearchId = args.s("search_id")
-        // Version 2 separates query/coverage identity from the next call's work
-        // allowance. Old retained definitions and issued cursors remain usable.
-        val semanticDefinition = JsonObject(definition - setOf("batch_size", "max_new_blobs"))
+        // A pinned commit can have several successively larger local trees.
+        // Only the complete inventory is uniquely identified by its root SHA.
+        val inventory = if (data["truncated"] == JsonPrimitive(true)) {
+            val rows = data.getValue("tree").jsonArray
+            GitHubRepositoryStateStore.digest(rows.joinToString("\n") { it.jsonObject.s("path") + ":" + it.jsonObject.s("sha") })
+        } else {
+            "complete"
+        }
+        val semanticDefinition = JsonObject(definition - setOf("batch_size", "max_new_blobs") + ("tree_inventory" to JsonPrimitive(inventory)))
         val canonicalId = GitHubRepositoryStateStore.digest("search-v2:$GITHUB_TREE_CACHE_VERSION:$semanticDefinition")
         val requestedDefinition = requestedSearchId.takeIf(String::isNotBlank)?.let { store.read(scope, "search-definition:$it") }
         val sameQuery = requestedDefinition != null && JsonObject(requestedDefinition - setOf("batch_size", "max_new_blobs")) == semanticDefinition
@@ -1797,13 +1830,13 @@ internal class GitHubRepositorySession(
         }
         val recovery = if (changed) {
             buildJsonObject {
-                put("code", "SEARCH_PARAMETERS_CHANGED")
+                put("code", if (previous?.get("tree_inventory") != semanticDefinition["tree_inventory"]) "SEARCH_INVENTORY_CHANGED" else "SEARCH_PARAMETERS_CHANGED")
                 put("continuation_status", "PRECHECK_REJECTED")
                 put("action", "RESTARTED_READ_ONLY_SEARCH")
                 put("restarted_at_index_cursor", 0)
                 put("previous_search_id", requestedSearchId)
                 put("previous_results_policy", "Previously returned pages and evidence are retained under their original search identity, subject to normal bounded retention. They are not mixed into the new query.")
-                put("previous_search", JsonObject(requireNotNull(previous).filterKeys { it !in setOf("tree_sha", "pattern_match") } + mapOf("index_cursor" to JsonPrimitive(0), "search_id" to JsonPrimitive(requestedSearchId))))
+                put("previous_search", JsonObject(requireNotNull(previous).filterKeys { it !in setOf("tree_sha", "tree_inventory", "pattern_match") } + mapOf("index_cursor" to JsonPrimitive(0), "search_id" to JsonPrimitive(requestedSearchId))))
             }
         } else {
             null
@@ -1899,7 +1932,7 @@ internal class GitHubRepositorySession(
                     listOf(
                         buildJsonObject {
                             put("tool", "github_search")
-                            put("arguments", JsonObject(definition.filterKeys { it !in setOf("tree_sha", "pattern_match") } + ("index_cursor" to JsonPrimitive(0))))
+                            put("arguments", JsonObject(definition.filterKeys { it !in setOf("tree_sha", "tree_inventory", "pattern_match") } + ("index_cursor" to JsonPrimitive(0))))
                         }
                     )
                 )
@@ -2056,7 +2089,7 @@ internal class GitHubRepositorySession(
         // A complete pinned tree can prove an empty path scope without visiting
         // any candidates. A transport timeout or truncated tree cannot.
         val completeEmptyPathScope = request.mode == "paths" && request.all.isEmpty() && result["complete"] == JsonPrimitive(true)
-        if (!progress.readDeadline && (progress.next > request.cursor || completeEmptyPathScope)) {
+        if (request.treeComplete && !progress.readDeadline && (progress.next > request.cursor || completeEmptyPathScope)) {
             store.write(scope, request.cacheKey, result)
             val evicted = mutableListOf<String>()
             store.update(scope, "search-page-keys") { old ->
@@ -2104,7 +2137,8 @@ internal class GitHubRepositorySession(
             put("interval_end", next)
             put("tree_complete", treeComplete)
             put("page_complete", skipped == 0 && !incompleteSymbols && !readDeadline)
-            put("traversal_complete", next == all.size)
+            put("known_candidates_exhausted", next == all.size)
+            put("traversal_complete", next == all.size && treeComplete)
             put("coverage_from_start", fromStart)
             put("total_skipped_files", totalSkipped)
             put("deferred_files", JsonArray(progress.deferred))
@@ -2121,7 +2155,7 @@ internal class GitHubRepositorySession(
             put("indexed_candidates_checked", progress.indexedCandidates)
             put("index_excluded_files", progress.indexExcluded)
             put("candidate_index", "IMMUTABLE_LITERAL_AND_LEXICAL_PREFILTER_V1")
-            put("match_verification", "PINNED_SOURCE_TEXT")
+            put("match_verification", if (mode == "paths") "PINNED_PATH" else "PINNED_SOURCE_TEXT")
             put("new_blobs", fetched)
             put("max_new_blobs", maxNewBlobs)
             put("batch_size", batchSize)
@@ -2131,6 +2165,7 @@ internal class GitHubRepositorySession(
             put(
                 "stop_reason",
                 when {
+                    next == all.size && !treeComplete -> "tree_incomplete"
                     next == all.size -> "traversal_complete"
                     readDeadline || progress.timedOut() -> "time_budget"
                     hits.size >= hitLimit -> "result_limit"
@@ -2144,7 +2179,13 @@ internal class GitHubRepositorySession(
             put("read_deadline_reached", readDeadline)
             put("has_more", next < all.size)
             put("complete", next == all.size && fromStart && totalSkipped == 0 && !anyIncompleteSymbols && treeComplete)
-            put("coverage", "complete describes this pinned query's candidate coverage through source matching or a validated immutable index exclusion. Positive index candidates are always verified against source text. Deferred paths remain unread and prevent complete coverage; inspect them with a pinned github_read request. Each file has at most ten match previews; inspect matches_complete and read matching files for all occurrences.")
+            if (!treeComplete) {
+                put("coverage", "The pinned tree is partial. Zero hits do not establish absence. Read a known exact path at this commit or start a fresh path search to advance bounded directory discovery.")
+            } else if (mode == "paths") {
+                put("coverage", "Path matches describe filenames in the selected scope only. Read source at this commit to verify content.")
+            } else {
+                put("coverage", "complete describes this pinned query's candidate coverage through source matching or a validated immutable index exclusion. Positive index candidates are always verified against source text. Deferred paths remain unread and prevent complete coverage; inspect them with a pinned github_read request. Each file has at most ten match previews; inspect matches_complete and read matching files for all occurrences.")
+            }
             if (next < all.size) {
                 put(
                     "continuation",

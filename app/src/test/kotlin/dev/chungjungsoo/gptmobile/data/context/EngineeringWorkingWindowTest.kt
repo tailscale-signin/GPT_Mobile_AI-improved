@@ -12,6 +12,17 @@ class EngineeringWorkingWindowTest {
     private fun plan(task: String, route: EngineeringWorkingWindow.Route?, existing: TokenBudgetSettings = TokenBudgetSettings(contextTokens = 1_050_000), config: EngineeringProfileSettings = adaptive) =
         EngineeringAdaptivePolicy.budgets(config, task, existing, true, route)
 
+    @Test fun freshHostWindowWidensOnlyTheHeavyAdaptivePathWithinAllCeilings() {
+        val pro = EngineeringWorkingWindow.Route(1_050_000, IntelligenceEffort.PRO, 1_050_000)
+        assertEquals(525_000, plan(review, pro).contextTokens)
+        assertEquals(787_500, plan(review, pro.copy(effort = IntelligenceEffort.ULTRA)).contextTokens)
+        assertEquals(131_072, plan(review, pro.copy(liveContext = null)).contextTokens)
+        assertEquals(64_000, plan(review, pro.copy(liveContext = 128_000)).contextTokens)
+        assertEquals(64_000, plan(review, pro.copy(publishedContext = 128_000)).contextTokens)
+        assertEquals(50_000, plan(review, pro, TokenBudgetSettings(contextTokens = 50_000)).contextTokens)
+        assertEquals(32_768, plan("List branches", pro).contextTokens)
+    }
+
     @Test fun publishedSizeAndChosenLevelWidenTheRecordedReview() {
         // The recorded run: a model with 1,050,000 tokens, level PRO, and 32,768 because of the word "review".
         assertEquals(32_768, plan(review, null).contextTokens)

@@ -344,7 +344,8 @@ internal class GitHubOperationTool(
             if (query != null && arguments.keys != setOf("view_cursor", "view_query")) return argumentPrecheck(callId, "A saved evidence query uses only view_cursor and view_query, without remote selectors.", "SAVED_VIEW_CONTEXT_MISMATCH")
             val context = JsonObject(arguments - setOf("view_cursor", "view_query"))
             var checkpoint: Pair<String, JsonObject>? = null
-            fun readPage() = views.read(scope, operation, definition.name, cursor, callId, context, query).also { checkpoint = views.checkpoint(scope, it) }
+            val queryAllowance = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]?.bytes ?: 8 * 1024
+            fun readPage() = views.read(scope, operation, definition.name, cursor, callId, context, query, queryAllowance).also { checkpoint = views.checkpoint(scope, it) }
             var saved = synchronized(views) { readPage() }
             if (saved.errorCode == "SAVED_VIEW_UNAVAILABLE") {
                 var restoreState = "NOT_FOUND"
@@ -1025,7 +1026,10 @@ internal class GitHubOperationTool(
         val outputAllowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]?.bytes ?: 8 * 1024
         val body = (paged.content as? ToolResultContent.Json)?.value as? JsonObject ?: data
         val retainedSource = (paged.retainedContent as? ToolResultContent.Json)?.value
-        val projected = body?.let { dev.chungjungsoo.gptmobile.data.github.GitHubResultProjection.project(operation, effectiveArguments, it, retainedSource ?: it) }
+        val projected = body?.let {
+            issueView(effectiveArguments, it)
+                ?: dev.chungjungsoo.gptmobile.data.github.GitHubResultProjection.project(operation, effectiveArguments, it, retainedSource ?: it)
+        }
         val presented = if (projected != null && projected != body && !paged.isError) {
             paged.copy(content = ToolResultContent.Json(projected), retainedContent = paged.retainedContent ?: paged.content)
         } else {
@@ -1087,6 +1091,62 @@ internal class GitHubOperationTool(
             false
         }
         return retained.copy(executionReceipt = JsonObject(retained.executionReceipt.orEmpty() + ("recovered_saved_view" to JsonPrimitive(restored))))
+    }
+
+    /** List observations are identifiers for follow-up reads, never proof of a body read. */
+    private fun issueView(request: JsonObject, source: JsonObject): JsonObject? {
+        if (operation != "github_issue") return null
+        val action = nativeArguments(operation, request)?.get("action")
+        if (action == JsonPrimitive("issue_context")) {
+            val issue = source["issue"] as? JsonObject ?: return null
+            if ("pull_request" in issue || issue["number"] != request["issue_number"] || "body" !in issue) return null
+            if (issue["body_truncated"] == JsonPrimitive(true) || source["body_truncated"] == JsonPrimitive(true)) return null
+            val fields = setOf("number", "title", "state", "updated_at", "body", "id", "html_url", "comments", "state_reason")
+            return JsonObject(
+                source - setOf("triage", "issue_intelligence") + buildJsonObject {
+                    put("issue", JsonObject(issue.filterKeys { it in fields }))
+                    put("body_truncated", false)
+                }
+            )
+        }
+        if (action != JsonPrimitive("list_issues")) return null
+        val rows = source["items"] as? JsonArray ?: return null
+        if (rows.size !in 1..100) return null
+        val numbers = rows.map {
+            val row = it as? JsonObject ?: return null
+            if ("pull_request" in row || row["resource_type"]?.let { type -> type != JsonPrimitive("issue") } == true) return null
+            (row["number"] as? JsonPrimitive)?.takeUnless { number -> number.isString }?.intOrNull?.takeIf { number -> number > 0 } ?: return null
+        }
+        if (numbers.distinct().size != numbers.size) return null
+        val selectors = request.filterKeys { it in setOf("owner", "repo") }
+        val calls = numbers.map { number ->
+            val args = JsonObject(
+                selectors + buildJsonObject {
+                    put("action", "context")
+                    put("issue_number", number)
+                    put("verify_live", true)
+                }
+            )
+            if (ToolArgumentValidator.errors(args, definition.inputSchema).isNotEmpty() ||
+                GitHubOperationArguments.errors(operation, args).isNotEmpty() ||
+                !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, args)
+            ) {
+                return null
+            }
+            buildJsonObject {
+                put("tool", definition.name)
+                put("arguments", args)
+            }
+        }
+        val plain = rows.map { JsonObject((it as JsonObject).filterKeys { key -> key in setOf("number", "title", "state", "updated_at") }) }
+        return JsonObject(
+            source - setOf("triage_queue", "potential_duplicates", "upstream_record_ids", "retained_issue_inventory") + buildJsonObject {
+                put("items", JsonArray(plain))
+                put("list_body_count", 0)
+                put("context_required_for_body", true)
+                put("issue_context_calls", JsonArray(calls))
+            }
+        )
     }
 
     private fun argumentPrecheck(callId: String, message: String, reason: String) = AgentToolResult(
@@ -1998,7 +2058,7 @@ internal class GitHubOperationTool(
                 "github_pr" -> "Canonical pull-request tool (also known as github_pull_request). Copilot is enabled by default in saved, bound GitHub conversations unless a current plugin or conversation preference disables it. Availability alone never starts cloud work. copilot_create_task requires request_id,prompt,base_ref,expected_base_sha; the preview Agent tasks API requires an eligible Copilot account and Agent tasks write permission. Explain the delegated task before submission and report observed acceptance, execution state and returned artifacts without claiming unverified results. Native direct mode needs no Gateway; the selected Gateway can manage standalone continuation. copilot_task_status resumes by task_id/request_id or gateway_job_id on the original Gateway; copilot_tasks discovers remote tasks read-only. Never replay uncertain creation or switch owners. GitHub cloud work continues when the app closes; remote completion does not prove CI, exact-head acceptance or merge authority. Copilot Agent Merge: agent_merge_status reads enrollment; agent_merge_enable/update require current expected_head_sha and permitted allowed_actions; agent_merge_disable stops watching. Copilot credits are billed separately. No Agent Merge tool automatically merges a PR. Start with {\"action\":\"list\"} when the PR number is unknown. For one known PR use {\"action\":\"context\",\"pull_number\":<observed positive number>}. Prefer headers for title/state/head/base only; ordinary context for files/checks and include_health=true for merge readiness. ${dev.chungjungsoo.gptmobile.data.agent.GitHubActionSchema.PR_INVENTORY_GUIDANCE} Use github_watch_checks once for ongoing CI; do not repeatedly poll from the model. Writes require the current expected head SHA. Use ready/draft for explicit draft transitions. threads returns observed thread IDs for resolve_thread/reopen_thread; follow pageInfo using after. edit_comment and edit_review_comment require expected_comment_updated_at. enable_auto_merge queues GitHub auto-merge under repository rules and does not prove a completed merge."
                 "github_ci" -> "For repository summaries, inspect the selected branch/head and recent relevant runs; traverse full history only when requested. For CI diagnosis, resolve and pin the selected head, then inspect completed failed runs at each run's latest attempt. Skipped notification workflows are not failed builds; a complete empty failure query is a valid finding. Discover workflows, then runs (100/page), then jobs using run_id. Runs filters use status; returned runs include conclusion. job/logs require job_id; artifacts requires run_id. status inspects run_id/job_id or selected commit/ref checks. Empty collections are valid. definitions reads pinned YAML outlines. Logs use start_line/end_line/start_offset continuations, with positive ordered line bounds spanning at most 2000 lines. dispatch requires a discovered workflow_id and explicit ref; a run_id is not a workflow_id. rerun/rerun_failed_jobs with job_id retries the selected failed or timed-out job and its dependents. Omit job_id only to retry all failed jobs; rerun_all retries the full completed run. Never cancel an active run to force a retry. Follow continuation_call exactly."
                 "github_watch_checks" -> "Watch a PR by pr_number, a run by run_id, or all checks by all_checks=true with an exact commit_sha. Omit wait_timeout_seconds for background updates in a saved chat; supply 1..30 for bounded inline reads and polling, returning an observed outcome or pending timeout without creating a subscription. Optional follow_pr=true follows new PR revisions."
-                "github_issue" -> "Discover issues with action=list (PRs excluded). headers/context/comments/history require an observed issue_number. Milestones: use milestones/milestone, then create_milestone/update_milestone with expected_repository_id; update also requires milestone_number, expected_milestone_id and expected_updated_at. Optional fields: title, description, state=open/closed, due_on=UTC YYYY-MM-DDTHH:MM:SSZ. Dependencies: dependencies reads blocked-by, dependents reads blocking. add_dependency/remove_dependency require same-repository issue_number and blocking_issue_number, their expected_issue_id/expected_blocking_issue_id and expected_updated_at/expected_blocking_updated_at, plus expected_repository_id and expected_dependencies_sha256 from the complete dependencies inventory. Management writes require exact approval. Unknown writes stay fenced; a saved successful HTTP receipt can be checked with fresh readback without sending again. Timeline is not a full body-edit history."
+                "github_issue" -> "Discover issues with action=list (PRs excluded). Use issue_context_calls to read bodies. headers/context/comments/history require an observed issue_number. Milestones: use milestones/milestone, then create_milestone/update_milestone with expected_repository_id; update also requires milestone_number, expected_milestone_id and expected_updated_at. Optional fields: title, description, state=open/closed, due_on=UTC YYYY-MM-DDTHH:MM:SSZ. Dependencies: dependencies reads blocked-by, dependents reads blocking. add_dependency/remove_dependency require same-repository issue_number and blocking_issue_number, their expected_issue_id/expected_blocking_issue_id and expected_updated_at/expected_blocking_updated_at, plus expected_repository_id and expected_dependencies_sha256 from the complete dependencies inventory. Management writes require exact approval. Unknown writes stay fenced; a saved successful HTTP receipt can be checked with fresh readback without sending again. Timeline is not a full body-edit history."
                 else -> "Inspect release notes (detail), tags/annotations (tag), paginated tags/list, create_tag or explicitly publish the selected release."
             } + when (operation) {
                 "github_read", "github_search" ->

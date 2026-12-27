@@ -52,6 +52,51 @@ import org.junit.Test
 class GitHubVerifiedSessionTest {
     @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
 
+    @Test fun bulkRepairReadsReportsInThreeWavesBeforeDraftingAndKeepsIndependentReceiptIds() = runBlocking {
+        val task = "Fix all issues on the GitHub repo."
+        val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_issue", "github_issue__selected")
+        val book = GitHubEvidenceBook("issue-queue", "owner/repo", "main", setOf(tool.name), now = { 1000L })
+        book.retainTaskContract(task, 1, listOf(tool), 64)
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = error("All thirteen reads fit within three independent waves.")
+        }
+        var left = 64
+        val session = GitHubVerifiedSession(
+            provider, book, task, { 65536 }, { error("No extraction during intake") }, {}, {},
+            now = { 1000L }, authorizedTools = listOf(tool), remainingToolCalls = { left },
+            issueEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        )
+        val ledger = mutableListOf<AgentToolExchange>()
+        val expected = (1..13).toList()
+        val seen = mutableListOf<Int>()
+        val callIds = mutableSetOf<String>()
+        for (count in listOf(1, 6, 6, 1)) {
+            val calls = session.streamRound(listOf(tool), ledger.toList()).toList().filterIsInstance<ProviderEvent.ToolCall>()
+            assertEquals(count, calls.size)
+            left -= calls.size
+            val results = calls.map { call ->
+                assertTrue(callIds.add(call.callId))
+                assertTrue(dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator.errors(call.arguments, tool.inputSchema).isEmpty())
+                val number = call.arguments["issue_number"]?.jsonPrimitive?.content?.toInt()
+                val result = if (number == null) {
+                    assertTrue(ledger.isEmpty())
+                    assertEquals(JsonPrimitive("list"), call.arguments["action"])
+                    val rows = expected.joinToString { """{"number":$it,"title":"Report $it","state":"open"}""" }
+                    Json.parseToJsonElement("""{"resource_type":"issue","items":[$rows],"returned":13,"page":1,"has_more":false,"complete":true,"traversal_state":"COMPLETE"}""")
+                } else {
+                    assertEquals(JsonPrimitive("context"), call.arguments["action"])
+                    assertEquals(JsonPrimitive(true), call.arguments["verify_live"])
+                    seen += number
+                    Json.parseToJsonElement("""{"issue":{"number":$number,"body":"Report body $number","state":"open"}}""")
+                }
+                AgentToolResult(call.callId, ToolResultContent.Json(result), false, dispatched = true)
+            }
+            ledger += AgentToolExchange(calls, results)
+        }
+        assertEquals(expected, seen)
+        assertEquals(14, callIds.size)
+    }
+
     @Test fun issueOnlyRepairChecksTheLiveOpenInventoryAndPublishesItsVerifiedEmptyResult() = runBlocking {
         val task = "Fix all issues on the GitHub repo."
         val tool = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition("github_issue", "github_issue__selected")

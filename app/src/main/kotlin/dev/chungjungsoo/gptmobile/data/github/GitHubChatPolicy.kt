@@ -51,7 +51,9 @@ data class GitHubChatProfileOverride(
     val correctToolArgumentTypes: Boolean = true,
     val proactiveToolSelection: Boolean = true,
     val automaticToolRecovery: Boolean = true,
-    val adaptiveToolContext: Boolean = true
+    val adaptiveToolContext: Boolean = true,
+    val allowSameModelHostFallback: Boolean = false,
+    val reportingProfileConsent: String? = null
 ) {
     companion object {
         // Persisted overrides may omit fields equal to the original defaults. Use
@@ -227,6 +229,10 @@ internal object GitHubChatPolicy {
         val recovery = delegationAllowed &&
             config.intelligenceLevel == GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE &&
             config.recoveryExecutionConsent != null
+        val reporting = delegationAllowed &&
+            config.intelligenceLevel == GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE &&
+            config.reportingProfileConsent != null &&
+            request.isToolEnabled(listOf("delegate_to_model"))
         val patchReview = delegationAllowed &&
             config.intelligenceLevel in GitHubPrimaryPatchReview.levels &&
             config.primaryPatchReviewConsent != null
@@ -253,7 +259,8 @@ internal object GitHubChatPolicy {
             maxTools = request.maxTools ?: 64,
             maxToolCalls = if (config.unlimitedToolCalls) request.maxToolCalls else minOf(request.maxToolCalls ?: Int.MAX_VALUE, callLimit(config.engineeringMode)),
             reasoning = request.reasoning,
-            delegation = request.delegation.takeIf { recovery || patchReview || "delegate_to_model" in enabled },
+            delegation = request.delegation.takeIf { recovery || patchReview || reporting || "delegate_to_model" in enabled },
+            githubReportingAllowed = reporting,
             githubPatchReviewAllowed = patchReview,
             githubRecoveryExecutionAllowed = recovery,
             research = researchSelection(request, features, uid, config, requestText),

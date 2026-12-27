@@ -212,7 +212,19 @@ class AgentRunner(
             val permitted = definitions.filter { objectiveScope?.permits(it) != false }
             selectDefinitions(permitted).filter { objectiveScope?.permits(it) != false }
         }
-        emitAll(runWithRepairScope(deliverySession, tools, dynamicTools, permittedDefinitions).flowOn(ToolArgumentRepairScope() + RequestByteBudgetScope() + AdaptiveBatchScope(limits.maxConcurrentTools) + metadataScope + (objectiveScope ?: kotlin.coroutines.EmptyCoroutineContext)))
+        val issueReadWidth = if (limits.githubTask &&
+            limits.combined == null &&
+            dev.chungjungsoo.gptmobile.data.github.GitHubIssueRemediation.requested(limits.githubTaskRequest.orEmpty())
+        ) {
+            when (kotlinx.coroutines.currentCoroutineContext()[AcceptedIntelligenceEffortScope]?.effort) {
+                IntelligenceEffort.ULTRA -> 8
+                IntelligenceEffort.PRO -> 6
+                else -> 5
+            }
+        } else {
+            5
+        }
+        emitAll(runWithRepairScope(deliverySession, tools, dynamicTools, permittedDefinitions).flowOn(ToolArgumentRepairScope() + RequestByteBudgetScope() + AdaptiveBatchScope(limits.maxConcurrentTools, issueReadWidth) + metadataScope + (objectiveScope ?: kotlin.coroutines.EmptyCoroutineContext)))
     }
 
     private fun runWithRepairScope(session: AgentProviderSession, tools: List<AgentTool>, dynamicTools: () -> List<AgentTool>, selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>): Flow<AgentRunEvent> = flow {
@@ -780,10 +792,18 @@ class AgentRunner(
         val sessionActionRequired = prepareAutomaticInvestigation(session, state, exchanges, ciInvestigation, executionToolCallLimit, observedLimit, pendingSavedPages, dynamicTools)
         val authorizedPageTools = if (pendingSavedPages.isEmpty()) emptyList() else exposedDefinitions.filter { it.name in executableToolByName }
         val owedSchema = automaticRecovery?.owedPageSchema(pendingSavedPages, authorizedPageTools, exchanges, replayRenderCache, recoveryPageBudget)
+        if (healthCatalog != null && limits.githubTask && limits.contextTokens != Int.MAX_VALUE) {
+            val base = (limits.initialContextTokens.toLong() - initialSchemaTokens).coerceAtLeast(0)
+            val input = base + replayTokens + SavedPageReading.reservation(savedPageReading, false)
+            healthCatalog.schemaRoom(GitHubSchemaBudget(limits.contextTokens, input, limits.finalResponseReserveTokens, minOf(256, limits.contextTokens / 16), wireSafety = true).available)
+        }
         val offered = selectedForRound(exposedDefinitions, selectDefinitions)
-        val selected = pendingInvestigationSchema?.takeIf { it.name in executableToolByName }?.let { required ->
-            listOf(required) + offered.filterNot { it.name == required.name }
-        } ?: offered
+        // A full authorized contract already admits the pinned read. Preserve its position
+        // and its other actions when the entire catalog fits the provider request.
+        val selected = pendingInvestigationSchema?.takeIf { required ->
+            val executor = executableToolByName[required.name]
+            executor != null && (healthCatalog?.stableOffer(required.name) != true || offered.none { it == executor.definition })
+        }?.let { required -> listOf(required) + offered.filterNot { it.name == required.name } } ?: offered
         var roundDefinitions = fitRoundDefinitions(state, selected, initialSchemaTokens, completedOperations, owedSchema, exchanges, pendingSavedPages) ?: return@with LoopRoundPreparation.Stop
         reconcileDiscoveryExchange(exchanges, roundDefinitions)
         val restoringBatch = restoredCalls.isNotEmpty()
@@ -1061,8 +1081,14 @@ class AgentRunner(
             // model's schema window. Re-admit that exact authorized action before
             // fitting; discovery itself must not consume the continuation budget.
             val required = session.requiredToolAction { definitions }
-            if (required != null && admit(required)) return@with true
-            if (pendingInvestigationSchema != null || !ciInvestigation.needsCatalog && !sessionPreflightRequired(exchanges)) return@with false
+            if (required != null && admit(required)) {
+                val queued = pendingIssueRead
+                if (queued?.name == required.name && queued.arguments == required.arguments) return@with false
+                // A newly required action supersedes an older recovery proposal.
+                pendingIssueRead = null
+                return@with true
+            }
+            if (pendingIssueRead != null || pendingInvestigationSchema != null || !ciInvestigation.needsCatalog && !sessionPreflightRequired(exchanges)) return@with false
             if (ciInvestigation.isActive) {
                 ciInvestigation.nextCall(definitions)?.let { admit(it) }
             } else if (!ciInvestigation.bootstrap(definitions, ::admit) && sessionPreflightRequired(exchanges)) {
@@ -1409,6 +1435,10 @@ class AgentRunner(
             exchanges.lastOrNull()?.let { recordCompletedGitHubOperations(it, completedOperations) }
             executableToolByName = completed.tools
             exposedDefinitions = completed.definitions
+            if (pendingIssueRead != null && calls.any { it.callId == pendingIssueRead?.callId }) {
+                pendingIssueRead = null
+                pendingInvestigationSchema = null
+            }
             pendingInvestigationSchema?.let { required ->
                 val latest = exchanges.lastOrNull()
                 if (latest?.calls.orEmpty().any { call ->
@@ -1439,6 +1469,16 @@ class AgentRunner(
                 )
             if (exhaustedReadPath && deferKnownTransport(session, state, exchanges, executionToolCallLimit)) return false
             unsuccessfulGitHubRounds = if (limits.githubTask && !completed.batch.hasSuccessfulResult && !investigation.partialPageAdvanced) unsuccessfulGitHubRounds + 1 else 0
+            val localRefusals = exchanges.lastOrNull()?.results.orEmpty()
+            localRefusalRounds = if (issueRemediation &&
+                unsuccessfulGitHubRounds > 0 &&
+                localRefusals.isNotEmpty() &&
+                localRefusals.all { it.isError && !it.dispatched && it.errorCode in localRepairErrors }
+            ) {
+                localRefusalRounds + 1
+            } else {
+                0
+            }
             // Local admission refusals do not establish a physical transport failure.
             // Keep the separate no-progress bound so repeated rejected calls still stop.
             consecutiveGitHubDispatchFailures = if (unsuccessfulGitHubRounds > 0 && exchanges.lastOrNull()?.results.orEmpty().any(::countsTowardToolFailureCircuit)) consecutiveGitHubDispatchFailures + 1 else 0
@@ -1469,9 +1509,11 @@ class AgentRunner(
                 // failure streak is not evidence that an unattempted, authorized
                 // operation is unavailable. Preserve one round per exact fresh
                 // recipe; no mutation or exhausted/repeated read receives grace.
-                val checklistEligible = limits.githubTask && session.handlesToolResultRecovery && mayRead
+                val recoverIssue = localRefusalRounds >= 3 && !session.handlesToolResultRecovery && limits.combined == null
+                val checklistEligible = limits.githubTask && (session.handlesToolResultRecovery || recoverIssue) && mayRead
                 if (checklistEligible) {
-                    if (admitFreshChecklistAction(session, exchanges, state, dynamicTools, roundDefinitions, observedLimit, executionToolCallLimit)) {
+                    if (admitFreshChecklistAction(session, exchanges, state, dynamicTools, roundDefinitions, observedLimit, executionToolCallLimit, recoverIssue)) {
+                        localRefusalRounds = 0
                         unsuccessfulGitHubRounds = 0
                         consecutiveGitHubDispatchFailures = 0
                         emit(AgentRunEvent.Notice("An authorized GitHub read remains. Continuing the saved checklist within its remaining budget.", persistent = false))
@@ -1530,7 +1572,8 @@ class AgentRunner(
         dynamicTools: () -> List<AgentTool>,
         roundDefinitions: List<AgentToolDefinition>,
         observedLimit: Int,
-        executionToolCallLimit: Int
+        executionToolCallLimit: Int,
+        recoverIssue: Boolean
     ): Boolean = with(state) {
         val objective = kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]
         val dynamic = if (healthCatalog != null) dynamicTools() else emptyList()
@@ -1539,6 +1582,7 @@ class AgentRunner(
                 (toolCallsByName[tool.definition.name] ?: 0) < limits.maxToolCalls
         }
         val independent = session.independentRecoveryAction(contracts.map { it.definition }, exchanges) ?: return@with false
+        if (recoverIssue && !dev.chungjungsoo.gptmobile.data.github.GitHubReadFrontier.observation(independent)) return@with false
         val name = independent.name
         val args = independent.arguments
         val tool = contracts.singleOrNull { it.definition.name == name } ?: return@with false
@@ -1570,7 +1614,9 @@ class AgentRunner(
                 if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty() || !admitInvestigationAction(state, tool, action)) return@with false
             }
         }
-        nativeRecoveryGrants.claim(independent, toolCallsByName.entries.sumOf { (tool, count) -> if (tool == ProgressiveToolCatalog.NAME) 0 else count })
+        val granted = nativeRecoveryGrants.claim(independent, toolCallsByName.entries.sumOf { (tool, count) -> if (tool == ProgressiveToolCatalog.NAME) 0 else count })
+        if (granted && recoverIssue) pendingIssueRead = independent
+        granted
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.deferKnownTransport(
@@ -1888,6 +1934,24 @@ class AgentRunner(
                     AutomaticRead(it, status)
                 }
             }
+            // A local projection can fail repeatedly without contacting GitHub. Keep
+            // owed pages first, then run the one verified, previously unattempted read.
+            if (!sessionActionRequired && remoteAllowed && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
+                pendingIssueRead?.let { read ->
+                    val tool = executableToolByName[read.name]
+                    val contract = definitions.singleOrNull { it.name == read.name && it.modelVisible }
+                    if (tool != null &&
+                        contract != null &&
+                        dev.chungjungsoo.gptmobile.data.github.GitHubReadFrontier.observation(read) &&
+                        ToolArgumentValidator.admission(read.arguments, contract, tool.definition).second.isEmpty() &&
+                        failureScope(read) !in blockedReadScopes &&
+                        exchanges.none { exchange -> exchange.calls.any { it.name == read.name && it.arguments == read.arguments } }
+                    ) {
+                        return AutomaticRead(read, "Reading fresh evidence for the next unresolved issue.")
+                    }
+                    pendingIssueRead = null
+                }
+            }
             // Consume an already retained unread page before remote pagination or
             // further discovery can displace its source and spend another request.
             if (limits.githubTask) {
@@ -1915,9 +1979,18 @@ class AgentRunner(
                     }
                 }
             }
-            if (remoteAllowed && definitions.any { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) in setOf("github_ci", "github_pr", "github_context") || exhaustiveSearch && dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name) == "github_search" }) {
+            val remoteDefinitions = definitions.filter { it.name in executableToolByName }
+            val canResume = remoteDefinitions.any {
+                when (dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) {
+                    "github_ci", "github_pr", "github_context" -> true
+                    "github_read" -> limits.githubTask
+                    "github_search" -> exhaustiveSearch
+                    else -> false
+                }
+            }
+            if (remoteAllowed && canResume && ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) > 0) {
                 val repairPages = !dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(limits.githubTaskRequest.orEmpty())
-                GitHubReplayRecovery.nextRemoteRead(exchanges, definitions, savedResultRecovery, allowSearchContinuation = exhaustiveSearch, searchTask = limits.githubTaskRequest, allowPageRecovery = repairPages)?.let {
+                GitHubReplayRecovery.nextRemoteRead(exchanges, remoteDefinitions, savedResultRecovery, allowSearchContinuation = exhaustiveSearch, searchTask = limits.githubTaskRequest, allowPageRecovery = repairPages)?.let {
                     return AutomaticRead(it, "Reading the exact next or missing source page from its retained continuation.")
                 }
             }
@@ -1940,6 +2013,8 @@ class AgentRunner(
         }
     }
 
+    private val localRepairErrors = setOf("INVALID_ARGUMENTS", "SAVED_VIEW_PAGE_CAPACITY", "SAVED_QUERY_RECORD_TOO_LARGE")
+
     /** One execution's mutable state; keeping it together avoids coroutine spill growth. */
     private class LoopState(
         initialExecutableToolByName: Map<String, AgentTool>,
@@ -1957,6 +2032,9 @@ class AgentRunner(
     ) {
         var executableToolByName = initialExecutableToolByName
         var exposedDefinitions = initialExposedDefinitions
+        val issueRemediation = acceptedTask.isNotBlank() && dev.chungjungsoo.gptmobile.data.github.GitHubIssueRemediation.requested(acceptedTask)
+        var localRefusalRounds = 0
+        var pendingIssueRead: ProviderEvent.ToolCall? = null
         var pendingInvestigationSchema: AgentToolDefinition? = null
         var lastRoundDefinitions: List<AgentToolDefinition> = emptyList()
         var rounds = initialRounds
@@ -3800,7 +3878,14 @@ class AgentRunner(
             }
             suspend fun project(required: Map<String, String?>, candidates: List<AgentToolExchange> = exchanges, control: ReplayControl? = null) = prepareReplay(candidates, sourceAllowance, limits.maxReplayResultTokens, consumedCallIds, deliveredResultDigests, required, control)
             fun delivered(projection: ReplayProjection) = projection.exchanges.flatMap { it.results }.filter { originalResults[it.callId]?.content == it.content }
-            var replay = project(requiredSavedPageDigests)
+            val issueControl = if (limits.githubTask && exchanges.isNotEmpty() && requiredSavedPageDigests.isEmpty()) {
+                session.issueReplayProgress()?.let { progress ->
+                    GitHubContinuationMemory.issueControl(exchanges, limits.githubTaskRequest, progress, sourceAllowance)
+                }
+            } else {
+                null
+            }
+            var replay = project(requiredSavedPageDigests, control = issueControl)
             // Private reading and delivery-only filters may remove the original
             // control carrier. Preserve accepted full-history context independently.
             val replayControl = ReplayControl(replay.continuationMemory, replay.requiredAnnotations)

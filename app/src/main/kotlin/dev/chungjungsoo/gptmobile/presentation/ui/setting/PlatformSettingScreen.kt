@@ -671,6 +671,9 @@ fun PlatformSettingScreen(
                             platformData.enabled,
                             (settingViewModel::openOpenRouterSettingsDialog).takeIf { platformData.compatibleType == ClientType.OPENROUTER }
                         )
+                        if (platformData.compatibleType == ClientType.OPENROUTER) {
+                            OpenRouterDeliveryControls(platformData, settingViewModel::updateOpenRouterRouting)
+                        }
                         if (platformData.compatibleType == ClientType.LLAMA) {
                             ReasoningCapabilityContent(
                                 reasoningPreference.mode,

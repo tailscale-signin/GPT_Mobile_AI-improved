@@ -395,6 +395,60 @@ class GitHubSearchTraversalTest {
         assertEquals(JsonPrimitive(false), partial["complete"])
         assertEquals(JsonPrimitive(false), partial["matches_complete"])
         assertFalse(partial.containsKey("continuation"))
+        assertEquals(JsonPrimitive("tree_incomplete"), partial["stop_reason"])
+        assertEquals(JsonPrimitive(true), partial["known_candidates_exhausted"])
+        assertEquals(JsonPrimitive(false), partial["traversal_complete"])
+        assertEquals(JsonPrimitive("PINNED_PATH"), partial["match_verification"])
+    }
+
+    @Test fun freshPathSearchExpandsPinnedDirectoriesWithoutReplayingAnEarlierPartialMiss() = runBlocking {
+        val directories = AtomicInteger()
+        fun row(path: String, sha: String, type: String) = buildJsonObject {
+            put("path", path)
+            put("sha", sha)
+            put("type", type)
+            put("mode", if (type == "tree") "040000" else "100644")
+        }
+        val children = (1..4).map { row("dir$it", "%040x".format(it), "tree") }
+        val session = GitHubRepositorySession("account", "connection", "chat", "task", GitHubRepositoryStateStore(), { path ->
+            when {
+                "/commits/" in path -> buildJsonObject {
+                    put("sha", head)
+                    put("commit", buildJsonObject { put("tree", buildJsonObject { put("sha", tree) }) })
+                }
+                "/git/trees/" in path -> buildJsonObject {
+                    val requested = path.substringAfterLast('/').substringBefore('?')
+                    val recursive = "?recursive=1" in path
+                    if (!recursive) directories.incrementAndGet()
+                    put("sha", requested)
+                    put("truncated", recursive)
+                    put(
+                        "tree",
+                        JsonArray(
+                            when {
+                                recursive -> listOf(children.first())
+                                requested == tree -> children
+                                requested == "%040x".format(4) -> listOf(row("Target.kt", "c".repeat(40), "blob"))
+                                else -> listOf(row("Other.kt", "d".repeat(40), "blob"))
+                            }
+                        )
+                    )
+                }
+                else -> error("Path search may not fetch a blob: $path")
+            }
+        }, { _, _ -> error("Search must never mutate") })
+        val search = JsonObject(args("paths") + ("query" to JsonPrimitive("Target")))
+        val first = session.execute("search_repository", "owner", "repo", search).jsonObject
+        assertEquals(JsonPrimitive(false), first["complete"])
+        assertEquals(JsonPrimitive(0), first["returned"])
+        assertEquals(JsonPrimitive("tree_incomplete"), first["stop_reason"])
+        assertEquals(3, directories.get())
+        val second = session.execute("search_repository", "owner", "repo", search).jsonObject
+        assertNotEquals(first["search_id"], second["search_id"])
+        assertEquals(JsonPrimitive(true), second["complete"])
+        assertEquals(JsonPrimitive("dir4/Target.kt"), second.getValue("items").jsonArray.single().jsonObject["path"])
+        assertEquals(JsonPrimitive(0), second["new_blobs"])
+        assertEquals(5, directories.get())
     }
 
     @Test fun unavailableSearchIdentityAndUnobservedBoundaryKeepTheirActualFailureBranch() = runBlocking {

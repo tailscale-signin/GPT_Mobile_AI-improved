@@ -59,7 +59,8 @@ data class ChatMcpToolConfig(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val webSearch: WebSearchOptions? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val webLinks: List<String> = emptyList()
+    val webLinks: List<String> = emptyList(),
+    @kotlinx.serialization.Transient val githubReportingAllowed: Boolean = false
 ) {
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,

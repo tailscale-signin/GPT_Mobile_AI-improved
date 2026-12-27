@@ -104,6 +104,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReview
 import dev.chungjungsoo.gptmobile.data.github.GitHubReadReference
 import dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult
 import dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession
+import dev.chungjungsoo.gptmobile.data.github.GitHubReportingProfile
 import dev.chungjungsoo.gptmobile.data.github.githubDecisionMode
 import dev.chungjungsoo.gptmobile.data.github.githubExecutionStage
 import dev.chungjungsoo.gptmobile.data.localmodel.resolveLocalModelSelection
@@ -1481,7 +1482,8 @@ class ChatRepositoryImpl @Inject constructor(
             return DelegatedInput(researchEnvelope.systemPrompt, researchEnvelope.inputTokens)
         }
         val discoveredChildToolCount = childTools.size
-        val boundedSystemPrompt = dev.chungjungsoo.gptmobile.data.agent.tool.DelegatedRequestPrompt.systemPrompt(requestRole, maxTokens)
+        val boundedSystemPrompt = githubReportInstruction(requestRole)
+            ?: dev.chungjungsoo.gptmobile.data.agent.tool.DelegatedRequestPrompt.systemPrompt(requestRole, maxTokens)
         fun estimatedToolTokens(): Int = childTools.sumOf { tool ->
             dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(
                 tool.definition.name + tool.definition.description + tool.definition.inputSchema.toString()
@@ -1717,7 +1719,7 @@ class ChatRepositoryImpl @Inject constructor(
                     return review
                 }
             }
-            val used = ledger.dao.forRootBudget(turnKey).count { it.kind in setOf("delegate", "reviewer", GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE) || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(it.kind) }
+            val used = ledger.dao.forRootBudget(turnKey).count { it.kind in setOf("delegate", "reviewer", GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE) || GitHubReportingProfile.supports(it.kind) || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(it.kind) }
             val calls = (minOf(policy.effectiveResearchCalls(), policy.effectiveLocalModelCalls()) - used).coerceAtMost(3)
             val deadline = minOf(90_000L, policy.preparationTimeoutSeconds.toLong() * 1000, policy.maxDelegateRuntimeSeconds.toLong() * 1000, (remainingTaskMillis ?: Long.MAX_VALUE) - 5_000)
             if (calls < 2 || deadline < 1 || policy.maxOutputTokens < 128 || policy.reviewerOutputTokens < 128) return null
@@ -1789,6 +1791,82 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    private fun githubReportInstruction(role: String): String? = when (role) {
+        GitHubReportingProfile.CLAIMS -> dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION + "\n" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.REVIEW_INSTRUCTION
+        GitHubReportingProfile.SUMMARY -> dev.chungjungsoo.gptmobile.data.github.GitHubProgressNarrator.INSTRUCTION
+        else -> null
+    }
+
+    /** Reuse the tool-free child session, immutable profile binding and root accounting. */
+    private suspend fun openGitHubReportingSession(
+        config: ChatMcpToolConfig?,
+        role: String,
+        payload: String,
+        outputCap: Int,
+        runId: String,
+        turnKey: String,
+        schema: String? = null
+    ): AgentProviderSession? {
+        if (config?.githubReportingAllowed != true || config.combined != null || !GitHubReportingProfile.supports(role)) return null
+        val workspace = config.github ?: return null
+        val ledger = invocationLedger ?: return null
+        val chatId = turnKey.substringBefore(':').toIntOrNull() ?: return null
+        if (PrivacyModeStore.active() || runId in privateMemoryRuns || outputCap <= 0) return null
+        val coroutine = kotlinx.coroutines.currentCoroutineContext()
+        if (coroutine[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null ||
+            coroutine[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope] != null ||
+            coroutine[dev.chungjungsoo.gptmobile.data.delegation.UltraAgentDispatch] != null
+        ) {
+            return null
+        }
+        val authority = coroutine[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard] ?: return null
+        val room = agentPersistenceDao.getChatRoom(chatId) ?: return null
+        if (!room.allowsRequestHistory() || room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled) return null
+        val features = settingRepository.getFeatureSettings()
+        if (chatId in features.gatewayExclusiveChats) return null
+        val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, workspace, chatId, config.delegation).normalized()
+        val team = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.configured(
+            workspace,
+            settingRepository.fetchPlatformV2s(),
+            features,
+            policy,
+            config.intelligenceEffort
+        ) ?: return null
+        val target = team.worker
+        if (target.compatibleType != ClientType.OPENROUTER ||
+            !GitHubReportingProfile.granted(
+                role,
+                team.consent,
+                features.githubProfileOverrides[workspace.mainProfileUid]?.reportingProfileConsent,
+                config.githubReportingAllowed,
+                policy.remoteWorkersAllowed(),
+                target.batchMode,
+                target.model
+            )
+        ) {
+            return null
+        }
+        if (payload.length > policy.maxInputCharacters) return null
+        val output = minOf(outputCap, policy.maxOutputTokens, target.maxTokens?.takeIf { it > 0 } ?: Int.MAX_VALUE)
+        val instruction = githubReportInstruction(role) ?: return null
+        val schemaTokens = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(schema.orEmpty())
+        val input = policy.effectiveLocalInputTokens() - schemaTokens
+        if (output <= 0 || dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(payload + instruction) > input) return null
+        val used = ledger.dao.forRootBudget(turnKey).count {
+            it.kind in setOf("delegate", "reviewer", GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE) ||
+                GitHubReportingProfile.supports(it.kind) ||
+                dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(it.kind)
+        }
+        if (used >= policy.effectiveLocalModelCalls()) return null
+        authority.validate()
+        val prepared = delegateToProfilePreparation(target, payload, output, runId, turnKey, input, false, null, config, emptyList(), role, schema)
+        return ledger.wrap(
+            prepared.authorizedSession, runId, turnKey, target.compatibleType.name, target.model, role,
+            prepared.estimatedRequestInputTokens + schemaTokens, output, features.tokenBudget.normalized().totalRunTokens,
+            profileUid = target.uid, forceAccounting = true, taskObjective = prepared.childObjective
+        )
+    }
+
     private suspend fun validateGitHubEngineer(config: ChatMcpToolConfig, target: PlatformV2, role: String, turnKey: String, parentRunId: String) {
         val workspace = config.github ?: return
         val chatId = turnKey.substringBefore(':').toIntOrNull()
@@ -1797,7 +1875,7 @@ class ChatRepositoryImpl @Inject constructor(
         val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, workspace, chatId, config.delegation)
         val profiles = settingRepository.fetchPlatformV2s()
         val team = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(workspace, profiles, features, policy, config.intelligenceEffort)
-        val separateGrant = role in setOf(GitHubRecoveryConsult.ROLE, GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE)
+        val separateGrant = GitHubReportingProfile.supports(role) || role in setOf(GitHubRecoveryConsult.ROLE, GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE)
         val permitted = when (role) {
             GitHubRecoveryConsult.ROLE, GitHubRecoveryReadSession.ROLE -> {
                 val primary = profiles.singleOrNull { it.enabled && it.uid == workspace.mainProfileUid }
@@ -1822,6 +1900,22 @@ class ChatRepositoryImpl @Inject constructor(
                     reviewer != null &&
                     reviewer.profile == target &&
                     reviewer.consent == features.githubProfileOverrides[workspace.mainProfileUid]?.primaryPatchReviewConsent
+            }
+            GitHubReportingProfile.CLAIMS, GitHubReportingProfile.SUMMARY -> {
+                val reporter = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.configured(workspace, profiles, features, policy, config.intelligenceEffort)
+                reporter?.worker == target &&
+                    target.compatibleType == ClientType.OPENROUTER &&
+                    chatId !in features.gatewayExclusiveChats &&
+                    !PrivacyModeStore.active() &&
+                    GitHubReportingProfile.granted(
+                        role,
+                        reporter?.consent,
+                        features.githubProfileOverrides[workspace.mainProfileUid]?.reportingProfileConsent,
+                        config.githubReportingAllowed,
+                        policy.remoteWorkersAllowed(),
+                        target.batchMode,
+                        target.model
+                    )
             }
             "reviewer" -> team?.reviewer == target
             "delegate" -> team?.worker == target
@@ -1883,7 +1977,8 @@ class ChatRepositoryImpl @Inject constructor(
         fixtureTools: List<AgentTool>?,
         chatToolConfig: ChatMcpToolConfig,
         authorizedTools: List<ResolvedAgentTool>?,
-        requestRole: String
+        requestRole: String,
+        responseSchemaJson: String? = null
     ): DelegatedProfilePreparation {
         check(parentRunId !in privateMemoryRuns || target.compatibleType == ClientType.LITERT_LM) { "This run contains local-only memory. Choose a local reviewer or delegate." }
         if (chatToolConfig.github != null) {
@@ -1895,7 +1990,7 @@ class ChatRepositoryImpl @Inject constructor(
         val dispatchAuthority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(
             settingRepository,
             target,
-            delegated = ultraScope != null || requestRole == "delegate" || requestRole == "reviewer"
+            delegated = ultraScope != null || requestRole == "delegate" || requestRole == "reviewer" || GitHubReportingProfile.supports(requestRole)
         )
         if (requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE) {
             val registered = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == target.uid }
@@ -1960,6 +2055,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         val constraints = RequestConstraints(
             maxOutputTokens = maxTokens,
+            finalResponseSchemaJson = responseSchemaJson,
             profileReasoningPreference = chatToolConfig.profileReasoningPreferences?.get(target.uid),
             allowTools = childTools.isNotEmpty() || allowGatewayLocalTools,
             // Prefer visible output for reviewers, follow-ups and models that already
@@ -6784,7 +6880,8 @@ class ChatRepositoryImpl @Inject constructor(
             runOverride = effectiveMaxTools,
             maxRoundsOverride = if (chatToolConfig?.combined == null) Int.MAX_VALUE else effectiveMaxTools,
             combined = chatToolConfig?.combined,
-            toolCallCeilings = toolCallCeilings
+            toolCallCeilings = toolCallCeilings,
+            githubEffort = chatToolConfig?.takeIf { it.github != null }?.intelligenceEffort
         )
         val webSettings = runFeatures.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()
         val searchPolicy = dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy(
@@ -6824,7 +6921,28 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             null
         }
-        val capacityDecision = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.primaryContextDecision(platform, budgetSettings, routeReadiness, chatToolConfig?.github != null || input.githubTask)
+        val hostWindow = if (input.githubTask &&
+            chatToolConfig != null &&
+            chatToolConfig.github?.mainProfileUid == platform.uid &&
+            chatToolConfig.intelligenceEffort?.isProOrUltra == true &&
+            chatToolConfig.combined == null &&
+            runFeatures.providerModelDiscovery &&
+            runFeatures.engineeringProfiles[platform.uid]?.mode == dev.chungjungsoo.gptmobile.data.context.EngineeringMode.ADAPTIVE &&
+            platform.compatibleType == ClientType.OPENROUTER &&
+            advertisedLimits?.context != null &&
+            runId !in privateMemoryRuns &&
+            !PrivacyModeStore.active() &&
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key]?.conversation?.enabled != true &&
+            effectiveUserMessages.lastOrNull()?.let { agentPersistenceDao.getChatRoom(it.chatId) }?.let {
+                it.allowsRequestHistory() && !it.privacyModeLocked && !it.privacyModeEnabled && !it.isTemporary
+            } == true
+        ) {
+            dispatchAuthority.validate()
+            openRouterModelRepository?.currentHostWindow(platform.apiUrl, platform.model)
+        } else {
+            null
+        }
+        val capacityDecision = dev.chungjungsoo.gptmobile.data.agent.provider.ProviderRouteCapacity.primaryContextDecision(platform, budgetSettings, routeReadiness, chatToolConfig?.github != null || input.githubTask, hostWindow)
         val profileBudget = budgetSettings.copy(contextTokens = capacityDecision.tokens).let { budget ->
             if (input.githubTask) {
                 budget.copy(
@@ -6856,7 +6974,7 @@ class ChatRepositoryImpl @Inject constructor(
                 route = capacityDecision.workingRoute(chatToolConfig?.intelligenceEffort)
             ).also { budget ->
                 // Name the size that was known beside the size that was chosen. A narrow window otherwise looks like a small model.
-                if (input.githubTask) AppLogRecorder.record("Context", "GITHUB_WORKING_WINDOW · published=${capacityDecision.publishedTokens ?: "unknown"} · chosen=${budget.contextTokens} · output=${budget.outputTokens} · level=${chatToolConfig?.intelligenceEffort?.name ?: "none"}")
+                if (input.githubTask) AppLogRecorder.record("Context", "GITHUB_WORKING_WINDOW · endpointFloor=${capacityDecision.endpointFloor ?: "unknown"} · published=${capacityDecision.publishedTokens ?: "unknown"} · chosen=${budget.contextTokens} · output=${budget.outputTokens} · level=${chatToolConfig?.intelligenceEffort?.name ?: "none"}")
             }
         } else {
             profileBudget
@@ -7290,13 +7408,16 @@ class ChatRepositoryImpl @Inject constructor(
     ): String {
         val task = recovery?.originalRequest ?: user?.content.orEmpty()
         val workspace = config?.github?.takeIf { dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(task, selectedRepository = true).repository }
-        val compact = compactGitHub &&
+        val issueTask = workspace != null && dev.chungjungsoo.gptmobile.data.github.GitHubIssueRemediation.repairsRequested(task)
+        val compact = (compactGitHub || issueTask) &&
             !localResearch &&
             !reviewUnavailable &&
             !synthesisRun &&
             config?.combined == null &&
             config?.research?.researchToggle != true
-        val datasetInstruction = if (demoGuidance.isNotEmpty()) {
+        val datasetInstruction = if (issueTask && compact && demoGuidance.isEmpty()) {
+            ""
+        } else if (demoGuidance.isNotEmpty()) {
             demoGuidance
         } else if (config?.combined?.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR && dev.chungjungsoo.gptmobile.data.model.UiDemoIntent.requested(task)) {
             "\nDescribe the requested visual design and local interactions in plain language. Leave the single interactive preview to the final writer. Do not perform the simulated actions.\n"
@@ -7305,7 +7426,7 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             ""
         }
-        val core = if (compact && minimalGitHub) {
+        val core = if (compact && (minimalGitHub || issueTask)) {
             dev.chungjungsoo.gptmobile.data.context.GitHubPromptFloor.build(
                 platform.systemPrompt,
                 projectInstructions,
@@ -8049,6 +8170,11 @@ class ChatRepositoryImpl @Inject constructor(
         val githubStrategy = intelligencePlan?.strategy
         val requestConstraints = RequestConstraints(
             githubSampling = githubPreferences?.sampling,
+            allowSameModelHostFallback = githubPreferences?.allowSameModelHostFallback == true &&
+                chatToolConfig?.github?.mainProfileUid == platform.uid &&
+                savedRoom?.let { !it.isTemporary && !it.privacyModeEnabled && !it.privacyModeLocked && it.id !in features.gatewayExclusiveChats } == true &&
+                !PrivacyModeStore.active() &&
+                kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key]?.conversation?.enabled != true,
             publicSavedChatId = savedRoom?.takeIf {
                 it.id > 0 &&
                     !it.privacyModeLocked &&
@@ -10511,6 +10637,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 val user = requireNotNull(latestUser)
                                 dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSession(
                                     transportResume = savedTransportCheckpoint,
+                                    issueEffort = chatToolConfig?.intelligenceEffort,
                                     collectionRunId = runId,
                                     toolsExplicitlyDisabled = platform.disableAllTools || chatToolConfig?.allToolsDisabled == true,
                                     deferTransportWait = { plan ->
@@ -10659,11 +10786,20 @@ class ChatRepositoryImpl @Inject constructor(
                                         // No current provider contract negotiates array-cardinality keywords.
                                         // Preserve the portable subset until the route explicitly supports them.
                                         val verifierRequest = dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.providerRequest(prompt)
-                                        openPrimarySession(
+                                        val claimCap = githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } ?: error("GITHUB_EVIDENCE_CAPACITY: No claim-rendering allowance remains.")
+                                        openGitHubReportingSession(
+                                            chatToolConfig,
+                                            GitHubReportingProfile.CLAIMS,
+                                            verifierRequest.payload,
+                                            claimCap,
+                                            runId,
+                                            turnKey,
+                                            verifierRequest.responseSchemaJson
+                                        ) ?: openPrimarySession(
                                             listOf(ConversationTurn(user.copy(content = verifierRequest.payload, attachments = emptyList()), null, true)),
                                             kind = "github-claim-extraction",
                                             textOnly = true,
-                                            passOutputTokens = githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } ?: error("GITHUB_EVIDENCE_CAPACITY: No claim-rendering allowance remains."),
+                                            passOutputTokens = claimCap,
                                             extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION + "\n" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.REVIEW_INSTRUCTION,
                                             responseSchemaJson = verifierRequest.responseSchemaJson
                                         )
@@ -10715,20 +10851,24 @@ class ChatRepositoryImpl @Inject constructor(
                         }
                         val verifiedSession = prepareGitHubVerifiedSession()
                         dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, if (dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(latestUser?.content.orEmpty()).conversational) dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INTENT_CONVERSATIONAL else dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INTENT_SUBSTANTIVE)
-                        // Remote progress uses the primary stream's public commentary and tool
-                        // results. An extra generation here delays the next tool round and
-                        // shares the provider's rate limit with the actual repository work.
-                        val narrator = if (!verificationOnlyRequested && githubProgress != null && latestUser != null && invocationLedger != null && platform.isPrivateDestination()) {
+                        // An additional remote generation is optional and requires workspace-specific consent.
+                        val reporting = chatToolConfig?.githubReportingAllowed == true
+                        val narrator = if (!verificationOnlyRequested && githubProgress != null && latestUser != null && invocationLedger != null && (platform.isPrivateDestination() || reporting)) {
                             dev.chungjungsoo.gptmobile.data.github.GitHubProgressNarrator(
                                 snapshot = githubProgress::summarySnapshot,
                                 openSelected = { prompt, cap ->
-                                    openPrimarySession(
-                                        listOf(ConversationTurn(latestUser.copy(content = prompt, attachments = emptyList()), null, true)),
-                                        kind = "github-progress-summary",
-                                        textOnly = true,
-                                        passOutputTokens = cap,
-                                        extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubProgressNarrator.INSTRUCTION
-                                    )
+                                    if (reporting) {
+                                        openGitHubReportingSession(chatToolConfig, GitHubReportingProfile.SUMMARY, prompt, cap, runId, turnKey)
+                                            ?: error("GITHUB_REPORTING_UNAVAILABLE")
+                                    } else {
+                                        openPrimarySession(
+                                            listOf(ConversationTurn(latestUser.copy(content = prompt, attachments = emptyList()), null, true)),
+                                            kind = "github-progress-summary",
+                                            textOnly = true,
+                                            passOutputTokens = cap,
+                                            extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubProgressNarrator.INSTRUCTION
+                                        )
+                                    }
                                 },
                                 validate = {
                                     dispatchAuthority.validate()

@@ -2715,6 +2715,7 @@ class GitHubTool(
         return scheduler.executeForPath(resourcePath, readOnly = false) {
             try {
                 check(!credential.authenticationRejected.get()) { "GitHub authentication was rejected (HTTP 401). Reconnect the GitHub account before retrying any operation." }
+                dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.requireWritable(apiOrigins.hostIdentity, credential.token)
                 rateLimits.requireAvailable("core")
             } catch (rejected: IllegalStateException) {
                 throw dev.chungjungsoo.gptmobile.data.github.GitHubRequestRejected(0, rejected.message ?: "Request admission failed before dispatch").also {
@@ -2734,6 +2735,7 @@ class GitHubTool(
                 setBody(body.toString())
             }.also {
                 if (it.status.value in 400..499 && it.status.value != 408) dev.chungjungsoo.gptmobile.data.github.GitHubMutationAttempts.rejected()
+                dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, it.headers["X-OAuth-Scopes"])
                 dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(true, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)
@@ -2761,6 +2763,7 @@ class GitHubTool(
                 header("X-GitHub-Api-Version", GitHubWorkspaceClient.API_VERSION)
                 if (credential.token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer ${credential.token}")
             }.also {
+                dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.observe(apiOrigins.hostIdentity, credential.token, it.headers["X-OAuth-Scopes"])
                 dev.chungjungsoo.gptmobile.data.github.GitHubDispatchAccounting.responded(false, it.status.value, observationId, it.headers["X-GitHub-Request-Id"], apiObservation = dev.chungjungsoo.gptmobile.data.github.GitHubApiContract.headers(GitHubWorkspaceClient.API_VERSION, "REST", it.headers::get))
                 rateLimits.record(it.headers, it.status.value)
                 if (it.status.value == 401) credential.authenticationRejected.set(true)

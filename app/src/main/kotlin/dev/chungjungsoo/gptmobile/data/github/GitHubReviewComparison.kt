@@ -137,6 +137,7 @@ internal object GitHubReviewComparison {
 
     private fun pullSelector(task: String): PullSelector? {
         if (GitHubTaskContinuity.offlineEvidence(task)) return null
+        if (GitHubIssueIntent.latestIssueBranch(task)) return PullSelector.ONE
         val text = request(GitHubRequestCompletion.intentText(task))
         val selector = "(?:(?:the|my|our|this|selected)\\s+)?(?:repo(?:sitory)?['’]s\\s+)?(?:latest|newest|most recent)\\s+(?:open\\s+)?(?:pr|pull request)s?(?:\\s+branch(?:es)?)?\\b"
         val review = "(?:review|inspect|compare|analy[sz]e|audit|investigate|examine|assess|check|diagnose|verify|validate|test|smoke[- ]test|(?:run|perform|execute|do)\\s+(?:(?:a|the|all|full|integration|stress)\\s+)*tests?)"
@@ -161,6 +162,7 @@ internal object GitHubReviewComparison {
     }
 
     fun matches(task: String): Boolean {
+        if (GitHubIssueIntent.latestIssueBranch(task)) return false
         if (snapshotRequested(task) && !latestPullRequested(task)) return false
         val request = request(task)
         val branch = "(?:(?:the|this|that|my|our|a|selected|current|feature|target|source|entire|latest|pr|pull request)\\s+){0,4}branch\\b"
@@ -475,7 +477,7 @@ internal object GitHubReviewComparison {
     }
 
     fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis(), sourceCallLimit: Int = GitHubReviewWave.MAX_CALLS, sourceRangesPerCall: Int = 4, bindSourceOnly: Boolean = false): Plan? {
-        if (!matches(task)) return null
+        if (!matches(task) && !(bindSourceOnly && GitHubIssueIntent.latestIssueBranch(task))) return null
         // A conformance suite needs the PR identity, not a separate code review.
         if (!bindSourceOnly && GitHubTestChecklist.integration(task)) return null
         val plural = pullSelector(task) == PullSelector.BRANCHES

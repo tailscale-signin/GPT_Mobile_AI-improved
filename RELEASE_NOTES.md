@@ -4,6 +4,8 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Tap a highlight to isolate its colour, then tap again to return. Favourites shows every saved colour and opens the matching passage.
+- Open 3D Studio Alpha to inspect and save GLB files in chat. Use OpenRouter for text or photo generation, or run TRELLIS.2 and Blender through the paired Windows Gateway.
 - Keep GitHub checks on the selected revision, resume large comparisons and preserve verified work when a connection drops or an answer reaches its length limit.
 - Create and edit images in chat with Image Studio. Choose the destination before sending a prompt or an image. Image-only conversations keep their own history.
 - Browse 26 optional marketplace integrations. Compatible paired Gateways can sync these connections and run approved lookups on the PC. Amazon and Smartwatch Health Connect start off and require permission.
@@ -23,6 +25,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 
 ## What still needs testing
 
+- 3D Studio is experimental. Local generation requires ComfyUI and TRELLIS.2 weights. Local renders and conversions require Blender. Check meshes and scale before production or printing.
 - Unified Reliability v2 is not complete. Seven of the 18 Gateway end-to-end scenarios still lack passing evidence.
 - Location, microphone, memory, online image generation and remote tools depend on your permissions and provider setup. External providers may charge for requests.
 - Automated checks cannot confirm performance, model availability or voice timing on your phone. Windows installation, pairing, local GPU inference and live provider behaviour still need device testing.

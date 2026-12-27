@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1f02e91f52b343d1eb139078561262f9912c948aefb566bd0853dbc4076639a3",
+  "source_digest": "4e6f062ffcdc566579ba626e378d4889e7ae6f0ec23abed2460f806ba83ec41a",
   "file_count": 4472,
-  "indexed_line_count": 788934,
+  "indexed_line_count": 788935,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 439,
-      "indexed_line_count": 131203
+      "indexed_line_count": 131204
     },
     {
       "id": "authentication_service",
@@ -28584,8 +28584,8 @@
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "afb505b9d6f612001537a876b99a24d03bc0fec695d690cc0ac0b38a9c18fd16",
-      "indexed_lines": 140
+      "sha256": "f44f73277c9b0e0ede505a9efb84ca87f76da80a84384d71b1a725720daa7a75",
+      "indexed_lines": 141
     },
     {
       "path": "gateway/desktop/native/MainWindow.NativeGitWorkspace.cs",

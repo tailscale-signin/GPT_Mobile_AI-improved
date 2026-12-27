@@ -43,7 +43,9 @@ import org.junit.Test
 // The read-only editor uses source offsets. Selecting transformed offsets also creates
 // platform selection handles, which can cover the action as focus changes paragraphs.
 internal fun SemanticsNodeInteraction.selectHighlightRange(start: Int, end: Int) {
-    performClick().assertIsFocused()
+    // Focus the intended field directly. A centre tap can land beyond a short line.
+    performSemanticsAction(SemanticsActions.RequestFocus) { request -> assertTrue(request()) }
+    assertIsFocused()
     performSemanticsAction(SemanticsActions.SetSelection) { select ->
         assertTrue(select(start, end, true))
     }

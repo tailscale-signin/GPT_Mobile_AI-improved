@@ -46,6 +46,21 @@ class HighlightEditingTest {
     private fun field(key: String, text: String) =
         HighlightField(HighlightSelection(key, "old-$key", text, 0, text.length), prose = true)
 
+    @Test fun aPlatformWordSpanningAnEmojiStopsAtTheWholeSymbolOnEitherSide() {
+        for (emoji in listOf("👩‍💻", "👩🏻‍🚀", "💝", "🇨🇦", "1️⃣")) {
+            val text = "go" + emoji + "up"
+            val field = field("body", text)
+            val all = TextRange(0, text.length)
+            val right = 2 + emoji.length
+            assertEquals(TextRange(0, 2), field.wordRange(0, all, text.length))
+            assertEquals(TextRange(right, text.length), field.wordRange(right, all, text.length))
+            assertEquals(TextRange(2, right), field.wordRange(2, all, text.length))
+            assertNull(field.wordRange(2, all, 3))
+        }
+        val prose = field("body", "can't")
+        assertEquals(TextRange(0, 5), prose.wordRange(1, TextRange(0, 5), 5))
+    }
+
     @Test fun draggingBackOverTheFirstWordShrinksBeforeReversingAndKeepsWholeWords() {
         val field = field("one", "One  two\nthree")
         fun drag(to: TextRange) = highlightStroke(listOf(field), field, TextRange(5, 8), field, to, true).selection(field)

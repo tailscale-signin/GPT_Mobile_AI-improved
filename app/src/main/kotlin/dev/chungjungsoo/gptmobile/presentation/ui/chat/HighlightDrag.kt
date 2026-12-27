@@ -83,18 +83,35 @@ internal class HighlightField(val page: HighlightSelection, val prose: Boolean) 
             }
         }
         if (text[index].isWhitespace()) return null
-        val word = measured.getWordBoundary(index)
-        if (index in word && word.max <= end) {
-            // A word boundary can land inside a neighbouring joined emoji.
-            // Drop partial clusters, then fall back to the complete touched one.
-            val start = if (characters.isBoundary(word.min)) word.min else characters.following(word.min)
-            val stop = if (characters.isBoundary(word.max)) word.max else characters.preceding(word.max)
-            if (start >= 0 && index in start until stop) return TextRange(start, stop)
-        }
-        val start = if (characters.isBoundary(index)) index else characters.preceding(index)
-        val next = characters.following(index)
-        return if (start >= 0 && next > index && next <= end) TextRange(start, next) else null
+        return wordRange(index, measured.getWordBoundary(index), end)
     }
+
+    // Android may treat both words and the *entire* emoji between them as a single word.
+    // Respect the platform's linguistic boundaries, then stop at the nearest symbol cluster.
+    fun wordRange(index: Int, word: TextRange, end: Int): TextRange? {
+        if (index !in 0 until end || end > page.text.length) return null
+        val first = if (characters.isBoundary(index)) index else characters.preceding(index)
+        val next = characters.following(index)
+        if (first < 0 || next <= index || next > end) return null
+        val touched = TextRange(first, next)
+        if (index !in word || word.max > end || word.min < 0 || symbolAt(first, next)) return touched
+        var start = first
+        var stop = next
+        while (start > word.min) {
+            val previous = characters.preceding(start)
+            if (previous < word.min || symbolAt(previous, start)) break
+            start = previous
+        }
+        while (stop < word.max) {
+            val following = characters.following(stop)
+            if (following <= stop || following > word.max || symbolAt(stop, following)) break
+            stop = following
+        }
+        return TextRange(start, stop)
+    }
+
+    private fun symbolAt(start: Int, end: Int): Boolean =
+        Character.getType(page.text.codePointAt(start)) == Character.OTHER_SYMBOL.toInt() || page.text[end - 1] == '\u20E3'
 
     fun endpoint(point: Offset): TextRange? {
         val measured = layout ?: return null

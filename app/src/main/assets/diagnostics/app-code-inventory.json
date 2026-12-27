@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "44ef18306027199a8c009b950406d81c2c8780d61a49279e033e97808f6ad824",
+  "source_digest": "e50c3c87a8f32c0abc43f69f723aafab30d353f8ceaaea40c1551b9f75481af5",
   "file_count": 4706,
-  "indexed_line_count": 839514,
+  "indexed_line_count": 839531,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 971,
-      "indexed_line_count": 186081
+      "indexed_line_count": 186098
     },
     {
       "id": "accessibility_and_localization",
@@ -22193,8 +22193,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HighlightDrag.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "08ef1af13098b613847dcb3d774bdf1eed55bc63f5d9239c1322e9a54968e6a0",
-      "indexed_lines": 321
+      "sha256": "33551da9454e0251752e5b99aba920b63b38c47fc91f2392fda4ce3ae8dc7648",
+      "indexed_lines": 338
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HighlightEditorSheet.kt",

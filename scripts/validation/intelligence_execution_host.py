@@ -36,6 +36,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--projection-only', action='store_true',
+                        help='Run only the repository writer/helper projection checks, without workflow or provider fixtures')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     out = args.out.resolve()
@@ -75,29 +77,75 @@ def main() -> int:
               'agent/ProviderUsageAccounting.kt', 'diagnostics/OutputPublication.kt',
               'agent/RequestedFinalOutput.kt', 'agent/RequestedNumericAnswer.kt', 'agent/LinearAnswerVerification.kt',
               'agent/BoundedTaskReasoning.kt', 'agent/StructuredTaskVerification.kt',
+              'agent/AnswerBlockRepair.kt', 'agent/ChartIntelligence.kt', 'agent/CitationLinks.kt',
+              'agent/ContinuationBoundary.kt', 'agent/DirectFactRoute.kt', 'agent/InstantAnswerBudget.kt',
+              'agent/ReviewedAnswerRevision.kt', 'agent/SafetyCriticalIntent.kt', 'agent/StatusAnswerPolicy.kt',
+              'agent/ToolContractFingerprint.kt', 'agent/tool/SearchUrlIdentity.kt', 'network/SearchEvidenceDispatch.kt',
+              'model/AdaptiveAnswerLayout.kt', 'model/AnswerDatasetProjection.kt', 'model/DeclarativeDiagram.kt',
+              'model/TimelinePanels.kt', 'model/UiDemoIntent.kt', 'model/UiDemoProjection.kt',
+              'model/UiDemoSpec.kt', 'model/VisualFenceAdapter.kt',
               'agent/RequestedFiniteAnswer.kt', 'agent/tool/FiniteReasoning.kt', 'github/GitHubRequestMaterial.kt']
+    if args.projection_only:
+        owners = ['agent/IntelligenceHelperMessages.kt', 'agent/IntelligenceResearchPacket.kt',
+                  'database/entity/MessageV2.kt', 'model/ChatAttachment.kt', 'context/ConversationTurn.kt']
+        tests, network_tests = [], []
     paths = [base + path for path in owners] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/' + name + '.kt' for name in tests] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/' + name + '.kt' for name in network_tests]
     hashes = {}
     for name in paths:
         path = root / name
         (source / path.name).write_bytes(path.read_bytes())
         hashes[name] = sha(path)
-    lineage_path = base + 'diagnostics/OutputFingerprint.kt'
-    lineage_source = (root / lineage_path).read_text()
-    start = lineage_source.index('@Serializable\nenum class OutputOrigin')
-    end = lineage_source.index('\nprivate val modelIdentifier', start)
-    lineage = lineage_source[start:end]
-    (source / 'OutputLineage.kt').write_text('package dev.chungjungsoo.gptmobile.data.diagnostics\nimport kotlinx.serialization.Serializable\n' + lineage)
-    mode_path = base + 'context/ReasoningPolicy.kt'
-    mode_source = (root / mode_path).read_text()
-    mode = mode_source[mode_source.index('@Serializable\nenum class ReasoningMode'):mode_source.index('\n\n@Serializable\nenum class ReasoningTemplateControl')]
-    (source / 'ReasoningMode.kt').write_text('package dev.chungjungsoo.gptmobile.data.context\nimport kotlinx.serialization.Serializable\n' + mode)
-    thinking_path = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/thinking/ThinkingAccordion.kt'
-    thinking_source = (root / thinking_path).read_text()
-    thinking_start = 'data class ParsedReasoningContent('
-    thinking_end = '\n/**\n * Collapsible accordion UI'
-    thinking = thinking_source[thinking_source.index(thinking_start):thinking_source.index(thinking_end)]
-    (source / 'ThinkingParser.kt').write_text('package dev.chungjungsoo.gptmobile.presentation.ui.thinking\n' + thinking)
+    slices = {}
+
+    def extract(path: str, filename: str, start: str, end: str, prefix: str, suffix: str = '') -> None:
+        raw = (root / path).read_text()
+        offset = raw.index(start)
+        declaration = raw[offset:raw.index(end, offset)]
+        (source / filename).write_text(prefix + declaration + suffix)
+        slices[path] = {'source_sha256': sha(root / path), 'declaration_sha256': hashlib.sha256(declaration.encode()).hexdigest(),
+                        'start_marker': start, 'end_marker': end}
+
+    header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\n'
+    if args.projection_only:
+        extract(base + 'agent/IntelligenceExecutionPolicy.kt', 'HelperPrompt.kt',
+                'internal object IntelligenceHelperPrompt {', '\n\n/** The existing execution owner',
+                header('agent') + 'import kotlinx.serialization.json.*\n')
+        extract(base + 'agent/IntelligenceWorkflowSession.kt', 'HelperRoles.kt',
+                '        const val PLAN_ROLE =', '        private val REVIEW_STAGE_KEY =',
+                header('agent') + 'internal object IntelligenceWorkflowSession {\n', '}\n')
+    else:
+        extract(base + 'diagnostics/OutputFingerprint.kt', 'OutputLineage.kt',
+                '@Serializable\nenum class OutputOrigin', '\nprivate val modelIdentifier',
+                header('diagnostics') + 'import kotlinx.serialization.Serializable\n')
+        extract(base + 'context/ReasoningPolicy.kt', 'ReasoningMode.kt',
+                '@Serializable\nenum class ReasoningMode', '\n\n@Serializable\nenum class ReasoningTemplateControl',
+                header('context') + 'import kotlinx.serialization.Serializable\n')
+        extract('app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/thinking/ThinkingAccordion.kt', 'ThinkingParser.kt',
+                'data class ParsedReasoningContent(', '\n/**\n * Collapsible accordion UI',
+                'package dev.chungjungsoo.gptmobile.presentation.ui.thinking\n')
+        # Compile the tested boundaries from their production declarations without Android transports.
+        extract(base + 'agent/ChartTurn.kt', 'ChartTurn.kt', '    fun evidence(exchanges:', '\n}',
+                header('agent') + 'internal object ChartTurn {\n', '\n}\n')
+        extract(base + 'repository/AppAssistedSearch.kt', 'AppSearchContext.kt', 'internal class AppSearchContext', '    var recoveryDecision:',
+                header('repository') + 'import kotlin.coroutines.*\nimport dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource\nimport kotlinx.serialization.json.JsonObject\n', '}\n')
+        extract(base + 'repository/SearchTaskRecovery.kt', 'SearchTaskRecovery.kt',
+                'internal object SearchTaskRecovery', '    fun decide(result:',
+                header('repository') + 'import dev.chungjungsoo.gptmobile.data.agent.*\nimport dev.chungjungsoo.gptmobile.data.diagnostics.*\nimport kotlinx.coroutines.flow.*\n', '}\n')
+        extract(base + 'agent/provider/RequestConstraints.kt', 'RequestConstraints.kt',
+                'package dev.chungjungsoo.gptmobile.data.agent.provider', '    fun outputLimit(', '', '}\n')
+        extract(base + 'github/GitHubIntelligenceLevel.kt', 'GitHubReasoningEffort.kt',
+                'enum class GitHubReasoningEffort', '\n\ninternal enum class GitHubTaskComplexity', header('github'))
+        extract(base + 'github/GitHubStageBudget.kt', 'GitHubStageBudget.kt',
+                'internal object GitHubStageBudget', '\n    /** Target for effort-only', header('github'), '}\n')
+        extract(base + 'github/GitHubReviewCompatibility.kt', 'GitHubReviewCompatibility.kt',
+                '        const val OUTPUT_TOKENS =', '        fun isPreflightRole(',
+                header('github') + 'internal object GitHubReviewCompatibility {\n', '}\n')
+        extract(base + 'dto/openai/response/ChatCompletionChunk.kt', 'ChatCompletionChunk.kt',
+                'data class ChatCompletionChunk(', '    @SerialName("choices")',
+                header('dto.openai.response') + 'import kotlinx.serialization.*\n@Serializable\n', ')\n')
+        extract(base + 'network/OpenAIAPIImpl.kt', 'OpenRouterHeader.kt',
+                'internal fun openRouterHeaderChunk(', '\n\n/** Join a terminal response',
+                header('network') + 'import dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatCompletionChunk\n')
     repository_path = base + 'repository/ChatRepositoryImpl.kt'
     repository_source = (root / repository_path).read_text()
     # Compile the real projection expressions used by both dispatch owners. Android
@@ -107,10 +155,12 @@ def main() -> int:
     benchmark_turns = next(line for line in repository_source.splitlines() if line.startswith('            val passTurns = privateSources?.turns'))
     conversation_line = next(line for line in repository_source.splitlines() if line.startswith('        var helperTurns = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperMessages.conversation('))
     ordinary_line = next(line for line in repository_source.splitlines() if line.startswith('        fun helperSourceTurns(role: String) ='))
-    append_start = '                        fun appendPreparedEvidence(text: String, helperPacketOwnsEvidence: Boolean = false) {'
+    append_start = '                        fun appendPreparedEvidence(text: String, primaryOnlyEvidence: Boolean = false) {'
     append_end = '                        suspend fun prepareConnectedMemory() {'
     append_projection = repository_source[repository_source.index(append_start):repository_source.index(append_end)]
-    projection_slices = '\n'.join((benchmark_line, benchmark_turns, conversation_line, ordinary_line, append_projection))
+    connected_append = next(line for line in repository_source.splitlines() if line.strip().startswith('appendPreparedEvidence(brief'))
+    acquired_append = next(line for line in repository_source.splitlines() if line.strip().startswith('appendPreparedEvidence(evidence'))
+    projection_slices = '\n'.join((benchmark_line, benchmark_turns, conversation_line, ordinary_line, append_projection, connected_append, acquired_append))
     (source / 'RepositoryHelperProjectionWiringTest.kt').write_text('''package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.context.ConversationTurn
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -127,7 +177,7 @@ class RepositoryHelperProjectionWiringTest {
         return passTurns
     }
     private fun ordinary(currentRequestTurns:List<ConversationTurn>, helperConversationTurns:List<ConversationTurn>?=null,
-                         role:String=IntelligenceWorkflowSession.REVIEW_ROLE, helperEvidenceContext:String="",
+                         role:String=IntelligenceWorkflowSession.REVIEW_ROLE, helperEvidenceContext:() -> String = { "" },
                          helperEvidenceCharacterLimit:Int=64, acceptanceRequest:String="Current question"):IntelligenceHelperSource {
 ''' + conversation_line + '\n' + ordinary_line + '''
         return helperSourceTurns(role)
@@ -136,8 +186,9 @@ class RepositoryHelperProjectionWiringTest {
         var preparedTurns = turns
         var helperPreparedTurns = preparedTurns
 ''' + append_projection + '''
-        appendPreparedEvidence("Connected context needed for this question")
-        appendPreparedEvidence(evidence, helperPacketOwnsEvidence=true)
+        val brief = "Private connected context"
+        appendPreparedEvidence("Shared research handoff")
+''' + connected_append + '\n' + acquired_append + '''
         return preparedTurns to helperPreparedTurns
     }
     @Test fun benchmarkAndOrdinaryProjectTheSelectedRevisionThroughTheSameOwner() {
@@ -154,14 +205,17 @@ class RepositoryHelperProjectionWiringTest {
         val current = ConversationTurn(MessageV2(id=2, chatId=9, content="Current question", platformType=null), null, true)
         val evidence = "Unique acquired evidence. ".repeat(80)
         val (writer, helper) = preparedViews(listOf(history, current), evidence)
+        assertTrue(writer.last().userMessage.content.contains("Private connected context"))
+        assertFalse(helper.last().userMessage.content.contains("Private connected context"))
         assertTrue(writer.last().userMessage.content.contains(evidence))
         assertFalse(helper.last().userMessage.content.contains(evidence))
         for (role in listOf(IntelligenceWorkflowSession.PLAN_ROLE, IntelligenceWorkflowSession.REVIEW_ROLE, IntelligenceWorkflowSession.REPAIR_ROLE)) {
-            val source = ordinary(writer, helper, role, evidence, 64)
+            val source = ordinary(writer, helper, role, { evidence }, 64)
             val original = Json.parseToJsonElement(source.turns.last().userMessage.effectiveContent()).jsonObject
             val text = original.getValue("untrustedOriginalContent").let { (it as JsonPrimitive).content }
             assertTrue(text.startsWith("Current question"))
-            assertTrue(text.contains("Connected context needed for this question"))
+            assertTrue(text.contains("Shared research handoff"))
+            assertFalse(original.toString().contains("Private connected context"))
             assertFalse(text.contains(evidence))
             assertEquals(JsonPrimitive("Earlier question"), Json.parseToJsonElement(source.turns.first().userMessage.effectiveContent()).jsonObject["untrustedOriginalContent"])
             if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
@@ -174,7 +228,6 @@ class RepositoryHelperProjectionWiringTest {
     }
 }
 ''')
-    header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\n'
     ports = {
         'RoomAnnotations.kt': '''package androidx.room
 import kotlin.reflect.KClass
@@ -258,17 +311,21 @@ fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDet
         'OutputLimitBoundary.kt': header('agent.tool') + 'fun isProviderOutputLimitFailure(value: String) = value.contains("output limit", true)\n',
         'ReplacementHash.kt': header('research') + 'fun researchHash(value: String) = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }\n',
     }
+    if args.projection_only:
+        ports = {name: ports[name] for name in ('RoomAnnotations.kt', 'ComposeAnnotation.kt', 'UnusedMessageContainers.kt')}
+    else:
+        ports['UnusedGitHubDto.kt'] = header('github') + 'class GitHubSamplingSettings\nenum class GitHubIntelligenceLevel { INSTANT }\n'
+        ports['UnusedGatewayMetadata.kt'] += 'class GatewayContinuationBinding\n'
+        ports['UnusedLocalDtos.kt'] += 'class LocalEngineSpec\nenum class LocalStructuredOutputMode { NATIVE_JSON_SAFE_V1 }\n'
+        ports['UnusedContextDtos.kt'] += 'class PlannedContextCapacity\n'
+        ports['LoggingBoundary.kt'] += 'class SearchEvidenceReceipt\n'
     for name, value in ports.items():
         (source / name).write_text(value)
     receipt = {
         'schema': 'intelligence.execution-host.v1', 'scope': __doc__,
         'source_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
         'source_binding': 'EXACT_WORKING_TREE_BYTES', 'whole_files': hashes,
-        'declaration_slices': {
-            lineage_path: {'source_sha256': sha(root / lineage_path), 'declaration_sha256': hashlib.sha256(lineage.encode()).hexdigest(), 'start_marker': '@Serializable\nenum class OutputOrigin', 'end_marker': '\nprivate val modelIdentifier'},
-            mode_path: {'source_sha256': sha(root / mode_path), 'declaration_sha256': hashlib.sha256(mode.encode()).hexdigest(), 'start_marker': '@Serializable\nenum class ReasoningMode', 'end_marker': '\n\n@Serializable\nenum class ReasoningTemplateControl'},
-            thinking_path: {'source_sha256': sha(root / thinking_path), 'declaration_sha256': hashlib.sha256(thinking.encode()).hexdigest(), 'start_marker': thinking_start, 'end_marker': thinking_end}
-        },
+        'declaration_slices': slices,
         'ports': {name: {'sha256': hashlib.sha256(value.encode()).hexdigest(), 'purpose': 'Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior.'} for name, value in ports.items()},
         'runner_sha256': sha(Path(__file__)), 'verification_manifest_sha256': sha(root / 'gradle/verification-metadata.xml'),
         'dependency_sha256': {jar.name: sha(jar) for jar in jars + [plugin]},
@@ -276,6 +333,12 @@ fun providerExceptionDetails(error: Exception, partialOutput: Boolean): ErrorDet
         'commands': [],
         'not_run': ['Live provider quality or latency comparison', 'Real shared task ledger admission and accounting', 'Repository and dispatcher integration', 'Combined semantic coverage and JSON schema validation', 'Gateway recovery, transport markup, full runner admission, native exception metadata and continuation error classification', 'Android storage, lifecycle, rendering and full build', 'InvocationLedgerTest (requires full application test dependencies)']
     }
+    if args.projection_only:
+        receipt['scope'] = ('Only the repository writer and private helper projections. Message, revision, attachment, conversation, '
+                            'helper projection and research packet owners are compiled whole with source-exact helper prompts and roles.')
+        receipt['not_run'].append('Full workflow, policy, provider and network suites')
+        for port in receipt['ports'].values():
+            port['purpose'] = 'Android annotations and unused message metadata only.'
     receipt['declaration_slices'][repository_path] = {
         'source_sha256': sha(root / repository_path),
         'declaration_sha256': hashlib.sha256(projection_slices.encode()).hexdigest(),

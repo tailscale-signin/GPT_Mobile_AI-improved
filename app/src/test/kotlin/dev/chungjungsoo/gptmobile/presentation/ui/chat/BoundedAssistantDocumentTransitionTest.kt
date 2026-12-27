@@ -11,10 +11,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -30,6 +32,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +44,69 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 class BoundedAssistantDocumentTransitionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun firstLivePageRetainsThePreviewHeightWhileFramesLoad() {
+        val body = "A short sentence. ".repeat(250).take(INLINE_RESPONSE_RENDER_CHARACTERS) + "Z"
+        val heights = mutableListOf<Int>()
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.fillMaxWidth().height(480.dp).verticalScroll(rememberScrollState())) {
+                    Box(Modifier.onSizeChanged { heights += it.height }) {
+                        BoundedInlineAssistantDocument(
+                            identity = "boundary",
+                            text = body,
+                            wording = null,
+                            proseColor = null,
+                            streaming = true,
+                            articleCards = { block -> if (block == "Z") Text("Tail mounted") }
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Tail mounted").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle {
+            assertTrue("First frame must contain the preview, not just a spinner", heights.first() > 24)
+            assertTrue("Framing must not collapse the reply: $heights", heights.all { it >= heights.first() })
+        }
+    }
+
+    @Test fun growingPastTwoPagesAndClosingACodeFenceKeepTheSamePageCompositions() {
+        val pageEnd = ASSISTANT_RENDER_PAGE_CHARACTERS - 1
+        var text by mutableStateOf("```kotlin\n".padEnd(pageEnd, 'a') + "\n" + "second".padEnd(pageEnd, 'b') + "\n")
+        val mounts = mutableMapOf<String, Int>()
+        compose.setContent {
+            MaterialTheme {
+                BoundedInlineAssistantDocument(
+                    identity = "code",
+                    text = text,
+                    wording = null,
+                    proseColor = null,
+                    streaming = true,
+                    articleCards = { block ->
+                        val id = block.substringBefore('\n').take(6)
+                        DisposableEffect(id) {
+                            mounts[id] = mounts.getOrDefault(id, 0) + 1
+                            onDispose {}
+                        }
+                        Text("mounted:$id:${block.length}")
+                    }
+                )
+            }
+        }
+        fun awaitPage(label: String) {
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("mounted:$label").fetchSemanticsNodes().isNotEmpty() }
+        }
+        awaitPage("second:$ASSISTANT_RENDER_PAGE_CHARACTERS")
+        compose.runOnIdle { text += "third" }
+        awaitPage("third:5")
+        compose.runOnIdle { text += "\n```" }
+        awaitPage("third:9")
+        compose.runOnIdle {
+            assertEquals(1, mounts["second"])
+            assertEquals(1, mounts["third"])
+        }
+    }
 
     @Test fun longOrdinaryResponseUsesInlinePagesRatherThanNestedDocumentViewport() {
         val answer = List(90) { "Paragraph ${it + 1}. " + "A useful explanation. ".repeat(4) }.joinToString("\n\n")

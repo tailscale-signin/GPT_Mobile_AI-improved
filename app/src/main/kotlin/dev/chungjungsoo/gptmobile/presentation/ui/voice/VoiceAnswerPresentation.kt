@@ -32,6 +32,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponsePage
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatAnswerFeedback
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostWriter
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGitHubTextLayout
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberPrivacyProtectedText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.sharedHighlightPageKey
 
@@ -49,12 +50,14 @@ internal fun VoiceAnswerPresentation(
     animateResponse: Boolean = true,
     details: @Composable () -> Unit
 ) {
-    if (!enabled) {
-        details()
+    // Keep the same details slot when GitHub clears its delivery hold.
+    // Remounting it would drop the last few fades and reparse the whole answer.
+    if (LocalVoiceMessageControls.current == null) {
+        SavedSpokenHighlights(if (enabled) text else "", identity, privacyProtectedValues, details)
         return
     }
-    if (LocalVoiceMessageControls.current == null) {
-        SavedSpokenHighlights(text, identity, privacyProtectedValues, details)
+    if (!enabled) {
+        details()
         return
     }
     val speech = remember(text, isLoading) { VoiceSpeechText.project(text, final = !isLoading) }
@@ -93,16 +96,23 @@ private const val SPOKEN_PAGE = "voice:spoken"
 private fun SpokenPassage(speech: String, text: String, identity: Any, privacyValues: List<String>, color: Color, streaming: Boolean = false, animate: Boolean = false) {
     val writer = rememberGhostWriter(identity, speech, streaming, animate && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects)
     val ghost = rememberGhostText(0, speech.length, writer)
+    val lineLayout = rememberGitHubTextLayout(identity to SPOKEN_PAGE, firstAppearanceAddsLines = streaming)
     val annotated = rememberPrivacyProtectedText(AnnotatedString(speech), values = privacyValues, sourceText = text)
     val style = MaterialTheme.typography.bodyLarge.copy(color = color)
     val surface = Modifier.testTag("voice_spoken_answer").chatAnswerFeedback()
     if (LocalResponseHighlights.current == null) {
-        SelectionContainer { Text(annotated, surface.then(ghost.modifier), style = style, onTextLayout = ghost.layout) }
+        SelectionContainer {
+            Text(annotated, surface.then(ghost.modifier), style = style, onTextLayout = {
+                ghost.layout(it)
+                lineLayout(it)
+            })
+        }
     } else {
         ResponseDocument(identity) {
             ResponsePage(SPOKEN_PAGE, annotated, style) { value, ink, layout ->
                 Text(value, surface.then(ink).then(ghost.modifier), style = style, onTextLayout = {
                     ghost.layout(it)
+                    lineLayout(it)
                     layout(it)
                 })
             }

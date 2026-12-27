@@ -10,11 +10,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -44,6 +48,53 @@ class GhostScrollTest {
 
     @get:Rule val compose = createComposeRule(effectContext = scale)
 
+    @Test fun gitHubCompletionDoesNotRecomposeOrMoveTheReadersTranscriptOnGlowFrames() {
+        var waiting by mutableStateOf(true)
+        var compositions = 0
+        var repositioned = false
+        lateinit var list: LazyListState
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            list = rememberLazyListState(initialFirstVisibleItemIndex = 3)
+            val glow = rememberGitHubCompletionGlow(
+                roomId = 3,
+                newestPromptKey = "live",
+                githubPromptMode = true,
+                hasNewerHistory = false,
+                awaitingGitHubTurn = waiting,
+                completedGitHubAnswer = !waiting,
+                githubScrollMode = GitHubScrollMode.USER_HISTORY,
+                scrollInput = remember { ChatScrollInput() },
+                listState = list,
+                latestTurnItem = 19,
+                animate = true
+            ) { repositioned = true }
+            SideEffect { compositions++ }
+            LazyColumn(Modifier.size(220.dp).then(glow), state = list) {
+                items(20) { Text("Reply $it", Modifier.height(72.dp)) }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { waiting = false }
+        repeat(5) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        compose.mainClock.advanceTimeBy(GITHUB_COMPLETION_GLOW_HOLD_MILLIS.toLong() + 120)
+        compose.waitForIdle()
+        val count = compositions
+        repeat(15) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        compose.runOnIdle {
+            assertFalse(repositioned)
+            assertEquals(3, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+            assertEquals(count, compositions)
+        }
+    }
+
     @Test fun ghostFramesRespectFollowAndReaderScroll() {
         var body by mutableStateOf("Kept")
         var following by mutableStateOf(true)
@@ -53,7 +104,14 @@ class GhostScrollTest {
         compose.setContent {
             MaterialTheme {
                 state = rememberLazyListState()
-                val input = rememberChatScrollInput(state, 8f, onDetach = { following = false }, onFollow = { following = true })
+                val input = rememberChatScrollInput(
+                    state,
+                    touchSlop = with(LocalDensity.current) { 48.dp.toPx() },
+                    bottomTolerancePx = with(LocalDensity.current) { 24.dp.toPx() },
+                    streamingTouchSlopPx = LocalViewConfiguration.current.touchSlop.takeIf { following },
+                    onDetach = { following = false },
+                    onFollow = { following = true }
+                )
                 GitHubLineAutoScroller(state, lines, enabled = following && !input.dragging, revision = 0, animate = true)
                 LazyColumn(Modifier.width(280.dp).height(200.dp).then(input.modifier).testTag("list"), state = state) {
                     item {
@@ -102,7 +160,10 @@ class GhostScrollTest {
         }
         assertFalse("motion is still paced", lines.queue.isEmpty)
         compose.mainClock.autoAdvance = true
-        compose.onNodeWithTag("list").performTouchInput { swipeDown() }
+        // The reader moves back just one line, well below the ordinary 48 dp threshold.
+        compose.onNodeWithTag("list").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + this.height * 0.16f, durationMillis = 800)
+        }
         compose.waitForIdle()
         val detached = compose.runOnIdle {
             assertFalse(following)

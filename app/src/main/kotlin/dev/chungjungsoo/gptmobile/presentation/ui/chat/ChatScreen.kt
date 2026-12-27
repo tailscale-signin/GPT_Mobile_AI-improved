@@ -9,7 +9,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -204,8 +203,6 @@ import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -280,6 +277,12 @@ fun ChatScreen(
             }
         }
     }
+}
+
+private fun hasCompletedGitHubAnswer(replies: List<MessageV2>, runs: Map<String, AgentRun>): Boolean = replies.any { reply ->
+    reply.currentRunId?.let(runs::get)?.status == AgentRunStatus.COMPLETED &&
+        dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(reply.effectiveContent()) &&
+        !gitHubResponsePresentation(reply.effectiveContent(), reply.effectiveTimeline()).progressOnly
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -984,6 +987,7 @@ private fun ChatScreenContent(
         touchSlop = with(promptDensity) { 48.dp.toPx() },
         roomId = chatRoom.id,
         bottomTolerancePx = with(promptDensity) { 24.dp.toPx() },
+        streamingTouchSlopPx = touchSlop.takeIf { !isIdle && followingAnswer },
         queueOpen = queueOpen,
         onDetach = {
             inspectingQueue = false
@@ -996,76 +1000,24 @@ private fun ChatScreenContent(
         onFollow = ::followChatBottom
     )
 
-    // Only a final, delivered answer from a turn observed live on this screen
-    // may run the cinematic handoff. Reopening history leaves its scroll intact.
-    val completedGitHubAnswer = githubPromptMode &&
-        groupedMessages.assistantMessages.getOrNull(lastMessageIndex).orEmpty().any { reply ->
-            val status = reply.currentRunId?.let(agentRunsById::get)?.status
-            status == AgentRunStatus.COMPLETED &&
-                dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(reply.effectiveContent()) &&
-                !gitHubResponsePresentation(reply.effectiveContent(), reply.effectiveTimeline()).progressOnly
-        }
-    var sawLiveGitHubTurn by remember(chatRoom.id, newestPromptKey) { mutableStateOf(false) }
-    var celebratedGitHubTurn by remember(chatRoom.id, newestPromptKey) { mutableStateOf(false) }
-    var completionCue by remember(chatRoom.id, newestPromptKey) { mutableIntStateOf(0) }
-    val completionGlow = remember(chatRoom.id, newestPromptKey) { Animatable(0f) }
-    LaunchedEffect(newestPromptKey, githubPromptMode, awaitingGitHubTurn, completedGitHubAnswer) {
-        if (!githubPromptMode || hasNewerHistory || newestPromptKey == null) return@LaunchedEffect
-        if (awaitingGitHubTurn) sawLiveGitHubTurn = true
-        if (
-            shouldBeginGitHubFinalReveal(
-                githubPromptMode,
-                sawLiveGitHubTurn,
-                awaitingGitHubTurn,
-                completedGitHubAnswer,
-                celebratedGitHubTurn
-            )
-        ) {
-            celebratedGitHubTurn = true
-            completionCue++
-        }
-    }
-    LaunchedEffect(completionCue) {
-        if (completionCue == 0) return@LaunchedEffect
-        // Completion must never steal the scroll from a user reading history
-        // or from an actively followed bottom. Only an explicitly pinned prompt
-        // may take the cinematic repositioning path.
-        val repositionPrompt = mayRepositionCompletedPrompt(githubScrollMode, scrollInput.dragging)
-        if (repositionPrompt) {
-            promptAnchor.detach()
-            githubScrollMode = promptAnchor.mode
-            isFollowingBottom = false
-            isHoldingEntryCenter = false
-            isModelTabPositionLocked = false
-        }
-        coroutineScope {
-            if (repositionPrompt) {
-                launch {
-                    try {
-                        listState.animateToGitHubPrompt(
-                            latestTurnItem,
-                            isUserDragging = { scrollInput.dragging },
-                            shouldAnchor = { !scrollInput.dragging },
-                            animate = featureSettings.responseAnimation,
-                            durationMillis = GITHUB_COMPLETION_PROMPT_SCROLL_MILLIS
-                        )
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        // A direct user gesture wins; never restart an automated
-                        // anchor over their scroll or dismiss their keyboard.
-                        if (!scrollInput.dragging) throw cancelled
-                    }
-                }
-            }
-            launch {
-                if (featureSettings.responseAnimation) {
-                    completionGlow.snapTo(1f)
-                    delay(GITHUB_COMPLETION_GLOW_HOLD_MILLIS.toLong())
-                    completionGlow.animateTo(0f, tween(GITHUB_COMPLETION_GLOW_FADE_MILLIS))
-                } else {
-                    completionGlow.snapTo(0f)
-                }
-            }
-        }
+    val completionGlow = rememberGitHubCompletionGlow(
+        roomId = chatRoom.id,
+        newestPromptKey = newestPromptKey,
+        githubPromptMode = githubPromptMode,
+        hasNewerHistory = hasNewerHistory,
+        awaitingGitHubTurn = awaitingGitHubTurn,
+        completedGitHubAnswer = githubPromptMode && hasCompletedGitHubAnswer(groupedMessages.assistantMessages.getOrNull(lastMessageIndex).orEmpty(), agentRunsById),
+        githubScrollMode = githubScrollMode,
+        scrollInput = scrollInput,
+        listState = listState,
+        latestTurnItem = latestTurnItem,
+        animate = featureSettings.responseAnimation
+    ) {
+        promptAnchor.detach()
+        githubScrollMode = promptAnchor.mode
+        isFollowingBottom = false
+        isHoldingEntryCenter = false
+        isModelTabPositionLocked = false
     }
 
     GitHubScrollMotion(
@@ -1135,7 +1087,7 @@ private fun ChatScreenContent(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHost) },
         modifier = Modifier.then(backFade.modifier).then(startup.rootModifier)
             .diagnosticFrameTiming("Chat")
-            .githubCompletionEdgeGlow(completionGlow.value, MaterialTheme.colorScheme.primary),
+            .then(completionGlow),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (researchLanding) {

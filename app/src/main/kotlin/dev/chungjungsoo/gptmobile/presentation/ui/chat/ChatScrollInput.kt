@@ -81,6 +81,7 @@ internal fun rememberChatScrollInput(
     roomId: Int = 0,
     bottomTolerancePx: Float = 1f,
     queueOpen: Boolean = false,
+    streamingTouchSlopPx: Float? = null,
     onDetach: () -> Unit,
     onFollow: () -> Unit
 ): ChatScrollInput {
@@ -88,6 +89,7 @@ internal fun rememberChatScrollInput(
     val density = LocalDensity.current.density.coerceAtLeast(0.01f)
     val gesture = remember(listState, touchSlop, roomId) { GitHubPromptAnchor(touchSlop, GitHubScrollMode.FOLLOW_BOTTOM) }
     val inspecting by rememberUpdatedState(queueOpen)
+    val streamingSlop by rememberUpdatedState(streamingTouchSlopPx)
     val detach by rememberUpdatedState(onDetach)
     val follow by rememberUpdatedState(onFollow)
     fun followIfAtBottom() {
@@ -135,17 +137,56 @@ internal fun rememberChatScrollInput(
     }
     val connection = remember(input, gesture, listState, density) {
         object : NestedScrollConnection {
+            private var beforeIndex = 0
+            private var beforeOffset = 0
+            private var historyPixels = 0f
+            private var detached = false
+
+            private fun detachOnce() {
+                if (detached) return
+                detached = true
+                detach()
+            }
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    if (!input.dragging || available.y < 0f) {
+                        historyPixels = 0f
+                        detached = false
+                    }
+                    beforeIndex = listState.firstVisibleItemIndex
+                    beforeOffset = listState.firstVisibleItemScrollOffset
                     val crossedHistoryThreshold = gesture.move(available.y)
                     input.recordUserDelta(available.y / density)
                     input.dragging = true
-                    if (crossedHistoryThreshold) detach()
+                    if (crossedHistoryThreshold) detachOnce()
                 }
                 return Offset.Zero
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // A reader can move back one line while a response is arriving.
+                // Count only transcript movement inside this touch dispatch. A nested
+                // document, a layout change or a programmatic scroll must not count.
+                val slop = streamingSlop
+                // Compose may dispatch the final drag after pointer-up. Its
+                // UserInput source and measured movement remain authoritative.
+                if (slop != null &&
+                    !detached &&
+                    input.dragging &&
+                    source == NestedScrollSource.UserInput &&
+                    consumed.y > 0f
+                ) {
+                    val moved = when {
+                        listState.firstVisibleItemIndex < beforeIndex -> consumed.y
+                        listState.firstVisibleItemIndex == beforeIndex -> (beforeOffset - listState.firstVisibleItemScrollOffset).toFloat()
+                        else -> 0f
+                    }
+                    // The list stores integer pixels. Keep fractional drag events
+                    // from rounding away a whole line of slow movement.
+                    historyPixels += moved.coerceAtLeast(0f)
+                    if (historyPixels >= slop) detachOnce()
+                }
                 // Engage as soon as a real drag or its fling reaches the footer.
                 if (consumed.y < 0f || available.y < 0f) currentFollowIfAtBottom()
                 return Offset.Zero

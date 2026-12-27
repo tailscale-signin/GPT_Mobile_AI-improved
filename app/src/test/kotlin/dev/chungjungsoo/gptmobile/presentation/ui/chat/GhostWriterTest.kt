@@ -5,8 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -125,5 +127,94 @@ class GhostWriterTest {
         assertEquals(null, current)
         advance(32) { enabled = true }
         assertEquals(null, current)
+    }
+
+    @Test fun finalDeliveryAfterWaitingFadesButOpeningHistoryIsImmediate() {
+        compose.mainClock.autoAdvance = false
+        var message by mutableStateOf("")
+        var id by mutableStateOf("live")
+        var current: GhostWriter? = null
+        compose.setContent {
+            val arrived = rememberGhostDelivery(id, pending = message.isBlank(), hasText = message.isNotBlank())
+            CompositionLocalProvider(LocalGhostDelivery provides arrived) {
+                if (message.isNotBlank()) current = rememberGhostWriter(id, message, streaming = false, enabled = true)
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { message = "Answer" }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(80)
+        compose.waitForIdle()
+        val fresh = checkNotNull(current)
+        assertTrue(fresh.reveal.alpha(0, fresh.now()) in 0.001f..0.999f)
+        assertEquals(0f, fresh.reveal.alpha(5, fresh.now()))
+        compose.mainClock.advanceTimeBy(480)
+        compose.waitForIdle()
+        assertEquals(1f, fresh.reveal.alpha(5, fresh.now()))
+        compose.runOnIdle { id = "saved" }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(48)
+        compose.waitForIdle()
+        assertEquals(null, current)
+    }
+
+    @Test fun returningFromHistoryOnlyFadesNewText() {
+        compose.mainClock.autoAdvance = false
+        var visible by mutableStateOf(true)
+        var message by mutableStateOf("Already seen")
+        var current: GhostWriter? = null
+        compose.setContent {
+            val items = rememberSaveableStateHolder()
+            if (visible) {
+                items.SaveableStateProvider("reply") {
+                    current = rememberGhostWriter("reply", message, streaming = true, enabled = true)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle { visible = false }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle {
+            message += " new"
+            visible = true
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(64)
+        compose.waitForIdle()
+        val restored = checkNotNull(current)
+        assertEquals(1f, restored.reveal.alpha(11, restored.now()))
+        assertTrue(restored.reveal.alpha(message.lastIndex, restored.now()) < 1f)
+    }
+
+    @Test fun addingLinkDestinationDoesNotDimItsMatchingLabel() {
+        compose.mainClock.autoAdvance = false
+        var markdown by mutableStateOf("[docs]")
+        var current: GhostWriter? = null
+        compose.setContent {
+            val links = if (markdown.endsWith(')')) listOf(markdown.indices) else emptyList()
+            val writer = rememberGhostWriter("reply", markdown, streaming = true, enabled = true, links = links)
+            current = writer
+            val ghost = rememberGhostText(0, markdown.length, writer)
+            Text("docs", Modifier.background(Color.Black).testTag("link").then(ghost.modifier), color = Color.White, onTextLayout = ghost.layout)
+        }
+        fun ink(): Long {
+            val bitmap = compose.onNodeWithTag("link").captureToImage().asAndroidBitmap()
+            return (0 until bitmap.height).sumOf { y -> (0 until bitmap.width).sumOf { x -> (bitmap.getPixel(x, y) and 255).toLong() } }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        val before = ink()
+        assertTrue(before > 0)
+        compose.runOnIdle { markdown += "(https://example.org/docs)" }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(64)
+        compose.waitForIdle()
+        assertEquals(markdown, checkNotNull(current).source)
+        assertEquals(before, ink())
     }
 }

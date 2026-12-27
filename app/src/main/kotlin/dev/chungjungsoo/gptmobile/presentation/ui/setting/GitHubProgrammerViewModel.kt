@@ -73,7 +73,8 @@ data class GitHubProgrammerState(
     val draftLoaded: Boolean = false,
     val conversationResolved: Boolean = false,
     val conversationRestoreFailed: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val responseAnimation: Boolean = true
 )
 
 /** One main profile, one scoped conversation, and the same durable runner as Chat. */
@@ -362,7 +363,7 @@ class GitHubProgrammerViewModel @Inject constructor(
                 } else {
                     emptyList()
                 }
-                mutable.update { it.copy(patchReviewerKey = patchReviewer?.consent, patchReviewerName = patchReviewer?.profile?.let { profile -> "${profile.name} (${profile.model})" }, recoveryAdvisors = recoveryProfiles(false), recoveryExecutionProfiles = recoveryProfiles(true), engineeringTeamKey = team?.consent, engineeringTeamDescription = teamDescription, profiles = enabled, profileUid = uid, selectedProfileUid = requestedUid, profileOverrideUid = session.profileUid ?: storedUid, profileSettings = features.githubProfileOverrides[uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context = context, prepareIndex = prepare, sourcePriorityPaths = sourcePriorityPaths, draftLoaded = it.draftLoaded && previousKey == nextKey, conversationResolved = retainResolvedConversation, conversationRestoreFailed = false, error = it.error.takeUnless(::isRestoreError)) }
+                mutable.update { it.copy(responseAnimation = features.responseAnimation, patchReviewerKey = patchReviewer?.consent, patchReviewerName = patchReviewer?.profile?.let { profile -> "${profile.name} (${profile.model})" }, recoveryAdvisors = recoveryProfiles(false), recoveryExecutionProfiles = recoveryProfiles(true), engineeringTeamKey = team?.consent, engineeringTeamDescription = teamDescription, profiles = enabled, profileUid = uid, selectedProfileUid = requestedUid, profileOverrideUid = session.profileUid ?: storedUid, profileSettings = features.githubProfileOverrides[uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context = context, prepareIndex = prepare, sourcePriorityPaths = sourcePriorityPaths, draftLoaded = it.draftLoaded && previousKey == nextKey, conversationResolved = retainResolvedConversation, conversationRestoreFailed = false, error = it.error.takeUnless(::isRestoreError)) }
                 if (previousKey != nextKey || !mutable.value.draftLoaded) {
                     try {
                         val restored = nextKey?.let { latestDrafts[it]?.text ?: drafts.read(it) }.orEmpty()

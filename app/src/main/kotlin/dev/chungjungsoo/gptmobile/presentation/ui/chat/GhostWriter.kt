@@ -7,6 +7,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -22,7 +24,29 @@ import kotlin.math.round
 
 internal val LocalGhostWriter = compositionLocalOf<GhostWriter?> { null }
 
-private class GhostClock {
+// Only a reply observed waiting on this screen may animate its first delivered
+// snapshot. Reopening a completed message never creates an arrival.
+internal val LocalGhostDelivery = compositionLocalOf<GhostDelivery?> { null }
+
+internal class GhostDelivery {
+    var waiting = false
+}
+
+@Composable
+internal fun rememberGhostDelivery(identity: Any, pending: Boolean, hasText: Boolean): GhostDelivery? {
+    val state = remember(identity) { GhostDelivery() }
+    SideEffect { if (pending) state.waiting = !hasText }
+    return state.takeIf { hasText && !pending && it.waiting }
+}
+
+// Lazy lists can dispose a live reply while the reader is in history. Persist
+// only a position, never the answer or its mask, across that round trip.
+private val clockSaver = Saver<GhostClock, Int>(
+    save = { if (it.streaming) it.text.length else null },
+    restore = { GhostClock(it) }
+)
+
+private class GhostClock(var restored: Int = 0) {
     val frame = mutableLongStateOf(0L)
     var now = 0L
     var lastFrame: Long? = null
@@ -37,7 +61,7 @@ private class GhostClock {
     }
 }
 
-internal class GhostWriter(val source: String, val reveal: GhostReveal, val now: () -> Long)
+internal class GhostWriter(val source: String, val reveal: GhostReveal, val links: List<IntRange>, val now: () -> Long)
 
 /** One clock per live answer. Only the draw pass reads its changing value. */
 @Composable
@@ -46,18 +70,24 @@ internal fun rememberGhostWriter(
     text: String,
     streaming: Boolean,
     enabled: Boolean,
+    links: List<IntRange> = emptyList(),
     onStart: (() -> () -> Unit)? = null
 ): GhostWriter? {
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val animate = enabled && scale > 0f
-    val clock = remember(identity) { GhostClock() }
+    val delivery = LocalGhostDelivery.current
+    val clock = rememberSaveable(identity, saver = clockSaver) { GhostClock().apply { this.streaming = delivery?.waiting == true } }
     val reveal = remember(clock, text, streaming, animate) {
         when {
             !animate || !streaming && !clock.streaming || !text.startsWith(clock.text) -> GhostReveal.Empty
-            else -> clock.reveal.append(text, clock.text.length, clock.now)
+            else -> clock.reveal.append(text, maxOf(clock.restored, clock.text.length), clock.now)
         }
     }
     SideEffect {
+        // A new child (citation split, details, remounted page) must not
+        // replay the delivery after this writer has claimed it.
+        if (text.isNotEmpty()) delivery?.waiting = false
+        clock.restored = 0
         clock.text = text
         clock.streaming = streaming
         clock.reveal = reveal
@@ -73,7 +103,7 @@ internal fun rememberGhostWriter(
             finish?.invoke()
         }
     }
-    return remember(clock, reveal) { GhostWriter(text, reveal) { clock.frame.longValue } }
+    return remember(clock, reveal, links) { GhostWriter(text, reveal, links) { clock.frame.longValue } }
 }
 
 private class GlyphMask {
@@ -122,10 +152,31 @@ private fun glyphBoxes(result: TextLayoutResult, writer: GhostWriter, start: Int
     val text = result.layoutInput.text.text
     val first = maxOf(start, writer.reveal.first)
     var source = minOf(writer.source.length, end) - 1
+    // A newly completed [docs](https://example.org/docs) must not grab the
+    // already visible label from the URL. Literal code still paints verbatim.
+    val hidden = if (writer.links.isEmpty() || text.length == end - start && writer.source.regionMatches(start, text, 0, text.length)) {
+        emptyList()
+    } else {
+        writer.links.asReversed().asSequence().takeWhile { it.last >= first }.mapNotNull { range ->
+            if (range.first >= end || writer.source.getOrNull(range.first) != '[') return@mapNotNull null
+            val delimiter = writer.source.indexOf("](", range.first)
+            if (delimiter in range) delimiter..range.last else null
+        }.toList()
+    }
+    var nextHidden = 0
     return buildList {
         for (i in text.indices.reversed()) {
             if (source < first) break
-            while (source >= first && writer.source[source] != text[i]) source--
+            while (source >= first) {
+                while (nextHidden < hidden.size && source < hidden[nextHidden].first) nextHidden++
+                if (nextHidden < hidden.size && source <= hidden[nextHidden].last) {
+                    source = hidden[nextHidden++].first - 1
+                } else if (writer.source[source] == text[i]) {
+                    break
+                } else {
+                    source--
+                }
+            }
             if (source < first) break
             if (!text[i].isWhitespace()) {
                 val bounds = result.getBoundingBox(i)

@@ -1648,6 +1648,7 @@ private fun VoiceChatSessionScreen(
                     profiles = profiles.filter { it.enabled },
                     selectedProfileId = selectedProfile?.uid,
                     captions = captions,
+                    responseAnimation = features.responseAnimation,
                     quickReplies = quickReplies && retainedRunId != ASSISTANT_SPEECH_PREFIX,
                     translationTextSize = translationTextSize,
                     bilingualTranslation = bilingualTranslation,

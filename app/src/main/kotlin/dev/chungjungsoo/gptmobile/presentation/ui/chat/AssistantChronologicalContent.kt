@@ -31,7 +31,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class PreparedAssistantDisplay(val thinking: String = "", val citationText: String = "", val response: String = "", val outputLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null, val privacyProtectedValues: List<String> = emptyList()) {
+internal data class PreparedAssistantDisplay(val thinking: String = "", val citationText: String = "", val response: String = "", val outputLineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage? = null, val privacyProtectedValues: List<String> = emptyList(), val streaming: Boolean = false) {
     fun traceOwner(owner: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?) = owner?.copy(
         origin = outputLineage?.origin ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.UNKNOWN,
         invocationId = outputLineage?.invocationId
@@ -197,10 +197,13 @@ internal fun AssistantChronologicalContent(
                         AssistantTimelineItemType.TEXT -> if (combinedManifest == null && originalSource == null) {
                             // Keep text and its protection evidence on the same prepared snapshot.
                             val displayBody = assistantTextForDisplay(item, debugMode)
-                            val latestBody = rememberUpdatedState(Triple(displayBody, item.outputLineage, privacyProtectedValues))
+                            // A terminal status can arrive while the last text is still being
+                            // prepared. Publish both together so the last delta keeps its fade.
+                            val latestBody = rememberUpdatedState(Triple(displayBody, item.outputLineage, privacyProtectedValues) to isLoading)
                             val preparedDisplay by produceState(PreparedAssistantDisplay(), combinedWording != null) {
-                                snapshotFlow { latestBody.value }.prepareConflatedRender { (body, lineage, protection) ->
-                                    withContext(Dispatchers.Default) { prepareAssistantDisplay(body, combinedWording != null, protection).copy(outputLineage = lineage) }
+                                snapshotFlow { latestBody.value }.prepareConflatedRender { (input, live) ->
+                                    val (body, lineage, protection) = input
+                                    withContext(Dispatchers.Default) { prepareAssistantDisplay(body, combinedWording != null, protection).copy(outputLineage = lineage, streaming = live) }
                                 }.collect { value = it }
                             }
                             val displayProtection = preparedDisplay.privacyProtectedValues.filter(privacyProtectedValues::contains)
@@ -237,9 +240,9 @@ internal fun AssistantChronologicalContent(
                                             }
                                         } else {
                                             if (requiresPagedAssistantResponse(response.length)) {
-                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = isLoading, animateStreaming = animateResponse)
+                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = preparedDisplay.streaming, animateStreaming = animateResponse)
                                             } else {
-                                                val split = !isLoading && (splitForPassageIndicators || debugSettings.researchFeature.articleCards)
+                                                val split = !preparedDisplay.streaming && (splitForPassageIndicators || debugSettings.researchFeature.articleCards)
                                                 val blocks = if (split) {
                                                     val prepared by produceState<PreparedResearchBlocks?>(null, response, splitForPassageIndicators) {
                                                         value = withContext(Dispatchers.Default) {
@@ -253,7 +256,7 @@ internal fun AssistantChronologicalContent(
                                                 // A pending citation scan or one unchanged block must not
                                                 // unmount the reply and replay it on the last token.
                                                 if (blocks == null || blocks.singleOrNull()?.text == response) {
-                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = isLoading, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
+                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = preparedDisplay.streaming, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
                                                     if (blocks != null) passageIndicators(response)
                                                 } else {
                                                     blocks.forEachIndexed { blockIndex, block ->

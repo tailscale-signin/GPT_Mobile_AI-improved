@@ -19,6 +19,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,6 +41,55 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class ChatScrollInputTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun shortHistoryDragRequiresLiveOutputAndActualTranscriptMovement() {
+        var streaming by mutableStateOf(false)
+        var detaches = 0
+        lateinit var dispatcher: NestedScrollDispatcher
+        lateinit var state: LazyListState
+        var distance = 0f
+        compose.setContent {
+            state = rememberLazyListState(initialFirstVisibleItemIndex = 1)
+            dispatcher = remember { NestedScrollDispatcher() }
+            val child = remember { object : NestedScrollConnection {} }
+            distance = with(LocalDensity.current) { 32.dp.toPx() }
+            val input = rememberChatScrollInput(
+                state,
+                touchSlop = with(LocalDensity.current) { 48.dp.toPx() },
+                streamingTouchSlopPx = LocalViewConfiguration.current.touchSlop.takeIf { streaming },
+                onDetach = { detaches++ },
+                onFollow = {}
+            )
+            LazyColumn(
+                Modifier.width(240.dp).height(180.dp).then(input.modifier).nestedScroll(child, dispatcher).testTag("reader"),
+                state = state
+            ) {
+                item { Spacer(Modifier.height(480.dp)) }
+                item { Spacer(Modifier.size(1.dp)) }
+            }
+        }
+        val reader = compose.onNodeWithTag("reader")
+        reader.performTouchInput { swipeDown(startY = centerY, endY = centerY + distance, durationMillis = 800) }
+        compose.runOnIdle {
+            assertTrue(state.canScrollForward)
+            assertEquals(0, detaches)
+            streaming = true
+        }
+        reader.performTouchInput { down(center) }
+        compose.runOnIdle {
+            // The child consumed the entire gesture. The transcript did not move.
+            val delta = Offset(0f, distance)
+            dispatcher.dispatchPreScroll(delta, NestedScrollSource.UserInput)
+            dispatcher.dispatchPostScroll(delta, Offset.Zero, NestedScrollSource.UserInput)
+            assertEquals(0, detaches)
+        }
+        reader.performTouchInput { up() }
+        reader.performTouchInput { swipeDown(startY = centerY, endY = centerY + distance, durationMillis = 800) }
+        compose.runOnIdle { assertEquals(1, detaches) }
+        // A long drag crosses both thresholds but expresses just one detach.
+        reader.performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(2, detaches) }
+    }
 
     @Test fun deliberateDownwardInputAtTheBottomReattachesEvenWhenNoPixelsAreConsumed() {
         var following by mutableStateOf(false)

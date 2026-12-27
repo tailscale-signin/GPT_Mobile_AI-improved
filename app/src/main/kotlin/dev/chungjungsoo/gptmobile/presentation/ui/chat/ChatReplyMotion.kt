@@ -24,6 +24,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -233,6 +234,7 @@ internal fun ChatReplyPresentation(
     onDebugChange: (Boolean) -> Unit,
     icon: @Composable () -> Unit,
     origin: @Composable () -> Unit = {},
+    delivery: GhostDelivery? = null,
     answer: @Composable () -> Unit
 ) {
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
@@ -247,7 +249,9 @@ internal fun ChatReplyPresentation(
     val awaitingText = !delivered && !hasError && input.runStatus == AgentRunStatus.COMPLETED && !input.answerVisible
     val feed = if (awaitingText || pending && projected.groups.isEmpty()) session.lastVisible ?: projected else projected
     val outgoing = remember(session, delivered) { if (delivered) session.lastVisible else null }
-    val streamed = remember(session, delivered) { session.streamed }
+    // A live answer or a new one-shot delivery already paints its own letters.
+    // A second entry fade here would hide the first 200 ms of that reveal.
+    val streamed = remember(session, delivered) { session.streamed || delivery != null }
     SideEffect { session.observe(feed, input.answerVisible, pending || awaitingText) }
     val merge = remember(session, delivered) { Animatable(if (outgoing != null && motion && animate) 0f else 1f) }
     var merging by remember(merge) { mutableStateOf(merge.value < 1f) }
@@ -303,6 +307,6 @@ internal fun ChatReplyPresentation(
     // Keep the answer mounted throughout the transition, including any existing selection.
     val entry = if (merging && !streamed) Modifier.graphicsLayer { alpha = answerEntryAlpha(merge.value) } else Modifier
     Box(Modifier.fillMaxWidth().then(entry)) {
-        answer()
+        CompositionLocalProvider(LocalGhostDelivery provides delivery, content = answer)
     }
 }

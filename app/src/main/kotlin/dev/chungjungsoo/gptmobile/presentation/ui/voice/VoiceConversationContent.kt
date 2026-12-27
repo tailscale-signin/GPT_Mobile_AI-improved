@@ -99,6 +99,11 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPrompt
 import dev.chungjungsoo.gptmobile.data.voice.microphoneAction
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.GhostWriter
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostText
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberGhostWriter
 
 internal data class VoiceConversationUiState(
     val profileName: String,
@@ -144,7 +149,8 @@ internal data class VoiceConversationUiState(
     val quickReplies: Boolean = true,
     val translationTextSize: Int = 36,
     val bilingualTranslation: Boolean = true,
-    val portugueseSetupRequired: Boolean = false
+    val portugueseSetupRequired: Boolean = false,
+    val responseAnimation: Boolean = true
 )
 
 internal class VoiceConversationActions(
@@ -266,6 +272,15 @@ private fun VoiceTranslationSource(prompt: VoiceTranslationPrompt?, timing: Voic
     }
 }
 
+/** Keep one clock across the inline and full-screen layouts, including while captions are hidden. */
+@Composable
+internal fun rememberTranslationWriter(session: VoiceState, enabled: Boolean): GhostWriter? = rememberGhostWriter(
+    identity = session.captionPresentationId,
+    text = session.reply,
+    streaming = session.awaitingReply && !session.replyComplete,
+    enabled = enabled && session.reply.isNotBlank() && LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
+)
+
 @Composable
 private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Boolean, modifier: Modifier, visible: Boolean = true) {
     val current = state.session
@@ -275,6 +290,7 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
             previous = VoiceState(reply = current.reply, readingDetails = current.readingDetails, replyComplete = true, captionPresentationId = current.captionPresentationId)
         }
     }
+    val writer = if (state.translationMode) rememberTranslationWriter(current, visible && state.responseAnimation) else null
     if (!visible) return
     val display = current.takeIf { it.reply.isNotBlank() } ?: previous ?: return
     if (state.translationMode) {
@@ -295,14 +311,22 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
                                 Text(it, style = MaterialTheme.typography.bodyLarge)
                             }
                         }
-                        Text(display.reply, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp))
+                        val ghost = rememberGhostText(0, display.reply.length, writer)
+                        Text(display.reply, ghost.modifier, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), onTextLayout = ghost.layout)
                     }
                 }
             }
         }
         Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(display.reply, Modifier.testTag("voice_caption_text"), style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), color = MaterialTheme.colorScheme.onSurface)
+            val ghost = rememberGhostText(0, display.reply.length, writer)
+            Text(
+                display.reply,
+                Modifier.testTag("voice_caption_text").then(ghost.modifier),
+                style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                onTextLayout = ghost.layout
+            )
             TextButton(onClick = { fullScreen = true }) { Text("Full screen") }
         }
     } else {

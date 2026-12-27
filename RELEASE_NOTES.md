@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Watch new replies and live translations fade in letter by letter. Scroll up to read earlier messages and return to the bottom to follow along.
 - Ask for a working menu, popup, settings panel or website mockup in chat. Try the controls, request a revision and export the design as HTML, Compose or JSON.
 - Tap a highlight to isolate its colour, then tap again to return. Favourites shows every saved colour and opens the matching passage.
 - Open 3D Studio Alpha to inspect and save GLB files in chat. Use OpenRouter for text or photo generation, or run TRELLIS.2 and Blender through the paired Windows Gateway.

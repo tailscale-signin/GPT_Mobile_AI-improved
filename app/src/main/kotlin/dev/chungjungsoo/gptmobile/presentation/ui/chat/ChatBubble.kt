@@ -534,7 +534,9 @@ fun OpponentChatBubble(
                         toolEvents = toolEvents,
                         runStatus = agentRun?.status,
                         active = isLoading,
-                        answerVisible = !holdGitHubAnswer && displayedText.isNotBlank(),
+                        // GitHub's projection already withholds unverified text. A
+                        // visible primary stream must not get a second entry fade.
+                        answerVisible = displayedText.isNotBlank(),
                         answer = displayedText.takeIf { !isLoading },
                         wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
                         privateValues = privacyProtectedValues,
@@ -544,6 +546,7 @@ fun OpponentChatBubble(
                     val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
                     ChatReplyPresentation(
                         identity = previewIdentity ?: contentIdentity,
+                        delivery = rememberGhostDelivery(contentIdentity, pending, displayedText.isNotBlank()).takeUnless { isError || statusOnly },
                         input = previews,
                         combined = combinedPreview,
                         events = previewEvents,
@@ -584,7 +587,7 @@ fun OpponentChatBubble(
                                 privacyProtectedValues = privacyProtectedValues.takeIf { voiceRichText == displayedText }.orEmpty(),
                                 selectedModel = agentRun?.modelSnapshot,
                                 outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
-                                animateResponse = debugSettings.responseAnimation && !hasFinalGitHubAnswer,
+                                animateResponse = debugSettings.responseAnimation,
                                 timeline = if (voicePresentation) contentTimeline.filter { it.type != AssistantTimelineItemType.TEXT && it.type != AssistantTimelineItemType.THINKING } else contentTimeline,
                                 proseColor = if (hasFinalGitHubAnswer) {
                                     finalGitHubColor

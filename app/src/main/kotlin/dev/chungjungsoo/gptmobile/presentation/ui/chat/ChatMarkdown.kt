@@ -147,7 +147,8 @@ private data class MarkdownRenderRequest(
     val outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?,
     val githubReferences: GitHubAssistantReferenceContext?,
     val sharedCacheAllowed: Boolean,
-    val combinedResponse: Boolean
+    val combinedResponse: Boolean,
+    val syntheticSuffix: String
 )
 
 private data class PreparedChatMarkdown(
@@ -161,6 +162,7 @@ private data class PreparedChatMarkdown(
     val renderer: SettledMarkdownRenderer? = null,
     val featured: List<FeaturedReference> = emptyList(),
     val live: Boolean = false,
+    val syntheticSuffix: String = "",
     val rendererMayBeShared: Boolean = false,
     val demo: PreparedUiDemo? = null
 )
@@ -201,7 +203,8 @@ fun ChatMarkdown(
     modifier: Modifier = Modifier,
     minimumPendingHeight: Dp = 0.dp,
     onContentDrawn: (() -> Unit)? = null,
-    adaptiveAnswerLength: Int? = null
+    adaptiveAnswerLength: Int? = null,
+    syntheticSuffix: String = ""
 ) {
     val visible = content
     ResponseDocument(contentIdentity) {
@@ -211,7 +214,7 @@ fun ChatMarkdown(
             val wasComplete = remember(contentIdentity) { !streaming }
             Box(Modifier.fillMaxWidth().chatAnswerFeedback(), contentAlignment = Alignment.TopCenter) {
                 AdaptiveAnswerTypography(visible, adaptiveAnswerLength.takeIf { wasComplete && !streaming }) {
-                    ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && LocalReadingMotionEnabled.current, proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.fillMaxWidth().then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
+                    ChatMarkdownContent(syntheticSuffix = syntheticSuffix, content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !reading.reduceDecorativeEffects && LocalReadingMotionEnabled.current, proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = readingWidth.fillMaxWidth().then(modifier), minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
                 }
             }
         }
@@ -221,6 +224,7 @@ fun ChatMarkdown(
 @OptIn(FlowPreview::class)
 @Composable
 private fun ChatMarkdownContent(
+    syntheticSuffix: String,
     content: String,
     contentIdentity: Any = content,
     memoryValues: List<String> = emptyList(),
@@ -237,6 +241,8 @@ private fun ChatMarkdownContent(
     onContentDrawn: (() -> Unit)? = null
 ) {
     val completeContent = LocalCompleteMarkdownContent.current
+    val delivery = LocalGhostDelivery.current
+    val livePreview = remember(contentIdentity) { streaming || delivery?.waiting == true }
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val clipboardContext = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -262,7 +268,7 @@ private fun ChatMarkdownContent(
     val privateSession by dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.privateSession.collectAsStateWithLifecycle()
     val sharedCacheAllowed = LocalUiDemoHost.current?.privateMode != true && !privatePresentation && !privateSession && !dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.privateSessionActive
     val latestRequest = rememberUpdatedState(
-        MarkdownRenderRequest(content, streaming, memoryValues, provenance, wording, outputTrace, LocalGitHubAssistantReferences.current, sharedCacheAllowed, structure != null)
+        MarkdownRenderRequest(content, streaming, memoryValues, provenance, wording, outputTrace, LocalGitHubAssistantReferences.current, sharedCacheAllowed, structure != null, syntheticSuffix)
     )
     LaunchedEffect(contentIdentity, formattingAttempt) {
         // Finish each in-flight render and retain only the latest pending delta.
@@ -334,6 +340,7 @@ private fun ChatMarkdownContent(
                         PreparedChatMarkdown(parsed, combined, memoryHighlightRanges(combined, request.memoryValues), ProfileSpanIndex(profileSpans), dev.chungjungsoo.gptmobile.data.research.researchHash(request.content), Regex("""\[[^\]\n]*]\([^)\n]+\)|https?://[^\s<>]+""").findAll(combined).map { it.range }.toList()).copy(
                             renderer = renderer,
                             live = request.streaming,
+                            syntheticSuffix = request.syntheticSuffix,
                             featured = if (request.combinedResponse && !request.streaming) featuredReferences(combined, request.content, mapped?.second, request.wording) else emptyList(),
                             rendererMayBeShared = !request.streaming && request.sharedCacheAllowed,
                             demo = if (request.streaming) null else PreparedUiDemo.prepare(combined)
@@ -362,6 +369,11 @@ private fun ChatMarkdownContent(
             } else {
                 trace
             }
+            // The initial plain preview is already showing the newest text.
+            // Never replace it with an older prefix after a slow first parse.
+            // Once a tree is visible, keep accepting successive live snapshots.
+            val latest = latestRequest.value
+            if (latest != request && (!latest.streaming || rendered.contentDigest == null && latest.content != request.content)) return@collect
             rendered = prepared.copy(outputTrace = preparedOwner)
         }
     }
@@ -390,11 +402,15 @@ private fun ChatMarkdownContent(
     // Use one timeline for the initial plain preview and its prepared Markdown.
     // Completion can precede preparation of the last delta, so follow the displayed snapshot.
     val preview = renderedDigest == null || formattingFailed
+    // A page's synthetic closing fence moves on every append. It is layout
+    // syntax, not part of the stream. Keep source offsets before it unchanged.
+    val writerText = if (preview) content.removeSuffix(syntheticSuffix) else combinedMarkdown.removeSuffix(rendered.syntheticSuffix)
     val writer = rememberGhostWriter(
         contentIdentity,
-        if (preview) content else combinedMarkdown,
+        writerText,
         if (preview) streaming else rendered.live,
-        animateStreaming
+        animateStreaming,
+        links = if (preview) emptyList() else rendered.sourceLinkRanges
     ) {
         dev.chungjungsoo.gptmobile.data.diagnostics.RenderingEffectDiagnostics.enter(
             dev.chungjungsoo.gptmobile.data.diagnostics.RenderingEffectDiagnostics.Effect.STREAMING_FADE
@@ -888,7 +904,9 @@ private fun ChatMarkdownContent(
                     }
                 } else {
                     Column {
-                        if (awaitingContent && streaming && content.isNotBlank()) {
+                        // Completion must not replace an already visible preview with
+                        // an empty Markdown tree while final formatting catches up.
+                        if (awaitingContent && (streaming || livePreview) && content.isNotBlank()) {
                             // Show the current display text while the Markdown parser prepares
                             // the same snapshot. Never display provider reasoning here.
                             val visible = remember(content) {

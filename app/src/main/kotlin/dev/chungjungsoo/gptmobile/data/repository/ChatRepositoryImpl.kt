@@ -6963,7 +6963,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         val unavailableConnections = mutableListOf<String>()
         val synthesisRun = runId.startsWith("combined-synthesis:")
-        val sourceAcquisitionRequested = explicitWebSearch || chatToolConfig?.research?.let { selection ->
+        val researchAcquisitionRequested = chatToolConfig?.research?.let { selection ->
             selection.researchToggle &&
                 selection.depth > 0 &&
                 !synthesisRun &&
@@ -6971,7 +6971,9 @@ class ChatRepositoryImpl @Inject constructor(
                 runFeatures.isToolPluginSelected(platform.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH) &&
                 !platform.disableAllTools &&
                 !platform.disableRemoteTools
-        } == true ||
+        } == true
+        val sourceAcquisitionRequested = explicitWebSearch ||
+            researchAcquisitionRequested ||
             !synthesisRun &&
             (dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty()).required || AppAssistedSearch.requested(effectiveUserMessages) || AppAssistedSearch.inventoryRequest(effectiveUserMessages.lastOrNull()?.content.orEmpty()))
         val supportsTools = when (platform.compatibleType) {

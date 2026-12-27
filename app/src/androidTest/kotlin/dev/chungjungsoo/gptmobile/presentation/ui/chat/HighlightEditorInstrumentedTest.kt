@@ -26,15 +26,18 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
@@ -110,7 +113,23 @@ class HighlightEditorInstrumentedTest {
 
     private fun control(id: String) = compose.onNodeWithTag("highlighter_$id")
 
-    private fun field(id: String) = control(id).performScrollTo().assertIsDisplayed()
+    private fun field(id: String): SemanticsNodeInteraction {
+        val node = control(id)
+        if (id == "hue" || id == "lightness") {
+            // System IME insets can still be changing after Compose is idle.
+            compose.waitUntil(timeoutMillis = 5_000) { node.performScrollTo().isDisplayed() }
+        } else {
+            node.performScrollTo()
+        }
+        return node.assertIsDisplayed()
+    }
+
+    private fun enterHexForSliders(value: String) {
+        val hex = field("custom_hex")
+        hex.performTextReplacement(value)
+        hex.performImeAction()
+        hex.assertIsNotFocused().assertTextEquals(value)
+    }
 
     private fun tapPassageControl(action: String, index: Int) {
         // At large font scales the list may not have composed this passage yet.
@@ -626,7 +645,7 @@ class HighlightEditorInstrumentedTest {
         field("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(73f) }
         field("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(Float.NaN) }
         field("custom").performClick()
-        field("custom_hex").performTextReplacement("#FF0000")
+        enterHexForSliders("#FF0000")
         field("hue").performSemanticsAction(SemanticsActions.SetProgress) { it(Float.NaN) }
         field("lightness").performSemanticsAction(SemanticsActions.SetProgress) { it(Float.NaN) }
         control("custom_hex").assertTextEquals("#FF0000")
@@ -680,7 +699,7 @@ class HighlightEditorInstrumentedTest {
     @Test fun changingLightnessPreservesGreyUntilHueIsAdjusted() {
         mount()
         field("custom").performClick()
-        field("custom_hex").performTextReplacement("#808080")
+        enterHexForSliders("#808080")
         field("lightness").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
         control("custom_hex").assertTextEquals("#404040")
         field("hue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(120f)) }

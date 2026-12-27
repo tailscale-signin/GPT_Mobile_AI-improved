@@ -32,6 +32,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -72,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,6 +82,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -593,6 +596,7 @@ private fun ColumnScope.ColourEditor(mark: ResponseMark, history: List<Highlight
 
 @Composable
 private fun InkInput(label: String, text: String, tag: String, modifier: Modifier, onChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         BasicTextField(
@@ -602,7 +606,9 @@ private fun InkInput(label: String, text: String, tag: String, modifier: Modifie
                 .background(inkWell, RoundedCornerShape(12.dp)).border(1.dp, hairline, RoundedCornerShape(12.dp)).padding(12.dp),
             textStyle = TextStyle(color = white, fontSize = 16.sp, fontWeight = FontWeight.Bold),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+            // Release the caret so the keyboard cannot scroll the sheet back over the sliders.
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             singleLine = true,
             decorationBox = { field ->
                 Box {

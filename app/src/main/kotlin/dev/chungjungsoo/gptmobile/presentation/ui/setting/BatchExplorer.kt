@@ -120,10 +120,10 @@ private fun BatchResultsList(
         data.rows.filter { row ->
             when (filter) {
                 "Compare" -> row.id in compare
-                else -> (filter == "All" || filter == row.status) && (
-                    query.isBlank() || row.id.contains(query, true) ||
-                        row.text.contains(query, true) || prompts[row.id]?.contains(query, true) == true
-                    )
+                else -> {
+                    val found = query.isBlank() || row.id.contains(query, true) || row.text.contains(query, true) || prompts[row.id]?.contains(query, true) == true
+                    (filter == "All" || filter == row.status) && found
+                }
             }
         }
     }

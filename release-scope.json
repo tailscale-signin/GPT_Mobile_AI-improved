@@ -49,7 +49,8 @@
     "Keep citations when space is limited, skip sources in cooldown and recover interrupted page reads. The app checks tool compatibility before offering a connection.",
     "Prevent a Combined answer from crashing the reader when the display requests an invalid page size.",
     "Open charts in Overview, inspect a value in Spotlight or compare two rows in Head to head. Your selection follows you between views.",
-    "Coordinate Android build 155, Windows Gateway 18.1.8 and the six independent 1.0.1 plugins. The stable Android build remains the Latest release."
+    "Coordinate Android build 155, Windows Gateway 18.1.8 and the six independent 1.0.1 plugins. The stable Android build remains the Latest release.",
+    "Prepare and review split Batch Mode jobs at six intelligence levels, import selected Research findings, compare results and retry failed requests."
   ],
   "limitations": [
     "The pairing popup needs updated apps on the same private network, with Automatic enabled and Windows Gateway open or in the tray. A physical phone and Windows desktop still need a live pairing test. Older Gateways can use the pairing code.",

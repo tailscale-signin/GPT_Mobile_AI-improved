@@ -86,9 +86,9 @@ internal fun BatchDraftReceiver(entry: NavBackStackEntry, conversation: ChatView
         if (!loaded || !ready || transfer.pending !== request) return@LaunchedEffect
         val room = conversation.chatRoom.value
         val modeMatches = request.roomId > 0 || conversation.freshStartupDestination && startup.mode == request.mode && !startup.privacySelected
+        val unsupported = !modeMatches || room.id != request.roomId || !room.acceptsBatchDraft() || PrivacyModeStore.active()
         val reason = when {
-            !modeMatches || room.id != request.roomId || !room.acceptsBatchDraft() || PrivacyModeStore.active() ||
-                conversation.chatToolConfig.value.github != null || conversation.roomLoadError.value != null -> "This conversation cannot accept the result. Choose a regular chat."
+            unsupported || conversation.chatToolConfig.value.github != null || conversation.roomLoadError.value != null -> "This conversation cannot accept the result. Choose a regular chat."
             features?.openRouterBatchProcessing != true || request.research && features?.batchResearchEnabled() != true -> "Enable Research Mode and Batch Mode to continue."
             conversation.question.text.isNotEmpty() || conversation.selectedAttachments.value.isNotEmpty() -> "Your existing draft was kept. Clear it before importing a result."
             conversation.sendPreparation.value.isNotEmpty() || conversation.loadingStates.value.any { it != ChatViewModel.LoadingState.Idle } -> "Wait for this chat to finish before importing a result."

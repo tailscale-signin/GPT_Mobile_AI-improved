@@ -18,7 +18,10 @@ internal fun AppFeatureSettings.batchResearchEnabled(): Boolean =
     openRouterBatchProcessing && isToolPluginEnabled(ToolPluginId.DEEP_RESEARCH) && researchFeature.enabled
 
 internal fun ChatRoomV2.acceptsBatchDraft(): Boolean =
-    !isTemporary && !privacyModeLocked && !privacyModeEnabled && !isArchived &&
+    !isTemporary &&
+        !privacyModeLocked &&
+        !privacyModeEnabled &&
+        !isArchived &&
         conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED)
 
 internal data class BatchChatChoice(val id: Int, val title: String)

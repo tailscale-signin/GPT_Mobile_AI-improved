@@ -33,8 +33,10 @@ public partial class MainWindow
         var size = Ui.Select(settings, "Texture or output size", ["512", "1024", "2048"], "1024");
         var device = Ui.Select(settings, "Cycles device", ["auto", "cpu", "gpu"]);
         var frames = Ui.Select(settings, "Turntable frames", ["8", "16", "24", "48"], "24");
-        var submit = Ui.Button("Choose file and run locally", () => Run(Submit), true);
+        var jobs = new ListBox { MinHeight = 100, MaxHeight = 260 };
         var supported = new HashSet<string>();
+        Button submit = null!;
+        submit = Ui.Button("Choose file and run locally", () => Run(Submit), true);
         string Operation() => labels.FirstOrDefault(p => p.Value == operation.SelectedItem as string).Key ?? "";
         void Enable()
         {
@@ -49,7 +51,6 @@ public partial class MainWindow
         settings.Children.Add(Ui.Actions(submit, Ui.Button("Refresh engines and jobs", () => Run(Refresh))));
         settings.Children.Add(Ui.Text("Install Blender 4.3+ on this PC or set NEXUS_BLENDER to its full path. For generation, run ComfyUI on 127.0.0.1:8188 with the native TRELLIS.2 INT8 workflow weights. Turntables are capped at 1024 px. Check scale and geometry before printing.", 14, "MutedBrush"));
         page.Children.Add(Ui.Card(settings));
-        var jobs = new ListBox { MinHeight = 100, MaxHeight = 260 };
         AutomationProperties.SetName(jobs, "3D Studio jobs on this PC");
         page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Local jobs", 18, bold: true), jobs,
             Ui.Actions(Ui.Button("Save selected result", () => Run(() => Selected("save")), true),

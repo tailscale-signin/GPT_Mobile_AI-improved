@@ -69,6 +69,30 @@ class GitHubRoundPolicyTest {
         assertEquals(5, GitHubRoundPolicy.initialLaneWidth("unknown", 8, 8))
     }
 
+    @Test fun allSixReadWidthsRemainCappedAfterSuccessfulBatches() {
+        val issue = "github:selected:github_issue"
+        for (width in listOf(1, 2, 3, 4, 6, 8)) {
+            for (maximum in listOf(1, 3, 6, 8, 20)) {
+                assertEquals(minOf(width, maximum), GitHubRoundPolicy.initialLaneWidth(issue, maximum, width))
+                assertEquals(minOf(width, maximum), GitHubRoundPolicy.laneCeiling(issue, maximum, width))
+                assertEquals(maximum, GitHubRoundPolicy.laneCeiling("github:selected:github_read", maximum, width))
+            }
+        }
+        assertEquals(8, GitHubRoundPolicy.laneCeiling(issue, 20, 12))
+        assertEquals(20, GitHubRoundPolicy.laneCeiling(issue, 20, null))
+    }
+
+    @Test fun pinnedRangeReadsResolveTheirSchemaWithoutChangingArguments() {
+        val arguments = parse("""{"ranges":[{"path":"src/main.kt","start_line":1,"max_lines":40}]}""")
+        assertEquals("ranges", GitHubRoundPolicy.recoverySelector("github_read__selected", arguments))
+        assertFalse("action" in arguments)
+        assertEquals("", GitHubRoundPolicy.recoverySelector("github_issue", arguments))
+        val saved = JsonObject(arguments + ("view_cursor" to JsonPrimitive("native-only")))
+        assertEquals("", GitHubRoundPolicy.recoverySelector("github_read", saved))
+        val explicit = JsonObject(arguments + ("action" to JsonPrimitive("unsupported")))
+        assertEquals("unsupported", GitHubRoundPolicy.recoverySelector("github_read", explicit))
+    }
+
     @Test fun sourceReplayIsPreservedUntilWithinTenPercentOfItsMeasuredLimit() {
         assertTrue(GitHubRoundPolicy.keepReplay(900, 1000))
         assertFalse(GitHubRoundPolicy.keepReplay(901, 1000))

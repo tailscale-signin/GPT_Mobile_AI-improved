@@ -109,14 +109,7 @@ internal class GitHubVerifiedSession(
     private val issueIntake = GitHubIssueRemediation.requested(task)
     private val issueRepair = issueIntake && GitHubIssueRemediation.repairsRequested(task)
     private val placeIssues = issueIntake && GitHubIssueIntent.latestIssueBranch(task)
-    private val issueWidth = when (issueEffort) {
-        IntelligenceEffort.INSTANT -> 1
-        IntelligenceEffort.FAST -> 2
-        IntelligenceEffort.BALANCED, null -> 3
-        IntelligenceEffort.DEEP -> 4
-        IntelligenceEffort.PRO -> 6
-        IntelligenceEffort.ULTRA -> 8
-    }
+    private val issueWidth get() = GitHubIssueQueue.evaluateWidth(issueEffort, inputLimit())
     private var initialLookupIssued = false
     private var executionCorrectionAttempted = false
     private var correctionProgress: Set<String> = emptySet()
@@ -1847,7 +1840,7 @@ internal class GitHubVerifiedSession(
                     tool.modelVisible && evidence.trustsTool(tool.name) && authorizedTools.ifEmpty { tools }.any { it.name == tool.name && it.modelVisible }
                 }
                 val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
-                val capacity = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = 8)
+                val capacity = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = issueWidth)
                 val placement = if (placeIssues) {
                     GitHubReviewComparison.plan(task, trusted, receipts, authorizedTools.ifEmpty { trusted }, acquireSource = false, bindSourceOnly = true)
                 } else {
@@ -1863,7 +1856,7 @@ internal class GitHubVerifiedSession(
                             add(first)
                         }
                     }
-                    if (issueRepair && capacity > size) addAll(issueReads(trusted, exchanges, receipts, reserve))
+                    if (issueRepair && capacity > size) addAll(issueReads(trusted, exchanges, receipts, reserve, planned = size))
                 }.distinctBy { it.callId }.take(capacity)
                 if (reads.isNotEmpty()) {
                     validatePublication()
@@ -1888,19 +1881,20 @@ internal class GitHubVerifiedSession(
         exchanges: List<AgentToolExchange>,
         receipts: Map<String, JsonObject>,
         reserve: Int,
-        single: Boolean = false
+        single: Boolean = false,
+        planned: Int = 0
     ): List<ProviderEvent.ToolCall> {
         if (receipts.isEmpty() || tools.isEmpty() || !issueRepair || GitHubTaskContinuity.offlineEvidence(task)) return emptyList()
         val work = evidence.issueRemediation(task) ?: return emptyList()
         if (work.closureOnly || work.groups.isEmpty()) return emptyList()
         val repository = (work.cohort["repository"] as? JsonPrimitive)?.contentOrNull ?: return emptyList()
-        val width = issueWidth.coerceAtMost((inputLimit() / 2048).coerceAtLeast(1))
-        val capacity = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve + 1, requested = if (single) 1 else width)
+        val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
+        val available = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve + planned, requested = Int.MAX_VALUE)
+        val capacity = queue.intakeCapacity(available, if (single) 1 else issueWidth - planned)
         if (capacity == 0) return emptyList()
         val prior = exchanges.flatMap { it.calls }.filter {
             it.name.githubOperationFamily() == "github_issue" && it.arguments["action"] == JsonPrimitive("context")
         }.mapNotNull { (it.arguments["issue_number"] as? JsonPrimitive)?.intOrNull }.toSet()
-        val queue = GitHubIssueQueue(work.cohort, work.previous, receipts.values)
         return queue.pending(capacity, prior).mapNotNull { id ->
             val route = GitHubLookupRoute.Request(GitHubLookupRoute.ISSUE, id, null, null, newestFirst = false, filesOnly = false, patches = false)
             val read = route.firstRead(tools, repository, branch = null, verifyLive = true) ?: return@mapNotNull null

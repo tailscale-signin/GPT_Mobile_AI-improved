@@ -474,6 +474,7 @@
     "scripts/play_delivery/check_bundle.py",
     "scripts/play_delivery/test_bundle.py",
     "scripts/play_delivery/test_native.py",
+    "scripts/prepare_emulator_ui.py",
     "scripts/prepare_kokoro_native_host.py",
     "scripts/qualify_device_performance.py",
     "scripts/run_release0950_acceptance.sh",
@@ -648,6 +649,7 @@
       "ProviderAttachmentEncoder.kt",
       "ProviderRouteCapacity.kt",
       "ProviderSessionDispatcher.kt",
+      "ProviderToolBatchPolicy.kt",
       "ReasoningRepairPolicy.kt",
       "RequestConstraints.kt"
     ],
@@ -1475,6 +1477,7 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider": [
       "LiteRtLmAdapterTest.kt",
+      "OpenRouterGitHubEffortTest.kt",
       "OpenRouterTurnReasoningTest.kt",
       "OpenRouterTurnRoutingTest.kt",
       "ProviderAdaptersTest.kt",
@@ -1489,6 +1492,7 @@
       "GitHubOperationToolTest.kt",
       "GitHubResultViewsQueryTest.kt",
       "GitHubResultViewsStressTest.kt",
+      "GitHubSixLevelIssueTest.kt",
       "LocalDelegationCoordinatorTest.kt",
       "McpAgentToolAvailabilityTest.kt",
       "McpMarketplacePresetTest.kt",
@@ -2018,7 +2022,10 @@
     ],
     "scripts/validation": [
       "check_photo_live.py",
-      "github_issue_metrics.py"
+      "github_issue_metrics.py",
+      "intelligence_contracts_host.py",
+      "issue_intelligence_host.py",
+      "issue_remediation_host.py"
     ],
     "unreal/NexusLink": [
       "NexusLink.uplugin",

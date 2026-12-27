@@ -184,10 +184,11 @@ internal class GitHubResultViews(
         if (retained > capacityBytes) return compressed(scope, upstream, operation, modelName, value, request, pageBytes, display, capture, compactProjection = compactOverflow)
         val entry = Entry(scope, operation, modelName, fragments, metadata, lastContinuations, now() + 10 * 60_000, retained.toInt(), upstream.isError, upstream.errorCode, pageBytes, context, sourceRecovery, sourceSha256 = GitHubRepositoryStateStore.digest(value.toString()), sourceCallId = upstream.callId, compactProjection = compactOverflow, querySource = querySource, queryCharacters = queryText?.length ?: 0)
         if (ReplayJsonBytes.countUpTo(small, pageBytes) <= pageBytes) {
-            authorize(entry, small)
-            store(id, entry, capture)
             val visible = sourceCorrection?.let { JsonObject(small + mapOf("correction_call" to it, "recovery_action" to JsonPrimitive("RECOVER_SOURCE_EVIDENCE"))) }
-                ?.takeIf { it.toString().encodeToByteArray().size <= pageBytes } ?: small
+                ?.takeIf { it.toString().encodeToByteArray().size <= pageBytes }
+                ?: if (operation == "github_issue" && display != value) issueBodyContinuation(id, entry, small, value) else small
+            authorize(entry, visible)
+            store(id, entry, capture)
             return upstream.copy(
                 content = ToolResultContent.Json(visible),
                 executionReceipt = JsonObject(
@@ -221,6 +222,40 @@ internal class GitHubResultViews(
             retainedContent = upstream.retainedContent ?: upstream.content,
             executionReceipt = receipt
         )
+    }
+
+    /** A body preview can end in the middle of a stored string fragment.
+     * Align it with the nearest exact boundary so the next local page begins
+     * with the first unread character. Recovery still opens the whole original. */
+    private fun issueBodyContinuation(id: String, entry: Entry, page: JsonObject, original: JsonElement): JsonObject {
+        val data = page["data"] as? JsonObject ?: return page
+        if (data["body_truncated"] != JsonPrimitive(true) || entry.originalError || entry.compactProjection) return page
+        val preview = (data["body_preview"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return page
+        val issue = (original as? JsonObject)?.get("issue") as? JsonObject ?: return page
+        val body = (issue["body"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return page
+        if (issue["number"] != entry.context["issue_number"] || !body.startsWith(preview) || body.length <= preview.length) return page
+        for (index in entry.fragments.indices.reversed()) {
+            val fragment = entry.fragments[index]
+            if (fragment["pointer"] != JsonPrimitive("/issue/body") || fragment["total_characters"] != JsonPrimitive(body.length)) continue
+            val start = (fragment["offset"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..preview.length } ?: continue
+            val aligned = JsonObject(
+                data + buildJsonObject {
+                    put("body_preview", preview.take(start))
+                    put("body_preview_end", start)
+                    put("body_recovery", "Follow continuation_call for /issue/body from this UTF-16 offset. Stop when body_characters is reached.")
+                }
+            )
+            val candidate = JsonObject(
+                page + buildJsonObject {
+                    put("data", aligned)
+                    put("local_page_complete", false)
+                    put("continuation_call", savedCall(entry.modelName, "$id:$index:${entry.pageBytes}"))
+                    put("continuation_options", savedOptions(entry.modelName, id, index, entry.pageBytes, entry.pageBytes))
+                }
+            )
+            if (ReplayJsonBytes.countUpTo(candidate, entry.pageBytes) <= entry.pageBytes) return candidate
+        }
+        return page
     }
 
     /** Fit optional recipes after rows and pagination. Only shorten a body when
@@ -591,7 +626,7 @@ internal class GitHubResultViews(
         if (sourceAction.isNotBlank()) {
             put("saved_view_source_action", sourceAction)
             put("saved_view_evidence_kind", dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidence.kind(entry.operation, sourceAction).name)
-            put("saved_view_source_arguments", JsonObject(entry.context.filterKeys { it in setOf("action", "owner", "repo", "ref", "branch", "commit_sha", "head_sha", "expected_head_sha", "run_id", "run_attempt", "job_id", "page", "per_page", "start_line", "end_line", "start_offset") } + ("action" to JsonPrimitive(sourceAction))))
+            put("saved_view_source_arguments", JsonObject(entry.context.filterKeys { it in setOf("action", "owner", "repo", "ref", "branch", "commit_sha", "head_sha", "expected_head_sha", "run_id", "run_attempt", "job_id", "issue_number", "page", "per_page", "start_line", "end_line", "start_offset") } + ("action" to JsonPrimitive(sourceAction))))
         }
         if (entry.operation == "github_context" &&
             (
@@ -1365,7 +1400,7 @@ internal class GitHubResultViews(
             "owner", "repo", "commit_sha", "action", "query", "mode", "path_prefix",
             "file_extension", "path_suffix", "case_sensitive", "fuzzy_match", "fuzzy_threshold",
             "min_lines", "max_lines", "context_lines", "max_new_blobs", "batch_size",
-            "index_cursor", "search_id", "path", "ranges", "start_line", "end_line", "pull_number",
+            "index_cursor", "search_id", "path", "ranges", "start_line", "end_line", "pull_number", "issue_number",
             "response_detail", "page", "per_page", "ref", "branch", "head_sha", "base_sha", "expected_head_sha", "expected_base_sha",
             "workflow_id", "run_id", "run_attempt", "job_id"
         )

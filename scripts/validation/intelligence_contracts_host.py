@@ -74,7 +74,12 @@ def main():
         'network/ProviderReportedCharge.kt', 'network/ProviderServingRouteEvidence.kt', 'network/ProviderRequestIdentity.kt',
         'github/GitHubFinalOutput.kt', 'github/GitHubRequestMaterial.kt', 'github/GitHubTaskContractJournal.kt', 'workspace/WorkspaceEvidenceConflict.kt', 'benchmark/BenchmarkAnswerContract.kt', 'benchmark/BenchmarkRainConcepts.kt',
         'benchmark/BenchmarkValidation.kt', 'benchmark/BenchmarkToolAssessment.kt', 'benchmark/BenchmarkFinalRepair.kt',
-        'benchmark/IntelligenceBenchmark.kt', 'benchmark/BenchmarkIntelligenceFixtures.kt', 'benchmark/BenchmarkScorePopulation.kt'
+        'benchmark/IntelligenceBenchmark.kt', 'benchmark/BenchmarkIntelligenceFixtures.kt', 'benchmark/BenchmarkScorePopulation.kt',
+        'agent/SafetyCriticalIntent.kt', 'agent/AnswerBlockRepair.kt', 'agent/ChartIntelligence.kt',
+        'agent/ReviewedAnswerRevision.kt', 'agent/ToolProgressTracker.kt', 'conversation/ConversationSubject.kt',
+        'model/AnswerDatasetProjection.kt', 'model/AdaptiveAnswerLayout.kt', 'model/DeclarativeDiagram.kt',
+        'model/TimelinePanels.kt', 'model/UiDemoIntent.kt', 'model/UiDemoProjection.kt', 'model/UiDemoSpec.kt',
+        'model/VisualFenceAdapter.kt', 'benchmark/BenchmarkMultilingualDiagnostic.kt'
     ]
     for path in whole_owners:
         whole(base + path)
@@ -99,6 +104,13 @@ def main():
     }
     declarations['ScorePolicy.kt'] = header('benchmark') + declaration('benchmark/UnifiedProfileBenchmarkScore.kt', '@Serializable\nenum class UnifiedBenchmarkCategory', '\n/** Operational') + '\ninternal object UnifiedProfileBenchmarkSuite {\n' + declaration('benchmark/UnifiedProfileBenchmarkSuite.kt', '    val toolCaseIds', '\n    fun cases') + '\n}\n' + declaration('benchmark/BenchmarkCoverage.kt', 'internal fun benchmarkPlannedMeasuredTrials(', '\n/** Older runners')
     declarations['BenchmarkHashes.kt'] = declarations['BenchmarkHashes.kt'].replace('import_placeholder', '')
+    declarations['ChartTurn.kt'] = header('agent') + 'internal object ChartTurn {\n' + declaration('agent/ChartTurn.kt','    fun evidence(exchanges:')
+    declarations['InstantAnswerBudget.kt'] = declaration('agent/InstantAnswerBudget.kt','package ', '    companion object') + '}\n'
+    declarations['Digest.kt'] = header('agent') + 'import java.security.MessageDigest\ninternal class IntelligenceExecutionPolicy { companion object {\n' + declaration('agent/IntelligenceExecutionPolicy.kt','        internal fun digest(value:', '\n') + '\n} }\n'
+    declarations['Transport.kt'] = header('benchmark') + declaration('benchmark/BenchmarkAcceptanceTargets.kt','internal fun benchmarkAcceptanceSuccessfulTransport(', '/** Target evidence')
+    declarations['Header.kt'] = header('network') + 'import dev.chungjungsoo.gptmobile.data.dto.openai.response.ChatCompletionChunk\n' + declaration('network/OpenAIAPIImpl.kt','internal fun openRouterHeaderChunk(', '/** Join a terminal')
+    declarations['ChatCompletionChunk.kt'] = header('dto.openai.response') + declaration('dto/openai/response/ChatCompletionChunk.kt', '@Serializable\ndata class ChatCompletionChunk(', '    @SerialName("choices")') + ')\n'
+    declarations['ToolResultContent.kt'] = header('agent') + declaration('agent/AgentContracts.kt','sealed interface ToolResultContent {', 'enum class AgentRunStatus')
     for name, body in declarations.items():
         (source / name).write_text(body)
     ports = {
@@ -123,7 +135,7 @@ interface AgentProviderSession {
 }
 data class AgentToolDefinition(val name: String, val description: String = "", val inputSchema: JsonObject)
 interface AgentTool { val definition: AgentToolDefinition; suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult }
-sealed interface ToolResultContent { data class Text(val text: String): ToolResultContent; data class Json(val value: JsonElement): ToolResultContent }
+
 data class AgentToolResult(val callId: String, val content: ToolResultContent, val isError: Boolean = false, val errorCode: String? = null, val dispatched: Boolean = true)
 data class AgentToolExchange(val calls: List<ProviderEvent.ToolCall>, val results: List<AgentToolResult>)
 class CombinedAnswerPolicy(val task: Task? = null,val requiredFormat:String?=null,val maximumWords:Int?=null,val minimumWords:Int?=null,val targetWords:Int?=null,val requestedItems:Int?=null,val singleExample:Boolean=false) {
@@ -163,6 +175,7 @@ data class BenchmarkRoundMetrics(val finishReason: String?)
 data class BenchmarkSample(val testId: String, val label: String, val category: String, val outcome: BenchmarkOutcome,
     val canonicalAnswer: String? = null, val preview: String = "", val answerTruncated: Boolean = false, val outputCharacters: Int = 0,
     val answerLength: Int? = null, val answerHash: String? = null, val workload: String = "legacy", val intelligenceAnswers: Map<String, Boolean> = emptyMap(),
+''' + declaration('benchmark/BenchmarkModels.kt', '    val providerHttpStatus: Int? = null,', '\n') + '''
     val terminalReceived: Boolean? = null, val finishReason: String? = null, val validation: BenchmarkValidationResult? = null, val assistedOutcome: BenchmarkAssistedOutcome? = null,
     val failure: BenchmarkFailure? = null, val failureCategory: String? = null, val rounds: List<BenchmarkRoundMetrics> = emptyList(),
     val warmup: Boolean = false, val dispositionOnly: Boolean = false, val toolAssessment: BenchmarkToolAssessment? = null,val invocationUsageTracked:Boolean=false) {

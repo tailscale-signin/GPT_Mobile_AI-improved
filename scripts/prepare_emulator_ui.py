@@ -161,6 +161,48 @@ def prepare(run=subprocess.run, now=time.monotonic, wait=time.sleep, ready_timeo
             'system_error_dialogs_suppressed': False}
 
 
+def drain_callbacks(shell, ready_timeout):
+    # sys.boot_completed and successful settings writes do not drain boot
+    # receivers or configuration callbacks. These platform barriers exist on
+    # both API 34 and 36; they observe work without restarting any process.
+    require_barrier(shell('am', 'wait-for-broadcast-idle', '--flush-broadcast-loopers', command_timeout=ready_timeout), BROADCAST_IDLE)
+    marker = shell('am', 'wait-for-application-barrier', command_timeout=ready_timeout)
+    application_attempts = 1
+    # Android ends its process-wide ping after 30 seconds. A cold system app can
+    # finish during the remaining readiness budget. Only a fully recognized Android
+    # progress/timeout response is eligible for one fresh read-only observation.
+    if re.fullmatch(r'(?:Waiting for application barriers, at [0-9]+ of [0-9]+\.\.\.\s+)+Gave up waiting for application barriers!', marker):
+        reject_process_errors(shell('dumpsys', 'activity', 'processes'))
+        application_attempts += 1
+        marker = shell('am', 'wait-for-application-barrier', command_timeout=ready_timeout)
+    require_barrier(marker, APPLICATION_IDLE)
+    return application_attempts
+
+
+def readiness_shell(run, now, deadline):
+    def shell(*arguments, command_timeout=10):
+        remaining = deadline - now()
+        if remaining <= 0:
+            raise TimeoutError('Emulator readiness exceeded its readiness budget')
+        result = run(['adb', 'shell', *arguments], check=True, text=True, capture_output=True, timeout=min(command_timeout, remaining))
+        if now() >= deadline:
+            raise TimeoutError('Emulator readiness exceeded its readiness budget')
+        return result.stdout.strip()
+    return shell
+
+
+def prepare_install(run=subprocess.run, now=time.monotonic):
+    """Let the cold system launcher finish binding services before a CPU-heavy APK install."""
+    started = now()
+    shell = readiness_shell(run, now, started + 60)
+    attempts = drain_callbacks(shell, 60)
+    reject_process_errors(shell('dumpsys', 'activity', 'processes'))
+    return {'schema_version': 3, 'status': 'READY', 'phase': 'install',
+            'readiness_seconds': round(now() - started, 3), 'broadcast_idle': True,
+            'application_threads_drained': True, 'application_barrier_attempts': attempts,
+            'app_under_test_changed': False, 'system_error_dialogs_suppressed': False}
+
+
 def settle_display(run=subprocess.run, now=time.monotonic, wait=time.sleep, ready_timeout=60,
                    size='640x1280', density=320, font_scale=2.0):
     if not math.isfinite(ready_timeout) or not 0 < ready_timeout <= 60:
@@ -169,28 +211,8 @@ def settle_display(run=subprocess.run, now=time.monotonic, wait=time.sleep, read
         raise ValueError('Expected display configuration must be positive and finite')
     started = now()
     deadline = started + ready_timeout
-    def shell(*arguments, command_timeout=10):
-        remaining = deadline - now()
-        if remaining <= 0:
-            raise TimeoutError('Emulator display exceeded its readiness budget')
-        result = run(['adb', 'shell', *arguments], check=True, text=True, capture_output=True, timeout=min(command_timeout, remaining))
-        if now() >= deadline:
-            raise TimeoutError('Emulator display exceeded its readiness budget')
-        return result.stdout.strip()
-    # sys.boot_completed and successful settings writes do not drain boot
-    # receivers or configuration callbacks. These platform barriers exist on
-    # both API 34 and 36; they observe work without restarting any process.
-    require_barrier(shell('am', 'wait-for-broadcast-idle', '--flush-broadcast-loopers', command_timeout=ready_timeout), BROADCAST_IDLE)
-    marker = shell('am', 'wait-for-application-barrier', command_timeout=ready_timeout)
-    application_attempts = 1
-    # Android ends its process-wide ping after 30 seconds. A cold system app can
-    # finish during the remaining display budget. Only a fully recognized Android
-    # progress/timeout response is eligible for one fresh read-only observation.
-    if re.fullmatch(r'(?:Waiting for application barriers, at [0-9]+ of [0-9]+\.\.\.\s+)+Gave up waiting for application barriers!', marker):
-        reject_process_errors(shell('dumpsys', 'activity', 'processes'))
-        application_attempts += 1
-        marker = shell('am', 'wait-for-application-barrier', command_timeout=ready_timeout)
-    require_barrier(marker, APPLICATION_IDLE)
+    shell = readiness_shell(run, now, deadline)
+    application_attempts = drain_callbacks(shell, ready_timeout)
     observed_home = shell('cmd', 'package', 'resolve-activity', '--brief', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME')
     if (observed_home.splitlines()[-1] if observed_home else '') != TEST_HOME:
         raise ValueError('The configured display no longer resolves to the instrumentation home')
@@ -236,20 +258,26 @@ def settle_display(run=subprocess.run, now=time.monotonic, wait=time.sleep, read
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--settle-display', action='store_true')
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument('--settle-display', action='store_true')
+    phase.add_argument('--before-install', action='store_true')
     parser.add_argument('--size', default='640x1280')
     parser.add_argument('--density', type=int, default=320)
     parser.add_argument('--font-scale', type=float, default=2.0)
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    phase_name = 'install' if args.before_install else 'display' if args.settle_display else 'home'
     try:
-        report = settle_display(size=args.size, density=args.density, font_scale=args.font_scale) if args.settle_display else prepare()
+        if args.before_install:
+            report = prepare_install()
+        else:
+            report = settle_display(size=args.size, density=args.density, font_scale=args.font_scale) if args.settle_display else prepare()
     except (ValueError, TimeoutError, subprocess.SubprocessError) as failure:
-        args.output.write_text(json.dumps({'schema_version': 3, 'status': 'BLOCKED', 'phase': 'display' if args.settle_display else 'home', 'reason': str(failure)[:500],
+        args.output.write_text(json.dumps({'schema_version': 3, 'status': 'BLOCKED', 'phase': phase_name, 'reason': str(failure)[:500],
                                           'app_under_test_changed': False, 'system_error_dialogs_suppressed': False}, indent=2) + '\n')
         raise
     args.output.write_text(json.dumps(report, indent=2) + '\n')
-    print('Emulator display ready; ANR reporting remains enabled.' if args.settle_display else 'Instrumentation home selected; ANR reporting remains enabled.')
+    print(f'Emulator {phase_name} ready. ANR reporting remains enabled.')
 
 
 if __name__ == '__main__':

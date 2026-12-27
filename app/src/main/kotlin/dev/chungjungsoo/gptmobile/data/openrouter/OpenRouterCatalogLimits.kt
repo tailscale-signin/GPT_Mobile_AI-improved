@@ -24,7 +24,8 @@ internal object OpenRouterCatalogLimits {
         val structuredOutputs: Boolean = false,
         val imageInput: Boolean = false,
         val reasoningMaxTokensSupported: Boolean? = null,
-        val inputModalitiesKnown: Boolean = false
+        val inputModalitiesKnown: Boolean = false,
+        val parallelToolCallsSupported: Boolean? = null
     )
     const val MAX_AGE_MILLIS = 3_600_000L
 
@@ -69,7 +70,10 @@ internal object OpenRouterCatalogLimits {
                     "structured_outputs" in model.supportedParameters.orEmpty(),
                     (model.architecture?.get("input_modalities") as? JsonArray)?.contains(JsonPrimitive("image")) == true,
                     model.reasoning?.supportsMaxTokens,
-                    (model.architecture?.get("input_modalities") as? JsonArray)?.isNotEmpty() == true
+                    (model.architecture?.get("input_modalities") as? JsonArray)?.isNotEmpty() == true,
+                    model.supportedParameters?.takeIf {
+                        "tools" in it && !model.id.startsWith("~") && model.id !in setOf("openrouter/auto", "openrouter/free")
+                    }?.contains("parallel_tool_calls")
                 )
             }
         )
@@ -171,7 +175,7 @@ internal object OpenRouterCatalogLimits {
             // limit cannot grant a particular host's token ceiling, sampler or hard budget.
             Observation(ObservationStatus.AVAILABLE, limits.copy(output = null, temperatureSupported = null, reasoningMaxTokensSupported = null), current.observedAtMillis)
         } else {
-            Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null, reasoningMaxTokensSupported = null), current.observedAtMillis)
+            Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null, reasoningMaxTokensSupported = null, parallelToolCallsSupported = null), current.observedAtMillis)
         }
     }
 

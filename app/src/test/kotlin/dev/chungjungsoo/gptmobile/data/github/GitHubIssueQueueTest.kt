@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -40,7 +41,8 @@ class GitHubIssueQueueTest {
 
     @Test
     fun fullInventoryAndThreeIndependentWavesCoverThirteenOnce() {
-        for (width in listOf(1, 2, 3, 4, 6, 8)) {
+        for (effort in IntelligenceEffort.entries) {
+            val width = GitHubIssueQueue.evaluateWidth(effort)
             val ledger = mutableListOf<JsonObject>()
             val order = mutableListOf<Int>()
             var rounds = 1
@@ -56,6 +58,43 @@ class GitHubIssueQueueTest {
             assertEquals(JsonPrimitive(13), resumed.progress(null)["complete_report_receipts"])
             assertTrue(resumed.pending(8).isEmpty())
             if (width >= 6) assertTrue(rounds <= 4)
+        }
+    }
+
+    @Test
+    fun acceptedEffortAndAvailableInputJointlyLimitReadWaves() {
+        assertEquals(listOf(1, 2, 3, 4, 6, 8), IntelligenceEffort.entries.map { GitHubIssueQueue.evaluateWidth(it) })
+        assertEquals(3, GitHubIssueQueue.evaluateWidth(null))
+        for (effort in IntelligenceEffort.entries) {
+            assertEquals(1, GitHubIssueQueue.evaluateWidth(effort, 1024))
+            assertEquals(minOf(2, GitHubIssueQueue.evaluateWidth(effort)), GitHubIssueQueue.evaluateWidth(effort, 4096))
+        }
+    }
+
+    @Test
+    fun intakeHoldsBackWorkSlotsAndNeverDrainsASmallRemainingAllowance() {
+        val initial = queue()
+        val started = queue(receipt(ids.first()))
+        assertEquals(0, initial.intakeCapacity(1, 8))
+        assertEquals(1, initial.intakeCapacity(2, 8))
+        assertEquals(0, started.intakeCapacity(4, 8))
+        assertEquals(1, started.intakeCapacity(5, 8))
+        assertEquals(3, started.intakeCapacity(7, 8))
+        assertEquals(0, started.intakeCapacity(20, 0))
+        assertEquals(8, initial.intakeCapacity(Int.MAX_VALUE, Int.MAX_VALUE))
+        assertEquals(0, initial.intakeCapacity(Int.MIN_VALUE, 1))
+        for (allowance in 6..30) {
+            var remaining = allowance
+            val stored = mutableListOf<JsonObject>()
+            while (true) {
+                val queue = GitHubIssueQueue(cohort, emptyList(), stored)
+                val wave = queue.pending(queue.intakeCapacity(remaining, 8))
+                if (wave.isEmpty()) break
+                remaining -= wave.size
+                wave.forEach { stored += receipt(it) }
+            }
+            assertTrue(remaining >= 4)
+            assertEquals(minOf(allowance - 4, ids.size), stored.size)
         }
     }
 

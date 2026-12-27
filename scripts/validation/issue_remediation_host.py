@@ -128,9 +128,9 @@ s = (agent / 'ToolResultEnvelope.kt').read_text()
 agent_slice('ToolResultEnvelope', 'dev.chungjungsoo.gptmobile.data.agent', 'internal object ToolResultEnvelope {\n' + line(s, 'val unknownOutcomeCodes =') + '\n}')
 s = (agent / 'tool/GitHubOperationTool.kt').read_text()
 agent_slice('tool/GitHubOperationTool', 'dev.chungjungsoo.gptmobile.data.agent.tool', 'internal object GitHubOperationTool {\n' + '\n'.join([line(s, 'val names ='), line(s, 'fun operationName(name:'), block(s, '        private fun searchAction('), block(s, '        fun nativeArguments(')]) + '\n}')
-p = agent / 'ReplayUtf8.kt'
-(src / p.name).write_text(p.read_text())
-manifest['whole_files'][str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
+for p in [agent / 'ReplayUtf8.kt', agent / 'ToolContractFingerprint.kt']:
+    (src / p.name).write_bytes(p.read_bytes())
+    manifest['whole_files'][str(p.relative_to(root))] = hashlib.sha256(p.read_bytes()).hexdigest()
 
 boundaries = {
     'GitHubHostBoundaries.kt': header + '''internal object GitHubStatusEvidence {

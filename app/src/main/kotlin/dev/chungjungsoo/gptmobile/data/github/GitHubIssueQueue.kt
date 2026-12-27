@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -59,7 +60,18 @@ internal class GitHubIssueQueue(
 
     private fun JsonObject.number() = (get("issue_number") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it > 0 }
 
-    /** Leave one productive call for source work. A failed read uses normal typed recovery. */
+    /**
+     * Bound prefetch after cleanup, proof and same-round calls have been deducted.
+     * Preserve room to inspect source, prepare, publish and check a change. Even a
+     * short run can read its first report when it can still inspect source.
+     */
+    fun intakeCapacity(available: Int, width: Int): Int {
+        val slots = available.coerceAtLeast(0)
+        val held = if (attempted.isEmpty()) minOf(4, (slots - 1).coerceAtLeast(1)) else 4
+        return (slots - held).coerceAtLeast(0).coerceAtMost(width.coerceIn(0, 8))
+    }
+
+    /** A failed read uses normal typed recovery, never an immediate unbounded retry. */
     fun pending(capacity: Int, alreadyRequested: Set<Int> = emptySet()): List<Int> =
         ids.filter { it !in attempted && it !in alreadyRequested && phases[it] != "DONE" }.take(capacity.coerceIn(0, 8))
 
@@ -92,6 +104,10 @@ internal class GitHubIssueQueue(
     }
 
     companion object {
+        /** All producers and the adaptive runner share the accepted effort and the same native batch limit. */
+        fun evaluateWidth(effort: IntelligenceEffort?, inputLimit: Int = Int.MAX_VALUE): Int =
+            minOf((effort ?: IntelligenceEffort.BALANCED).budget.parallelism, 8, (inputLimit / 2048).coerceAtLeast(1))
+
         private val negative = setOf(
             "i couldn't complete the requested fixes or close any issues.",
             "no changes were successfully written, no tests were run, and no issues were closed.",

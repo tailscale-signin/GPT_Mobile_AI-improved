@@ -29,6 +29,11 @@ trap capture_acceptance_diagnostics EXIT
 timeout 10s adb logcat -d > "$acceptance_output/boot-logcat.txt"
 application_apk=$(python3 scripts/select_android_test_apk.py app/build/intermediates/apk/debug --application-id dev.melo.gptmobile.improved --abi x86_64)
 instrumentation_apk=$(python3 scripts/select_android_test_apk.py app/build/intermediates/apk/androidTest/debug --application-id dev.melo.gptmobile.improved.test)
+# The API 36 Google launcher timed out binding its notification listener
+# during native library installation. Drain boot callbacks before that load.
+if [[ "${ACCEPTANCE_EMULATOR_API:-}" == 36 && "${ACCEPTANCE_EMULATOR_TARGET:-}" == google_apis ]]; then
+  python3 scripts/prepare_emulator_ui.py --before-install --output "$acceptance_output/emulator-install.json"
+fi
 # AGP marks IDE-targeted APKs test-only; both installs are confined to this emulator.
 adb install -r -t "$application_apk"
 adb install -r -t "$instrumentation_apk"

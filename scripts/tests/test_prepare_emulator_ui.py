@@ -427,6 +427,29 @@ class DisplayReadinessTest(unittest.TestCase):
         device.home = emulator.TEST_HOME
         return device
 
+    def test_install_waits_for_callbacks_without_requiring_or_changing_home(self):
+        device = HomeDevice(installed=False)
+        report = emulator.prepare_install(device)
+        self.assertEqual('READY', report['status'])
+        self.assertEqual('install', report['phase'])
+        self.assertEqual([], device.mutations())
+        self.assertEqual(['wait-for-broadcast-idle', 'wait-for-application-barrier', 'activity'],
+                         [cmd[3] for cmd, _ in device.calls])
+        self.assertTrue(all(opts['timeout'] <= 60 for _, opts in device.calls))
+
+    def test_install_rejects_anr_and_failed_or_expired_barrier(self):
+        device = HomeDevice(installed=False)
+        device.process_dump = device.process_dump.replace('mNotResponding=false', 'mNotResponding=true')
+        with self.assertRaisesRegex(ValueError, 'crashing or nonresponding'):
+            emulator.prepare_install(device)
+        device = HomeDevice(installed=False)
+        device.application_output = 'Gave up waiting for application barriers!'
+        with self.assertRaisesRegex(ValueError, 'did not confirm'):
+            emulator.prepare_install(device)
+        with self.assertRaises(TimeoutError):
+            emulator.prepare_install(device, now=iter([0, 60]).__next__)
+        self.assertEqual([], device.mutations())
+
     def test_boot_barrier_drains_before_any_home_mutation(self):
         device = HomeDevice()
         now, wait = self.clock()
@@ -800,6 +823,7 @@ case "$1" in
   scripts/select_android_test_apk.py) printf 'fixture.apk\\n' ;;
   scripts/prepare_emulator_ui.py)
     case "$*" in
+      *--before-install*) if [ "$EMULATOR_TEST_FAILURE" = install ]; then exit 33; fi ;;
       *--settle-display*) if [ "$EMULATOR_TEST_FAILURE" = display ]; then exit 32; fi ;;
       *) if [ "$EMULATOR_TEST_FAILURE" = home ]; then exit 31; fi ;;
     esac ;;
@@ -812,6 +836,19 @@ esac
         runner = Path(__file__).resolve().parents[1] / 'run_release0950_acceptance.sh'
         result = subprocess.run(['bash', str(runner)], cwd=folder, env=env, text=True, capture_output=True, timeout=20)
         return result, log.read_text().splitlines(), folder / 'app/build/acceptance-0950'
+
+    def test_google_api36_boot_check_precedes_install_and_preserves_failure_evidence(self):
+        with patch.dict(os.environ, ACCEPTANCE_EMULATOR_API='36', ACCEPTANCE_EMULATOR_TARGET='google_apis'):
+            with tempfile.TemporaryDirectory() as directory:
+                result, commands, artifacts = self.run_fixture(directory, 'install')
+                self.assertEqual(33, result.returncode, result.stderr)
+                self.assertFalse(any(cmd.startswith('adb install') for cmd in commands))
+                self.assertTrue((artifacts / 'process-state.txt').is_file())
+            with tempfile.TemporaryDirectory() as directory:
+                result, commands, _ = self.run_fixture(directory, 'after-setup')
+                self.assertEqual(55, result.returncode, result.stderr)
+                gate = next(i for i, cmd in enumerate(commands) if '--before-install' in cmd)
+                self.assertLess(gate, next(i for i, cmd in enumerate(commands) if cmd.startswith('adb install')))
 
     def test_home_or_display_failure_retains_diagnostics_and_prevents_instrumentation(self):
         for phase, status in (('home', 31), ('display', 32)):

@@ -748,6 +748,23 @@ class ProviderAdaptersTest {
         assertEquals("GATEWAY_OUTCOME_UNKNOWN", chatEvents.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
     }
 
+    @Test fun strictRouterKeepsToolsAndTheBatchBoundWhenParallelSwitchIsUnavailable() = runBlocking {
+        val model = OpenRouterModelItem("fixture/tools-only", supportedParameters = listOf("tools", "tool_choice"))
+        OpenRouterCatalogLimits.remember(listOf(model))
+        val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+        val selected = platform(ClientType.OPENROUTER).copy(apiUrl = "https://openrouter.ai/api/v1", model = model.id, openRouterRouting = """{"provider":{"require_parameters":true}}""")
+        OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+            .openSession(turns(), selected, RequestConstraints(lockSelectedRoute = true))
+            .streamRound(listOf(definition), emptyList()).toList()
+        val request = api.chatRequests.single()
+        val wire = requestJson(request)
+        assertFalse("parallel_tool_calls" in wire)
+        assertTrue(wire.toString().contains("at most 8 tool calls"))
+        assertEquals(true, request.provider?.requireParameters)
+        assertEquals(false, request.provider?.allowFallbacks)
+        assertEquals(listOf(definition.name), request.tools?.map { it.function.name })
+    }
+
     @Test fun activeToolRequestsUseNativeBatchControlsAndBoundUnqualifiedRoutesByInstructions() = runBlocking {
         val responses = FakeOpenAIAPI(responseRounds = ArrayDeque(listOf(emptyFlow())))
         OpenAIResponsesAdapter(responses, attachmentEncoder()).openSession(turns(), platform(ClientType.OPENAI))

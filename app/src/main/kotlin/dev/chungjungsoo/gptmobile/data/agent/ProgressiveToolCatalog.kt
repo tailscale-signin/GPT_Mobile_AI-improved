@@ -123,9 +123,9 @@ class ProgressiveToolCatalog(
         return schemaProjections.project(tool, selected.second) ?: tool
     }
     private fun advertisedNames(): Set<String> = if (stableNames.isEmpty()) {
-        active
+        active.intersect(liveVisibleNames)
     } else {
-        (stableNames - NAME) + active.filter { name -> name in liveVisibleNames && candidates[name]?.let(::isGitHubTool) != true }
+        stableNames + active.filter { name -> name in liveVisibleNames && candidates[name]?.let(::isGitHubTool) != true }
     }
 
     private fun stableContract(tool: AgentToolDefinition): AgentToolDefinition =
@@ -326,7 +326,7 @@ class ProgressiveToolCatalog(
                 (result.dispatched || it.action == "saved_query" && savedQueryCompleted) &&
                 (
                     it.action == null ||
-                        arguments?.get("action") == JsonPrimitive(it.action) ||
+                        arguments?.let { args -> GitHubRoundPolicy.recoverySelector(candidate.name, args) } == it.action ||
                         it.action == "saved_query" &&
                         arguments?.get("view_query") is JsonObject &&
                         arguments["view_cursor"] is JsonPrimitive
@@ -508,7 +508,12 @@ class ProgressiveToolCatalog(
     /** The final routing decision may select a smaller model after profile discovery. */
     @Synchronized
     internal fun limitContext(tokens: Int) {
-        if (adaptiveContext && tokens in 1 until Int.MAX_VALUE) contextCeilingTokens = minOf(contextCeilingTokens ?: tokens, tokens)
+        if (adaptiveContext && tokens in 1 until (contextCeilingTokens ?: Int.MAX_VALUE)) {
+            contextCeilingTokens = tokens
+            // The preceding route's measured room cannot be reused for a smaller model.
+            hardSchemaRoom = null
+            stableNames = emptySet()
+        }
     }
 
     @Synchronized
@@ -598,7 +603,7 @@ class ProgressiveToolCatalog(
         }
         val stable = stableContracts(definitions.values, fallback)
         val admitted = stable ?: fallback
-        if (observeAuthorization) stableNames = stable?.mapTo(hashSetOf()) { it.name }.orEmpty()
+        if (observeAuthorization) stableNames = stable.orEmpty().filter(::isGitHubTool).mapTo(linkedSetOf()) { it.name }
         // Keep only the bounded advertised window for terminal invalidation, not
         // another full authorized catalog. Immutable copies also detect callers
         // mutating a schema that was previously admitted by reference.
@@ -880,6 +885,7 @@ class ProgressiveToolCatalog(
         val existing = candidates[definition.name]
         if (existing != null && existing != definition) return false
         if (existing == null) candidateRevision++
+        liveVisibleNames = liveVisibleNames + definition.name
         candidates[definition.name] = definition
         val explicitRequired = explicitlyRequiredToolNames(taskText, candidates.keys).mapNotNull { candidates[resolveName(it)] }
         val selected = window(explicitRequired + definition + implementationTools + taskRequired + active.mapNotNull(candidates::get))
@@ -1225,6 +1231,9 @@ class ProgressiveToolCatalog(
                     }
                     if (acquired.isNotEmpty()) {
                         synchronized(this) {
+                            // New cold contracts can enter discovery. A repeated inventory
+                            // snapshot cannot revive a name removed by live authorization.
+                            liveVisibleNames = liveVisibleNames + acquired.map { it.name }.filterNot(candidates::containsKey)
                             acquired.forEach {
                                 val definition = acquiredDefinition(it)
                                 if (selectionContractChanged(candidates[it.name], definition)) candidateRevision++

@@ -55,6 +55,32 @@ class GitHubStableRoundTest {
         assertTrue(catalog.selected(revoked).size < revoked.size)
     }
 
+    @Test fun smallerRouteRetiresItsPredecessorsRoomAndRevokedOffers() = runTest {
+        val catalog = ProgressiveToolCatalog(definitions, task, githubMode = true, contextCeilingTokens = 128_000)
+        val allowed = definitions + catalog.definition
+        catalog.schemaRoom(allowed.sumOf { providerSchemaTokens(it, true) })
+        assertEquals(allowed.size, catalog.selected(allowed).size)
+        catalog.limitContext(512)
+        assertFalse(catalog.stableOffer(definitions.first().name))
+        assertTrue(catalog.selected(allowed).size < allowed.size)
+        catalog.selected(listOf(catalog.definition))
+        val raw = catalog.execute("inventory", buildJsonObject { put("catalog_only", true) })
+        val body = (raw.content as ToolResultContent.Json).value.jsonObject
+        assertTrue(body.getValue("available_next_round").jsonArray.isEmpty())
+    }
+
+    @Test fun implicitPinnedRangeReadClearsTheFocusedHandoff() {
+        val catalog = ProgressiveToolCatalog(definitions, task, githubMode = true)
+        val reader = definitions.first { it.name.startsWith("github_read__") }
+        val arguments = Json.parseToJsonElement("""{"ranges":[{"path":"src/main.kt","start_line":1,"max_lines":40}]}""").jsonObject
+        val selector = GitHubRoundPolicy.recoverySelector(reader.name, arguments)
+        val projected = requireNotNull(catalog.admitRecoveryAction(reader, selector))
+        assertTrue(ToolArgumentValidator.errors(arguments, projected.inputSchema).isEmpty())
+        assertEquals(reader.name, catalog.focusedOperation(listOf(projected)))
+        catalog.recordObservation(reader.name, AgentToolResult("fresh", ToolResultContent.Text("source"), false, dispatched = true), arguments = arguments)
+        assertEquals(null, catalog.focusedOperation(listOf(projected)))
+    }
+
     @Test fun mixedUnknownAcquisitionProducesAnExecutableLocalProposal() = runTest {
         var acquisitions = 0
         val catalog = ProgressiveToolCatalog(definitions, task, githubMode = true, acquireCold = { _, _ ->
@@ -112,6 +138,20 @@ class GitHubStableRoundTest {
         assertEquals(8, window.capacity(lane))
         window.observe(lane, AgentToolResult("busy", ToolResultContent.Text("busy"), true, errorCode = "GITHUB_RATE_LIMITED"), 20)
         assertEquals(4, window.capacity(lane))
+    }
+
+    @Test fun healthyIssueReadsDoNotGrowPastTheAcceptedEffort() {
+        val key = "github:selected:github_issue"
+        val ok = AgentToolResult("ok", ToolResultContent.Text("ok"), false, dispatched = true)
+        for (width in listOf(1, 2, 3, 4, 6, 8)) {
+            val window = AdaptiveBatchWindow(12, issueReadWidth = width)
+            repeat(80) { window.observe(key, ok, 40) }
+            assertEquals(width, window.capacity(key))
+            window.observe(key, ok.copy(isError = true, errorCode = "GITHUB_RATE_LIMITED"), 50)
+            assertEquals(maxOf(1, width / 2), window.capacity(key))
+            repeat(80) { window.observe(key, ok, 40) }
+            assertEquals(width, window.capacity(key))
+        }
     }
 
     @Test fun generousReplayRetainsEvidenceAndDistinctCallIdentities() = runTest {

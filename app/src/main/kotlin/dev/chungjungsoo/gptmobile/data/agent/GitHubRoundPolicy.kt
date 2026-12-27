@@ -48,10 +48,22 @@ internal object GitHubRoundPolicy {
             !targetMatches || !accepts(name, arguments)
         }
 
-    fun initialLaneWidth(key: String, maximum: Int, issueReadWidth: Int): Int {
-        val issueLane = key.startsWith("github:") && key.endsWith(":github_issue")
-        return minOf(if (issueLane) issueReadWidth.coerceIn(1, 8) else 5, maximum)
-    }
+    /** Pinned search receipts omit the optional read selector. Only the schema
+     * lookup needs its name, never rewrite the receipt's original arguments. */
+    fun recoverySelector(name: String, arguments: JsonObject): String =
+        if (name.substringBefore("__") == "github_read" && "ranges" in arguments && "action" !in arguments && "view_cursor" !in arguments) {
+            "ranges"
+        } else {
+            (arguments["action"] as? JsonPrimitive)?.content.orEmpty()
+        }
+
+    private fun issueLane(key: String): Boolean = key.startsWith("github:") && key.endsWith(":github_issue")
+
+    fun laneCeiling(key: String, maximum: Int, issueReadWidth: Int?): Int =
+        if (issueReadWidth != null && issueLane(key)) minOf(maximum, issueReadWidth.coerceIn(1, 8)) else maximum
+
+    fun initialLaneWidth(key: String, maximum: Int, issueReadWidth: Int?): Int =
+        if (issueReadWidth != null && issueLane(key)) laneCeiling(key, maximum, issueReadWidth) else minOf(5, maximum)
 
     // Measurement after projection still owns the hard cap, including wrappers and memory.
     fun keepReplay(rawTokens: Int, allowance: Int): Boolean =

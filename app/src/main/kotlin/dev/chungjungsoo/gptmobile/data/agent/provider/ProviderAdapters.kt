@@ -614,12 +614,17 @@ class OpenAICompatibleAdapter @Inject constructor(
         val effectiveRepetitionPenalty = if (isOpenRouter) parsedOpenRouterOptions?.repetitionPenalty else null
         val effectiveSeed = if (isOpenRouter) parsedOpenRouterOptions?.seed else null
         val effectiveStop = if (isOllama && parsedOllamaOptions != null) parsedOllamaOptions.stop else null
+
+        // A provider-level sort, pin or price restriction can change what the
+        // selected OpenRouter model advertises. Use the same route as the wire.
+        fun engineeringLimits(routing: OpenRouterTurnRouting?) = if (constraints.gitHubEffort != null && constraints.intelligenceEffort != null) {
+            routing?.reasoningLimits(platform.apiUrl, platform.model, platform.openRouterRouting)
+        } else {
+            dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)
+        }
         val automaticVisibleDelivery = isOpenRouter && GitHubReasoningPolicy.automaticVisibleDelivery(constraints)
         val visibleOutputEffort = if (automaticVisibleDelivery) {
-            GitHubReasoningPolicy.visibleOutputEffort(
-                constraints,
-                dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)
-            )
+            GitHubReasoningPolicy.visibleOutputEffort(constraints, engineeringLimits(answerRouting))
         } else {
             null
         }
@@ -719,7 +724,8 @@ class OpenAICompatibleAdapter @Inject constructor(
             gatewayToolsAllowed: Boolean,
             effectiveOutputTokens: Int?,
             mechanicalReasoning: Boolean,
-            roundRouting: OpenRouterTurnRouting?
+            roundRouting: OpenRouterTurnRouting?,
+            routeLimits: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.Limits?
         ): ChatCompletionRequest = ChatCompletionRequest(
             model = platform.model,
             messages = currentRequestMessages,
@@ -740,13 +746,13 @@ class OpenAICompatibleAdapter @Inject constructor(
                 platform.disableAllTools || requestTools.isNullOrEmpty() && !gatewayToolsAllowed -> "none"
                 else -> null
             },
-            parallelToolCalls = ProviderToolBatchPolicy.parallelToolCalls(platform.compatibleType, !requestTools.isNullOrEmpty()),
+            parallelToolCalls = ProviderToolBatchPolicy.parallelToolCalls(platform.compatibleType, !requestTools.isNullOrEmpty(), routeLimits?.parallelToolCallsSupported),
             provider = roundRouting?.provider,
             reasoning = when {
                 isOpenRouter -> OpenRouterTurnReasoning.request(
                     platform.reasoning,
                     constraints,
-                    roundRouting?.reasoningLimits(platform.apiUrl, platform.model, platform.openRouterRouting),
+                    routeLimits,
                     fallbackModels.isNotEmpty(),
                     mechanicalReasoning,
                     automaticVisibleDelivery,
@@ -1083,9 +1089,8 @@ class OpenAICompatibleAdapter @Inject constructor(
                     )
                 }
                 val mechanicalReasoning = isOpenRouter &&
-                    dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
-                        .forRequest(platform.compatibleType.name, platform.apiUrl, platform.model, platform.openRouterRouting)?.reasoningControlAdvertised == true &&
-                    GitHubReasoningPolicy.mechanicalContinuation(constraints, tools, exchanges)
+                    GitHubReasoningPolicy.mechanicalContinuation(constraints, tools, exchanges) &&
+                    engineeringLimits(turnRouting)?.reasoningControlAdvertised == true
                 restoredGatewayJob?.let { binding ->
                     providerExchanges = binding.restoreProviderInvocations(providerExchanges)
                     providerExchanges.flatMap { it.calls }.forEach { call ->
@@ -1188,7 +1193,8 @@ class OpenAICompatibleAdapter @Inject constructor(
 
                     while (true) {
                         val requestConfig = delegatedLlamaRequestConfig(config, isLlama && !directModel, effectiveOutputTokens, constraints.copy(allowGatewayLocalTools = gatewayToolsAllowed)).copy(captureGenerationReceipt = true)
-                        val request = completionRequest(config, currentRequestMessages, requestTools, gatewayToolsAllowed, effectiveOutputTokens, mechanicalReasoning, roundRouting)
+                        val routeLimits = roundRouting?.reasoningLimits(platform.apiUrl, platform.model, platform.openRouterRouting)
+                        val request = completionRequest(config, currentRequestMessages, requestTools, gatewayToolsAllowed, effectiveOutputTokens, mechanicalReasoning, roundRouting, routeLimits)
                         providerStructuredOutputReceipt(constraints.finalResponseSchemaJson, "CHAT_COMPLETIONS", request.responseFormat)?.let { emit(it) }
                         val assembler = ChatCompletionsEventAssembler(request.tools.requestSchemas({ it.function.name }, { it.function.parameters }))
                         var lastFinishReason: String? = null

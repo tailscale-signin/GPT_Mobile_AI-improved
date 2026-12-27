@@ -255,13 +255,13 @@ internal fun recoveredPinnedRead(
 }
 
 /** One collection owns one window; feedback survives rounds without crossing runs or profiles. */
-internal class AdaptiveBatchScope(maximum: Int, issueReadWidth: Int = 5) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+internal class AdaptiveBatchScope(maximum: Int, issueReadWidth: Int? = null) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<AdaptiveBatchScope>
     val window = AdaptiveBatchWindow(maximum, issueReadWidth)
 }
 
 /** Bounded AIMD window. It never exceeds the profile's existing tool budget. */
-internal class AdaptiveBatchWindow(maximum: Int, private val issueReadWidth: Int = 5) {
+internal class AdaptiveBatchWindow(maximum: Int, private val issueReadWidth: Int? = null) {
     val maximum = maximum.coerceIn(1, 20)
     var concurrency = minOf(5, this.maximum)
         private set
@@ -290,7 +290,8 @@ internal class AdaptiveBatchWindow(maximum: Int, private val issueReadWidth: Int
             state.concurrency = maxOf(1, state.concurrency / 2)
             state.healthy = 0
         } else if (++state.healthy >= state.concurrency) {
-            state.concurrency = minOf(maximum, state.concurrency + 1)
+            val ceiling = GitHubRoundPolicy.laneCeiling(key, maximum, issueReadWidth)
+            state.concurrency = minOf(ceiling, state.concurrency + 1)
             state.healthy = 0
         }
         if (!result.isError) {
@@ -312,7 +313,11 @@ internal class AdaptiveBatchWindow(maximum: Int, private val issueReadWidth: Int
 /** Alias identity comes from the admitted tool; endpoint partitioning grants no authority. */
 internal fun toolExecutionLane(call: ProviderEvent.ToolCall, tool: AgentTool?): String {
     val admitted = tool?.definition?.name ?: return "unknown"
-    val family = GitHubOperationTool.operationName(admitted)
+    val family = if (admitted == "github" && call.arguments["action"] == JsonPrimitive("issue_context")) {
+        "github_issue"
+    } else {
+        GitHubOperationTool.operationName(admitted)
+    }
     if (family != null || admitted == "github") {
         return "github:${admitted.substringAfter("__", "native")}:${family ?: "native"}"
     }
@@ -355,7 +360,13 @@ internal class IntelligentToolBatch(private val window: AdaptiveBatchWindow, pri
         val active = linkedMapOf<String, String>()
         val channel = Channel<Completion>(window.maximum)
         val started = now()
-        suspend fun report() = progress(ToolBatchProgress(receipts.size, nodes.size, active.size, receipts.values.count { it.isError }, window.concurrency, (now() - started).coerceAtLeast(0)))
+        // Report the lane that actually gates a homogeneous read batch. A prior
+        // congestion response may have reduced it while other reads are still active.
+        val singleReadLane = nodes.filter { it.parallelRead }.map { it.schedulingLane }.distinct().singleOrNull()
+        suspend fun report() {
+            val capacity = singleReadLane?.let(window::capacity) ?: window.concurrency
+            progress(ToolBatchProgress(receipts.size, nodes.size, active.size, receipts.values.count { it.isError }, maxOf(active.size, capacity), (now() - started).coerceAtLeast(0)))
+        }
         try {
             report()
             while (receipts.size < nodes.size) {

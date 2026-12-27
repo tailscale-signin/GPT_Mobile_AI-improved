@@ -1190,7 +1190,8 @@
     "scripts/validation/research_policy_host.py",
     "scripts/validation/retrieval_intelligence_host.py",
     "scripts/validation/tool_recovery_host.py",
-    "scripts/validation/ux_onboarding_host.py"
+    "scripts/validation/ux_onboarding_host.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

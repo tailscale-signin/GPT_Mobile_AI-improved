@@ -437,6 +437,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody',
             'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure',
             'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.blockedSuggestionKeepsTheQuestionAndCannotReplaceANewerDraft',
+            'dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayEngineeringSettingsTest.marketplaceInstallsPackSearchesRunsAndDisablesTool',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.firstSingleGatewaySendPersistsItsExactRoomAndSelectionBeforeQueueAcceptance',
             'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.firstSingleGatewaySendSurvivesDelayedFeatureEmissionAndRepeatedSend',

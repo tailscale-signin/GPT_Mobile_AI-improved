@@ -510,6 +510,8 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolReplayDeliveryRunnerTest.nearBoundaryAnnotatedReplayKeepsPendingErrorConsumptionAndEveryJournaledBody' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.pendingOrdinaryHandoffUsesFreshJobAndOriginalLocalOwnerDespiteLaterUnboundFailure' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GatewayConversationRepositoryTest.dependentInstructionNeedsExactTerminalJobProofAndCannotTrustIdleConversationAlone' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.blockedSuggestionKeepsTheQuestionAndCannotReplaceANewerDraft' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayEngineeringSettingsTest.marketplaceInstallsPackSearchesRunsAndDisablesTool' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.normalGatewayTurnIsPersistedBeforeItsCoordinatorHandoff' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.firstSingleGatewaySendPersistsItsExactRoomAndSelectionBeforeQueueAcceptance' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModelStartupTest.firstSingleGatewaySendSurvivesDelayedFeatureEmissionAndRepeatedSend' \

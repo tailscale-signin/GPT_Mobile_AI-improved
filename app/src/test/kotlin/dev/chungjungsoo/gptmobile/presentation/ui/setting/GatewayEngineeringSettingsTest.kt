@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -109,16 +110,24 @@ class GatewayEngineeringSettingsTest {
         )
         states.value = states.value.mapValues { (_, state) -> state.copy(snapshot = owner) }
         val words = GatewayPlugin("word-count", "Word counter", "Count words", "Writing", "Hello world", "available")
+        val target = GatewayPlugin("unique-lines", "Unique lines", "Remove repeated lines", "Writing", "Sample", "enabled")
         val pack = GatewayPluginPack("starter", "Quick start", "Ready to try", listOf(words.id))
-        val list = GatewayPluginCatalog(1, listOf(words), listOf(pack))
+        val list = GatewayPluginCatalog(1, listOf(words, target), listOf(pack))
+        val installed = words.copy(state = "enabled")
         val actions = mutableListOf<String>()
         coEvery { model.plugins(profile, owner, any<GatewayPluginRequest>()) } coAnswers {
             val command = arg<GatewayPluginRequest>(2)
             actions += command.action
             when (command.action) {
-                "install_pack" -> list.copy(plugins = listOf(words.copy(state = "enabled")))
-                "run" -> GatewayPluginOutput(1, words.id, "Words 2")
-                "disable" -> list.copy(plugins = listOf(words.copy(state = "disabled")))
+                "install_pack" -> list.copy(plugins = listOf(installed, target))
+                "run" -> {
+                    assertEquals(words.id, command.id)
+                    GatewayPluginOutput(1, words.id, "Words 2")
+                }
+                "disable" -> {
+                    assertEquals(target.id, command.id)
+                    list.copy(plugins = listOf(installed, target.copy(state = "disabled")))
+                }
                 else -> error("Unexpected action")
             }
         }
@@ -132,8 +141,9 @@ class GatewayEngineeringSettingsTest {
         compose.onNodeWithText("Run on PC").performScrollTo().performClick()
         compose.onNodeWithText("Words 2").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use in another tool").performScrollTo().performClick()
-        compose.onNodeWithText("Word counter").performClick()
-        compose.onNodeWithText("Words 2").assertExists()
+        compose.onNodeWithText(target.title).performClick()
+        compose.onNodeWithTag("gateway_plugin_input").performScrollTo().assertTextContains("Words 2")
+        compose.runOnIdle { assertEquals(listOf("install_pack", "run"), actions) }
         compose.onNodeWithText("Disable").performScrollTo().performClick()
         compose.onNodeWithText("Run on PC").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(listOf("install_pack", "run", "disable"), actions) }

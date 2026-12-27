@@ -1062,8 +1062,16 @@ class ChatViewModelStartupTest {
         val turn = withTimeout(5_000) { model.groupedMessages.first { it.userMessages.isNotEmpty() }.userMessages.last() }
         saved["privacyLockPending"] = 7
         val question = "How can I verify a backup?"
+        // The restored room already has a draft. Verify that it is protected,
+        // then exercise the rejection paths independently with an empty composer.
+        assertEquals("Saved draft", model.question.text.toString())
+        model.sendPromptResponse(question, turn)
+        assertEquals("Saved draft", model.question.text.toString())
+        model.question.edit { replace(0, length, "") }
         model.sendPromptResponse(question, turn.copy(id = 999))
+        assertTrue(model.question.text.isEmpty())
         model.sendPromptResponse("Please delete the backup.", turn)
+        assertTrue(model.question.text.isEmpty())
         model.voiceReplyPolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.TRANSLATE_FRENCH
         model.sendPromptResponse(question, turn, voice = true)
         assertTrue(model.question.text.isEmpty())

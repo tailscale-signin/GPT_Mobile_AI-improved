@@ -4,6 +4,8 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Choose Tripo in the 3D Studio popup or workspace. Save a separate API key on this device and review the charge before sending text or up to four photos. Private chats keep local viewing only.
+
 - Choose an AI profile and model in Virtual Assistant. Review what Memory recalls, tailor replies to different questions, resume projects, approve routines and control public updates.
 - Choose web search or link reading per message, review keywords and filters, and compare, pin or export sources. Search and crawling adapt to all six intelligence levels on Android and compatible Windows Gateways.
 - Review and adjust a Research plan, follow its progress, then read, compare or export saved report revisions.

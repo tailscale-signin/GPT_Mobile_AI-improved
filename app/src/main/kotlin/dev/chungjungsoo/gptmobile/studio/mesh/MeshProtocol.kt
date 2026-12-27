@@ -79,7 +79,8 @@ internal data class MeshEngine(
     val limit: Int = INPUT_LIMIT,
     val setup: String = "",
     // Only provider restrictions, never credentials or asset content. Null means an older, unreviewed offer.
-    val reviewedRouting: JsonObject? = null
+    val reviewedRouting: JsonObject? = null,
+    val tripo: Boolean = false
 ) {
     fun price(photos: Int) = if (photos > 0) imagePrice else textPrice
 }
@@ -100,6 +101,7 @@ internal fun MeshOptions.validFor(target: MeshEngine, operation: String): Boolea
     if (operation !in meshOps || operation !in target.operations) return false
     val facesAvailable = faces in target.minFaces..target.maxFaces
     val textureAvailable = texture in listOf(512, 1024, 2048)
+    if (target.tripo && !target.cloud) return false
     if (target.cloud) return operation == "generate" && facesAvailable
     if (operation == "smoke") return true // The Gateway supplies the entire sample request.
     if (target.limit <= 0) return false
@@ -184,6 +186,7 @@ internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name:
 
 internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonObject(emptyMap())): JsonObject = buildJsonObject {
     val target = requireNotNull(engine)
+    require(!target.tripo)
     require(data.size == refs && options.validFor(target, operation)) { "3D · Review the input and selected engine settings before sending." }
     if (target.cloud) {
         require(operation == "generate" && target.price(refs).isNotBlank())
@@ -288,7 +291,7 @@ internal fun MeshRecord.afterFailure(code: Int?, interrupted: Boolean, attempt: 
     return when {
         rejected -> copy(phase = "failed", remote = "", status = message)
         phase == "sending" && remote.isBlank() ->
-            copy(phase = "failed", status = "Submission uncertain. Check OpenRouter activity before repeating.")
+            copy(phase = "failed", status = "Submission uncertain. Check ${if (engine?.tripo == true) "Tripo" else "OpenRouter"} activity before repeating.")
         transient && attempt < 5 && (phase == "queued" || remote.isNotBlank()) ->
             copy(status = "Waiting to reconnect")
         remote.isNotBlank() && code !in setOf(400, 404, 410, 413, 422) ->
@@ -308,7 +311,7 @@ internal fun MeshRecord.confirmReviewedRouting(current: JsonObject) {
 /** Re-check only unsent work, using discovery from the same authenticated client. */
 internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
     val reviewed = requireNotNull(engine)
-    check(current.uid == reviewed.uid && current.cloud == reviewed.cloud && current.authority == reviewed.authority)
+    check(!reviewed.tripo && !current.tripo && current.uid == reviewed.uid && current.cloud == reviewed.cloud && current.authority == reviewed.authority)
     check(operation in current.operations) { "3D · This operation is no longer available. Refresh the engine before sending." }
     check(options.validFor(current, operation)) { "3D · The engine limits changed. Review your settings before sending." }
     if (current.cloud) {

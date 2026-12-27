@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -43,6 +45,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudRestriction
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.cancel
@@ -66,6 +69,8 @@ class MeshQuickPopupTest {
     private val probes = mutableListOf<Boolean>()
     private var paused = 0
     private var jobs = 0
+    private var tripoRevision: String? = null
+    private var tripoReads = 0
     private lateinit var session: MeshSession
     private lateinit var root: File
 
@@ -83,7 +88,15 @@ class MeshQuickPopupTest {
             },
             { _, _ -> jobs++ },
             {},
-            {}
+            {},
+            {
+                tripoReads++
+                tripoRevision?.let(::tripoEngine)
+            },
+            { key ->
+                tripoRevision = key?.let { "fixture" }
+                tripoRevision?.let(::tripoEngine)
+            }
         )
         session = MeshSession(app, boundary)
         compose.runOnUiThread { session.bind(privateChat) }
@@ -246,14 +259,55 @@ class MeshQuickPopupTest {
         assertEquals(listOf(true), probes)
     }
 
+    @Test fun directTripoProfileNeverUsesTheChatKeyOrSubmitsDuringSetup() {
+        mount(compact = true)
+        tap("faces.50000")
+        tap("tripo")
+        compose.onNodeWithTag("mesh.tripo.key").performScrollTo().performTextReplacement("tsk_" + "fixture".repeat(4))
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.tripo.save").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.tripo.terms").assertExists()
+        compose.onNodeWithText("Send to Tripo · Paid").assertExists()
+        assertTrue(session.engine?.tripo == true)
+        assertEquals("A brass camera", session.draft?.text)
+        assertEquals(50000, session.draft?.options?.faces)
+        assertTrue(probes.isEmpty())
+        assertEquals(0, jobs)
+        compose.runOnIdle { session.dismiss() }
+        open()
+        tap("review")
+        assertFalse(session.cloudEnabled)
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.tripo").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.tripo.replace").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.submit").assertIsNotEnabled()
+        compose.onNodeWithTag("mesh.tripo.cancel").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.submit").assertIsEnabled()
+        assertEquals(2, tripoReads)
+        compose.onNodeWithTag("mesh.cloud").performScrollTo().performClick()
+        compose.onNodeWithText("Send to OpenRouter · Paid").assertExists()
+        assertEquals(listOf(true), probes)
+        assertFalse(session.tripoSelected)
+        compose.onNodeWithTag("mesh.tripo").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.tripo.remove").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.submit").assertIsNotEnabled()
+        compose.onNodeWithTag("mesh.tripo.confirmRemove").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        assertNull(tripoRevision)
+        assertEquals(0, jobs)
+    }
+
     @Test fun privatePopupOnlyOpensLocalLibrary() {
         mount(privateChat = true, compact = true)
-        for (key in listOf("gateway", "cloud", "pbr", "texture.2048", "faces.50000")) {
+        for (key in listOf("gateway", "cloud", "tripo", "pbr", "texture.2048", "faces.50000")) {
             compose.onNodeWithTag("mesh.quick.$key").assertDoesNotExist()
         }
         tap("review")
         compose.onNodeWithTag("mesh.import").assertExists()
         compose.onNodeWithTag("mesh.cloud").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.tripo").assertDoesNotExist()
+        compose.runOnIdle { session.toggleTripo() }
+        assertEquals(0, tripoReads)
         assertNull(session.draft)
         assertTrue(probes.isEmpty())
         assertEquals(0, jobs)

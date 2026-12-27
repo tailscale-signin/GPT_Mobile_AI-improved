@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class MeshReview { STUDIO, GATEWAY, OPENROUTER }
+internal enum class MeshReview { STUDIO, GATEWAY, OPENROUTER, TRIPO }
 
 /** Keep local viewing independent of any account or background worker. */
 internal class MeshJobs(
@@ -43,7 +43,9 @@ internal class MeshJobs(
     val discover: suspend (Boolean) -> List<MeshEngine>,
     val start: suspend (MeshRecord, List<MeshInput>) -> Unit,
     val stop: suspend (String) -> Unit,
-    val resume: suspend (String) -> Unit
+    val resume: suspend (String) -> Unit,
+    val tripoOffer: suspend () -> MeshEngine? = { null },
+    val editTripo: suspend (String?) -> MeshEngine? = { error("No Tripo profile store") }
 ) {
     val library by lazy(store)
 }
@@ -55,7 +57,7 @@ internal class MeshSession(
 ) : ViewModel() {
     @Inject constructor(@ApplicationContext context: Context, manager: MeshManager) : this(
         context,
-        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume)
+        MeshJobs({ manager.library }, manager::open, manager::discover, manager::start, manager::stop, manager::resume, manager::tripoOffer, manager::editTripo)
     )
 
     private var watch: Job? = null
@@ -81,8 +83,9 @@ internal class MeshSession(
         private set
     var engines by mutableStateOf(emptyList<MeshEngine>())
     var engine by mutableStateOf<MeshEngine?>(null)
-    var cloudEnabled by mutableStateOf(false)
-        private set
+    private var remote by mutableStateOf<MeshReview?>(null)
+    val cloudEnabled get() = remote != null
+    val tripoSelected get() = remote == MeshReview.TRIPO
     var cloudNotice by mutableStateOf<String?>(null)
         private set
     var testId by mutableStateOf<String?>(null)
@@ -136,6 +139,7 @@ internal class MeshSession(
             MeshReview.STUDIO -> Unit
             MeshReview.GATEWAY -> pendingGatewayCheck = true
             MeshReview.OPENROUTER -> toggleCloud()
+            MeshReview.TRIPO -> toggleTripo()
         }
     }
 
@@ -175,7 +179,7 @@ internal class MeshSession(
         keepCreation()
         visible = true
         cloudNotice = null
-        cloudEnabled = false
+        remote = null
         testId = null
         draft = form?.takeUnless { privateMode }
         detail = id
@@ -196,7 +200,7 @@ internal class MeshSession(
         visible = false
         pendingGatewayCheck = false
         cloudNotice = null
-        cloudEnabled = false
+        remote = null
         testId = null
         detail = null
         draft = null
@@ -228,21 +232,51 @@ internal class MeshSession(
     }
 
     // Paid generation is opt-in for this form. Changing routes or closing it clears the flag.
+    fun clearRemote() {
+        if (busy) return
+        remote = null
+        engine = null
+        engines = emptyList()
+        error = null
+        cloudNotice = null
+    }
+
     fun toggleCloud() {
-        if (busy || privateMode) return
-        if (!cloudEnabled) {
-            cloudEnabled = true
-            discover(true)
+        if (busy || privateMode || !visible || draft?.operation != "generate") return
+        if (tripoSelected) clearRemote()
+        if (cloudEnabled) {
+            clearRemote()
         } else {
-            cloudEnabled = false
-            engine = null
-            engines = emptyList()
-            error = null
+            remote = MeshReview.OPENROUTER
+            discover(true)
         }
     }
 
+    fun toggleTripo() {
+        if (busy || privateMode || !visible || draft?.operation != "generate") return
+        val closing = tripoSelected
+        clearRemote()
+        if (closing) return
+        remote = MeshReview.TRIPO
+        action(discovery = true) { selectTripo(manager.tripoOffer()) }
+    }
+
+    fun editTripo(key: String?) {
+        if (busy || privateMode || !visible || !tripoSelected || draft?.operation != "generate") return
+        action {
+            selectTripo(manager.editTripo(key))
+        }
+    }
+
+    private suspend fun selectTripo(offer: MeshEngine?) {
+        currentCoroutineContext().ensureActive()
+        require(!privateMode && tripoSelected && visible && (offer == null || offer.cloud && offer.tripo))
+        engines = listOfNotNull(offer)
+        select(offer)
+    }
+
     fun chooseEngine(selected: MeshEngine) {
-        if (!busy && selected in engines && selected.cloud == cloudEnabled) select(selected)
+        if (!busy && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected) select(selected)
     }
 
     private fun select(selected: MeshEngine?) {
@@ -254,8 +288,8 @@ internal class MeshSession(
     }
 
     fun discover(cloud: Boolean, preferred: String? = null) = action(discovery = true) {
-        require(visible && draft != null && !privateMode && (!cloud || cloudEnabled))
-        if (!cloud) cloudEnabled = false
+        require(visible && draft != null && !privateMode && (!cloud || remote == MeshReview.OPENROUTER))
+        if (!cloud) remote = null
         val previous = engine?.takeUnless { it.cloud }
         val localOptions = engines.filterNot { it.cloud }
         val prior = preferred ?: engine?.uid
@@ -267,7 +301,7 @@ internal class MeshSession(
         } catch (blocked: MeshCloudBlocked) {
             currentCoroutineContext().ensureActive()
             // Preserve the reviewed local setup without contacting a PC or submitting a job.
-            cloudEnabled = false
+            remote = null
             engines = localOptions
             select(previous)
             cloudNotice = blocked.message
@@ -275,7 +309,7 @@ internal class MeshSession(
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
             if (cloud) {
-                cloudEnabled = false
+                remote = null
                 engines = localOptions
                 select(previous)
             }
@@ -313,7 +347,7 @@ internal class MeshSession(
     fun submit(owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) = action {
         val form = requireNotNull(draft)
         val selected = requireNotNull(engine)
-        require(!privateMode && visible && selected in engines && selected.cloud == cloudEnabled)
+        require(!privateMode && visible && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected)
         val proposal = form.proposal(selected, afterTurn)
         val room = owner?.invoke()
         require(room?.privateStudio != true)
@@ -325,7 +359,7 @@ internal class MeshSession(
         } catch (blocked: MeshCloudBlocked) {
             currentCoroutineContext().ensureActive()
             // Policy may change after discovery. Keep the reviewed inputs and require a fresh choice.
-            cloudEnabled = false
+            remote = null
             engines = emptyList()
             engine = null
             cloudNotice = blocked.message
@@ -379,7 +413,7 @@ internal class MeshSession(
         detail = id
         draft = null
         testId = null
-        cloudEnabled = false
+        remote = null
         engine = null
         engines = emptyList()
     }

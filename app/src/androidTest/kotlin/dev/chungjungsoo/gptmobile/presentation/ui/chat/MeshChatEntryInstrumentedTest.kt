@@ -237,7 +237,7 @@ class MeshChatEntryInstrumentedTest {
         }
         popup()
         if (privateChat) {
-            for (tag in listOf("faces.50000", "texture.2048", "pbr", "gateway", "cloud")) {
+            for (tag in listOf("faces.50000", "texture.2048", "pbr", "gateway", "cloud", "tripo")) {
                 compose.onNodeWithTag("mesh.quick.$tag").assertDoesNotExist()
             }
         } else {
@@ -253,6 +253,7 @@ class MeshChatEntryInstrumentedTest {
             compose.onNodeWithTag("mesh.quick.faces.50000").assertIsSelected()
             compose.onNodeWithTag("mesh.quick.texture.2048").assertIsSelected()
             compose.onNodeWithTag("mesh.quick.pbr").assertIsOff()
+            compose.onNodeWithTag("mesh.quick.tripo").assertExists()
         }
         compose.onNodeWithTag("mesh.quick.review").performScrollTo().performClick()
         checkWorkspace()
@@ -340,6 +341,7 @@ class MeshChatEntryInstrumentedTest {
                 compose.onNodeWithTag("mesh.tool.render").performScrollTo().performClick()
                 compose.onNodeWithTag("mesh.gateway").assertIsEnabled()
                 compose.onNodeWithTag("mesh.cloud").assertDoesNotExist()
+                compose.onNodeWithTag("mesh.tripo").assertDoesNotExist()
                 compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
                 compose.runOnIdle {
                     assertEquals("render", mesh.draft?.operation)
@@ -387,11 +389,13 @@ class MeshChatEntryInstrumentedTest {
         if (privateChat) {
             compose.onNodeWithTag("mesh.gateway").assertDoesNotExist()
             compose.onNodeWithTag("mesh.cloud").assertDoesNotExist()
+            compose.onNodeWithTag("mesh.tripo").assertDoesNotExist()
             compose.onNodeWithText("On-device viewing only", substring = true).assertExists()
         } else {
             withinStudio(prompt).assertExists()
             compose.onNodeWithTag("mesh.gateway").assertExists()
             compose.onNodeWithTag("mesh.cloud").assertExists()
+            compose.onNodeWithTag("mesh.tripo").assertExists()
         }
         compose.runOnIdle {
             assertEquals(privateChat, mesh.privateMode)

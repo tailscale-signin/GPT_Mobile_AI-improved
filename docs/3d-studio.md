@@ -1,10 +1,11 @@
 # Nexus AI 3D Studio Alpha
 
-Start with a static prop such as a ceramic mug. You can inspect an existing GLB on Android, generate one from a description or photo through OpenRouter, or keep a single-photo job on a paired Windows PC. Blender on the PC can then produce renders, lighter meshes and exports. Image Studio remains available to make reference images.
+Start with a static prop such as a ceramic mug. You can inspect an existing GLB on Android, generate one from a description or photo through Tripo or OpenRouter, or keep a single-photo job on a paired Windows PC. Blender on the PC can then produce renders, lighter meshes and exports. Image Studio remains available to make reference images.
 
 | Goal | Where it runs | What to install or connect |
 | --- | --- | --- |
 | Open and inspect a GLB | Android | Nexus AI with 3D Studio and OpenGL ES 3.0 for the preview |
+| Create from text or one to four pictures | Tripo H3.5 | A separate Tripo API key and API credits |
 | Create from text or one to four pictures | OpenRouter Global | Enabled OpenRouter profile with credits and 3D model access |
 | Generate a textured GLB from one image | Windows Gateway | Local GPU, ComfyUI and five model files |
 | Render, convert or process an existing GLB | Windows Gateway | Blender with the required importer, exporter or Cycles support |
@@ -13,11 +14,12 @@ The four stages work independently. To try the viewer without any provider charg
 
 ## Quick settings in chat
 
-Type `/3d` or mention a 3D asset, mesh or GLB. Tap the cube beside Send to open **3D settings**. Pick a target face count using the four detail previews. **Texture size** controls the Windows Gateway output. **PBR materials** applies to supported OpenRouter models. The illustrations compare mesh density and do not preview your result.
+Type `/3d` or mention a 3D asset, mesh or GLB. Tap the cube beside Send to open **3D settings**. Pick a target face count using the four detail previews. **Texture size** controls the Windows Gateway output. **PBR materials** applies to Tripo and supported OpenRouter models. The illustrations compare mesh density and do not preview your result.
 
 - **Done**, Back or tapping outside keeps the settings for this draft. Clearing the composer resets them.
 - **Open 3D Studio** takes the current text and up to four eligible photos to review. The attachment menu still opens the full workspace directly.
 - **Gateway** and **OpenRouter** open the same review and check the chosen connection once. You can review pricing, choose a profile or supply a reference before you start a job. Opening the popup never uploads a file or submits a paid request.
+- **Tripo** opens a remote profile on this device. It checks your balance only after you choose the paid action.
 - In a private chat, the popup opens only the local library. The original message stays in the composer.
 
 ## 1. Import, inspect and organize on Android
@@ -45,9 +47,21 @@ Private and temporary chats allow local viewing only. Their session library is s
 | Balanced | 20,000 faces | 1,024 px | 16 | 24 frames at 1,024 px |
 | Detail | 100,000 faces | 2,048 px | 32 | 48 frames at 1,024 px |
 
-Only settings used by the selected tool change. OpenRouter presets change the face target within the selected model’s limits. On Android, visiting **Library** and returning to **Create** restores the draft, including reference order, until you close Studio. Recheck the connection before submitting. Closing Studio clears its draft and leaves the original chat message intact.
+Only settings used by the selected tool change. Tripo and OpenRouter presets change the face target within the selected model’s limits. On Android, visiting **Library** and returning to **Create** restores the draft, including reference order, until you close Studio. Recheck the connection before submitting. Closing Studio clears its draft and leaves the original chat message intact.
 
-## 2. Create with OpenRouter on Android
+## 2. Create with a remote profile on Android
+
+### Tripo
+
+1. In a regular chat, tap the cube and choose **Tripo**, or open **3D Studio → Create → Tripo**.
+2. Use [Tripo API keys](https://developers.tripo3d.ai/en/keys) to obtain your own key. Enter it in the masked field in Studio and choose **Save key**. Keep it out of chat. Android stores one Tripo key in a separate encrypted vault on this device. Saving the key does not verify it online or start a job.
+3. Describe one object or supply up to four photos in the indicated views. Reorder them before sending. With photos, the asset name stays on your phone. For H3.5, start at 20,000 faces or higher. The face target changes mesh density. Geometry and texture use standard quality with optional PBR.
+4. Review the estimate and tap **Send to Tripo · Paid** only if you agree to remote storage and charges. Studio checks the API balance before sending the prompt or any photo. The estimate uses published [H3.5 pricing](https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard). The downloaded model shows actual usage when [Tripo reports it](https://developers.tripo3d.ai/en/docs/billing).
+5. Keep the original key until downloads finish. The app can resume tracking a known task without repeating the paid submission. If there is no task ID after an interruption, check your Tripo activity first. **Stop waiting** stops local tracking only. Successful [task outputs](https://developers.tripo3d.ai/en/docs/task-query) normally expire after seven days. [Uploaded photos](https://developers.tripo3d.ai/en/docs/files) have separate retention rules.
+
+**Replace key** and **Remove** require confirmation. Either invalidates outstanding jobs’ access to the original profile. Removing a local key does not revoke it at Tripo. Private chats allow local viewing only. Tripo is selected independently of chat credentials. Studio never switches to Tripo automatically or changes OpenRouter privacy rules.
+
+### OpenRouter
 
 Use a normal chat. Select **Create → OpenRouter** to opt in for this form and choose an enabled Global profile. Tap **OpenRouter on** to switch it off. Closing the form or choosing Gateway clears the choice. Model discovery checks the current account for `tencent/hy-3d-3.6`, GLB support, face range, optional PBR and available pricing. It sends no asset for generation.
 
@@ -135,7 +149,7 @@ On Windows use **Check engines and jobs**, select a completed result and choose 
 
 The API 34 and 36 acceptance jobs require a successful `MeshChatEntryInstrumentedTest` result for Single, Multi, Combined, GitHub, Research, the Research start screen, Gateway, private chat and Voice transcript. Inspect `mesh-chat-progress.txt` and the nine `mesh-chat-<route>-instrumentation.txt` files in each emulator artifact. Missing or skipped cases fail the receipt check.
 
-Each case opens the chat's Studio, imports a GLB, checks the settings popup and reviews the command draft. Public cases also verify that the selected target, texture size and material option survive closing and reopening the popup. The test uses an isolated library and offline job responses to check provider selection, a privacy change between price review and submission, GPU qualification, staged photo and GLB payloads, parent links and a returned PNG. Private chat verifies on-device import and rejects external processing. These tests do not charge a provider or measure physical GPU execution.
+Each case opens the chat's Studio, imports a GLB, checks the settings popup and reviews the command draft. Public cases also verify that the selected target, texture size and material option survive closing and reopening the popup. The test uses an isolated library and offline job responses to check Tripo request review, OpenRouter profile selection, a privacy change between price review and submission, GPU qualification, staged photo and GLB payloads, parent links and a returned PNG. Private chat verifies on-device import and rejects external processing. These tests do not charge a provider or measure physical GPU execution.
 
 From `gateway` in a Python environment with the Gateway test dependencies and Blender installed, run these PowerShell commands. The Blender opt-in runs actual local processes. ComfyUI traffic in the automated tests uses fixtures.
 
@@ -146,4 +160,4 @@ python -m unittest discover -s tests -p test_mesh_blender.py -v
 python -m unittest discover -s tests -p test_gateway_desktop_image_studio.py -v
 ```
 
-A Linux host test exercised an authenticated Gateway CPU render with Blender 4.3.2. Windows installation, live GPU inference, physical Android performance and paid OpenRouter jobs still require separate qualification.
+A Linux host test exercised an authenticated Gateway CPU render with Blender 4.3.2. Windows installation, live GPU inference, physical Android performance and paid Tripo or OpenRouter jobs still require separate qualification.

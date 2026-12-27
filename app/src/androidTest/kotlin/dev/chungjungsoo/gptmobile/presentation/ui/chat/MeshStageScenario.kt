@@ -34,6 +34,8 @@ import dev.chungjungsoo.gptmobile.studio.mesh.inspectGlb
 import dev.chungjungsoo.gptmobile.studio.mesh.obj
 import dev.chungjungsoo.gptmobile.studio.mesh.stagePhoto
 import dev.chungjungsoo.gptmobile.studio.mesh.str
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoBody
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.uploadBody
 import java.io.File
 import java.util.UUID
@@ -67,6 +69,7 @@ internal class MeshStageScenario(
     private val accepted = mutableListOf<MeshRecord>()
     private var qualified = false
     private var probes = 0
+    private var tripoChecks = 0
     private var restricted = true
 
     private val jobs = MeshJobs(
@@ -80,7 +83,11 @@ internal class MeshStageScenario(
         },
         ::complete,
         { error("Unexpected stop") },
-        { error("Unexpected resume") }
+        { error("Unexpected resume") },
+        {
+            tripoChecks++
+            tripoEngine("offline-revision")
+        }
     )
     private val session = MeshSession(context, jobs)
 
@@ -100,7 +107,11 @@ internal class MeshStageScenario(
     }
 
     private suspend fun complete(row: MeshRecord, inputs: List<MeshInput>) {
-        val stage = if (row.engine?.cloud == true) "cloud" else row.operation
+        val stage = when {
+            row.engine?.tripo == true -> "tripo"
+            row.engine?.cloud == true -> "cloud"
+            else -> row.operation
+        }
         if (stage == "cloud" && restricted) throw MeshCloudBlocked(setOf(MeshCloudRestriction.ZERO_RETENTION))
         operations.add(stage)
         withContext(Dispatchers.IO) {
@@ -114,11 +125,20 @@ internal class MeshStageScenario(
                 "render" -> library.artifact(requireNotNull(source)).copyTo(input)
             }
             assertEquals(inputs.size, row.refs)
-            val payload = row.uploadBody(folder, JsonObject(emptyMap())) { path ->
-                assertEquals(if (stage == "cloud") "/alpha/3d/models" else "/gateway/3d/models", path)
-                offer(stage == "cloud")
+            val payload = if (stage == "tripo") {
+                row.tripoBody(emptyList())
+            } else {
+                row.uploadBody(folder, JsonObject(emptyMap())) { path ->
+                    assertEquals(if (stage == "cloud") "/alpha/3d/models" else "/gateway/3d/models", path)
+                    offer(stage == "cloud")
+                }
             }
             when (stage) {
+                "tripo" -> {
+                    assertEquals("v3.5-20261108", payload.str("model"))
+                    assertEquals(draft?.text, payload.str("prompt"))
+                    assertFalse("provider" in payload)
+                }
                 "cloud" -> {
                     assertEquals(HY_MODEL, payload.str("model"))
                     assertEquals(draft?.text, payload.str("prompt"))
@@ -202,6 +222,7 @@ internal class MeshStageScenario(
             onNodeWithTag("mesh.gateway").assertDoesNotExist()
             onNodeWithTag("mesh.submit").assertDoesNotExist()
             runOnIdle {
+                session.toggleTripo()
                 session.toggleCloud()
                 session.discover(false)
                 session.submit({ room }) { _, _ -> error("Private job accepted") }
@@ -209,6 +230,7 @@ internal class MeshStageScenario(
             waitUntil(10000) { !session.busy }
             assertFalse(session.cloudEnabled)
             assertEquals(0, probes)
+            assertEquals(0, tripoChecks)
             assertTrue(operations.isEmpty())
             return@with
         }
@@ -281,6 +303,20 @@ internal class MeshStageScenario(
         assertEquals(128, BitmapFactory.decodeFile(library.artifact(render).path).width)
         assertEquals(listOf("cloud", "smoke", "generate", "render"), operations)
         assertEquals(3, accepted.size)
+        assertEquals(0, tripoChecks)
+
+        runOnIdle { session.show(draft) }
+        click("mesh.tripo")
+        settled()
+        onNodeWithTag("mesh.tripo.terms").assertExists()
+        assertEquals(draft, session.draft)
+        assertEquals(3, accepted.size)
+        assertEquals(1, tripoChecks)
+        val direct = submit("tripo")
+        assertTrue(direct.engine?.tripo == true)
+        assertArrayEquals(model, library.artifact(direct).readBytes())
+        assertEquals(listOf("cloud", "smoke", "generate", "render", "tripo"), operations)
+        assertEquals(4, accepted.size)
     }
 
     fun dispose() {

@@ -63,6 +63,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioPreview
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
+import dev.chungjungsoo.gptmobile.studio.mesh.TRIPO_CREDITS
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
 import dev.chungjungsoo.gptmobile.studio.mesh.meshViews
 import java.io.File
@@ -148,7 +149,7 @@ internal fun MeshStudio(
     }
     Dialog(
         onDismissRequest = session::dismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = if (privateMode) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
+        properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = if (privateMode || session.tripoSelected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp).testTag("mesh.studio")) {
@@ -253,20 +254,20 @@ private fun MeshForm(
     accepted: (MeshRecord, MeshDraft) -> Unit
 ) {
     val context = LocalContext.current
-    val engine = session.engine
     val photos = form.photos
     val generate = form.operation == "generate"
+    val engine = session.engine?.takeIf { it.tripo == session.tripoSelected && (generate || !it.cloud) }
     val settings = form.options
     val editable = !session.busy
     var seedText by remember(session.draft?.operation, session.engine?.uid) { mutableStateOf(settings.seed.toString()) }
     val permission = "android.permission.ACCESS_LOCAL_NETWORK"
     val grant = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (session.visible && !session.privateMode && !session.cloudEnabled && !session.busy && session.draft == form) {
+        if (session.visible && !session.privateMode && !session.cloudEnabled && !session.tripoSelected && !session.busy && session.draft == form) {
             if (it) session.discover(false) else session.error = "Allow local network access to reach Gateway."
         }
     }
     fun checkGateway() {
-        if (session.cloudEnabled) session.toggleCloud()
+        if (session.cloudEnabled || session.tripoSelected) session.clearRemote()
         if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
             grant.launch(permission)
         } else {
@@ -333,9 +334,20 @@ private fun MeshForm(
         }
     }
     MeshConnections(session, generate, ::checkGateway)
+    // Never charge the previous key while a replacement or removal is being reviewed.
+    var editingTripo by remember(session, session.tripoSelected, engine?.tripo) { mutableStateOf(false) }
+    if (generate && !session.privateMode && session.tripoSelected) {
+        MeshTripoProfile(
+            configured = engine?.tripo == true,
+            busy = session.busy,
+            onSave = { session.editTripo(it) },
+            onRemove = { session.editTripo(null) },
+            onEditingChange = { editingTripo = it }
+        )
+    }
     if (session.engines.size > 1) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
     if (engine == null) {
-        if (session.cloudNotice == null) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
+        if (session.cloudNotice == null && !session.tripoSelected) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
     } else {
         MeshLabel("Output")
         val possible = form.operation in engine.operations
@@ -343,6 +355,7 @@ private fun MeshForm(
             (engine.cloud || !generate || seedText.toIntOrNull() == settings.seed)
         Text(
             engine.name + " · " + when {
+                engine.tripo -> "H3.5 · Standard quality"
                 engine.cloud -> "HY 3D 3.6"
                 generate -> "TRELLIS.2 INT8"
                 else -> "Blender"
@@ -392,17 +405,39 @@ private fun MeshForm(
         if (engine.cloud) {
             if (photos.size > 1 && !engine.multi) Text("This model accepts a single view. Remove the extra images to continue.")
             val price = engine.price(photos.size)
-            Text(if (price.isBlank()) "No price available for this input." else "Estimated base USD $price. Extra views and options may cost more. OpenRouter Global receives ${if (photos.isEmpty()) "your prompt" else "the selected images"}. No zero retention. Stopping locally does not cancel charges.")
+            if (engine.tripo) {
+                val input = when (photos.size) {
+                    0 -> "Tripo receives only your prompt."
+                    1 -> "Tripo receives one photo. Your prompt and asset name stay on this device."
+                    else -> "Tripo receives ${photos.size} photos. Your prompt and asset name stay on this device."
+                }
+                val estimate = if (price.isBlank()) "No price available for this input." else "Estimated USD $price · $TRIPO_CREDITS credits."
+                Text(
+                    "$estimate $input No zero data retention (ZDR). Stopping tracking does not cancel charges.",
+                    Modifier.testTag("mesh.tripo.terms"),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            } else {
+                Text(if (price.isBlank()) "No price available for this input." else "Estimated base USD $price. Extra views and options may cost more. OpenRouter Global receives ${if (photos.isEmpty()) "your prompt" else "the selected images"}. No zero retention. Stopping locally does not cancel charges.")
+            }
         } else {
             Text(if (generate && photos.size != 1) "Select one image for local generation. You can make a reference in Image Studio first." else "Local PC processing. The Gateway retains results for up to 24 hours. External ComfyUI may retain inputs.")
         }
         if (form.operation in setOf("stl", "3mf")) Text("Check dimensions, manifold edges and wall thickness before printing.")
         Button(
-            onClick = { session.submit(owner, accepted) },
+            onClick = { if (!editingTripo) session.submit(owner, accepted) },
             modifier = Modifier.fillMaxWidth().testTag("mesh.submit"),
             shape = RoundedCornerShape(16.dp),
-            enabled = editable && allowed && engine.cloud == session.cloudEnabled
-        ) { Text(if (engine.cloud) "Send to OpenRouter · Paid" else "Run on Gateway") }
+            enabled = editable && allowed && !editingTripo && engine.cloud == session.cloudEnabled
+        ) {
+            Text(
+                when {
+                    engine.tripo -> "Send to Tripo · Paid"
+                    engine.cloud -> "Send to OpenRouter · Paid"
+                    else -> "Run on Gateway"
+                }
+            )
+        }
     }
     if (form.composer && onText != null) {
         TextButton(onClick = {

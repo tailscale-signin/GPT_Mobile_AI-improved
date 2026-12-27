@@ -192,6 +192,7 @@ internal fun MeshSampleCard(enabled: Boolean, onOpen: () -> Unit) {
 
 @Composable
 internal fun MeshConnections(session: MeshSession, generate: Boolean, gateway: () -> Unit) {
+    if (session.privateMode) return
     val colors = MaterialTheme.colorScheme
     val engine = session.engine
     MeshLabel(
@@ -212,39 +213,57 @@ internal fun MeshConnections(session: MeshSession, generate: Boolean, gateway: (
             Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mesh.privacy"))
         }
     }
-    for (cloud in if (generate) listOf(false, true) else listOf(false)) {
-        val selected = engine?.cloud == cloud
-        val label = when {
-            cloud -> if (session.cloudEnabled) "OpenRouter on" else "OpenRouter"
-            session.cloudNotice != null -> "Use Gateway"
-            selected -> "Refresh Gateway"
-            else -> "Check Gateway"
-        }
-        val caption = when {
-            cloud -> "Paid · Text or up to four photos"
-            generate -> "Local PC · One photo · TRELLIS.2"
-            else -> "Local PC · Blender"
-        }
+    @Composable
+    fun Connection(tag: String, label: String, caption: String, selected: Boolean, remote: Boolean, onClick: () -> Unit) {
         Surface(
             selected = selected,
-            onClick = if (cloud) session::toggleCloud else gateway,
+            onClick = onClick,
             enabled = !session.busy,
-            modifier = Modifier.fillMaxWidth().testTag(if (cloud) "mesh.cloud" else "mesh.gateway"),
+            modifier = Modifier.fillMaxWidth().testTag(tag),
             color = if (selected) colors.primary.copy(alpha = .11f) else colors.surfaceContainer,
             contentColor = colors.onSurface,
             border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
             shape = RoundedCornerShape(17.dp)
         ) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(if (cloud) Icons.Rounded.Cloud else Icons.Rounded.Computer, null, tint = colors.primary)
+                Icon(if (remote) Icons.Rounded.Cloud else Icons.Rounded.Computer, null, tint = colors.primary)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    if (selected) {
+                    if (selected && engine != null && engine.name != label) {
                         Text(engine.name, color = colors.primary, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
     }
+    Connection(
+        tag = "mesh.gateway",
+        label = when {
+            session.cloudNotice != null -> "Use Gateway"
+            engine?.cloud == false -> "Refresh Gateway"
+            else -> "Check Gateway"
+        },
+        caption = if (generate) "Local PC · One photo · TRELLIS.2" else "Local PC · Blender",
+        selected = engine?.cloud == false,
+        remote = false,
+        onClick = gateway
+    )
+    if (!generate) return
+    Connection(
+        tag = "mesh.cloud",
+        label = if (session.cloudEnabled && !session.tripoSelected) "OpenRouter on" else "OpenRouter",
+        caption = "Paid · Text or up to four photos",
+        selected = engine?.cloud == true && !engine.tripo,
+        remote = true,
+        onClick = session::toggleCloud
+    )
+    Connection(
+        tag = "mesh.tripo",
+        label = "Tripo",
+        caption = "Remote profile · Paid · H3.5",
+        selected = session.tripoSelected,
+        remote = true,
+        onClick = session::toggleTripo
+    )
 }

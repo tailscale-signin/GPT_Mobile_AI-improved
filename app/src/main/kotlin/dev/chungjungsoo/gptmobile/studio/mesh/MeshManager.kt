@@ -236,6 +236,41 @@ class MeshManager @Inject constructor(
         return WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
     }
 
+    private val tripo by lazy { TripoProfile(context) }
+
+    private fun allowTripo() {
+        check(!privacy.state.value.enabled) { "3D · Private mode only allows local viewing." }
+        PrivacyModeStore.requireUnprotectedTransport()
+    }
+
+    internal suspend fun tripoOffer(): MeshEngine? {
+        allowTripo()
+        return tripo.revision()?.let(::tripoEngine)
+    }
+
+    internal suspend fun editTripo(key: String?): MeshEngine? {
+        allowTripo()
+        if (key == null) tripo.clear() else tripo.save(key)
+        return tripoOffer()
+    }
+
+    private suspend fun checkTripoAccess(row: MeshRecord) {
+        allowTripo()
+        owner(row)
+        row.checkTripo(tripo.revision())
+    }
+
+    private suspend fun authorizeTripo(row: MeshRecord): String {
+        checkTripoAccess(row)
+        val key = checkNotNull(tripo.key()) { TRIPO_CHANGED }
+        val live = library.records.value.singleOrNull { it.id == row.id }
+        check(live != null && live.active && live.engine == row.engine && live.roomId == row.roomId && live.roomCreated == row.roomCreated) {
+            "3D · Tracking changed. Open the job again."
+        }
+        checkTripoAccess(live)
+        return key
+    }
+
     private suspend fun profiles(cloud: Boolean): List<PlatformV2> {
         check(!privacy.state.value.enabled) { "3D · Private mode only allows local viewing." }
         val all = settings.observePlatformV2s().first()
@@ -296,6 +331,7 @@ class MeshManager @Inject constructor(
     private suspend fun bind(row: MeshRecord): Pair<StudioTransport, JsonObject> {
         val engine = requireNotNull(row.engine)
         owner(row)
+        require(!engine.tripo)
         val profile = selectedProfile(engine)
         val policy = if (engine.cloud) routing(profile) else JsonObject(emptyMap())
         row.confirmReviewedRouting(policy)
@@ -311,7 +347,11 @@ class MeshManager @Inject constructor(
         require(row.options.validFor(engine, row.operation)) { "3D · Review the input and selected engine settings before sending." }
         if (row.operation == "smoke") require(!engine.cloud && inputs.isEmpty() && "smoke" in engine.operations)
         // Binding is local. Reject changed permissions while the form and references are still available.
-        val reviewed = if (engine.cloud) {
+        val reviewed = if (engine.tripo) {
+            require(row.phase == "queued" && row.remote.isEmpty())
+            checkTripoAccess(row)
+            null
+        } else if (engine.cloud) {
             require(row.operation == "generate")
             bind(row).second
         } else {
@@ -331,7 +371,9 @@ class MeshManager @Inject constructor(
                     source.inputStream().use { copyBounded(it, file, engine.limit.toLong()) }
                 }
             }
-            if (reviewed != null && inputs.isNotEmpty()) {
+            if (engine.tripo) {
+                checkTripoAccess(row)
+            } else if (reviewed != null && inputs.isNotEmpty()) {
                 confirmMeshRouting(reviewed, bind(row).second)
             } else {
                 owner(row)
@@ -346,6 +388,7 @@ class MeshManager @Inject constructor(
     }
 
     internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
+        library.records.value.singleOrNull { it.id == id && it.engine?.tripo == true }?.let { checkTripoAccess(it) }
         val row = library.change(id) {
             require(it.canResume)
             it.copy(phase = "running", status = "Resuming")
@@ -372,9 +415,72 @@ class MeshManager @Inject constructor(
         action(it)
     }
 
+    private suspend fun receive(
+        row: MeshRecord,
+        verify: suspend () -> Unit,
+        download: suspend (File, String) -> String
+    ) {
+        val id = row.id
+        val dir = library.directory(id)
+        val ext = meshExtensions.getValue(row.operation)
+        val tmp = File.createTempFile("receiving.", ".$ext", dir)
+        try {
+            val receipt = download(tmp, ext)
+            if (row.operation == "turntable") MeshFrames(tmp, row.options.frames, minOf(1024, row.options.texture)).validate()
+            val facts = if (ext == "glb") inspectGlb(tmp).let { " · ${it.triangles} triangles · ${it.materials} materials" } else ""
+            verify()
+            active(id) {
+                val file = "model.$ext"
+                check(tmp.renameTo(File(dir, file)))
+                it.copy(phase = "done", file = file, status = "Ready", receipt = receipt + facts)
+            }
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private suspend fun runTripo(initial: MeshRecord): Boolean {
+        val id = initial.id
+        var row = initial
+        val client = TripoClient { authorizeTripo(row) }
+        if (row.phase == "queued") {
+            val remote = client.submit(row, library.directory(id)) {
+                row = active(id) {
+                    check(it.phase == "queued")
+                    it.copy(phase = "sending", status = "Submitting once to Tripo")
+                }
+            }
+            row = active(id) { it.copy(phase = "running", remote = remote, status = "Submitted to Tripo") }
+        }
+        library.purgeInputs(row)
+        // Never replay a paid creation after a timeout, cancellation or process death.
+        if (row.remote.isBlank()) {
+            active(id) { it.copy(phase = "failed", status = "Submission uncertain. Check Tripo activity before repeating.") }
+            return true
+        }
+        repeat(24) {
+            val data = client.task(row.remote)
+            row = active(id) { it.tripoProgress(data) }
+            if (!row.active) return true
+            if (row.phase == "downloading") {
+                receive(row, { checkTripoAccess(row) }) { tmp, _ ->
+                    authorizeTripo(row)
+                    StudioDownloads.mesh(data.obj("output").str("model_url")) {
+                        streamMeshArtifact(it.bodyAsChannel(), tmp, null)
+                    }
+                    tripoReceipt(data)
+                }
+                return true
+            }
+            delay(3000)
+        }
+        return false
+    }
+
     private suspend fun runRemote(id: String): Boolean {
         var row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
         val engine = requireNotNull(row.engine)
+        if (engine.tripo) return runTripo(row)
         val (client, provider) = bind(row)
         val base = if (engine.cloud) ROUTER_3D else "$MESH_PATH/jobs"
         val dir = library.directory(id)
@@ -411,10 +517,8 @@ class MeshManager @Inject constructor(
             row = active(id) { it.reconcile(doc) }
             if (!row.active) return true
             if (row.phase == "downloading") {
-                val ext = meshExtensions.getValue(row.operation)
-                val tmp = File.createTempFile("receiving.", ".$ext", dir)
-                try {
-                    val receipt = if (engine.cloud) {
+                receive(row, { authorize(row, provider) }) { tmp, ext ->
+                    if (engine.cloud) {
                         val signed = client.exchange("$path/content") { response ->
                             require(response.status.value == 302)
                             requireNotNull(response.headers[HttpHeaders.Location])
@@ -430,16 +534,6 @@ class MeshManager @Inject constructor(
                         client.exchange("$path/artifacts/$name") { streamMeshArtifact(it.bodyAsChannel(), tmp, artifact) }
                         meshReceipt(row.operation, doc.obj("metadata"))
                     }
-                    if (row.operation == "turntable") MeshFrames(tmp, row.options.frames, minOf(1024, row.options.texture)).validate()
-                    val facts = if (ext == "glb") inspectGlb(tmp).let { " · ${it.triangles} triangles · ${it.materials} materials" } else ""
-                    authorize(row, provider)
-                    active(id) {
-                        val file = "model.$ext"
-                        check(tmp.renameTo(File(dir, file)))
-                        it.copy(phase = "done", file = file, status = "Ready", receipt = receipt + facts)
-                    }
-                } finally {
-                    tmp.delete()
                 }
                 return true
             }
@@ -461,7 +555,7 @@ class MeshManager @Inject constructor(
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             currentCoroutineContext().ensureActive()
             if (library.records.value.none { it.id == id && it.active }) return true
-            val code = (e as? StudioHttpFailure)?.code
+            val code = (e as? StudioHttpFailure)?.code ?: (e as? TripoRejected)?.httpCode
             val interrupted = e is IOException || e is TimeoutCancellationException
             finished = !active(id) { it.afterFailure(code, interrupted, attempt, meshError(e)) }.active
         } finally {

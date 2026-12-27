@@ -158,20 +158,21 @@ internal fun MeshQuickPanel(
                                 .toggleable(options.pbr, role = Role.Switch) { onChange(options.copy(pbr = it)) },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SettingLabel("PBR materials", "OpenRouter", Modifier.weight(1f))
+                            SettingLabel("PBR materials", "OpenRouter · Tripo", Modifier.weight(1f))
                             Switch(options.pbr, onCheckedChange = null)
                         }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = colors.outlineVariant)
-                        Text("Check a connection", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                        Text("Choose a connection", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                         if (large) {
-                            ConnectionChoice(false, Modifier.fillMaxWidth(), onReview)
-                            ConnectionChoice(true, Modifier.fillMaxWidth(), onReview)
+                            ConnectionChoice(MeshReview.GATEWAY, Modifier.fillMaxWidth(), onReview)
+                            ConnectionChoice(MeshReview.OPENROUTER, Modifier.fillMaxWidth(), onReview)
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ConnectionChoice(false, Modifier.weight(1f), onReview)
-                                ConnectionChoice(true, Modifier.weight(1f), onReview)
+                                ConnectionChoice(MeshReview.GATEWAY, Modifier.weight(1f), onReview)
+                                ConnectionChoice(MeshReview.OPENROUTER, Modifier.weight(1f), onReview)
                             }
                         }
+                        ConnectionChoice(MeshReview.TRIPO, Modifier.fillMaxWidth(), onReview)
                     }
                 }
             }
@@ -202,17 +203,22 @@ private fun TexturePicks(options: MeshOptions, onChange: (MeshOptions) -> Unit) 
 }
 
 @Composable
-private fun ConnectionChoice(cloud: Boolean, modifier: Modifier, onReview: (MeshReview) -> Unit) {
+private fun ConnectionChoice(target: MeshReview, modifier: Modifier, onReview: (MeshReview) -> Unit) {
+    val (tag, title, caption) = when (target) {
+        MeshReview.GATEWAY -> Triple("mesh.quick.gateway", "Gateway", "Local PC")
+        MeshReview.OPENROUTER -> Triple("mesh.quick.cloud", "OpenRouter", "Paid cloud")
+        MeshReview.TRIPO -> Triple("mesh.quick.tripo", "Tripo", "Remote profile · Paid cloud · H3.5")
+        MeshReview.STUDIO -> return
+    }
     Row(
         modifier.padding(top = 6.dp).clip(tile).border(1.dp, MaterialTheme.colorScheme.outlineVariant, tile)
-            .testTag(if (cloud) "mesh.quick.cloud" else "mesh.quick.gateway")
-            .clickable(role = Role.Button) { onReview(if (cloud) MeshReview.OPENROUTER else MeshReview.GATEWAY) }
+            .testTag(tag).clickable(role = Role.Button) { onReview(target) }
             .padding(vertical = 9.dp, horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(if (cloud) Icons.Rounded.Cloud else Icons.Rounded.Computer, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-        SettingLabel(if (cloud) "OpenRouter" else "Gateway", if (cloud) "Paid cloud" else "Local PC", Modifier.weight(1f))
+        Icon(if (target == MeshReview.GATEWAY) Icons.Rounded.Computer else Icons.Rounded.Cloud, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        SettingLabel(title, caption, Modifier.weight(1f))
     }
 }
 

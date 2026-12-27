@@ -44,6 +44,8 @@ internal suspend fun verifyDebugOffRestore(
         preferences.edit { it[theme] = 2 }
         val chats = database.chatRoomDao()
         val messages = database.messageDao()
+        val savedDraft = ChatRoomV2(id = 6, title = "Draft", draftText = "Unsent text")
+        chats.addChatRoom(savedDraft)
         chats.addChatRoom(ChatRoomV2(id = 7, title = "Saved"))
         messages.insertMessageList(
             (1..257).map { id ->
@@ -56,8 +58,8 @@ internal suspend fun verifyDebugOffRestore(
                 )
             }
         )
-        // Older backups can include a restriction for the next unallocated room.
-        settings.mutateFeatureSettings { it.copy(gatewayExclusiveChats = mapOf(7 to "history", 8 to "deleted")) }
+        // Include stale pins for both an existing draft and the next unallocated ID.
+        settings.mutateFeatureSettings { it.copy(gatewayExclusiveChats = mapOf(6 to "stale", 7 to "history", 8 to "deleted")) }
         val current = File(folder, "current.gptbackup")
         val saved = manager.backup(Uri.fromFile(current), selection, password)
         assertTrue(saved.message, saved.success)
@@ -104,7 +106,9 @@ internal suspend fun verifyDebugOffRestore(
                 }
                 assertEquals("Restore failed before the injected interruption", 128L, cleared)
                 assertFalse(interrupted.success)
-                assertEquals("Current", chats.getChatRooms().single().title)
+                assertEquals(setOf(6, 7), chats.getChatRooms().map { it.id }.toSet())
+                assertEquals(savedDraft.draftText, chats.getChatRoom(6)?.draftText)
+                assertEquals("Current", chats.getChatRoom(7)?.title)
                 assertEquals(258, messages.loadMessages(7).size)
                 assertEquals(listOf(7), messages.searchMessagesFts("currenttoken"))
                 assertEquals(1, preferences.data.first()[theme])
@@ -127,7 +131,9 @@ internal suspend fun verifyDebugOffRestore(
             assertTrue(progress.any { it.phase == RestorePhase.COMMITTING })
             assertEquals(RestorePhase.FINALIZING, progress.last().phase)
             assertTrue(before != manager.lastCommittedRestoreIdentity())
-            assertEquals("Saved", chats.getChatRooms().single().title)
+            assertEquals(setOf(6, 7), chats.getChatRooms().map { it.id }.toSet())
+            assertEquals(savedDraft.draftText, chats.getChatRoom(6)?.draftText)
+            assertEquals("Saved", chats.getChatRoom(7)?.title)
             assertEquals(257, messages.loadMessages(7).size)
             assertEquals("revisiontoken 257", messages.message(257)?.revisions?.single()?.content)
             assertTrue(messages.searchMessagesFts("currenttoken").isEmpty())

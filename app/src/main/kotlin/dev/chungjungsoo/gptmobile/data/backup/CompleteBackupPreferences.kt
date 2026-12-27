@@ -63,7 +63,7 @@ internal class CompleteBackupPreferences(private val context: Context, private v
         return checkNotNull(result)
     }
 
-    // Only called behind startup recovery or the restore transaction, before chat dispatch.
+    // Startup recovery for devices that restored stale draft pins in an older version.
     suspend fun repairRestoredGatewayDrafts(rooms: ChatRoomV2Dao) {
         val raw = dataStore.data.first()[features] ?: return
         val repaired = repairedGatewayDraftSettings(raw, rooms::unboundStandardDraftIds) ?: return
@@ -85,7 +85,11 @@ internal class CompleteBackupPreferences(private val context: Context, private v
         }
     }
 
-    suspend fun replace(values: Map<String, BackupValue>, shared: Map<String, Map<String, BackupValue>>) {
+    suspend fun replace(
+        values: Map<String, BackupValue>,
+        shared: Map<String, Map<String, BackupValue>>,
+        draftRooms: ChatRoomV2Dao? = null
+    ) {
         validate(values, shared)
         // Restored settings are not a new, informed disclosure acknowledgement.
         dev.chungjungsoo.gptmobile.data.permissions.ProviderActivationStore(context).clear()
@@ -99,7 +103,12 @@ internal class CompleteBackupPreferences(private val context: Context, private v
             }
             check(editor.commit()) { "Could not reset restored data-sharing permissions." }
         }
-        val restored = values[features.name]?.takeIf { it.type == "string" }?.let { FeatureSettingsJson.normalizedFields(it.value) }
+        val restored = values[features.name]?.takeIf { it.type == "string" }?.let { feature ->
+            // Resolve pins before publishing settings. Keep Room queries outside the DataStore
+            // edit and avoid a second read/write while restore holds the chat transaction.
+            val repaired = draftRooms?.let { rooms -> repairedGatewayDraftSettings(feature.value, rooms::unboundStandardDraftIds) }
+            FeatureSettingsJson.normalizedFields(repaired ?: feature.value)
+        }
         dataStore.edit { prefs ->
             // Read local choices inside the edit, so restore and rollback both honor
             // changes made on this device after preview or recovery journal creation.

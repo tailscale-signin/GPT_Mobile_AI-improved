@@ -878,9 +878,9 @@ class CompleteBackupManager @Inject constructor(
                                 }.let { shared ->
                                     if (effective.includes(CompleteBackupSection.TOOLS) && "github_workspace" in manifest.sharedPreferences) shared + ("github_workspace" to manifest.sharedPreferences.getValue("github_workspace")) else shared
                                 }
-                                restoreStep("The settings store did not respond. Try again.") { preferences.replace(nextPreferences, nextShared) }
-                                if (restoreSettings || restoreConversations) {
-                                    preferences.repairRestoredGatewayDrafts(database.chatRoomDao())
+                                restoreStep("The settings store did not respond. Try again.") {
+                                    val draftRooms = if (restoreSettings || restoreConversations) database.chatRoomDao() else null
+                                    preferences.replace(nextPreferences, nextShared, draftRooms)
                                 }
                             }
                             if (selectedPaths.any(CompleteBackupFiles::isPluginPath)) {

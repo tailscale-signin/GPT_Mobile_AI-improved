@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a3325a860f0e792345a6e10593dfc963473fa96fc6fa0aa0e8dbed2bfb67310c",
+  "source_digest": "e773ec2a8ed4b138e9a42268ca8d4beed5debaf70fb9608a461e40de30ac5610",
   "file_count": 4747,
-  "indexed_line_count": 849230,
+  "indexed_line_count": 849239,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 124,
-      "indexed_line_count": 21181
+      "indexed_line_count": 21190
     },
     {
       "id": "diagnostics_and_export",
@@ -5344,15 +5344,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "9fa4b0eb4ed5f6ca8b99993012617d50030ba4dfe38ab20c184eebaa0d4ebf43",
+      "sha256": "d6dfbacb57392c6bbce69fae2d61f940b2ef82793f76aef00a366e5bd53e5641",
       "indexed_lines": 1746
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupPreferences.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "3a67153baf7da00167fea58056cb83ea115382d70be85c22a8365740018a006a",
-      "indexed_lines": 198
+      "sha256": "b2fe718cb6af1e6544b434a7a7faff665fff014fb9f089f0284d5b1d2cf2039e",
+      "indexed_lines": 207
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupResearchFiles.kt",

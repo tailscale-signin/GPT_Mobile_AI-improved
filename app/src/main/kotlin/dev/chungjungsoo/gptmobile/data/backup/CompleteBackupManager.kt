@@ -1457,6 +1457,7 @@ class CompleteBackupManager @Inject constructor(
     }
 
     private fun secretBelongsTo(reference: String, selection: CompleteBackupSelection): Boolean = when {
+        reference == dev.chungjungsoo.gptmobile.data.workspace.ReplyPredictionVault.KEY -> false
         reference.startsWith("gateway_scope_") -> false
         reference.startsWith("github-oauth-session-") || reference.startsWith("github-account-binding-") -> selection.includes(CompleteBackupSection.CREDENTIALS)
         reference.startsWith("github-") || reference.startsWith("mcp_oauth_pending_") -> false
@@ -1483,7 +1484,7 @@ class CompleteBackupManager @Inject constructor(
     }
 
     private suspend fun replaceSecrets(values: Map<String, String>, selection: CompleteBackupSelection) {
-        values.filterKeys { !it.startsWith("memory-portable-") && !it.startsWith("gateway_scope_") && it != "privacy_openrouter_management" }.forEach { (reference, encoded) ->
+        values.filterKeys { it != dev.chungjungsoo.gptmobile.data.workspace.ReplyPredictionVault.KEY && !it.startsWith("memory-portable-") && !it.startsWith("gateway_scope_") && it != "privacy_openrouter_management" }.forEach { (reference, encoded) ->
             val bytes = Base64.getDecoder().decode(encoded)
             try {
                 restoreStep("Credential storage did not respond. Try again.") { secretVault.put(reference, bytes) }

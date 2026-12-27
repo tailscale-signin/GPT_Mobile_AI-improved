@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- In Virtual Assistant → Personalization, turn on Predict my next reply and Learn my wording. Press Space to insert a suggestion, edit it and tap Send when ready. Private and temporary chats stay excluded.
 - GitHub chat opens with the header collapsed. Tap a reply to see how long it took.
 
 - In Settings → Gateway, tap a nearby PC and compare the three groups on both screens. Choose Approve and remember on Windows to pair without typing a code.

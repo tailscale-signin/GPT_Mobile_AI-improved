@@ -20,6 +20,8 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistPatternEvent
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPersonalizationPolicy
 import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
 import dev.chungjungsoo.gptmobile.data.workspace.AssistStyle
+import dev.chungjungsoo.gptmobile.data.workspace.ReplyPredictionStore
+import dev.chungjungsoo.gptmobile.data.workspace.allowsReplyPatterns
 import dev.chungjungsoo.gptmobile.data.workspace.assistConnected
 import dev.chungjungsoo.gptmobile.data.workspace.assistRoutineActive
 import dev.chungjungsoo.gptmobile.data.workspace.tuneStory
@@ -39,10 +41,21 @@ class AssistPersonalizationViewModel @Inject constructor(
     private val updates: AssistFeedStore,
     private val store: AssistStore,
     private val privacy: PrivacyModeStore,
-    private val workspaces: ProjectWorkspaceRepository
+    private val workspaces: ProjectWorkspaceRepository,
+    internal val predictions: ReplyPredictionStore
 ) : ViewModel() {
     private val visible = SharingStarted.WhileSubscribed(0, 0)
     val projects = workspaces.projects.stateIn(viewModelScope, visible, emptyList())
+
+    // This-chat-only permission can expose these switches, never another conversation's facts.
+    internal val replyPermissions = combine(memory.state, store.options, privacy.state) { facts, options, policy ->
+        if (policy.enabled || !options.enabled || !facts.allowsReplyPatterns()) {
+            FactVaultSnapshot()
+        } else {
+            FactVaultSnapshot(enabled = true, settings = facts.settings)
+        }
+    }.stateIn(viewModelScope, visible, FactVaultSnapshot())
+
     val snapshot = combine(memory.state, store.options, privacy.state) { facts, options, policy ->
         if (policy.enabled || !options.enabled || !facts.assistConnected()) FactVaultSnapshot() else facts
     }.stateIn(viewModelScope, visible, FactVaultSnapshot())
@@ -95,6 +108,12 @@ class AssistPersonalizationViewModel @Inject constructor(
             }
         }
     }
+
+    internal fun setPrediction(value: Boolean) = change(false) { predictions.setEnabled(value) }
+    internal fun setWordingLearning(value: Boolean) = change(false) { predictions.setLearning(value) }
+    internal fun clearWording() = change(false) { predictions.clear() }
+    internal fun forgetWording(id: Int) = change(false) { predictions.forget(id) }
+    internal fun rememberWording(id: Int) = change { check(predictions.remember(id)) }
 
     internal fun dismiss(key: String) = change {
         updates.edit { it.copy(declinedPatterns = it.declinedPatterns + key) }

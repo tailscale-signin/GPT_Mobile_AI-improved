@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
@@ -74,6 +75,7 @@ import java.time.format.TextStyle
 private enum class PersonalPage(val label: String, val icon: ImageVector) {
     INTERESTS("Interests", Icons.Rounded.Favorite),
     STYLES("Question style", Icons.Rounded.ChatBubbleOutline),
+    PREDICT("Predict my next reply", Icons.Rounded.AutoAwesome),
     HABITS("Habits & routines", Icons.Rounded.Schedule),
     PROJECTS("Project continuity", Icons.Rounded.Folder)
 }
@@ -89,6 +91,9 @@ internal fun AssistPersonalization(vm: VirtualAssistViewModel, feed: AssistFeedS
     val model = hiltViewModel<AssistPersonalizationViewModel>()
     val snapshot by model.snapshot.collectAsStateWithLifecycle()
     val events by model.events.collectAsStateWithLifecycle()
+    val predictions by model.predictions.settings.collectAsStateWithLifecycle()
+    val canPredict by model.predictions.available.collectAsStateWithLifecycle(false)
+    androidx.compose.runtime.LaunchedEffect(model) { model.predictions.load(forSettings = true) }
     val items by vm.items.collectAsStateWithLifecycle()
     val tasks = items.filter { it.task.routineDay > 0 }
     var page by remember { mutableStateOf<PersonalPage?>(null) }
@@ -97,6 +102,12 @@ internal fun AssistPersonalization(vm: VirtualAssistViewModel, feed: AssistFeedS
     AssistGroup("Personalization") {
         PersonalPage.entries.forEach { item ->
             val detail = when {
+                item == PersonalPage.PREDICT -> when {
+                    !predictions.enabled -> "Off"
+                    !canPredict -> "Check Memory and learning permissions"
+                    !predictions.learning -> "Learning paused"
+                    else -> "On · Press Space to accept"
+                }
                 !snapshot.enabled -> "Connect Memory to personalize"
                 item == PersonalPage.INTERESTS -> feed.preferredInterest.ifBlank { "Choose a topic to prioritize" }
                 item == PersonalPage.STYLES -> style ?: "Follow the current question"
@@ -130,12 +141,15 @@ internal fun AssistPersonalization(vm: VirtualAssistViewModel, feed: AssistFeedS
     }
     page?.let { current ->
         PersonalSheet(current.label, { page = null }) {
-            if (!snapshot.enabled) {
+            if (current == PersonalPage.PREDICT) {
+                ReplyPreferences(vm, model, feed, predictions, canPredict)
+            } else if (!snapshot.enabled) {
                 AssistNote("Allow Memory for Virtual Assist and turn on recall across chats. Saved details stay hidden while disconnected.")
                 AssistMemoryLink()
                 if (current == PersonalPage.HABITS) tasks.forEach { RoutineControls(model, it, null) }
             } else {
                 when (current) {
+                    PersonalPage.PREDICT -> Unit
                     PersonalPage.INTERESTS -> InterestPanel(vm, model, feed, snapshot)
                     PersonalPage.STYLES -> StylePanel(vm, model, feed, snapshot, events)
                     PersonalPage.HABITS -> {
@@ -153,6 +167,36 @@ internal fun AssistPersonalization(vm: VirtualAssistViewModel, feed: AssistFeedS
             if (model.notice.isNotBlank()) AssistNote(model.notice)
         }
     }
+}
+
+@Composable
+internal fun ReplyPersonalizationSheet(close: () -> Unit) {
+    val model = hiltViewModel<AssistPersonalizationViewModel>()
+    val vm = hiltViewModel<VirtualAssistViewModel>()
+    val feed by vm.feed.collectAsStateWithLifecycle()
+    val settings by model.predictions.settings.collectAsStateWithLifecycle()
+    val available by model.predictions.available.collectAsStateWithLifecycle(false)
+    PersonalSheet(PersonalPage.PREDICT.label, close) {
+        ReplyPreferences(vm, model, feed, settings, available)
+        if (model.notice.isNotBlank()) AssistNote(model.notice)
+    }
+}
+
+@Composable
+private fun ReplyPreferences(
+    vm: VirtualAssistViewModel,
+    model: AssistPersonalizationViewModel,
+    feed: AssistFeedState,
+    settings: dev.chungjungsoo.gptmobile.data.workspace.ReplyPredictionSettings,
+    available: Boolean
+) {
+    val permissions by model.replyPermissions.collectAsStateWithLifecycle()
+    if (!feed.preferences.learning && permissions.enabled) {
+        AssistToggle("Learn from my questions", "Use eligible sent questions within your Memory permissions.", false) { value ->
+            vm.preferences { it.copy(learning = value) }
+        }
+    }
+    ReplyPredictionPanel(model, permissions, settings, available)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

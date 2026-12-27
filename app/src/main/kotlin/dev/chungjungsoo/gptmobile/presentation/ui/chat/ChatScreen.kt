@@ -1014,7 +1014,7 @@ private fun ChatScreenContent(
     )
     val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
     val latestTurn = groupedMessages.userMessages.lastOrNull()
-    val questionSource = if (isIdle &&
+    val canUseCompletedAnswer = isIdle &&
         isLoaded &&
         !hasNewerHistory &&
         latestTurn?.chatId == chatRoom.id &&
@@ -1023,7 +1023,7 @@ private fun ChatScreenContent(
         !inspectingCombinedSource &&
         !awaitingGitHubTurn &&
         activeAgentRuns.values.none { it.chatId == chatRoom.id }
-    ) {
+    val questionSource = if (canUseCompletedAnswer) {
         clarificationSource(
             latestTurn,
             groupedMessages.assistantMessages.lastOrNull().orEmpty(),
@@ -1034,29 +1034,74 @@ private fun ChatScreenContent(
     } else {
         null
     }
+    val canOfferReply = entryPositioned &&
+        voiceControls?.canAnswerQuestion?.invoke() != false &&
+        !startup.visible &&
+        canUseChat &&
+        composerSendEnabled &&
+        sendPreparation.isEmpty() &&
+        pendingPrompts.isEmpty() &&
+        queuedPromptCount == 0 &&
+        gatewayQueueState == null &&
+        selectedAttachments.isEmpty() &&
+        approvals.isEmpty() &&
+        inputRequests.isEmpty() &&
+        freeToolConsent == null &&
+        visibleGitHubDecisions.isEmpty() &&
+        delegationRecoveryRequests.none { it.chatId == chatRoom.id }
     val replyQuestion = rememberReplyQuestion(
         latestTurn,
         questionSource,
         voice = voiceControls != null,
         ephemeral = chatRoom.ephemeralQuestions(),
         edits = voiceControls?.questionEdits ?: rememberReplyQuestionEdits(latestTurn, voiceControls != null, chatRoom.ephemeralQuestions()),
-        visible = entryPositioned &&
-            voiceControls?.canAnswerQuestion?.invoke() != false &&
-            !startup.visible &&
-            canUseChat &&
-            composerSendEnabled &&
-            sendPreparation.isEmpty() &&
-            pendingPrompts.isEmpty() &&
-            queuedPromptCount == 0 &&
-            gatewayQueueState == null &&
-            selectedAttachments.isEmpty() &&
+        visible = canOfferReply &&
             chatViewModel.question.text.isEmpty() &&
-            approvals.isEmpty() &&
-            inputRequests.isEmpty() &&
-            freeToolConsent == null &&
-            visibleGitHubDecisions.isEmpty() &&
-            delegationRecoveryRequests.none { it.chatId == chatRoom.id } &&
             chatRoom.acceptsClarification(questionSource, activePlatformUidSet, disabledPlatformUids, nextMessageProfileUid)
+    )
+    val predictionSession = if (!LocalPrivateChat.current && !chatRoom.ephemeralQuestions() && !startup.visible && isLoaded && chatRoom.id > 0) {
+        chatViewModel.replyPredictions
+    } else {
+        null
+    }
+    val predictionSource = if (predictionSession != null &&
+        canOfferReply &&
+        canUseCompletedAnswer &&
+        replyQuestion == null &&
+        combinedFailures.isEmpty() &&
+        recoveryBlock == null &&
+        studio.composer.editingPrompt == null
+    ) {
+        (
+            questionSource ?: clarificationSource(
+                latestTurn,
+                groupedMessages.assistantMessages.lastOrNull().orEmpty(),
+                indexStates.getOrElse(lastMessageIndex) { 0 },
+                combinedChat,
+                agentRunsById,
+                forPrediction = true
+            )
+            )?.takeIf {
+            chatRoom.acceptsClarification(it, activePlatformUidSet, disabledPlatformUids, nextMessageProfileUid) &&
+                it.currentRunId !in reasoningRecoveries &&
+                !isAssistantErrorMessage(it.content) &&
+                (!githubPromptMode || hasCompletedGitHubAnswer(listOf(it), agentRunsById))
+        }
+    } else {
+        null
+    }
+    var replyOptions by remember(chatRoom.id, predictionSession) { mutableStateOf(false) }
+    if (predictionSession != null && replyOptions) {
+        dev.chungjungsoo.gptmobile.presentation.ui.setting.ReplyPersonalizationSheet { replyOptions = false }
+    }
+    val nextReply = rememberNextReply(
+        predictionSession,
+        predictionSource,
+        (
+            chatToolConfig.research?.effortPreset ?: chatToolConfig.intelligenceEffort
+                ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
+            ).availableWhen(featureSettings.ultraIntelligenceEnabled),
+        empty = chatViewModel.question.text.isEmpty()
     )
     val deeperTarget = if (effortEnabled &&
         replyQuestion == null &&
@@ -1855,6 +1900,9 @@ private fun ChatScreenContent(
                             requested = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.selected("test_integration").toolCalls
                         )
                     }
+                    if (chatViewModel.question.text.isEmpty() && selectedAttachments.isEmpty() && !queueOpen) {
+                        RememberSentWording(predictionSession, chatRoom.id, latestTurn?.id)
+                    }
                     PromptDeliveryBar(
                         model = chatViewModel,
                         chatId = chatRoom.id,
@@ -1880,6 +1928,10 @@ private fun ChatScreenContent(
                             chatRoom.conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) &&
                             dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(chatToolConfig)
                         ChatInputBox(
+                            prediction = nextReply?.item,
+                            onPredictionSettings = { replyOptions = true },
+                            onPredictionAccepted = { predictionSession?.accept(it) },
+                            onPredictionDismissed = { predictionSession?.dismiss(it, nextReply?.sources.orEmpty()) },
                             webSearchAction = {
                                 val targets = when {
                                     startup.visible -> startup.selection.profileUids
@@ -4286,6 +4338,10 @@ fun ChatInputBox(
     outsideAction: (@Composable () -> Unit)? = null,
     privacyAction: (@Composable () -> Unit)? = null,
     webSearchAction: (@Composable () -> Unit)? = null,
+    prediction: ComposerPrediction? = null,
+    onPredictionAccepted: (ComposerPrediction) -> Unit = {},
+    onPredictionDismissed: (ComposerPrediction) -> Unit = {},
+    onPredictionSettings: (() -> Unit)? = null,
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
@@ -4304,13 +4360,25 @@ fun ChatInputBox(
     var composerGroupFocused by remember(inputState) { mutableStateOf(false) }
     var composerEditingActive by remember(inputState) { mutableStateOf(false) }
     val composerSelected = composerEditingActive && composerGroupFocused
+    val overlayAnchor = remember(inputState) { ComposerOverlayAnchor() }
+    var attachmentMenu by remember { mutableStateOf(false) }
+    val composerWindow = androidx.compose.ui.platform.LocalWindowInfo.current
+    val composerLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var composerForeground by remember(composerLifecycle) { mutableStateOf(composerLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    val predictionEditor = rememberComposerPrediction(
+        input = inputState,
+        prediction = prediction?.takeIf { chatEnabled && sendButtonEnabled && !isRunning && !isPreparingSend && selectedAttachments.isEmpty() && editingImagePrompt == null && composerForeground },
+        focused = { composerFocused && composerForeground && composerWindow.isWindowFocused && !overlayAnchor.open && !attachmentMenu },
+        onAccepted = onPredictionAccepted,
+        onDismissed = onPredictionDismissed
+    )
+    val visiblePrediction = predictionEditor.visible
     val expansion by androidx.compose.animation.core.animateFloatAsState(
-        if (composerSelected) 1f else 0f,
+        if (composerSelected || visiblePrediction != null) 1f else 0f,
         animationSpec = tween(COMPOSER_TRANSFORM_MILLIS),
         label = "composerExpansion"
     )
     val inputShape = RoundedCornerShape((28f - 6f * expansion).dp)
-    val overlayAnchor = remember(inputState) { ComposerOverlayAnchor() }
     var imageActionWidth by remember(inputState) { mutableIntStateOf(0) }
     LaunchedEffect(editingImagePrompt, chatEnabled) {
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
@@ -4327,10 +4395,7 @@ fun ChatInputBox(
     }
     val composerImeVisible by androidx.compose.runtime.rememberUpdatedState(WindowInsets.isImeVisible)
     val composerDiagnostics = diagnostics ?: rememberComposerInputDiagnostics(inputState)
-    val composerWindow = androidx.compose.ui.platform.LocalWindowInfo.current
     val composerInputMode = androidx.compose.ui.platform.LocalInputModeManager.current
-    val composerLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var composerForeground by remember(composerLifecycle) { mutableStateOf(composerLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     fun observedComposerState() = ComposerInputDiagnostics.State(
         focused = composerFocused,
         imeVisible = composerImeVisible,
@@ -4432,7 +4497,6 @@ fun ChatInputBox(
         }
     }
     val sendAction = { sendComposer(ComposerInputDiagnostics.Release.SEND) }
-    var attachmentMenu by remember { mutableStateOf(false) }
     val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let(onFileSelected)
     }
@@ -4472,6 +4536,7 @@ fun ChatInputBox(
                     horizontalArrangement = Arrangement.End
                 ) { privacyAction() }
             }
+            PredictionGuide(visiblePrediction, predictionEditor, onPredictionSettings) { inputFocus.requestFocus() }
             ComposerBubble(
                 outsideAction = outsideAction,
                 modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
@@ -4595,9 +4660,9 @@ fun ChatInputBox(
                     ) {
                         AdaptiveComposerLayout(
                             progress = expansion,
-                            text = inputState.text.toString(),
+                            text = visiblePrediction?.text ?: inputState.text.toString(),
                             textStyle = mergedStyle,
-                            maxHeight = availableHeight * 0.40f,
+                            maxHeight = availableHeight * if (visiblePrediction != null) 0.60f else 0.40f,
                             // The compact layout already reserves one action. Keep the editor clear of the second.
                             extraTrailingWidth = with(density) {
                                 val secondAction = if (showStop && (showSend || showWorkflow)) 48.dp.roundToPx() else 0
@@ -4609,10 +4674,11 @@ fun ChatInputBox(
                                 androidx.compose.runtime.CompositionLocalProvider(
                                     androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(composerColors.accent, composerColors.accent.copy(alpha = 0.3f))
                                 ) {
-                                    key(inputState) {
+                                    PredictionInput(predictionEditor) {
                                         BasicTextField(
                                             state = inputState,
                                             modifier = Modifier.fillMaxWidth()
+                                                .predictionDescription(visiblePrediction)
                                                 .testTag("chat_message_input").focusRequester(inputFocus).semantics { contentDescription = "Message input" }.onPreviewKeyEvent {
                                                     if (overlayAnchor.open) {
                                                         overlayAnchor.onEditorKey?.invoke(it)
@@ -4621,7 +4687,7 @@ fun ChatInputBox(
                                                         if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) sendComposer(ComposerInputDiagnostics.Release.SHORTCUT)
                                                         true
                                                     } else {
-                                                        false
+                                                        predictionEditor.onKey(it)
                                                     }
                                                 }.onFocusChanged {
                                                     composerFocused = it.isFocused
@@ -4635,7 +4701,9 @@ fun ChatInputBox(
                                             lineLimits = if (composerSelected) TextFieldLineLimits.MultiLine(maxHeightInLines = 20) else TextFieldLineLimits.SingleLine,
                                             decorator = { innerTextField ->
                                                 Box(Modifier.fillMaxWidth()) {
-                                                    if (inputState.text.isEmpty()) {
+                                                    if (visiblePrediction != null && inputState.text.isEmpty()) {
+                                                        PredictionGhost(visiblePrediction, mergedStyle)
+                                                    } else if (inputState.text.isEmpty()) {
                                                         Text(
                                                             color = composerColors.placeholder,
                                                             text = placeholder ?: if (chatEnabled) stringResource(R.string.write_a_message) else stringResource(R.string.some_platforms_disabled)

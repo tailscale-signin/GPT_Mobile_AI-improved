@@ -36,7 +36,8 @@ class FactVaultRepository @Inject constructor(
     private val scopes: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver? = null,
     private val durable: dev.chungjungsoo.gptmobile.data.memory.v2.MemoryRepository? = null,
     private val searchEvidence: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null,
-    private val assistant: dagger.Lazy<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>? = null
+    private val assistant: dagger.Lazy<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>? = null,
+    private val replyPatterns: dev.chungjungsoo.gptmobile.data.workspace.ReplyPredictionVault? = null
 ) {
     private val mutex = Mutex()
     private val enrichmentMutex = Mutex()
@@ -257,6 +258,7 @@ class FactVaultRepository @Inject constructor(
 
     suspend fun clear() {
         clearFacts()
+        replyPatterns?.reset()
         // Evidence authorization reads recall consent, so never hold the
         // fact mutex while waiting for the evidence vault.
         searchEvidence?.shared?.clear()

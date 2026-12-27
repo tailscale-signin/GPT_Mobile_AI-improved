@@ -187,8 +187,11 @@ class ChatViewModel @Inject constructor(
     private val gatewayModelLifecycle: dev.chungjungsoo.gptmobile.data.context.GatewayModelLifecycle? = null,
     private val privacyMode: dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore? = null,
     private val automaticGatewayApi: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI? = null,
-    private val voiceAssistant: VoiceAssistant? = null
+    private val voiceAssistant: VoiceAssistant? = null,
+    private val predictionStore: dagger.Lazy<dev.chungjungsoo.gptmobile.data.workspace.ReplyPredictionStore>? = null
 ) : ViewModel() {
+    internal val replyPredictions by lazy { predictionStore?.let { ReplyPredictionSession(it.get(), viewModelScope) } }
+
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
     private var startupGatewaySelection: dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection? = null
     private val transcriptController = ConversationTranscriptController(
@@ -1936,7 +1939,32 @@ class ChatViewModel @Inject constructor(
             _attachmentNotice.value = "Retry the Privacy Mode switch before sending. Your draft is kept."
             return
         }
-        val attempt = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(voiceResponsePolicy = voiceResponsePolicy, voicePortuguesePlayback = voicePortuguesePlayback?.validated(voiceResponsePolicy))
+        val room = _chatRoom.value
+        val learning = if (!fromSuggestion &&
+            !room.ephemeralQuestions() &&
+            voiceResponsePolicy?.translationOnly != true &&
+            !checks.queueRequested &&
+            checks.followUpRunId == null &&
+            _selectedAttachments.value.isEmpty() &&
+            savedStateHandle.get<Boolean>("photoTextOnly") != true &&
+            !isGenerationBusy()
+        ) {
+            replyPredictions?.capture(room.id)
+        } else {
+            null
+        }
+        val requestId = java.util.UUID.randomUUID().toString()
+        val attempt = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(
+            requestId = requestId,
+            voiceResponsePolicy = voiceResponsePolicy,
+            voicePortuguesePlayback = voicePortuguesePlayback?.validated(voiceResponsePolicy),
+            onAccepted = { _, chat, message -> learning?.saved(chat, message) },
+            onOutcome = { reason ->
+                if (reason == "DURABLY_QUEUED" && room.conversationMode == ConversationMode.GATEWAY && durablePromptQueue != null) {
+                    learning?.queued(durablePromptQueue, requestId)
+                }
+            }
+        )
         val questionText = question.text.toString()
         val hasReadyAttachments = _selectedAttachments.value.any { it.status == ChatAttachmentDraft.Status.Ready }
         val hasPreparingAttachments = _selectedAttachments.value.any { it.status == ChatAttachmentDraft.Status.Preparing }

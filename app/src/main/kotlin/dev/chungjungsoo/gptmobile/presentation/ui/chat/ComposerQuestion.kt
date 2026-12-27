@@ -96,7 +96,8 @@ internal fun clarificationSource(
     replies: List<MessageV2>,
     tab: Int,
     combined: Boolean,
-    runs: Map<String, AgentRun>
+    runs: Map<String, AgentRun>,
+    forPrediction: Boolean = false
 ): MessageV2? {
     user ?: return null
     val answer = (if (combined) replies.singleOrNull { it.isCombinedSynthesis() } else replies.getOrNull(tab)) ?: return null
@@ -107,9 +108,12 @@ internal fun clarificationSource(
         answer.chatId != user.chatId ||
         answer.platformType == null ||
         answer.hasHistoricalRevisionSelected() ||
-        answer.content.length !in 10..4300 ||
+        !forPrediction &&
+        (answer.content.length !in 10..4300 || answer.combinedManifest != null) ||
+        forPrediction &&
+        answer.combinedManifest == null &&
+        answer.content.isBlank() ||
         answer.attachments.isNotEmpty() ||
-        answer.combinedManifest != null ||
         answer.timeline.any {
             it.runError != null ||
                 it.profileFailure != null ||

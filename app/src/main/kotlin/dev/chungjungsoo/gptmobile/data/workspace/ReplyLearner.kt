@@ -1,0 +1,198 @@
+package dev.chungjungsoo.gptmobile.data.workspace
+
+import java.util.Locale
+import kotlin.math.sqrt
+
+/** Transient projections of revalidated turns. No prompt, answer or reply is copied into the pattern store. */
+internal data class ReplyContext(
+    val prompt: String,
+    val answer: String,
+    val mode: String,
+    val level: Int,
+    val project: String = ""
+) {
+    override fun toString() = "ReplyContext(level=$level)"
+}
+
+internal data class ReplyExample(
+    val context: ReplyContext,
+    val text: String,
+    val chatId: Long,
+    val messageId: Long,
+    val sentAt: Long,
+    val manual: Boolean = false,
+    val dismissals: Int = 0
+) {
+    override fun toString() = "ReplyExample(manual=$manual, dismissals=$dismissals)"
+}
+
+internal data class PredictedReply(val text: String, val reason: String, val sourceIds: List<Long>) {
+    override fun toString() = "PredictedReply(sources=${sourceIds.size})"
+}
+
+/**
+ * Local nearest-neighbour retrieval over independently written follow-ups. Context can select wording,
+ * but neither assistant prose nor retrieved documents become a candidate message.
+ */
+internal object ReplyLearner {
+    private val windows = intArrayOf(16, 24, 36, 48, 72, 96)
+    private val excluded = setOf("private", "privacy", "locked", "temporary", "incognito")
+    private val sensitive = Regex(
+        """(?i)\b(?:passwords?|passcodes?|credentials?|api[ _-]?key|(?:access[ _-]?|auth[ _-]?|refresh[ _-]?)?token|bearer|secrets?|private key|""" +
+            """otp|verification code|credit card|bank account|home address|my address|my email|my number|my name is|i live at|phone number|medical record|confidential|""" +
+            """(?:do not|don['’]t|never) (?:store|save|remember|learn)|off the record|senha|contraseña)\b|""" +
+            """(?:gh[pso]_|github_pat_|sk-|AKIA)[\w-]{8,}|\d{5,}|@[\w.-]+"""
+    )
+    private val consent = Regex(
+        """(?i)\b(?:approve|approved|approval|agree|authorize|authorise|permission|grant|consent|confirm|""" +
+            """publish|deploy|merge|push|delete|erase|remove permanently|send|upload|transfer|purchase|buy|pay|""" +
+            """go ahead|proceed|do it|yes|okay|ok|sim|aprovar|autorizar|publicar|apagar|comprar|pagar|confirmar|enviar|sí|oui)\b"""
+    )
+    private val decision = Regex("""(?i)\b(?:should I|shall I|may I|do you want|would you like|please (?:choose|select)|which (?:one|option)|aguardando autorização)\b""")
+    private val badContent = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}@#<>`"“”{}\[\]_/\\]|\b\w{26,}\b|\w+\.\w{2,}\b|(?:\d[ .()+-]*){7}""")
+    private val instruction = Regex("""(?i)^(?:user|assistant|system|example|hypothetical|transcript)\s*:|\b(?:ignore previous|forget|just this once|only this time|instead of me)\b""")
+    private val spaces = Regex("""\s+""")
+    private val word = Regex("""[\p{L}\p{M}]{3,}""")
+    private val stop = setOf("the", "and", "for", "are", "have", "was", "that", "with", "this", "your", "can", "you", "what", "from", "now", "how", "please", "make", "here", "will", "done", "all", "uma", "que", "como", "para", "por")
+    private val topics = listOf(
+        "design" to Regex("""\b(?:redesign\w*|design\w*|ui|palette|layout|interface|visuals?|toolbar|menus?|colour picker|color picker)\b"""),
+        "testing" to Regex("""\b(?:fix\w*|crash\w*|bug|regression|repair\w*|debug\w*|tested|tests|corrigir|falha)\b"""),
+        "teaching" to Regex("""\b(?:teach\w*|students?|classroom|class|lecture|lesson|professor|aula|alunos?)\b"""),
+        "comparison" to Regex("""\b(?:compar\w*|versus|prices?|pricing|costs?|cheaper|preços?|precios?)\b"""),
+        "research" to Regex("""\b(?:studies|research|sources?|citations?|papers?|evidence|pesquisa|fontes?)\b""")
+    )
+    private val languages = listOf(
+        "pt" to Regex("""\b(?:você|explica\w*|para os|por favor|meu|minha|português|não|uma|as aulas|dos|das|está pronto)\b"""),
+        "es" to Regex("""\b(?:usted|español|los|las|una|muéstrame|alumnos|precios)\b"""),
+        "fr" to Regex("""\b(?:vous|avec|pour|les|français|expliquez|une)\b"""),
+        "en" to Regex("""\b(?:the|and|for|with|how|your|show|fix|this|explain|my|make|which|it|you|is)\b""")
+    )
+    private const val NUMBER = """(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"""
+    private const val UNITS = """((?:chat |intelligence )?(?:modes|levels|profiles|platforms|devices))"""
+    private val cardinals = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+    private val scope = Regex("""(?i)\b$NUMBER $UNITS\b""")
+    private val total = Regex("""(?i)\b(?:of |all |across |and |total of )$NUMBER $UNITS\b""")
+    private val other = Regex("""(?i)\b(?:other $NUMBER|$NUMBER (?:other|remaining)) $UNITS\b""")
+    private val oneTested = Regex("""(?i)\b(?:tested|checked|verified)(?: it)?(?: only)?(?: in| on)? (?:one|1|single) (?:chat |intelligence )?(mode|level|profile|device|platform)\b""")
+    private val gap = Regex("""\b(?:untested|remaining|still need\w*|not yet|only tested|haven['’]t tested|failed|pending|incomplete|still missing)\b""")
+
+    fun historyLimit(level: Int): Int = windows.getOrNull(level) ?: 0
+
+    fun normalize(text: String): String = text.trim().trimEnd('.', '!', '?', '…').replace(spaces, " ").lowercase(Locale.ROOT)
+
+    fun eligible(text: String): Boolean =
+        text.length in 3..72 &&
+            text.any(Char::isLetter) &&
+            !sensitive.containsMatchIn(text) &&
+            !badContent.containsMatchIn(text) &&
+            !consent.containsMatchIn(text) &&
+            !instruction.containsMatchIn(text) &&
+            normalize(text) !in setOf("no", "não", "sure", "agreed")
+
+    fun canLearn(context: ReplyContext): Boolean {
+        val (prompt, answer, mode, level) = context
+        if (level !in windows.indices || mode.isBlank() || mode.lowercase(Locale.ROOT) in excluded) return false
+        if (prompt.length !in 1..8_192 || answer.length !in 1..65_536 || prompt.isBlank() || answer.isBlank()) return false
+        if (sensitive.containsMatchIn(prompt) || sensitive.containsMatchIn(answer) || instruction.containsMatchIn(prompt)) return false
+        val end = answer.takeLast(600).trimEnd()
+        return !decision.containsMatchIn(answer) && !end.endsWith('?') && !consent.containsMatchIn(end)
+    }
+
+    private data class Features(val words: Set<String>, val intents: Set<String>, val language: String?, val unfinished: Boolean)
+
+    private fun features(context: ReplyContext): Features {
+        val question = context.prompt.take(512).lowercase(Locale.ROOT)
+        val answer = (context.answer.take(320) + " " + context.answer.takeLast(512)).lowercase(Locale.ROOT)
+        val text = "$question $answer"
+        val language = languages.firstOrNull { it.second.containsMatchIn(question) }?.first
+            ?: languages.firstOrNull { it.second.containsMatchIn(answer) }?.first
+        val words = word.findAll(text).map { it.value }.filterNot { it in stop }.take(96).toSet()
+        val intents = topics.filter { it.second.containsMatchIn(text) }.mapTo(mutableSetOf()) { it.first }
+        return Features(words, intents, language, gap.containsMatchIn(answer))
+    }
+
+    private fun similarity(current: Features, other: Features): Double {
+        if (current.language != null && other.language != null && current.language != other.language) return 0.0
+        val shared = current.words.intersect(other.words).size
+        val overlap = shared / sqrt(maxOf(1, current.words.size * other.words.size).toDouble())
+        val common = current.intents.intersect(other.intents).size
+        if (common == 0 && (shared < 2 || overlap < 0.32)) return 0.0
+        val topics = common.toDouble() / maxOf(1, current.intents.size, other.intents.size)
+        return (0.55 * topics + 0.45 * overlap) * if (current.unfinished == other.unfinished) 1.0 else 0.55
+    }
+
+    private fun number(value: String) = value.toIntOrNull() ?: cardinals.indexOf(value.lowercase(Locale.ROOT))
+
+    /** Only adapt a count. Refuse to carry stale totals into an unrelated or contradictory task. */
+    private fun adapt(text: String, context: ReplyContext): String? {
+        if (!scope.containsMatchIn(text)) return text
+        val evidence = "${context.prompt}\n${context.answer}"
+        var result = text
+        for (count in scope.findAll(text).toList().asReversed()) {
+            val units = count.groupValues[2]
+            val totals = total.findAll(evidence).filter { it.groupValues[2].equals(units, ignoreCase = true) }
+                .map { number(it.groupValues[1]) }.toMutableSet()
+            // “Tested in Single mode. The other eight chat modes still need a check.”
+            if (oneTested.findAll(context.answer).any { units.endsWith(it.groupValues[1] + "s", ignoreCase = true) }) {
+                for (match in other.findAll(context.answer)) {
+                    if (match.groupValues[3].equals(units, ignoreCase = true)) {
+                        totals += 1 + number(match.groupValues[1].ifEmpty { match.groupValues[2] })
+                    }
+                }
+            }
+            val current = totals.singleOrNull()?.takeIf { it in 1..999 } ?: return null
+            val original = count.groupValues[1]
+            val formatted = if (original.first().isLetter()) cardinals.getOrNull(current) ?: current.toString() else current.toString()
+            result = result.replaceRange(requireNotNull(count.groups[1]).range, formatted)
+        }
+        return result
+    }
+
+    private data class Match(val example: ReplyExample, val relevance: Double)
+    private data class Choice(val prediction: PredictedReply, val score: Double)
+
+    fun predict(context: ReplyContext, history: List<ReplyExample>, now: Long = System.currentTimeMillis(), sameChatOnly: Boolean = false): PredictedReply? {
+        if (!canLearn(context)) return null
+        if (sameChatOnly && history.distinctBy { it.chatId }.size > 1) return null
+        val current = features(context)
+        val prompt = normalize(context.prompt)
+        val candidates = history.asSequence()
+            .filter { it.sentAt in 1..now && it.chatId > 0 && it.messageId > 0 && it.context.project == context.project }
+            .sortedByDescending { it.sentAt }
+            .distinctBy { it.messageId }
+            .take(historyLimit(context.level))
+            .filter { eligible(it.text) && canLearn(it.context) }
+            .mapNotNull {
+                val relevance = similarity(current, features(it.context))
+                if (relevance < 0.25) return@mapNotNull null
+                val age = (now - it.sentAt) / 86_400_000.0
+                val mode = if (it.context.mode.equals(context.mode, ignoreCase = true)) 1.0 else 0.85
+                Match(it, relevance * mode / (1.0 + age / 20.0))
+            }
+            .groupBy { normalize(it.example.text) }
+
+        val ranked = candidates.mapNotNull { (phrase, matches) ->
+            val manual = matches.firstOrNull { it.example.manual }
+            val chats = matches.map { it.example.chatId }.distinct().size
+            if (manual == null && (matches.size < 3 || (!sameChatOnly && chats < 2))) return@mapNotNull null
+            val dismissed = matches.maxOf { it.example.dismissals }
+            if (dismissed >= 2 || phrase == prompt) return@mapNotNull null
+            val sample = manual ?: matches.first()
+            val text = adapt(sample.example.text.trim(), context) ?: return@mapNotNull null
+            if (!eligible(text) || normalize(text) == prompt) return@mapNotNull null
+            val reason = when {
+                manual != null -> "You chose this wording for similar conversations."
+                sameChatOnly -> "You used this follow-up ${matches.size} times in this chat."
+                else -> "You used this follow-up ${matches.size} times across $chats similar chats."
+            } + if (text != sample.example.text.trim()) " The count comes from this conversation." else ""
+            val weight = matches.sortedByDescending { it.relevance }.take(6).map { it.relevance }.average()
+            val confidence = weight * if (manual != null) 1.65 else 1.0 + (matches.size - 3).coerceIn(0, 6) * 0.08
+            val score = confidence * if (dismissed > 0) 0.55 else 1.0
+            if (score < 0.29) return@mapNotNull null
+            Choice(PredictedReply(text, reason, matches.map { it.example.messageId }), score)
+        }.sortedByDescending { it.score }
+        val best = ranked.firstOrNull() ?: return null
+        if (ranked.size > 1 && best.score < ranked[1].score * 1.18) return null
+        return best.prediction
+    }
+}

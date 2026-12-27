@@ -188,8 +188,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee release-validation-production-memory.log
-          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-production.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production | tee release-validation-production-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/release-validation-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee release-validation-production.log
       - name: Compile release validation tests in a separate process
         timeout-minutes: 25
         shell: bash

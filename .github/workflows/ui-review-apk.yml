@@ -76,9 +76,9 @@ jobs:
         run: |
           set -o pipefail
           # KAPT's single-use JVM can still be retiring after its launcher exits.
-          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee review-production-memory.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production | tee review-production-memory.log
           python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --stacktrace --console=plain --max-workers=1 \
-            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/review-production-gc.log:time,level,tags:filecount=2,filesize=8M"
+            "-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/review-production-gc.log:time,level,tags:filecount=2,filesize=8M"
       - name: Prepare review DEX before native compilation
         timeout-minutes: 15
         run: >-

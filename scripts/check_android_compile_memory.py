@@ -15,8 +15,8 @@ import time
 MIB = 1024 * 1024
 HEAP_MIB, METASPACE_MIB, RESERVE_MIB = 6144, 768, 2048
 REQUIRED_BYTES = (HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * MIB
-CODEQL_HEAP_MIB = 8192
-CODEQL_REQUIRED_BYTES = (CODEQL_HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * MIB
+LARGE_HEAP_MIB = 8192
+LARGE_REQUIRED_BYTES = (LARGE_HEAP_MIB + METASPACE_MIB + RESERVE_MIB) * MIB
 MAX_READ_BYTES = 64 * 1024
 MAX_CGROUP_DEPTH = 32
 MAX_ADMISSION_WAIT_SECONDS = 30
@@ -101,9 +101,9 @@ def cgroup_fields(reader):
         current = current.parent
 
 
-def observe(reader=read_text, *, codeql_production=False):
+def observe(reader=read_text, *, large_production=False):
     heap_mib, required_bytes = (
-        (CODEQL_HEAP_MIB, CODEQL_REQUIRED_BYTES) if codeql_production else (HEAP_MIB, REQUIRED_BYTES)
+        (LARGE_HEAP_MIB, LARGE_REQUIRED_BYTES) if large_production else (HEAP_MIB, REQUIRED_BYTES)
     )
     receipt = {'schemaVersion': 1, 'heapMiB': heap_mib, 'metaspaceMiB': METASPACE_MIB, 'reserveMiB': RESERVE_MIB,
                'requiredBytes': required_bytes, 'swapCountsAsHeadroom': False, 'ram': None, 'cgroups': None,
@@ -158,15 +158,15 @@ def main(argv=None, observer=None, now=time.monotonic, sleep=time.sleep):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wait-seconds', type=int, default=0, metavar='0..30',
                         help='Bounded admission wait after a successful isolated compiler phase; default is one observation.')
-    parser.add_argument('--codeql-production', action='store_true',
-                        help='Check the larger fixed heap for the isolated CodeQL production compile.')
+    parser.add_argument('--large-production', '--codeql-production', action='store_true',
+                        help='Check the larger fixed heap for the isolated debug and CodeQL production compilers.')
     args = parser.parse_args(argv)
     if not 0 <= args.wait_seconds <= MAX_ADMISSION_WAIT_SECONDS:
         parser.error('--wait-seconds must be between 0 and 30')
     if observer is None:
-        observer = lambda: observe(codeql_production=args.codeql_production)
+        observer = lambda: observe(large_production=args.large_production)
     if not admit(args.wait_seconds, observer=observer, now=now, sleep=sleep):
-        required = CODEQL_REQUIRED_BYTES if args.codeql_production else REQUIRED_BYTES
+        required = LARGE_REQUIRED_BYTES if args.large_production else REQUIRED_BYTES
         print(f'Production compilation requires {required // MIB} MiB of verified RAM/cgroup headroom; swap is excluded. No compilation or retry was started.', file=sys.stderr)
         return 1
     return 0

@@ -619,7 +619,8 @@ class WorkflowPolicyTest(unittest.TestCase):
             self.assertEqual(list(tasks), re.findall(r':app:[A-Za-z]+', step))
             self.assertEqual(1, step.count('python3 scripts/gradle_retry.py'))
             guarded = tasks[0] in (':app:kaptDebugKotlin', ':app:compileDebugKotlin')
-            heap = '-Xmx6144m' if guarded else '-Xmx4096m'
+            heap = {':app:kaptDebugKotlin': '-Xmx6144m', ':app:compileDebugKotlin': '-Xmx8192m'}.get(tasks[0], '-Xmx4096m')
+            self.assertEqual(tasks[0] == ':app:compileDebugKotlin', '--large-production' in step)
             if guarded:
                 self.assertLess(step.index('scripts/check_android_compile_memory.py'), step.index('scripts/gradle_retry.py'))
             for required in ('--no-daemon', '--max-workers=1', heap,

@@ -132,8 +132,8 @@ jobs:
           # Application compilation exhausts 4 GiB even after separate KSP/KAPT.
           # Keep the increased heap confined to this production compiler process.
           # Allow the completed KAPT JVM to release RAM before admitting this JVM.
-          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee unit-production-memory.log
-          python3 scripts/gradle_retry.py -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/unit-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee unit-production.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production | tee unit-production-memory.log
+          python3 scripts/gradle_retry.py -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --console=plain --max-workers=1 "-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/unit-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee unit-production.log
 
       - name: Compile unit tests in a separate process
         id: compiled_index
@@ -938,8 +938,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check_android_compile_memory.py --wait-seconds 30 | tee lint-production-memory.log
-          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/lint-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee lint-compile.log
+          python3 scripts/check_android_compile_memory.py --wait-seconds 30 --large-production | tee lint-production-memory.log
+          python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --max-workers=1 --console=plain "-Dorg.gradle.jvmargs=-Xmx8192m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8 -Xlog:gc:file=${RUNNER_TEMP}/lint-production-gc.log:time,level,tags:filecount=2,filesize=8M" 2>&1 | tee lint-compile.log
 
       - name: Run Android Lint
         id: android_lint

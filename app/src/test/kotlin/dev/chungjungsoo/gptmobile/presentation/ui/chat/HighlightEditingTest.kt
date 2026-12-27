@@ -3,6 +3,9 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import kotlinx.coroutines.async
@@ -51,6 +54,28 @@ class HighlightEditingTest {
         assertEquals(TextRange(5, 8), drag(TextRange(6)))
         assertEquals(TextRange(8, 5), drag(TextRange(3)))
         assertEquals(TextRange(8, 0), drag(TextRange(0, 3)))
+    }
+
+    @Test fun repeatedExtensionCanGrowEitherEndWithoutLosingTheMiddle() {
+        val body = field("text", "One two three four five.")
+        val initial = HighlightStroke(mapOf(body to body.page.copy(start = 8, end = 13)), body, false, false)
+        fun HighlightStroke.grow(start: Int, end: Int) =
+            checkNotNull(copy(extending = true).extendTo(null, body, TextRange(start, end)))
+        val back = initial.grow(4, 7)
+        assertEquals(TextRange(13, 4), back.selection(body))
+        val both = back.grow(19, 23)
+        assertEquals(TextRange(4, 23), both.selection(body))
+        assertFalse(both.extending)
+        assertEquals(both, both.grow(8, 13))
+        assertNull(both.extendTo(null, body, TextRange(0, 3)))
+        assertNull(both.copy(extending = true).extendTo(null, field("other", "One"), TextRange(0, 3)))
+    }
+
+    @Test fun paletteLeavesTheMovingEndOfATallSelectionClearInBothDirections() {
+        fun position(reversed: Boolean) = HighlightMenuPosition(-10, 620, reversed, handleGap = 32, edge = 8)
+            .calculatePosition(IntRect(0, 0, 320, 640), IntSize(320, 640), LayoutDirection.Ltr, IntSize(300, 140))
+        assertEquals(8, position(reversed = false).y)
+        assertEquals(492, position(reversed = true).y)
     }
 
     @Test fun reverseParagraphStrokePreviewsInReadingOrderAndSavesAndErasesOnlySelectedText() {

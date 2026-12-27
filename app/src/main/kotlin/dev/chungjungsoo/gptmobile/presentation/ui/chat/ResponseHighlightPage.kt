@@ -23,7 +23,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -127,16 +126,16 @@ internal fun ResponsePage(
     val background = MaterialTheme.colorScheme.background
     val fills = remember(marks, background) { marks.associateWith { highlightFill(it, background) } }
     val editing = state.editing
-    val annotated = remember(text, fills, editing) {
+    val annotated = remember(text, fills) {
         AnnotatedString.Builder(text).apply {
             fills.forEach { (mark, fill) ->
-                addStyle(SpanStyle(color = highlightInk(fill), background = if (editing) fill else Color.Transparent), mark.start, mark.end)
+                addStyle(SpanStyle(color = highlightInk(fill), background = Color.Transparent), mark.start, mark.end)
             }
         }.toAnnotatedString()
     }
     if (editing) {
         key(state, pageKey, block) {
-            SelectionEditor(state, annotated, style, pageKey, previous, legacy, page.startsWith("prose:"))
+            SelectionEditor(state, annotated, style, pageKey, previous, legacy, page.startsWith("prose:") || page.startsWith("fallback:"), fills)
         }
         return
     }
@@ -274,7 +273,8 @@ private fun SelectionEditor(
     pageKey: String,
     previous: String,
     legacy: String,
-    prose: Boolean
+    prose: Boolean,
+    fills: Map<ResponseMark, Color>
 ) {
     val block = LocalHighlightBlock.current
     val document = LocalHighlightViewport.current
@@ -288,8 +288,16 @@ private fun SelectionEditor(
     var focused by remember(pageKey) { mutableStateOf(false) }
     var lastRange by remember(pageKey) { mutableStateOf(TextRange.Zero) }
     val foreground = if (style.color == Color.Unspecified) LocalContentColor.current else style.color
-    var layout by remember(pageKey) { mutableStateOf<TextLayoutResult?>(null) }
-    var viewport by remember(pageKey) { mutableStateOf<Rect?>(null) }
+    // Paint saved ink below the selection layer so a new selection stays visible
+    // when it crosses an existing mark, even at full opacity.
+    val layout = field.layout
+    val fragments = remember(layout, fills) {
+        if (layout == null || fills.isEmpty()) emptyList() else highlightFragments(layout, fills.keys.toList())
+    }
+    fun acceptsNativeSelection(): Boolean {
+        val current = state.selectionOwner as? HighlightStroke ?: return true
+        return !current.moving && !current.extending
+    }
     fun select(value: TextRange) {
         if (!value.collapsed) {
             if (value != selection || state.selectionOwner !== owner) owner = Any()
@@ -312,26 +320,28 @@ private fun SelectionEditor(
         BasicTextField(
             value = TextFieldValue(marked, preview ?: if (stroke != null) TextRange.Zero else selection),
             onValueChange = {
-                if (it.text == marked.text && (state.selectionOwner as? HighlightStroke)?.moving != true) {
+                if (it.text == marked.text && acceptsNativeSelection()) {
                     if (focused) select(it.selection) else selection = it.selection
                 }
             },
             readOnly = true,
             textStyle = style.copy(color = foreground),
             onTextLayout = {
-                layout = it
                 field.layout = it.takeIf { result -> result.layoutInput.text.text == marked.text }
             },
             modifier = Modifier.fillMaxWidth().testTag("response_highlight_editor")
                 .onFocusChanged {
                     focused = it.isFocused
-                    if (focused && (state.selectionOwner as? HighlightStroke)?.moving != true) state.selectionOwner = owner
+                    if (focused && acceptsNativeSelection()) state.selectionOwner = owner
                 }
                 .selectHighlightText(state, document, field, ::select)
                 .onGloballyPositioned { coordinates ->
-                    val placement = HighlightPlacement(coordinates.positionInRoot(), coordinates.boundsInRoot())
-                    field.placement = placement
-                    viewport = placement.clip.translate(-placement.origin)
+                    field.placement = HighlightPlacement(coordinates.positionInRoot(), coordinates.boundsInRoot())
+                }
+                .drawBehind {
+                    fragments.forEach {
+                        drawRoundRect(fills.getValue(it.mark), it.rect.topLeft, it.rect.size, highlightRadius())
+                    }
                 }
         )
         // Moving focus to an action can collapse the field selection on pointer
@@ -345,41 +355,65 @@ private fun SelectionEditor(
         } else if (focused && stroke == null) {
             SideEffect { lastRange = active }
         }
-        // A single palette belongs to the moving end. No popup is built under the finger.
-        if (stroke != null && (stroke.moving || stroke.target !== field)) return@Box
+        if (stroke != null && (stroke.moving || preview == null)) return@Box
         val actionOwner = stroke ?: owner
-        val measured = layout
-        if (state.selectionOwner === actionOwner && !active.collapsed && state.sheet == null && measured != null) {
-            val clip = viewport ?: return@Box
-            // A selection can arrive before its layout, or between the two UTF-16
-            // units of a character. Only offer actions on a range we can save.
-            if (clip.isEmpty ||
-                measured.layoutInput.text.text != marked.text ||
-                active.max > measured.highlightLayoutEnd() ||
-                !ResponseMark(pageKey, active.min, active.max).matches(pageKey, marked.text)
-            ) {
-                return@Box
-            }
-            val top = measured.getBoundingBox(active.min).top
-            val bottom = measured.getBoundingBox(active.max - 1).bottom
-            if (!top.isFinite() || !bottom.isFinite() || bottom <= clip.top || top >= clip.bottom) return@Box
-            // Check actual glyphs, including in panned code and mixed-direction text.
-            // Limit the scan to visible lines even if the whole reply was selected.
-            val start = maxOf(active.min, measured.getLineStart(measured.getLineForVerticalPosition(clip.top)))
-            val end = minOf(active.max, measured.getLineEnd(measured.getLineForVerticalPosition(clip.bottom)))
-            if ((start until end).none { measured.highlightGlyph(it)?.overlaps(clip) == true }) return@Box
-            val ranges = stroke?.ranges?.values?.toList() ?: listOf(field.page.copy(start = active.min, end = active.max))
-            val expand = {
-                if (stroke != null) {
-                    state.selectionOwner = stroke.copy(ranges = stroke.ranges.mapValues { it.value.sentences() })
-                } else {
-                    val expanded = ranges.single().sentences()
-                    select(if (active.reversed) TextRange(expanded.end, expanded.start) else TextRange(expanded.start, expanded.end))
-                }
-            }
-            HighlightQuickActions(top, bottom, ranges, expand, state, actionOwner) {
-                if (focused) focus.clearFocus()
+        if (state.selectionOwner !== actionOwner || active.collapsed || state.sheet != null) return@Box
+        if (stroke?.extending == true) {
+            if (stroke.target === field) HighlightExtendHint(state, stroke)
+            return@Box
+        }
+        val selected = stroke?.ranges ?: mapOf(field to field.page.copy(start = active.min, end = active.max))
+        val anchor = (if (stroke == null) highlightMenuAnchor(selected, active.reversed) else stroke.menuAnchor) ?: return@Box
+        if (anchor.field !== field) return@Box
+        val ranges = selected.values.toList()
+        val expand = {
+            if (stroke != null) {
+                state.selectionOwner = stroke.copy(ranges = stroke.ranges.mapValues { it.value.sentences() })
+            } else {
+                val expanded = ranges.single().sentences()
+                select(if (active.reversed) TextRange(expanded.end, expanded.start) else TextRange(expanded.start, expanded.end))
             }
         }
+        val extend = {
+            state.selectionOwner = HighlightStroke(selected, field, active.reversed, moving = false, extending = true)
+        }
+        HighlightQuickActions(anchor.top, anchor.bottom, active.reversed, ranges, expand, extend, state, actionOwner) {
+            if (focused) focus.clearFocus()
+        }
     }
+}
+
+internal data class HighlightMenuAnchor(val field: HighlightField, val top: Float, val bottom: Float)
+
+/** Keep a single palette next to the visible passage, even after its moving end scrolls away. */
+internal fun highlightMenuAnchor(ranges: Map<HighlightField, HighlightSelection>, reversed: Boolean): HighlightMenuAnchor? {
+    var first: HighlightMenuAnchor? = null
+    var last: HighlightMenuAnchor? = null
+    for ((field, range) in ranges) {
+        val placement = field.placement ?: continue
+        val clip = placement.clip.translate(-placement.origin)
+        if (clip.isEmpty) continue
+        val measured = field.layout ?: continue
+        // Native selection can arrive before layout or between two UTF-16 units.
+        if (measured.layoutInput.text.text != range.text ||
+            range.end > measured.highlightLayoutEnd() ||
+            !ResponseMark(range.key, range.start, range.end).matches(range.key, range.text)
+        ) {
+            return null
+        }
+        val top = measured.getBoundingBox(range.start).top
+        val bottom = measured.getBoundingBox(range.end - 1).bottom
+        if (!top.isFinite() || !bottom.isFinite() || bottom <= clip.top || top >= clip.bottom) continue
+        // Check actual glyphs in panned code and mixed-direction text. Only scan visible lines.
+        val start = maxOf(range.start, measured.getLineStart(measured.getLineForVerticalPosition(clip.top)))
+        val end = minOf(range.end, measured.getLineEnd(measured.getLineForVerticalPosition(clip.bottom)))
+        if ((start until end).none { measured.highlightGlyph(it)?.overlaps(clip) == true }) continue
+        last = HighlightMenuAnchor(field, placement.origin.y + top, placement.origin.y + bottom)
+        if (first == null) first = last
+    }
+    val start = first ?: return null
+    val end = last ?: return null
+    val field = if (reversed) start.field else end.field
+    val origin = field.placement?.origin?.y ?: return null
+    return HighlightMenuAnchor(field, start.top - origin, end.bottom - origin)
 }

@@ -730,8 +730,8 @@
     <string name="message_actions">Message actions</string>
     <string name="response_hide_actions">Hide message actions</string>
     <string name="response_highlight">Highlight</string>
-    <string name="response_highlight_help">Drag across words, or pause briefly and drag up or down. Tap a word and choose Sentence for the full sentence. Saved on this device.</string>
-    <string name="response_highlight_temporary">Drag across words, or pause briefly and drag up or down. Tap a word and choose Sentence for the full sentence. Highlights are temporary in this chat.</string>
+    <string name="response_highlight_help">Pause and drag across lines, or tap a word and choose Sentence. For longer passages, choose Extend and tap the last word. Saved on this device.</string>
+    <string name="response_highlight_temporary">Pause and drag across lines, or tap a word and choose Sentence. For longer passages, choose Extend and tap the last word. Highlights are temporary in this chat.</string>
     <string name="response_erase_highlight">Erase</string>
     <string name="response_clear_highlights">Clear highlights</string>
     <string name="response_highlights_load_failed">Could not load saved highlights. Reopen the chat to try again.</string>

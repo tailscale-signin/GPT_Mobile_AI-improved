@@ -3,6 +3,10 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -53,8 +57,8 @@ internal class HighlightViewport {
 }
 
 internal class HighlightField(val page: HighlightSelection, val prose: Boolean) {
-    var placement: HighlightPlacement? = null
-    var layout: TextLayoutResult? = null
+    var placement by mutableStateOf<HighlightPlacement?>(null)
+    var layout by mutableStateOf<TextLayoutResult?>(null)
     private val characters: BreakIterator by lazy { BreakIterator.getCharacterInstance().apply { setText(page.text) } }
 
     fun wordAt(point: Offset): TextRange? {
@@ -93,8 +97,36 @@ internal data class HighlightStroke(
     val ranges: Map<HighlightField, HighlightSelection>,
     val target: HighlightField,
     val reversed: Boolean,
-    val moving: Boolean
+    val moving: Boolean,
+    val extending: Boolean = false
 ) {
+    // Share the same visibility calculation across all participating fields.
+    private val menu by lazy { derivedStateOf { highlightMenuAnchor(ranges, reversed) } }
+    val menuAnchor: HighlightMenuAnchor? get() = menu.value
+
+    /** A second tap can grow either end without changing the original source offsets. */
+    fun extendTo(viewport: HighlightViewport?, destination: HighlightField, word: TextRange): HighlightStroke? {
+        if (!extending || word.collapsed || word.max > destination.page.text.length) return null
+        val first = ranges.keys.first()
+        val last = ranges.keys.last()
+        val fields = if (first === destination && last === first) {
+            listOf(first)
+        } else {
+            if (!destination.prose || viewport == null) return null
+            viewport.fields.filter {
+                it.prose && it.page.block == destination.page.block && it.placement != null && it.layout != null
+            }.sortedBy { it.placement?.origin?.y }
+        }
+        if (destination !in fields || !fields.containsAll(ranges.keys)) return null
+        val index = fields.indexOf(destination)
+        val before = index < fields.indexOf(first) || destination === first && word.min < ranges.getValue(first).start
+        val after = index > fields.indexOf(last) || destination === last && word.max > ranges.getValue(last).end
+        if (!before && !after) return copy(extending = false)
+        val source = if (before) last else first
+        val anchor = ranges.getValue(source)
+        return highlightStroke(fields, source, TextRange(anchor.start, anchor.end), destination, word, moving = false)
+    }
+
     fun selection(field: HighlightField): TextRange? = ranges[field]?.let {
         if (reversed) TextRange(it.end, it.start) else TextRange(it.start, it.end)
     }
@@ -182,7 +214,8 @@ internal fun Modifier.selectHighlightText(
     coroutineScope {
         awaitEachGesture {
             val down = awaitFirstDown(pass = PointerEventPass.Initial)
-            if (down.type == PointerType.Mouse) return@awaitEachGesture
+            val extension = (state.selectionOwner as? HighlightStroke)?.takeIf { it.extending }
+            if (down.type == PointerType.Mouse && extension == null) return@awaitEachGesture
             val anchor = field.wordAt(down.position) ?: return@awaitEachGesture
             var stroke: HighlightStroke? = null
             var scroll: Job? = null
@@ -208,11 +241,21 @@ internal fun Modifier.selectHighlightText(
                         val delta = change.position - down.position
                         if (delta.getDistance() <= viewConfiguration.touchSlop) {
                             if (change.pressed) continue
+                            if (extension != null) {
+                                // Keep the anchor on a stray tap in a different block, table or code field.
+                                change.consume()
+                                if (state.selectionOwner === extension) {
+                                    extension.extendTo(viewport, field, anchor)?.let { state.selectionOwner = it }
+                                }
+                                break
+                            }
                             // Let the field focus and handle its native caret first.
                             awaitPointerEvent(PointerEventPass.Final)
                             if (elapsed < viewConfiguration.longPressTimeoutMillis) select(anchor)
                             break
                         }
+                        // Between taps even a slow swipe is navigation.
+                        if (extension != null) break
                         // A quick vertical swipe scrolls. On wide code and tables allow
                         // horizontal panning too. Pausing briefly first starts a stroke.
                         val clipped = (field.placement?.clip?.width ?: 0f) + 1f < size.width

@@ -25,6 +25,8 @@
     <string name="highlighter_hide_activity">Hide tool activity</string>
     <string name="highlighter_quick_apply">Highlight in %1$s</string>
     <string name="highlighter_options">More colours and opacity</string>
+    <string name="highlighter_extend">Extend</string>
+    <string name="highlighter_extend_hint">Tap the other end</string>
     <string name="highlighter_sentence">Sentence</string>
     <string name="highlighter_keep_open">Keep highlighter open</string>
     <string name="highlighter_continue">Highlighted · Select more text or tap Done</string>

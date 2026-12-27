@@ -1,11 +1,13 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -55,17 +58,18 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import kotlin.math.roundToInt
 
-private data class HighlightMenuPosition(val top: Int, val bottom: Int, val handleGap: Int, val edge: Int) : PopupPositionProvider {
+internal data class HighlightMenuPosition(val top: Int, val bottom: Int, val reversed: Boolean, val handleGap: Int, val edge: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val maxX = (windowSize.width - popupContentSize.width - edge).coerceAtLeast(0)
         val maxY = (windowSize.height - popupContentSize.height - edge).coerceAtLeast(0)
         val below = anchorBounds.top + bottom + handleGap
         val above = anchorBounds.top + top - popupContentSize.height - handleGap
         val y = when {
+            reversed && above >= edge -> above
             below <= maxY -> below
             above >= edge -> above
             // A tall selection may fill the viewport. Leave the moving end free.
-            anchorBounds.top + bottom > windowSize.height / 2 -> edge
+            anchorBounds.top + (if (reversed) top else bottom) > windowSize.height / 2 -> edge
             else -> maxY
         }
         return IntOffset(
@@ -75,28 +79,62 @@ private data class HighlightMenuPosition(val top: Int, val bottom: Int, val hand
     }
 }
 
+// Use the window edge while scrolling between taps. The first word may be far off screen.
+private object ExtendHintPosition : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+        IntOffset((windowSize.width - popupContentSize.width) / 2, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
+}
+
+@Composable
+internal fun HighlightExtendHint(state: ResponseHighlights, stroke: HighlightStroke) {
+    fun cancel() {
+        if (state.selectionOwner === stroke && state.editing && !state.saving) {
+            state.selectionOwner = stroke.copy(extending = false)
+        }
+    }
+    BackHandler(onBack = ::cancel)
+    Popup(popupPositionProvider = ExtendHintPosition) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 8.dp,
+            modifier = Modifier.padding(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
+                Text(stringResource(R.string.highlighter_extend_hint), Modifier.weight(1f, fill = false))
+                IconButton(onClick = ::cancel, modifier = Modifier.testTag("highlight_extend_cancel")) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.cancel))
+                }
+            }
+        }
+    }
+}
+
 /** Anchor to the selection, never to the end of a potentially very long paragraph. */
 @Composable
 internal fun HighlightQuickActions(
     top: Float,
     bottom: Float,
+    reversed: Boolean,
     ranges: List<HighlightSelection>,
     expand: () -> Unit,
+    extend: () -> Unit,
     state: ResponseHighlights,
     owner: Any,
     clearFocus: () -> Unit
 ) {
     val density = LocalDensity.current
-    val position = remember(top, bottom, density) {
+    val position = remember(top, bottom, reversed, density) {
         HighlightMenuPosition(
             top = top.roundToInt(),
             bottom = bottom.roundToInt(),
+            reversed = reversed,
             handleGap = with(density) { 32.dp.roundToPx() },
             edge = with(density) { 8.dp.roundToPx() }
         )
     }
     Popup(popupPositionProvider = position) {
-        HighlightPalette(ranges, expand, state, owner, clearFocus)
+        HighlightPalette(ranges, expand, extend, state, owner, clearFocus)
     }
 }
 
@@ -104,6 +142,7 @@ internal fun HighlightQuickActions(
 private fun HighlightPalette(
     ranges: List<HighlightSelection>,
     expand: () -> Unit,
+    extend: () -> Unit,
     state: ResponseHighlights,
     owner: Any,
     clearFocus: () -> Unit
@@ -137,6 +176,7 @@ private fun HighlightPalette(
         allowed
     }
     val sentence = action(expand)
+    val extendPassage = action(extend)
     val pin = action { state.keepOpen = !state.keepOpen }
     val close = action { state.editing = false }
     val options = action {
@@ -150,7 +190,7 @@ private fun HighlightPalette(
             shadowElevation = 8.dp,
             modifier = Modifier.testTag("highlight_quick_actions")
         ) {
-            Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
                         choices.forEach { pen ->
@@ -198,11 +238,7 @@ private fun HighlightPalette(
                         Icon(Icons.Rounded.PushPin, stringResource(R.string.highlighter_keep_open), Modifier.size(19.dp))
                     }
                 }
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                     FilledTonalButton(
                         enabled = active,
                         modifier = Modifier.semantics { onClick(action = options) },
@@ -217,6 +253,13 @@ private fun HighlightPalette(
                         onClick = { sentence() }
                     ) {
                         Text(stringResource(R.string.highlighter_sentence), maxLines = 1)
+                    }
+                    TextButton(
+                        enabled = active,
+                        modifier = Modifier.testTag("highlight_extend").semantics { onClick(action = extendPassage) },
+                        onClick = { extendPassage() }
+                    ) {
+                        Text(stringResource(R.string.highlighter_extend), maxLines = 1)
                     }
                     if (overlaps.isNotEmpty()) {
                         val erase = action {

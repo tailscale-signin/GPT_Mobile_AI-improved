@@ -629,6 +629,11 @@ for test in (
     'briefHoldThenVerticalDragShowsPaletteOnlyAfterRelease',
     'cancelledDragDiscardsThePartialSelection',
     'edgeHoldContinuesSelectionWhileScrolling',
+    'extendTapAcrossThreeParagraphsPreservesTheChosenEndpoints',
+    'reverseDragKeepsOnePaletteAfterTheEndpointScrollsAway',
+    'cancellingExtendRestoresThePaletteAndOrdinaryWordTaps',
+    'extendIgnoresCodeThenGrowsBackwardAndForwardAcrossLines',
+    'slowSwipeDuringExtendScrollsAndKeepsTheFirstWord',
     'quickColourOnCollapsedReplyKeepsTheFullRangeWhenExpanded',
     'partialEmojiSelectionDoesNotOpenPaletteAndNextValidSelectionCanRecolour',
 ):

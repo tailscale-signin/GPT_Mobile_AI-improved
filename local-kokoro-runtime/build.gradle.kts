@@ -12,7 +12,12 @@ extensions.configure<LibraryExtension> {
             abiFilters += if (providers.gradleProperty("geniexRuntime").orNull == "true") listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
         }
         externalNativeBuild {
-            cmake { arguments += "-DANDROID_STL=c++_static" }
+            cmake {
+                val standalone = providers.gradleProperty("playFeatureDelivery").orNull == "true" ||
+                    providers.gradleProperty("modularStaging").orNull == "true"
+                arguments += "-DANDROID_STL=c++_static"
+                arguments += "-DPHOTO_OCR_STANDALONE=" + if (standalone) "ON" else "OFF"
+            }
         }
         consumerProguardFiles("consumer-rules.pro")
     }

@@ -103,6 +103,24 @@ if(ANDROID)
     # The published static archive carries full debug data for the entire runtime.
     target_link_options(timed_kokoro PRIVATE -Wl,--strip-debug)
     target_link_libraries(timed_kokoro PRIVATE android log)
+
+    # The small Moonshine ORT accepts only ORT-format models. Use the full
+    # pinned CPU runtime for ONNX photos. Never activate a speech provider.
+    option(PHOTO_OCR_STANDALONE "Keep OCR independent of install-time voice features" OFF)
+    add_library(nexus_photo_ocr SHARED offline_photo_ocr_jni.cpp)
+    target_include_directories(nexus_photo_ocr PRIVATE ${ORT_INCLUDE_DIR})
+    target_link_options(nexus_photo_ocr PRIVATE -Wl,--gc-sections -Wl,--strip-debug
+        -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+    if(PHOTO_OCR_STANDALONE)
+        # The voice library may be completely absent in Play and Lite.
+        target_sources(nexus_photo_ocr PRIVATE offline_ort_api.cpp)
+        target_link_libraries(nexus_photo_ocr PRIVATE ${ORT_LIBRARY} ${CMAKE_DL_LIBS} android log)
+    else()
+        # Static ORT is already in this binary. Share its immutable C table
+        # without duplicating a full runtime for each ABI in the universal APK.
+        target_sources(timed_kokoro PRIVATE offline_ort_api.cpp)
+        target_link_libraries(nexus_photo_ocr PRIVATE timed_kokoro)
+    endif()
 endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/streaming_asr.cmake")
 # Known-text Pocket alignment shares the pinned CPU ORT and bandlimited fbank

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "aae0871f6521fb3828ff5a5f46852e2b7489852aae9259f52670d709c85b8628",
-  "file_count": 4532,
-  "indexed_line_count": 803703,
+  "source_digest": "931bb258680700860ae1a2109dd90fbc72d176c83b98045be7ecccd0440f0527",
+  "file_count": 4537,
+  "indexed_line_count": 804331,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -54,8 +54,8 @@
     {
       "id": "android_shell",
       "label": "Android application and lifecycle",
-      "file_count": 72,
-      "indexed_line_count": 9132
+      "file_count": 73,
+      "indexed_line_count": 9262
     },
     {
       "id": "chat_ui",
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 148,
-      "indexed_line_count": 35183
+      "indexed_line_count": 35144
     },
     {
       "id": "mcp_plugins",
@@ -168,8 +168,8 @@
     {
       "id": "voice_and_media",
       "label": "Voice and media",
-      "file_count": 297,
-      "indexed_line_count": 51861
+      "file_count": 300,
+      "indexed_line_count": 52268
     },
     {
       "id": "portable_domain",
@@ -180,8 +180,8 @@
     {
       "id": "native_bridge",
       "label": "Native runtime bridge and policies",
-      "file_count": 20,
-      "indexed_line_count": 3173
+      "file_count": 21,
+      "indexed_line_count": 3303
     },
     {
       "id": "gateway_software",
@@ -3629,8 +3629,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ChartImageOcr.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "4377d52e84c02923b92dcc247e3d596fb98953b6a4012d9bd32f5b466b2616b1",
-      "indexed_lines": 71
+      "sha256": "19d3592ac01cb0e4501c4d77386b6bb58da4fe80d79fcd27dee7367388e85a48",
+      "indexed_lines": 32
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ChartImageReader.kt",
@@ -4413,7 +4413,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "b7c3982e95810edb0d944d9b0b2bd67ff4bc806f1f9b202c24ca923e54d2a252",
+      "sha256": "44c672c85c7b1248e9b056f30b147056bcceaf169d3e63cee3b295b850df7f7a",
       "indexed_lines": 1109
     },
     {
@@ -26243,11 +26243,18 @@
       "indexed_lines": 248
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/OfflinePhotoOcr.kt",
+      "area_id": "android_shell",
+      "kind": "source",
+      "sha256": "808954bdb572085d11a29866f71b8d8f6a6bdbac752ff5ffcdb3f5d9cc393bf5",
+      "indexed_lines": 141
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/OnDevicePhotoText.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "32a975f4478626aa0b05cc1d9279c0007af7b9941be16bb0cd2df9da00a8a7d5",
-      "indexed_lines": 34
+      "sha256": "300ef0456cf5fbb516727785b1809815ad020458db899065a5735345c8752079",
+      "indexed_lines": 23
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PinnedExitUntilCollapsedScrollBehavior.kt",
@@ -31213,6 +31220,13 @@
       "indexed_lines": 67
     },
     {
+      "path": "local-gguf-runtime/src/main/cpp/gguf_shader_storage.h",
+      "area_id": "native_bridge",
+      "kind": "source",
+      "sha256": "b8db3c5c9ac056ba7f4b228c45b2bc7cd613b417d131e4306a805db19ddf3857",
+      "indexed_lines": 103
+    },
+    {
       "path": "local-gguf-runtime/src/main/cpp/gguf_vulkan_policy.h",
       "area_id": "native_bridge",
       "kind": "source",
@@ -31223,8 +31237,8 @@
       "path": "local-gguf-runtime/src/main/cpp/select_backends.cmake",
       "area_id": "native_bridge",
       "kind": "source",
-      "sha256": "4ad2d2576a68e707db065782f1226ccba0c2b92f0974f76e7a5c94e9f78f8f1f",
-      "indexed_lines": 50
+      "sha256": "1b95bf9f5cdbd7a00f07bfdd4fdb60101a12657fe0bbf22c22cd78a3706940b4",
+      "indexed_lines": 77
     },
     {
       "path": "local-gguf-runtime/src/main/java/dev/melo/gguf/GgufNative.java",
@@ -31251,8 +31265,8 @@
       "path": "local-kokoro-runtime/src/main/cpp/CMakeLists.txt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "dca22ceff2bf7554a6ccdae9701946cba821e595cb25d15ff479b343da9a40af",
-      "indexed_lines": 172
+      "sha256": "ab934d8d841fdc99b40d148cfd347202e66702e0901465c6cd0c3b1da1adbfa5",
+      "indexed_lines": 190
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/kokoro_cancellation.h",
@@ -31414,6 +31428,27 @@
       "kind": "source",
       "sha256": "2ea56fc1c71d6d3e0ba5aba388f8e4d29c53612d7e97aefc2abdba0799abeaa5",
       "indexed_lines": 123
+    },
+    {
+      "path": "local-kokoro-runtime/src/main/cpp/offline_ort_api.cpp",
+      "area_id": "voice_and_media",
+      "kind": "source",
+      "sha256": "20632cdfb86057212fbe9a6348da4f903caf1db213be689c33f60416f103bad3",
+      "indexed_lines": 6
+    },
+    {
+      "path": "local-kokoro-runtime/src/main/cpp/offline_photo_ocr.h",
+      "area_id": "voice_and_media",
+      "kind": "source",
+      "sha256": "c2e6eda5023fbf962331865eee2ce463275d1eddcfced82801604b4f9076a9b8",
+      "indexed_lines": 318
+    },
+    {
+      "path": "local-kokoro-runtime/src/main/cpp/offline_photo_ocr_jni.cpp",
+      "area_id": "voice_and_media",
+      "kind": "source",
+      "sha256": "e00891c0041d41c354d972771a17937dde12f7b3f9bee98164c37bf3888ef604",
+      "indexed_lines": 65
     },
     {
       "path": "local-kokoro-runtime/src/main/cpp/pocket_ctc_alignment.h",

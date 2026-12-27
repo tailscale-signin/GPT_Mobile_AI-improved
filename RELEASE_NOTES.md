@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Read text from photos and chart images with a bundled offline reader. The download also stores Vulkan shaders more compactly and checks every shader against its original.
 - Review multiple photos offline and keep the intended caption when sending through Gateway. GitHub conversations recheck whether their evidence is current.
 - Choose one or several answers, add details or type your own reply above the message box. More offers early choices for open-ended designs, phone comparisons and plans. The popup also recognises Spanish and Portuguese choice prompts.
 - Retry eligible page reads without discarding other sources. Answer corrections check which draft is on screen before replacing it.
@@ -34,6 +35,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 
 ## What still needs testing
 
+- Review important OCR results against the image, especially small numbers or tilted labels. The new reader and GPU shader loading still need physical-device checks.
 - On-device text recognition supports Latin script. Local scene descriptions need a compatible vision model. Photo delivery and recognition quality still need live device and provider checks.
 - Interactive replies simulate controls locally. They cannot change device settings, submit forms or publish a site. Results depend on model support. Live providers, physical phones and the Windows interface still need hands-on testing.
 - 3D Studio is experimental. Local generation requires ComfyUI and TRELLIS.2 weights. Local renders and conversions require Blender. Check meshes and scale before production or printing.

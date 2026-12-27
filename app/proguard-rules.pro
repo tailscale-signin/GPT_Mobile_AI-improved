@@ -149,6 +149,11 @@
 # them reflectively, so release shrinking must preserve the fields and constructor.
 -keep class dev.chungjungsoo.gptmobile.llama.AdvancedSettings { *; }
 
+# The image reader uses a named JNI entry point in both the full and Lite APKs.
+-keep class dev.chungjungsoo.gptmobile.util.OfflinePhotoOcr {
+    private static native java.lang.String[] recognize(int[], int, int, byte[], byte[]);
+}
+
 # Preserve line numbers and source files for release stack traces
 -keepattributes SourceFile,LineNumberTable
 

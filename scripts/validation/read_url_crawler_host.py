@@ -146,7 +146,7 @@ object JavaHeapWorkGate { suspend fun <T> run(operation: String, block: suspend 
     'CrawlPagePort.kt': header('crawl') + 'data class CrawlPage(val url: String, val finalUrl: String = url, val retrievedAt: Long, val httpCache: JsonObject?)\n',
     'ImageOcrPort.kt': header('agent.tool') + '''
 internal object ChartImageOcr {
-    suspend fun read(bytes: ByteArray, format: String): String? = error("Android image recognition is outside this fixture")
+    suspend fun read(context: android.content.Context, bytes: ByteArray, format: String): String? = error("Android image recognition is outside this fixture")
 }
 ''',
     'DocumentPort.kt': '''package dev.chungjungsoo.gptmobile.util

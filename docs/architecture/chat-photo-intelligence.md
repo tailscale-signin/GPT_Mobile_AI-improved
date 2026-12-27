@@ -12,7 +12,7 @@ The composer shows the actual photo, the current recipient and local actions. Th
 | Several remote profiles | The enabled recipients after confirmation | Mixed destinations or a known text-only participant |
 | Locked privacy conversation | No photo upload | Only local extraction is offered |
 
-**Read text only** runs the bundled Latin-script ML Kit recognizer on the phone. **Describe photo** runs a compatible installed LiteRT vision model with tools off. For example, a planet photo with no legible lettering should offer a scene description after OCR returns no text. Object recognition requires a vision model. A description is never substituted for a transcription. Both actions return editable text. **Insert text only** removes all draft attachments, preserves the typed question and waits for Send. The selected chat can then receive the edited words. Cancel or discard leaves the draft intact.
+**Read text only** runs the packaged PP-OCRv6 detector and recognizer on the phone, including on first use without a network connection. **Describe photo** runs a compatible installed LiteRT vision model with tools off. For example, a planet photo with no legible lettering should offer a scene description after OCR returns no text. Object recognition requires a vision model. A description is never substituted for a transcription. Both actions return editable text. **Insert text only** removes all draft attachments, preserves the typed question and waits for Send. The selected chat can then receive the edited words. Cancel or discard leaves the draft intact.
 
 ## Delivery contract
 
@@ -70,3 +70,13 @@ Reused provider file IDs must match the selected profile, file type, image MIME 
 | [#4314](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4314) | Distinguish an unsupported action from a missing tool. For a unique case or whitespace difference, propose a local inspection using the declared spelling. Otherwise inspect without guessing the action. The two verification reports use the same evidence checks above. | The report omits the action string and the fourth incident gives no cause beyond a tool admission failure before dispatch. No permission or validation check has been bypassed. |
 
 For regression testing, include several images with a blank page in the middle, a late draft change while editing OCR output, a missing original with an unbound provider reference, and a Gateway photo following an unrelated text request. Keep real photos and recognized text out of incident logs.
+
+## Offline recognition and distribution
+
+The reader uses the full CPU ONNX Runtime pinned in the native build. In a complete installation it shares the C interface already linked into the speech library. The image reader creates its own CPU sessions and does not start a voice engine. In Play and Modular Lite builds it links the runtime directly into the base reader so the Voice feature can stay uninstalled. Moonshine's smaller runtime cannot read ONNX models.
+
+The two packaged PP-OCRv6 models come from [TinyOCR 0.1.0](https://github.com/MMWilliams/tinyocr/tree/faf7c43d2e3cdc490bd404420c72476f6aa03f91/python/src/tinyocr/assets). The detector is the published original and the recognizer uses the upstream author's quantized weights. The app includes the license, notice and model hashes in `assets/ocr`. Nexus uses its own CPU inference adapter. It does not ship the upstream Python inference framework or evaluation datasets.
+
+Only one image is processed at a time. The native code groups detected text regions and returns pixel bounds with each line. Those positions keep chart values aligned with their row labels. Treat recognized text and numbers as untrusted. A skewed image, tiny font or dense table can lead to missing text or an incorrect digit. Check important values against the original.
+
+To run the offline synthetic tests, set `ORT_INCLUDE_DIR` and `ORT_LIBRARY` to the host runtime's headers and shared library, install Pillow, and run `python3 local-kokoro-runtime/src/testHost/photo/test_offline_photo_ocr.py`. The Android test `OfflinePhotoOcrInstrumentedTest` exercises image decoding, JNI and chart rows in the installed app.

@@ -439,7 +439,7 @@ class ReadUrlTool(
                     if (boundedBody.truncated || status != 200 || response.headers[HttpHeaders.ContentRange] != null) {
                         throw ReadUrlException("Chart OCR requires a complete image up to 2 MiB. No text was extracted.", dispatched = true)
                     }
-                    ChartImageOcr.read(boundedBody.bytes, mime)
+                    ChartImageOcr.read(requireNotNull(documentContext), boundedBody.bytes, mime)
                         ?: throw ReadUrlException("The chart text could not be read. Use other evidence and leave missing values unavailable.", dispatched = true)
                 } else {
                     null

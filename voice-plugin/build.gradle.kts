@@ -19,6 +19,8 @@ android {
         }
     }
     sourceSets.getByName("main").kotlin.directories.add("../plugin-api/src/main/kotlin")
+    // The standalone voice companion has no chat image reader.
+    packaging.jniLibs.excludes += "**/libnexus_photo_ocr.so"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

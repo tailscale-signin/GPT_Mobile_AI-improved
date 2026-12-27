@@ -7,7 +7,8 @@ marketplace discovery, transport exception classification and full ToolExecution
 binding are explicit boundary ports; this receipt does not qualify those integrations.
 The delivery fixture additionally compiles exact repository manifest argument, ledger
 privacy/context-construction, serializer capture and terminal receipt insertion slices.
-HTTP observations, database persistence and the rest of accounting remain boundary ports.
+HTTP observations, model streaming, cross-profile sharing, database persistence and
+the rest of accounting remain boundary ports.
 """
 import argparse
 import hashlib
@@ -82,6 +83,15 @@ def main():
               'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchSelection.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SearchCandidate.kt',
               'agent/tool/SearchUrlIdentity.kt', 'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
               'agent/tool/SearchServiceHealth.kt', 'agent/tool/SnippetFingerprint.kt', 'agent/tool/BraveSearchParameters.kt', 'agent/tool/WebToolClassification.kt']
+    owners += [
+        'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt',
+        'agent/StatusAnswerPolicy.kt', 'agent/tool/CurrentTemperature.kt', 'agent/tool/PageClutter.kt',
+        'agent/tool/SearchAttemptWindow.kt', 'agent/tool/SearchEngineShare.kt', 'agent/tool/SearchFailureNotice.kt',
+        'agent/tool/PublicSearchPage.kt', 'research/ResearchTimeouts.kt', 'repository/SearchAnswerGuidance.kt',
+    ]
+    ranking_tests = ('SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest')
+    for name in ranking_tests:
+        whole(testbase + 'agent/tool/' + name + '.kt')
     if args.provider_transport:
         owners += ['agent/tool/WebSearchTool.kt']
     for path in owners:
@@ -91,6 +101,12 @@ def main():
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
+        'PreferAlternatePage.kt': header('agent.tool') + 'import kotlin.coroutines.*\n' +
+            selected('agent/tool/SharedToolCallBroker.kt', 'internal class PreferAlternatePage', '\n\n'),
+        'VisualPolicy.kt': header('model') + 'internal object AnswerDataset {\n' +
+            selected('model/AnswerDataset.kt', '        private val textOnly =', '        private const val STATUS_HINT') +
+            selected('model/AnswerDataset.kt', '        fun allowsAutomaticVisuals(', '        fun proVisualInstruction(') +
+            '}\n' + selected('model/TimelinePanels.kt', 'internal object TimelinePanels {', '\n    private val explicit') + '}\n',
         'IntelligenceLookup.kt': header('agent') + 'import kotlinx.serialization.json.Json\n' +
             selected('agent/IntelligenceExecutionPolicy.kt', 'internal enum class IntelligenceTaskKind', '\n\n/**') + '\n' +
             'internal object IntelligenceExecutionPolicy {\n' +
@@ -159,7 +175,18 @@ internal fun searchTerminalEvidence(dispatch:RequestDispatchContext):JsonObject 
 ''' + terminal_search + '\n}\n')
     ports = {
         'AgentPorts.kt': header('agent') + '''
-sealed interface ProviderEvent { data class ToolCall(val callId: String, val name: String, val arguments: JsonObject): ProviderEvent }
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+sealed interface ProviderEvent {
+    data class ToolCall(val callId: String, val name: String, val arguments: JsonObject): ProviderEvent
+    data class TextDelta(val text: String, val lineage: OutputLineage): ProviderEvent
+    object Failed: ProviderEvent
+    object ToolResult: ProviderEvent
+    object Completed: ProviderEvent
+}
+class AgentToolExchange
+interface AgentProviderSession {
+    fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent>
+}
 class ToolPayloadMetrics
 class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
@@ -171,17 +198,26 @@ object ToolExceptionEvidence { fun attach(result: AgentToolResult, error: Throwa
         'SecretVaultPort.kt': header('security') + 'interface SecretVault { suspend fun put(secretRef: String, secret: ByteArray); suspend fun read(secretRef: String): ByteArray?; suspend fun delete(secretRef: String) }\n',
         'InjectPort.kt': 'package javax.inject\nannotation class Inject\nannotation class Singleton\n',
         'PersonalDataPort.kt': header('permissions') + 'class PersonalDataProvenance\n',
+        'LineagePort.kt': header('diagnostics') + '''
+enum class OutputOrigin { APPLICATION_REPORT }
+data class OutputLineage(val origin: OutputOrigin)
+''',
         'ToolPorts.kt': header('agent.tool') + '''
 import dev.chungjungsoo.gptmobile.data.agent.*
 data class ResolvedAgentTool(val tool: AgentTool, val connectionUid: String?, val connectionName: String?, val realToolName: String, val modelToolName: String,
     val searchPreflight: (() -> String?)? = null, val historicalReliability: Int = 50, val authorizationIdentity: String? = null,
-    val canReuseResult: (suspend () -> Boolean)? = null, val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN)
+    val canReuseResult: (suspend () -> Boolean)? = null, val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN,
+    val turnSearch: SharedTurnSearch? = null)
+class SharedTurnSearch {
+    fun scoped(policy: SearchMergePolicy, configurationRevision: suspend () -> String): SharedTurnSearch =
+        error("Cross-profile sharing is outside this acquisition fixture")
+}
 fun aggregateAmazonTools(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> = error("Amazon aggregation is outside this host scope")
 class MeasuredAgentTool(private val source: AgentTool, override val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN): AgentTool by source, TrustedToolOperation
 ''',
         'PresetPort.kt': header('catalog') + 'object McpPresetCatalog { class Preset(val webSearchToolNames: List<String>); val presets = emptyList<Preset>() }\n',
         'NetworkPorts.kt': header('network') + '''
-enum class ConnectionHealth { AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
+enum class ConnectionHealth { TLS_FAILED, AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
 object LocalServiceHealth { fun classify(failure: Throwable): ConnectionHealth = ConnectionHealth.UNKNOWN }
 ''',
         'TracePort.kt': header('repository') + '''
@@ -330,7 +366,7 @@ class NetworkClient(engine: HttpClientEngineFactory<*>) {
     suspend fun searchClient(): HttpClient = client
     operator fun invoke(): HttpClient = client
 }
-enum class ConnectionHealth { AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
+enum class ConnectionHealth { TLS_FAILED, AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
 object LocalServiceHealth {
     fun classify(failure: Throwable): ConnectionHealth = ConnectionHealth.UNKNOWN
     fun checkAgain(endpoint: String) {}
@@ -362,6 +398,7 @@ object LocalServiceHealth {
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
     classes = ['dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in ranking_tests]
     classes.insert(0, 'dev.chungjungsoo.gptmobile.data.accounting.SearchDeliveryPipelineHostTest')
     if args.provider_transport:
         classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest']

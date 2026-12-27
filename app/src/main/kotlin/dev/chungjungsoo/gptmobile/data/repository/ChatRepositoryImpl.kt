@@ -10810,6 +10810,22 @@ class ChatRepositoryImpl @Inject constructor(
         var hasTotalTokenUsage = false
         val providerRoute = platform.compatibleType.name.lowercase()
 
+        suspend fun emitPublicSegment(progress: Boolean, text: String) {
+            if (progress) {
+                answerDelivery.progress(text)
+                emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
+            } else if (text.isNotEmpty()) {
+                // Spaces and newlines can arrive as separate tokens. They contribute to
+                // the exact revision body but cannot establish that an answer was given.
+                if (text.isNotBlank()) {
+                    visibleAnswerEmitted = true
+                    turnLedger?.answerEmitted()
+                    answerDelivery.emitted(text, progressLineage.lineage.origin)
+                }
+                emit(ApiState.Success(text, progressLineage.lineage))
+            }
+        }
+
         suspend fun flushPublicProgress() {
             if (!sourceTranslation && gitHubPublicProgress != null) {
                 val answer = gitHubPublicProgress.finish()
@@ -10820,17 +10836,7 @@ class ChatRepositoryImpl @Inject constructor(
                     emit(ApiState.Success(answer, progressLineage.lineage))
                 }
             } else if (!sourceTranslation) {
-                progressParser.accept("", flush = true).forEach { (progress, text) ->
-                    if (progress) {
-                        answerDelivery.progress(text)
-                        emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
-                    } else if (text.isNotBlank()) {
-                        visibleAnswerEmitted = true
-                        turnLedger?.answerEmitted()
-                        answerDelivery.emitted(text, progressLineage.lineage.origin)
-                        emit(ApiState.Success(text, progressLineage.lineage))
-                    }
-                }
+                progressParser.accept("", flush = true).forEach { (progress, text) -> emitPublicSegment(progress, text) }
             }
             progressParser.reset()
             progressLineage.reset()
@@ -10910,17 +10916,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 emit(ApiState.Success(answer, progressLineage.lineage))
                             }
                         } else {
-                            progressParser.accept(providerEvent.text).forEach { (progress, text) ->
-                                if (progress) {
-                                    answerDelivery.progress(text)
-                                    emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
-                                } else if (text.isNotBlank()) {
-                                    visibleAnswerEmitted = true
-                                    turnLedger?.answerEmitted()
-                                    answerDelivery.emitted(text, progressLineage.lineage.origin)
-                                    emit(ApiState.Success(text, progressLineage.lineage))
-                                }
-                            }
+                            progressParser.accept(providerEvent.text).forEach { (progress, text) -> emitPublicSegment(progress, text) }
                         }
                     }
 

@@ -78,14 +78,15 @@ internal class AnswerValidationSession(
         val streamInitialDraft = replaceDraft != null && !bufferInitialDraft && !structuredMapping
         var publishedDraft = if (replaceDraft == null) "" else visibleDraft
         suspend fun publish(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage) {
-            if (text.isBlank()) return
+            val answer = if (replaceDraft == null) text else PublicProgressParser.answerBody(text)
+            if (answer.isBlank()) return
             if (publishedDraft.isEmpty()) {
                 emit(ProviderEvent.TextDelta(text, lineage))
-            } else if (publishedDraft != text) {
-                if (replaceDraft?.invoke(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), text) != true) throw AnswerRevisionOwnerChanged()
+            } else if (publishedDraft != answer) {
+                if (replaceDraft?.invoke(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), answer) != true) throw AnswerRevisionOwnerChanged()
             }
-            publishedDraft = text
-            if (replaceDraft != null) visibleDraft = text
+            publishedDraft = answer
+            if (replaceDraft != null) visibleDraft = answer
         }
         suspend fun publishOrReport(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage): Boolean = try {
             publish(text, lineage)
@@ -145,11 +146,7 @@ internal class AnswerValidationSession(
                             } else if (candidateLineage != event.lineage) {
                                 mixedLineage = true
                             }
-                            if (attempt == 0 && streamInitialDraft) {
-                                emit(event)
-                                publishedDraft += event.text
-                                visibleDraft = publishedDraft
-                            }
+                            if (attempt == 0 && streamInitialDraft) emit(event)
                         }
                         ProviderEvent.Completed -> completed = true
                         is ProviderEvent.Failed -> failure = event
@@ -183,12 +180,18 @@ internal class AnswerValidationSession(
             } catch (_: AnswerValidationCapacityExceeded) {
                 failure = validationFailure("ANSWER_VALIDATION_CAPACITY", "The answer exceeded its bounded validation buffer. The existing draft is retained without claiming completion.", invocationId = candidateLineage?.takeUnless { mixedLineage }?.invocationId)
             }
+            // The public stream strips progress tags before checkpointing. Build the same
+            // body once per round, never by concatenating the entire draft on every token.
+            if (attempt == 0 && streamInitialDraft) {
+                publishedDraft += PublicProgressParser.answerBody(text.toString())
+                visibleDraft = publishedDraft
+            }
             val internalStructuredToolRound = toolRound && attempt == 0 && structuredMapping && active.handlesToolsInternally
             if (toolRound && attempt == 0 && !internalStructuredToolRound) {
                 if (!streamInitialDraft && !structuredMapping && text.isNotEmpty()) {
                     emit(ProviderEvent.TextDelta(text.toString(), candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()))
                     if (replaceDraft != null) {
-                        publishedDraft += text.toString()
+                        publishedDraft += PublicProgressParser.answerBody(text.toString())
                         visibleDraft = publishedDraft
                     }
                 }
@@ -209,8 +212,8 @@ internal class AnswerValidationSession(
             val reviewed = if (attempt == 0 && failure == null && completed) reviewedRevision?.take() else null
             if (reviewed != null) {
                 val replaceable = streamInitialDraft &&
-                    candidate.isNotBlank() &&
-                    publishedDraft == candidate &&
+                    publishedDraft.isNotBlank() &&
+                    publishedDraft == PublicProgressParser.answerBody(candidate) &&
                     reviewed.draftDigest == IntelligenceExecutionPolicy.digest(candidate) &&
                     reviewed.text.length <= (maximumCharacters.takeIf { it > 0 } ?: 1_048_576)
                 if (replaceable) {
@@ -271,7 +274,7 @@ internal class AnswerValidationSession(
                 unrestrictedIntelligenceProse(request, finalOutputContract)
             ) {
                 TimelinePanels.repair(request, candidate)?.takeIf {
-                    (!it.omitted || streamInitialDraft && publishedDraft == candidate) &&
+                    (!it.omitted || streamInitialDraft && publishedDraft == PublicProgressParser.answerBody(candidate)) &&
                         it.text.length <= (maximumCharacters.takeIf { limit -> limit > 0 } ?: 1_048_576) &&
                         AnswerCompletionChecks.failures(request, it.text, finish, finalOutputContract).isEmpty()
                 }

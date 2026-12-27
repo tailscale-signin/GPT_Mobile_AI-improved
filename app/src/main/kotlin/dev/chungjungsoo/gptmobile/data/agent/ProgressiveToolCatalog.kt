@@ -1300,7 +1300,19 @@ class ProgressiveToolCatalog(
                 val content = buildJsonObject {
                     put("schema", "gptmobile.arguments.v2")
                     put("operation", NAME)
-                    put("message", "Select an action declared by the named tool. Inspect its local contract, then use an available action; do not repeat the rejected selector.")
+                    if (tool == null) {
+                        put("message", "The requested name is unavailable. Inspect the exact name locally once. If still missing, inspect a matching visible name before choosing an action or continue without this tool.")
+                        put("selector_failure", "NAME_UNAVAILABLE")
+                        if (requestedName != null) {
+                            // Suggestions are names only. Do not change the active selection, acquire
+                            // another connection, or bind the rejected action to a similar tool.
+                            val matches = ranked(requestedName.content, explicitDiscovery = true)
+                                .asSequence().filter { it.modelVisible }.map { it.name }.take(3).map(::JsonPrimitive).toList()
+                            if (matches.isNotEmpty()) put("visible_name_suggestions", JsonArray(matches))
+                        }
+                    } else {
+                        put("message", "Select an action declared by the named tool. Inspect its local contract, then use an available action; do not repeat the rejected selector.")
+                    }
                     put("state", "PRECHECK_REJECTED")
                     put("dispatched", false)
                     put("retryable", false)

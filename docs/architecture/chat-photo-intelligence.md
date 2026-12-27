@@ -38,3 +38,21 @@ The open-issue query returned zero on 2026-12-26. The following recent reports h
 Run the Android unit tests for ChatPhotoWorkflowTest, ChatPhotoFilesTest, PhotoIntelligenceTest, LiteRtLmAdapterTest, ProviderImagePartsTest, ProviderPhotoDeliveryTest, AttachmentUploadCoordinatorTest, OpenRouterCatalogSnapshotStoreTest and GatewayControlNegotiationTest. Run the Gateway exclusive vision tests with the durable conversation tests. The HTTP fixture uses a synthetic backend.
 
 On hardware, repeat with the same JPEG in remote, Gateway and phone chats. Check the displayed recipient, rotate during import, interrupt the connection, retry and switch profiles. Verify the second request contains no earlier image. Run OCR on airplane mode before installing any chat model. Inspect the editable text, discard it, then insert it and confirm that Send carries no file. Check actual recognition quality, model memory use, startup, talkback focus and large type on the target devices. Use synthetic test images and omit image bytes and OCR output from diagnostics.
+
+### Follow-up on the web reader
+
+Reports [#4304](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4304) and [#4305](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4305) appeared during validation. Together they show three dispatched reader failures and one rejected precheck in a single run. Document fields were present. Redacted arguments and missing host identities prevent assigning a unique root cause.
+
+The reader now distinguishes a harmless page limit on a fresh web read from a pinned document continuation. A changed document stops with guidance to preserve the previous excerpt. A page failure cannot disable unrelated URLs on its host. Genuine transport failures can still pause a host, with a local precheck receipt and an independent-source recovery action. Scope, access, call, retry and total page limits still apply. Regression tests cover the populated controls, the fourth URL after three page failures, the host pause receipt and its public diagnostic projection.
+
+Report [#4306](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4306) also recorded a reader failure and a rejected answer revision after output began. The revision check now uses the same visible text as the chat stream. Progress markers stay outside the answer, while standalone spaces and line breaks remain in it. A whitespace-only stream cannot prove success. The transaction still rejects a changed run, ownership fence or draft digest. The report does not establish which check failed on the device.
+
+### Related diagnostic reports
+
+| Reports | Observed condition | Change on this branch |
+| --- | --- | --- |
+| [#4307](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4307), [#4310](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4310) | Unavailable source during retrieval and a cached refusal | A missing page and a later local rejection now give consistent alternative-source guidance. Only the actual HTTP request consumes a page slot. The negative cache stays in place for that URL. |
+| [#4308](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4308) | Answer revision rejected after streaming | Use the same visible draft on both sides of the revision check as for #4306. Preserve the ownership fence. |
+| [#4309](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4309) | A one-name action selector failed validation on the name field | Distinguish an unavailable name from an unsupported action. Preserve the exact local inspection proposal. Offer up to three visible names for inspection without selecting a substitute or executing the action. |
+
+The reports omit raw URLs and selector names. These changes address the failure paths. They cannot restore a missing external page or confirm which tool a user intended. Replay on the reporting build and device remains a separate check.

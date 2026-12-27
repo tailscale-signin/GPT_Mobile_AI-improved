@@ -72,7 +72,7 @@ class ReadUrlTool(
 
     override val definition: AgentToolDefinition = AgentToolDefinition(
         name = "read_url",
-        description = "Read a public HTTP or HTTPS URL and return bounded plain text.",
+        description = "Read a public HTTP or HTTPS URL. For a fresh web page send url, optional includeLinks and domain rules. Omit all document fields unless reading a document. Never guess continuation fields.",
         capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.PAGE_READER),
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -111,6 +111,7 @@ class ReadUrlTool(
                             put("type", "integer")
                             put("minimum", 1)
                             put("maximum", 100)
+                            put("description", "PDF pages only. Omit on web pages and ordinary text sources.")
                         }
                     )
                     put(
@@ -127,7 +128,7 @@ class ReadUrlTool(
                         buildJsonObject {
                             put("type", "string")
                             put("pattern", "^[a-f0-9]{64}$")
-                            put("description", "Required for a positive documentTextOffset. Use the document identity supplied in nextReadArguments.")
+                            put("description", "Omit for a fresh read. Required for a positive documentTextOffset. Copy the exact document identity supplied in nextReadArguments, including page continuations.")
                         }
                     )
                     put(
@@ -157,6 +158,9 @@ class ReadUrlTool(
                 }
                 if (missing.status == 429) {
                     return sourceUnavailable(callId, "This host is rate-limited. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
+                }
+                if (missing.status in setOf(404, 405, 410)) {
+                    return sourceUnavailable(callId, "This page was unavailable on the previous attempt. No new request was sent. Keep prior evidence or choose a different authorized URL.", "NEGATIVE_CACHE", missing.status)
                 }
                 return sourceUnavailable(callId, "This exact source recently refused or failed access. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
             }
@@ -292,6 +296,7 @@ class ReadUrlTool(
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
             val message = when (status) {
+                404, 405, 410 -> "Read URL failed: HTTP $status. This page is unavailable. Keep prior evidence or choose a different authorized URL. Do not repeat this URL."
                 401 -> "Read URL failed: HTTP 401. This page requires authentication. Use another authorized source or the retained evidence."
                 403 -> "Read URL failed: HTTP 403. This origin denied access. Use another authorized source or the retained evidence."
                 402 -> "Read URL failed: HTTP 402. This page requires payment. Use an independent public source or the retained evidence."
@@ -408,8 +413,18 @@ class ReadUrlTool(
                     else -> null
                 }
                 if (!isTextContent(contentType) && (documentExtension == null || documentContext == null)) throw ReadUrlException("unsupported binary content ($contentType); use an enabled document reader or attach the document", dispatched = true)
-                if (documentExtension == null && (documentTextOffset > 0 || expectedDocumentSha256 != null)) throw ReadUrlException("document continuation requires a document source", dispatched = true)
-                if (documentExtension != "pdf" && (documentPageStart != 1 || documentPageLimit != 100)) throw ReadUrlException("page ranges require a PDF source", dispatched = true)
+                val refusal = ReadUrlRecovery.documentRefusal(
+                    documentExtension,
+                    extractDocument,
+                    documentPageStart,
+                    documentPageLimit,
+                    documentTextOffset,
+                    expectedDocumentSha256
+                )
+                if (refusal != null) {
+                    recordFailure(start, "document_scope", "ReaderRefusal", refusal.name)
+                    return@request observedFailure(error(callId, refusal.guidance, dispatched = true, code = refusal.code), refusal.name)
+                }
                 val boundedBody = if (extractDocument && documentExtension != null && documentContext != null) BoundedBody(byteArrayOf(), false) else readBounded(response, current.host.orEmpty(), MAX_BODY_BYTES)
                 var sourceBytesRead = boundedBody.consumedBytes
                 var documentSha256: String? = null

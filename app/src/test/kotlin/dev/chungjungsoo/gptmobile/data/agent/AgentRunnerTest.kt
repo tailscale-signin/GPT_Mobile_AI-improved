@@ -1055,6 +1055,32 @@ class AgentRunnerTest {
         assertEquals(1, events.count { it is AgentRunEvent.Provider && it.event is ProviderEvent.Failed })
     }
 
+    @Test fun `three page conversion failures leave a fourth URL readable on the same host`() = runBlocking {
+        val executed = mutableListOf<String>()
+        val urls = (1..4).map { "https://pages.example/article-$it" }
+        val reader = tool("read_url") { id, args ->
+            val url = (args.getValue("url") as kotlinx.serialization.json.JsonPrimitive).content
+            executed += url
+            if (url == urls.last()) {
+                AgentToolResult(id, ToolResultContent.Text("Evidence"), isError = false)
+            } else {
+                AgentToolResult(id, ToolResultContent.Text("Cannot convert this page"), isError = true, errorCode = "READER_FAILED", dispatched = true)
+            }
+        }
+        AgentRunner(AgentRunLimits(maxRounds = 8)).run(
+            session { _, exchanges ->
+                flow {
+                    urls.getOrNull(exchanges.size)?.let { url ->
+                        emit(ProviderEvent.ToolCall("page-${exchanges.size}", "read_url", buildJsonObject { put("url", url) }))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            listOf(reader)
+        ).toList()
+        assertEquals(urls, executed)
+    }
+
     @Test fun `read url circuit pauses only the failing host`() = runBlocking {
         val executed = mutableListOf<String>()
         val reader = tool("read_url") { id, args ->

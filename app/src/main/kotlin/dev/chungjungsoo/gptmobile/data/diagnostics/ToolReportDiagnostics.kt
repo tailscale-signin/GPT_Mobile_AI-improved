@@ -159,6 +159,23 @@ internal object ToolReportDiagnostics {
             receipt["repair_action"] == JsonPrimitive("CHECK_SAVED_INDEX") &&
             receipt["recovery_action"] == JsonPrimitive("RECONCILE_OUTCOME")
         if (savedIndexPrecheck) return "RECONCILIATION_REQUIRED"
+        // A different representation cannot stand in for the original document.
+        // Keep the exact SOURCE_CHANGED cause in the local receipt.
+        if (event?.modelToolName == "read_url" &&
+            event.callId == result.callId &&
+            result.isError &&
+            result.dispatched &&
+            result.errorCode == "SOURCE_CHANGED" &&
+            receipt?.get("schema") == JsonPrimitive("gptmobile.search-operation.v1") &&
+            receipt["provider"] == JsonPrimitive("read_url") &&
+            receipt["callId"] == JsonPrimitive(result.callId) &&
+            receipt["errorCode"] == JsonPrimitive("SOURCE_CHANGED") &&
+            receipt["requestSent"] == JsonPrimitive(true) &&
+            receipt["state"] == JsonPrimitive("FAILED") &&
+            receipt["phase"] == JsonPrimitive("RETRIEVAL")
+        ) {
+            return "SOURCE_UNAVAILABLE"
+        }
         if (result.errorCode == "REDIRECT_FAILED") {
             when (readerRefusal(event, result)) {
                 "DOMAIN_SCOPE" -> return "SOURCE_ACCESS_BLOCKED"
@@ -308,7 +325,14 @@ internal object ToolReportDiagnostics {
             ) {
                 JsonPrimitive("HTTP_UNAVAILABLE")
             } else if (!result.dispatched && reader["requestSent"] == JsonPrimitive(false) && reader["httpStatus"] == null) {
-                reader["source_availability_observation"]?.takeIf { it in setOf(JsonPrimitive("NEGATIVE_CACHE"), JsonPrimitive("TURN_SUPPRESSION")) }
+                if (reader["source_availability_observation"] == JsonPrimitive("HOST_CIRCUIT") &&
+                    reader["state"] == JsonPrimitive("PRECHECK_REJECTED") &&
+                    reader["request_replay_allowed"] == JsonPrimitive(false)
+                ) {
+                    JsonPrimitive("REPEATED_FAILURE")
+                } else {
+                    reader["source_availability_observation"]?.takeIf { it in setOf(JsonPrimitive("NEGATIVE_CACHE"), JsonPrimitive("TURN_SUPPRESSION")) }
+                }
             } else {
                 null
             }

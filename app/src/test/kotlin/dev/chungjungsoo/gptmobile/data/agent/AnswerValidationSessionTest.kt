@@ -150,6 +150,36 @@ A conclusion."""
         assertFalse(failure.failureDetails.toString().contains("private"))
     }
 
+    @Test fun replacementChecksTheExactVisibleDraftAcrossProgressAndWhitespaceChunks() = runBlocking {
+        val provider = object : AgentProviderSession {
+            var index = 0
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                if (index++ == 0) {
+                    for (chunk in listOf("<progress_", "update>Checking sources.</progress_update>", "An", " ", "answer.")) {
+                        emit(ProviderEvent.TextDelta(chunk))
+                    }
+                } else {
+                    emit(ProviderEvent.TextDelta("The revised answer."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val expected = dev.chungjungsoo.gptmobile.data.research.researchHash("An answer.")
+        val replacements = mutableListOf<String>()
+        val validation = AnswerValidationSession(
+            provider,
+            "Explain",
+            bufferInitialDraft = true,
+            replaceDraft = { digest, text ->
+                assertEquals(expected, digest)
+                replacements += text
+                true
+            }
+        ) { _, _, _ -> error("No rewrite") }
+        repeat(2) { assertEquals(ProviderEvent.Completed, validation.streamRound(emptyList(), emptyList()).toList().last()) }
+        assertEquals(listOf("The revised answer."), replacements)
+    }
+
     @Test fun rejectedOwnerDuringPartialDeliveryPreservesThePublishedDraft() = runBlocking {
         var round = 0
         val provider = object : AgentProviderSession {

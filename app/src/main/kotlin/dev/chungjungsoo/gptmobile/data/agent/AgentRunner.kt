@@ -3184,6 +3184,16 @@ class AgentRunner(
             FINAL_RESPONSE_INSTRUCTION
         }
         if (call.callId in perToolSuppressedIds) (answers?.restore(call, exchanges, deliveredResultDigests) ?: GitHubReplayRecovery.repeated(call, exchanges, message, deliveredResultDigests))?.let { return@map it }
+        if (call.callId in hostSuppressedIds && (call.name == "read_url" || call.name.endsWith("_read_url"))) {
+            return@map AgentToolResult(
+                call.callId,
+                ToolResultContent.Text(message),
+                isError = true,
+                dispatched = false,
+                errorCode = "SOURCE_UNAVAILABLE",
+                executionReceipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlHostPause(call.callId)
+            )
+        }
         AgentToolResult(call.callId, ToolResultContent.Text(message), isError = true, dispatched = false, errorCode = "NOT_DISPATCHED")
     }
 
@@ -4393,11 +4403,16 @@ class AgentRunner(
         executableCalls.zip(executedResults)
             .groupBy(keySelector = { failureScope(it.first) }, valueTransform = { it.second })
             .forEach { (toolName, roundResults) ->
+                // A page conversion, payment wall, document pin or range mismatch cannot
+                // establish that a different URL on this host will fail.
+                val healthResults = roundResults.filterNot {
+                    it.isError && dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlRecovery.pageFailure(toolName, it.errorCode)
+                }
                 val failures = when {
-                    roundResults.any { result -> result.isError && result.dispatched && !ToolResultEnvelope.isAuthorizationRejection(result.errorCode) && terminalToolFailure(toolResultText(result)) } -> MAX_CONSECUTIVE_TOOL_FAILURES
-                    roundResults.any { !it.isError } -> 0
-                    roundResults.any { it.callId in advancedPartialReadIds } -> 0
-                    roundResults.none(::countsTowardToolFailureCircuit) -> consecutiveToolFailures[toolName] ?: 0
+                    healthResults.any { result -> result.isError && result.dispatched && !ToolResultEnvelope.isAuthorizationRejection(result.errorCode) && terminalToolFailure(toolResultText(result)) } -> MAX_CONSECUTIVE_TOOL_FAILURES
+                    healthResults.any { !it.isError } -> 0
+                    healthResults.any { it.callId in advancedPartialReadIds } -> 0
+                    healthResults.none(::countsTowardToolFailureCircuit) -> consecutiveToolFailures[toolName] ?: 0
                     else -> (consecutiveToolFailures[toolName] ?: 0) + 1
                 }
                 consecutiveToolFailures[toolName] = failures

@@ -791,6 +791,39 @@ class ToolReportIncidentProjectionTest {
         assertTrue("RECOVERY_OBSERVATIONS_V1" in snapshot.requiredServiceFeatures())
     }
 
+    @Test fun readerIdentityMismatchRequiresABoundPhysicalRead() {
+        val event = event("""{"url":"https://example.com/document"}""").copy(modelToolName = "read_url")
+        val result = AgentToolResult(
+            event.callId,
+            ToolResultContent.Text("wrong page"),
+            true,
+            errorCode = "SOURCE_CHANGED",
+            executionReceipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlFailureReceipt(event.callId, true, true, "SOURCE_CHANGED"),
+            dispatched = true
+        )
+        assertEquals("SOURCE_UNAVAILABLE", ToolReportDiagnostics.reportCode(event, result))
+        assertFalse(ToolReportDiagnostics.reportCode(event.copy(callId = "other"), result) == "SOURCE_UNAVAILABLE")
+        assertFalse(ToolReportDiagnostics.reportCode(event, result.copy(dispatched = false)) == "SOURCE_UNAVAILABLE")
+    }
+
+    @Test fun aPausedHostIsDistinctFromAnHttpFailure() {
+        val event = event("""{"url":"https://example.com/private-source"}""").copy(modelToolName = "read_url")
+        val result = AgentToolResult(
+            event.callId,
+            ToolResultContent.Text("private-source"),
+            true,
+            errorCode = "SOURCE_UNAVAILABLE",
+            executionReceipt = dev.chungjungsoo.gptmobile.data.agent.tool.readUrlHostPause(event.callId),
+            dispatched = false
+        )
+        val fields = ToolReportDiagnostics.fields(event, result)
+        val snapshot = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", fields, 1_800_000_000_000))
+        assertEquals(JsonPrimitive("REPEATED_FAILURE"), snapshot.values["url_reader_availability"])
+        assertFalse(snapshot.toString().contains("private-source"))
+        assertNull(ToolReportDiagnostics.fields(event.copy(callId = "other-call"), result)["url_reader_availability"])
+        assertNull(ToolReportDiagnostics.fields(event, result.copy(dispatched = true))["url_reader_availability"])
+    }
+
     @Test fun missingUrlProjectionDistinguishesNetworkFromNegativeCache() {
         val event = event("""{"url":"https://example.com/private-source"}""").copy(modelToolName = "read_url")
         for (dispatched in listOf(true, false)) {

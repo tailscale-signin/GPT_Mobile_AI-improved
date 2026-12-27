@@ -352,7 +352,7 @@ class ToolCatalogSelectorRecoveryTest {
     }
 
     @Test fun missingLocalActionSelectorKeepsTheExactNameInsteadOfRestartingInventory() = runTest {
-        val catalog = ProgressiveToolCatalog(listOf(reader("available_reader")), "Read source", acquireCold = { _, _ ->
+        val catalog = ProgressiveToolCatalog(listOf(reader("available_reader"), reader("private_reader", false)), "Read source", acquireCold = { _, _ ->
             error("Local discovery cannot acquire a connection")
         })
         val request = buildJsonObject {
@@ -364,6 +364,10 @@ class ToolCatalogSelectorRecoveryTest {
         assertTrue(rejected.isError)
         assertFalse(rejected.dispatched)
         val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+        assertEquals(JsonPrimitive("NAME_UNAVAILABLE"), body["selector_failure"])
+        assertEquals(JsonArray(listOf(JsonPrimitive("available_reader"))), body["visible_name_suggestions"])
+        assertFalse(body.toString().contains("private_reader"))
+        assertFalse("available_actions" in body)
         val lookup = body.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
         assertEquals(request["names"], lookup["names"])
         assertEquals(JsonPrimitive(true), lookup["catalog_only"])

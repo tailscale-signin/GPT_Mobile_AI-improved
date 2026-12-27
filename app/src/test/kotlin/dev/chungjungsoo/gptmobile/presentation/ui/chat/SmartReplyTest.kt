@@ -185,4 +185,106 @@ class SmartReplyTest {
         val answer = "The tunnel can use **WireGuard** for the connection. Choose the network and check when the connection becomes active."
         assertTrue(parser.suggestedReplies(answer, longGoal, IntelligenceEffort.INSTANT).single().actionPrompt.contains("WireGuard"))
     }
+
+    @Test fun comparisonsFollowTheRequestedPairInsteadOfTheLongestPlatformName() {
+        val text = "Use Kotlin for a concise syntax and Java for broad compatibility with the existing Android codebase."
+        val prompt = "Compare Kotlin vs. Java for Android development"
+        val buttons = IntelligenceEffort.entries.map { level ->
+            parser.suggestedReplies(text, prompt, level).single()
+        }
+        val questions = buttons.map { it.actionPrompt }
+        assertEquals(6, buttons.map { it.label }.distinct().size)
+        assertTrue(buttons.all { "Kotlin vs Java" in it.label })
+        assertEquals(6, questions.distinct().size)
+        assertTrue(questions.all { "Kotlin" in it && "Java" in it && "Android" !in it && parser.answerRequest(it) != null })
+        val reversed = parser.suggestedReplies(text, "For Android, what is the difference between Java and Kotlin?", IntelligenceEffort.ULTRA)
+        assertTrue("between Java and Kotlin" in reversed.single().actionPrompt)
+        assertTrue(parser.suggestedReplies(text, "Compare Kotlin vs Scala for Android").isEmpty())
+    }
+
+    @Test fun aSharedPlatformIsInsufficientForANewUnrelatedSubject() {
+        val actions = replies(
+            "What evidence supports Android hotel deals in Rome?",
+            "What benefits do Android airline apps offer?",
+            "Which Android backup restore logs identify database validation failures?"
+        )
+        assertEquals(listOf("Which Android backup restore logs identify database validation failures?"), actions.map { it.actionPrompt })
+    }
+
+    @Test fun optOutAndExactFormatsSuppressBothGeneratedAndLocalSuggestions() {
+        val setup = "Enable **WireGuard** in the network settings and choose the tunnel. The status screen will show when the connection is active."
+        for (rule in listOf("Return only valid JSON.", "Answer in exactly 20 words.", "Keep it under three sentences.", "Don't ask any follow-up questions.", "Without suggested replies.")) {
+            val prompt = "How do I configure WireGuard? $rule"
+            assertTrue(rule, parser.suggestedReplies(setup, prompt, IntelligenceEffort.ULTRA).isEmpty())
+            assertTrue(rule, parser.suggestedReplies("$setup\nNext questions:\n- How do I verify WireGuard?", prompt).isEmpty())
+        }
+    }
+
+    @Test fun mixedCaseAndNumericDeviceNamesRequireEvidenceOfOwnership() {
+        val question = "How can I restore the Android backup on my iPhone?"
+        assertTrue(replies(question, "How do I restore a backup on my S24?", "Can I recover the backup from my previous Galaxy?").isEmpty())
+        assertTrue(replies("How can I restore the backup on my Pixel?", prompt = "Back up my PixelBook").isEmpty())
+        assertEquals(question, replies(question, prompt = "How can I transfer an Android backup to my iPhone?").single().actionPrompt)
+    }
+
+    @Test fun aSharedNamedConceptSupportsAnExplanatoryFollowUpWithoutAModelSection() {
+        val text = "**Room** provides a type-safe layer over the database and checks queries before the app runs on a device."
+        assertTrue(parser.suggestedReplies(text, "What is Room?").single().actionPrompt.contains("Room"))
+        assertTrue(parser.suggestedReplies(text, "What is SQLite?").isEmpty())
+    }
+
+    @Test fun explanationsAndResearchChangeTheVisibleQuestionAtEveryEffort() {
+        val text = "Room provides a type-safe layer over the database and checks queries before the app runs on a device."
+        for (prompt in listOf("What is Room?", "Explain the research about Room")) {
+            val buttons = IntelligenceEffort.entries.map { level -> parser.suggestedReplies(text, prompt, level).single() }
+            assertEquals(6, buttons.map { it.label }.distinct().size)
+            assertEquals(6, buttons.map { it.actionPrompt }.distinct().size)
+            assertTrue(buttons.all { "Room" in it.actionPrompt && parser.answerRequest(it.actionPrompt) != null })
+        }
+    }
+
+    @Test fun everyCombinedSectionContributesEvidenceButQuestionsCannotSupportEachOther() {
+        val text = """
+            Room transactions use a journal.
+            Next questions:
+            - How do I test Room transactions?
+            - How does pagination affect export?
+            DataStore serializes settings updates.
+            Next questions:
+            - How does DataStore serialize updates?
+            - Which export methods need pagination?
+        """.trimIndent()
+        val actual = parser.suggestedReplies(text, "Compare storage approaches").map { it.actionPrompt }
+        assertEquals(setOf("How do I test Room transactions?", "How does DataStore serialize updates?"), actual.toSet())
+    }
+
+    @Test fun summariesAndIncompleteOffersAreNotDecisions() {
+        val list = "\n- Cloud backup\n- Local backup"
+        for (text in listOf(
+            "Android backup options include:$list",
+            "Choose an option:$list\nThese are the two main categories.",
+            "Choose an option:$list\n- Delete all backup files"
+        )) {
+            assertTrue(text, parser.suggestedReplies(text, request).isEmpty())
+        }
+        val choices = parser.choices("Choose one:$list\nShould I proceed?", request, true, true, true, IntelligenceEffort.INSTANT)
+        assertEquals(listOf("Cloud backup", "Local backup"), choices.actions.map { it.actionPrompt })
+        assertFalse(choices.canAskAll)
+        assertFalse(choices.showContinue)
+    }
+
+    @Test fun politeAndChainedActionsAreRejectedAtExtractionAndDispatch() {
+        for (bad in listOf(
+            "Can you please delete the backup?",
+            "Would you like me to explain backup storage and then delete the archive?",
+            "Could you kindly upload the backup and send it?",
+            "Please explain backups, then publish the archive."
+        )) {
+            assertNull(bad, parser.answerRequest(bad))
+            assertTrue(bad, replies(bad).isEmpty())
+            assertNull(parser.answerRequest("Please address each of these: How do I test the backup?; $bad"))
+        }
+        val educational = "How can I delete a damaged backup and install the update safely?"
+        assertEquals(educational, replies(educational).single().actionPrompt)
+    }
 }

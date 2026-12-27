@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ReplyFocus
 import dev.chungjungsoo.gptmobile.data.agent.ReplyPolicy
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatResponseActionParser
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.rememberReplyValidity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -99,11 +100,12 @@ internal fun VoiceQuickReplyBar(answer: String, send: (String, String) -> Unit, 
         }
     }
     if (replies.isEmpty()) return
+    val current = rememberReplyValidity(answer, effort, replies)
     Column(Modifier.fillMaxWidth().testTag("voice_quick_replies")) {
         Text("Continue the conversation", style = MaterialTheme.typography.labelMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             replies.forEach { reply ->
-                AssistChip(onClick = { send(answer, reply.prompt) }, label = { Text(reply.label) })
+                AssistChip(onClick = { if (current()) send(answer, reply.prompt) }, label = { Text(reply.label) })
             }
         }
     }

@@ -2,9 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -50,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -108,7 +104,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -333,54 +328,6 @@ fun OpponentChatBubble(
         extractTelemetryNotice(noticeMessages)
     }
     val formattedTime = remember(timestamp) { formatMessageTimestamp(timestamp) }
-    // Suggestion Button Hold-to-Highlight State
-    val highlightProgress = remember { Animatable(0f) }
-    var activeHighlightedSentence by remember { mutableStateOf<String?>(null) }
-    var activeHighlightJob by remember { mutableStateOf<Job?>(null) }
-    val coroutineScope = rememberCoroutineScope()
-
-    fun startHighlight(buttonText: String, promptText: String) {
-        val matchingSentence = SuggestionHighlightManager.findMatchingSentence(text, buttonText, promptText)
-        if (matchingSentence != null) {
-            activeHighlightedSentence = matchingSentence
-            activeHighlightJob?.cancel()
-            activeHighlightJob = coroutineScope.launch {
-                val current = highlightProgress.value
-                val remainingRatio = (1f - current).coerceAtLeast(0f)
-                val duration = (SuggestionHighlightManager.ANIMATION_DURATION_MS * remainingRatio).toInt()
-                highlightProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = duration, easing = LinearEasing)
-                )
-                while (true) {
-                    highlightProgress.animateTo(
-                        targetValue = 0.68f,
-                        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
-                    )
-                    highlightProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
-                    )
-                }
-            }
-        }
-    }
-
-    fun reverseHighlight() {
-        activeHighlightJob?.cancel()
-        activeHighlightJob = coroutineScope.launch {
-            val current = highlightProgress.value
-            val duration = (SuggestionHighlightManager.ANIMATION_DURATION_MS * current).toInt()
-            highlightProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = duration, easing = LinearEasing)
-            )
-            if (highlightProgress.value == 0f) {
-                activeHighlightedSentence = null
-            }
-        }
-    }
-
     var areDetailsVisible by rememberSaveable(contentIdentity) {
         mutableStateOf(isLoading)
     }
@@ -686,9 +633,7 @@ fun OpponentChatBubble(
                         eligible = replyEligible && replyBody.isNotEmpty(),
                         completed = replyCompleted,
                         onContinueClick = onContinueClick,
-                        onActionClick = onActionClick,
-                        startHighlight = ::startHighlight,
-                        reverseHighlight = ::reverseHighlight
+                        onActionClick = onActionClick
                     )
                 }
             }

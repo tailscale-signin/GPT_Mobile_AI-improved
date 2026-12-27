@@ -71,6 +71,49 @@ class ReplyContinuationTest {
     }
 
     @Test
+    fun pendingConsentTakesPriorityOverEveryContinuationSignal() {
+        listOf(
+            "This permanently deletes the backup. Should I proceed?",
+            "That will delete the old backups. Should I continue?",
+            "Your backup will be overwritten. Should I continue?",
+            "Running the next command will delete all files. Continue?",
+            "Would you like me to delete the old backup? Should I proceed?",
+            "Please grant me permission. Should I continue?",
+            "I need your permission to",
+            "Your approval is required before I can proceed with",
+            "I need your permission.\n```kotlin\nval action ="
+        ).forEach { assertFalse(it, offersContinue(it)) }
+        assertTrue(offersContinue("Why should I grant storage permission? Here’s the first answer. Would you like me to continue with part 2?"))
+        assertTrue(offersContinue("This section explains Android backup restore. Should I continue?"))
+    }
+
+    @Test
+    fun unfinishedLookingTitlesAndChoicesDoNotOverrideRealOptions() {
+        listOf(
+            "Here are two options:\n- Explain Android backup\n- Explain what the Android backup is used for",
+            "Choose one:\n1. Explain the setup\n2. Explore alternatives\nShould I proceed?",
+            "### What Android backup is used for",
+            "Example:\n    ```kotlin",
+            "1. **Continue?**"
+        ).forEach { assertFalse(it, offersContinue(it)) }
+    }
+
+    @Test
+    fun markdownAndSoftInvitationsPreserveActualRemainingSections() {
+        listOf(
+            "### End of Part 1 of 2\n---",
+            "Would you like me to continue? (Yes or No?)",
+            "*Would you like me to continue with the rest of the guide?*",
+            "If you’d like, I can continue with part 2.",
+            "I can continue with part two if you want.",
+            "Would you like me to continue with the remaining 3 steps?"
+        ).forEach { assertTrue(it, offersContinue(it)) }
+        assertFalse(offersContinue("### End of Part 2 of 2\n---"))
+        assertFalse(offersContinue("If you’d like, I can continue with the deployment."))
+        assertFalse(offersContinue("I can continue with part 2 or choose a different topic if you’d like."))
+    }
+
+    @Test
     fun incompleteFencesRespectTheirMarkerAndOpeningLength() {
         assertTrue(offersContinue("~~~json\n{"))
         assertTrue(offersContinue("````markdown\n```\nExample\n```"))

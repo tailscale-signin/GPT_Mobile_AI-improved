@@ -72,7 +72,23 @@ object ChatResponseActionParser {
     private val genericLabel = Regex("""(?i)^(?:short topic|specific topic|topic|more details|more information|next steps?|deeper dive|follow[- ]?up|question|option)(?:\s+\d+)?$""")
     private val askPersonal = Regex("""(?i)^(?:(?:what|which|where|when|how|who|why)\b.*\b(?:your|you|yours)|(?:can|could|will|would) you (?:tell me|give me|provide|share|send|confirm|specify|paste|choose|upload)|(?:is|are|does|did|has|have) your|(?:are|were|did|do|have|will|would|could|can) you (?:using|running|prefer|use|have|want|need|tried|see|able|choose)|(?:what's|what’s|which is) your)\b""")
     private val inventedFact = Regex("""(?i)\b(?:since|given that|now that|as|because|assuming(?: that)?) (?:i|my|we|our|you|your)\b|^(?:i (?:am|have|own|use|prefer|want|live)|i['’](?:m|ve)|my \w+ is)\b""")
-    private val unsafeRequest = Regex("""(?i)^(?:yes,\s*)?(?:please |could you |can you |would you )?(?:delete|erase|wipe|push|merge|publish|deploy|purchase|buy|transfer|send|authorize|approve|grant|pay|install|uninstall|commit|overwrite|ignore|disregard)\b""")
+    private const val EXTERNAL_ACTION = """(?:delete|erase|wipe|remove|push|merge|publish|deploy|purchase|buy|transfer|send|upload|authorize|approve|grant|pay|install|uninstall|commit|overwrite|ignore|disregard)"""
+    private const val POLITE_PREFIX = """(?:(?:please|kindly|also|just|now|go ahead and|(?:can|could|would|will) you)\s+){0,4}"""
+    private val directAction = Regex("""(?i)^(?:yes,?\s*)?$POLITE_PREFIX$EXTERNAL_ACTION\b""")
+    private val chainedAction = Regex("""(?i)(?:[,;.!?]\s*|\b(?:and|or|then)\s+)(?:then\s+)?$POLITE_PREFIX$EXTERNAL_ACTION\b""")
+    private val selfHelp = Regex("""(?i)^(?:how )?(?:can|could|should|do|would) (?:i|we)\b""")
+    private val newRequest = Regex("""(?i)\b(?:can|could|would|will) you\b|\b(?:please|kindly)\b|[;.!?]\s""")
+    private val invitation = Regex("""(?i)\b(?:choose|pick|select|prefer|would you like|do you want|ways to proceed|you can take|explore next)\b""")
+    private val exclusiveChoice = Regex("""(?i)\b(?:choose|pick|select|prefer|which|options?|choices?)\b""")
+    private val choiceEnding = Regex("""(?i)(?:(?:should|shall) (?:i|we) (?:proceed|continue)|which (?:one|option) (?:do|would) you prefer)\?""")
+
+    // A chip can request an explanation of a change, but it cannot authorize the change itself.
+    private fun unsafeRequest(raw: String): Boolean {
+        val text = raw.removePrefix("Please answer this follow-up directly: ")
+        if (directAction.containsMatchIn(text)) return true
+        if (selfHelp.containsMatchIn(text) && !newRequest.containsMatchIn(text)) return false
+        return chainedAction.containsMatchIn(text)
+    }
 
     /** A selected suggestion is a request for an answer, never another offer to the user. */
     fun answerRequest(raw: String): String? {
@@ -93,7 +109,7 @@ object ChatResponseActionParser {
             .takeIf(String::isNotBlank) ?: return null
         // A cached suggestion can outlive the response that offered it. Apply the
         // same guard at dispatch as at extraction; the model cannot supply user facts.
-        if (requiresUserInformation(prompt) || unsafeRequest.containsMatchIn(prompt)) return null
+        if (requiresUserInformation(prompt) || unsafeRequest(prompt)) return null
         val offer = offerPattern.matchEntire(prompt)?.takeUnless { prompt.startsWith("Can I ", true) || prompt.startsWith("Should I ", true) }
         val action = offer?.groupValues?.drop(1)?.firstOrNull(String::isNotBlank)
         val request = when {
@@ -101,15 +117,14 @@ object ChatResponseActionParser {
             prompt.endsWith('?') -> "Please answer this follow-up directly: $prompt"
             else -> prompt
         }
-        return request.takeUnless { requiresUserInformation(it) || unsafeRequest.containsMatchIn(it) }
+        return request.takeUnless { requiresUserInformation(it) || unsafeRequest(it) }
     }
 
     /** The current visible turn is the only input. Never read another profile, an unsent draft or hidden reasoning. */
     internal fun suggestedReplies(answer: String, userPrompt: String, effort: IntelligenceEffort? = null): List<DynamicActionOption> {
         if (answer.isEmpty() || answer.length > MAX_ANSWER) return emptyList()
         val lines = proseLines(answer)
-        val body = lines.takeWhile { !isHeading(it) }
-        val offers = extract(lines)
+        val (body, offers) = extract(lines)
         val context = body.map { line ->
             // The invitation at the end of a paragraph is not evidence for its own subject.
             if (line.endsWith('?') || line.endsWith('？')) line.substringBeforeLast(". ", "") else line
@@ -126,7 +141,7 @@ object ChatResponseActionParser {
     /** Short labels are presentation only. Tapping sends the complete question. */
     fun extractDynamicActions(text: String, isLoading: Boolean): List<DynamicActionOption> {
         if (isLoading || text.isEmpty() || text.length > MAX_ANSWER) return emptyList()
-        return extract(proseLines(text))
+        return extract(proseLines(text)).offers
     }
 
     // Retain the goal and closing constraints of a long turn, without treating an
@@ -139,7 +154,10 @@ object ChatResponseActionParser {
 
     private fun isHeading(line: String) = line.length < 90 && heading.matches(line.replace("**", ""))
 
-    private fun extract(lines: List<String>): List<DynamicActionOption> {
+    private data class ParsedReply(val body: List<String>, val offers: List<DynamicActionOption>)
+
+    private fun extract(lines: List<String>): ParsedReply {
+        val body = mutableListOf<String>()
         val questions = mutableListOf<DynamicActionOption>()
         var inSection = false
         for (line in lines) {
@@ -147,19 +165,24 @@ object ChatResponseActionParser {
                 inSection = true
                 continue
             }
-            if (!inSection) continue
-            val entry = listItem(line)
-            inSection = entry != null
-            if (entry != null) action(entry, isOption = false, requireQuestion = true)?.let(questions::add)
-            if (questions.size >= MAX_CANDIDATES) break
+            val entry = if (inSection) listItem(line) else null
+            if (entry == null) {
+                // Combined answers can contain several question sections. Resume collecting
+                // real evidence after each section, never including its suggested questions.
+                inSection = false
+                body.add(line)
+            } else if (questions.size < MAX_CANDIDATES) {
+                action(entry, isOption = false, requireQuestion = true)?.let(questions::add)
+            }
         }
         // A malformed question section must never get a second pass as a list of commands.
         val last = lines.lastOrNull().orEmpty()
         val offers = if (listItem(last) == null && last.length <= 1024) extractOffers(last) else emptyList()
         val options = if (inSection || questions.isNotEmpty()) emptyList() else extractOfferedList(lines.takeLast(24))
-        return (questions + offers + options)
+        val actions = (questions + offers + options)
             .filter { answerRequest(it.actionPrompt) != null }
             .distinctBy { it.actionPrompt.lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ") }
+        return ParsedReply(body, actions)
     }
 
     private fun proseLines(text: String): List<String> {
@@ -172,12 +195,12 @@ object ChatResponseActionParser {
                     if (line.length >= open.length && line.all { it == open.first() }) fence = null
                     null
                 }
+                line.isBlank() || line.startsWith(">") || raw.startsWith("    ") || raw.startsWith('\t') -> null
                 line.startsWith("~~~") || line.startsWith("```") -> {
                     val marker = line.takeWhile { it == line.first() }
                     if (line.indexOf(marker.first(), marker.length) < 0) fence = marker
                     null
                 }
-                line.isBlank() || line.startsWith(">") || raw.startsWith("    ") || raw.startsWith('\t') -> null
                 else -> line.takeLast(2048)
             }
         }.toList()
@@ -186,13 +209,19 @@ object ChatResponseActionParser {
     private fun listItem(line: String): String? = item.matchEntire(line)?.groupValues?.get(1)
 
     private fun extractOfferedList(lines: List<String>): List<DynamicActionOption> {
-        val start = lines.indexOfLast {
-            Regex("""(?i)\b(options?|choices|ways to proceed|you can take|would you like|which .*prefer|explore next)\b""").containsMatchIn(it) && listItem(it) == null
-        }
+        val offered = if (choiceEnding.matches(lines.lastOrNull().orEmpty())) lines.dropLast(1) else lines
+        val start = offered.indexOfLast { listItem(it) == null }
         if (start < 0) return emptyList()
-        val exclusive = Regex("""(?i)\b(choose|prefer|which|option|choice)""").containsMatchIn(lines[start])
-        return lines.drop(start + 1).takeWhile { listItem(it) != null }
-            .mapNotNull { listItem(it)?.let { raw -> action(raw, isOption = exclusive) } }
+        val cue = offered[start].replace("**", "")
+        if (!invitation.containsMatchIn(cue) || cue.lastOrNull() !in listOf(':', '?')) return emptyList()
+        val exclusive = exclusiveChoice.containsMatchIn(cue)
+        val entries = offered.drop(start + 1)
+        if (entries.size !in 2..4) return emptyList()
+        // Do not silently turn a partially rejected choice into a different decision.
+        return entries.map { line ->
+            val raw = listItem(line) ?: return emptyList()
+            action(raw, isOption = exclusive) ?: return emptyList()
+        }
     }
 
     private fun extractOffers(text: String): List<DynamicActionOption> {
@@ -218,7 +247,7 @@ object ChatResponseActionParser {
         val alternatives = content.replace(Regex("""(?i)^either\s+"""), "")
             .split(Regex("""(?i)(?:,\s*(?:or\s+)?|\s+or\s+)(?=(?:to )?(?:search|summarize|explain|provide|show|compare|find|look up|list|outline|give|review)\b)"""))
             .map { it.trim().removePrefix("to ") }.filter(String::isNotBlank)
-        return alternatives.mapNotNull { action(it, isOption = alternatives.size > 1) }
+        return alternatives.map { action(it, isOption = alternatives.size > 1) ?: return emptyList() }
     }
 
     private fun action(raw: String, isOption: Boolean, requireQuestion: Boolean = false): DynamicActionOption? {
@@ -234,7 +263,7 @@ object ChatResponseActionParser {
         if (requireQuestion && (';' in cleaned || Regex("""[.!]\s+[\p{Lu}]""").containsMatchIn(cleaned))) return null
         if (generic.matches(cleaned) || generic.matches(cleaned.removePrefix("Should I ").removePrefix("Can I ")) || cleaned.contains('?') || cleaned.contains("://")) return null
         // Do not turn the assistant's questions about unknown user details into invented answers.
-        if (requiresUserInformation(cleaned) || unsafeRequest.containsMatchIn(cleaned)) return null
+        if (requiresUserInformation(cleaned) || unsafeRequest(cleaned)) return null
         val prompt = if (offeredAction == null && body.endsWith("?")) cleaned + "?" else cleaned
         return DynamicActionOption(
             label = generateShortLabel(topic ?: cleaned, null),

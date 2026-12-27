@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,9 +38,7 @@ class ReplySuggestionsInstrumentedTest {
                         effort = effort.value,
                         completed = true,
                         onContinueClick = { sent.add("continue") },
-                        onActionClick = { sent.add(it) },
-                        startHighlight = { _, _ -> },
-                        reverseHighlight = {}
+                        onActionClick = { sent.add(it) }
                     )
                 }
             }
@@ -91,5 +92,73 @@ class ReplySuggestionsInstrumentedTest {
         compose.runOnIdle { effort.value = IntelligenceEffort.INSTANT }
         compose.onNodeWithText("Backup Example").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf("What assumptions affect Android backup?"), sent) }
+    }
+
+    @Test fun previewRequiresExplicitSendAndCancelLeavesTheQuestionAvailable() {
+        available.value = true
+        show()
+        awaitLabel("Verify Backup")
+        val button = compose.onNodeWithContentDescription(question)
+        button.performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText(question).assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(emptyList<String>(), sent) }
+        button.performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("Send").performClick()
+        compose.runOnIdle { assertEquals(listOf(question), sent) }
+    }
+
+    @Test fun askAllPreviewShowsBothQuestionsBeforeSendingOneBatch() {
+        val second = "What assumptions affect Android backup?"
+        answer.value += "\n- **Backup assumptions:** $second"
+        effort.value = IntelligenceEffort.ULTRA
+        available.value = true
+        show()
+        awaitLabel("Backup Assumptions")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        compose.onNodeWithText("Ask all").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("• $second\n\n• $question").assertExists()
+        compose.runOnIdle { assertEquals(emptyList<String>(), sent) }
+        compose.onNodeWithText("Send all").performClick()
+        compose.runOnIdle { assertEquals(listOf("Please address each of these: $second; $question"), sent) }
+    }
+
+    @Test fun changingEffortWhilePreviewingCannotSendTheRetiredQuestion() {
+        answer.value = """
+            Android backup stores the archive.
+            Next questions:
+            - **Backup example:** What is a minimal Android backup example?
+            - **Backup assumptions:** What assumptions affect Android backup?
+        """.trimIndent()
+        effort.value = IntelligenceEffort.ULTRA
+        available.value = true
+        show()
+        awaitLabel("Backup Assumptions")
+        compose.onNodeWithText("Backup Assumptions").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("Preview reply").assertExists()
+        compose.runOnIdle { effort.value = IntelligenceEffort.INSTANT }
+        awaitLabel("Backup Example")
+        compose.onNodeWithText("Preview reply").assertDoesNotExist()
+        compose.onNodeWithText("Backup Assumptions").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(emptyList<String>(), sent) }
+        compose.onNodeWithText("Backup Example").performClick()
+        compose.runOnIdle { assertEquals(listOf("What is a minimal Android backup example?"), sent) }
+    }
+
+    @Test fun pendingClicksAreInvalidatedWhenTheEffortChangesOrTheRowLeavesComposition() {
+        lateinit var current: () -> Boolean
+        available.value = true
+        compose.setContent {
+            if (available.value) current = rememberReplyValidity(answer.value, effort.value)
+        }
+        val previous = compose.runOnIdle { current }
+        compose.runOnIdle { effort.value = IntelligenceEffort.INSTANT }
+        val active = compose.runOnIdle {
+            assertEquals(false, previous())
+            assertEquals(true, current())
+            current
+        }
+        compose.runOnIdle { available.value = false }
+        compose.runOnIdle { assertEquals(false, active()) }
     }
 }

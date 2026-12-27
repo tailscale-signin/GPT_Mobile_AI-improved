@@ -210,7 +210,7 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                 if (state.error == null) {
                     item(key = "palette") {
                         FavoritePaletteHeader(
-                            count = messages.size,
+                            count = filtered.size,
                             page = state.pageNumber.takeIf { paged },
                             inks = palette,
                             filter = activeFilter,
@@ -239,6 +239,7 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                         loadPreview = model::loadFavoritePreview,
                         settings = settings,
                         highlights = highlights[message.id] ?: FavoriteHighlights(),
+                        filter = activeFilter,
                         onIsolate = { act(message, FavoriteAction.OPEN, it) },
                         onOpen = { act(message, FavoriteAction.OPEN) },
                         onHighlight = { act(message, FavoriteAction.HIGHLIGHT) },
@@ -455,6 +456,7 @@ internal fun FavoriteReplyCard(
     loadPreview: suspend (MessageV2) -> FavoritePreview?,
     settings: AppFeatureSettings = AppFeatureSettings(),
     highlights: FavoriteHighlights? = null,
+    filter: Int? = null,
     onIsolate: ((Int) -> Unit)? = null,
     onOpen: () -> Unit,
     onHighlight: () -> Unit,
@@ -466,6 +468,7 @@ internal fun FavoriteReplyCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val info = highlights ?: rememberFavoriteHighlights(listOf(message), loadPreview)[message.id] ?: FavoriteHighlights()
+    val activeInk = filter?.let { color -> info.inks.firstOrNull { it.color == color } }
     val github = message.chatId in settings.conversationGitHub
     val immediate = remember(message, github) { message.hasImmediateFavoriteText(github) }
     var actions by remember(message, github) { mutableStateOf(FavoriteActions(immediate, immediate)) }
@@ -480,7 +483,9 @@ internal fun FavoriteReplyCard(
     }
     val date = remember(message.createdAt) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(message.createdAt * 1000L)) }
     Card(
-        onClick = onOpen,
+        onClick = {
+            if (activeInk != null && onIsolate != null) onIsolate(activeInk.color) else onOpen()
+        },
         modifier = Modifier.fillMaxWidth().testTag("favorite_reply_${message.id}"),
         shape = RoundedCornerShape(24.dp),
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .35f)),
@@ -505,7 +510,7 @@ internal fun FavoriteReplyCard(
                 IconButton(onClick = onRemove) { Icon(Icons.Rounded.Star, stringResource(R.string.unfavorite), tint = colors.primary) }
             }
             FavoriteCardPreview(message, info, onIsolate = onIsolate, settings = settings, load = loadPreview)
-            FavoriteInkRow(message.id, info.inks) { color -> onIsolate?.invoke(color) ?: onOpen() }
+            FavoriteInkRow(message.id, info.inks, activeInk) { color -> onIsolate?.invoke(color) ?: onOpen() }
             HorizontalDivider(Modifier.padding(top = if (info.inks.isEmpty()) 14.dp else 2.dp), color = colors.outlineVariant.copy(alpha = .28f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 if (actions.highlight) {

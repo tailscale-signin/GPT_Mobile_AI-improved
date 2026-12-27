@@ -62,7 +62,7 @@ internal fun FavoritePaletteHeader(
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable { mutableStateOf(false) }
     val active = inks.firstOrNull { it.color == filter }
-    val marks = inks.sumOf { it.count }
+    val marks = active?.count ?: inks.sumOf { it.count }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -125,17 +125,19 @@ internal fun FavoritePaletteHeader(
 }
 
 @Composable
-internal fun FavoriteInkRow(messageId: Int, inks: List<FavoriteInk>, onIsolate: (Int) -> Unit) {
+internal fun FavoriteInkRow(messageId: Int, inks: List<FavoriteInk>, active: FavoriteInk? = null, onIsolate: (Int) -> Unit) {
     if (inks.isEmpty()) return
     var expanded by rememberSaveable(messageId) { mutableStateOf(false) }
     val compactLimit = 4
+    // The selected ink must remain a direct target even if it was behind “+N”.
+    val ordered = if (active == null || active == inks.first()) inks else listOf(active) + (inks - active)
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("favorite_inks_$messageId")) {
         // Give even the least-used custom ink its own segment when the controls are collapsed.
         Canvas(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
             val step = size.width / inks.size
             val gutter = 2.dp.toPx().coerceAtMost(step * .12f)
-            inks.forEachIndexed { index, ink ->
+            ordered.forEachIndexed { index, ink ->
                 drawRect(
                     Color(ink.color),
                     topLeft = Offset(index * step, 0f),
@@ -144,8 +146,13 @@ internal fun FavoriteInkRow(messageId: Int, inks: List<FavoriteInk>, onIsolate: 
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 3.dp)) {
-            (if (expanded) inks else inks.take(compactLimit)).forEach { ink ->
-                FavoriteInkButton(ink, "Isolate", showName = expanded || inks.size <= 2) { onIsolate(ink.color) }
+            (if (expanded) ordered else ordered.take(compactLimit)).forEach { ink ->
+                FavoriteInkButton(
+                    ink,
+                    "Isolate",
+                    showName = ink == active || expanded || inks.size <= 2,
+                    checked = active?.let { it == ink }
+                ) { onIsolate(ink.color) }
             }
             if (inks.size > compactLimit) {
                 Row(

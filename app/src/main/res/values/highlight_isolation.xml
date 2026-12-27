@@ -3,6 +3,7 @@
     <string name="highlights_erased">%1$d highlights removed</string>
     <string name="highlight_undo">Undo</string>
     <string name="highlight_isolate">Isolate %1$s highlights</string>
+    <string name="highlight_isolate_picker">Isolate highlights by colour</string>
     <string name="highlight_exit">Exit colour isolation</string>
     <string name="highlight_saved_section">Saved passage in section %1$d</string>
     <string name="highlight_saved_passage">Saved passage · %1$s</string>

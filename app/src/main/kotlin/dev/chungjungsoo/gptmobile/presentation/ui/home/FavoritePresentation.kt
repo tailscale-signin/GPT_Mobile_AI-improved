@@ -42,7 +42,11 @@ internal fun favoriteSnippet(value: String, limit: Int = 240): String {
 
 /** A GitHub ticker or the search index's archive placeholder is not proof of a readable answer. */
 internal fun MessageV2.hasImmediateFavoriteText(github: Boolean): Boolean =
-    !github && activeRevisionIndex < 0 && content != "Saved reply · open to read" && favoriteSnippet(content).isNotBlank()
+    !github &&
+        activeRevisionIndex < 0 &&
+        content != "Saved reply · open to read" &&
+        favoriteSnippet(content).isNotBlank() &&
+        ResponseStatusPolicy.permitsAggregateHighlight(timeline)
 
 private fun List<AssistantTimelineItem>.answerText(): String =
     filter(ResponseStatusPolicy::permitsHighlight).joinToString("") { it.content }
@@ -106,15 +110,16 @@ internal data class FavoritePresentation(
     val timeline: List<AssistantTimelineItem>,
     val combined: Boolean,
     val manifest: CombinedManifestReference?,
-    val progressOnly: Boolean = false
+    val progressOnly: Boolean = false,
+    private val permitsTextHighlights: Boolean = ResponseStatusPolicy.permitsAggregateHighlight(timeline)
 ) {
     private val hasText = text.isNotBlank() || ResponseStatusPolicy.hasTimelineAnswer(timeline)
-    val hasHighlightableContent = !progressOnly && (hasText || manifest != null)
+    val hasHighlightableContent = !progressOnly && (manifest != null || hasText && permitsTextHighlights)
 
     fun actions(voice: FavoriteVoiceDetails?, source: CombinedOriginalSourceReader?): FavoriteActions {
         val readable = voice?.text?.isNotBlank()
         return FavoriteActions(
-            highlight = source != null || (!progressOnly && (readable ?: hasHighlightableContent)),
+            highlight = source != null || (hasHighlightableContent && readable != false),
             copy = !progressOnly && (readable ?: hasText)
         )
     }
@@ -143,6 +148,11 @@ internal fun MessageV2.favoritePresentation(github: Boolean): FavoritePresentati
     val text = projected?.text ?: visible
     val parts = events.filter { it.type == AssistantTimelineItemType.TEXT || it.type == AssistantTimelineItemType.LEGACY_ORDER }
     val progressOnly = projected?.progressOnly == true
+
+    // Keep the original control flags even when the cleaned answer needs a single fallback paragraph.
+    fun cleaned(answer: String, verified: List<AssistantTimelineItem>) =
+        FavoritePresentation(answer, verified, combined, manifest, progressOnly, ResponseStatusPolicy.permitsAggregateHighlight(parts))
+
     // A stale timeline can still contain the original reasoning, even when the
     // aggregate has been cleaned. Inspect split tags together before rendering.
     val safe = if ('<' in text) VoiceSpeechText.withoutReasoning(text) else text
@@ -152,13 +162,13 @@ internal fun MessageV2.favoritePresentation(github: Boolean): FavoritePresentati
     if (safe != text) {
         // Keep verified public text in its original parts so saved page ordinals still match.
         val verified = parts.takeIf { safe.isNotBlank() && it.matchesText(safe) }.orEmpty()
-        return FavoritePresentation(safe, verified, combined, manifest, progressOnly)
+        return cleaned(safe, verified)
     }
     if (parts.any { '<' in it.content }) {
         val joined = parts.joinToString("") { it.content }
         if (VoiceSpeechText.withoutReasoning(joined) != joined) {
             val answer = if (safe.isBlank() && ResponseStatusPolicy.hasTimelineAnswer(parts)) VoiceSpeechText.withoutReasoning(parts.answerText()) else safe
-            return FavoritePresentation(answer, emptyList(), combined, manifest, progressOnly)
+            return cleaned(answer, emptyList())
         }
     }
     return FavoritePresentation(safe, parts, combined, manifest, progressOnly)

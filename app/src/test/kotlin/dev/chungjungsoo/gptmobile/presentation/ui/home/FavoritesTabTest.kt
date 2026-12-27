@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
@@ -169,6 +172,47 @@ class FavoritesTabTest {
         compose.onNodeWithTag("response_highlight_start").assertDoesNotExist()
         compose.onNodeWithTag("favorite_copy").assertDoesNotExist()
         compose.onNodeWithTag("favorite_tool_highlighter").assertIsDisplayed()
+    }
+
+    @Test fun filteredCardOpensTheMatchingColourEvenWhenItWasInOverflow() {
+        val inks = (1..6).map { FavoriteInk(0xff900000.toInt() + it, "Custom $it", it) }
+        val palette = favoritePalette(inks + inks.first())
+        val taps = mutableListOf<Int?>()
+        val reply = MessageV2(chatId = 193, id = 271, content = "Snippet", platformType = "one", isFavorite = true)
+        compose.setContent {
+            MaterialTheme {
+                var filter by remember { mutableStateOf<Int?>(inks.last().color) }
+                Column {
+                    FavoritePaletteHeader(if (filter == null) 2 else 1, null, palette, filter) { filter = it }
+                    FavoriteReplyCard(
+                        message = reply,
+                        platform = "Profile",
+                        group = null,
+                        groups = listOf("All"),
+                        loadPreview = { error("Filtering should reuse the loaded colours") },
+                        highlights = FavoriteHighlights(inks),
+                        filter = filter,
+                        onIsolate = { taps += it },
+                        onOpen = { taps.add(null) },
+                        onHighlight = {},
+                        onTools = {},
+                        onCopy = {},
+                        onRemove = {},
+                        onAssign = {},
+                        onCreate = {}
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("1 reply  ·  6 highlights").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Isolate Custom 6, 6 highlights").assertIsSelected().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Snippet", useUnmergedTree = true).performTouchInput { click() }
+        compose.onNodeWithContentDescription("Isolate Custom 1, 1 highlight").performClick()
+        compose.onNodeWithTag("favorite_ink_menu").performClick()
+        compose.onNodeWithText("2 replies  ·  22 highlights").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Isolate Custom 6, 6 highlights").assertDoesNotExist()
+        compose.onNodeWithText("Snippet", useUnmergedTree = true).performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf(inks.last().color, inks.last().color, inks.first().color, null), taps) }
     }
 
     @Test fun customSwatchesOpenTheCorrectColourAndFiltersCanBeCleared() {

@@ -1252,7 +1252,8 @@
     ".github/workflows/github-build-downloads.yml",
     ".github/workflows/ui-review-apk.yml",
     "scripts/check_android_compile_memory.py",
-    "scripts/tests/test_delivery_pipeline.py"
+    "scripts/tests/test_delivery_pipeline.py",
+    "gateway/desktop/development_profiles.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

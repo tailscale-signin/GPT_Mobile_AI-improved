@@ -167,7 +167,19 @@ internal fun ResponsePage(
 @Composable
 private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage, overlay: HighlightIsolation?): Modifier {
     val edit = stringResource(R.string.highlighter_edit)
-    val labels = drawing.marks.distinctBy { it.color }.map { it.color to stringResource(R.string.highlight_isolate, it.label) }
+    val colours = remember(drawing) { drawing.marks.distinctBy { it.color } }
+    // Android has a finite number of custom actions per node. A list also
+    // distinguishes identically named colours without dropping any of them.
+    val usePicker = colours.size > highlightPens.size || colours.distinctBy { it.label }.size != colours.size
+    val labels = if (usePicker) emptyList() else colours.map { it.color to stringResource(R.string.highlight_isolate, it.label) }
+    val pickerTitle = stringResource(R.string.highlight_isolate_picker)
+    var choosing by remember(drawing) { mutableStateOf(false) }
+    fun isolate(color: Int): Boolean {
+        choosing = false
+        if (state.readOnly) state.previewTap?.invoke(color) else overlay?.enter(color, state.owner)
+        return true
+    }
+    if (choosing) HighlightIsolationPicker(pickerTitle, colours, { isolate(it) }, { choosing = false })
     val exit = stringResource(R.string.highlight_exit)
     return Modifier.semantics {
         customActions = if (overlay?.color != null) {
@@ -188,13 +200,15 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                     )
                 }
                 if (overlay != null || state.readOnly) {
-                    labels.forEach { (color, label) ->
+                    if (usePicker) {
                         add(
-                            CustomAccessibilityAction(label) {
-                                if (state.readOnly) state.previewTap?.invoke(color) else overlay?.enter(color, state.owner)
+                            CustomAccessibilityAction(pickerTitle) {
+                                choosing = true
                                 true
                             }
                         )
+                    } else {
+                        labels.forEach { (color, label) -> add(CustomAccessibilityAction(label) { isolate(color) }) }
                     }
                 }
             }

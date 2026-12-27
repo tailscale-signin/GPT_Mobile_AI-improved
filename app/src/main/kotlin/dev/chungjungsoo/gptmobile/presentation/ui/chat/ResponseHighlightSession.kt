@@ -42,7 +42,21 @@ internal data class HighlightSelection(
     val block: Int = -1,
     val previousKey: String? = null
 ) {
+    fun coveringMark(marks: List<ResponseMark>): ResponseMark? =
+        marks.singleOrNull {
+            (it.block == -1 || it.block == block) &&
+                (it.page == key || it.page == legacyKey || it.page == previousKey) &&
+                it.start < end &&
+                it.end > start &&
+                it.matches(it.page, text)
+        }?.takeIf { it.start <= start && it.end >= end }
+
     fun replace(current: List<ResponseMark>, ink: ResponseMark?): List<ResponseMark> {
+        // Reapplying unchanged ink to one word must not split a passage or migrate its key.
+        if (ink != null) {
+            val saved = coveringMark(current)
+            if (saved != null && saved.color == ink.color && saved.label == ink.label && saved.opacity == ink.opacity) return current
+        }
         val (otherBlocks, active) = current.partition { it.block >= 0 && it.block != block }
         val normalized = active.map { if (it.page == legacyKey || it.page == previousKey) it.copy(page = key, block = block) else it }
         return otherBlocks + if (ink == null) {
@@ -145,7 +159,12 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
 
     fun create(selection: HighlightSelection) {
         if (saving || readOnly) return
-        val mark = ResponseMark(selection.key, selection.start, selection.end, block = selection.block)
+        val mark = selection.coveringMark(marks)?.copy(
+            page = selection.key,
+            start = selection.start,
+            end = selection.end,
+            block = selection.block
+        ) ?: ResponseMark(selection.key, selection.start, selection.end, block = selection.block)
         if (!mark.matches(selection.key, selection.text)) return
         val entry = HighlightEntry(mark, selection.text.substring(mark.start, mark.end))
         sheet = HighlightRequest(listOf(entry), marks, 0, list = false, selection = selection)

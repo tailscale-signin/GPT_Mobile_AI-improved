@@ -1,5 +1,7 @@
 import binascii
 import hashlib
+from functools import partial
+import io
 import json
 import os
 from pathlib import Path
@@ -211,6 +213,25 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
         self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(required).get, large_production=True)['status'])
         self.assertEqual('SUFFICIENT', compile_memory.observe(self.files(15_371_534_336).get, large_production=True)['status'])
 
+    def test_large_production_cli_requires_verified_headroom_for_the_larger_heap(self):
+        required = 11008 * compile_memory.MIB
+        for available, expected in ((required - 1024, 'INSUFFICIENT'), (required, 'SUFFICIENT')):
+            with self.subTest(available=available):
+                read = self.files(available).get
+                # Supply observations only. The real CLI must select the right heap and refusal message.
+                with patch.object(compile_memory, 'observe', partial(compile_memory.observe, read)), \
+                        patch('sys.stdout', new_callable=io.StringIO) as output, \
+                        patch('sys.stderr', new_callable=io.StringIO) as errors:
+                    code = compile_memory.main(['--large-production'])
+                receipt = json.loads(output.getvalue())
+                self.assertEqual(8192, receipt['heapMiB'])
+                self.assertEqual(required, receipt['requiredBytes'])
+                self.assertFalse(receipt['swapCountsAsHeadroom'])
+                self.assertEqual(expected, receipt['status'])
+                self.assertEqual(0 if expected == 'SUFFICIENT' else 1, code)
+                if code:
+                    self.assertIn('11008 MiB', errors.getvalue())
+
     def test_compiler_handoff_workflows_dispatch_once_only_after_the_guard_reports_ready(self):
         root = Path(__file__).resolve().parents[2]
         candidates = (
@@ -257,7 +278,8 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                         clock = [0]
                         insufficient = {self.files(captured_available)!r}
                         sufficient = {self.files(required_bytes)!r}
-                        def observe():
+                        read_memory = memory.observe
+                        def observe(**profile):
                             files = sufficient if {outcome!r} == 'recovered' and clock[0] >= 1 else dict(insufficient)
                             if {outcome!r} == 'finite_insufficient':
                                 files = dict(sufficient)
@@ -265,10 +287,11 @@ class AndroidCompileAdmissionTest(unittest.TestCase):
                                 files['/sys/fs/cgroup/actions/job/memory.current'] = '0'
                             if {outcome!r} == 'unknown':
                                 files.pop('/proc/meminfo')
-                            return memory.observe(files.get, large_production={large!r})
+                            return read_memory(files.get, **profile)
+                        memory.observe = observe
                         def sleep(seconds):
                             clock[0] += seconds
-                        raise SystemExit(memory.main(sys.argv[1:], observer=observe, now=lambda: clock[0], sleep=sleep))
+                        raise SystemExit(memory.main(sys.argv[1:], now=lambda: clock[0], sleep=sleep))
                     '''))
                     compiler = workspace / 'compiler.py'
                     compiler.write_text("from pathlib import Path\nwith Path('compiler-dispatch').open('a') as stream:\n    stream.write('once\\n')\n" + f'raise SystemExit({compiler_exit})\n')

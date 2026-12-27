@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
@@ -362,6 +364,41 @@ class ResponseActionsInstrumentedTest {
         field.selectHighlightRange(0, 4)
         compose.onNodeWithContentDescription("Highlight in Pink").performClick()
         compose.runOnIdle { assertEquals(setOf("Pink", "Blue"), state.marks.map { it.label }.toSet()) }
+    }
+
+    @Test fun selectedCustomInkStaysVisibleAndEditingPreservesItsStrength() {
+        lateinit var state: ResponseHighlights
+        val mint = ResponseMark(sharedHighlightPageKey("body", "Mint word"), 0, 9, 0xFF138C78.toInt(), "Mint", 83)
+        val recent = mint.copy(page = "elsewhere", color = 0xFF663311.toInt(), label = "Copper", opacity = 22)
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    ResponseActionHost("edit", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                        state = checkNotNull(LocalResponseHighlights.current)
+                        ResponseDocument("edit") {
+                            ResponsePage("body", AnnotatedString("Mint word"), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                Text(text, ink, onTextLayout = report)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { state.marks = listOf(mint, recent) }
+        compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(0, 4)
+        compose.onNodeWithTag("highlight_quick_138C78").assertIsSelected().assertIsDisplayed()
+        compose.onNodeWithText("Highlight").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(mint.copy(end = 4), state.sheet?.entries?.single()?.mark) }
+        compose.onNodeWithTag("highlighter_done").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(mint, recent), state.marks)
+            state.editing = true
+        }
+        compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(0, 4)
+        compose.onNodeWithContentDescription("Highlight in Copper").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(recent, mint.copy(start = 4), mint.copy(end = 4, color = recent.color, label = recent.label)), state.marks)
+        }
     }
 
     @Test fun quickColourCanBeUndoneWithoutLeavingTheReply() {

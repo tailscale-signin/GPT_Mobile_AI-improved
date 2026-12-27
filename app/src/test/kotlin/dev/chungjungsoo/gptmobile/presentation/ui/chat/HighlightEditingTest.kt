@@ -34,6 +34,25 @@ class HighlightEditingTest {
     private val blue = first.copy(start = 6, end = 12, color = 0xFF64B5F6.toInt(), label = "Blue")
     private val original = listOf(first, blue, second)
 
+    @Test fun adjustingPartOfASavedHighlightStartsWithItsInkAndAvoidsUnnecessarySplits() {
+        val mint = first.copy(page = "older", color = 0xFF138C78.toInt(), label = "Mint", opacity = 83, block = 3)
+        val other = first.copy(block = 4)
+        val state = ResponseHighlights(false)
+        state.marks = listOf(other, mint)
+        val range = HighlightSelection("prose", "legacy", "Hello world", 1, 4, block = 3, previousKey = "older")
+        state.create(range)
+        val request = checkNotNull(state.sheet)
+        val draft = request.entries.single().mark
+        assertEquals(mint.copy(page = "prose", start = 1, end = 4), draft)
+        assertEquals(state.marks, request.saved(listOf(draft)))
+        assertEquals(
+            listOf(other, mint.copy(page = "prose", end = 1), mint.copy(page = "prose", start = 4), draft.copy(opacity = 55)),
+            request.saved(listOf(draft.copy(opacity = 55)))
+        )
+        state.create(range.copy(end = 8))
+        assertEquals(first.copy(start = 1, end = 8, block = 3), checkNotNull(state.sheet).entries.single().mark)
+    }
+
     @Test fun groupEditsFollowOriginalRgbDespiteOpacityAndCanBeRevertedBeforeSaving() {
         val editor = HighlightDraft(original, 0)
         editor.colour(0xFF8EE8DD.toInt(), "Mint")

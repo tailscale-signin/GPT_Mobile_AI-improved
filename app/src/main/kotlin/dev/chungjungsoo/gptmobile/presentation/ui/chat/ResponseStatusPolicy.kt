@@ -43,6 +43,12 @@ internal object ResponseStatusPolicy {
         parts.none { it.type == AssistantTimelineItemType.LEGACY_ORDER } &&
             parts.any { part -> permitsHighlight(part) && AnswerProjection.hasAnswer(part.content) }
 
+    /** A saved aggregate may repeat only control text. Legacy replies render the aggregate directly. */
+    fun permitsAggregateHighlight(parts: List<AssistantTimelineItem>): Boolean =
+        parts.none { it.type == AssistantTimelineItemType.TEXT && !permitsHighlight(it) } ||
+            parts.any { it.type == AssistantTimelineItemType.LEGACY_ORDER } ||
+            hasTimelineAnswer(parts)
+
     /** A progress entry can share a timeline with an answer without being part of that answer. */
     fun permitsHighlight(part: AssistantTimelineItem): Boolean =
         part.type == AssistantTimelineItemType.TEXT &&

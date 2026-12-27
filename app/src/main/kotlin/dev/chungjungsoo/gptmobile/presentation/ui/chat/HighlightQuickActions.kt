@@ -9,14 +9,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
@@ -126,9 +132,19 @@ internal fun HighlightQuickActions(
         )
     }
     val matching = marks.firstOrNull { it.start < range.end && it.end > range.start }
-    // A custom ink already present in this answer can be reused without opening
-    // settings. Nothing is copied to another reply or a device preference.
-    val custom = state.marks.lastOrNull { mark -> highlightPens.none { it.argb == mark.color } }
+    val current = range.coveringMark(marks)
+    // Keep the selected custom colour in reach even on a narrow screen.
+    val selectedCustom = current?.takeIf { mark -> highlightPens.none { it.argb == mark.color } }
+    val recent = state.marks.lastOrNull { mark ->
+        mark.color != selectedCustom?.color && highlightPens.none { it.argb == mark.color }
+    }
+    val choices = remember(selectedCustom, recent) {
+        buildList {
+            selectedCustom?.let { add(HighlightPen(it.label, it.color)) }
+            addAll(highlightPens)
+            recent?.let { add(HighlightPen(it.label, it.color)) }
+        }
+    }
     val active = !state.saving
     Popup(popupPositionProvider = position) {
         Surface(
@@ -139,25 +155,35 @@ internal fun HighlightQuickActions(
         ) {
             Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    val choices = if (custom == null) highlightPens else highlightPens + HighlightPen(custom.label, custom.color)
                     choices.forEach { pen ->
                         val label = stringResource(R.string.highlighter_quick_apply, pen.name)
                         val colour = Color(pen.argb)
+                        val chosen = current?.color == pen.argb
                         IconButton(
                             enabled = active,
                             modifier = Modifier.size(48.dp).testTag("highlight_quick_${colour.highlightHex()}")
-                                .semantics { contentDescription = label },
+                                .semantics {
+                                    contentDescription = label
+                                    selected = chosen
+                                },
                             onClick = {
-                                val opacity = custom?.takeIf { it.color == pen.argb }?.opacity ?: matching?.opacity ?: 48
-                                val ink = ResponseMark(range.key, range.start, range.end, pen.argb, pen.name, opacity, range.block)
+                                val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: matching?.opacity ?: 48
+                                val name = current?.takeIf { chosen }?.label ?: pen.name
+                                val ink = ResponseMark(range.key, range.start, range.end, pen.argb, name, opacity, range.block)
                                 state.commit(range.replace(state.marks, ink), 0)
                                 clearFocus()
                             }
                         ) {
                             Box(
-                                Modifier.size(32.dp).border(1.dp, colour.copy(alpha = .52f), CircleShape)
-                                    .padding(4.dp).background(colour, CircleShape)
-                            )
+                                Modifier.size(32.dp).border(
+                                    if (chosen) 2.dp else 1.dp,
+                                    if (chosen) MaterialTheme.colorScheme.onSurface else colour.copy(alpha = .52f),
+                                    CircleShape
+                                ).padding(4.dp).background(colour, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (chosen) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = highlightInk(colour))
+                            }
                         }
                     }
                 }
@@ -192,4 +218,24 @@ internal fun HighlightQuickActions(
             }
         }
     }
+}
+
+@Composable
+internal fun HighlightIsolationPicker(title: String, colours: List<ResponseMark>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            LazyColumn(Modifier.testTag("highlight_isolation_colours")) {
+                items(colours, key = { it.color }) { mark ->
+                    val colour = Color(mark.color)
+                    TextButton(onClick = { onPick(mark.color) }, modifier = Modifier.fillMaxWidth()) {
+                        Box(Modifier.size(20.dp).background(colour, CircleShape))
+                        Text("${mark.label} · #${colour.highlightHex()}", Modifier.weight(1f).padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
 }

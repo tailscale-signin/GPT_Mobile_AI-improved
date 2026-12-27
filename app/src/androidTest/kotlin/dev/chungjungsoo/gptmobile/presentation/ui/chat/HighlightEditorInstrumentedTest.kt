@@ -12,12 +12,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -162,6 +164,9 @@ class HighlightEditorInstrumentedTest {
         field("custom").performClick()
         field("custom_hex").performTextReplacement("#12")
         control("use_colour").assertIsNotEnabled()
+        field("custom_hex").performTextReplacement("#11223344")
+        control("custom_hex").assertTextEquals("#11223344")
+        control("use_colour").assertIsNotEnabled()
         field("custom_hex").performTextReplacement("ABC123")
         field("custom_name").performTextReplacement("Lime")
         control("use_colour").performClick()
@@ -172,6 +177,21 @@ class HighlightEditorInstrumentedTest {
         compose.runOnIdle {
             assertEquals(marks.first().copy(color = 0xFFABC123.toInt(), label = "Lime"), saved.first())
             assertEquals(marks.drop(1), saved.drop(1))
+        }
+    }
+
+    @Test fun changingLightnessPreservesGreyUntilHueIsAdjusted() {
+        mount()
+        field("custom").performClick()
+        field("custom_hex").performTextReplacement("#808080")
+        field("lightness").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+        control("custom_hex").assertTextEquals("#404040")
+        field("hue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(120f)) }
+        control("use_colour").performClick()
+        control("done").performClick()
+        compose.runOnIdle {
+            val colour = Color(saved.first().color)
+            assertTrue(colour.green > colour.red && colour.green > colour.blue)
         }
     }
 

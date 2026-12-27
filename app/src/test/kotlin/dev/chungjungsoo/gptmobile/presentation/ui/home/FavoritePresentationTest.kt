@@ -169,6 +169,31 @@ class FavoritePresentationTest {
         assertFalse(status.favoritePresentation(false).hasHighlightableContent)
     }
 
+    @Test fun controlTextRemainsReadableWithoutOfferingAMarkerForTheAggregate() {
+        val part = AssistantTimelineItem(AssistantTimelineItemType.TEXT, saved.content)
+        val control = part.copy(statusSummary = true)
+        for (item in listOf(control, part.copy(progressCheckpoint = true), part.copy(delegatedTool = true))) {
+            val message = saved.copy(timeline = listOf(item))
+            val presentation = message.favoritePresentation(false)
+            assertFalse(message.hasImmediateFavoriteText(github = false))
+            assertFalse(presentation.hasHighlightableContent)
+            assertEquals(FavoriteActions(false, true), presentation.actions(null, null))
+            assertEquals(saved.content, favoriteCopyText(presentation, null, markdown = true))
+        }
+        val voice = saved.copy(content = "<details>Visible</details>", timeline = listOf(control))
+        assertEquals(FavoriteActions(false, true), voice.favoritePresentation(false).actions(requireNotNull(voice.favoriteVoiceDetails()), null))
+        val cleaned = saved.copy(content = "<think>Private</think>Visible", timeline = listOf(control))
+        assertFalse(cleaned.favoritePresentation(false).hasHighlightableContent)
+        val legacy = AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER)
+        for (timeline in listOf(emptyList(), listOf(legacy, control), listOf(control, part))) {
+            val answer = saved.copy(timeline = timeline)
+            assertTrue(answer.hasImmediateFavoriteText(github = false))
+            assertTrue(answer.favoritePresentation(false).hasHighlightableContent)
+        }
+        val manifest = CombinedManifestReference("document", "run:1", "revision", 20, 2, "digest", materialized = true)
+        assertTrue(saved.copy(timeline = listOf(control), combinedManifest = manifest).favoritePresentation(false).hasHighlightableContent)
+    }
+
     @Test fun aReaderOrPendingOpenMustStillOwnTheVisibleSavedVersion() {
         val room = ChatRoomV2(id = saved.chatId, title = "Attached")
         val snippet = saved.copy(content = "First")

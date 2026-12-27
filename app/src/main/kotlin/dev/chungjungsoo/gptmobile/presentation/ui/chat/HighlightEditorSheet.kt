@@ -529,9 +529,11 @@ private fun ColumnScope.ColourEditor(mark: ResponseMark, history: List<Highlight
     var hsl by remember(initial) { mutableStateOf(initial.argb.hsl()) }
     val argb = hex.parseInk()
     val colour = Color(argb ?: ColorUtils.HSLToColor(hsl))
-    val mid = Color.hsl(hsl[0], hsl[1].takeIf { it > 0f } ?: .86f, .5f)
-    fun change(hue: Float = hsl[0], lightness: Float = hsl[2]) {
-        hsl = floatArrayOf(hue, hsl[1].takeIf { it > 0f } ?: .86f, lightness)
+    val mid = Color.hsl(hsl[0], hsl[1], .5f)
+    fun change(hue: Float? = null, lightness: Float = hsl[2]) {
+        // Lightness keeps neutral ink grey. Moving Hue opts back into colour.
+        val saturation = if (hue != null && hsl[1] == 0f) .86f else hsl[1]
+        hsl = floatArrayOf(hue ?: hsl[0], saturation, lightness)
         hex = "#" + Color(ColorUtils.HSLToColor(hsl)).highlightHex()
     }
     Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -573,7 +575,8 @@ private fun ColumnScope.ColourEditor(mark: ResponseMark, history: List<Highlight
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             InkInput(stringResource(R.string.name), name, "highlighter_custom_name", Modifier.weight(1.3f)) { name = it.take(40) }
             InkInput(stringResource(R.string.highlighter_hex), hex, "highlighter_custom_hex", Modifier.weight(1f)) {
-                hex = it.trim().take(7)
+                // Preserve a pasted #AARRGGBB so the six-digit validator can reject it.
+                hex = it.trim().take(9)
                 hex.parseInk()?.let { rgb -> hsl = rgb.hsl() }
             }
         }

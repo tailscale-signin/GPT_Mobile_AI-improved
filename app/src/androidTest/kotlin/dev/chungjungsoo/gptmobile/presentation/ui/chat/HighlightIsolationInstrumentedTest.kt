@@ -20,12 +20,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
@@ -87,6 +91,23 @@ class HighlightIsolationInstrumentedTest {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
         }
+    }
+
+    @Test fun accessibilityCanIsolateTheLastOfManyIdenticallyNamedColours() {
+        reader()
+        val marks = List(33) { index ->
+            yellow.copy(start = index, end = index + 1, color = 0xFF138C00.toInt() + index, label = "Mint")
+        }
+        compose.runOnIdle { state.marks = marks }
+        val actions = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(2, actions.size)
+        compose.runOnIdle { assertTrue(actions.single { it.label == "Isolate highlights by colour" }.action()) }
+        compose.onNodeWithTag("highlight_isolation_colours").performScrollToIndex(marks.lastIndex)
+        compose.onNodeWithText("Mint · #138C20").performClick()
+        compose.runOnIdle { assertEquals(marks.last().color, isolation.color) }
+        val exit = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        compose.runOnIdle { assertTrue(exit.action()) }
+        compose.runOnIdle { assertNull(isolation.color) }
     }
 
     @Test fun tapIsolatesOnlyMatchingGlyphsAcrossLinesAndPagesAndConsumesTheExitTap() {

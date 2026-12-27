@@ -521,6 +521,7 @@ for test in (
     'repeatedParagraphStaysWithItsTextPartWhenCitationCardsAreHidden',
     'tapWordAndQuickColourMarkOnlyTheTouchedOccurrenceEvenOnAFullToolbar',
     'quickColourCanBeUndoneWithoutLeavingTheReply',
+    'selectedCustomInkStaysVisibleAndEditingPreservesItsStrength',
     'switchingRepliesClosesTheOldPaletteAndSelection',
     'revokingTheOpenReplyClearsItsInkAndIsolation',
     'savedSourceExpandsOnlyTheMatchingPartAndReopensOnJump',
@@ -529,6 +530,7 @@ for test in (
 for test in (
     'penAndOpacityOnlyAffectMatchingColourWhenScopeIsEnabled',
     'validateNamedCustomColourAndSaveItForReuse',
+    'changingLightnessPreservesGreyUntilHueIsAdjusted',
     'temporaryReplyCanUseACustomColourWithoutRetainingItsName',
     'navigationWrapsAndGroupEraseRequiresConfirmation',
     'browseThenJumpToOriginalPassage',
@@ -541,6 +543,7 @@ for test in (
 for test in (
     'tapIsolatesOnlyMatchingGlyphsAcrossLinesAndPagesAndConsumesTheExitTap',
     'draggingScrollsWithoutLeavingIsolation',
+    'accessibilityCanIsolateTheLastOfManyIdenticallyNamedColours',
     'holdEditsOnlyTheTouchedPassageAndWhitespaceDoesNotHitAMark',
 ):
     check_instrumentation(folder / 'highlight-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest', test)

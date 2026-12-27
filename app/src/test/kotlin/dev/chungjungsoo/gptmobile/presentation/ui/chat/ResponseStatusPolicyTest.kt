@@ -25,6 +25,14 @@ class ResponseStatusPolicyTest {
         assertTrue(controls.none(ResponseStatusPolicy::permitsHighlight))
         assertTrue(ResponseStatusPolicy.permitsHighlight(answer))
         assertFalse(ResponseStatusPolicy.hasTimelineAnswer(controls))
+        controls.filter { it.type == AssistantTimelineItemType.TEXT }.forEach {
+            assertFalse(ResponseStatusPolicy.permitsAggregateHighlight(listOf(it)))
+        }
+        assertFalse(ResponseStatusPolicy.permitsAggregateHighlight(controls + answer.copy(content = " ")))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(emptyList()))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(listOf(tools)))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(controls + AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER)))
+        assertTrue(ResponseStatusPolicy.permitsAggregateHighlight(controls + answer))
         assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer.copy(content = "<think>Hidden</think>"))))
         assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer, AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER))))
         assertTrue(ResponseStatusPolicy.hasTimelineAnswer(controls + answer))

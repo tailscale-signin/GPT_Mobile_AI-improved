@@ -466,7 +466,10 @@ fun OpponentChatBubble(
         highlightEditIndex = highlightEditIndex,
         highlightStorageIdentity = highlightStorageIdentity,
         persistentChatId = highlightChatId?.takeIf { it > 0 && persistResponseHighlights && privacyProtectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
-        allowHighlight = showAnswerTools && !isError && hasVisibleText,
+        allowHighlight = showAnswerTools &&
+            !isError &&
+            hasVisibleText &&
+            (hasDocument || timelineOnlyAnswer || remember(contentTimeline) { ResponseStatusPolicy.permitsAggregateHighlight(contentTimeline) }),
         toolbarIdentity = toolbarIdentity,
         reserveToolbar = showAnswerTools || recoverRevision,
         pinRevisions = recoverRevision,

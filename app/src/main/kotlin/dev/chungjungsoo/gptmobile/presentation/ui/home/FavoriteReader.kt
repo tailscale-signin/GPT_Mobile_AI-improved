@@ -164,7 +164,7 @@ internal fun FavoriteReplyContent(
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalUiDemoHost provides UiDemoHost(eligible = false, complete = message.isFavorite && message.platformType != null, privateMode = !persistent, saved = true)
             ) {
-                if (actions.highlight || presentation.progressOnly) {
+                if (actions.highlight || actions.copy || presentation.progressOnly) {
                     FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks, voiceDetails)
                 }
                 MessageFileThumbnailRow(

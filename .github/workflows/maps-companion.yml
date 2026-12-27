@@ -10,6 +10,10 @@ on:
       # Every release intent needs fresh, same-commit push evidence.
       - 'app/build.gradle.kts'
       - 'release-scope.json'
+      - '.github/workflows/recover-verified-android144-gateway18.yml'
+      - 'scripts/recover_release_publication.py'
+      - 'scripts/verify_published_release.py'
+      - 'release-recovery.json'
       - 'gradle/**'
       - 'gradle.properties'
       - 'settings.gradle.kts'

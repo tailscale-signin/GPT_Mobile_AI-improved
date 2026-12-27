@@ -1655,6 +1655,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersQueue.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersRouter.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioProvidersTransport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioRecovery.kt",
         "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/AndroidPdfFonts.kt",
         "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/DocumentTextExtractor.kt",
         "document-engine/src/main/kotlin/dev/chungjungsoo/gptmobile/util/PdfFontFallbackPolicy.kt",

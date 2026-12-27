@@ -78,6 +78,16 @@ class ChatReplyMotionTest {
     private var delivered by mutableStateOf(false)
     private var controls by mutableStateOf(false)
 
+    // Android measures the collapsing preview and the incoming history outside the
+    // animation clock. Let the host lay out each frame before sampling its bounds.
+    private fun advanceFrames(millis: Long) {
+        val until = compose.mainClock.currentTime + millis
+        while (compose.mainClock.currentTime < until) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+    }
+
     private fun showReply(motion: Boolean = true) {
         val summary = PreviewSummary("summary", "step", "Checked the saved results.", emptyList(), "public")
         val group = PreviewTaskGroup(
@@ -127,30 +137,27 @@ class ChatReplyMotionTest {
         compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
         assertTrue(bounds("response_elapsed").bottom <= bounds("glyph").top)
         compose.onNodeWithTag("reply_preview_toggle").assertDoesNotExist()
-        completed = true
-        compose.mainClock.advanceTimeBy(100)
+        compose.runOnIdle { completed = true }
+        advanceFrames(100)
         compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
-        delivered = true
-        compose.mainClock.advanceTimeBy(200)
+        compose.runOnIdle { delivered = true }
+        advanceFrames(200)
         val before = bounds("answer").top
-        compose.mainClock.advanceTimeBy(900)
+        advanceFrames(900)
         assertTrue(bounds("answer").top < before)
         compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
         compose.onNodeWithText("Final answer").assertIsDisplayed()
-        controls = true
-        repeat(5) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-        }
+        compose.runOnIdle { controls = true }
+        advanceFrames(80)
         val entering = bounds("reply_preview_toggle")
-        compose.mainClock.advanceTimeBy(1550)
+        advanceFrames(1550)
         assertTrue(entering.top > bounds("reply_preview_toggle").top)
         assertEquals(bounds("glyph").center.y, bounds("reply_preview_toggle").center.y, 1f)
         compose.mainClock.autoAdvance = true
         compose.onNodeWithTag("reply_preview_toggle").performClick()
         compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
         compose.onNodeWithText("Final answer").assertIsDisplayed()
-        controls = false
+        compose.runOnIdle { controls = false }
         compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
         compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
     }
@@ -159,13 +166,15 @@ class ChatReplyMotionTest {
         compose.mainClock.autoAdvance = false
         showReply(motion = false)
         compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
-        controls = true
-        completed = true
-        delivered = true
-        compose.mainClock.advanceTimeBy(80)
+        compose.runOnIdle {
+            controls = true
+            completed = true
+            delivered = true
+        }
+        advanceFrames(80)
         compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
         compose.onNodeWithTag("reply_preview_toggle").performClick()
-        compose.mainClock.advanceTimeBy(80)
+        advanceFrames(80)
         compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
     }
 }

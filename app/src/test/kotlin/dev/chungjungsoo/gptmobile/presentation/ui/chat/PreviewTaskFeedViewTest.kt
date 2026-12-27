@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
@@ -294,6 +295,13 @@ class PreviewTaskFeedViewTest {
     @Test fun aHandoffFadesOnlyTheOldRowAndNeverDimsTheNewOne() {
         compose.mainClock.autoAdvance = false
         var phase by mutableStateOf(0)
+
+        // Publish the change before ticking the paused clock. The first rendered
+        // frame of a reactivated task must already be fully opaque.
+        fun publishPhase(next: Int) {
+            phase = next
+            Snapshot.sendApplyNotifications()
+        }
         lateinit var first: State<Float>
         lateinit var second: State<Float>
         compose.setContent {
@@ -304,12 +312,12 @@ class PreviewTaskFeedViewTest {
         compose.runOnIdle {
             assertEquals(1f, first.value, 0f)
             assertEquals(0.4f, second.value, 0f)
-            phase = 1
+            publishPhase(1)
         }
         compose.mainClock.advanceTimeBy(1200)
         compose.runOnIdle {
             assertEquals("Wait for an actual successor", 1f, first.value, 0f)
-            phase = 2
+            publishPhase(2)
         }
         compose.mainClock.advanceTimeByFrame()
         compose.runOnIdle {
@@ -325,7 +333,7 @@ class PreviewTaskFeedViewTest {
         compose.runOnIdle {
             assertEquals(0.40f, first.value, 0f)
             assertEquals(1f, second.value, 0f)
-            phase = 0
+            publishPhase(0)
         }
         compose.mainClock.advanceTimeByFrame()
         compose.runOnIdle { assertEquals("Reactivation cannot fade in", 1f, first.value, 0f) }

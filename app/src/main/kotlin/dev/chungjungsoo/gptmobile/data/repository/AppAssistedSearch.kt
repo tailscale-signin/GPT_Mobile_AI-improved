@@ -1147,7 +1147,7 @@ internal object AppAssistedSearch {
             !request.explicitDepth &&
             contract.requestedSources == 0 &&
             contract.requestedPublishers == 0
-        val limit = if (contract.focusedFact || focusedStatus) {
+        val limit = if (contract.focusedFact) {
             2
         } else if (policy.effort == IntelligenceEffort.ULTRA) {
             12
@@ -1177,12 +1177,20 @@ internal object AppAssistedSearch {
         while (pending.isNotEmpty() && attempts < readLimit) {
             val remaining = remainingCalls() ?: Int.MAX_VALUE
             val parallelism = if (slow) (width / 2).coerceAtLeast(1) else width
+            // Check two independent leads first for a simple status question. If they
+            // cannot settle it, finish this level's initial allocation before expanding.
+            val plannedReads = when {
+                focusedStatus && attempts == 0 -> minOf(2, initial.reads)
+                focusedStatus && attempts < initial.reads -> initial.reads - attempts
+                attempts == 0 -> initial.reads.coerceAtLeast(1)
+                else -> Int.MAX_VALUE
+            }
             val waveSize = minOf(
                 parallelism,
                 readLimit - attempts,
                 policy.pages - policy.usedPages,
                 remaining,
-                if (attempts == 0) initial.reads.coerceAtLeast(1) else Int.MAX_VALUE
+                plannedReads
             )
             if (waveSize <= 0 || remainingMillis() == 0L) {
                 reason = "PAGE_BUDGET_EXHAUSTED"
@@ -1250,8 +1258,8 @@ internal object AppAssistedSearch {
             val complete = contract.acquisitionReady(acquired)
             // Reading past what the answer can hold only costs time. Almost every page has some new
             // sentence, so "nothing new" alone would never end the reading for a single question.
-            // Ultra opens its pages for one question in a single wave, so a few that fail cost no
-            // second wait as long as PRO's number of pages arrived.
+            // Ultra may finish its initial allocation with more reads than PRO, but
+            // needn't retry every failed page once enough reliable evidence arrived.
             val enoughPages = when {
                 focusedStatus &&
                     !AuthoritativeSearchEvidence.conflicts(task, updated) &&

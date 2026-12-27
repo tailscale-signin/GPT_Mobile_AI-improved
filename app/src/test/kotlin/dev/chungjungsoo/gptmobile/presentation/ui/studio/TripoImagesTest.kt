@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.meshPrompt
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.reviewMeshInChat
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.studioTimeline
@@ -12,12 +13,17 @@ import dev.chungjungsoo.gptmobile.studio.StudioReceipt
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.arr
+import dev.chungjungsoo.gptmobile.studio.mesh.checkTripoSources
 import dev.chungjungsoo.gptmobile.studio.mesh.str
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoBody
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoSources
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -50,6 +56,43 @@ class TripoImagesTest {
         assertNull(tripoDraft(listOf(first), current.drop(1)))
         assertNull(tripoDraft(listOf(first.copy(path = "new")), current))
         assertNull(tripoDraft(listOf(first.copy(jobId = "new")), current))
+    }
+
+    @Test
+    fun stagedViewsRetainOwnershipAcrossRestartWithoutForwardingChatMetadata() {
+        val root = File("image-studio/library")
+        val image = images.first().copy(path = File(root, "origin/scene.png").path)
+        val current = job.copy(images = listOf(image))
+        val chosen = listOf(MeshInput(image.path), MeshInput("photo.png"))
+        val sources = tripoSources(chosen, root, listOf(current))
+        assertEquals(1, sources.size)
+        assertThrows(IllegalStateException::class.java) { tripoSources(chosen, root, emptyList()) }
+        val staged = MeshRecord(title = "Object", engine = engine, operation = "generate", refs = 2, tripoSources = sources)
+        val saved = Json.encodeToString(MeshRecord.serializer(), staged)
+        assertFalse(saved.contains("scene.png") || saved.contains(request.prompt))
+        val restored = Json.decodeFromString(MeshRecord.serializer(), saved)
+        assertEquals(staged.copy(tripoSources = emptyList()).tripoBody(listOf("a", "b")), restored.tripoBody(listOf("a", "b")))
+        val room = ChatRoomV2(id = 7, title = "Source", createdAt = 87L)
+        fun verify(chat: ChatRoomV2?, live: StudioJob = current) = runBlocking {
+            restored.checkTripoSources(listOf(live)) { chat }
+        }
+        verify(room)
+        val invalidRooms = listOf(
+            null,
+            room.copy(id = 8),
+            room.copy(createdAt = 88L),
+            room.copy(isTemporary = true),
+            room.copy(privacyModeLocked = true),
+            room.copy(privacyModeEnabled = true)
+        )
+        for (changed in invalidRooms) {
+            assertThrows(IllegalStateException::class.java) { verify(changed) }
+        }
+        assertThrows(IllegalStateException::class.java) { verify(room, current.copy(images = emptyList())) }
+        assertThrows(IllegalStateException::class.java) { verify(room, current.copy(stage = StudioStage.STOPPED)) }
+        val home = current.copy(roomId = 0, roomCreated = 0L, images = listOf(image.copy(roomId = 0)))
+        val local = staged.copy(tripoSources = tripoSources(chosen, root, listOf(home)))
+        runBlocking { local.checkTripoSources(listOf(home)) { error("Home has no source room") } }
     }
 
     @Test

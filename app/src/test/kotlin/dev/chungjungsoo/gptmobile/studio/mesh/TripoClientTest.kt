@@ -193,6 +193,52 @@ class TripoClientTest {
     }
 
     @Test
+    fun stoppingDuringThePaidRequestKeepsItsIdWithoutPollingOrRepeating() = runBlocking {
+        assertEquals("stopped", row.stopTracking().phase)
+        var saved = row
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/v3/account/balance" -> respond(balance)
+                "/v3/generation/text-to-model" -> {
+                    saved = saved.stopTracking()
+                    assertTrue(saved.active && saved.pauseAfterSubmit)
+                    val snapshot = Json.encodeToString(MeshRecord.serializer(), saved)
+                    saved = Json.decodeFromString(MeshRecord.serializer(), snapshot)
+                    assertEquals("failed", saved.afterFailure(null, true, 0, "Lost connection").phase)
+                    respond("""{"code":0,"data":{"task_id":"$taskId"}}""")
+                }
+                else -> error("Unexpected request")
+            }
+        }
+        HttpClient(engine) { install(HttpTimeout) }.use { http ->
+            val id = TripoClient(http) { key }.submit(row, directory(0)) { saved = saved.copy(phase = "sending") }
+            saved = saved.acceptTripoTask(id)
+        }
+        assertEquals(taskId, saved.remote)
+        assertTrue(saved.canResume)
+        assertFalse(saved.active || saved.pauseAfterSubmit)
+        assertTrue(runCatching { saved.acceptTripoTask("other") }.isFailure)
+        assertEquals(saved, saved.copy(phase = "running").stopTracking())
+        assertEquals(listOf("/v3/account/balance", "/v3/generation/text-to-model"), engine.requestHistory.map { it.url.encodedPath })
+    }
+
+    @Test
+    fun downloadFailureAndExpiredLinksRetainOnlyTheReportedCost() {
+        val pending = row.copy(phase = "running", remote = taskId)
+        val result = doc(
+            """{"task_id":"$taskId","type":"text_to_model","status":"success","credits_consumed":37.5,"output":{"model_url":"$signed"}}"""
+        )
+        val downloading = pending.tripoProgress(result)
+        val paused = downloading.afterFailure(null, true, 5, "Offline")
+        assertTrue(paused.canResume)
+        assertEquals("Tripo · H3.5 · 37.5 credits", paused.receipt)
+        assertFalse(Json.encodeToString(MeshRecord.serializer(), paused).contains("private-fixture"))
+        val expired = JsonObject(result - "credits_consumed" + ("files_expired" to JsonPrimitive(true)))
+        assertEquals(paused.receipt, paused.copy(phase = "running").tripoProgress(expired).receipt)
+        assertEquals("Tripo · H3.5", tripoReceipt(JsonObject(mapOf("credits_consumed" to JsonPrimitive(signed)))))
+    }
+
+    @Test
     fun anUncertainPaidRequestIsNeverRetried() = runBlocking {
         var marks = 0
         var attempts = 0

@@ -518,8 +518,17 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
     Text(row.status + (row.percent?.takeIf { row.active }?.let { " · $it%" } ?: ""), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
     if (row.active) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        TextButton(onClick = { session.stop(row) }, enabled = !session.busy) { Text(if (row.engine?.cloud == true) "Stop waiting" else "Cancel") }
+        TextButton(onClick = { session.stop(row) }, enabled = !session.busy && !row.pauseAfterSubmit) {
+            val label = when {
+                row.pauseAfterSubmit -> "Stopping…"
+                row.engine?.tripo == true -> "Stop tracking"
+                row.engine?.cloud == true -> "Stop waiting"
+                else -> "Cancel"
+            }
+            Text(label)
+        }
     }
+    if (row.receipt.isNotBlank()) Text(row.receipt, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
     if (row.canResume) {
         if (row.engine?.tripo == true && !session.tripoAvailable) {
             Text("Enable Tripo 3D in Plugins & Tools to resume tracking.")
@@ -534,7 +543,6 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
             "zip" -> if (row.operation == "turntable") MeshTurntable(file, row.options)
             "png" -> StudioPreview(file.path, row.title, Modifier.fillMaxWidth().height(240.dp), edge = 1024)
         }
-        Text(row.receipt, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         if (session.canExport(row)) MeshExport(file, session, row)
         if (row.extension == "glb" && !session.privateMode) {
             MeshLabel("Local Gateway tools")
@@ -619,7 +627,7 @@ internal fun MeshExport(file: File, session: MeshSession, row: MeshRecord) {
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
-                    session.error = "Could not share this asset."
+                    session.reportError(row, "Could not share this asset.")
                 }
             }
         }) { Text("Share") }

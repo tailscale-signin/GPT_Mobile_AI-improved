@@ -134,17 +134,17 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                     color = if (row.phase == "failed") colors.error else colors.primary,
                     style = MaterialTheme.typography.labelLarge
                 )
+                if (row.receipt.isNotBlank()) Text(row.receipt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (ready && expanded) {
                     val file = session.store?.artifact(row)
                     if (file != null) {
                         MeshViewer(file, Modifier.fillMaxWidth().testTag("tripo.viewer"), compact = true)
-                        if (row.receipt.isNotBlank()) Text(row.receipt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         if (session.canExport(row)) MeshExport(file, session, row)
                     }
                 }
                 if (row.active) Text("Stopping tracking won’t cancel charges at Tripo.", style = MaterialTheme.typography.bodySmall)
                 if (row.canResume && !session.tripoAvailable) Text("Turn on Tripo 3D to resume tracking.", style = MaterialTheme.typography.bodySmall)
-                if (expanded) session.error?.let { Text(it, color = colors.error) }
+                session.errorFor(row)?.let { Text(it, color = colors.error) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
                         ready -> OutlinedButton(
@@ -152,7 +152,9 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                             enabled = canAct,
                             modifier = Modifier.testTag("tripo.preview")
                         ) { Text(if (expanded) "Collapse" else "View in 3D") }
-                        row.active -> TextButton(onClick = { session.stop(row) }, enabled = canAct) { Text("Stop tracking") }
+                        row.active -> TextButton(onClick = { session.stop(row) }, enabled = canAct && !row.pauseAfterSubmit) {
+                            Text(if (row.pauseAfterSubmit) "Stopping…" else "Stop tracking")
+                        }
                         row.canResume && session.tripoAvailable -> Button(onClick = { session.resume(row) }, enabled = canAct) { Text("Resume tracking") }
                     }
                     OutlinedButton(

@@ -81,28 +81,36 @@ internal fun MeshRecord.tripoBody(tokens: List<String>): JsonObject {
     }
 }
 
+internal fun MeshRecord.acceptTripoTask(taskId: String): MeshRecord {
+    check(engine?.tripo == true && phase == "sending" && remote.isEmpty())
+    val accepted = copy(phase = "running", remote = tripoId(taskId), status = "Submitted to Tripo", pauseAfterSubmit = false)
+    return if (pauseAfterSubmit) accepted.stopTracking() else accepted
+}
+
 internal fun MeshRecord.tripoProgress(data: JsonObject): MeshRecord {
     check(engine?.tripo == true && data.str("task_id") == tripoId(remote) && data.str("type") == tripoType)
     val version = data.obj("input").str("model_version")
     require(version.isEmpty() || version == TRIPO_MODEL)
     val progress = data.str("progress").toIntOrNull()?.coerceIn(0, 100)
+    val billed = tripoReceipt(data, receipt)
     return when (data.str("status")) {
         "queued" -> copy(phase = "running", status = "Queued at Tripo", percent = progress)
         "running" -> copy(phase = "running", status = "Building model", percent = progress)
         "failed", "banned" -> copy(phase = "failed", status = "Tripo could not create this model.")
         "cancelled" -> copy(phase = "failed", status = "Cancelled by Tripo")
-        "expired" -> copy(phase = "failed", status = "Tripo file expired")
+        "expired" -> copy(phase = "failed", status = "Tripo file expired", receipt = billed)
         "success" -> if (data.str("files_expired") == "true") {
-            copy(phase = "failed", status = "Tripo file expired")
+            copy(phase = "failed", status = "Tripo file expired", receipt = billed)
         } else {
             check(data.obj("output").str("model_url").isNotBlank()) { "3D · Tripo returned no model. Resume to check again." }
-            copy(phase = "downloading", status = "Saving output", percent = 100)
+            copy(phase = "downloading", status = "Saving output", percent = 100, receipt = billed)
         }
         else -> copy(phase = "running", status = "Waiting for Tripo")
     }
 }
 
-internal fun tripoReceipt(data: JsonObject): String {
+internal fun tripoReceipt(data: JsonObject, previous: String = ""): String {
     val amount = data.str("credits_consumed").takeIf { it.matches(Regex("[0-9]{1,9}([.][0-9]{1,2})?")) }
+    if (amount == null && previous.isNotBlank()) return previous
     return "Tripo · H3.5" + (amount?.let { " · $it credits" } ?: "")
 }

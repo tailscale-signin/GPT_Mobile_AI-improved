@@ -41,6 +41,15 @@ import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand
 
+/** Keep the attachment ID for draft cleanup, but show and stage the same verified photo the user reviewed. */
+internal fun List<ChatAttachmentDraft>.meshPhotos(eligible: List<String>): Map<String, MeshInput> =
+    filter { it.id in eligible && it.status == ChatAttachmentDraft.Status.Ready && it.isChatPhoto() }
+        .take(4)
+        .associate { draft ->
+            val path = draft.preparedFilePath?.takeIf { it.isNotBlank() } ?: draft.sourceFilePath
+            draft.id to MeshInput(path = path)
+        }
+
 // Private sessions can inspect files but have no generation form or send-as-text action.
 internal fun reviewMeshInChat(text: String, privateMode: Boolean): Boolean =
     tripoCommand(text) || if (privateMode) explicitMeshCommand(text) else meshCommand(text)
@@ -151,16 +160,27 @@ internal fun chatStudios(
     val imageFiles = remember(chatViewModel, selectedAttachments) {
         chatViewModel.studioReferences(selectedAttachments)
     }
+    val meshPhotos = remember(selectedAttachments, imageFiles) { selectedAttachments.meshPhotos(imageFiles) }
     fun reviewMesh(target: MeshReview) {
         val text = chatViewModel.question.text.toString()
         val form = MeshDraft(
             text = meshPrompt(text),
-            photos = imageFiles.take(4).map { MeshInput(path = it) },
+            photos = meshPhotos.values.toList(),
             composer = true,
             original = text
         )
         mesh.review(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() }, target)
         if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four eligible photos are included. Local-only photos and other attachments stay in the chat draft."
+    }
+    // Reading an older page must never drop a slash command or route it to the text model.
+    var pendingTripo by remember(chatViewModel, chatRoom.id, chatRoom.createdAt, privateImages, selectedAttachments) {
+        mutableStateOf<String?>(null)
+    }
+    LaunchedEffect(pendingTripo, meshReady, mesh.busy, mesh.visible) {
+        val command = pendingTripo ?: return@LaunchedEffect
+        if (!meshReady || mesh.busy || mesh.visible) return@LaunchedEffect
+        pendingTripo = null
+        if (chatViewModel.question.text.toString() == command) reviewMesh(MeshReview.TRIPO)
     }
     fun openMesh() = reviewMesh(if (tripoCommand(chatViewModel.question.text.toString())) MeshReview.TRIPO else MeshReview.STUDIO)
     val canReviewImages = imageAllowed && imageFiles.size == selectedAttachments.size && imageFiles.size <= 8
@@ -239,7 +259,7 @@ internal fun chatStudios(
                 if (form.composer && chatViewModel.question.text.toString() == form.original) {
                     chatViewModel.question.edit { replace(0, length, "") }
                     studio.composer.clear()
-                    form.photos.map { it.path }.filter { it in imageFiles }.forEach(chatViewModel::removeSelectedFile)
+                    meshPhotos.filterValues { it in form.photos }.keys.forEach(chatViewModel::removeSelectedFile)
                 }
                 followChatBottom()
             }
@@ -315,10 +335,12 @@ internal fun chatStudios(
         send = {
             val text = chatViewModel.question.text.toString()
             if (tripoCommand(text)) {
-                if (hasNewerHistory) {
-                    chatViewModel.returnToLatest()
-                } else if (meshReady) {
+                if (meshReady && !mesh.busy && !mesh.visible) {
+                    pendingTripo = null
                     reviewMesh(MeshReview.TRIPO)
+                } else {
+                    pendingTripo = text
+                    if (hasNewerHistory) chatViewModel.returnToLatest()
                 }
             } else if (meshReady && studio.composer.editingPrompt == null && reviewMeshInChat(text, privateImages)) {
                 openMesh()

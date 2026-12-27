@@ -45,6 +45,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudRestriction
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
 import java.io.File
 import java.util.UUID
@@ -71,6 +72,7 @@ class MeshQuickPopupTest {
     private var jobs = 0
     private var tripoRevision: String? = null
     private var tripoReads = 0
+    private var resumeError: String? = null
     private lateinit var session: MeshSession
     private lateinit var root: File
 
@@ -90,7 +92,7 @@ class MeshQuickPopupTest {
             },
             { _, _ -> jobs++ },
             {},
-            {},
+            { resumeError?.let { error(it) } },
             {
                 tripoReads++
                 tripoRevision?.let(::tripoEngine)
@@ -260,6 +262,25 @@ class MeshQuickPopupTest {
         compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
         assertFalse(session.cloudEnabled)
         assertEquals(listOf(true), probes)
+    }
+
+    @Test fun resumeFailureBelongsOnlyToThePausedModelAndClearsOnRetry() {
+        mount(constrainedComposer = true)
+        compose.waitUntil { session.tripoAvailable }
+        val paused = MeshRecord(title = "Cup", engine = tripoEngine("fixture"), roomId = 1, phase = "paused", remote = "job")
+        val other = paused.copy(id = "another", phase = "done", file = "model.glb")
+        compose.runOnIdle {
+            resumeError = "3D · Profile changed"
+            session.resume(paused)
+        }
+        compose.runOnIdle {
+            assertEquals("Profile changed", session.errorFor(paused))
+            assertNull(session.errorFor(other))
+            resumeError = null
+            session.resume(paused)
+        }
+        compose.runOnIdle { assertNull(session.errorFor(paused)) }
+        assertEquals(0, jobs)
     }
 
     @Test fun turningOffTripoWithdrawsAnOpenOfferAndKeepsOtherRoutes() {

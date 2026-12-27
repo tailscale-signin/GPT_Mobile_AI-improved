@@ -17,6 +17,22 @@ class StudioPhotoPathsTest {
         assertEquals(3, drafts.size)
     }
 
+    @Test fun meshUsesThePreparedPhotoButOnlyRemovesTheOriginalDraftForAUsedView() {
+        val drafts = listOf(
+            ready("archived.png"),
+            ready("private.png"),
+            ChatAttachmentDraft("waiting.png"),
+            ready("back.png").copy(preparedFilePath = null),
+            ready("side.png"),
+            ready("right.png"),
+            ready("extra.png")
+        )
+        val views = drafts.meshPhotos(drafts.studioPhotoPaths(setOf("private.png")))
+        assertEquals(listOf("preview-archived.png", "back.png", "preview-side.png", "preview-right.png"), views.values.map { it.path })
+        val used = views.values.toList().reversed().drop(1)
+        assertEquals(listOf("archived.png", "back.png", "side.png"), views.filterValues { it in used }.keys.toList())
+    }
+
     @Test fun onlyReadyPhotosReachTheFormInTheirOriginalOrder() {
         val drafts = listOf(
             ChatAttachmentDraft("loading.png"),

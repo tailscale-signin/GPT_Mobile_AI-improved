@@ -90,7 +90,19 @@ internal class MeshSession(
     // Only while this dialog is open. Keep no authorization, engine or ready-to-send request.
     private var creationDraft: MeshDraft? = null
     var detail by mutableStateOf<String?>(null)
-    var error by mutableStateOf<String?>(null)
+    private var failure by mutableStateOf<Pair<String?, String>?>(null)
+    var error: String?
+        get() = failure?.second
+        set(value) {
+            failure = value?.let { null to it }
+        }
+
+    fun reportError(row: MeshRecord?, message: String) {
+        failure = row?.id to message
+    }
+
+    fun errorFor(row: MeshRecord): String? = failure?.takeIf { it.first == row.id }?.second
+
     var busy by mutableStateOf(false)
         private set
     var checking by mutableStateOf(false)
@@ -264,7 +276,7 @@ internal class MeshSession(
         engine = null
     }
 
-    private fun action(discovery: Boolean = false, block: suspend () -> Unit) {
+    private fun action(discovery: Boolean = false, row: MeshRecord? = null, block: suspend () -> Unit) {
         if (busy) return
         busy = true
         checking = discovery
@@ -276,7 +288,7 @@ internal class MeshSession(
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
-                error = meshError(e)
+                reportError(row, meshError(e))
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) {
                     checking = false
@@ -474,25 +486,25 @@ internal class MeshSession(
         engines = emptyList()
     }
 
-    fun update(row: MeshRecord, name: String? = null, group: String? = null, favourite: Boolean? = null) = action {
+    fun update(row: MeshRecord, name: String? = null, group: String? = null, favourite: Boolean? = null) = action(row = row) {
         val library = requireNotNull(store)
         withContext(Dispatchers.IO) {
             library.change(row.id) { it.editDetails(name, group, favourite) }
         }
     }
 
-    fun remove(row: MeshRecord) = action {
+    fun remove(row: MeshRecord) = action(row = row) {
         require(!row.active)
         val library = requireNotNull(store)
         withContext(Dispatchers.IO) { library.remove(row.id) }
         detail = null
     }
 
-    fun stop(row: MeshRecord) = action {
+    fun stop(row: MeshRecord) = action(row = row) {
         require(!privateMode && row.active)
         manager.stop(row.id)
     }
-    fun resume(row: MeshRecord) = action {
+    fun resume(row: MeshRecord) = action(row = row) {
         require(!privateMode && row.canResume && (row.engine?.tripo != true || tripoAvailable))
         manager.resume(row.id)
     }
@@ -508,7 +520,7 @@ internal class MeshSession(
                 it.file == row.file
         }
 
-    fun export(row: MeshRecord, destination: Uri) = action {
+    fun export(row: MeshRecord, destination: Uri) = action(row = row) {
         check(canExport(row)) { "3D · Reopen this asset in a regular chat to save it." }
         val file = manager.library.artifact(row)
         withContext(Dispatchers.IO) {

@@ -121,6 +121,9 @@ internal fun MeshOptions.validFor(target: MeshEngine, operation: String): Boolea
 }
 
 @Serializable
+internal data class TripoSource(val jobId: String, val imageId: String, val roomId: Int, val roomCreated: Long)
+
+@Serializable
 internal data class MeshRecord(
     val id: String = UUID.randomUUID().toString(),
     val roomId: Int = 0,
@@ -142,7 +145,9 @@ internal data class MeshRecord(
     val collection: String = "",
     val receipt: String = "",
     // Older journals used the first N Studio views. Never infer a new angle after a restart.
-    val tripoViews: List<String> = emptyList()
+    val tripoViews: List<String> = emptyList(),
+    val pauseAfterSubmit: Boolean = false,
+    val tripoSources: List<TripoSource> = emptyList()
 ) {
     val active: Boolean get() = phase in setOf("queued", "sending", "running", "downloading")
     val canResume: Boolean get() = phase == "paused" && remote.isNotEmpty()
@@ -289,6 +294,15 @@ internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
         )
         else -> error("Unknown 3D job state")
     }
+}
+
+/** A paid POST can already be in flight. Keep the worker alive until it has journalled the task ID. */
+internal fun MeshRecord.stopTracking(): MeshRecord = when {
+    !active -> this
+    engine?.tripo == true && phase == "sending" && remote.isEmpty() ->
+        copy(pauseAfterSubmit = true, status = "Stopping tracking after Tripo returns the task ID")
+    remote.isBlank() -> copy(phase = "stopped", status = "Tracking stopped. Remote work may continue.")
+    else -> copy(phase = "paused", status = "Tracking stopped. Remote work may continue.")
 }
 
 /** A preassigned Gateway UUID is not proof of admission. Only retry polling, never a dispatched POST. */

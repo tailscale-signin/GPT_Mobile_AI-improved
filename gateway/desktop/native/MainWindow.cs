@@ -443,6 +443,14 @@ public partial class MainWindow : Window
         if (term.Text.Length != 0 || search.IsEnabled)
             throw new InvalidOperationException("Clear search left a public query active.");
         await ActivateButton("Remove · Poly Haven");
+        if (selectMarketplaceItem?.Invoke("paired.usgs") != true)
+            throw new InvalidOperationException("The coordinate search is missing.");
+        await ActivateButton("Install & enable · USGS Earthquakes");
+        (await Reach<TextBox>("Latitude", scroll: false)).Text = "45.5";
+        (await Reach<TextBox>("Longitude", scroll: false)).Text = "-73.6";
+        await Reach<Button>("Search provider", scroll: false);
+        await Reach<Button>("Clear search", scroll: false);
+        await ActivateButton("Remove · USGS Earthquakes");
     }
 
     private async Task Smoke()

@@ -89,6 +89,7 @@ public partial class MainWindow
         var detail = new StackPanel();
         var scroller = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        FrameworkElement? firstAction = null;
         Grid.SetColumn(scroller, 1);
         content.Children.Add(scroller);
         workspace.Children.Add(content);
@@ -116,6 +117,7 @@ public partial class MainWindow
             if (!packs && active != null && JsonNode.DeepEquals(active, displayed)) return;
             displayed = active;
             readyControls = null;
+            firstAction = null;
             detail.Children.Clear();
             Present(detail);
             scroller.ScrollToTop();
@@ -326,24 +328,42 @@ public partial class MainWindow
             readyControls = editor;
             if (search != null)
             {
-                var fields = Ui.Column();
+                // Keep both coordinates and the submit button together at the minimum window size.
+                var fields = new Grid();
+                fields.ColumnDefinitions.Add(new ColumnDefinition());
+                var left = Ui.Column();
+                fields.Children.Add(left);
                 var simple = Ui.Column(Ui.Text("Search " + name, 18, bold: true),
-                    Ui.Text("Only send public information. This search uses the provider via your PC.", 13, "MutedBrush"));
+                    Ui.Text("Search sends these fields to the provider. Use public data only.", 13, "MutedBrush"));
                 string label = search.Coordinates ? "Latitude" : "Search term";
-                var first = Ui.Field(fields, label);
-                var second = search.Coordinates ? Ui.Field(fields, "Longitude") : null;
+                var first = Ui.Field(left, label);
+                TextBox? second = null;
+                if (search.Coordinates)
+                {
+                    fields.ColumnDefinitions.Add(new ColumnDefinition());
+                    var right = Ui.Column();
+                    right.Margin = new Thickness(12, 0, 0, 0);
+                    Grid.SetColumn(right, 1);
+                    fields.Children.Add(right);
+                    second = Ui.Field(right, "Longitude");
+                }
                 var guidance = Ui.Text("", 13, "MutedBrush");
                 AutomationProperties.SetLiveSetting(guidance, AutomationLiveSetting.Polite);
+                void Guide(string message)
+                {
+                    guidance.Text = message;
+                    guidance.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                }
                 var submit = Ui.Button("Search provider", () => Run(async () =>
                 {
                     if (!Active() || writing) return;
                     try { input.Text = search.Command(first.Text, second?.Text ?? ""); }
-                    catch (InvalidOperationException error) { guidance.Text = error.Message; return; }
+                    catch (InvalidOperationException error) { Guide(error.Message); return; }
                     await Execute();
                 }), true);
                 string? ValidateFields()
                 {
-                    guidance.Text = "";
+                    Guide("");
                     try
                     {
                         string value = search.Command(first.Text, second?.Text ?? "");
@@ -353,7 +373,7 @@ public partial class MainWindow
                     catch (InvalidOperationException error)
                     {
                         submit.IsEnabled = false;
-                        if (first.Text.Length > 0 || second?.Text.Length > 0) guidance.Text = error.Message;
+                        if (first.Text.Length > 0 || second?.Text.Length > 0) Guide(error.Message);
                         return null;
                     }
                 }
@@ -378,13 +398,13 @@ public partial class MainWindow
                 if (second != null) second.TextChanged += EditField;
                 RestoreFields();
                 simple.Children.Add(fields);
-                simple.Children.Add(guidance);
                 simple.Children.Add(Ui.Actions(submit, Ui.Button("Clear search", () =>
                 {
                     first.Clear();
                     second?.Clear();
                     first.Focus();
                 })));
+                simple.Children.Add(guidance);
                 var controls = Ui.Column();
                 var advanced = Ui.Toggle(controls, "Advanced JSON", saved.Input != example && search.Fields(saved.Input) == null);
                 controls.Children.Add(simple);
@@ -394,6 +414,7 @@ public partial class MainWindow
                     bool raw = advanced.IsChecked == true;
                     simple.Visibility = raw ? Visibility.Collapsed : Visibility.Visible;
                     editor.Visibility = raw ? Visibility.Visible : Visibility.Collapsed;
+                    firstAction = raw ? editor : simple;
                 }
                 advanced.Click += (_, _) =>
                 {
@@ -403,6 +424,7 @@ public partial class MainWindow
                         RestoreFields();
                     }
                     Mode();
+                    Reveal(firstAction!);
                 };
                 Mode();
                 readyControls = controls;
@@ -500,7 +522,7 @@ public partial class MainWindow
                 };
                 if (action is "install" or "install_enable" or "enable" && readyControls != null &&
                     displayed.Text("id", "") == id)
-                    Reveal(readyControls);
+                    Reveal(firstAction ?? readyControls);
             }
             catch (Exception error)
             {

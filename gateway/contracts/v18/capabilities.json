@@ -41,6 +41,9 @@
     ],
     "exclusiveText": [
       "gptmobile.gateway.exclusive-text.v2"
+    ],
+    "exclusiveVision": [
+      "gptmobile.gateway.exclusive-vision.v4"
     ]
   },
   "features": {

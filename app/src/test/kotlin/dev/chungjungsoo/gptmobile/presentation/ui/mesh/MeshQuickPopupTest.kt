@@ -13,15 +13,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
@@ -129,7 +132,8 @@ class MeshQuickPopupTest {
         compose.onNodeWithTag("mesh.quick.faces.50000").assertIsSelected()
         compose.onNodeWithTag("mesh.quick.texture.2048").assertIsSelected()
         compose.onNodeWithTag("mesh.quick.pbr").assertIsOff()
-        compose.onNodeWithTag("mesh.quick.outside").performClick()
+        // The full-window scrim extends under the card. Tap in the exposed area above it.
+        compose.onNodeWithTag("mesh.quick.outside").performTouchInput { click(Offset(center.x, height / 8f)) }
         compose.onNodeWithTag("mesh.quick.panel").assertDoesNotExist()
         open()
         tap("review")

@@ -22,10 +22,17 @@ class ResponseStatusPolicyTest {
         val replay = error.copy(outputLineage = OutputLineage(OutputOrigin.RETAINED_CONTENT), retainedOutputLineage = error.outputLineage)
         val tools = AssistantTimelineItem(AssistantTimelineItemType.TOOL, toolSequence = 1)
         val controls = listOf(notice, error, replay, tools, answer.copy(delegatedTool = true), answer.copy(progressCheckpoint = true), answer.copy(statusSummary = true))
+        assertTrue(controls.none(ResponseStatusPolicy::permitsHighlight))
+        assertTrue(ResponseStatusPolicy.permitsHighlight(answer))
         assertFalse(ResponseStatusPolicy.hasTimelineAnswer(controls))
         assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer.copy(content = "<think>Hidden</think>"))))
         assertFalse(ResponseStatusPolicy.hasTimelineAnswer(listOf(answer, AssistantTimelineItem(AssistantTimelineItemType.LEGACY_ORDER))))
         assertTrue(ResponseStatusPolicy.hasTimelineAnswer(controls + answer))
+        assertNull(ResponseStatusPolicy.restoredMarkup(controls + answer, voice = true))
+        val split = listOf(answer.copy(content = "<thi"), tools, notice, answer.copy(content = "nk>Private</think>Public"))
+        assertEquals("Public", ResponseStatusPolicy.restoredMarkup(split, voice = true))
+        assertEquals("Public", ResponseStatusPolicy.restoredMarkup(split, voice = false))
+        assertEquals("", ResponseStatusPolicy.restoredMarkup(split.dropLast(1) + answer.copy(content = "nk>Hidden</think>"), voice = true))
     }
 
     @Test

@@ -325,13 +325,16 @@ fun OpponentChatBubble(
     val statusOnly = remember(isLoading, text, timeline, generatedStatus) {
         generatedStatus || !isLoading && ResponseStatusPolicy.statusOnly(text, timeline)
     }
+    val aggregateHasAnswer = remember(voiceRichText, isLoading) {
+        if (isLoading) voiceRichText.isNotBlank() else dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(voiceRichText)
+    }
     val hasFinalGitHubAnswer =
         !statusOnly &&
             githubTask != null &&
             !holdGitHubAnswer &&
             githubPresentation?.progressOnly != true &&
             (agentRun == null || agentRun.status == AgentRunStatus.COMPLETED) &&
-            dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(displayedText)
+            aggregateHasAnswer
     val finalGitHubColor = if (MaterialTheme.colorScheme.background.luminance() < .5f) {
         Color.White
     } else {
@@ -339,7 +342,13 @@ fun OpponentChatBubble(
     }
     val displayedTimeline = githubPresentation?.timeline ?: timeline
     val contentTimeline = remember(displayedTimeline, showReasoning, effectiveExecutionTrace) {
-        displayedTimeline.filter { if (effectiveExecutionTrace) showReasoning || it.type != AssistantTimelineItemType.THINKING else it.type == AssistantTimelineItemType.TEXT }
+        displayedTimeline.filter {
+            if (effectiveExecutionTrace) {
+                showReasoning || it.type != AssistantTimelineItemType.THINKING
+            } else {
+                it.type == AssistantTimelineItemType.TEXT || it.type == AssistantTimelineItemType.LEGACY_ORDER
+            }
+        }
     }
     val (telemetryNotice, nonTelemetryNotices) = remember(noticeMessages) {
         extractTelemetryNotice(noticeMessages)
@@ -364,18 +373,31 @@ fun OpponentChatBubble(
     val showAnswerStreamingIndicator = isLoading
     val showProcessStreamingIndicator = showAnswerStreamingIndicator && text.isBlank()
 
-    // A restored timeline can render text without an aggregate copy buffer.
-    val timelineOnlyAnswer = !isLoading &&
-        !voicePresentation &&
-        combinedManifest == null &&
-        originalSource == null &&
-        githubPresentation?.progressOnly != true &&
+    // Restored Voice transcripts can have chronological text but no aggregate to speak or copy.
+    val hasDocument = combinedManifest != null || originalSource != null
+    val progressOnly = githubPresentation?.progressOnly == true
+    val useTimeline = !isLoading &&
+        !holdGitHubAnswer &&
+        !hasDocument &&
+        !progressOnly &&
         displayedText.isBlank() &&
         remember(contentTimeline) { ResponseStatusPolicy.hasTimelineAnswer(contentTimeline) }
-    val hasVisibleText = combinedManifest != null ||
-        originalSource != null ||
+    val restoredText = if (useTimeline) {
+        remember(contentTimeline, voicePresentation) { ResponseStatusPolicy.restoredMarkup(contentTimeline, voicePresentation) }
+    } else {
+        null
+    }
+    val timelineOnlyAnswer = useTimeline && restoredText?.isBlank() != true
+    val answerTimeline = remember(contentTimeline, voicePresentation, useTimeline, restoredText) {
+        if (restoredText != null || voicePresentation && !useTimeline) {
+            contentTimeline.filter { it.type != AssistantTimelineItemType.TEXT && it.type != AssistantTimelineItemType.THINKING }
+        } else {
+            contentTimeline
+        }
+    }
+    val hasVisibleText = hasDocument ||
         timelineOnlyAnswer ||
-        displayedText.isNotBlank() ||
+        aggregateHasAnswer ||
         (debugMode && showAnswerStreamingIndicator && (!hasDetails || areDetailsVisible))
     val hasVisibleProcess = hasDetails && areDetailsVisible
     val hasVisibleExtras = (debugMode && (nonTelemetryNotices.isNotEmpty() || agentRun != null)) ||
@@ -384,11 +406,8 @@ fun OpponentChatBubble(
         (!isLoading && (canRetry || canEdit || isError))
     val noAnswer = !isLoading &&
         !holdGitHubAnswer &&
-        combinedManifest == null &&
-        originalSource == null &&
         attachments.isEmpty() &&
-        !timelineOnlyAnswer &&
-        !dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(displayedText)
+        !hasVisibleText
     val terminalFallback = if (noAnswer) ResponseStatusPolicy.emptyNotice(agentRun?.status, isLastMessage, isError, recoveryPanelVisible) else null
     val outcome = taskProgressPresentation(agentRun?.status, isLoading, isError, LocalTaskWaitKind.current)
     val standaloneOutcome = terminalFallback == null &&
@@ -415,8 +434,8 @@ fun OpponentChatBubble(
         ExecutionReceiptDialog(receiptRun, timeline, invocations) { receiptOpen = false }
     }
     val actions = buildList {
-        if (!isError && !holdGitHubAnswer && !statusOnly && !noAnswer) {
-            if (!timelineOnlyAnswer) {
+        if (!isError && !holdGitHubAnswer && !statusOnly && !progressOnly && !noAnswer) {
+            if (hasDocument || aggregateHasAnswer) {
                 add(BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), !isLoading, onCopyClick))
             }
             onFavoriteClick?.let { favorite ->
@@ -430,13 +449,13 @@ fun OpponentChatBubble(
         add(BubbleAction(retryLabel ?: stringResource(R.string.retry), Icons.Rounded.Refresh, canRetry && !isLoading && !holdGitHubAnswer, onRetryClick))
     }
     val senderLabel = stringResource(R.string.assistant_message)
-    val showAnswerTools = !isLoading && !statusOnly && !holdGitHubAnswer && !noAnswer
+    val showAnswerTools = !isLoading && !statusOnly && !holdGitHubAnswer && !progressOnly && !noAnswer
     // An empty retry has no answer to tap. Keep the way back to the previous answer visible.
     val recoverRevision = !isLoading && (noAnswer || statusOnly || isError) && (canShowPreviousRevision || canShowNextRevision)
     // An observed wait belongs to the turn, even if synthesis replaces a worker
     // row or the response controls remount when the final revision is published.
     val pending = isLoading || holdGitHubAnswer || ResponseStatusPolicy.paused(agentRun?.status)
-    val hasAnswer = !isError && !statusOnly && (combinedManifest != null || displayedText.isNotBlank() || timelineOnlyAnswer)
+    val hasAnswer = !isError && !statusOnly && !progressOnly && (hasDocument || aggregateHasAnswer || timelineOnlyAnswer)
     val delivery = rememberGhostDelivery(combinedTurnId ?: contentIdentity, pending && combinedManifest == null, hasAnswer)
     // A generated wait notice must never be reused as the first answer snapshot.
     val bodyIdentity = if (generatedStatus) contentIdentity to "waiting" else contentIdentity
@@ -447,7 +466,7 @@ fun OpponentChatBubble(
         highlightEditIndex = highlightEditIndex,
         highlightStorageIdentity = highlightStorageIdentity,
         persistentChatId = highlightChatId?.takeIf { it > 0 && persistResponseHighlights && privacyProtectedValues.isEmpty() && chatRenderCacheRetentionAllowed() },
-        allowHighlight = !isLoading && !isError && !statusOnly && !holdGitHubAnswer && hasVisibleText,
+        allowHighlight = showAnswerTools && !isError && hasVisibleText,
         toolbarIdentity = toolbarIdentity,
         reserveToolbar = showAnswerTools || recoverRevision,
         pinRevisions = recoverRevision,
@@ -490,7 +509,7 @@ fun OpponentChatBubble(
                         active = isLoading,
                         // GitHub's projection already withholds unverified text. A
                         // visible primary stream must not get a second entry fade.
-                        answerVisible = displayedText.isNotBlank() || timelineOnlyAnswer,
+                        answerVisible = aggregateHasAnswer || timelineOnlyAnswer,
                         answer = displayedText.takeIf { !isLoading },
                         wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
                         privateValues = privacyProtectedValues,
@@ -506,7 +525,7 @@ fun OpponentChatBubble(
                         timing = generationTiming,
                         delivered = replyDelivered(
                             agentRun?.status,
-                            showAnswerTools && hasVisibleText && githubPresentation?.progressOnly != true,
+                            showAnswerTools && hasVisibleText,
                             pending || recoveryPanelVisible,
                             isError
                         ),
@@ -540,7 +559,7 @@ fun OpponentChatBubble(
                             identity = bodyIdentity,
                             isLoading = isLoading,
                             privacyProtectedValues = privacyProtectedValues,
-                            enabled = !holdGitHubAnswer,
+                            enabled = !holdGitHubAnswer && !useTimeline,
                             animateResponse = debugSettings.responseAnimation,
                             hasAdditionalDetails = combinedManifest != null || originalSource != null || effectiveExecutionTrace && hasDetails,
                             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
@@ -550,7 +569,7 @@ fun OpponentChatBubble(
                                 selectedModel = agentRun?.modelSnapshot,
                                 outputTrace = agentRun?.let { dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner(it.runId, it.ownershipFence, "0", it.assistantMessageId, it.profileUid) },
                                 animateResponse = debugSettings.responseAnimation,
-                                timeline = if (voicePresentation) contentTimeline.filter { it.type != AssistantTimelineItemType.TEXT && it.type != AssistantTimelineItemType.THINKING } else contentTimeline,
+                                timeline = answerTimeline,
                                 proseColor = if (hasFinalGitHubAnswer) {
                                     finalGitHubColor
                                 } else {
@@ -563,7 +582,7 @@ fun OpponentChatBubble(
                                 },
                                 responseSurface = bubbleColor.compositeOver(MaterialTheme.colorScheme.background),
                                 toolEvents = processToolEvents,
-                                fallbackText = voiceRichText,
+                                fallbackText = restoredText ?: voiceRichText,
                                 fallbackThoughts = if (voicePresentation) "" else visibleThoughts,
                                 contentIdentity = bodyIdentity,
                                 isLoading = isLoading,

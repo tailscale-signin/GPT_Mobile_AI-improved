@@ -14,6 +14,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.INLINE_RESPONSE_RENDER_CHARACTERS
@@ -32,19 +33,57 @@ internal data class FavoritePreview(
 
 internal data class FavoriteVoiceDetails(val text: String, val allowOriginal: Boolean)
 
+/** A search snippet can end inside a reasoning tag. Never render its raw first frame. */
+internal fun favoriteSnippet(value: String, limit: Int = 240): String {
+    val source = ConversationSubject.withoutMetadata(value.take(limit))
+    val visible = if ('<' in source) VoiceSpeechText.richDetails(source, final = false) else source
+    return UiDemoProjection.readable(visible).take(240)
+}
+
+/** A GitHub ticker or the search index's archive placeholder is not proof of a readable answer. */
+internal fun MessageV2.hasImmediateFavoriteText(github: Boolean): Boolean =
+    !github && activeRevisionIndex < 0 && content != "Saved reply · open to read" && favoriteSnippet(content).isNotBlank()
+
+private fun List<AssistantTimelineItem>.answerText(): String =
+    filter(ResponseStatusPolicy::permitsHighlight).joinToString("") { it.content }
+
+private fun List<AssistantTimelineItem>.matchesText(text: String): Boolean {
+    var offset = 0
+    for (part in this) {
+        if (!text.startsWith(part.content, offset)) return false
+        offset += part.content.length
+    }
+    return offset == text.length
+}
+
+/** An intentionally empty Voice projection must never fall back to the stored answer. */
+internal fun favoriteCopyText(presentation: FavoritePresentation, voice: FavoriteVoiceDetails?, markdown: Boolean): String {
+    if (presentation.progressOnly) return ""
+    val visible = voice?.text ?: presentation.text.ifBlank {
+        if (presentation.hasHighlightableContent) presentation.timeline.answerText() else ""
+    }
+    val source = UiDemoProjection.readable(visible)
+    return if (markdown) source else favoritePlainText(source)
+}
+
 /** Voice transcripts render rich details as a single cleaned answer, even across tool calls. */
 internal fun MessageV2.favoriteVoiceDetails(): FavoriteVoiceDetails? {
     if (effectiveCombinedManifest() != null || effectiveCombinedSources().isNotEmpty() || effectiveRunId()?.startsWith("combined-synthesis:") == true) return null
-    val raw = ConversationSubject.withoutMetadata(effectiveContent())
+    val aggregate = ConversationSubject.withoutMetadata(effectiveContent())
+    val timeline = effectiveTimeline()
+    val parts = timeline.filter { it.type == AssistantTimelineItemType.TEXT }
+    val raw = aggregate.ifBlank {
+        if (!ResponseStatusPolicy.hasTimelineAnswer(timeline)) return null
+        parts.answerText()
+    }
     val rich = VoiceSpeechText.richDetails(raw)
-    if (rich.isBlank()) return if (raw.isBlank()) null else FavoriteVoiceDetails("", false)
-    val parts = effectiveTimeline().filter { it.type == AssistantTimelineItemType.TEXT }
-    if (rich == raw && (parts.isEmpty() || parts.singleOrNull()?.content == raw)) return null
+    if (rich.isBlank()) return FavoriteVoiceDetails("", false)
+    if (rich == raw && (aggregate.isBlank() || parts.isEmpty() || parts.singleOrNull()?.content == raw)) return null
     // Earlier readers annotated the original timeline. Only retry that layout
     // when its entire text is verified and no hidden reasoning can reappear.
+    val original = VoiceSpeechText.withoutReasoning(raw)
     val allowOriginal = raw.length <= INLINE_RESPONSE_RENDER_CHARACTERS &&
-        raw == VoiceSpeechText.withoutReasoning(raw) &&
-        (parts.isEmpty() || parts.sumOf { it.content.length.toLong() } == raw.length.toLong() && parts.joinToString("") { it.content } == raw)
+        (if (parts.isEmpty()) raw == original else parts.matchesText(original))
     return FavoriteVoiceDetails(rich, allowOriginal)
 }
 
@@ -66,11 +105,22 @@ internal data class FavoritePresentation(
     val text: String,
     val timeline: List<AssistantTimelineItem>,
     val combined: Boolean,
-    val manifest: CombinedManifestReference?
+    val manifest: CombinedManifestReference?,
+    val progressOnly: Boolean = false
 ) {
-    val hasHighlightableContent: Boolean
-        get() = text.isNotBlank() || manifest != null || ResponseStatusPolicy.hasTimelineAnswer(timeline)
+    private val hasText = text.isNotBlank() || ResponseStatusPolicy.hasTimelineAnswer(timeline)
+    val hasHighlightableContent = !progressOnly && (hasText || manifest != null)
+
+    fun actions(voice: FavoriteVoiceDetails?, source: CombinedOriginalSourceReader?): FavoriteActions {
+        val readable = voice?.text?.isNotBlank()
+        return FavoriteActions(
+            highlight = source != null || (!progressOnly && (readable ?: hasHighlightableContent)),
+            copy = !progressOnly && (readable ?: hasText)
+        )
+    }
 }
+
+internal data class FavoriteActions(val highlight: Boolean, val copy: Boolean)
 
 /** Mirror the saved answer shown by ChatScreen and ChatBubble before Markdown offsets are computed. */
 internal fun MessageV2.favoritePresentation(github: Boolean): FavoritePresentation {
@@ -90,7 +140,28 @@ internal fun MessageV2.favoritePresentation(github: Boolean): FavoritePresentati
         combined && raw != visible -> combinedVisibleTimeline(timeline, visible)
         else -> timeline
     }
-    return FavoritePresentation(projected?.text ?: visible, events.filter { it.type == AssistantTimelineItemType.TEXT }, combined, manifest)
+    val text = projected?.text ?: visible
+    val parts = events.filter { it.type == AssistantTimelineItemType.TEXT || it.type == AssistantTimelineItemType.LEGACY_ORDER }
+    val progressOnly = projected?.progressOnly == true
+    // A stale timeline can still contain the original reasoning, even when the
+    // aggregate has been cleaned. Inspect split tags together before rendering.
+    val safe = if ('<' in text) VoiceSpeechText.withoutReasoning(text) else text
+    if (parts.any { it.type == AssistantTimelineItemType.LEGACY_ORDER }) {
+        return FavoritePresentation(safe, parts.filter { it.type == AssistantTimelineItemType.LEGACY_ORDER }, combined, manifest, progressOnly)
+    }
+    if (safe != text) {
+        // Keep verified public text in its original parts so saved page ordinals still match.
+        val verified = parts.takeIf { safe.isNotBlank() && it.matchesText(safe) }.orEmpty()
+        return FavoritePresentation(safe, verified, combined, manifest, progressOnly)
+    }
+    if (parts.any { '<' in it.content }) {
+        val joined = parts.joinToString("") { it.content }
+        if (VoiceSpeechText.withoutReasoning(joined) != joined) {
+            val answer = if (safe.isBlank() && ResponseStatusPolicy.hasTimelineAnswer(parts)) VoiceSpeechText.withoutReasoning(parts.answerText()) else safe
+            return FavoritePresentation(answer, emptyList(), combined, manifest, progressOnly)
+        }
+    }
+    return FavoritePresentation(safe, parts, combined, manifest, progressOnly)
 }
 
 /** Only a local, explicitly starred reply can be shown outside the Gateway history. */

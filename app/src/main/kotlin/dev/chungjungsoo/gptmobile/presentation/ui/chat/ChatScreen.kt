@@ -3055,14 +3055,24 @@ internal fun ChatMessagePair(
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val approvalCardOrReceipt = LocalGitHubTurnApproval.current?.appliesTo(message) == true || nativeDecisions.any { it.chatId == message.chatId && it.sourceMessageId == message.id }
     val awaitingGitHubDelivery = awaitingGitHubTurn || githubTask != null && gitHubApprovalRetryBlock(savedFailure, approvalCardOrReceipt) != null
+    val voiceReply = dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls.current != null
     val readAssistantActionText: suspend () -> String = {
         val original = when {
             selectedSourceReader != null -> selectedSourceReader.readAll()
             githubTask != null && !combinedMode && selectedAssistantMessage?.effectiveCombinedManifest() == null ->
-                gitHubResponsePresentation(assistantContent, assistantTimeline).text
-            else -> selectedAssistantMessage?.let { resolveCombinedMessage(it).effectiveContent() } ?: assistantContent
+                gitHubResponsePresentation(displayedAssistantContent, assistantTimeline).text
+            selectedAssistantMessage?.effectiveCombinedManifest() != null -> resolveCombinedMessage(selectedAssistantMessage).effectiveContent()
+            else -> displayedAssistantContent
         }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(original) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val source = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(original)
+            val visible = when {
+                '<' !in source -> source
+                voiceReply -> dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText.richDetails(source)
+                else -> dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText.withoutReasoning(source)
+            }
+            dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(visible)
+        }
     }
     val readLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val readLifecycleState by readLifecycle.lifecycle.currentStateFlow.collectAsStateWithLifecycle()

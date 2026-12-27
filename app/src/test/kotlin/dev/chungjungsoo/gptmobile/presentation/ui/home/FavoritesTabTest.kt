@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -117,7 +119,11 @@ class FavoritesTabTest {
                     highlights = FavoriteHighlights(),
                     loadPreview = { message ->
                         val text = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Answer")
-                        val full = if (message.id == snippet.id) message.copy(attachments = listOf(file)) else message.copy(timeline = listOf(text))
+                        val full = when {
+                            message.activeRevisionIndex >= 0 -> message.copy(revisions = listOf(AssistantRevision("", createdAt = 1)))
+                            message.id == snippet.id -> message.copy(attachments = listOf(file))
+                            else -> message.copy(timeline = listOf(text))
+                        }
                         FavoritePreview(full, true)
                     },
                     onOpen = {},
@@ -134,7 +140,12 @@ class FavoritesTabTest {
         compose.onNodeWithContentDescription("Highlight").assertDoesNotExist()
         compose.onNodeWithTag("favorite_copy").assertDoesNotExist()
         compose.runOnIdle { request = snippet.copy(id = 272) }
+        compose.waitUntil(5_000L) { compose.onAllNodesWithText("Highlight").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Highlight").assertIsDisplayed()
+        compose.runOnIdle { request = snippet.copy(id = 272, activeRevisionIndex = 0, content = "Previous snippet") }
+        compose.onNodeWithText("Highlight").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Highlight").assertDoesNotExist()
+        compose.onNodeWithTag("favorite_copy").assertDoesNotExist()
     }
 
     @Test fun fileOnlyReaderShowsTheAttachmentWithoutEmptyTextActions() {

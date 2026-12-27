@@ -86,7 +86,6 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
-import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
@@ -98,8 +97,10 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationHost
 import dev.chungjungsoo.gptmobile.util.getPlatformName
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,7 +184,13 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
             val full = model.openFavorite(message) ?: return@launch
             if (!full.isCurrentFavorite(message, model.favoriteState.value.page.messages)) return@launch
             when (action) {
-                FavoriteAction.COPY_TEXT, FavoriteAction.COPY_MARKDOWN -> copyFavorite(context, full.message, action == FavoriteAction.COPY_MARKDOWN)
+                FavoriteAction.COPY_TEXT, FavoriteAction.COPY_MARKDOWN -> {
+                    val github = message.chatId in settings.conversationGitHub
+                    val presentation = withContext(Dispatchers.Default) { full.message.favoritePresentation(github) }
+                    if (full.isCurrentFavorite(message, model.favoriteState.value.page.messages)) {
+                        copyFavorite(context, presentation, full.voiceDetails, action == FavoriteAction.COPY_MARKDOWN)
+                    }
+                }
                 else -> detail = FavoriteDetail(message, full, action, color?.takeIf { full.persistHighlights })
             }
         }
@@ -459,14 +466,16 @@ internal fun FavoriteReplyCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val info = highlights ?: rememberFavoriteHighlights(listOf(message), loadPreview)[message.id] ?: FavoriteHighlights()
-    val hasText = message.effectiveContent().isNotBlank()
     val github = message.chatId in settings.conversationGitHub
-    var canHighlight by remember(message, github) { mutableStateOf(hasText) }
-    if (!hasText) {
-        // Search snippets omit attachments, timeline text and Combined source documents.
+    val immediate = remember(message, github) { message.hasImmediateFavoriteText(github) }
+    var actions by remember(message, github) { mutableStateOf(FavoriteActions(immediate, immediate)) }
+    if (!immediate) {
+        // Resolve ambiguous snippets against the same selected answer as the reader.
         LaunchedEffect(message, github) {
             val full = loadPreview(message) ?: return@LaunchedEffect
-            canHighlight = full.originalSource != null || full.message.favoritePresentation(github).hasHighlightableContent
+            actions = withContext(Dispatchers.Default) {
+                full.message.favoritePresentation(github).actions(full.voiceDetails, full.originalSource)
+            }
         }
     }
     val date = remember(message.createdAt) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(message.createdAt * 1000L)) }
@@ -499,7 +508,7 @@ internal fun FavoriteReplyCard(
             FavoriteInkRow(message.id, info.inks) { color -> onIsolate?.invoke(color) ?: onOpen() }
             HorizontalDivider(Modifier.padding(top = if (info.inks.isEmpty()) 14.dp else 2.dp), color = colors.outlineVariant.copy(alpha = .28f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                if (canHighlight) {
+                if (actions.highlight) {
                     // Reserve the other touch targets before measuring the label.
                     BoxWithConstraints(Modifier.weight(1f, fill = false)) {
                         val label = stringResource(R.string.response_highlight)
@@ -514,7 +523,7 @@ internal fun FavoriteReplyCard(
                     }
                 }
                 IconButton(onClick = onTools) { Icon(Icons.Rounded.Build, stringResource(R.string.highlighter_tool_activity), tint = colors.primary) }
-                if (hasText) FavoriteCopyButton(onCopy)
+                if (actions.copy) FavoriteCopyButton(onCopy)
                 FavoriteFolderButton(groups, group, onAssign, onCreate)
             }
         }

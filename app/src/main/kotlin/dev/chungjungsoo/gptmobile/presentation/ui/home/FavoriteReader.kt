@@ -45,7 +45,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
-import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantChronologicalContent
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
@@ -84,12 +83,9 @@ internal fun FavoriteCopyButton(onCopy: (markdown: Boolean) -> Unit) {
     }
 }
 
-internal suspend fun copyFavorite(context: android.content.Context, message: MessageV2, markdown: Boolean) {
-    val text = withContext(Dispatchers.Default) {
-        val source = UiDemoProjection.readable(message.effectiveContent())
-        if (markdown) source else favoritePlainText(source)
-    }
-    SafeClipboard.copy(context, text, if (markdown) "Markdown" else "Plain text")
+internal suspend fun copyFavorite(context: android.content.Context, presentation: FavoritePresentation, voice: FavoriteVoiceDetails?, markdown: Boolean) {
+    val text = withContext(Dispatchers.Default) { favoriteCopyText(presentation, voice, markdown) }
+    if (text.isNotBlank()) SafeClipboard.copy(context, text, if (markdown) "Markdown" else "Plain text")
 }
 
 @Composable
@@ -108,7 +104,7 @@ internal fun FavoriteReplyContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val presentation = rememberFavoritePresentation(message, settings)
-    val canHighlight = originalSource != null || (voiceDetails?.text?.isNotBlank() ?: presentation.hasHighlightableContent)
+    val actions = remember(presentation, voiceDetails, originalSource) { presentation.actions(voiceDetails, originalSource) }
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
     val identity = message.favoriteResponseIdentity()
     val scroll = rememberScrollState()
@@ -121,12 +117,12 @@ internal fun FavoriteReplyContent(
         persistentChatId = message.chatId.takeIf {
             persistent && it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed()
         },
-        allowHighlight = canHighlight,
+        allowHighlight = actions.highlight,
         startHighlight = startHighlight,
         initialIsolationColor = initialIsolationColor,
         pinnedTools = {
-            if (message.effectiveContent().isNotBlank()) {
-                FavoriteCopyButton { markdown -> scope.launch { copyFavorite(context, message, markdown) } }
+            if (actions.copy) {
+                FavoriteCopyButton { markdown -> scope.launch { copyFavorite(context, presentation, voiceDetails, markdown) } }
             }
             FilledTonalIconToggleButton(
                 checked = showTools,
@@ -168,7 +164,7 @@ internal fun FavoriteReplyContent(
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalUiDemoHost provides UiDemoHost(eligible = false, complete = message.isFavorite && message.platformType != null, privateMode = !persistent, saved = true)
             ) {
-                if (canHighlight) {
+                if (actions.highlight || presentation.progressOnly) {
                     FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks, voiceDetails)
                 }
                 MessageFileThumbnailRow(
@@ -191,9 +187,9 @@ internal fun FavoriteCardPreview(
 ) {
     val summary = highlights ?: rememberFavoriteHighlights(listOf(message), load)[message.id]
     val preview = summary?.preview
-    var snippet by remember(message) { mutableStateOf(UiDemoProjection.readable(message.content.take(240))) }
+    var snippet by remember(message) { mutableStateOf(favoriteSnippet(message.content)) }
     LaunchedEffect(message) {
-        snippet = withContext(Dispatchers.Default) { favoritePlainText(UiDemoProjection.readable(message.content.take(18000)).take(240)) }
+        snippet = withContext(Dispatchers.Default) { favoritePlainText(favoriteSnippet(message.content, limit = 18000)) }
     }
     if (preview == null) {
         Text(snippet.ifBlank { "Open saved reply" }, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)

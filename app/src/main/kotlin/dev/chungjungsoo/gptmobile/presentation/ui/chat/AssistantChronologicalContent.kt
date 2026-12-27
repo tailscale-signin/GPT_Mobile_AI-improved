@@ -213,6 +213,7 @@ internal fun AssistantChronologicalContent(
                                     // Only text entries contribute to this ordinal. Debug events
                                     // and tool visibility must not shift saved highlights.
                                     LocalHighlightPart provides rendererIndex,
+                                    LocalResponseHighlights provides LocalResponseHighlights.current?.takeIf { ResponseStatusPolicy.permitsHighlight(item) },
                                     LocalAnswerSource provides item.responseSource,
                                     LocalAnswerOrigin provides item.authorshipOrigin(),
                                     LocalPrivacyProtectedValues provides displayProtection

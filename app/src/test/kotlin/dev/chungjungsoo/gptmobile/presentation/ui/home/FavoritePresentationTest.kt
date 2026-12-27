@@ -137,11 +137,28 @@ class FavoritePresentationTest {
         val progress = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, "Checked the renderer.", progressCheckpoint = true, modelAuthored = true)
         val delegated = progress.copy(content = "Internal task", delegatedTool = true)
         val pending = saved.copy(content = "", timeline = listOf(progress, delegated))
-        assertEquals(progress.content, pending.favoritePresentation(github = true).timeline.single().content)
+        val label = pending.favoritePresentation(github = true)
+        assertEquals(progress.content, label.timeline.single().content)
+        assertTrue(label.progressOnly)
+        assertFalse(label.hasHighlightableContent)
+        assertEquals(FavoriteActions(false, false), label.actions(null, null))
         val complete = pending.copy(content = "<!-- chat_subject: Rendering -->\nChanges verified.")
         val answer = complete.favoritePresentation(github = true)
         assertEquals("Changes verified.", answer.text)
         assertTrue(answer.timeline.isEmpty())
+    }
+
+    @Test fun progressAndRevisionSnippetsWaitForTheSelectedAnswerBeforeShowingTextActions() {
+        val ticker = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Working on the renderer", statusSummary = true)
+        val progress = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, "Checking layout", progressCheckpoint = true, modelAuthored = true)
+        val github = saved.copy(content = ticker.content, timeline = listOf(ticker, progress))
+        assertFalse(github.copy(timeline = emptyList()).hasImmediateFavoriteText(github = true))
+        assertEquals(FavoriteActions(false, false), github.favoritePresentation(true).actions(null, null))
+        val revision = saved.copy(activeRevisionIndex = 0, revisions = listOf(AssistantRevision("", createdAt = 1)))
+        assertFalse(revision.copy(revisions = emptyList()).hasImmediateFavoriteText(github = false))
+        assertEquals(FavoriteActions(false, false), revision.favoritePresentation(false).actions(null, null))
+        assertFalse(saved.copy(content = "Saved reply · open to read").hasImmediateFavoriteText(github = false))
+        assertTrue(saved.hasImmediateFavoriteText(github = false))
     }
 
     @Test fun restoredTimelineOffersTheMarkerForReadableTextOnly() {

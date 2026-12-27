@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -32,10 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -43,17 +48,32 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.chungjungsoo.gptmobile.studio.mesh.LinkReceipt
 import dev.chungjungsoo.gptmobile.studio.mesh.LinkTransfer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 @Composable
-private fun LinkFrames(state: NexusLinkPresenter, receipt: LinkReceipt, show: (String) -> Unit) {
-    val before = state.before
-    val after = state.after
+internal fun LinkComparison(before: ImageBitmap?, after: ImageBitmap?) {
     val preview = after ?: before
     var split by remember { mutableFloatStateOf(.5f) }
     if (preview != null) {
         val both = before != null && after != null && before.width == after.width && before.height == after.height
-        Box(Modifier.fillMaxWidth().aspectRatio((preview.width.toFloat() / preview.height).coerceIn(.5f, 2.4f)).clip(RoundedCornerShape(16.dp))) {
+        val scrub = if (both) {
+            Modifier.testTag("mesh.link.comparison")
+                .pointerInput(before, after) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        split = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    }
+                }.pointerInput(before, after) {
+                    detectTapGestures(
+                        onTap = { split = (it.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        onDoubleTap = { split = .5f }
+                    )
+                }
+        } else {
+            Modifier
+        }
+        Box(Modifier.fillMaxWidth().aspectRatio((preview.width.toFloat() / preview.height).coerceIn(.5f, 2.4f)).clip(RoundedCornerShape(16.dp)).then(scrub)) {
             Image(preview, if (after != null) "After placement" else "Before placement", Modifier.fillMaxSize())
             if (both) {
                 Image(
@@ -62,7 +82,10 @@ private fun LinkFrames(state: NexusLinkPresenter, receipt: LinkReceipt, show: (S
                     Modifier.fillMaxSize().drawWithContent {
                         val edge = split * size.width
                         clipRect(right = edge) { this@drawWithContent.drawContent() }
+                        drawLine(Color.Black.copy(alpha = .52f), Offset(edge, 0f), Offset(edge, size.height), 4.dp.toPx())
                         drawLine(Color.White, Offset(edge, 0f), Offset(edge, size.height), 2.dp.toPx())
+                        drawCircle(Color.Black.copy(alpha = .6f), 12.dp.toPx(), Offset(edge, size.height / 2))
+                        drawCircle(Color.White, 7.dp.toPx(), Offset(edge, size.height / 2))
                     }
                 )
             }
@@ -70,18 +93,29 @@ private fun LinkFrames(state: NexusLinkPresenter, receipt: LinkReceipt, show: (S
         if (both) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 LinkTitle("Before")
+                Text("${(split * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
                 LinkTitle("After")
             }
             Slider(
                 value = split,
                 onValueChange = { split = it },
-                modifier = Modifier.testTag("mesh.link.split").semantics { contentDescription = "Before and after split" }
+                modifier = Modifier.testTag("mesh.link.split").semantics {
+                    contentDescription = "Before and after split"
+                    stateDescription = "${(split * 100).roundToInt()}% before"
+                }
             )
         } else if (before != null && after != null) {
             LinkNote("Viewport size changed. Showing the two frames separately.")
             Image(before, "Before placement", Modifier.fillMaxWidth())
         }
     }
+}
+
+@Composable
+private fun LinkFrames(state: NexusLinkPresenter, receipt: LinkReceipt, show: (String) -> Unit) {
+    val before = state.before.takeIf { receipt.before }
+    val after = state.after.takeIf { receipt.after }
+    LinkComparison(before, after)
     if (receipt.before && before == null || receipt.after && after == null) {
         OutlinedButton(onClick = state::compare, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
             Text(if (receipt.before && receipt.after) "Compare viewport frames" else "Preview viewport frame")
@@ -108,16 +142,29 @@ private fun LinkTracking(state: NexusLinkPresenter, job: LinkTransfer) {
             state.refresh()
         }
     }
-    if (state.progress) {
-        val fraction = (receipt?.offset ?: 0).toFloat() / job.bytes
+    if (state.progress || receipt?.state == "uploading") {
+        val offset = receipt?.offset ?: 0
+        val fraction = offset.toFloat() / job.bytes
+        val label = when {
+            state.progress && fraction >= 1f -> "Checking handoff…"
+            state.progress -> "Transferring"
+            fraction >= 1f -> "Uploaded · confirm status to continue"
+            else -> "Transfer paused"
+        }
         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-        Text(if (fraction < 1f) "Transferring · ${(100 * fraction).toInt()}%" else "Checking handoff…")
+        Text("$label · ${(100 * fraction).toInt()}%")
+        Text("$offset / ${job.bytes} bytes acknowledged", style = MaterialTheme.typography.bodySmall)
+    }
+    if (state.progress) {
         TextButton(onClick = state::pause) { Text("Pause transfer") }
     } else {
         if (receipt?.state == "pending") {
             LinkNote("Review this transfer in the Nexus Link panel on ${job.gateway.label}. Confirm the level and selection before approving.")
         }
-        if (receipt == null || receipt.state == "unknown") {
+        if (receipt == null) {
+            LinkNote("The PC has not confirmed this transfer. Retry checks this ID first and sends the reviewed model only if needed.", warning = true)
+            LinkMainAction("Retry transfer", Icons.Rounded.Refresh, !state.busy, "mesh.link.retry", state::resume)
+        } else if (receipt.state == "unknown") {
             LinkNote("Handoff unconfirmed. Check this ID on your PC and refresh before starting another transfer.", warning = true)
         }
         if (polls >= 60 && receipt?.waiting == true) LinkNote("Automatic checks paused. Refresh when the PC is ready.")

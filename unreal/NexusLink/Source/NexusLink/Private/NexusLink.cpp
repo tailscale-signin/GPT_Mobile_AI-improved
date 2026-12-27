@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 
 #include "NexusGlb.h"
+#include "NexusPolicy.h"
 #include "NexusStudio.h"
 #include "NexusStudioToolset.h"
 #include "ToolsetRegistry/UToolsetRegistry.h"
@@ -281,14 +282,22 @@ private:
         Options.bFollowRedirectors = false;
         Options.bReplaceExisting = false;
         Options.bRunSynchronous = false;
+        const double Deadline = FPlatformTime::Seconds() + 600;
         const auto Result = Manager.ImportAssetAsync(Destination, Input, Options);
         UE_LOG(LogNexusLink, Display, TEXT("Import requested for %s"), *Destination);
 
         // A removable game-thread callback keeps the result alive, handles immediate completion
         // and prevents a late UI callback after module shutdown. Never block the editor on Wait.
         CompletionHandle = FTSTicker::GetCoreTicker().AddTicker(TEXT("NexusLinkImport"), 0.2f,
-            [this, Result, Destination](float)
+            [this, Result, Destination, Deadline](float)
             {
+                if (!NexusLink::Policy::WithinWindow(FPlatformTime::Seconds(), Deadline))
+                {
+                    CompletionHandle.Reset();
+                    NexusLink::LastImport.State = TEXT("unknown");
+                    NexusLink::Notify(TEXT("Import timed out. Inspect the Content Browser and Interchange log before trying again."));
+                    return false;
+                }
                 using EStatus = decltype(Result->GetStatus());
                 const auto Status = Result->GetStatus();
                 if (Status == EStatus::InProgress)

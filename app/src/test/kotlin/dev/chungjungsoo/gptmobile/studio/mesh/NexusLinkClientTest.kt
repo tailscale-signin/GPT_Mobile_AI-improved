@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.studio.mesh
 
+import dev.chungjungsoo.gptmobile.studio.StudioHttpFailure
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
@@ -130,5 +131,75 @@ class NexusLinkClientTest {
         ephemeral.load()
         ephemeral.insert(source)
         assertTrue(runCatching { ephemeral.attachLinkFrame(source, child, data) }.isFailure)
+    }
+
+    @Test
+    fun missingCreateIsRecoveredWithTheReviewedUuidOnlyAfterAnotherEditorCheck() = runBlocking {
+        val calls = mutableListOf<String>()
+        val created = recoverLink(job, { calls += "verified" }) { path, body ->
+            calls += path
+            if (body == null) throw StudioHttpFailure(404)
+            assertEquals(job.wire(), body)
+            job.response("uploading", 0)
+        }
+        assertEquals(listOf(job.path, "verified", "$LINK_ROUTE/jobs"), calls)
+        assertEquals(job.id, created.id)
+        calls.clear()
+        val found = recoverLink(job, { calls += "verified" }) { path, body ->
+            assertTrue(body == null)
+            calls += path
+            job.response("uploading", 42)
+        }
+        assertEquals(42, found.receipt?.offset)
+        assertEquals(listOf(job.path, "verified"), calls)
+    }
+
+    @Test
+    fun recoveryCannotRecreateKnownJobsOrRetryAnAmbiguousSubmit() = runBlocking {
+        for (status in listOf("pending", "unknown", "cancelled", "review", "saved")) {
+            val known = job.receive(job.response(status))
+            val restored = recoverLink(job, { error("No uploads for $status") }) { path, body ->
+                assertTrue(body == null)
+                assertEquals(job.path, path)
+                job.response(status)
+            }
+            assertEquals(known, restored)
+        }
+        for ((initial, code) in listOf(job to 403, job to 503, job.receive(job.response("uploading", 2)) to 404)) {
+            val failure = runCatching {
+                recoverLink(initial, { error("No upload expected") }) { _, body ->
+                    assertTrue(body == null)
+                    throw StudioHttpFailure(code)
+                }
+            }.exceptionOrNull()
+            assertEquals(code, (failure as StudioHttpFailure).code)
+        }
+        var attempts = 0
+        val denied = runCatching {
+            recoverLink(job, { error("Target changed") }) { _, _ ->
+                attempts++
+                throw StudioHttpFailure(404)
+            }
+        }
+        assertTrue(denied.isFailure)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun progressUsesBoundedWritesAndAlwaysPersistsTheLastChunkAndSubmit() {
+        val large = job.copy(bytes = GLB_LIMIT)
+        var savedAt = 0
+        var syncs = 0
+        for (cursor in LINK_CHUNK..GLB_LIMIT step LINK_CHUNK) {
+            val progress = large.receive(large.response("uploading", cursor))
+            if (progress.shouldCheckpoint(savedAt)) {
+                syncs++
+                savedAt = cursor
+            }
+        }
+        assertEquals(16, syncs)
+        assertEquals(GLB_LIMIT, savedAt)
+        assertTrue(job.receive(job.response("uploading")).shouldCheckpoint(0))
+        assertTrue(job.receive(job.response("pending")).shouldCheckpoint(job.bytes))
     }
 }

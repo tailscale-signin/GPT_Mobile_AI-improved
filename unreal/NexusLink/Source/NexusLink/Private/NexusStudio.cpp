@@ -5,6 +5,7 @@
 #include "NexusPolicy.h"
 #include "NexusReview.h"
 #include "NexusStudioToolset.h"
+#include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Async/Async.h"
@@ -116,6 +117,8 @@ struct FJob
 {
     FString Id;
     TSharedPtr<FJsonObject> Plan;
+    TArray<uint8> Original;
+    uint64 ReviewSerial = 0;
     FBinding Scope;
     FString Destination;
     TFuture<Inbox::FPayload> Read;
@@ -136,7 +139,13 @@ struct FJob
     FString PendingReceipt;
     int32 Retries = 0;
     TMap<FString, TWeakObjectPtr<UPackage>> Packages;
-    TArray<TWeakObjectPtr<UObject>> Outputs;
+    struct FOutput
+    {
+        TWeakObjectPtr<UObject> Object;
+        TWeakObjectPtr<UPackage> Package;
+        FString Path;
+    };
+    TArray<FOutput> Outputs;
 
     bool WantsFrames() const { return Plan->GetBoolField(TEXT("capture")); }
     bool ChangesScene() const { return Plan->GetStringField(TEXT("placement")) != TEXT("none"); }
@@ -186,7 +195,10 @@ struct FJob
         }
         else if (!Object->IsAsset() || !Name.StartsWith(Destination + TEXT("/"))) return false;
         Packages.Add(Name, Package);
-        Outputs.Add(Object);
+        FOutput& Entry = Outputs.AddDefaulted_GetRef();
+        Entry.Object = Object;
+        Entry.Package = Package;
+        Entry.Path = Object->GetPathName();
         UE_LOG(LogNexusStudio, Display, TEXT("Job %s returned %s (%s)"), *Id, *Object->GetPathName(), *Object->GetClass()->GetName());
         return true;
     }
@@ -200,13 +212,16 @@ struct FJob
         for (const auto& Pair : Packages)
         {
             UPackage* Package = Pair.Value.Get();
-            if (!Package || Package->GetName() != Pair.Key || !FPackageName::IsValidLongPackageName(Pair.Key)) return false;
+            if (!Package || !Package->GetName().Equals(Pair.Key, ESearchCase::CaseSensitive) || !FPackageName::IsValidLongPackageName(Pair.Key)) return false;
             List.Add(Package);
         }
-        for (const auto& Object : Outputs)
+        for (const auto& Entry : Outputs)
         {
-            if (!Object.IsValid() || !List.Contains(Object->GetPackage())) return false;
+            UObject* Object = Entry.Object.Get();
+            if (!Object || !Entry.Package.IsValid() || Entry.Package.Get() != Object->GetPackage() ||
+                !List.Contains(Entry.Package.Get()) || !Object->GetPathName().Equals(Entry.Path, ESearchCase::CaseSensitive)) return false;
         }
+        if (ChangesScene() && !StudioPlacementUnchanged()) return false;
         return true;
     }
 };
@@ -225,6 +240,7 @@ static void Draw()
     const FJsonObject& Plan = *Job->Plan;
     FReviewState UI;
     UI.bPending = Job->Phase == EPhase::Pending;
+    UI.Deadline = Job->Deadline;
     UI.bBusy = Job->Phase == EPhase::Importing || Job->Phase == EPhase::Rendering;
     UI.bUndo = Job->bCanUndo && !UI.bBusy;
     UI.bSave = Job->bCanSave && !UI.bBusy;
@@ -244,6 +260,8 @@ static void Draw()
     auto Row = [&UI](const FString& Title, const FString& Value) { UI.Rows.Emplace(Title, Value); };
     Row(TEXT("3D Studio"), FString::Printf(TEXT("%s.glb   /   %.2f MiB   /   %d meshes   /   %d images"),
         *Name, Plan.GetNumberField(TEXT("bytes")) / 1048576.0, Job->Source.Review.Meshes, Job->Source.Review.Images));
+    Row(TEXT("Source mesh"), FString::Printf(TEXT("%d triangles   /   %d vertices"),
+        Job->Source.Review.Triangles, Job->Source.Review.Vertices));
     Row(TEXT("Destination"), Job->Destination);
     Row(TEXT("Geometry"), Target == TEXT("desktop") ? TEXT("Desktop   /   Nanite if eligible, otherwise 3 LODs") :
         Target == TEXT("mobile") ? TEXT("Mobile   /   4 LODs, 1K texture cap") : TEXT("VR   /   3 LODs, 2K texture cap"));
@@ -266,15 +284,19 @@ static void Draw()
         TEXT("Check the Output Log and Content Browser for individual assets. A save always requires a separate review.");
     if (Job->Retries >= 5) UI.Details += TEXT(" Gateway receipt delivery failed. Do not send this job again.");
     const FString Id = Job->Id;
-    ReviewWindow.Show(UI, [Id](EReviewAction Selected)
+    const uint64 Serial = ++Job->ReviewSerial;
+    ReviewWindow.Show(UI, [Id, Serial](EReviewAction Selected)
     {
-        if (bRunning && Job && Job->Id == Id && !Action.IsSet() && !Job->bApplying) Action = Selected;
+        if (!bRunning || !Job || Job->Id != Id || Job->ReviewSerial != Serial || Job->bApplying) return;
+        // A dismissal or decline in the same tick can withdraw a queued approval.
+        if (!Action.IsSet() || Selected == EReviewAction::Close || Selected == EReviewAction::Decline) Action = Selected;
     });
 }
 
 static void Finish(const FString& State, const FString& Message, bool bShow = true)
 {
     Job->Source.Bytes.Empty();
+    Job->Original.Empty();
     Job->Phase = EPhase::Finished;
     Job->Record(State, Message);
     if (bShow) Draw();
@@ -298,7 +320,13 @@ static void SaveReviewed()
         TEXT("\n\nUnreal saves entire packages, including other edits in any listed map. Check the names before continuing.");
     if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes) return;
     Packages.Reset();
-    if (!Job->ResolvePackages(Packages)) return;
+    if (!Job->ResolvePackages(Packages))
+    {
+        Job->bCanSave = false;
+        Job->Message = TEXT("The result changed during confirmation. No packages were saved.");
+        Draw();
+        return;
+    }
     Job->bCanUndo = false; // A partial disk write cannot be undone through a world transaction.
     bool bSaved = UEditorLoadingAndSavingUtils::SavePackages(Packages, true);
     for (const auto& Entry : Job->Packages)
@@ -359,9 +387,10 @@ static void Returned(const TArray<UObject*>& Objects, UInterchangeResultsContain
     }
     // Import may outlive the map, actor or selection. Never retarget a plan to a different level.
     Active.Refresh();
-    if (!Active.Allows(*Job->Plan))
+    if (!Active.Allows(*Job->Plan) || !Policy::WithinWindow(FPlatformTime::Seconds(), Job->Deadline) ||
+        !Inbox::Approved(Job->Id))
     {
-        Finish(TEXT("failed"), TEXT("Target changed during import. Assets remain unsaved. No placement attempted."));
+        Finish(TEXT("failed"), TEXT("Target or approval changed during import. Assets remain unsaved. No placement attempted."));
         return;
     }
 
@@ -403,13 +432,20 @@ static void ApproveJob()
         return;
     }
     auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-    if (Registry.HasAssets(FName(*Job->Destination), true) ||
+    TArray<FAssetData> Existing;
+    Registry.GetAssetsByPath(FName(*Job->Destination), Existing, true, false);
+    if (!Existing.IsEmpty() ||
         IFileManager::Get().DirectoryExists(*FPackageName::LongPackageNameToFilename(Job->Destination)))
     {
         Finish(TEXT("failed"), TEXT("The import folder already exists. Send a new revision."));
         return;
     }
-    if (!Inbox::Claim(Job->Id))
+    if (!Policy::WithinWindow(FPlatformTime::Seconds(), Job->Deadline))
+    {
+        Finish(TEXT("declined"), TEXT("Review expired before approval. Send a new plan."));
+        return;
+    }
+    if (!Inbox::Claim(Job->Id, Job->Original))
     {
         if (Inbox::Cancelled(Job->Id)) Finish(TEXT("cancelled"), TEXT("Request cancelled."), false);
         else Finish(TEXT("unknown"), TEXT("Approval could not be recorded. Inspect this job before retrying."));
@@ -439,6 +475,12 @@ static void ApproveJob()
         return;
     }
 
+    Active.Refresh();
+    if (!Active.Allows(*Job->Plan) || !Inbox::Approved(Job->Id))
+    {
+        Finish(TEXT("failed"), TEXT("The target or approved handoff changed. No capture or import attempted."));
+        return;
+    }
     if (Job->WantsFrames())
     {
         Job->Frames = MakeShared<FStudioFrames>();
@@ -451,9 +493,9 @@ static void ApproveJob()
     }
 
     Active.Refresh();
-    if (!Active.Allows(*Job->Plan))
+    if (!Active.Allows(*Job->Plan) || !Inbox::Approved(Job->Id))
     {
-        Finish(TEXT("failed"), TEXT("The editor target changed before import."));
+        Finish(TEXT("failed"), TEXT("The editor target or approved handoff changed before import."));
         return;
     }
     FImportAssetParameters Options;
@@ -461,9 +503,9 @@ static void ApproveJob()
     Options.bFollowRedirectors = false;
     Options.bReplaceExisting = false;
     Options.bRunSynchronous = false;
+    Job->Deadline = FPlatformTime::Seconds() + 600;
     const auto Result = Manager.ImportAssetAsync(Job->Destination, Input, Options);
     Job->Record(TEXT("importing"), TEXT("Interchange is importing the reviewed file."));
-    Job->Deadline = FPlatformTime::Seconds() + 600;
     Job->Poll = [Result]()
     {
         using EStatus = decltype(Result->GetStatus());
@@ -501,19 +543,23 @@ static bool Tick(float)
     {
         if (!Job->Read.IsReady()) return true;
         Job->Source = Job->Read.Consume();
+        if (Inbox::Cancelled(Job->Id))
+        {
+            Finish(TEXT("cancelled"), TEXT("The transfer was cancelled or removed during file verification."), false);
+            return true;
+        }
         if (!Job->Source.Error.IsEmpty())
         {
             Finish(TEXT("failed"), Job->Source.Error, false);
             return true;
         }
         Job->Phase = EPhase::Pending;
-        Job->Deadline = Now + 600;
     }
     if (Job->Phase == EPhase::Pending)
     {
         Active.Refresh();
         const auto Decision = Policy::Review(Inbox::Cancelled(Job->Id), Requested == EReviewAction::Decline,
-            Now >= Job->Deadline, Active.Allows(*Job->Plan), Requested == EReviewAction::Approve);
+            !Policy::WithinWindow(Now, Job->Deadline), Active.Allows(*Job->Plan), Requested == EReviewAction::Approve);
         switch (Decision)
         {
         case Policy::Decision::Cancel: Finish(TEXT("cancelled"), TEXT("Cancelled by 3D Studio."), false); break;
@@ -526,21 +572,23 @@ static bool Tick(float)
     }
     if (Job->Phase == EPhase::Importing)
     {
-        if (Job->Poll && Job->Poll()) Job->Poll = nullptr;
-        else if (Now >= Job->Deadline)
+        if (!Policy::WithinWindow(Now, Job->Deadline))
         {
             // Leave Interchange's operation alone. Drop continuation so late completion
             // cannot trigger a scene change after the artist sees an uncertain result.
             Job->Poll = nullptr;
             Finish(TEXT("unknown"), TEXT("Import timed out. Check the Content Browser before submitting another job."));
         }
+        else if (Job->Poll && Job->Poll()) Job->Poll = nullptr;
         return true;
     }
     if (Job->Phase == EPhase::Rendering && Now >= Job->Deadline)
     {
         const auto* Level = Job->Scope.Level.Get();
-        if (Level && Level->GetWorld() && GEditor && !GEditor->PlayWorld && Level->GetWorld() == GEditor->GetEditorWorldContext().World()
-            && Level->GetWorld()->GetCurrentLevel() == Level)
+        const bool bSameLevel = Level && Level->GetWorld() && GEditor && !GEditor->PlayWorld &&
+            Level->GetWorld() == GEditor->GetEditorWorldContext().World() && Level->GetWorld()->GetCurrentLevel() == Level;
+        if (Policy::CanCapture(Now, Job->Deadline, Inbox::Approved(Job->Id), bSameLevel,
+            !Job->ChangesScene() || StudioPlacementUnchanged()))
             Job->bAfter = Job->Frames->Capture(Level->GetWorld(), Job->Id, false);
         if (!Job->bAfter) Job->Report += TEXT("The matching second frame was unavailable. Check the result in Unreal.\n");
         Finish(TEXT("review"), TEXT("Review the unsaved result."));
@@ -622,12 +670,16 @@ FString UNexusStudioToolset::SubmitStudioJob(const FString& JobId)
     if (Job && Job->Id == JobId) return TEXT("{\"accepted\":true}");
     if (IsBusy() || GetLastImportSummary().State == TEXT("importing")) return TEXT("{\"accepted\":false,\"message\":\"Finish the active Nexus Link review first.\"}");
     Active.Refresh();
-    const auto Plan = Inbox::ReadRequest(JobId, Active.Token);
+    TArray<uint8> Original;
+    const auto Plan = Inbox::ReadRequest(JobId, Active.Token, Original);
     if (!Plan.IsValid() || !Active.Allows(*Plan) || Inbox::Cancelled(JobId))
         return TEXT("{\"accepted\":false,\"message\":\"Check the handoff, active level and selection. Refresh the plan.\"}");
 
     Action.Reset();
+    ForgetStudioPlacement();
     Job = MakeUnique<FJob>();
+    Job->Original = MoveTemp(Original);
+    Job->Deadline = FPlatformTime::Seconds() + 600;
     Job->Id = JobId;
     Job->Plan = Plan;
     Job->Scope = Active;

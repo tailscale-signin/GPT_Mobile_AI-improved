@@ -90,10 +90,15 @@ internal class NexusLinkPresenter(
 
     fun open() = launch {
         if (!opened) {
-            job = client.read(row)
+            val saved = client.read(row)
             opened = true
-            if (job != null) {
-                page = LinkPage.TRACK
+            if (saved != null) {
+                update(saved)
+                // The last write may precede an interrupt, an approval or a save on the PC.
+                // Opening a transfer can reconcile its receipt but never send mesh bytes.
+                if (saved.receipt?.canRestart != true || saved.receipt.state == "review") {
+                    update(client.refresh(row, saved))
+                }
                 return@launch
             }
         }
@@ -158,10 +163,9 @@ internal class NexusLinkPresenter(
     }
 
     private suspend fun update(value: LinkTransfer) = withContext(Dispatchers.Main.immediate) {
-        if (job?.id != value.id) {
-            before = null
-            after = null
-        }
+        val replaced = job?.id != value.id
+        if (replaced || value.receipt?.before != true) before = null
+        if (replaced || value.receipt?.after != true) after = null
         job = value
         page = LinkPage.TRACK
     }
@@ -181,7 +185,7 @@ internal class NexusLinkPresenter(
     }
 
     fun refresh(cancel: Boolean = false) = launch {
-        job = client.refresh(row, requireNotNull(job), cancel)
+        update(client.refresh(row, requireNotNull(job), cancel))
     }
 
     fun compare() = launch {

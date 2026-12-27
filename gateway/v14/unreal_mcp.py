@@ -247,8 +247,8 @@ class LocalEditor:
                 fields = self.tools["describe_toolset"].get("properties", {})
                 if isinstance(fields, dict) and "toolset_name" in fields:
                     schemas = self._call("describe_toolset", {"toolset_name": TOOLSET})
-            if schemas is not None:
-                self.job_key = _job_key(schemas)
+            check(schemas is not None, "Unable to confirm the Nexus Link submit tool.")
+            self.job_key = _job_key(schemas)
         else:
             check(submit in self.tools and TOOLSET + "." + STATUS in self.tools,
                   "Nexus Link toolset unavailable.")
@@ -313,13 +313,29 @@ def _job_key(schemas):
     while pending:
         item = pending.pop()
         if isinstance(item, dict):
-            if isinstance(item.get("properties"), dict):
-                candidates.update({"JobId", "jobId"} & item["properties"].keys())
-            pending.extend(item.values())
+            # Some Tool Search versions describe the whole toolset. Do not
+            # mistake another tool's inputs or a result schema for SubmitStudioJob.
+            if "inputSchema" in item:
+                if item.get("name", SUBMIT) in (SUBMIT, TOOLSET + "." + SUBMIT):
+                    pending.append(item["inputSchema"])
+                continue
+            fields = item.get("properties")
+            if isinstance(fields, dict):
+                for name in {"JobId", "jobId"} & fields.keys():
+                    field = fields[name]
+                    required = item.get("required", [])
+                    check(isinstance(field, dict) and field.get("type", "string") == "string"
+                          and isinstance(required, list) and all(key == name for key in required),
+                          "Incompatible Studio submission schema.")
+                    candidates.add(name)
+                continue
+            pending.extend(value for key, value in item.items() if key != "outputSchema")
         elif isinstance(item, list):
             pending.extend(item)
-    check(len(candidates) <= 1, "Ambiguous JobId argument.")
-    return next(iter(candidates), "jobId")
+    # A toolset may still be loading or may have been filtered to read-only.
+    # Never offer a transfer on the assumption that SubmitStudioJob is present.
+    check(len(candidates) == 1, "Missing or ambiguous JobId argument.")
+    return next(iter(candidates))
 
 
 def _check_invocation(params):

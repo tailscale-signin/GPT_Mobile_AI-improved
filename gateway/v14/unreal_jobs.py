@@ -22,6 +22,8 @@ CHUNK = 256 * 1024
 LIMIT = 64 * MIB
 FRAME = 8 * MIB
 RETAIN = 24 * 3600
+# Approval and import each have a ten-minute Editor deadline. Allow disk and UI lag.
+DECISION_TIMEOUT = 11 * 60
 SETTINGS = 'nexus-link.json'
 EDITOR_STATES = {'pending', 'importing', 'review', 'saved', 'undone', 'declined', 'cancelled', 'failed', 'unknown'}
 CLEANUP = ('source.glb', 'request.json', 'cancel.flag', 'approved.flag', 'result.json', 'before.png', 'after.png')
@@ -131,6 +133,8 @@ class UnrealJobs:
             self.db.execute('PRAGMA secure_delete=ON')
             self.db.execute('CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, state TEXT NOT NULL)')
             self.db.execute('CREATE TABLE IF NOT EXISTS parts (id TEXT, pos INTEGER, data TEXT, PRIMARY KEY(id,pos))')
+            # Rebuild the watch list on restart, including uncertain submissions.
+            self.pending = {row[0] for row in self.db.execute('SELECT id FROM links')}
             self.cipher = EngineeringCipher.records(self.db, create=not self.db.execute('SELECT 1 FROM links LIMIT 1').fetchone())
         except Exception:
             self.db.close()
@@ -180,6 +184,10 @@ class UnrealJobs:
         self.db.execute('INSERT OR REPLACE INTO links VALUES (?,?)', (uid, state))
         if clear:
             self.db.execute('DELETE FROM parts WHERE id=?', (uid,))
+        if job['staged'] and job['state'] in ('unknown', 'pending'):
+            self.pending.add(uid)
+        else:
+            self.pending.discard(uid)
 
     @staticmethod
     def _folder(uid, create=False):
@@ -208,9 +216,11 @@ class UnrealJobs:
             return result
         folder = self._folder(uid)
         try:
-            receipt = parse(_read(folder / 'result.json', 65536))
+            output = folder / 'result.json'
+            receipt = parse(_read(output, 65536))
+            updated = output.lstat().st_mtime
         except FileNotFoundError:
-            return result
+            return self._age(result, job.get('submitted', job['expires'] - RETAIN))
         require(receipt.get('id') == uid and isinstance(receipt.get('state'), str)
                 and receipt['state'] in EDITOR_STATES and type(receipt.get('saved')) is bool
                 and receipt['saved'] == (receipt['state'] == 'saved'), 'Unrecognized editor receipt.', 409)
@@ -225,7 +235,55 @@ class UnrealJobs:
                 with suppress(FileNotFoundError):
                     info = path.lstat()
                     result[name] = _safe(path) and stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and 0 < info.st_size <= FRAME
+        return self._age(result, updated)
+
+    @staticmethod
+    def _age(result, updated):
+        # A process crash can leave a pending/importing receipt on disk indefinitely.
+        # Never infer a successful import, rejection or permission to dispatch again.
+        if result['state'] in ('pending', 'importing') and time.time() - updated >= DECISION_TIMEOUT:
+            result.update(state='unknown', message='Editor confirmation overdue. Check this transfer in Unreal before sending again.')
         return result
+
+    @staticmethod
+    def _request_cancel(folder):
+        if (folder / 'approved.flag').exists():
+            return False
+        with suppress(FileExistsError):
+            _create(folder / 'cancel.flag', b'cancel')
+        return not (folder / 'approved.flag').exists()
+
+    def watching(self):
+        return bool(self.pending)
+
+    def recheck_pending(self):
+        # Closing the phone or losing its pairing cannot undo an approved Editor operation.
+        # Revoke a pending proposal even when the owner no longer polls the job.
+        with self.lock:
+            owners = {}
+            for uid in tuple(self.pending):
+                try:
+                    job = self._load(uid)
+                    if not job or not job['staged'] or job['state'] not in ('pending', 'unknown'):
+                        self.pending.discard(uid)
+                        continue
+                    folder = self._folder(uid)
+                    if ((folder / 'approved.flag').exists() or (folder / 'cancel.flag').exists()
+                            or self._receipt(job)['state'] not in ('pending', 'unknown')):
+                        self.pending.discard(uid)
+                        continue
+                    owner = job['owner']
+                    if owner not in owners:
+                        try:
+                            owners[owner] = self._port(owner)
+                        except (ImageError, OSError):
+                            owners[owner] = None
+                    if owners[owner] != job['port'] or time.time() >= job['expires']:
+                        self._request_cancel(folder)
+                        self.pending.discard(uid)
+                except (ImageError, OSError):
+                    # An inaccessible handoff must not defer revocation of another one.
+                    continue
 
     def _purge(self):
         now = time.time()
@@ -251,6 +309,7 @@ class UnrealJobs:
             with self.db:
                 self.db.execute('DELETE FROM parts WHERE id=?', (uid,))
                 self.db.execute('DELETE FROM links WHERE id=?', (uid,))
+                self.pending.discard(uid)
         return live
 
     def expire(self):
@@ -350,7 +409,7 @@ class UnrealJobs:
                 return self._receipt(job)
             folder = self._folder(uid, create=True)
             # A crash after this commit must never resend the editor mutation.
-            job.update(staged=True, state='unknown', message='Check this job in the editor before continuing.')
+            job.update(staged=True, submitted=time.time(), state='unknown', message='Check this job in the editor before continuing.')
             with self.db:
                 self._store(job, clear=True)
             try:
@@ -394,9 +453,6 @@ class UnrealJobs:
                 return self._receipt(job)
             if result['state'] in ('pending', 'unknown'):
                 folder = self._folder(uid)
-                require(not (folder / 'approved.flag').exists(), 'Already approved. Check the editor.', 409)
-                with suppress(FileExistsError):
-                    _create(folder / 'cancel.flag', b'cancel')
-                require(not (folder / 'approved.flag').exists(), 'Check approval in the editor.', 409)
+                require(self._request_cancel(folder), 'Already approved. Check the editor.', 409)
                 result['message'] = 'Cancellation requested. Awaiting editor confirmation.'
             return result

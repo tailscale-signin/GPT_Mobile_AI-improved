@@ -2,9 +2,11 @@
 
 #include "Framework/Application/SlateApplication.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/SlateBrush.h"
+#include "Layout/Clipping.h"
 #include "Rendering/DrawElementTypes.h"
+#include "Rendering/DrawElements.h"
 #include "Widgets/SLeafWidget.h"
-#include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
@@ -12,7 +14,6 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
-#include "Widgets/SOverlay.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -120,8 +121,53 @@ static TSharedRef<SWidget> GeometryPreview(const TArray<FVector3f>& Points)
     );
 }
 
-struct FCompare
+// Draw both images into *the same* paint geometry. A changing width on a
+// layout slot can rescale its child, moving the subject under the divider.
+class SFrameComparison final : public SLeafWidget
 {
+public:
+    SLATE_BEGIN_ARGS(SFrameComparison) {}
+        SLATE_ARGUMENT(TSharedPtr<FStudioFrames>, Frames)
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments& Args)
+    {
+        Frames = Args._Frames;
+        Before.DrawAs = After.DrawAs = ESlateBrushDrawType::Image;
+        Before.SetResourceObject(Frames->Get(true));
+        After.SetResourceObject(Frames->Get(false));
+    }
+
+    virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(720, 405); }
+
+    float GetSplit() const { return Split; }
+    void SetSplit(float Value)
+    {
+        Split = FMath::Clamp(Value, 0.0f, 1.0f);
+        Invalidate(EInvalidateWidgetReason::Paint);
+    }
+
+    virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+        FSlateWindowElementList& Elements, int32 LayerId, const FWidgetStyle&, bool) const override
+    {
+        const FVector2f Size(Geometry.GetLocalSize());
+        if (Size.X <= 0 || Size.Y <= 0) return LayerId;
+        if (Split < 1.f)
+            FSlateDrawElement::MakeBox(Elements, LayerId, Geometry.ToPaintGeometry(), &After, ESlateDrawEffect::None, FLinearColor::White);
+        if (Split <= 0.f) return LayerId;
+        const float Edge = Split * Size.X;
+        const FSlateClippingZone Original(Geometry.ToPaintGeometry(FVector2f(Edge, Size.Y), FSlateLayoutTransform()));
+        Elements.PushClip(Original);
+        FSlateDrawElement::MakeBox(Elements, LayerId + 1, Geometry.ToPaintGeometry(), &Before, ESlateDrawEffect::None, FLinearColor::White);
+        Elements.PopClip();
+        if (Split >= 1.f) return LayerId + 1;
+        FSlateDrawElement::MakeBox(Elements, LayerId + 2,
+            Geometry.ToPaintGeometry(FVector2f(2, Size.Y), FSlateLayoutTransform(FVector2f(Edge - 1, 0))),
+            FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, Mint);
+        return LayerId + 2;
+    }
+
+private:
     TSharedPtr<FStudioFrames> Frames;
     FSlateBrush Before;
     FSlateBrush After;
@@ -130,51 +176,24 @@ struct FCompare
 
 static TSharedRef<SWidget> Comparison(const TSharedPtr<FStudioFrames>& Frames)
 {
-    const auto Compare = MakeShared<FCompare>();
-    Compare->Frames = Frames;
-    Compare->Before.SetResourceObject(Frames->Get(true));
-    Compare->After.SetResourceObject(Frames->Get(false));
-    // Clip the original at a movable boundary, keeping both images at full size.
+    const auto Compare = SNew(SFrameComparison).Frames(Frames);
     return SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()
         [
-            SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
-            [
-                SNew(SBox).WidthOverride(720).HeightOverride(405)
-                [
-                    SNew(SOverlay)
-                    + SOverlay::Slot()
-                    [ SNew(SImage).Image_Lambda([Compare]() { return &Compare->After; }) ]
-                    + SOverlay::Slot().HAlign(HAlign_Left)
-                    [
-                        SNew(SBox).HAlign(HAlign_Left).Clipping(EWidgetClipping::ClipToBoundsAlways)
-                        .WidthOverride_Lambda([Compare]() { return FOptionalSize(720.0f * Compare->Split); })
-                        [
-                            SNew(SBox).WidthOverride(720).HeightOverride(405)
-                            [ SNew(SImage).Image_Lambda([Compare]() { return &Compare->Before; }) ]
-                        ]
-                    ]
-                    + SOverlay::Slot().HAlign(HAlign_Left)
-                    [
-                        SNew(SBox).WidthOverride_Lambda([Compare]() { return FOptionalSize(1.0f + 719.0f * Compare->Split); })
-                        .HAlign(HAlign_Right)
-                        [ SNew(SBox).WidthOverride(2)[SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).ColorAndOpacity(Mint)] ]
-                    ]
-                ]
-            ]
+            SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[Compare]
         ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 8)
         [
-            SNew(SSlider).Value_Lambda([Compare]() { return Compare->Split; })
-            .OnValueChanged_Lambda([Compare](float Split) { Compare->Split = Split; })
+            SNew(SSlider).Value_Lambda([Compare]() { return Compare->GetSplit(); })
+            .OnValueChanged_Lambda([Compare](float Split) { Compare->SetSplit(Split); })
             .SliderHandleColor(Mint).ToolTipText(FText::FromString(TEXT("Drag to compare the original scene and the result")))
         ]
         + SVerticalBox::Slot().AutoHeight()
         [
             SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Original"), [Compare]() { Compare->Split = 1; })]
-            + SHorizontalBox::Slot().AutoWidth().Padding(6, 0)[Button(TEXT("Compare"), [Compare]() { Compare->Split = 0.5f; })]
-            + SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Result"), [Compare]() { Compare->Split = 0; })]
+            + SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Original"), [Compare]() { Compare->SetSplit(1); })]
+            + SHorizontalBox::Slot().AutoWidth().Padding(6, 0)[Button(TEXT("Compare"), [Compare]() { Compare->SetSplit(0.5f); })]
+            + SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Result"), [Compare]() { Compare->SetSplit(0); })]
             + SHorizontalBox::Slot().VAlign(VAlign_Center).HAlign(HAlign_Right)[Label(TEXT("Locked 35 mm   /   0 EV   /   1280 × 720"), 9, Muted)]
         ];
 }
@@ -232,6 +251,16 @@ void FReviewWindow::Show(const FReviewState& State, TFunction<void(EReviewAction
     };
     if (State.bPending)
     {
+        const double Deadline = State.Deadline;
+        Actions->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)
+        [
+            SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 10)).ColorAndOpacity(Muted)
+                .Text_Lambda([Deadline]()
+                {
+                    const int32 Remaining = FMath::Max(0, FMath::CeilToInt(static_cast<float>(Deadline - FPlatformTime::Seconds())));
+                    return FText::FromString(FString::Printf(TEXT("Review expires in %02d:%02d"), Remaining / 60, Remaining % 60));
+                })
+        ];
         Add(TEXT("Decline"), EReviewAction::Decline, false);
         Add(TEXT("Allow once"), EReviewAction::Approve, true);
     }

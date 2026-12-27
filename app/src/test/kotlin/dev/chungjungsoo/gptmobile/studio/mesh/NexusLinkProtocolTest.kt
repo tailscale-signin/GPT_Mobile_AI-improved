@@ -114,4 +114,24 @@ class NexusLinkProtocolTest {
             assertThrows(IllegalArgumentException::class.java) { pending.receive(invalid) }
         }
     }
+
+    @Test
+    fun staleReceiptsCannotReviveUploadsOrGrantFramesBeforeApproval() {
+        val capture = job.copy(plan = job.plan.copy(capture = true))
+        val uploading = capture.receive(capture.response("uploading", 32))
+        assertThrows(IllegalArgumentException::class.java) { uploading.receive(capture.response("uploading", 31)) }
+        for (state in listOf("cancelled", "pending", "unknown", "failed", "importing", "undone")) {
+            assertThrows(IllegalArgumentException::class.java) { capture.receive(capture.response(state, capture = true)) }
+        }
+        for (state in listOf("cancelled", "declined", "saved", "undone", "review", "importing", "failed")) {
+            val blocked = capture.receive(capture.response(state))
+            assertThrows(IllegalArgumentException::class.java) { blocked.receive(capture.response("pending")) }
+        }
+        val row = MeshRecord(title = "Asset", phase = "done", file = "model.glb")
+        val acquired = capture.copy(sourceId = row.id, created = row.created).receive(capture.response("review", capture = true))
+        assertEquals(acquired, acquired.checkedCheckpoint(row))
+        assertEquals("undone", acquired.receive(capture.response("undone")).receipt?.state)
+        assertThrows(IllegalArgumentException::class.java) { acquired.checkedCheckpoint(row.copy(created = row.created + 1)) }
+        assertThrows(IllegalArgumentException::class.java) { acquired.copy(receipt = requireNotNull(acquired.receipt).copy(id = "other")).checkedCheckpoint(row) }
+    }
 }

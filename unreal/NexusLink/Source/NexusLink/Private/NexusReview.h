@@ -19,6 +19,7 @@ struct FReviewState
     TArray<TPair<FString, FString>> Rows;
     TSharedPtr<FStudioFrames> Frames;
     TArray<FVector3f> Preview;
+    double Deadline = 0;
     bool bPending = false;
     bool bUndo = false;
     bool bSave = false;

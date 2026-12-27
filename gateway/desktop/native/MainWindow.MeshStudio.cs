@@ -90,15 +90,27 @@ public partial class MainWindow
                 if (!Active()) return;
                 if (action == "unreal-test")
                 {
-                    info.Text = value.Flag("online")
-                        ? $"Connected   ·   UE {value.Text("engine")}   ·   {value.Text("project")} / {value.Text("level")}"
-                        : "Open an editor level outside Play mode. Check Nexus Link, Unreal MCP and the selected port.";
+                    if (value.Flag("online"))
+                    {
+                        string selected = value.Text("selection", "");
+                        string target = string.IsNullOrWhiteSpace(selected) ? "No single actor selected" : $"Selected   ·   {selected}";
+                        info.Text = $"Connected   ·   UE {value.Text("engine")}   ·   {value.Text("project")} / {value.Text("level")}\n{target}";
+                    }
+                    else
+                    {
+                        info.Text = value.Text("reason") switch
+                        {
+                            "busy" => "An editor check or transfer is in progress. Try again when it finishes.",
+                            "settings" => "Check Nexus Link settings and enable durable Gateway jobs, then try again.",
+                            _ => "Open a UE 5.9 level outside Play mode. Check the MCP port and wait for Nexus Link to finish loading."
+                        };
+                    }
                     return;
                 }
                 port.Text = value.Text("port", "8000");
                 enabled.IsChecked = value.Flag("enabled");
                 loaded = current = true;
-                info.Text = enabled.IsChecked == true ? "Enabled on this PC. Check the editor before sending." : "New transfers are off.";
+                info.Text = enabled.IsChecked == true ? "Enabled on this PC. Check the editor before sending." : "New transfers are off. Check Unreal for any outstanding request.";
             }
             catch (Exception)
             {
@@ -119,7 +131,7 @@ public partial class MainWindow
         probe.Click += (_, _) => Run(() => Perform("unreal-test"));
         panel.Children.Add(Ui.Actions(save, probe));
         panel.Children.Add(info);
-        panel.Children.Add(Ui.Text("Paired owners can see the project, level and selected actor. Gateway stages files and approved captures locally for up to 24 hours. Unreal project copies remain until removed in the editor.", 13, "MutedBrush"));
+        panel.Children.Add(Ui.Text("Paired owners can see the project, level and selected actor. While Gateway is running, disabling this link asks Unreal to cancel pending reviews. Approved edits stay in the project. Gateway retains staged files and approved captures for up to 24 hours.", 13, "MutedBrush"));
         Run(() => Perform("unreal-settings"));
         return Ui.Card(new Expander { Header = "Nexus Link   ·   Unreal Engine", Content = panel });
     }

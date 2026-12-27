@@ -8,6 +8,8 @@ struct FReview
 {
     int32 Meshes = 0;
     int32 Images = 0;
+    int32 Vertices = 0;
+    int32 Triangles = 0;
     TArray<FVector3f> Preview;
 };
 

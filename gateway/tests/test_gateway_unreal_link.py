@@ -96,6 +96,8 @@ class Editor:
                         return dict(name=name, inputSchema=dict(type='object', properties=fields or {}))
                     if editor.mode == 'flat':
                         value = dict(tools=[tool(TOOLSET + '.' + STATUS), tool(TOOLSET + '.' + SUBMIT, {'JobId': {}})])
+                    elif editor.mode == 'bad-flat':
+                        value = dict(tools=[tool(TOOLSET + '.' + STATUS), tool(TOOLSET + '.' + SUBMIT, {'FilePath': {}})])
                     elif editor.mode == 'missing':
                         value = dict(tools=[tool('Other.execute_python')])
                     elif editor.mode == 'old':
@@ -107,7 +109,18 @@ class Editor:
                 else:
                     name, args = params['name'], params['arguments']
                     if name in ('describe_tools', 'describe_toolset'):
-                        value = dict(structuredContent={'tools': [{'inputSchema': {'properties': {'jobId': {'type': 'string'}}}}]})
+                        param_type = 'number' if editor.mode == 'wrong-type' else 'string'
+                        schema = {'properties': {'jobId': {'type': param_type}}}
+                        if editor.mode == 'wrong-tool':
+                            schema = {'properties': {'filename': {'type': 'string'}}}
+                        if editor.mode == 'wrong-required':
+                            schema['required'] = ['jobId', 'source']
+                        tool = {'name': TOOLSET + '.' + SUBMIT, 'inputSchema': schema}
+                        if editor.mode == 'unrelated-tool':
+                            tool['name'] = TOOLSET + '.' + STATUS
+                        if editor.mode == 'output-only':
+                            tool.update(inputSchema={'properties': {}}, outputSchema=schema)
+                        value = dict(structuredContent={'tools': [tool]})
                     else:
                         if name == 'call_tool':
                             name = args['toolset_name'] + '.' + args['tool_name']
@@ -207,7 +220,8 @@ class UnrealLinkTests(unittest.TestCase):
             with self.assertRaises(ProbeError):
                 LocalEditor(self.editor.port)._exchange('tools/call', params)
         self.assertFalse(self.editor.requests)
-        for mode in ('redirect', 'missing', 'foreign'):
+        for mode in ('redirect', 'missing', 'foreign', 'bad-flat', 'wrong-type', 'wrong-tool',
+                     'wrong-required', 'unrelated-tool', 'output-only'):
             self.editor.mode = mode
             with self.client() as c:
                 self.assertEqual(c.get(BASE + '/status').status_code, 503)
@@ -225,6 +239,87 @@ class UnrealLinkTests(unittest.TestCase):
             self.authorized = False
             self.assertEqual(c.get(BASE + '/status').status_code, 403)
         self.assertFalse(self.editor.submissions)
+
+    def test_runtime_declines_private_or_ambiguous_retention_before_discovery(self):
+        for extra, status in [([('x-melo-private-route', '1')], 403), ([('x-nexus-local-only', 'true')], 403),
+                              ([('x-gateway-conversation-retention', 'full'), ('x-gateway-conversation-retention', 'none')], 400),
+                              ([('x-gateway-conversation-retention', 'none')], 409)]:
+            with self.client() as c:
+                for route in ('', '/v1'):
+                    self.assertEqual(c.get(route + BASE + '/status', headers=extra).status_code, status)
+                    self.assertEqual(c.post(route + JOBS, json=plan(model()), headers=extra).status_code, status)
+        self.assertFalse(self.editor.requests)
+
+    def test_replaying_only_create_never_resets_a_staged_or_cancelled_transfer(self):
+        with self.client() as c:
+            self.upload(c)
+            c.post(JOB + '/submit', json={}).raise_for_status()
+            self.assertEqual(c.post(JOBS, json=plan(model())).json()['state'], 'pending')
+            (self.folder / 'result.json').write_text(json.dumps(dict(id=UID, state='cancelled', saved=False)))
+        with self.client() as c:
+            self.assertEqual(c.post(JOBS, json=plan(model())).json()['state'], 'cancelled')
+            self.assertEqual(c.post(JOB + '/submit', json={}).json()['state'], 'cancelled')
+            self.assertEqual(c.post(JOBS, json=plan(model(), name='Changed')).status_code, 409)
+            foreign = {'X-Gateway-Control-Principal': 'paired:other', 'X-Gateway-Principal-ID': 'paired:other'}
+            self.assertEqual(c.post(JOBS, headers=foreign, json=plan(model())).status_code, 409)
+            self.assertEqual(len(self.editor.submissions), 1)
+
+    def test_crashed_editor_reports_uncertainty_and_late_confirmation_without_resubmit(self):
+        with self.client() as c:
+            self.upload(c)
+            c.post(JOB + '/submit', json={}).raise_for_status()
+        output = self.folder / 'result.json'
+        with self.client() as c:
+            with patch('v14.unreal_jobs.time.time', return_value=time.time() + 750):
+                for state in (None, 'pending', 'importing'):
+                    if state:
+                        output.write_text(json.dumps(dict(id=UID, state=state, saved=False)))
+                    self.assertEqual(c.get(JOB).json()['state'], 'unknown')
+                    self.assertEqual(c.post(JOB + '/submit', json={}).json()['state'], 'unknown')
+                (self.folder / 'approved.flag').write_bytes(b'1')
+                output.write_text(json.dumps(dict(id=UID, state='saved', saved=True)))
+                self.assertTrue(c.get(JOB).json()['saved'])
+            self.assertEqual(len(self.editor.submissions), 1)
+
+    def test_pending_pairing_revocation_cancels_only_unapproved_jobs_across_restart(self):
+        ids = [UID, str(uuid.uuid4()), str(uuid.uuid4())]
+        with self.client() as c:
+            for uid in ids:
+                path = JOBS + '/' + uid
+                c.post(JOBS, json=plan(model(), id=uid)).raise_for_status()
+                c.post(path + '/chunk', json=part(model())).raise_for_status()
+                self.editor.lost = uid == ids[2]
+                c.post(path + '/submit', json={}).raise_for_status()
+        approved = self.folder.parent / ids[1]
+        (approved / 'approved.flag').write_bytes(b'1')
+        jobs = UnrealJobs(self.runtime, lambda _: self.authorized)
+        try:
+            self.assertTrue(jobs.watching())
+            jobs.recheck_pending()
+            self.assertFalse((self.folder / 'cancel.flag').exists())
+            self.authorized = False
+            jobs.recheck_pending()
+            self.assertFalse(jobs.watching())
+            self.assertTrue((self.folder / 'cancel.flag').is_file())
+            self.assertTrue((self.folder.parent / ids[2] / 'cancel.flag').is_file())
+            self.assertFalse((approved / 'cancel.flag').exists())
+        finally:
+            jobs.close()
+
+    def test_disabling_link_requests_cancellation_without_a_phone_poll(self):
+        with self.client() as c:
+            self.upload(c)
+            c.post(JOB + '/submit', json={}).raise_for_status()
+            self.configure(False)
+            marker = self.folder / 'cancel.flag'
+            deadline = time.monotonic() + 6
+            while not marker.is_file() and time.monotonic() < deadline:
+                time.sleep(.02)
+            self.assertTrue(marker.is_file())
+            # A marker alone cannot claim that the editor has cancelled the request.
+            self.assertEqual(c.get(JOB).json()['state'], 'pending')
+            (self.folder / 'result.json').write_text(json.dumps(dict(id=UID, state='cancelled', saved=False)))
+            self.assertEqual(c.get(JOB).json()['state'], 'cancelled')
 
     def test_proxy_paths_and_methods_are_closed(self):
         owner = dict(role='owner', repositories='[]')
@@ -253,7 +348,12 @@ class UnrealLinkTests(unittest.TestCase):
             self.assertEqual(c.post(JOBS, json=plan(model())).status_code, 403)
         supervisor = SimpleNamespace(cfg={'port': 8090, 'bind_host': '127.0.0.1'}, token='test',
             http=SimpleNamespace(request=lambda method, url, **kw: SimpleNamespace(status_code=200, json=lambda: STATUS_INFO)))
-        self.assertNotIn('session', manager_request(supervisor, {'action': 'unreal-test'}))
+        ready = manager_request(supervisor, {'action': 'unreal-test'})
+        self.assertNotIn('session', ready)
+        self.assertEqual(ready['selection'], 'Rock')
+        for code, reason in ((429, 'busy'), (409, 'settings'), (503, 'offline')):
+            supervisor.http.request = lambda *_, **kwargs: SimpleNamespace(status_code=code)
+            self.assertEqual(manager_request(supervisor, {'action': 'unreal-test'}), dict(online=False, reason=reason))
 
     def test_restart_resumes_and_only_one_editor_dispatch(self):
         source = model()

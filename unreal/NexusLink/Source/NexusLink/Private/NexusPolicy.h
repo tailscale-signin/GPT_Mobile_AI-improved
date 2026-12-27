@@ -52,6 +52,19 @@ constexpr bool Integer(double Value, int Lower, int Upper)
     return Value >= Lower && Value <= Upper && Value == static_cast<int>(Value);
 }
 
+// A stale completion must never win merely because the game thread resumed late.
+constexpr bool WithinWindow(double Now, double Deadline)
+{
+    return Now >= 0.0 && Now < Deadline;
+}
+
+// A matched frame must come from the originally reviewed scene. Never capture
+// after an editor stall, a removed handoff, or a subsequent edit to the subject.
+constexpr bool CanCapture(double Now, double Due, bool ApprovalPresent, bool SameLevel, bool SubjectMatches)
+{
+    return ApprovalPresent && SameLevel && SubjectMatches && Now >= Due && WithinWindow(Now, Due + 5.0);
+}
+
 enum class Decision { Wait, Decline, Cancel, Expire, Approve };
 
 constexpr Decision Review(bool Cancelled, bool Declined, bool Expired, bool Bound, bool Approved)

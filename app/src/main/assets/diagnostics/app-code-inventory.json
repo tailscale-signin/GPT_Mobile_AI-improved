@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0095026ad403394c421abf7bb8abec7ffbae4156bb2be46977ca80a26b43376a",
+  "source_digest": "3976f104ee219a9e5df6ce8d76744a873d806bdc842f31a303769d00fd6b0378",
   "file_count": 4730,
-  "indexed_line_count": 845299,
+  "indexed_line_count": 845493,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 986,
-      "indexed_line_count": 189596
+      "indexed_line_count": 189647
     },
     {
       "id": "accessibility_and_localization",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 459,
-      "indexed_line_count": 138459
+      "indexed_line_count": 138552
     },
     {
       "id": "authentication_service",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 126,
-      "indexed_line_count": 13846
+      "indexed_line_count": 13896
     }
   ],
   "files": [
@@ -23775,15 +23775,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/NexusLinkPresenter.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "575f26831de9a0312ad5ed1f6aa9835c9cb03b7ba1b5769f8a7beab92b3d8fb0",
-      "indexed_lines": 209
+      "sha256": "838d451fd052033cd4dc643c4e567551fd86afe2167ab22f7b5136eb7a5c4bde",
+      "indexed_lines": 213
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/NexusLinkResult.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "201eb7d5608b951084e4b0dc59d5dde9c8763bd61b14aeaa14c502a5a8ef69a1",
-      "indexed_lines": 174
+      "sha256": "146792da75d1666bf01c3e257f2c4dda6aa847e4fdcc567921b39bcc43ffc585",
+      "indexed_lines": 221
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/TripoChatCard.kt",
@@ -27226,15 +27226,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/NexusLinkClient.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "f3bc62166dec95f336d6e319f1a064fbd19edb7972e82b7d2ae1e385c995ca73",
-      "indexed_lines": 306
+      "sha256": "2ac7d8dcd1e50b246ee6f6f40100094a907bdf8407c51d582359893d5844013f",
+      "indexed_lines": 341
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/NexusLinkProtocol.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "33e59893f39a56f1c462038ecb81b05ee98ef50bd7abfdc9539bc63486941012",
-      "indexed_lines": 225
+      "sha256": "43984b030e430bc2d547a497d4db775de02ec5f6b639c9cb1f1eb2395366e1a4",
+      "indexed_lines": 240
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/OrbitSample.kt",
@@ -29991,7 +29991,7 @@
       "path": "gateway/desktop/mesh_studio.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c438d8b35794e268491fb39cf0088df700f1c3ef9585162b0e73db61ff74efa2",
+      "sha256": "1e4dd7dc4aacb7171794eb12164db7bcd3b3c3602448cc37a21f5cbe9cbf7794",
       "indexed_lines": 177
     },
     {
@@ -30278,8 +30278,8 @@
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ba6cc6684c19aa065255fc47ece59f16929c4f045a6e4c71b950c162a67d7155",
-      "indexed_lines": 766
+      "sha256": "8c9998f2b7e18c046af2dde348e4c578c7e182024a45e2f28155c0597824c37b",
+      "indexed_lines": 778
     },
     {
       "path": "gateway/desktop/native/MainWindow.NativeGitWorkspace.cs",
@@ -32147,22 +32147,22 @@
       "path": "gateway/v14/unreal_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "02ba5206a881ee1ad640b6cec6b895d8b00e4c9ffecafe67e6e78e12c0ab681a",
-      "indexed_lines": 402
+      "sha256": "b0887d8a40906b8880cbe6898a3e426a6b2a9393adbd75d5ebb699c8b8a2e8a9",
+      "indexed_lines": 458
     },
     {
       "path": "gateway/v14/unreal_mcp.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "49491521a59ec49126c4b0e358fbbc7d4d537713827936a1bef411798bc76a36",
-      "indexed_lines": 346
+      "sha256": "6ddab7f0f47a53e0a5f20df95a24a2e29102db693493302313d20dfb7004c1fa",
+      "indexed_lines": 362
     },
     {
       "path": "gateway/v14/unreal_routes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "97f20a5ea7a81d2c5e1557c23171d77cad7c147467cc813ed9ed31d2b78cb937",
-      "indexed_lines": 137
+      "sha256": "a8f76a0c20247e1299151ce8d20a5137041458cb15712a7bd48ad3016b4c2591",
+      "indexed_lines": 146
     },
     {
       "path": "gateway/v14/usage.py",

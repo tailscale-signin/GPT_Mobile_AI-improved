@@ -63,6 +63,34 @@ private suspend fun File.linkDigest(): String {
     return sha.digest().joinToString("") { "%02x".format(it) }
 }
 
+/**
+ * Resume is an artist action. GET always goes first. Only a missing create with no
+ * prior acknowledgement can reserve the same UUID again. A submit is never replayed here.
+ */
+internal suspend fun recoverLink(
+    transfer: LinkTransfer,
+    verify: suspend () -> Unit,
+    request: suspend (String, JsonObject?) -> JsonObject
+): LinkTransfer {
+    val found = try {
+        request(transfer.path, null)
+    } catch (failure: StudioHttpFailure) {
+        if (failure.code != 404 || transfer.receipt != null) throw failure
+        verify()
+        currentCoroutineContext().ensureActive()
+        return transfer.receive(request("$LINK_ROUTE/jobs", transfer.wire()))
+    }
+    val current = transfer.receive(found)
+    if (current.receipt?.state == "uploading") verify()
+    return current
+}
+
+// Retain progress on long uploads without forcing a disk sync for every 256 KiB chunk.
+internal fun LinkTransfer.shouldCheckpoint(lastOffset: Int): Boolean {
+    val status = receipt ?: return true
+    return status.state != "uploading" || status.offset == bytes || status.offset - lastOffset >= 4 * 1024 * 1024
+}
+
 /** Resume only a positive uploading acknowledgement for this UUID. Never reissue a lost submit. */
 internal suspend fun uploadLink(
     file: File,
@@ -184,9 +212,7 @@ internal class NexusLinkClient(
                 journal(row).openRead().use { input ->
                     require(input.channel.size() in 1L..65536L)
                     val saved = linkJson.decodeFromString(LinkTransfer.serializer(), input.readBytes().decodeToString())
-                    require(saved.sourceId == row.id && saved.created == row.created)
-                    saved.wire()
-                    saved
+                    saved.checkedCheckpoint(row)
                 }
             } catch (_: FileNotFoundException) {
                 null
@@ -242,21 +268,27 @@ internal class NexusLinkClient(
     suspend fun resume(row: MeshRecord, transfer: LinkTransfer, changed: suspend (LinkTransfer) -> Unit) =
         exclusive(row, transfer.id) {
             val client = bind(row, transfer.gateway)
-            val current = transfer.receive(client.json(transfer.path, limit = 32768))
-            if (current.receipt?.state == "uploading") verifyEditor(row, current)
+            val current = recoverLink(transfer, {
+                verifyEditor(row, transfer)
+                // A missing create will be retried with the original digest and exact reviewed settings.
+                if (transfer.receipt == null) check(library.artifact(row).linkDigest() == transfer.sha256) { ASSET_CHANGED }
+            }) { path, body -> client.json(path, body, 32768) }
             advance(row, current, client, changed)
         }
 
     private suspend fun advance(row: MeshRecord, staged: LinkTransfer, client: StudioTransport, changed: suspend (LinkTransfer) -> Unit) {
         record(row, staged)
         changed(staged)
+        var persisted = staged.receipt?.offset ?: 0
         uploadLink(
             library.artifact(row),
             staged,
             { path, body -> client.json(path, body, 32768) }
         ) {
-            // The server owns the cursor. Avoid fsync for each chunk.
-            if (it.receipt?.state != "uploading") record(row, it)
+            if (it.shouldCheckpoint(persisted)) {
+                record(row, it)
+                persisted = it.receipt?.offset ?: persisted
+            }
             changed(it)
         }
     }
@@ -270,6 +302,7 @@ internal class NexusLinkClient(
             client.json(job.path, limit = 32768)
         }
         val next = job.receive(doc)
+        authorize(row)
         if (next != job) record(row, next)
         next
     }
@@ -283,6 +316,8 @@ internal class NexusLinkClient(
             response.studioBytes(MAX_FRAME)
         }
         validateLinkPng(data)
+        // Permissions or room ownership can change during the download.
+        authorize(row)
         if (attach) {
             check(library.artifact(row).linkDigest() == job.sha256) { ASSET_CHANGED }
             authorize(row)

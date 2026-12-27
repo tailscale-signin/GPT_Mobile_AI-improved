@@ -123,7 +123,7 @@ static bool WriteNew(const FString& Path, const void* Data, DWORD Length)
     return bOk;
 }
 
-TSharedPtr<FJsonObject> ReadRequest(const FString& Id, const FString& Session)
+TSharedPtr<FJsonObject> ReadRequest(const FString& Id, const FString& Session, TArray<uint8>& Original)
 {
     FString Path;
     TArray<uint8> Bytes;
@@ -134,6 +134,7 @@ TSharedPtr<FJsonObject> ReadRequest(const FString& Id, const FString& Session)
     TSharedPtr<FJsonObject> Plan;
     const auto Reader = TJsonReaderFactory<>::Create(FString(Decoded.Length(), Decoded.Get()));
     if (!FJsonSerializer::Deserialize(Reader, Plan) || !Plan.IsValid() || !Validate(*Plan, Id, Session)) return nullptr;
+    Original = MoveTemp(Bytes);
     return Plan;
 }
 
@@ -164,17 +165,35 @@ FPayload ReadSource(const FString& Id, const FString& ExpectedDigest, int32 Expe
     return Payload;
 }
 
+static bool RegularFile(const FString& Path)
+{
+    const DWORD Attr = ::GetFileAttributesW(*Path);
+    return Attr != INVALID_FILE_ATTRIBUTES && !(Attr & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+}
+
 bool Cancelled(const FString& Id)
 {
     FString Path;
-    return !Directory(Id, Path) || !Missing(Path / TEXT("cancel.flag"));
+    // Cleanup can remove the staged inputs before the job directory itself.
+    return !Directory(Id, Path) || !Missing(Path / TEXT("cancel.flag")) ||
+        !RegularFile(Path / TEXT("request.json")) || !RegularFile(Path / TEXT("source.glb"));
 }
 
-bool Claim(const FString& Id)
+bool Approved(const FString& Id)
 {
     FString Path;
-    return Directory(Id, Path) && Missing(Path / TEXT("cancel.flag")) &&
-        WriteNew(Path / TEXT("approved.flag"), "1", 1) && Missing(Path / TEXT("cancel.flag"));
+    return !Cancelled(Id) && Directory(Id, Path) && RegularFile(Path / TEXT("approved.flag"));
+}
+
+bool Claim(const FString& Id, const TArray<uint8>& Original)
+{
+    FString Path;
+    TArray<uint8> Current;
+    // Bind approval to exactly the plan reviewed in Slate. Never re-parse a changed
+    // request or replace the source snapshot verified by the worker.
+    return Directory(Id, Path) && Read(Path / TEXT("request.json"), 4096, Current) &&
+        Current == Original && !Cancelled(Id) && WriteNew(Path / TEXT("approved.flag"), "1", 1) &&
+        Approved(Id);
 }
 
 static bool PublishAtomic(const FString& Id, const TCHAR* Leaf, const void* Data, DWORD Size, bool bReplace)
@@ -197,7 +216,7 @@ bool Publish(const FString& Id, const FString& Receipt)
 
 bool PublishFrame(const FString& Id, bool bBefore, const TArray64<uint8>& Png)
 {
-    return Png.Num() > 0 && Png.Num() <= 8 * 1024 * 1024 &&
+    return Png.Num() > 0 && Png.Num() <= 8 * 1024 * 1024 && Approved(Id) &&
         PublishAtomic(Id, bBefore ? TEXT("before.png") : TEXT("after.png"), Png.GetData(), static_cast<DWORD>(Png.Num()), false);
 }
 }

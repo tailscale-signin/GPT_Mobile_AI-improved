@@ -136,8 +136,8 @@ def manager_request(supervisor, payload):
         response = supervisor.http.request('GET', base + 'unreal/status', **kwargs)
         if response.status_code == 200:
             status = response.json()
-            return {key: status[key] for key in ('online', 'project', 'level', 'engine')}
-        return dict(online=False)
+            return {key: status[key] for key in ('online', 'project', 'level', 'engine', 'selection')}
+        return dict(online=False, reason={429: 'busy', 409: 'settings'}.get(response.status_code, 'offline'))
     path = 'models' if action == 'models' else 'jobs'
     body = None
     if action not in ('models', 'jobs'):

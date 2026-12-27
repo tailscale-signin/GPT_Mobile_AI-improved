@@ -19,6 +19,13 @@ bool FNexusStudioHandoffTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Windows SHA256 provider"), Hash,
         FString(TEXT("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")));
 
+    const FString InvalidId = TEXT("../no_job");
+    TArray<uint8> Original;
+    TestFalse(TEXT("Reject invalid inbox before reading"), ReadRequest(InvalidId, Session, Original).IsValid());
+    TestTrue(TEXT("Unavailable handoff fails closed"), Cancelled(InvalidId));
+    TestFalse(TEXT("Cannot claim unavailable handoff"), Claim(InvalidId, Known));
+    TestFalse(TEXT("No approval for invalid inbox"), Approved(InvalidId));
+
     const auto Plan = MakeShared<FJsonObject>();
     Plan->SetStringField(TEXT("id"), Id);
     Plan->SetStringField(TEXT("session"), Session);
@@ -38,6 +45,9 @@ bool FNexusStudioHandoffTest::RunTest(const FString& Parameters)
         Plan->SetStringField(TEXT("target"), Target);
         TestTrue(TEXT("Supported target"), Validate(*Plan, Id, Session));
     }
+    Plan->SetStringField(TEXT("target"), TEXT("Mobile"));
+    TestFalse(TEXT("Case-sensitive target"), Validate(*Plan, Id, Session));
+    Plan->SetStringField(TEXT("target"), TEXT("mobile"));
     TestFalse(TEXT("Wrong session"), Validate(*Plan, Id, TEXT("11111111111111111111111111111111")));
     TestFalse(TEXT("Wrong job"), Validate(*Plan, TEXT("d1a1beef-5151-4453-bfca-7a5b741c01ab"), Session));
     Plan->SetStringField(TEXT("source"), TEXT("unexpected"));
@@ -68,7 +78,7 @@ bool FNexusStudioHandoffTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Upper byte bound"), Validate(*Plan, Id, Session));
     Plan->SetStringField(TEXT("name"), TEXT("../device"));
     TestFalse(TEXT("Unsafe name"), Validate(*Plan, Id, Session));
-    const FString Rejected = UNexusStudioToolset::SubmitStudioJob(TEXT("../no_job"));
+    const FString Rejected = UNexusStudioToolset::SubmitStudioJob(InvalidId);
     TSharedPtr<FJsonObject> Result;
     if (TestTrue(TEXT("Tool returns JSON"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Rejected), Result) && Result.IsValid()))
     {

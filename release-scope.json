@@ -1936,11 +1936,13 @@
       "NexusShot.h",
       "NexusStudio.cpp",
       "NexusStudio.h",
-      "NexusStudioToolset.h"
+      "NexusStudioToolset.h",
+      "NexusGeometry.h"
     ],
     "unreal/NexusLink/Tests": [
       "NexusHandoff.cpp",
-      "NexusRecipe.cpp"
+      "NexusRecipe.cpp",
+      "NexusGeometry.cpp"
     ],
     "app/src/main": [
       "AndroidManifest.xml"

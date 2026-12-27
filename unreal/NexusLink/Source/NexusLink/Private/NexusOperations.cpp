@@ -3,6 +3,7 @@
 #include "NexusRecipe.h"
 #include "NexusShot.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/ActorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
@@ -51,6 +52,10 @@ struct FPlacement
     FTransform Initial = FTransform::Identity;
     FTransform Applied = FTransform::Identity;
     TArray<TWeakObjectPtr<UMaterialInterface>> Materials;
+    TArray<TWeakObjectPtr<UMaterialInterface>> Overrides;
+    TArray<TWeakObjectPtr<UActorComponent>> Components;
+    TArray<FName> Tags;
+    bool bHidden = false;
     FGuid Guid;
     FString Label;
     bool bInitiallyCollides = true;
@@ -240,17 +245,29 @@ static bool SnapshotMatches(const FPlacement& P)
     const AStaticMeshActor* Actor = P.Actor.Get();
     if (!Actor || !P.AppliedMesh.IsValid() || !CanEdit(Actor->GetLevel()) || Actor->GetActorGuid() != P.Guid ||
         Actor->GetActorLabel() != P.Label || Actor->GetAttachParentActor() || Actor->IsLockLocation() ||
+        Actor->Tags != P.Tags || Actor->IsHidden() != P.bHidden ||
         !Actor->GetActorTransform().Equals(P.Applied) || Actor->GetActorEnableCollision() != P.bAppliedCollision)
         return false;
     auto* Component = Actor->GetStaticMeshComponent();
     if (!Component || Component->GetStaticMesh() != P.AppliedMesh.Get() || Component->GetNumMaterials() != P.Materials.Num())
         return false;
+    if (Actor->GetComponents().Num() != P.Components.Num() || Component->OverrideMaterials.Num() != P.Overrides.Num())
+        return false;
+    for (const auto& Part : P.Components)
+        if (!Part.IsValid() || !Actor->GetComponents().Contains(Part.Get())) return false;
+    for (int32 I = 0; I < P.Overrides.Num(); ++I)
+        if (P.Overrides[I].IsStale() || P.Overrides[I].Get() != Component->OverrideMaterials[I].Get()) return false;
     for (int32 I = 0; I < P.Materials.Num(); ++I)
-        if (P.Materials[I].Get() != Component->GetMaterial(I)) return false;
+        if (P.Materials[I].IsStale() || P.Materials[I].Get() != Component->GetMaterial(I)) return false;
     TArray<AActor*> Attached;
     Actor->GetAttachedActors(Attached);
     return Attached.IsEmpty();
 }
+}
+
+bool StudioPlacementUnchanged()
+{
+    return Operations::Last && Operations::SnapshotMatches(*Operations::Last);
 }
 
 void ForgetStudioPlacement()
@@ -276,6 +293,9 @@ bool UndoStudioPlacement(FString& OutError)
         Actor->SetActorTransform(Last->Initial);
         Actor->SetActorEnableCollision(Last->bInitiallyCollides);
         Actor->MarkPackageDirty();
+        if (!Actor->GetActorTransform().Equals(Last->Initial) ||
+            Actor->GetActorEnableCollision() != Last->bInitiallyCollides || Component->GetStaticMesh() != Last->OriginalMesh.Get())
+            return Fail(OutError, TEXT("The original actor could only be partially restored. Inspect the level."));
     }
     else if (!Actor->GetWorld()->EditorDestroyActor(Actor, true))
         return Fail(OutError, TEXT("Could not remove the new actor."));
@@ -332,6 +352,8 @@ bool ApplyStudioPlan(const FJsonObject& Plan, const TArray<UObject*>& Assets, AA
         bEligible &= Material && (Material->GetBlendMode() == BLEND_Opaque || Material->GetBlendMode() == BLEND_Masked);
     }
     const Recipe::Budget Budget = Recipe::Limits(Profile, bEligible);
+    if (Profile == Recipe::Profile::Desktop && !bEligible)
+        OutReport += TEXT("Nanite unavailable for this renderer or material. Using three conventional LODs.\n");
     if (!ConfigureMaterials(Mesh, Plan, Folder, OutAdditionalAssets, OutReport, OutError) ||
         !PrepareGeometry(Mesh, Tools, Budget, Plan, OutReport, OutError)) return false;
     ProfileAssets(Mesh, Assets, Budget, OutReport);
@@ -375,16 +397,21 @@ bool ApplyStudioPlan(const FJsonObject& Plan, const TArray<UObject*>& Assets, AA
         if (Attached.Num()) return Fail(OutError, TEXT("A replacement cannot move attached actors."));
         auto* Component = Subject->GetStaticMeshComponent();
         UStaticMesh* Old = Component->GetStaticMesh();
-        for (int32 I = 0; I < Component->GetNumMaterials(); ++I)
+        // Explicit overrides can be identical to the old default, yet still mask a new material.
+        // Check every populated override, including any stale slot outside the visible range.
+        for (int32 I = 0; I < Component->OverrideMaterials.Num(); ++I)
         {
-            if (Component->GetMaterial(I) == Old->GetMaterial(I)) continue;
+            if (!Component->OverrideMaterials[I]) continue;
             if (!Old->GetStaticMaterials().IsValidIndex(I) || !Mesh->GetStaticMaterials().IsValidIndex(I) ||
+                Old->GetStaticMaterials()[I].MaterialSlotName.IsNone() ||
                 Old->GetStaticMaterials()[I].MaterialSlotName != Mesh->GetStaticMaterials()[I].MaterialSlotName)
                 return Fail(OutError, TEXT("An existing material override has no matching slot. Review it manually."));
             const int32 Slot = Plan.GetIntegerField(TEXT("slot"));
             if (Plan.GetIntegerField(TEXT("roughness")) >= 0 && (Slot == -1 || Slot == I))
                 return Fail(OutError, TEXT("An actor override would mask the approved material edit."));
         }
+        if (Old->IsCompiling())
+            return Fail(OutError, TEXT("The selected mesh is still compiling. Wait for it to finish and review again."));
     }
     FScopedTransaction Change(NSLOCTEXT("NexusLink", "StudioPlacement", "Apply Nexus Link placement"));
     Level->Modify();
@@ -423,6 +450,22 @@ bool ApplyStudioPlan(const FJsonObject& Plan, const TArray<UObject*>& Assets, AA
     }
     if (Plan.GetStringField(TEXT("collision")) == TEXT("none")) Subject->SetActorEnableCollision(false);
     Subject->MarkPackageDirty();
+    if (bReplace)
+    {
+        UStaticMesh* Previous = Record->OriginalMesh.Get();
+        const int32 OldTris = Previous->GetNumTriangles(0);
+        const int32 NewTris = Mesh->GetNumTriangles(0);
+        OutReport += FString::Printf(TEXT("Replacement LOD0 triangles %d to %d, slots %d to %d, mesh resources %.2f to %.2f MiB.\n"),
+            OldTris, NewTris, Previous->GetStaticMaterials().Num(), Mesh->GetStaticMaterials().Num(),
+            Previous->GetResourceSizeBytes(EResourceSizeMode::Exclusive) / 1048576.,
+            Mesh->GetResourceSizeBytes(EResourceSizeMode::Exclusive) / 1048576.);
+        if (Plan.GetStringField(TEXT("collision")) != TEXT("none") && !Subject->GetActorEnableCollision())
+            OutReport += TEXT("Collision geometry built. The selected actor still has collision disabled.\n");
+    }
+    Record->Tags = Subject->Tags;
+    Record->bHidden = Subject->IsHidden();
+    for (auto* Part : Subject->GetComponents()) Record->Components.Add(Part);
+    for (const auto& Override : Component->OverrideMaterials) Record->Overrides.Add(Override.Get());
     Record->Actor = Subject;
     Record->Guid = Subject->GetActorGuid();
     Record->Label = Subject->GetActorLabel();

@@ -211,15 +211,30 @@ internal data class LinkTransfer(
         }
     }
 
-    fun receive(doc: JsonObject): LinkTransfer {
-        val next = linkJson.decodeFromJsonElement(LinkReceipt.serializer(), doc)
-        require(next.id == id && next.offset in 0..bytes)
+    fun receive(doc: JsonObject): LinkTransfer = receive(linkJson.decodeFromJsonElement(LinkReceipt.serializer(), doc))
+
+    private fun receive(next: LinkReceipt): LinkTransfer {
+        require(next.id == id && next.offset in (receipt?.offset ?: 0)..bytes)
         require(next.state in listOf("uploading", "pending", "importing", "review", "saved", "undone", "declined", "cancelled", "failed", "unknown"))
         require(next.message.length <= 256 && next.report.length <= 4096)
         require(next.saved == (next.state == "saved"))
-        require(!next.before && !next.after || plan.capture)
+        require(!next.before && !next.after || plan.capture && next.complete)
+        // Never revive an old upload or reopen an already-saved/declined job from a stale response.
         if (next.state == "uploading") require(receipt == null || receipt.state == "uploading")
+        when (receipt?.state) {
+            "saved", "cancelled", "declined", "undone" -> require(next.state == receipt.state)
+            "failed" -> require(next.state == "failed" || next.state == "undone")
+            "review" -> require(next.complete || next.state == "undone")
+            "importing" -> require(next.state != "pending")
+        }
         if (next.waiting || next.complete) require(next.offset == bytes)
         return copy(receipt = next)
+    }
+
+    fun checkedCheckpoint(row: MeshRecord): LinkTransfer {
+        require(sourceId == row.id && created == row.created)
+        wire()
+        if (receipt != null) copy(receipt = null).receive(receipt)
+        return this
     }
 }

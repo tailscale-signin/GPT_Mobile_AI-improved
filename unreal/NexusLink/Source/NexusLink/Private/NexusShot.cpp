@@ -61,9 +61,10 @@ bool CreateReviewShot(AActor* Subject, const FString& Folder, bool bOrbit, TArra
     Scene->SetDisplayRate(FFrameRate(Recipe::FrameRate, 1));
     Scene->SetPlaybackRange(FFrameNumber(0), Duration, true);
     const FGuid Binding = Scene->AddPossessable(TEXT("Nexus review camera"), ACineCameraActor::StaticClass());
+    if (!Binding.IsValid()) return Abort(TEXT("Cannot allocate the review camera binding."));
     auto* Track = Scene->AddTrack<UMovieScene3DTransformTrack>(Binding);
     auto* Cuts = Cast<UMovieSceneCameraCutTrack>(Scene->AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass()));
-    if (!Binding.IsValid() || !Track || !Cuts) return Abort(TEXT("Cannot create camera tracks."));
+    if (!Track || !Cuts) return Abort(TEXT("Cannot create camera tracks."));
     auto* Transform = Cast<UMovieScene3DTransformSection>(Track->CreateNewSection());
     auto* Cut = Cast<UMovieSceneCameraCutSection>(Cuts->CreateNewSection());
     if (!Transform || !Cut) return Abort(TEXT("Cannot create camera sections."));
@@ -103,6 +104,11 @@ bool CreateReviewShot(AActor* Subject, const FString& Folder, bool bOrbit, TArra
     Focus.FocusMethod = ECameraFocusMethod::Disable;
     Camera->GetCineCameraComponent()->SetFocusSettings(Focus);
     Sequence->BindPossessableObject(Binding, *Camera, Subject->GetWorld());
+    if (Sequence->FindBindingFromObject(Camera, Subject->GetWorld()) != Binding)
+    {
+        Subject->GetWorld()->EditorDestroyActor(Camera, true);
+        return Abort(TEXT("The camera binding did not resolve in this level."));
+    }
     FAssetRegistryModule::AssetCreated(Sequence);
     Sequence->MarkPackageDirty();
     Camera->MarkPackageDirty();

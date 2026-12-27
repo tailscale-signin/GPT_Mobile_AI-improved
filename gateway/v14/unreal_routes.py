@@ -33,16 +33,23 @@ def install_unreal_routes(app, runtime, authorized, factory=UnrealJobs):
                 service = factory(runtime, authorized)
             return service
 
-    def cleanup():
+    def cleanup(expire):
         if service is not None or UnrealJobs.path(runtime).is_file():
-            current().expire()
+            jobs = current()
+            if expire:
+                jobs.expire()
+            jobs.recheck_pending()
 
     async def sweep():
         # An optional journal failure must never block Gateway startup or ordinary chat.
+        # Only wake a worker between expiry scans while an Editor decision is outstanding.
+        ticks = 0
         while True:
-            with suppress(*STORAGE_ERRORS, ImageError):
-                await state_to_thread(state, cleanup)
-            await asyncio.sleep(60)
+            if ticks == 0 or (service is not None and service.watching()):
+                with suppress(*STORAGE_ERRORS, ImageError):
+                    await state_to_thread(state, cleanup, ticks == 0)
+            ticks = (ticks + 1) % 30
+            await asyncio.sleep(2)
 
     @asynccontextmanager
     async def lifespan(application):
@@ -70,7 +77,9 @@ def install_unreal_routes(app, runtime, authorized, factory=UnrealJobs):
                 and authorized(owner), 'Use a paired owner device.', 403, 'UNREAL_OWNER_REQUIRED')
         require(not request.url.query and mesh_path(request.url.path.removeprefix('/v1'), request.method),
                 'Unknown Unreal operation.', 404)
-        require(request.headers.get('x-gateway-conversation-retention', 'full') == 'full',
+        # Apply the signed listener's privacy policy again at the runtime boundary.
+        require('x-melo-private-route' not in request.headers and 'x-nexus-local-only' not in request.headers
+                and request.headers.getlist('x-gateway-conversation-retention') in ([], ['full']),
                 'Unreal requires retained local files.', 409, 'UNREAL_RETENTION_REQUIRED')
         require(getattr(runtime, 'GATEWAY_DURABLE_JOBS', True),
                 'Enable durable Gateway jobs for Nexus Link.', 409, 'UNREAL_JOURNAL_DISABLED')

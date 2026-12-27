@@ -10,7 +10,7 @@ struct FNexusImportSummary
 {
     GENERATED_BODY()
 
-    /** idle, importing, translator_unavailable, failed_to_start, empty or review_required. */
+    /** idle, importing, translator_unavailable, failed_to_start, empty, unknown or review_required. */
     UPROPERTY()
     FString State = TEXT("idle");
 

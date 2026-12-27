@@ -27,11 +27,11 @@ Epic’s Unreal MCP has no authentication layer. Do not publish it on a LAN or t
 ## Review a request
 
 - Send a completed GLB from 3D Studio. **Tools → Nexus Link → 3D Studio review...** reopens the current job. One Editor request is active at a time. Close the previous review before submitting another.
-- **Orbit** rotates a bounded local sample of up to 2,048 source vertices for standard float position layouts. This inspection does not create a package or capture the scene. It omits node transforms, materials and sparse accessors.
-- Check the revision name, source size and counts, SHA-256, destination, platform, materials, collision, placement and capture setting. **Decline** or close the pending window to refuse. Changes to level or actor selection invalidate approval. Approval expires after ten minutes. Cancel a pending job from the phone before approval.
+- **Orbit** rotates a bounded local sample of up to 2,048 source vertices for standard float position layouts. This inspection does not create a package or capture the scene. The preview omits node transforms and materials. The counts include repeated mesh nodes. Sparse accessors are unsupported.
+- Check the revision name, source size and counts, SHA-256, destination, platform, materials, collision, placement and capture setting. **Decline** or close the pending window to refuse. Changes to level or actor selection invalidate approval. The countdown shows the remaining time in the ten-minute approval window. Approval rechecks the staged request and file. An import that exceeds its own ten-minute deadline can leave unsaved assets but cannot trigger late placement. Cancel a pending job from the phone before approval.
 - **Allow once** authorizes the displayed import and listed changes. The approved source is retained under Saved/NexusLink/Sources in the project. Interchange imports into /Game/Nexus/Imports followed by the job ID without hyphens. The plugin disables replacement and redirect following. A failed import can leave unsaved assets. Inspect **LogNexusStudio** and Interchange diagnostics before retrying. Never replay an uncertain request.
 - If frame return is enabled, approval permits two 1280 × 720 PNGs from the same level viewport pose with a fixed 35 mm full-frame equivalent lens and manual exposure at 0 EV compensation. These are new scene renders, independent of desktop UI. **Original**, **Compare** and **Result** change the wipe position. If frame return is disabled, the job sends only status and report data. The Editor comparison shows the state at capture time. Gateway permits frame downloads while the receipt is in review or saved.
-- **Undo placement** attempts to reverse the most recent unchanged placement or replacement. Imported assets and any generated camera or sequence remain. A separate **Review save** lists the actual packages. Saving a map or actor package includes all its other edits. Select **No** to leave everything unsaved. Inspect partial saves in Unreal, especially with source control or external actors. Existing Editor autosave and project import scripts remain under project control.
+- **Undo placement** attempts to reverse the most recent unchanged placement or replacement. Imported assets and any generated camera or sequence remain. Changes to the actor transform, material overrides, component set, visibility flag or tags block both placement undo and saving through this review. A separate **Review save** lists the actual packages. Saving a map or actor package includes all its other edits. Select **No** to leave everything unsaved. Inspect partial saves in Unreal, especially with source control or external actors. Existing Editor autosave and project import scripts remain under project control.
 - The local fallback under **Tools → Nexus Link → Import 3D Studio GLB...** uses the file chooser and standard Interchange settings. **Place selected mesh at origin...** acts on a selected imported static mesh after a second confirmation. These actions run independently of remote jobs.
 
 ## What the options do
@@ -42,13 +42,13 @@ Epic’s Unreal MCP has no authentication layer. Do not publish it on a LAN or t
 | Scale and collision | Rebuilds to the requested height in centimetres, checks the result and applies box, convex or no simple collision to the new mesh. |
 | Materials | Reports scalar roughness support by slot. An approved override creates new material instances and verifies the scalar. Keep source roughness if the parent has no matching parameter. |
 | Scene placement | Content Browser only leaves the scene alone. Origin uses the world origin. Surface requires a clear visibility trace on the selected actor. Replace keeps an eligible, unlocked static mesh actor and changes its mesh. |
-| Performance | Reports Editor geometry counts, material and texture observations, and resource size estimates. Profile the cooked project on target hardware for performance decisions. |
+| Performance | Compares LOD0 triangles, slots and resource sizes on replacement. Reports Editor geometry counts, material and texture observations, and resource size estimates. Profile the cooked project on target hardware for performance decisions. |
 | Cinema | A placed subject can receive a six-second, 24 fps orbit or dolly sequence with a new camera and camera cut. |
 | Comparison and frame return | Requires capture approval and a working renderer. An unavailable original stops the import. A failed second image is reported alongside the actual import result. |
 
 ## Input and receipt boundaries
 
-Use trusted static GLB 2.0 assets up to 64 MiB. The Editor expects one JSON chunk up to 4 MiB, one embedded binary buffer and embedded PNG or JPEG buffer views. Required extensions, URI dependencies, morph targets, skins and animation are excluded. Automatic preparation needs one resulting static mesh. Gateway has additional model checks. Metadata checks alone cannot validate every accessor, compressed image or resource cost. Review external models with the [Khronos validator](https://github.com/KhronosGroup/glTF-Validator) first.
+Use trusted static GLB 2.0 assets up to 64 MiB. The Editor expects one JSON chunk up to 4 MiB, one embedded binary buffer and embedded PNG or JPEG buffer views. Use triangle primitives with float positions, up to 500,000 vertices and 500,000 triangles. The reader checks every position and triangle index, including data outside the preview sample. At most 16 images can be embedded, each up to 4096 pixels per side and 20 MiB, with a combined limit of 67,108,864 pixels. Sparse accessors, compressed meshes, required extensions, URI dependencies, morph targets, skins and animation are excluded. Automatic preparation needs one resulting static mesh. Gateway has additional model checks. Metadata checks alone cannot validate every accessor, compressed image or resource cost. Review external models with the [Khronos validator](https://github.com/KhronosGroup/glTF-Validator) first.
 
 The local Gateway uses **NexusLink.NexusStudioToolset.GetStudioStatus** and **SubmitStudioJob**. Submission accepts only the ID of an existing job. The Editor rechecks the plan, source size, SHA-256, session and target. The artist’s buttons own approval, save and undo. **GetLastImportSummary** is a separate read-only summary of the last file-chooser import.
 
@@ -56,11 +56,12 @@ The local Gateway handoff folder is under %LOCALAPPDATA%\NexusLink\Jobs. The Gat
 
 ## Qualification
 
-The host test compiles the exact policy header used by the plugin. Run it from the plugin folder with a C++17 compiler.
+The host tests compile the geometry, approval, camera and optimization policies used by the plugin. Run them from the plugin folder with a C++17 compiler.
 
 ~~~sh
-g++ -std=c++17 -Wall -Wextra -Werror -pedantic Tests/NexusHandoff.cpp -o NexusHandoff
-./NexusHandoff
+for test in NexusGeometry NexusHandoff NexusRecipe; do
+    g++ -std=c++17 -Wall -Wextra -Werror -pedantic "Tests/$test.cpp" -o "/tmp/$test" && "/tmp/$test" || exit 1
+done
 ~~~
 
 In a Development Editor session, use **Automation RunTests NexusLink**. **NexusLink.Import.GlbProfile** checks the GLB container and input policy. **NexusLink.Studio.Handoff** checks the typed request, hash provider, limits and rejected tool input. These tests do not replace the following end-to-end checks.
@@ -68,6 +69,8 @@ In a Development Editor session, use **Automation RunTests NexusLink**. **NexusL
 | Exercise | Expected result |
 | --- | --- |
 | Decline, cancel and change the selected target while waiting | Each request terminates without project import, placement or images. |
+| Change the staged plan after opening the panel, then approve | The changed plan is refused before import. |
+| Revoke the owner while the review is pending and wait for the Gateway check | The Editor cancels the proposal. No approval or image is recorded. |
 | Send an embedded textured prop twice with distinct IDs | Different folders, matching asset logs, no replacement. Reusing the first ID performs no second import. |
 | Try all three profiles and inspect the resulting mesh | Height, LODs or Nanite eligibility, collision and texture caps match the report. |
 | With a supported scalar, edit one slot and leave a second unchanged | Verify both values and confirm the parent remains unchanged. |

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,13 +12,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkComparison
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkConversation
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkDirections
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkSummary
@@ -121,5 +128,24 @@ class NexusLinkUiTest {
         compose.onNodeWithText("dolly · 6 s · 24 fps").performScrollTo()
         compose.onNodeWithText("Off / Off").performScrollTo()
         compose.onNodeWithTag("mesh.link.send").assertDoesNotExist()
+    }
+
+    @Test
+    fun sceneComparisonTracksADragAndResetsWithDoubleTap() {
+        val before = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888).asImageBitmap()
+        val after = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888).asImageBitmap()
+        var paired by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme { Column { LinkComparison(before, if (paired) after else null) } }
+        }
+        compose.onNodeWithText("50%").assertExists()
+        val viewport = compose.onNodeWithTag("mesh.link.comparison")
+        viewport.performTouchInput { swipe(center, Offset(width * .8f, center.y)) }
+        compose.onNodeWithText("80%").assertExists()
+        viewport.performTouchInput { doubleClick() }
+        compose.onNodeWithText("50%").assertExists()
+        compose.runOnIdle { paired = false }
+        compose.onNodeWithTag("mesh.link.split").assertDoesNotExist()
+        viewport.assertDoesNotExist()
     }
 }

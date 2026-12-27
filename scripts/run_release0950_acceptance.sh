@@ -124,7 +124,7 @@ interactive_response_status=${PIPESTATUS[0]}
 # Exercise the packaged JNI recognizer and installed models, including recovery after an invalid figure.
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.util.OfflinePhotoOcrInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/offline-photo-ocr-instrumentation.txt"
 offline_photo_ocr_status=${PIPESTATUS[0]}
-timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#nativeChartKeepsAllViewsAndRespectsDisabledDownloads dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-chart-instrumentation.txt"
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#nativeChartKeepsAllViewsAndRespectsDisabledDownloads,dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#longPdfContainsMultipleRenderablePages dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-chart-instrumentation.txt"
 research_chart_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/ultra-profile-instrumentation.txt"
 ultra_profile_status=${PIPESTATUS[0]}
@@ -585,7 +585,8 @@ for test in (
     'malformedOrOversizedImagesLeaveTheReaderAvailableForTheNextFigure',
 ):
     check_instrumentation(folder / 'offline-photo-ocr-instrumentation.txt', 'dev.chungjungsoo.gptmobile.util.OfflinePhotoOcrInstrumentedTest', test)
-check_instrumentation(folder / 'research-chart-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest', 'nativeChartKeepsAllViewsAndRespectsDisabledDownloads')
+for test in ('nativeChartKeepsAllViewsAndRespectsDisabledDownloads', 'longPdfContainsMultipleRenderablePages'):
+    check_instrumentation(folder / 'research-chart-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest', test)
 for test in ('profileAssignmentsReachTheSamePlanUsedByOrdinaryChat',):
     check_instrumentation(folder / 'ultra-profile-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest', test)
 for name in ('picker-light-200-percent.png', 'picker-dark-rtl-200-percent.png', 'glass-off.png', 'glass-40dp.png', 'glass-stacked.png', 'chat-glass-controls.png'):

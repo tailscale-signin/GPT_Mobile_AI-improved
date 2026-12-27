@@ -217,6 +217,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'github-workspace-isolation-instrumentation.txt': 'presentation/ui/setting/GitHubWorkspaceIsolationInstrumentedTest',
         'offline-photo-ocr-instrumentation.txt': 'util/OfflinePhotoOcrInstrumentedTest',
         'interactive-response-instrumentation.txt': 'presentation/ui/chat/InteractiveResponseInstrumentedTest',
+        'research-chart-instrumentation.txt': 'presentation/ui/research/ResearchReportInstrumentedTest',
         'ultra-profile-instrumentation.txt': 'presentation/ui/setting/UltraProfileInstrumentedTest',
         'voice-entry-instrumentation.txt': 'presentation/ui/voice/VoiceEntryInstrumentedTest',
         'voice-conversation-instrumentation.txt': 'presentation/ui/voice/VoiceConversationInstrumentedTest',
@@ -263,7 +264,15 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                 self.assertEqual('dev.chungjungsoo.gptmobile.' + source.replace('/', '.'), test_class)
                 self.assertTrue(declared)
                 self.assertEqual(len(required), len(set(required)), 'Duplicate required receipt')
-                self.assertCountEqual(declared, required)
+                if name == 'research-chart-instrumentation.txt':
+                    # This is the chart/PDF selection from the larger report suite.
+                    selected = ('nativeChartKeepsAllViewsAndRespectsDisabledDownloads', 'longPdfContainsMultipleRenderablePages')
+                    self.assertTrue(set(selected).issubset(declared))
+                    self.assertCountEqual(selected, required)
+                    selector = f"-e class {','.join(f'{test_class}#{method}' for method in selected)} "
+                    self.assertIn(selector, (self.root / 'scripts/run_release0950_acceptance.sh').read_text())
+                else:
+                    self.assertCountEqual(declared, required)
 
     @staticmethod
     def packets(test_class, methods, omitted=None, skipped=None):

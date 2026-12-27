@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "846787f9123eeb5b51aec88fbe1dbb0851f125d043495cc80904e2a9477e313c",
+  "source_digest": "15879c2e9b91284ddaa0a46f295c77767e8e106cbedbe712dd8cbb1366c02f2b",
   "file_count": 4578,
-  "indexed_line_count": 814620,
+  "indexed_line_count": 814632,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 398,
-      "indexed_line_count": 78583
+      "indexed_line_count": 78590
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 150,
-      "indexed_line_count": 35482
+      "indexed_line_count": 35487
     },
     {
       "id": "mcp_plugins",
@@ -1774,8 +1774,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubActionSchema.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "045b3683fed8409e3e90bb509b2bfa22e0df00d2f4a05dad9feadf045e439df8",
-      "indexed_lines": 239
+      "sha256": "b1dfbb8cf078873874eb0fe802bb5d8faa382636812ca3058ba8ff463c5f1bc9",
+      "indexed_lines": 246
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubAssistantPresentation.kt",
@@ -3930,8 +3930,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "477c981669e037caef5db01c9b2e12aabd6494955e4cd13032ff45e3a43cddd6",
-      "indexed_lines": 2027
+      "sha256": "809aae617ce184bc0b282edc85a3a95957d5fc8f2da06fad503493ac76537282",
+      "indexed_lines": 2032
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",

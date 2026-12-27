@@ -164,6 +164,13 @@ internal object GitHubActionSchema {
         if (tool.name.substringBefore("__") == "repository_graph") return projectGraph(tool, action)
         val operation = GitHubOperationTool.operationName(tool.name) ?: return null
         if (action == "saved_query") return savedQuery(tool)
+        // initialRead hides the optional query contract. Inspect the authorized schema first.
+        val propertiesBeforeProjection = tool.inputSchema["properties"] as? JsonObject ?: return null
+        val discovery = if ("view_query" in propertiesBeforeProjection && "view_cursor" in propertiesBeforeProjection) {
+            "Discover other actions or saved_query."
+        } else {
+            "Discover other actions."
+        }
         val tool = initialRead(tool)
         val original = tool.inputSchema["properties"] as? JsonObject ?: return null
         // A contract with one operation has no selector, so it is already its own projection.
@@ -197,7 +204,7 @@ internal object GitHubActionSchema {
             else -> ""
         }
         return tool.copy(
-            description = "$operation action=$action. Discover other actions or saved_query. Keep revision guards and approvals. Copy continuation_call.$guidance",
+            description = "$operation action=$action. $discovery Keep revision guards and approvals. Copy continuation_call.$guidance",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 put("properties", JsonObject(properties))

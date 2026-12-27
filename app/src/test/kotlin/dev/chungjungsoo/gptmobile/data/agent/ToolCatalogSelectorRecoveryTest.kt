@@ -186,6 +186,39 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(0, coldCalls)
     }
 
+    @Test fun onlyQueryCapableToolsAdvertiseSavedQueriesAndMixedSelectionStaysLocal() = runTest {
+        val pull = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val release = GitHubOperationTool.definition("github_release", "github_release__selected")
+        for ((tool, action) in listOf(pull to "context", release to "list")) {
+            val supported = GitHubActionSchema.project(tool, "saved_query") != null
+            assertEquals(tool.name, tool == pull, supported)
+            val cursor = tool.inputSchema.getValue("properties").jsonObject.getValue("view_cursor").jsonObject
+            assertEquals(tool.name, supported, "view_query" in cursor.getValue("description").toString())
+            val selected = requireNotNull(GitHubActionSchema.project(tool, action))
+            assertEquals(tool.name, supported, "saved_query" in selected.description)
+            assertFalse("view_query" in selected.inputSchema.getValue("properties").jsonObject)
+            assertEquals(selected, GitHubActionSchema.authorized(tool, selected))
+        }
+        val definitions = listOf(pull, release)
+        val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, acquireCold = { _, _ ->
+            error("Local discovery must not acquire a connection")
+        })
+        val available = definitions + catalog.definition
+        val before = catalog.selected(available)
+        val mixed = Json.parseToJsonElement(
+            """{"names":["github_pr__selected","github_release__selected"],"action":"saved_query","catalog_only":true}"""
+        ).jsonObject
+        assertTrue(ToolArgumentValidator.errors(mixed, catalog.definition.inputSchema).isEmpty())
+        val rejected = catalog.execute("mixed-query", mixed)
+        assertTrue(rejected.isError)
+        assertFalse(rejected.dispatched)
+        assertEquals(before, catalog.selected(available))
+        val receipt = requireNotNull(rejected.executionReceipt)
+        assertEquals(JsonPrimitive("TOOL_ARGUMENT_CONSTRAINT_REJECTED"), receipt["reason_code"])
+        val proposal = (rejected.content as ToolResultContent.Json).value.jsonObject.getValue("correction_call").jsonObject
+        assertEquals(JsonObject(mixed - "action"), proposal.getValue("arguments"))
+    }
+
     @Test fun issuedQueriesSettleIndependentlyWithinEveryEffortBudget() = runTest {
         val backend = object : AgentTool {
             override val definition = reader("github")

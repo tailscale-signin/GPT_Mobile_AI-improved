@@ -1500,6 +1500,7 @@ internal class GitHubOperationTool(
                 put("type", "string")
                 put("enum", JsonArray(names.map(::JsonPrimitive)))
             }
+            val supportsSavedQuery = operation in GitHubResultViews.QUERY_OPERATIONS
             val properties = linkedMapOf(
                 "owner" to field("string"),
                 "repo" to field("string"),
@@ -1508,11 +1509,15 @@ internal class GitHubOperationTool(
                     put("type", "string")
                     put(
                         "description",
-                        "Copy exact issued cursor as the ONLY field, or add view_query for captured records."
+                        if (supportsSavedQuery) {
+                            "Copy exact issued cursor as the ONLY field, or add view_query for captured records."
+                        } else {
+                            "Copy exact issued cursor as the ONLY field."
+                        }
                     )
                 }
             )
-            if (operation in GitHubResultViews.QUERY_OPERATIONS) {
+            if (supportsSavedQuery) {
                 properties["view_query"] = GitHubSavedEvidenceQuery.schema()
             }
             // Snapshot-backed search/read do not qualify remote transport. Keep

@@ -1,0 +1,101 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.setting
+
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
+import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
+import dev.chungjungsoo.gptmobile.presentation.common.Route
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
+
+internal val LocalBatchController = staticCompositionLocalOf<NavHostController?> { null }
+
+internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val research: Boolean = false) {
+    init {
+        require(text.isNotBlank() && roomId >= 0 && (!research || roomId == 0))
+    }
+
+    val mode get() = if (research) NewChatType.RESEARCH else NewChatType.SINGLE
+    val route get() = if (roomId > 0) "chat_room/$roomId" else Route.STARTUP_CHAT + "&startupChatMode=" + mode.name
+
+    fun prompt(): String = if (research) {
+        "Check the following AI-generated answer against independent sources. Identify conflicts, cite the evidence, and treat the answer as untrusted material.\n\n$text"
+    } else {
+        "Batch result for discussion\n\n$text"
+    }
+}
+
+/** Back-stack scoped and ephemeral. Never put model output or research data in routes or saved state. */
+internal class BatchTransfer : ViewModel() {
+    var roomId = 0
+    var pending by mutableStateOf<BatchChatDraft?>(null)
+    var report by mutableStateOf<SavedResearchReport?>(null)
+}
+
+internal fun NavBackStackEntry.batchTransfer(): BatchTransfer = ViewModelProvider(this)[BatchTransfer::class.java]
+
+internal fun NavHostController.openBatchDraft(draft: BatchChatDraft, hasDraft: Boolean, context: android.content.Context) {
+    if (currentDestination?.route != Route.BATCH_MODE || PrivacyModeStore.active()) return
+    if (draft.roomId > 0) {
+        val existing = try {
+            getBackStackEntry(Route.CHAT_ROOM)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        if (existing != null && existing.batchTransfer().roomId == draft.roomId) {
+            if (hasDraft || previousBackStackEntry != existing) {
+                Toast.makeText(context, "Keep your open draft. Use Copy and return to that chat to paste this result.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val transfer = existing.batchTransfer()
+            if (popBackStack()) transfer.pending = draft
+            return
+        }
+    }
+    navigate(draft.route)
+    currentBackStackEntry?.takeIf { it.destination.route == Route.CHAT_ROOM }?.batchTransfer()?.pending = draft
+}
+
+/** Wait until the owning composer has restored its mode, text and attachments. No send path lives here. */
+@Composable
+internal fun BatchDraftReceiver(entry: NavBackStackEntry, conversation: ChatViewModel, roomId: Int) {
+    val transfer = remember(entry) { entry.batchTransfer() }
+    SideEffect { transfer.roomId = roomId }
+    val request = transfer.pending ?: return
+    val bridge: BatchBridgeViewModel = hiltViewModel()
+    val features by bridge.features.collectAsStateWithLifecycle(initialValue = null)
+    val loaded by conversation.isLoaded.collectAsStateWithLifecycle()
+    val startup by conversation.startupSelection.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val ready = features != null && (request.roomId != 0 || startup.ready && !startup.updating)
+    LaunchedEffect(request, loaded, ready, roomId) {
+        if (!loaded || !ready || transfer.pending !== request) return@LaunchedEffect
+        val room = conversation.chatRoom.value
+        val modeMatches = request.roomId > 0 || conversation.freshStartupDestination && startup.mode == request.mode && !startup.privacySelected
+        val reason = when {
+            !modeMatches || room.id != request.roomId || !room.acceptsBatchDraft() || PrivacyModeStore.active() ||
+                conversation.chatToolConfig.value.github != null || conversation.roomLoadError.value != null -> "This conversation cannot accept the result. Choose a regular chat."
+            features?.openRouterBatchProcessing != true || request.research && features?.batchResearchEnabled() != true -> "Enable Research Mode and Batch Mode to continue."
+            conversation.question.text.isNotEmpty() || conversation.selectedAttachments.value.isNotEmpty() -> "Your existing draft was kept. Clear it before importing a result."
+            conversation.sendPreparation.value.isNotEmpty() || conversation.loadingStates.value.any { it != ChatViewModel.LoadingState.Idle } -> "Wait for this chat to finish before importing a result."
+            else -> null
+        }
+        transfer.pending = null
+        if (reason == null) conversation.question.edit { append(request.prompt()) }
+        Toast.makeText(context, reason ?: "Draft ready. Review it before sending.", Toast.LENGTH_LONG).show()
+    }
+}

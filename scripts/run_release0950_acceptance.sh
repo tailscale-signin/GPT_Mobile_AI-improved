@@ -132,6 +132,10 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 research_windows_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-chart-instrumentation.txt"
 research_chart_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchResearchPickerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/batch-research-instrumentation.txt"
+batch_research_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchExplorerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/batch-explorer-instrumentation.txt"
+batch_explorer_status=${PIPESTATUS[0]}
 # Require device receipts for suggestion lifecycle and inference diagnostics.
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerPredictionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-prediction-instrumentation.txt"
 composer_prediction_status=${PIPESTATUS[0]}
@@ -317,6 +321,8 @@ if [ "$offline_photo_ocr_status" -ne 0 ]; then exit "$offline_photo_ocr_status";
 if [ "$research_options_status" -ne 0 ]; then exit "$research_options_status"; fi
 if [ "$research_windows_status" -ne 0 ]; then exit "$research_windows_status"; fi
 if [ "$research_chart_status" -ne 0 ]; then exit "$research_chart_status"; fi
+if [ "$batch_research_status" -ne 0 ]; then exit "$batch_research_status"; fi
+if [ "$batch_explorer_status" -ne 0 ]; then exit "$batch_explorer_status"; fi
 if [ "$composer_prediction_status" -ne 0 ]; then exit "$composer_prediction_status"; fi
 if [ "$reply_suggestions_status" -ne 0 ]; then exit "$reply_suggestions_status"; fi
 if [ "$inference_origin_status" -ne 0 ]; then exit "$inference_origin_status"; fi
@@ -684,6 +690,15 @@ for test in (
     'longPdfContainsMultipleRenderablePages',
 ):
     check_instrumentation(folder / 'research-chart-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest', test)
+for test in (
+    'eachPresetRequiresExplicitSelectionAndConfirmation',
+):
+    check_instrumentation(folder / 'batch-research-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchResearchPickerInstrumentedTest', test)
+for test in (
+    'reviewOnlyStagesExplicitlyConfirmedFailuresAtAllSixLevels',
+    'longAnswersProduceReadableMultiplePdfPages',
+):
+    check_instrumentation(folder / 'batch-explorer-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchExplorerInstrumentedTest', test)
 for test in (
     'physicalSpaceInsertsOnceAndSendStaysExplicit',
     'androidImeSpaceInBatchUsesCurrentTurnAndLeavesLaterSpacesAlone',

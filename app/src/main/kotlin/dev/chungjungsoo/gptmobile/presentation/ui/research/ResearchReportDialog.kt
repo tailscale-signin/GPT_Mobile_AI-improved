@@ -163,6 +163,7 @@ internal fun ResearchReportDialog(
                             Text("Research report", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             if (current != null && revision != null && allowFiles) {
                                 IconButton(onClick = { versions = true }) { Icon(Icons.Rounded.History, "Report versions") }
+                                dev.chungjungsoo.gptmobile.presentation.ui.setting.OpenReportInBatch(revision, onDismiss)
                                 ReportDownloads(current.document, revision.id)
                             }
                         }

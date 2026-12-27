@@ -1,0 +1,114 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.setting
+
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34, 36], application = android.app.Application::class)
+class BatchFileExchangeTest {
+    private val fixture = """
+        {"id":"batch-1","status":"completed","results":[
+          {"custom_id":"row-10","error":{"message":"No capacity"}},
+          {"custom_id":"row-3","response":{"body":{"choices":[{"message":{"content":[{"text":"R&D <test>"}]}}]}}},
+          {"custom_id":"row-1","response":{"choices":[{"message":{"content":"123"}}]}},
+          {"custom_id":"row-5","error":"Timeout"}
+        ]}
+    """.trimIndent()
+
+    @Test
+    fun preserveSourceNumbersAndOnlyRecoverKnownFailures() {
+        val rows = batchOutputs(fixture)
+        assertEquals(listOf("row-1", "row-3", "row-5", "row-10"), rows.map { it.id })
+        assertEquals(listOf("123", "R&D <test>", "Timeout", "No capacity"), rows.map { it.text })
+        val originals = mapOf("row-1" to "Keep", "row-5" to "Draft 5", "row-10" to "Draft 10")
+        assertEquals("Draft 5\nDraft 10", failedBatchDraft(rows, originals))
+        assertNull(failedBatchDraft(rows, originals - "row-10"))
+        assertNull(failedBatchDraft(rows, originals + ("row-10" to "a\nb")))
+        assertNull(failedBatchDraft(rows.filterNot { it.failed }, originals))
+        assertTrue(runCatching { batchOutputs(fixture.replace("row-10", "row-1")) }.isFailure)
+    }
+
+    @Test
+    fun plainStringsAndWrappedHttpErrorsStayDistinct() {
+        val rows = batchOutputs(
+            """{"results":[{"custom_id":"row-1","response":"null"},{"custom_id":"row-2","response":{"status_code":429,"body":{"error":{"message":"Rate limited"}}}}]}"""
+        )
+        assertEquals(BatchOutput("row-1", "null", false), rows.first())
+        assertEquals(BatchOutput("row-2", "Rate limited", true), rows.last())
+    }
+
+    @Test
+    fun textAndQuotedCsvPreservePromptBoundaries() {
+        val csv = "\uFEFFindex,prompt\r\n1,\"Hello, \"\"earth\"\"\"\r\n2,\"One\nrequest\"\r\n3,\r\n"
+        val table = batchReadTable(csv.byteInputStream(), "csv")
+        assertEquals(2, table.width)
+        assertEquals(listOf("Hello, \"earth\"", "One request"), table.column(1, true))
+        assertEquals(listOf("1", "2", "3"), table.column(0, true))
+        assertEquals(listOf("Å", "B"), batchReadTable("Å\n \nB".byteInputStream(), "txt").column(0, false))
+        assertTrue(runCatching { batchReadTable("\"unterminated".byteInputStream(), "csv") }.isFailure)
+        assertTrue(runCatching { batchReadTable("x\n".repeat(10_001).byteInputStream(), "txt") }.isFailure)
+    }
+
+    private fun workbook(sheet: String): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            zip.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
+            zip.write(sheet.toByteArray())
+            zip.putNextEntry(ZipEntry("xl/sharedStrings.xml"))
+            zip.write("<sst><si><t>prompt</t></si><si><r><t>Two </t></r><r><t>words</t></r></si></sst>".toByteArray())
+        }
+        return bytes.toByteArray()
+    }
+
+    @Test
+    fun sparseWorksheetAndRichStringsDoNotExecuteFormulas() {
+        val book = workbook(
+            """<worksheet><sheetData>
+               <row><c r="B1" t="s"><v>0</v></c></row>
+               <row><c r="B2" t="s"><v>1</v></c></row>
+               <row><c r="B3" t="inlineStr"><is><t>Third</t></is></c></row>
+               <row><c r="B4"><f>1+1</f><v>2</v></c></row>
+               </sheetData></worksheet>"""
+        )
+        val table = batchReadTable(book.inputStream(), "xlsx")
+        assertTrue(table.fromSheet)
+        assertEquals(emptyList<String>(), table.column(0, false))
+        assertEquals(listOf("Two words", "Third"), table.column(1, true))
+        val illegal = workbook("<!DOCTYPE worksheet><worksheet/>")
+        assertTrue(runCatching { batchReadTable(illegal.inputStream(), "xlsx") }.isFailure)
+    }
+
+    @Test
+    fun exportsPreserveProviderJsonAndEscapeUntrustedDocumentText() {
+        val rows = batchOutputs(fixture)
+        fun export(type: BatchOutputFormat, data: List<BatchOutput> = rows): ByteArray {
+            val output = ByteArrayOutputStream()
+            writeBatchOutputs(fixture, data, type, output)
+            return output.toByteArray()
+        }
+        assertEquals(fixture, export(BatchOutputFormat.JSON).decodeToString())
+        assertTrue(export(BatchOutputFormat.Markdown).decodeToString().contains("R&amp;D &lt;test&gt;"))
+        val csv = export(BatchOutputFormat.CSV, listOf(BatchOutput("row-1", "=SUM(1,2) \"x\"", false)))
+        assertEquals(listOf("'=SUM(1,2) \"x\""), batchReadTable(csv.inputStream(), "csv").column(2, true))
+        val word = mutableMapOf<String, String>()
+        ZipInputStream(export(BatchOutputFormat.Word).inputStream()).use { zip ->
+            while (true) {
+                val name = zip.nextEntry?.name ?: break
+                word[name] = zip.readBytes().decodeToString()
+            }
+        }
+        assertTrue(word.keys.containsAll(listOf("[Content_Types].xml", "_rels/.rels", "word/document.xml")))
+        assertTrue(word.getValue("word/document.xml").contains("R&amp;D &lt;test&gt;"))
+        assertFalse(word.getValue("word/document.xml").contains("<test>"))
+    }
+}

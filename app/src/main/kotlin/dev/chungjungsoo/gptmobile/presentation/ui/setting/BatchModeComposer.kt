@@ -1,18 +1,45 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,15 +47,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
+import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeBlockReason
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
+import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
@@ -51,56 +87,147 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
     val selected = models.firstOrNull { it.id == selectedId }
     var picker by remember(revision) { mutableStateOf(false) }
     var reviewing by remember(revision, state.settings.revision, selected, prompts) { mutableStateOf(false) }
+    var jobs by rememberSaveable(revision) { mutableStateOf(false) }
+    var level by rememberSaveable(revision) { mutableStateOf(2) }
+    val effectiveLevel = level.coerceIn(0, if (features?.ultraIntelligenceEnabled == true) 5 else 4)
+    var editor by remember(revision) { mutableStateOf<Int?>(null) }
     var overflow by remember { mutableStateOf(false) }
-    val count = remember(prompts) { prompts.lineSequence().count { it.isNotBlank() } }
-    val limit = state.settings.batchSize
-    val allowed = blocked == null && state.canSubmitBatch && selected != null && !overflow && count in 1..limit
+    var replacement by remember(revision) { mutableStateOf<String?>(null) }
+    val rows = remember(prompts) { if (prompts.isEmpty()) emptyList() else prompts.lines() }
+    val count = rows.count { it.isNotBlank() }
+    val limit = state.settings.batchSize.coerceIn(1, 1000)
+    val parts = (count + limit - 1) / limit
+    val active = state.batches.count { !it.finished }
+    val allowed = blocked == null && state.canSubmitBatch && selected != null && !overflow && count in 1..MAX_BATCH_DRAFT_ROWS
+    val scroll = rememberLazyListState()
+    val accent = batchAccent()
+    val haptic = LocalHapticFeedback.current
+    val replace: (String) -> Unit = { next ->
+        overflow = next.length > BATCH_MODE_MAX_CHARS || next.lineSequence().count { it.isNotBlank() } > MAX_BATCH_DRAFT_ROWS
+        jobs = false
+        if (!overflow && !state.batchLoading) {
+            vm.editBatchText(next)
+        }
+    }
+    val stage: (String) -> Unit = { next ->
+        if (prompts.isNotBlank() && next != prompts) replacement = next else replace(next)
+    }
     LaunchedEffect(revision, blocked) {
         if (blocked == null && (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt > 900_000)) vm.refreshCatalog()
     }
-    SettingsPanel(state.connection?.name ?: "OpenRouter") {
-        TextButton(onClick = editConnection, enabled = !state.batchLoading) { Text("Connection and routing") }
-        state.batchNotice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        if (blocked != null) {
-            Text(blocked)
-            return@SettingsPanel
-        }
-        Text("Each nonblank line runs as a separate request. Your chat history stays out of the batch.")
-        OutlinedButton(onClick = { picker = true }, enabled = models.isNotEmpty() && !state.catalogLoading && !state.batchLoading, modifier = Modifier.fillMaxWidth().testTag("batch_pick_model")) {
-            Text(selected?.title ?: "Choose a batch model")
-        }
-        selected?.let { BatchPrices(it) }
-        when {
-            state.catalogLoading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            state.catalogError -> Text("Couldn’t load current prices. Refresh the model list to retry.")
-            state.catalogAt != null && models.isEmpty() -> Text("No priced text batch models are available on this connection.")
-            state.catalogAt != null && System.currentTimeMillis() - state.catalogAt > 900_000 -> Text("Refresh model prices before submitting.")
-        }
-        TextButton(onClick = vm::refreshCatalog, enabled = !state.catalogLoading && !state.batchLoading) { Text("Refresh model prices") }
-        OutlinedTextField(
-            value = prompts,
-            onValueChange = {
-                overflow = it.length > BATCH_MODE_MAX_CHARS
-                if (!overflow) vm.editBatchText(it)
-            },
-            modifier = Modifier.fillMaxWidth().testTag("batch_prompts"),
-            label = { Text("One prompt per line") },
-            minLines = 4,
-            maxLines = 10,
-            enabled = !state.batchLoading,
-            isError = overflow || count > limit,
-            supportingText = {
-                Text(
-                    when {
-                        overflow -> "Input too long. Edit the text or paste up to 65,536 characters."
-                        count > limit -> "This connection allows $limit requests. Split the batch or change the batch size in Routing."
-                        else -> "$count of $limit requests"
-                    }
-                )
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            listOf("Create", if (active == 0) "Jobs" else "Jobs  ·  $active").forEachIndexed { index, label ->
+                val current = jobs == (index == 1)
+                Tab(
+                    selected = current,
+                    onClick = { jobs = index == 1 },
+                    modifier = Modifier.weight(1f).testTag(if (index == 0) "batch_create" else "batch_jobs")
+                ) {
+                    Text(label, Modifier.padding(14.dp), color = if (current) accent else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    HorizontalDivider(thickness = if (current) 3.dp else 1.dp, color = if (current) accent else MaterialTheme.colorScheme.outlineVariant)
+                }
             }
-        )
-        Button(onClick = { reviewing = true }, enabled = allowed, modifier = Modifier.fillMaxWidth().testTag("batch_review")) {
-            Text("Review batch")
+        }
+        if (state.batchLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (jobs) {
+            BatchJobs(state, vm, effectiveLevel, features?.openRouterBatchProcessing == true, replace) { jobs = false }
+        } else if (blocked != null) {
+            Column(Modifier.padding(20.dp)) {
+                Text(blocked)
+                TextButton(onClick = editConnection) { Text("Connection and routing") }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = scroll,
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    BatchPanel(
+                        Modifier.testTag("batch_pick_model").clickable(enabled = models.isNotEmpty() && !state.catalogLoading && !state.batchLoading) { picker = true },
+                        hero = true
+                    ) {
+                        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("BATCH MODEL", style = MaterialTheme.typography.labelSmall, color = accent)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(selected?.title ?: "Choose model", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Icon(Icons.Rounded.ExpandMore, null)
+                                }
+                                Text("Text in   /   Text out", style = MaterialTheme.typography.bodySmall)
+                            }
+                            BatchLayerArt()
+                        }
+                        if (state.catalogLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (state.catalogError) Text("Couldn’t load prices. Refresh to retry.")
+                        if (state.catalogAt != null && models.isEmpty()) Text("No priced text batch models available.")
+                        if (state.catalogAt != null && System.currentTimeMillis() - state.catalogAt > 900_000) Text("Refresh model prices before submitting.")
+                    }
+                }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Prompts", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(if (parts <= 1) "$count / $limit" else "$count · $parts jobs", color = accent)
+                        IconButton(onClick = vm::refreshCatalog, enabled = !state.catalogLoading && !state.batchLoading) {
+                            Icon(Icons.Rounded.Refresh, "Refresh model prices")
+                        }
+                    }
+                    BatchPanel(Modifier.testTag("batch_prompts")) {
+                        rows.take(6).forEachIndexed { index, row ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable(enabled = !state.batchLoading) { editor = index }.heightIn(min = 50.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text((index + 1).toString().padStart(2, '0'), color = accent, fontWeight = FontWeight.Bold)
+                                Text(row.ifBlank { "Blank line · skipped" }, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Icon(Icons.Rounded.DragIndicator, "Edit or move prompt")
+                            }
+                            HorizontalDivider()
+                        }
+                        if (rows.size > 6) TextButton(onClick = { editor = -1 }) { Text("Edit all ${rows.size} lines") }
+                        TextButton(onClick = { editor = rows.size }, enabled = !state.batchLoading) { Text("＋   Add prompt") }
+                    }
+                    if (!state.batchLoading) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            TextButton(onClick = { editor = -1 }) { Text("Paste list") }
+                            BatchFileImport(stage)
+                            BatchResearchImport(stage)
+                        }
+                    }
+                }
+                item {
+                    if (!state.batchLoading) {
+                        BatchAssist(
+                            prompts, effectiveLevel, { level = it }, models, selected, stage, { selectedId = it.id },
+                            ultraEnabled = features?.ultraIntelligenceEnabled == true
+                        )
+                    }
+                }
+                item {
+                    Text("Each prompt runs separately, without chat history.", style = MaterialTheme.typography.bodySmall)
+                    state.batchNotice?.let { Text(it, color = accent) }
+                    if (state.batchUnconfirmed) TextButton(onClick = { jobs = true }) { Text("Check jobs before resubmitting") }
+                }
+            }
+            if (overflow || count > MAX_BATCH_DRAFT_ROWS) {
+                Text("Use up to 1,000 requests and 65,536 characters. Edit the list to continue.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+                if (overflow) TextButton(onClick = { overflow = false }) { Text("Keep original draft") }
+            }
+            Button(
+                onClick = {
+                    if (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt !in 0..900_000) vm.refreshCatalog()
+                    else reviewing = true
+                },
+                enabled = allowed,
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8EE8DD), contentColor = Color(0xFF062321)),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 54.dp).testTag("batch_review")
+            ) {
+                Text(if (count == 1) "Review 1 prompt  →" else "Review $count prompts  →", fontWeight = FontWeight.Bold)
+            }
         }
     }
     if (picker && blocked == null) {
@@ -109,29 +236,136 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             picker = false
         }
     }
-    if (reviewing && allowed) {
+    editor?.takeIf { it in -1..rows.size }?.let { index ->
+        BatchPromptEditor(prompts, rows, index, { editor = null }) { value ->
+            replace(value)
+            editor = null
+        }
+    }
+    replacement?.let { next ->
         FadingAlertDialog(
-            onDismissRequest = { reviewing = false },
-            title = { Text("Submit to OpenRouter?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${state.connection?.name} · $count requests")
-                    Text(selected.title)
-                    BatchPrices(selected)
-                    Text("Your account will be billed for actual usage. OpenRouter may keep inputs and results for 30 days.")
-                }
-            },
+            onDismissRequest = { replacement = null },
+            title = { Text("Replace this draft?") },
+            text = { Text("The new list has ${next.lineSequence().count { it.isNotBlank() }} prompts. Your current unsent list will be replaced.") },
             confirmButton = {
-                Button(
-                    onClick = {
-                        reviewing = false
-                        vm.submitBatch(BatchModeReview(revision, state.settings.revision, selected), prompts)
-                    },
-                    modifier = Modifier.testTag("batch_confirm")
-                ) { Text("Submit batch") }
+                TextButton(enabled = !state.batchLoading, onClick = { replace(next); replacement = null }) { Text("Replace draft") }
             },
-            dismissButton = { TextButton(onClick = { reviewing = false }) { Text("Edit") } }
+            dismissButton = { TextButton(onClick = { replacement = null }) { Text("Keep draft") } }
         )
+    }
+    if (reviewing && allowed && selected != null) {
+        BatchReviewSheet(
+            state.connection?.name.orEmpty(), prompts, count, parts, selected, features?.responseNotifications == true,
+            close = { reviewing = false }
+        ) { alerts ->
+            reviewing = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            vm.submitBatch(BatchModeReview(revision, state.settings.revision, selected, parts, alerts, effectiveLevel), prompts)
+            if (vm.state.value.batchLoading) jobs = true
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatchPromptEditor(
+    source: String,
+    rows: List<String>,
+    index: Int,
+    close: () -> Unit,
+    commit: (String) -> Unit
+) {
+    val bulk = index < 0
+    val new = index == rows.size
+    var value by remember { mutableStateOf(if (bulk) source else rows.getOrNull(index).orEmpty()) }
+    var position by remember { mutableStateOf(index) }
+    val candidate = if (bulk) value else rows.toMutableList().apply {
+        if (!new) removeAt(index)
+        add(position, value)
+    }.joinToString("\n")
+    val size = candidate.lineSequence().count { it.isNotBlank() }
+    val fits = candidate.length <= BATCH_MODE_MAX_CHARS && size <= MAX_BATCH_DRAFT_ROWS
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (bulk) "Edit prompt list" else if (new) "Add prompt" else "Edit prompt", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(
+                value, { value = it }, Modifier.fillMaxWidth().testTag("batch_text"),
+                label = { Text("One prompt per line") }, minLines = 3, maxLines = 8, isError = !fits,
+                supportingText = { Text("$size of 1,000 requests · ${candidate.length} / 65,536 characters") }
+            )
+            if (!bulk && !new) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { position-- }, enabled = position > 0) { Text("Move up") }
+                    TextButton(onClick = { position++ }, enabled = position < rows.lastIndex) { Text("Move down") }
+                    Text("Row ${position + 1}")
+                }
+                TextButton(onClick = { commit(rows.filterIndexed { i, _ -> i != index }.joinToString("\n")) }) { Text("Remove prompt") }
+            }
+            Button(onClick = { commit(candidate) }, enabled = fits && (bulk || value.isNotBlank()), modifier = Modifier.fillMaxWidth()) {
+                Text(if (bulk) "Use list" else "Save prompt")
+            }
+            TextButton(onClick = close) { Text("Cancel") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatchReviewSheet(
+    connection: String,
+    prompts: String,
+    count: Int,
+    jobs: Int,
+    model: BatchModeModel,
+    notifications: Boolean,
+    close: () -> Unit,
+    submit: (Boolean) -> Unit
+) {
+    var output by remember { mutableStateOf("512") }
+    var alerts by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        alerts = it
+        denied = !it
+    }
+    val tokens = output.toIntOrNull()?.takeIf { it in 1..1_000_000 }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Review batch", style = MaterialTheme.typography.headlineSmall)
+            Text("$connection · $count requests · $jobs billable " + if (jobs == 1) "job" else "jobs")
+            BatchPanel(hero = true) {
+                Text(model.title, style = MaterialTheme.typography.titleLarge)
+                BatchPrices(model)
+                Text(remember(prompts, model, tokens) { batchForecast(prompts, model, tokens ?: 0) }, Modifier.padding(vertical = 8.dp), color = batchAccent())
+            }
+            OutlinedTextField(
+                output, { if (it.length <= 7 && it.all { digit -> digit.isDigit() }) output = it },
+                label = { Text("Expected output tokens per prompt") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                supportingText = { Text("For the estimate only. Actual usage determines your bill.") }, isError = tokens == null
+            )
+            if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Jobs.")
+            Text("OpenRouter may keep prompts and results for 30 days. Retry history is encrypted on this device for up to 30 recent jobs.", style = MaterialTheme.typography.bodySmall)
+            if (notifications) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(alerts, { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            alerts = enabled
+                        }
+                    })
+                    Text("Notify me when jobs finish")
+                }
+                if (denied) Text("Allow notifications in Android settings or check Jobs manually.")
+            } else {
+                Text("Enable response notifications in settings for background alerts.", style = MaterialTheme.typography.bodySmall)
+            }
+            Button(onClick = { submit(notifications && alerts) }, enabled = tokens != null, modifier = Modifier.fillMaxWidth().testTag("batch_confirm")) {
+                Text(if (jobs == 1) "Submit batch" else "Submit $jobs jobs")
+            }
+            TextButton(onClick = close) { Text("Continue editing") }
+        }
     }
 }
 

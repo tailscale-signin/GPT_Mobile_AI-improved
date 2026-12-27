@@ -106,7 +106,10 @@ fun SetupNavGraph(
                 Box(Modifier.weight(1f)) {
                     SettingsTypographyScope(enabled = isSettingsDestination(currentEntry?.destination?.route)) {
                         val memoryNavigation = androidx.compose.runtime.remember(navController) { MemoryNavigation(navController) }
-                        androidx.compose.runtime.CompositionLocalProvider(LocalMemoryNavigation provides memoryNavigation) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalMemoryNavigation provides memoryNavigation,
+                            dev.chungjungsoo.gptmobile.presentation.ui.setting.LocalBatchController provides navController
+                        ) {
                             AppNavHost(navController, toolConnections, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination, launcherPending)
                         }
                     }
@@ -542,6 +545,7 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
         } else {
             val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel()
             val activeChat by conversation.chatRoom.collectAsStateWithLifecycle()
+            dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchDraftReceiver(it, conversation, activeChat.id)
             val startupReport by it.savedStateHandle.getStateFlow("researchDraftId", "").collectAsStateWithLifecycle()
             if (startupReport.isNotBlank() && it.arguments?.getBoolean("startup") == true) {
                 val handle = it.savedStateHandle

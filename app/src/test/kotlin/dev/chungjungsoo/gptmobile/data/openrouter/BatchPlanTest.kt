@@ -1,0 +1,118 @@
+package dev.chungjungsoo.gptmobile.data.openrouter
+
+import android.app.Application
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34, 36], application = Application::class)
+class BatchPlanTest {
+    private val catalog = listOf(
+        OpenRouterModelItem(
+            "studio/demo:batch",
+            pricing = OpenRouterPricing("0.000002", "0.000005"),
+            architecture = Json.parseToJsonElement("""{"input_modalities":["text"],"output_modalities":["text"]}""").jsonObject
+        )
+    )
+    private val review = BatchModeReview("owner", 7, batchModeModels(catalog).single(), jobs = 2)
+    private val settings = OpenRouterSettings("", batchSize = 2, revision = 7)
+    private val draft = " alpha \n\nbeta\nthird"
+
+    @Test
+    fun eachLevelSubmitsExactlyTheReviewedPartsAndPreservesOriginals() = runBlocking {
+        assertEquals(6, IntelligenceEffort.entries.size)
+        for (level in IntelligenceEffort.entries) {
+            val approved = review.copy(level = level.ordinal)
+            val remaining = mutableListOf<String>()
+            val rows = mutableListOf<List<String>>()
+            dispatchBatchPlan(approved, draft, 2, send = { part ->
+                submitReviewedBatch(approved, part, settings, "owner", catalog, true, false) { model, requests ->
+                    assertEquals("studio/demo", model)
+                    assertEquals(batchOriginals(part).keys.toList(), requests.map { it.customId })
+                    rows.add(requests.map { it.body.getJSONArray("messages").getJSONObject(0).getString("content") })
+                    BatchMeta("receipt-${rows.size}", "validating")
+                }
+            }, accepted = { _, _, left -> remaining.add(left) })
+            assertEquals(listOf(listOf(" alpha ", "beta"), listOf("third")), rows)
+            assertEquals(listOf("third", ""), remaining)
+        }
+    }
+
+    @Test
+    fun interruptionNeverReplaysAcceptedOrUncertainParts() {
+        val attempted = mutableListOf<String>()
+        var pending = draft
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                dispatchBatchPlan(review.copy(jobs = 3), draft, 1, send = {
+                    attempted += it
+                    if (attempted.size > 1) BatchMeta("", "unknown") else BatchMeta("paid", "in_progress")
+                }, accepted = { _, _, left -> pending = left })
+            }
+        }
+        assertEquals(listOf(" alpha ", "beta"), attempted)
+        assertEquals("beta\nthird", pending)
+    }
+
+    @Test
+    fun changedPlanAndOverflowCannotDispatch() {
+        var calls = 0
+        for (invalid in listOf(review.copy(jobs = 1), review.copy(level = 6), review.copy(level = -1))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { dispatchBatchPlan(invalid, draft, 2, { calls++; BatchMeta("job", "paid") }, { _, _, _ -> }) }
+            }
+        }
+        assertEquals(0, calls)
+        assertThrows(IllegalArgumentException::class.java) { batchParts("a\n".repeat(1001), 100) }
+        assertThrows(IllegalArgumentException::class.java) { batchParts("a".repeat(65537), 1) }
+        assertTrue(batchParts("\n   ", 2).isEmpty())
+    }
+
+    @Test
+    fun localRetryRowsAreBoundToAccountAndJobAcrossRecreation() = runBlocking {
+        val vault = object : SecretVault {
+            val files = mutableMapOf<String, ByteArray>()
+            override suspend fun put(secretRef: String, secret: ByteArray) {
+                require(secret.size <= 65536)
+                files[secretRef] = secret.copyOf()
+            }
+            override suspend fun read(secretRef: String) = files[secretRef]?.copyOf()
+            override suspend fun references() = files.keys.toSet()
+            override suspend fun delete(secretRef: String) { files.remove(secretRef) }
+        }
+        val context = RuntimeEnvironment.getApplication()
+        val large = "雪".repeat(65520) + "\n\nlast"
+        BatchFollowUp(context, vault).record("connection", "revision", "job", large, false)
+        val after = BatchFollowUp(context, vault)
+        assertEquals(batchOriginals(large), after.originals("revision", "job"))
+        assertTrue(after.originals("another", "job").isEmpty())
+        assertTrue(after.originals("revision", "another").isEmpty())
+        vault.files.remove(vault.files.keys.last())
+        assertTrue(after.originals("revision", "job").isEmpty())
+    }
+
+    @Test
+    fun processingCountsFailuresAndBoundsRefreshDelay() {
+        val job = BatchMeta("id", "in_progress", totalRequests = 24, completedRequests = 16, failedRequests = 2)
+        assertEquals(18, job.processed)
+        assertFalse(job.finished)
+        assertTrue(job.copy(status = "completed").finished)
+        assertEquals(24, job.copy(completedRequests = Int.MAX_VALUE).processed)
+        assertEquals(8000L, batchRefreshDelay(0, false))
+        assertEquals(60000L, batchRefreshDelay(80, false))
+        assertEquals(90000L, batchRefreshDelay(2, true))
+    }
+}

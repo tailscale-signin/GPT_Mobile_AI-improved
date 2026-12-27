@@ -1,0 +1,113 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.setting
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BatchPreparationTest {
+    @Test fun sixEffortsChangePreparationAndResultReviewWithoutGeneratingExtraRows() {
+        val text = "Name a temple\nName a temple\n NAME a Temple!\nUse previous answer\nRate {subject}\nFix"
+        val plans = mutableSetOf<String>()
+        val summaries = mutableSetOf<String>()
+        assertEquals(6, IntelligenceEffort.entries.size)
+        IntelligenceEffort.entries.forEachIndexed { i, effort ->
+            assertEquals(effort, batchEffort(i))
+            val checks = checkBatch(text, i)
+            assertEquals(6, checks.count)
+            assertEquals(i >= 1, checks.duplicates == listOf(2))
+            assertEquals(i >= 1, checks.similar == listOf(3))
+            assertEquals(i >= 2, checks.example == "name")
+            assertEquals(i >= 3, checks.dependent == listOf(4))
+            assertEquals(i >= 4, checks.placeholders == listOf(5))
+            assertEquals(i >= 5, checks.unclear == listOf(6))
+            val plan = requireNotNull(batchPlannerRequest("Compare caves\r\nand trees", 8, i))
+            assertEquals(1, plan.lines().size)
+            assertTrue(plan.contains("exactly 8 independent prompts"))
+            assertTrue(plan.contains("Compare caves and trees"))
+            assertEquals(effort.isProOrUltra, plan.contains("acceptance criteria"))
+            plans.add(plan)
+            summaries.add(batchResultInsights(text.lines(), i))
+        }
+        assertEquals(6, plans.size)
+        assertEquals(6, summaries.size)
+        assertNull(batchPlannerRequest("empty", 0, 1))
+        assertNull(batchPlannerRequest("  ", 3, 4))
+        assertNull(batchPlannerRequest("oversize", 101, 2))
+    }
+
+    @Test fun fuzzyAndCaseVariantsAreNeverDeletedAndGroupingPreservesOccurrences() {
+        val first = "Write a title for the red wagon"
+        val second = "Write a title for the blue wagon"
+        val text = "$first\nScore it\n$second\n$first"
+        assertEquals(listOf(3), checkBatch(text, 1).similar)
+        assertEquals("$first\nScore it\n$second", cleanBatch(text, true))
+        assertEquals("$first\n$second\n$first\nScore it", groupBatch(text))
+        assertEquals("ABC\nabc", cleanBatch("ABC\nabc\nABC", true))
+        assertEquals("a\nb", cleanBatch("   a\n\n b ", false))
+    }
+
+    @Test fun templateExpansionIsLiteralBoundedAndAllOrNothing() {
+        assertEquals("Name basalt\nName gneiss", expandBatchTemplate("Name", "basalt\n \ngneiss"))
+        assertEquals("été / été", expandBatchTemplate("{subject} / {subject}", "été"))
+        assertNull(expandBatchTemplate("x\ny", "z"))
+        assertNull(expandBatchTemplate("Design", "\n"))
+        assertEquals(65536, expandBatchTemplate("{subject}", "a".repeat(65536))?.length)
+        assertNull(expandBatchTemplate("{subject}{subject}", "a".repeat(32769)))
+        assertNull(expandBatchTemplate("{subject}".repeat(850), "a".repeat(65536)))
+    }
+
+    @Test fun rateProjectionUsesBothPricesAndHandlesBlankInputsAndSmallRates() {
+        val m = BatchModeModel("a/m:batch", "First", "2", "1")
+        val cheaperInput = m.copy(id = "b/m:batch", inputPrice = "0", outputPrice = "2")
+        val invalid = m.copy(inputPrice = "-1")
+        val list = listOf(m, invalid, cheaperInput)
+        assertEquals("≈ USD 0.00012 · ~10 input + 100 output tokens", batchForecast("abcd\n\nabcd", m, 50))
+        assertEquals("Estimate unavailable", batchForecast("x", invalid, 50))
+        assertEquals("Estimate unavailable", batchForecast("x", m, 0))
+        assertTrue(batchForecast("x", m.copy(inputPrice = "0", outputPrice = "0.01"), 1).contains("0.000001"))
+        assertEquals(m, bestBatchRate("hi", list, 100))
+        assertEquals(cheaperInput, bestBatchRate("hi", list, 1))
+        assertNull(bestBatchRate(" ", list, 1))
+    }
+
+    @Test fun encryptedShelfRoundTripsEveryEffortTemplatesAndMultibyteDrafts() = runBlocking {
+        val vault = MemoryVault()
+        val shelf = BatchShelf(vault)
+        val items = IntelligenceEffort.entries.mapIndexed { i, effort ->
+            BatchPreset("Draft $i", if (i == 5) "雪".repeat(65536) else "secret subject", "studio/model:batch", effort, if (i == 0) "Rate {subject}" else null)
+        }
+        items.forEach { shelf.save(it) }
+        assertFalse(vault.rows.keys.any { it.contains("subject") || it.contains("Draft") })
+        assertFalse(items.first().toString().contains("secret subject"))
+        assertEquals(items.toSet(), BatchShelf(vault).list().toSet())
+        items.forEach { shelf.remove(it) }
+        assertTrue(vault.rows.isEmpty())
+    }
+
+    @Test fun interruptedSaveNeverPublishesPartialPrompts() = runBlocking {
+        val vault = MemoryVault(failSecondPage = true)
+        val shelf = BatchShelf(vault)
+        val item = BatchPreset("Long", "雪".repeat(65536), null, IntelligenceEffort.PRO)
+        assertTrue(runCatching { shelf.save(item) }.isFailure)
+        assertTrue(vault.rows.isEmpty())
+        assertTrue(shelf.list().isEmpty())
+    }
+
+    private class MemoryVault(private val failSecondPage: Boolean = false) : SecretVault {
+        val rows = mutableMapOf<String, ByteArray>()
+        override suspend fun put(secretRef: String, secret: ByteArray) {
+            check(secret.size <= 65536)
+            if (failSecondPage && secretRef.endsWith("_1")) error("disk full")
+            rows[secretRef] = secret.copyOf()
+        }
+        override suspend fun read(secretRef: String) = rows[secretRef]?.copyOf()
+        override suspend fun delete(secretRef: String) { rows.remove(secretRef) }
+        override suspend fun references(): Set<String> = rows.keys.toSet()
+    }
+}

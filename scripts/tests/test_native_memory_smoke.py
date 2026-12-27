@@ -225,6 +225,8 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'memory-durability-instrumentation.txt': 'data/memory/MemoryDurabilityInstrumentedTest',
         'startup-content-instrumentation.txt': 'presentation/ui/chat/ChatStartupContentInstrumentedTest',
         'research-chart-instrumentation.txt': 'presentation/ui/research/ResearchReportInstrumentedTest',
+        'batch-research-instrumentation.txt': 'presentation/ui/setting/BatchResearchPickerInstrumentedTest',
+        'batch-explorer-instrumentation.txt': 'presentation/ui/setting/BatchExplorerInstrumentedTest',
         'composer-prediction-instrumentation.txt': 'presentation/ui/chat/ComposerPredictionInstrumentedTest',
         'reply-suggestions-instrumentation.txt': 'presentation/ui/chat/ReplySuggestionsInstrumentedTest',
         'inference-origin-instrumentation.txt': 'presentation/ui/chat/InferenceOriginInstrumentedTest',

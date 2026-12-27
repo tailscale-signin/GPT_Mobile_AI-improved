@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ApiCredentialRotator
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchFollowUp
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchHttpException
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
@@ -22,6 +23,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterKeySnapshot
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterTab
 import dev.chungjungsoo.gptmobile.data.openrouter.account.money
 import dev.chungjungsoo.gptmobile.data.openrouter.account.text
+import dev.chungjungsoo.gptmobile.data.openrouter.dispatchBatchPlan
 import dev.chungjungsoo.gptmobile.data.openrouter.submitReviewedBatch
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterSettingsRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
@@ -50,7 +52,8 @@ class OpenRouterSettingsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val queueCache: dev.chungjungsoo.gptmobile.data.database.dao.OpenRouterBatchCacheDao? = null,
     private val management: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterManagementAccessRepository? = null,
-    private val walletRefresh: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterWalletRefreshCoordinator? = null
+    private val walletRefresh: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterWalletRefreshCoordinator? = null,
+    private val followUp: BatchFollowUp? = null
 ) : ViewModel() {
     private val _state = MutableStateFlow(OpenRouterWorkspaceState())
     val state = _state.asStateFlow()
@@ -570,38 +573,63 @@ class OpenRouterSettingsViewModel @Inject constructor(
             var dispatched = false
             fun current() = _state.value.revision == review.revision && _state.value.connection?.uid == connection.uid
             try {
-                val saved = repository.loadSettings(connection.uid)
-                val features = connections.getFeatureSettings()
-                ensureActive()
-                val live = _state.value
-                check(current() && ticket == attempt && live.unlocked && !live.dirty && !live.stale)
-                check(saved.apiKey == credentials && saved.baseUrl == connection.apiUrl && saved.copy(apiKey = "") == before.settings)
-                check(live.catalogAt == before.catalogAt && !live.catalogError && !live.catalogLoading)
-                val receipt = submitReviewedBatch(
-                    review,
-                    text,
-                    saved,
-                    live.revision,
-                    live.catalog,
-                    features.openRouterBatchProcessing,
-                    features.spendBudget.enforced
-                ) { model, rows ->
-                    val client = OpenRouterBatchClient(
-                        key,
-                        baseUrl = saved.baseUrl,
-                        policy = saved.routing ?: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting(),
-                        noRemoteStorage = saved.noRemoteResponseStorage
-                    )
-                    dispatched = true
-                    client.submit(model = model, requests = rows)
-                }
+                var completed = 0
+                var localIssue = false
+                dispatchBatchPlan(review, text, before.settings.batchSize, send = { part ->
+                    dispatched = false
+                    val saved = repository.loadSettings(connection.uid)
+                    val features = connections.getFeatureSettings()
+                    ensureActive()
+                    val live = _state.value
+                    check(current() && ticket == attempt && live.unlocked && !live.dirty && !live.stale)
+                    check(!live.hasConnectionDraft(_draftKey.value) && !live.validating && live.snapshot?.expired == false)
+                    check(saved.apiKey == credentials && saved.baseUrl == connection.apiUrl && saved.copy(apiKey = "") == before.settings)
+                    check(live.catalogAt == before.catalogAt && !live.catalogError && !live.catalogLoading)
+                    check(System.currentTimeMillis() - requireNotNull(live.catalogAt) in 0..900_000)
+                    check(review.level != 5 || features.ultraIntelligenceEnabled)
+                    submitReviewedBatch(
+                        review,
+                        part,
+                        saved,
+                        live.revision,
+                        live.catalog,
+                        features.openRouterBatchProcessing,
+                        features.spendBudget.enforced
+                    ) { model, rows ->
+                        val client = OpenRouterBatchClient(
+                            key,
+                            baseUrl = saved.baseUrl,
+                            policy = saved.routing ?: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting(),
+                            noRemoteStorage = saved.noRemoteResponseStorage
+                        )
+                        dispatched = true
+                        client.submit(model = model, requests = rows)
+                    }
+                }, accepted = { receipt, part, remaining ->
+                    dispatched = false
+                    check(current())
+                    completed++
+                    _batchText.value = remaining
+                    _state.update {
+                        it.copy(
+                            batches = (listOf(receipt) + it.batches.filterNot { row -> row.id == receipt.id }).take(100),
+                            batchNotice = "$completed of ${review.jobs} jobs accepted."
+                        )
+                    }
+                    try {
+                        followUp?.record(connection.uid, review.revision, receipt.id, part, review.alerts)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        localIssue = true
+                    }
+                })
                 if (current()) {
-                    if (_batchText.value == text) _batchText.value = ""
                     _state.update {
                         it.copy(
                             batchLoading = false,
-                            batches = listOf(receipt) + it.batches.filterNot { row -> row.id == receipt.id },
-                            batchNotice = "Submitted ${receipt.id} · ${receipt.status}. Refresh jobs to check progress."
+                            batchNotice = "$completed of ${review.jobs} jobs submitted." +
+                                if (localIssue) " Local retry history or notifications unavailable. Check Jobs." else ""
                         )
                     }
                 }
@@ -611,13 +639,26 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 if (current()) {
                     val rejected = error is BatchHttpException && error.status in 400..499 && error.status != 408
                     val message = when {
-                        !dispatched -> "Nothing sent. Check the plugin, connection and routing settings, then review the batch again."
+                        !dispatched -> "Stopped before the next job. Check Jobs and review the remaining draft."
                         rejected -> "OpenRouter declined this batch (HTTP ${error.status}). Check your model, key and credits."
                         else -> "Submission status unknown. Refresh jobs and check OpenRouter before submitting again."
                     }
                     _state.update { it.copy(batchLoading = false, batchNotice = message, batchUnconfirmed = dispatched && !rejected) }
                 }
             }
+        }
+    }
+
+    internal suspend fun batchOriginals(id: String): Map<String, String> {
+        val before = _state.value
+        val revision = before.revision ?: return emptyMap()
+        if (!before.unlocked || before.batches.none { it.id == id }) return emptyMap()
+        return try {
+            followUp?.originals(revision, id).orEmpty().takeIf { _state.value.revision == revision && _state.value.unlocked }.orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 
@@ -629,7 +670,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val client = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient(key, baseUrl = before.connection!!.apiUrl)
-                val batches = client.list(30)
+                val batches = client.list(100)
                 if (_state.value.revision == before.revision) _state.update { it.copy(batches = batches, batchLoading = false, batchError = false, batchUpdatedAt = System.currentTimeMillis(), batchUnconfirmed = false) }
             } catch (e: CancellationException) {
                 throw e
@@ -648,7 +689,18 @@ class OpenRouterSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val client = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient(key, baseUrl = before.connection!!.apiUrl)
-                if (delete) client.delete(id) else client.cancel(id)
+                if (delete) {
+                    client.delete(id)
+                    try {
+                        before.revision?.let { followUp?.forget(it, id) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        _state.update { if (it.revision == before.revision) it.copy(batchNotice = "Job deleted. Local cleanup failed.") else it }
+                    }
+                } else {
+                    client.cancel(id)
+                }
                 if (_state.value.revision == before.revision) {
                     _state.update { it.copy(batchLoading = false) }
                     refreshBatches()

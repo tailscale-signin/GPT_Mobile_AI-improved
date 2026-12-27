@@ -125,24 +125,37 @@ fun OpenRouterSettingsScreen(
     val hasDraft = state.hasConnectionDraft(key)
     val hasBatchDraft = batchMode && batchText.isNotBlank()
     val waitingForBatch = batchMode && state.batchLoading && hasBatchDraft
+    var page by rememberSaveable(state.revision, state.unlocked) { mutableStateOf("batch") }
+    val showBatch = batchMode && state.unlocked && page == "batch"
+    val overview = batchMode && state.unlocked && page == "connection"
+    val returnToWorkspace = batchMode && state.unlocked && page != "batch"
     val leave: () -> Unit = {
-        if (!waitingForBatch) {
-            if (hasDraft || hasBatchDraft) discard = true else onNavigationClick()
+        if (!waitingForBatch && !state.saving) {
+            when {
+                hasDraft -> discard = true
+                returnToWorkspace -> page = if (overview) "batch" else "connection"
+                hasBatchDraft -> discard = true
+                else -> onNavigationClick()
+            }
         }
     }
-    BackHandler(enabled = hasDraft || hasBatchDraft, onBack = leave)
-    var editingConnection by rememberSaveable(state.revision, state.unlocked) { mutableStateOf(false) }
-    val showBatch = batchMode && state.unlocked && !editingConnection
-    val batchScroll = rememberLazyListState()
+    BackHandler(enabled = hasDraft || hasBatchDraft || returnToWorkspace || waitingForBatch, onBack = leave)
+    val batchHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val setupScroll = rememberLazyListState()
     val routingScroll = rememberLazyListState()
     val accountScroll = rememberLazyListState()
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(title = { Text(if (batchMode) "Batch Mode" else state.connection?.name ?: "OpenRouter") }, navigationIcon = {
-                IconButton(onClick = leave, enabled = !waitingForBatch) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.orw_back)) }
-            })
+            TopAppBar(
+                title = { Text(if (showBatch || batchMode && !state.unlocked) "Batch Mode" else state.connection?.name ?: "OpenRouter", maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = leave, enabled = !waitingForBatch && !state.saving) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.orw_back)) }
+                },
+                actions = {
+                    if (showBatch) BatchConnectionChip(state) { page = "connection" }
+                }
+            )
         },
         bottomBar = {
             if (state.dirty) {
@@ -154,14 +167,23 @@ fun OpenRouterSettingsScreen(
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (batchMode && !showBatch) {
-                if (state.unlocked) {
-                    TextButton(onClick = { editingConnection = false }, enabled = !hasDraft && !state.saving) { Text("Back to Batch Mode") }
-                } else {
-                    Text("Choose an OpenRouter connection and validate its key to open Batch Mode.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            if (showBatch) {
+                batchHolder.SaveableStateProvider(requireNotNull(state.revision)) {
+                    BatchModeComposer(state, viewModel, hasDraft) { page = "connection" }
                 }
+                return@Column
             }
-            if (!showBatch) OpenRouterTabs(state.tab, state.unlocked, viewModel::selectTab)
+            if (overview) {
+                BatchConnectionPanel(state, viewModel, onManageProfiles, onOpenProfile) { tab ->
+                    viewModel.selectTab(tab)
+                    page = "details"
+                }
+                return@Column
+            }
+            if (batchMode && !state.unlocked) {
+                Text("Choose an OpenRouter connection and validate its key to open Batch Mode.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            if (!batchMode) OpenRouterTabs(state.tab, state.unlocked, viewModel::selectTab)
             if (!state.unlocked) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.Lock, null)
@@ -170,40 +192,27 @@ fun OpenRouterSettingsScreen(
             }
             if (state.loading || state.validating || state.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(
-                state = if (showBatch) {
-                    batchScroll
-                } else {
-                    when (state.tab) {
-                        OpenRouterTab.SETUP -> setupScroll
-                        OpenRouterTab.ROUTING -> routingScroll
-                        OpenRouterTab.ACCOUNT -> accountScroll
-                    }
+                state = when (state.tab) {
+                    OpenRouterTab.SETUP -> setupScroll
+                    OpenRouterTab.ROUTING -> routingScroll
+                    OpenRouterTab.ACCOUNT -> accountScroll
                 },
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (state.saveError) item { Text(stringResource(R.string.orw_save_error), color = MaterialTheme.colorScheme.error) }
                 if (state.saved) item { Text(stringResource(R.string.orw_saved)) }
-                if (showBatch) {
-                    item(key = "batch_editor") {
-                        BatchModeComposer(state, viewModel, hasDraft) { editingConnection = true }
-                    }
-                    item(key = "batch_jobs") {
-                        SettingsPanel("OpenRouter") { OpenRouterBatchWorkspace(state, viewModel, initiallyExpanded = true) }
-                    }
-                } else {
-                    when (state.tab) {
-                        OpenRouterTab.SETUP -> item { OpenRouterSetup(state, key, viewModel, { disconnect = true }, onManageProfiles, onOpenProfile) }
-                        OpenRouterTab.ROUTING -> if (state.unlocked) item { OpenRouterRouting(state, viewModel, onOpenProfile) }
-                        OpenRouterTab.ACCOUNT -> if (state.unlocked) item { OpenRouterAccount(state, viewModel) }
-                    }
+                when (if (state.unlocked) state.tab else OpenRouterTab.SETUP) {
+                    OpenRouterTab.SETUP -> item { OpenRouterSetup(state, key, viewModel, { disconnect = true }, onManageProfiles, onOpenProfile, batchMode) }
+                    OpenRouterTab.ROUTING -> if (state.unlocked) item { OpenRouterRouting(state, viewModel, onOpenProfile) }
+                    OpenRouterTab.ACCOUNT -> if (state.unlocked) item { OpenRouterAccount(state, viewModel) }
                 }
             }
         }
     }
     if (discard) {
         AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.orw_unsaved)) }, text = {
-            if (hasBatchDraft) {
+            if (hasBatchDraft && !returnToWorkspace) {
                 Text("Leaving discards your unsent batch prompts and any unsaved settings.")
             } else {
                 Text(stringResource(R.string.orw_unsaved_detail))
@@ -211,7 +220,12 @@ fun OpenRouterSettingsScreen(
         }, confirmButton = {
             TextButton(onClick = {
                 viewModel.discard()
-                onNavigationClick()
+                discard = false
+                if (returnToWorkspace) {
+                    page = if (overview) "batch" else "connection"
+                } else {
+                    onNavigationClick()
+                }
             }) { Text(stringResource(R.string.orw_discard)) }
         }, dismissButton = { TextButton(onClick = { discard = false }) { Text(stringResource(R.string.orw_keep_editing)) } })
     }
@@ -259,9 +273,10 @@ internal fun OpenRouterTabs(tab: OpenRouterTab, unlocked: Boolean, select: (Open
 }
 
 @Composable
-private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: OpenRouterSettingsViewModel, disconnect: () -> Unit, manage: () -> Unit, profile: (String) -> Unit) {
+private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: OpenRouterSettingsViewModel, disconnect: () -> Unit, manage: () -> Unit, profile: (String) -> Unit, batchMode: Boolean) {
     val clipboard = LocalClipboardManager.current
     var reveal by remember { mutableStateOf(false) }
+    var replaceKey by remember(state.connection?.uid) { mutableStateOf(false) }
     var switchTo by remember { mutableStateOf<String?>(null) }
     if (switchTo != null) {
         AlertDialog(onDismissRequest = { switchTo = null }, title = { Text(stringResource(R.string.orw_switch_discard)) }, confirmButton = {
@@ -302,6 +317,14 @@ private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: Op
                 TextButton(onClick = vm::inheritLegacyDefaults) { Text(stringResource(R.string.orw_inherit_defaults)) }
             }
         }
+        if (batchMode && !state.unlocked && state.keyCount > 0 && !replaceKey && key.isEmpty()) {
+            SettingsPanel(state.connection.name) {
+                state.failure?.let { Text(accountFailure(it), color = MaterialTheme.colorScheme.error) }
+                Button(onClick = { vm.validate(false) }, enabled = !state.validating && !state.loading, modifier = Modifier.fillMaxWidth()) { Text("Verify and continue") }
+                TextButton(onClick = { replaceKey = true }) { Text("Manage connection") }
+            }
+            return@Column
+        }
         SettingsPanel(stringResource(R.string.orw_credentials)) {
             OutlinedTextField(state.nameDraft, vm::editName, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.orw_name)) }, singleLine = true)
             if (key.isNotBlank() && state.unlocked) Text(stringResource(R.string.orw_replacement), style = MaterialTheme.typography.bodySmall)
@@ -340,6 +363,7 @@ private fun OpenRouterSetup(state: OpenRouterWorkspaceState, key: String, vm: Op
                 TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(vm.safeDiagnostics())) }) { Text(stringResource(R.string.orw_copy_diagnostics)) }
             }
         }
+        if (batchMode) return@Column
         SettingsPanel(stringResource(R.string.orw_profiles)) {
             Text(stringResource(R.string.orw_profile_help))
             state.profiles.forEach { item ->

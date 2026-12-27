@@ -6,7 +6,10 @@ import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 internal data class BatchModeReview(
     val revision: String,
     val settingsRevision: Long,
-    val model: BatchModeModel
+    val model: BatchModeModel,
+    val jobs: Int = 1,
+    val alerts: Boolean = false,
+    val level: Int = 0
 )
 
 internal suspend fun submitReviewedBatch(

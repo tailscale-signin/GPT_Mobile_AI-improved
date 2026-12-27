@@ -766,6 +766,8 @@ if [ "$EMULATOR_TEST_FAILURE" = research-windows ]; then
 fi
 case "$EMULATOR_TEST_FAILURE:$*" in
   research-chart:*ResearchReportInstrumentedTest*) exit 71 ;;
+  batch-research:*BatchResearchPickerInstrumentedTest*) exit 75 ;;
+  batch-explorer:*BatchExplorerInstrumentedTest*) exit 76 ;;
   composer-controls:*ComposerControlsInstrumentedTest*) exit 72 ;;
   chat-reply-interaction:*ChatReplyInteractionInstrumentedTest*) exit 73 ;;
   backup-restore:*DebugOffRestoreInstrumentedTest*) exit 74 ;;
@@ -936,6 +938,8 @@ esac
             ('research-options', 'ResearchRunOptionsInstrumentedTest', 66),
             ('research-windows', 'ResearchWindowsInstrumentedTest', 67),
             ('research-chart', 'ResearchReportInstrumentedTest', 71),
+            ('batch-research', 'BatchResearchPickerInstrumentedTest', 75),
+            ('batch-explorer', 'BatchExplorerInstrumentedTest', 76),
             ('composer-controls', 'ComposerControlsInstrumentedTest', 72),
             ('chat-reply-interaction', 'ChatReplyInteractionInstrumentedTest', 73),
             ('composer-prediction', 'ComposerPredictionInstrumentedTest', 70),

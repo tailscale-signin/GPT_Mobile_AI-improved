@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -92,7 +93,7 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
     val models = remember(state.catalog) { batchModeModels(state.catalog) }
     var selectedId by rememberSaveable(revision) { mutableStateOf<String?>(null) }
     val selected = models.firstOrNull { it.id == selectedId }
-    var picker by remember(revision) { mutableStateOf(false) }
+    var picker by rememberSaveable(revision) { mutableStateOf(false) }
     var reviewing by remember(revision, state.settings.revision, selected, prompts) { mutableStateOf(false) }
     var jobs by rememberSaveable(revision) { mutableStateOf(false) }
     var level by rememberSaveable(revision) { mutableStateOf(2) }
@@ -131,6 +132,13 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
     val stage: (String) -> Unit = { propose(PendingBatchDraft(it, null, effectiveLevel)) }
     LaunchedEffect(revision, blocked) {
         if (blocked == null && (state.catalogAt == null || System.currentTimeMillis() - state.catalogAt > 900_000)) vm.refreshCatalog()
+    }
+    if (picker && !jobs && blocked == null) {
+        BatchModelPicker(models, selectedId, { picker = false }) { model ->
+            selectedId = model.id
+            picker = false
+        }
+        return
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -287,12 +295,6 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             }
         }
     }
-    if (picker && blocked == null) {
-        BatchModelPicker(models, { picker = false }) {
-            selectedId = it.id
-            picker = false
-        }
-    }
     editor?.takeIf { !state.batchLoading && !state.batchUnconfirmed && it in -1..rows.size }?.let { index ->
         BatchPromptEditor(prompts, rows, index, { editor = null }) { value ->
             replace(value)
@@ -316,7 +318,7 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
             dismissButton = { TextButton(onClick = { replacement = null }) { Text("Keep draft") } }
         )
     }
-    if (reviewing && allowed && selected != null) {
+    if (reviewing && allowed) {
         BatchReviewSheet(
             state.connection?.name.orEmpty(),
             prompts,
@@ -473,28 +475,49 @@ private fun BatchPrices(model: BatchModeModel) {
 }
 
 @Composable
-private fun BatchModelPicker(models: List<BatchModeModel>, close: () -> Unit, select: (BatchModeModel) -> Unit) {
-    var filter by remember { mutableStateOf("") }
-    val matches = remember(models, filter) { models.filter { it.title.contains(filter.trim(), true) || it.id.contains(filter.trim(), true) } }
-    FadingAlertDialog(
-        onDismissRequest = close,
-        title = { Text("Batch models") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = filter, onValueChange = { filter = it }, label = { Text("Find a model") }, singleLine = true)
-                if (matches.isEmpty()) Text("No matching models.")
-                LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                    items(matches, key = { it.id }) { model ->
-                        TextButton(onClick = { select(model) }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(model.title, style = MaterialTheme.typography.titleSmall)
-                                BatchPrices(model)
-                            }
-                        }
+internal fun BatchModelPicker(models: List<BatchModeModel>, selectedId: String?, close: () -> Unit, select: (BatchModeModel) -> Unit) {
+    BackHandler(onBack = close)
+    var filter by rememberSaveable { mutableStateOf("") }
+    val matches = remember(models, filter) {
+        val query = filter.trim()
+        models.filter { it.title.contains(query, true) || it.id.contains(query, true) }
+            .sortedByDescending { it.id == selectedId }
+    }
+    val list = rememberLazyListState()
+    LaunchedEffect(filter) { list.scrollToItem(0) }
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Batch models", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            TextButton(onClick = close) { Text("Close") }
+        }
+        OutlinedTextField(
+            value = filter,
+            onValueChange = { filter = it },
+            label = { Text("Find a model") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("batch_model_search")
+        )
+        Text(
+            if (matches.isEmpty()) "No matching models." else "${matches.size} of ${models.size} models · Text in and out",
+            style = MaterialTheme.typography.labelLarge,
+            color = batchAccent()
+        )
+        LazyColumn(
+            state = list,
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("batch_model_list"),
+            contentPadding = PaddingValues(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(matches, key = { it.id }) { model ->
+                val current = selectedId == model.id
+                BatchPanel(Modifier.clickable { select(model) }, hero = current) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (current) Text("Selected", color = batchAccent(), style = MaterialTheme.typography.labelMedium)
+                        Text(model.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        BatchPrices(model)
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = close) { Text("Close") } }
-    )
+        }
+    }
 }

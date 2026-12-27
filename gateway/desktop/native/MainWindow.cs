@@ -370,7 +370,15 @@ public partial class MainWindow : Window
             var control = Ui.Descendants<T>(pageScroll).SingleOrDefault(item =>
                 System.Windows.Automation.AutomationProperties.GetName(item) == name && item.IsEnabled && item.IsVisible)
                 ?? throw new InvalidOperationException("Unavailable Marketplace control: " + name);
-            if (scroll) control.BringIntoView();
+            if (scroll)
+            {
+                // Clear search puts the caret back in the field. WPF queues its own
+                // scroll, which can otherwise run after the next button's scroll.
+                // Move keyboard focus before revealing the target, as Tab does.
+                if (control is Button button) button.Focus();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                control.BringIntoView();
+            }
             UpdateLayout();
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
             UpdateLayout();
@@ -440,7 +448,7 @@ public partial class MainWindow : Window
         await Reach<Button>("Search provider", scroll: false);
         Ui.Capture(this, System.IO.Path.Combine(root, "native-plugin-search.png"));
         await ActivateButton("Clear search");
-        if (term.Text.Length != 0 || search.IsEnabled)
+        if (await Reach<TextBox>("Search term", scroll: false) != term || term.Text.Length != 0 || search.IsEnabled)
             throw new InvalidOperationException("Clear search left a public query active.");
         await ActivateButton("Remove · Poly Haven");
         if (selectMarketplaceItem?.Invoke("paired.usgs") != true)

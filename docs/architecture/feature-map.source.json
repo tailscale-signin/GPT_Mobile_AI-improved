@@ -2975,6 +2975,7 @@
       "terms": [
         "mcp server",
         "native marketplace",
+        "Tripo 3D",
         "external connection"
       ],
       "paths": [
@@ -3031,7 +3032,9 @@
         "decline": "Discovery alone leaves execution readiness unknown",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpToolMapperTest.kt#remote tool schema maps to provider neutral definition",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceTest.kt#corruptRegistryRequiresExplicitDisabledRepair",
-        "plugins": [],
+        "plugins": [
+          "tripo_3d"
+        ],
         "tools": [],
         "decline_terms": []
       }

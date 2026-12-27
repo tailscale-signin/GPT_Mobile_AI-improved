@@ -60,6 +60,8 @@ internal object ReplyRelevance {
         ReplyFocus.PRACTICAL to Regex("""(?i)\b(?:example|steps?|how to|how (?:do|can|should) i|set up|configure|start|apply|first)\b""")
     )
 
+    private fun focusOf(prompt: String) = focusPatterns.firstOrNull { it.second.containsMatchIn(prompt) }?.first
+
     private data class Candidate(
         val action: DynamicActionOption,
         val terms: Set<String>,
@@ -72,7 +74,8 @@ internal object ReplyRelevance {
         body: String,
         offers: List<DynamicActionOption>,
         allowFallback: Boolean,
-        policy: ReplyPolicy
+        policy: ReplyPolicy,
+        supplementSingle: Boolean = false
     ): List<DynamicActionOption> {
         if (offers.isEmpty() && (!allowFallback || request.isBlank() || body.length < 96)) return emptyList()
         if (format.containsMatchIn(request) || optOut.containsMatchIn(request) || noAnswer.containsMatchIn(body.takeLast(480))) return emptyList()
@@ -116,7 +119,7 @@ internal object ReplyRelevance {
             } else {
                 action
             }
-            val focus = focusPatterns.firstOrNull { it.second.containsMatchIn(prompt) }?.first
+            val focus = focusOf(prompt)
             val priority = policy.focus.indexOf(focus)
             val bonus = when (priority) {
                 0 -> 6
@@ -135,6 +138,23 @@ internal object ReplyRelevance {
             }
             candidates.remove(candidate)
             if (selected.none { it.action.label.equals(candidate.action.label, true) || similar(it.terms, candidate.terms) }) selected.add(candidate)
+        }
+        // An Instant answer may contain just one question. A higher setting can add
+        // one distinct angle without asking the provider to rewrite the answer.
+        val single = selected.singleOrNull()
+        if (supplementSingle && policy.limit > 1 && single != null && single.focus != policy.focus.first()) {
+            val extra = localQuestion(request, body, goal, policy)
+            if (extra != null &&
+                (single.focus == null || focusOf(extra.actionPrompt) != single.focus) &&
+                !extra.label.equals(single.action.label, ignoreCase = true) &&
+                !similar(single.terms, terms(extra.actionPrompt)) &&
+                !body.contains(extra.actionPrompt, ignoreCase = true) &&
+                !request.contains(extra.actionPrompt, ignoreCase = true) &&
+                !unsupported(extra.actionPrompt) &&
+                ChatResponseActionParser.answerRequest(extra.actionPrompt) != null
+            ) {
+                return listOf(extra, single.action)
+            }
         }
         if (selected.isNotEmpty() || !allowFallback || offers.isNotEmpty()) return selected.map { it.action }
         return localQuestion(request, body, goal, policy)?.let(::listOf).orEmpty()

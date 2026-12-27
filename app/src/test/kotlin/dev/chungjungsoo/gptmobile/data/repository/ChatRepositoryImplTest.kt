@@ -1147,7 +1147,12 @@ class ChatRepositoryImplTest {
 
             // A dashboard requests a structured preview. Its single-fence output
             // contract excludes optional question and suggestion sections.
+            coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+                smartSuggestions = true,
+                questionFrequency = policy
+            )
             val demo = systemPrompt("Help design a new dashboard.", "dashboard-${policy.name}")
+            assertFalse(policy.name, demo.contains("Next questions:"))
             assertTrue(policy.name, demo.contains("```nexus-ui"))
             assertFalse(policy.name, policies.any { demo.contains(it.instruction().trim()) })
         }

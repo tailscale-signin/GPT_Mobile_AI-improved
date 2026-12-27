@@ -72,13 +72,26 @@ internal fun rememberReplyValidity(vararg owners: Any?): () -> Boolean {
 }
 
 @Composable
+internal fun ReplyPreviewDialog(fullText: String, onDismiss: () -> Unit, onSend: () -> Unit, batch: Boolean = false) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (batch) "Ask all questions" else "Preview reply") },
+        text = { Text(fullText, Modifier.verticalScroll(rememberScrollState())) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = onSend) { Text(if (batch) "Send all" else "Send") }
+        }
+    )
+}
+
+@Composable
 internal fun ReplySuggestions(
     contentIdentity: Any,
     displayedText: String,
     replyPrompt: String,
     eligible: Boolean,
     completed: Boolean,
-    onContinueClick: (() -> Unit)?,
+    onContinueClick: ((resumeReview: Boolean) -> Unit)?,
     onActionClick: ((String) -> Unit)?,
     effort: IntelligenceEffort? = null
 ) {
@@ -123,14 +136,11 @@ internal fun ReplySuggestions(
     preview?.takeIf { canSuggest && !dismissed }?.let { action ->
         val batch = action == askAll
         val fullText = if (batch) dynamicActions.joinToString("\n\n") { "• ${it.actionPrompt}" } else action.actionPrompt
-        AlertDialog(
-            onDismissRequest = { preview = null },
-            title = { Text(if (batch) "Ask all questions" else "Preview reply") },
-            text = { Text(fullText, Modifier.verticalScroll(rememberScrollState())) },
-            dismissButton = { TextButton(onClick = { preview = null }) { Text("Cancel") } },
-            confirmButton = {
-                TextButton(onClick = { if (preview == action) send(action) }) { Text(if (batch) "Send all" else "Send") }
-            }
+        ReplyPreviewDialog(
+            fullText = fullText,
+            onDismiss = { preview = null },
+            onSend = { if (preview == action) send(action) },
+            batch = batch
         )
     }
 
@@ -233,7 +243,7 @@ internal fun ReplySuggestions(
                 onClick = {
                     if (!current() || dismissed || !isContinueVisible) return@SuggestionChip
                     dismissed = true
-                    onContinueClick()
+                    onContinueClick(resumeReview)
                 },
                 label = { Text(if (resumeReview) "Resume review" else "Continue") },
                 icon = {

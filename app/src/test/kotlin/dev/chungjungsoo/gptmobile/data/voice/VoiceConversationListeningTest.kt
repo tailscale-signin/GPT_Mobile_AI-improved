@@ -245,10 +245,12 @@ class VoiceConversationListeningTest {
             assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
             val partial = "A primeira frase está escrita em português. "
             f.session.streamReply("text-only", partial)
+            assertFalse(f.session.state.followUpsReady)
             assertEquals(1, f.audio.listeners.size)
             assertTrue(f.audio.spoken.isEmpty())
             assertTrue(f.audio.completed.isEmpty())
             f.session.reply("text-only", partial + "A resposta está completa e mantém a grafia portuguesa.")
+            assertTrue(f.session.state.followUpsReady)
             assertEquals(2, f.audio.listeners.size)
             assertEquals(VoicePhase.STARTING, f.session.state.phase)
             assertEquals(1, f.cues)
@@ -262,6 +264,37 @@ class VoiceConversationListeningTest {
             assertFalse(f.session.autoContinue)
             f.session.close()
         }
+    }
+
+    @Test fun onlyTheCurrentCompletedTextOnlyAnswerCanSendOneFollowUp() {
+        val f = Fixture()
+        f.session.speaker()
+        f.capture()
+        assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+        val answer = "End of part 1 of 2."
+        f.session.reply("text-only", answer)
+        f.session.sendFollowUp("Earlier text.", "Continue the explanation.")
+        assertEquals(1, f.submissions)
+        f.session.sendFollowUp(answer, "Continue the explanation.")
+        f.session.sendFollowUp(answer, "Continue the explanation.")
+        assertEquals(2, f.submissions)
+        assertFalse(f.session.state.followUpsReady)
+        assertTrue(f.audio.spoken.isEmpty())
+        f.session.close()
+    }
+
+    @Test fun revokedTextOnlyTurnDoesNotEnableFollowUps() {
+        val f = Fixture()
+        f.session.speaker()
+        f.capture()
+        assertTrue(f.session.beginMessage("text-only", readAloud = false, continueListeningAfterTextOnly = true))
+        f.session.revokeTextOnlyContinuation()
+        f.session.reply("text-only", "End of part 1 of 2.")
+        assertFalse(f.session.state.followUpsReady)
+        f.session.sendFollowUp("End of part 1 of 2.", "Continue the explanation.")
+        assertEquals(1, f.submissions)
+        assertEquals(1, f.audio.listeners.size)
+        f.session.close()
     }
 
     @Test fun textOnlyCompletionCannotStartListeningWithoutAnActiveConversationOrUpgradeAnAcceptedMute() {
@@ -279,6 +312,7 @@ class VoiceConversationListeningTest {
         assertTrue(muted.session.beginMessage("muted", readAloud = false))
         assertTrue(muted.session.beginMessage("muted", readAloud = false, continueListeningAfterTextOnly = true))
         muted.session.reply("muted", "The user's silent-answer choice stays silent and paused.")
+        assertFalse(muted.session.state.followUpsReady)
         assertEquals(1, muted.audio.listeners.size)
         assertEquals(VoicePhase.PAUSED, muted.session.state.phase)
         muted.session.close()

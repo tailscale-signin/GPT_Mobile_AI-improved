@@ -335,7 +335,8 @@ class VoiceSession(
                 update(state.copy(playbackCaption = completedProjection))
             }
         }
-        if (completedSpokenReply && state.replyComplete && state.reply.isNotBlank()) {
+        // A text-only fallback must own the same terminal turn. A mute, stop or late callback is insufficient.
+        if ((completedSpokenReply || completedTextOnlyReply) && state.replyComplete && state.reply.isNotBlank()) {
             update(state.copy(followUpsReady = true))
         }
     }

@@ -268,7 +268,7 @@ fun OpponentChatBubble(
     onFavoriteLongPress: () -> Unit = {},
     onShowPreviousRevision: () -> Unit = {},
     onShowNextRevision: () -> Unit = {},
-    onContinueClick: (() -> Unit)? = null,
+    onContinueClick: ((resumeReview: Boolean) -> Unit)? = null,
     onActionClick: ((String) -> Unit)? = null,
     articleCards: @Composable (String) -> Unit = {},
     combinedWording: CombinedWordingPresentation? = null,

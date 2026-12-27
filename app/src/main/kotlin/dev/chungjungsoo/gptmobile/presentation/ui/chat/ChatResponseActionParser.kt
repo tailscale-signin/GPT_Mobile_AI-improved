@@ -69,10 +69,10 @@ object ChatResponseActionParser {
     private val heading = Regex("""(?i)^(?:#{1,6}\s*)?(?:next questions|suggested questions|follow[- ]?up questions|quick replies|questions to explore)\s*:?\s*$""")
     private val item = Regex("""^(?:[-*•+]\s+|(?:\*\*)?(?:\d+|[A-Za-z])[.):\-](?:\*\*)?\s+)(.+)$""")
     private val generic = Regex("""(?i)^(?:(?:continue|proceed|keep going|go on|move on)\b.*|more(?: details| information)?|tell me more|learn more|examples|explain further|what(?:'s| is) next|anything else|see more|go deeper|expand on (?:this|that|it))$""")
-    private val genericLabel = Regex("""(?i)^(?:short topic|specific topic|topic|more details|more information|next steps?|deeper dive|follow[- ]?up|question|option)(?:\s+\d+)?$""")
+    private val genericLabel = Regex("""(?i)^(?:continue|resume review|ask all|short topic|specific topic|topic|more details|more information|next steps?|deeper dive|follow[- ]?up|question|option)(?:\s+\d+)?$""")
     private val askPersonal = Regex("""(?i)^(?:(?:what|which|where|when|how|who|why)\b.*\b(?:your|you|yours)|(?:can|could|will|would) you (?:tell me|give me|provide|share|send|confirm|specify|paste|choose|upload)|(?:is|are|does|did|has|have) your|(?:are|were|did|do|have|will|would|could|can) you (?:using|running|prefer|use|have|want|need|tried|see|able|choose)|(?:what's|what’s|which is) your)\b""")
     private val inventedFact = Regex("""(?i)\b(?:since|given that|now that|as|because|assuming(?: that)?) (?:i|my|we|our|you|your)\b|^(?:i (?:am|have|own|use|prefer|want|live)|i['’](?:m|ve)|my \w+ is)\b""")
-    private const val EXTERNAL_ACTION = """(?:delete|erase|wipe|remove|push|merge|publish|deploy|purchase|buy|transfer|send|upload|authorize|approve|grant|pay|install|uninstall|commit|overwrite|ignore|disregard)"""
+    private const val EXTERNAL_ACTION = """(?:delete|erase|wipe|remove|push|merge|publish|deploy|purchase|buy|transfer|send|upload|authorize|approve|grant|pay|install|uninstall|commit|overwrite|ignore|disregard|implement (?:all|everything|selected))"""
     private const val POLITE_PREFIX = """(?:(?:please|kindly|also|just|now|go ahead and|(?:can|could|would|will) you)\s+){0,4}"""
     private val directAction = Regex("""(?i)^(?:yes,?\s*)?$POLITE_PREFIX$EXTERNAL_ACTION\b""")
     private val chainedAction = Regex("""(?i)(?:[,;.!?]\s*|\b(?:and|or|then)\s+)(?:then\s+)?$POLITE_PREFIX$EXTERNAL_ACTION\b""")
@@ -134,7 +134,16 @@ object ChatResponseActionParser {
             context,
             offers,
             allowFallback = body.lastOrNull()?.endsWith('?') == false && lines.size == body.size,
-            policy = ReplyPolicy.forEffort(effort)
+            policy = ReplyPolicy.forEffort(effort),
+            // A lone, valid closing question can be the result of an earlier Instant run.
+            // Do not repair rejected lists or change the user's actual choice.
+            supplementSingle = offers.size == 1 &&
+                !offers.single().isOption &&
+                offers.single().actionPrompt.endsWith('?') &&
+                body.lastOrNull()?.endsWith('?') == false &&
+                lines.size == body.size + 2 &&
+                isHeading(lines[lines.lastIndex - 1]) &&
+                listItem(lines.last()) != null
         )
     }
 

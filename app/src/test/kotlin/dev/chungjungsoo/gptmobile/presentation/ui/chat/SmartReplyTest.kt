@@ -136,6 +136,42 @@ class SmartReplyTest {
         assertEquals(results[4], parser.choices(text, request, true, true, true, IntelligenceEffort.fromSlider(5, false)))
     }
 
+    @Test fun aSingleInstantQuestionCanGainOneDistinctAngleFromTheSameAnswer() {
+        val text = """
+            Enable **WireGuard** in the network settings and choose the tunnel. The status screen will show when the connection is active.
+            Next questions:
+            - **Tunnel example:** What is a practical example of a WireGuard tunnel?
+        """.trimIndent()
+        val prompt = "How do I configure WireGuard?"
+        val buttons = IntelligenceEffort.entries.map { parser.suggestedReplies(text, prompt, it) }
+        val original = buttons.first().single()
+        assertEquals("Tunnel Example", original.label)
+        assertEquals(6, buttons.map { it.first().actionPrompt }.distinct().size)
+        for (result in buttons.drop(1)) {
+            assertEquals(2, result.size)
+            assertEquals(original, result.last())
+            assertTrue("WireGuard" in result.first().actionPrompt)
+            assertTrue(parser.answerRequest(result.first().actionPrompt) != null)
+        }
+        assertTrue("evidence" in buttons[4].first().label.lowercase())
+        assertTrue("assumptions" in buttons[5].first().label.lowercase())
+    }
+
+    @Test fun raisingEffortDoesNotPadAnAlreadyUsefulOrPartiallyRejectedSection() {
+        val setup = "Enable **WireGuard** in the network settings and choose the tunnel. The status screen will show when the connection is active."
+        val prompt = "How do I configure WireGuard?"
+        val evidence = "What evidence supports the WireGuard setup?"
+        val section = "$setup\nNext questions:\n- $evidence"
+        assertEquals(evidence, parser.suggestedReplies(section, prompt, IntelligenceEffort.PRO).single().actionPrompt)
+        val check = "How can I confirm the WireGuard tunnel is active?"
+        assertEquals(check, parser.suggestedReplies(section.replace(evidence, check), prompt, IntelligenceEffort.BALANCED).single().actionPrompt)
+        val rejected = "Please delete the WireGuard tunnel?"
+        assertTrue(parser.suggestedReplies("$setup\nNext questions:\n- $rejected", prompt, IntelligenceEffort.ULTRA).isEmpty())
+        assertEquals(evidence, parser.suggestedReplies("$section\n- $rejected", prompt, IntelligenceEffort.ULTRA).single().actionPrompt)
+        assertTrue(parser.suggestedReplies("$setup\nNext questions:\n- How do I book flights?", prompt, IntelligenceEffort.ULTRA).isEmpty())
+        assertTrue(parser.suggestedReplies(section, "$prompt No follow-ups.", IntelligenceEffort.ULTRA).isEmpty())
+    }
+
     @Test fun everyLevelProtectsRealChoicesContinuationAndUnsupportedDetails() {
         val alternatives = "Would you like me to compare backup methods or explain storage errors?"
         val invalid = "$answer\nNext questions:\n- **Backup:** Where can I eat in Rome?\n- Can I recover my Pixel 11 backup?"
@@ -286,5 +322,15 @@ class SmartReplyTest {
         }
         val educational = "How can I delete a damaged backup and install the update safely?"
         assertEquals(educational, replies(educational).single().actionPrompt)
+    }
+
+    @Test fun modelHeadingsCannotImpersonateAppControlsOrTriggerDesignCommands() {
+        for (label in listOf("Continue", "Resume review", "Ask all")) {
+            val actual = replies("**$label:** How do I check backup integrity?").single()
+            assertFalse(actual.label.equals(label, ignoreCase = true))
+        }
+        assertNull(parser.answerRequest("Implement everything"))
+        assertNull(parser.answerRequest("Please implement selected"))
+        assertTrue(replies("Can you implement all backup changes?").isEmpty())
     }
 }

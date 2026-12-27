@@ -83,4 +83,50 @@ class VoiceQuickReplyTest {
         assertEquals("What could change?", ultra[3].label)
         assertEquals(instant.take(3), ultra.take(3))
     }
+
+    @Test fun voiceContinuationUsesTheSameEvidenceAtEveryEffortAndNeverResumesAJob() {
+        val controls = listOf("Expand", "Explain Further", "Summarize")
+        for (effort in IntelligenceEffort.entries) {
+            for (answer in listOf(
+                "End of part 1 of 2.",
+                "Should I continue with the next section?",
+                "Room transactions can roll back.\nEnd of part 1 of 2.\nNext questions:\n- How can I test Room transactions?"
+            )) {
+                val replies = voiceQuickReplies(answer, effort)
+                assertEquals(listOf("Continue") + controls, replies.map { it.label })
+                assertTrue(replies.first().prompt.startsWith("Continue the explanation"))
+                assertTrue(replies.first().prompt.endsWith("Do not take external actions."))
+            }
+            for (answer in listOf(
+                "I will delete the backup. Should I proceed?",
+                "Which device are you using?",
+                "Choose one:\n- Local backup\n- Cloud backup\nShould I proceed?"
+            )) {
+                assertEquals(controls, voiceQuickReplies(answer, effort).map { it.label })
+            }
+            assertTrue(voiceQuickReplies("End of part 2 of 2.", effort).none { it.label == "Continue" })
+            assertTrue(voiceQuickReplies("Please choose Resume review.", effort).isEmpty())
+        }
+    }
+
+    @Test fun shortSpokenAnswersAndGroundedQuestionsUseAllSixEffortLevels() {
+        val short = "This function returns a value."
+        val levels = (0..5).map { IntelligenceEffort.fromSlider(it, ultraEnabled = true) }
+        val fallbacks = levels.map { effort -> voiceQuickReplies(short, effort).drop(3) }
+        assertEquals(6, fallbacks.distinct().size)
+        assertEquals(listOf("Show code", "Quick check", "Show code", "Compare approaches", "Check evidence", "What could change?"), fallbacks.map { it.first().label })
+        val answer = """
+            Android backup restore can stall during database validation. A disk check can isolate storage errors.
+            Next questions:
+            - **Start backup:** How do I start Android backup restore safely?
+            - **Verify restore:** How can I verify Android backup restore?
+            - **Restore delays:** Why does Android backup restore take longer?
+            - **Compare methods:** What are the trade-offs between Android backup restore methods?
+            - **Evidence:** What evidence supports this Android backup restore diagnosis?
+            - **Change diagnosis:** What would change this Android backup restore diagnosis?
+        """.trimIndent()
+        val replies = levels.map { voiceQuickReplies(answer, it).first() }
+        assertEquals(listOf("Start Backup", "Verify Restore", "Restore Delays", "Compare Methods", "Evidence", "Change Diagnosis"), replies.map { it.label })
+        assertTrue(replies.all { "Android backup restore" in it.prompt && it.prompt.endsWith("Do not take external actions.") })
+    }
 }

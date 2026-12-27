@@ -1052,6 +1052,41 @@ class ChatViewModelStartupTest {
         }
     }
 
+    @Test fun blockedSuggestionKeepsTheQuestionAndCannotReplaceANewerDraft() = runTest(dispatcher) {
+        StartupRecoveryGate.start(backgroundScope) {}
+        val user = MessageV2(id = 1, chatId = 7, content = "Explain backup validation", platformType = null)
+        messages.value = listOf(user, MessageV2(id = 2, chatId = 7, linkedMessageId = 1, content = "Backup validation checks the archive.", platformType = profiles.first().uid))
+        val saved = SavedStateHandle(mapOf("chatRoomId" to 7, "enabledPlatforms" to profiles.joinToString(",") { it.uid }, "conversationMode" to ConversationMode.STANDARD))
+        val model = createViewModel(combined = false, restoredState = saved)
+        withTimeout(5_000) { model.isLoaded.first { it } }
+        val turn = withTimeout(5_000) { model.groupedMessages.first { it.userMessages.isNotEmpty() }.userMessages.last() }
+        saved["privacyLockPending"] = 7
+        val question = "How can I verify a backup?"
+        model.sendPromptResponse(question, turn.copy(id = 999))
+        model.sendPromptResponse("Please delete the backup.", turn)
+        model.voiceReplyPolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.TRANSLATE_FRENCH
+        model.sendPromptResponse(question, turn, voice = true)
+        assertTrue(model.question.text.isEmpty())
+        model.sendPromptResponse(question, turn)
+        assertTrue(model.attachmentNotice.value.orEmpty().contains("Privacy Mode"))
+        assertEquals(ChatResponseActionParser.answerRequest(question), model.question.text.toString())
+        model.question.edit { replace(0, length, "My draft") }
+        model.sendContinueResponse(turn, resumeReview = false)
+        assertEquals("My draft", model.question.text.toString())
+        model.question.edit { replace(0, length, "") }
+        model.sendContinueResponse(turn, resumeReview = false)
+        val continuation = model.question.text.toString()
+        assertEquals(dev.chungjungsoo.gptmobile.data.research.CONTINUE_PREVIOUS_ANSWER, continuation)
+        assertTrue(dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(continuation))
+        assertFalse(dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.control(continuation))
+        assertNull(dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(continuation))
+        model.question.edit { replace(0, length, "") }
+        model.sendContinueResponse(turn, resumeReview = true)
+        assertEquals("continue", model.question.text.toString())
+        coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
+        verify(exactly = 0) { coordinator.start(any()) }
+    }
+
     @Test fun pinnedGatewayChatCannotSubmitAnOrdinaryTurnAfterRestoringItsTranscript() = runTest(dispatcher) {
         StartupRecoveryGate.start(backgroundScope) {}
         val model = createViewModel(combined = false, testFeatures = features.copy(gatewayExclusiveChats = mapOf(7 to "pinned")))

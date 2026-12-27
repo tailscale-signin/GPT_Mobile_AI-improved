@@ -1798,7 +1798,11 @@ class ChatViewModel @Inject constructor(
     /** Typed input in a voice conversation uses the same durable admission as the normal composer. */
     fun askVoiceQuestion() = submitComposer(voiceReplyPolicy)
 
-    private fun submitComposer(voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?, followUpRunId: String? = null) {
+    private fun submitComposer(
+        voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,
+        followUpRunId: String? = null,
+        fromSuggestion: Boolean = false
+    ) {
         // The first tap owns its frozen draft and resumes after admission.
         // Keyboard/accessibility taps can arrive before Compose disables Send.
         if (_sendPreparation.value.isNotEmpty()) return
@@ -1852,7 +1856,7 @@ class ChatViewModel @Inject constructor(
             attempt.finish("ROOM_LOAD_FAILED")
             return
         }
-        if (attachments.isEmpty() && handleGitHubDesignCommand(questionText)) {
+        if (!fromSuggestion && attachments.isEmpty() && handleGitHubDesignCommand(questionText)) {
             if (question.text.toString() == questionText) question.clearText()
             attempt.finish("DESIGN_SELECTION")
             return
@@ -2866,11 +2870,21 @@ class ChatViewModel @Inject constructor(
             question.text.isEmpty() &&
             _selectedAttachments.value.isEmpty() &&
             _queuedPromptCount.value == 0 &&
+            _gatewayQueueState.value == null &&
             !gitHubApprovalPending &&
             !isGenerationBusy()
 
-    fun sendContinueResponse(expectedTurn: MessageV2) {
-        if (canSendReply(expectedTurn)) submitOrQueueQuestion("continue", emptyList())
+    private fun submitReply(request: String, expectedTurn: MessageV2, voice: Boolean) {
+        if (leavingConversation || !canSendReply(expectedTurn) || (voice && voiceReplyPolicy.translationOnly)) return
+        // Reuse privacy, room readiness and durable admission checks. A blocked send
+        // leaves the question editable. Only typed input can act on a GitHub design.
+        question.edit { append(request) }
+        submitComposer(voiceResponsePolicy = if (voice) voiceReplyPolicy else null, fromSuggestion = true)
+    }
+
+    fun sendContinueResponse(expectedTurn: MessageV2, resumeReview: Boolean, voice: Boolean = false) {
+        val request = if (resumeReview) "continue" else dev.chungjungsoo.gptmobile.data.research.CONTINUE_PREVIOUS_ANSWER
+        submitReply(request, expectedTurn, voice)
     }
 
     private val designWriteMutex = kotlinx.coroutines.sync.Mutex()
@@ -3041,11 +3055,9 @@ class ChatViewModel @Inject constructor(
         saveGitHubDesign(key, valid.copy(submitted = valid.submitted + valid.selected))
     }
 
-    fun sendPromptResponse(promptText: String, expectedTurn: MessageV2) {
-        if (!canSendReply(expectedTurn)) return
-        ChatResponseActionParser.answerRequest(promptText)?.let { request ->
-            submitOrQueueQuestion(request, emptyList())
-        }
+    fun sendPromptResponse(promptText: String, expectedTurn: MessageV2, voice: Boolean = false) {
+        val request = ChatResponseActionParser.answerRequest(promptText) ?: return
+        submitReply(request, expectedTurn, voice)
     }
 
     internal suspend fun prepareListeningSession(

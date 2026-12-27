@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f83de24b541cf8c93cf10d10466333ae752ece2b9cb372b11684d15c4610f830"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "68da9df635f5fbbd92d0bde1b9608f3f9ca87774b5cb37ae2973fed11becc987"
+    val sourceDigest: String = "868f2bc0ba98ccdf7b6062f61c6fc4cee875ed61bbad4f688bdfdd23810de4be"
     val fileCount: Int = 4503
-    val lineCount: Int = 796298
+    val lineCount: Int = 796416
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,7 +46,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 70, 9030),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 872, 160105),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 872, 160218),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8409),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 395, 77848),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 145, 34917),
@@ -58,13 +58,13 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("gateway_client", "Android gateway client", 59, 10721),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14622),
         AppAuditSourceArea("github", "GitHub and engineering workspace", 541, 105449),
-        AppAuditSourceArea("research", "Research and source acquisition", 186, 25379),
+        AppAuditSourceArea("research", "Research and source acquisition", 186, 25383),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 52, 5502),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 116, 19827),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 153, 24808),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 199, 35838),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 67, 9191),
-        AppAuditSourceArea("voice_and_media", "Voice and media", 297, 51860),
+        AppAuditSourceArea("voice_and_media", "Voice and media", 297, 51861),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 20, 3173),
         AppAuditSourceArea("gateway_software", "Companion gateway software", 449, 134313),

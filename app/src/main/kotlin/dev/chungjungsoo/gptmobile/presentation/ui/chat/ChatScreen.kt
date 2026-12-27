@@ -1244,10 +1244,10 @@ private fun ChatScreenContent(
                                         inspectedCombinedTurn = chatMessagePairKey(message, index).takeIf { uid != null }
                                         inspectedCombinedProfileUid = uid
                                     },
-                                    smartSuggestionsEnabled = featureSettings.smartSuggestions,
+                                    smartSuggestionsEnabled = featureSettings.smartSuggestions && (voiceControls == null || !chatViewModel.voiceReplyPolicy.translationOnly),
                                     replyEffort = if (index == lastMessageIndex) chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled) else null,
                                     isUserTyping = index == lastMessageIndex && (chatViewModel.question.text.isNotEmpty() || selectedAttachments.isNotEmpty()),
-                                    latestTurnAvailable = !hasNewerHistory && queuedPromptCount == 0 && sendPreparation.isEmpty(),
+                                    latestTurnAvailable = !hasNewerHistory && queuedPromptCount == 0 && gatewayQueueState == null && sendPreparation.isEmpty(),
                                     targetMessageId = chatViewModel.targetMessageId,
                                     onTargetResponseOffset = { targetResponseOffset = it },
                                     onEditQuestion = chatViewModel::openUserMessageEditDialog,
@@ -1305,8 +1305,14 @@ private fun ChatScreenContent(
                                     },
                                     onShowPreviousRevision = chatViewModel::showPreviousAssistantRevision,
                                     onShowNextRevision = chatViewModel::showNextAssistantRevision,
-                                    onContinueClick = { chatViewModel.sendContinueResponse(message) },
-                                    onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt, message) },
+                                    onContinueClick = { resumeReview ->
+                                        voiceControls?.pauseCapture?.invoke()
+                                        chatViewModel.sendContinueResponse(message, resumeReview, voice = voiceControls != null)
+                                    },
+                                    onActionClick = { prompt ->
+                                        voiceControls?.pauseCapture?.invoke()
+                                        chatViewModel.sendPromptResponse(prompt, message, voice = voiceControls != null)
+                                    },
                                     designLearningAllowed = !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
                                     persistResponseHighlights = chatRoom.id > 0 && !chatRoom.isTemporary && !chatRoom.privacyModeLocked && !chatRoom.privacyModeEnabled,
                                     gitHubDesignStates = chatViewModel.gitHubDesignStates,
@@ -2759,7 +2765,7 @@ internal fun ChatMessagePair(
     onFavoriteLongPress: () -> Unit,
     onShowPreviousRevision: (Int, Int) -> Unit,
     onShowNextRevision: (Int, Int) -> Unit,
-    onContinueClick: () -> Unit = {},
+    onContinueClick: (resumeReview: Boolean) -> Unit = {},
     onActionClick: (String) -> Unit = {},
     designLearningAllowed: Boolean = false,
     persistResponseHighlights: Boolean = false,

@@ -1190,6 +1190,7 @@
     "scripts/validation/instant_pro_search_host.py",
     "scripts/validation/profile_reasoning_host.py",
     "scripts/validation/research_policy_host.py",
+    "scripts/validation/research_runtime_host.py",
     "scripts/validation/retrieval_intelligence_host.py",
     "scripts/validation/tool_recovery_host.py",
     "scripts/validation/ux_onboarding_host.py",

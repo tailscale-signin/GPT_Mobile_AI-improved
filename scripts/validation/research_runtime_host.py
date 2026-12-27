@@ -64,6 +64,11 @@ def main():
         classes.append('dev.chungjungsoo.gptmobile.data.research.' + name)
     whole(tests + 'retrieval/RetrievalBudgetTest.kt')
     classes.append('dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetTest')
+    whole(tests + 'context/PreparationReplayFenceTest.kt')
+    classes.append('dev.chungjungsoo.gptmobile.data.context.PreparationReplayFenceTest')
+    # Replay decisions depend on the ordered fields and whether delivery was blocked.
+    selected(base + 'context/ConfiguredDispatchAuthority.kt', 'internal class DispatchPolicyChangedException(', None,
+             'package dev.chungjungsoo.gptmobile.data.context\n', 'DispatchPolicyChangedException.kt')
     (source / 'CapacityProvenance.kt').unlink()
     selected(base + 'context/RequestAdmission.kt', '@Serializable\nenum class CapacityProvenance', '/** Holds the actual admitted bytes.', 'package dev.chungjungsoo.gptmobile.data.context\nimport kotlinx.serialization.Serializable\n')
     selected(base + 'context/RequestAuthorizationGuard.kt', 'internal class RequestAuthorizationGuard(', '\ninternal fun AgentProviderSession', 'package dev.chungjungsoo.gptmobile.data.context\nimport kotlin.coroutines.AbstractCoroutineContextElement\nimport kotlin.coroutines.CoroutineContext\n')
@@ -76,7 +81,6 @@ import kotlinx.serialization.Serializable
 @Serializable class PreparedTurnReceipt
 @Serializable class ServingTokenMeasurement
 class CapturedProviderAuthority
-class DispatchPolicyChangedException(val fields: Set<String>): IllegalStateException()
 ''', 'Unused typed receipt metadata. Actual admission receipt fields and guard declaration execute.')
     port('CombinedBoundaryPort.kt', 'agent', '''
 import kotlin.coroutines.AbstractCoroutineContextElement

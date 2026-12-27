@@ -677,7 +677,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryScreen.kt":"1ff50c1480b2d97ad4242e49e9333ab07e420c8d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSettings.kt":"89b87f9ad4bda021c84f36b9fb48cfb026dfd2a1",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceListeningEntry.kt":"6d3d73e602c8bfd90ba0784e37f56f531e79cdf2",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt":"1525caa7571e1a98abe3536919f30ab6504ae98a",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLiveCaptions.kt":"f4f89122c3940e50a91cf47b8c5120a02f564156",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButton.kt":"585150575acfab50685911cb998dc3cfc95a8055",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneCueReadiness.kt":"b7ffe0609e733a7d258108d8de33536a164c3493",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt":"45711ba59e5c9b749f84504816998d7b32fcdfdf",

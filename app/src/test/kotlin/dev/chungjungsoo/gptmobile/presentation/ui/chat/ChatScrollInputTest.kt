@@ -95,6 +95,42 @@ class ChatScrollInputTest {
         compose.runOnIdle { assertEquals(2, detaches) }
     }
 
+    @Test fun wheelInsideAChildCannotSuspendOrReattachTheTranscript() {
+        lateinit var input: ChatScrollInput
+        lateinit var dispatcher: NestedScrollDispatcher
+        lateinit var state: LazyListState
+        var detaches = 0
+        var follows = 0
+        compose.setContent {
+            state = rememberLazyListState(initialFirstVisibleItemIndex = 1)
+            dispatcher = remember { NestedScrollDispatcher() }
+            val child = remember { object : NestedScrollConnection {} }
+            input = rememberChatScrollInput(state, 48f, streamingTouchSlopPx = 8f, onDetach = { detaches++ }, onFollow = { follows++ })
+            LazyColumn(Modifier.width(240.dp).height(180.dp).then(input.modifier).nestedScroll(child, dispatcher), state = state) {
+                item { Spacer(Modifier.height(480.dp)) }
+                item { Spacer(Modifier.size(1.dp)) }
+            }
+        }
+        fun childWheel(y: Float) = compose.runOnIdle {
+            assertTrue(state.isAtGitHubBottom())
+            val delta = Offset(0f, y)
+            dispatcher.dispatchPreScroll(delta, NestedScrollSource.UserInput)
+            dispatcher.dispatchPostScroll(delta, Offset.Zero, NestedScrollSource.UserInput)
+        }
+        childWheel(72f)
+        compose.runOnIdle {
+            assertFalse(input.dragging)
+            assertFalse(input.scrollingFasterThanReading)
+            assertEquals(0, detaches)
+        }
+        childWheel(-72f)
+        compose.runOnIdle {
+            assertFalse(input.dragging)
+            assertFalse(input.shouldFollowAtBottom(true))
+            assertEquals(0, follows)
+        }
+    }
+
     @Test fun deliberateDownwardInputAtTheBottomReattachesEvenWhenNoPixelsAreConsumed() {
         var following by mutableStateOf(false)
         var followCount = 0

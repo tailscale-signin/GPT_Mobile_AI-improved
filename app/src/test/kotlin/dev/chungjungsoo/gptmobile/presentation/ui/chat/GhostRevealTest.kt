@@ -41,6 +41,17 @@ class GhostRevealTest {
         assertEquals(1f, large.alpha(large.end - 1, 10_400))
     }
 
+    @Test fun indentationAndBlankLinesDoNotSpendAnimationTimeOnInvisibleInk() {
+        val indent = "\n".repeat(18) + "    "
+        val plan = GhostReveal.Empty.append(indent + "A  B", 0, 0)
+        assertTrue(plan.alpha(indent.length, 16) > 0f)
+        assertEquals(0f, plan.alpha(indent.length + 3, 16))
+        assertTrue(plan.alpha(indent.length + 3, 32) > 0f)
+        val next = plan.append(indent + "A  B\n    C", indent.length + 4, 32)
+        assertEquals(plan.alpha(indent.length + 3, 32), next.alpha(indent.length + 3, 32))
+        assertTrue(next.alpha(next.end - 1, 50) > 0f)
+    }
+
     @Test fun accentsEmojiAndJoinedSequencesFadeAsOne() {
         for (cluster in listOf("e\u0301", "🎨", "👩🏽‍💻", "🇨🇦")) {
             val plan = GhostReveal.Empty.append(cluster + "a", 0, 0)

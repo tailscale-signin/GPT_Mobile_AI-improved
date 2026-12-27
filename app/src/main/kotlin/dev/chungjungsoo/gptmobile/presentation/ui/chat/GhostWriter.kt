@@ -1,9 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -15,12 +15,19 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.text.TextLayoutResult
 import kotlin.math.round
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 internal val LocalGhostWriter = compositionLocalOf<GhostWriter?> { null }
 
@@ -50,6 +57,7 @@ private class GhostClock(var restored: Int = 0) {
     val frame = mutableLongStateOf(0L)
     var now = 0L
     var lastFrame: Long? = null
+    var animation: Job? = null
     var text = ""
     var streaming = false
     var reveal = GhostReveal.Empty
@@ -73,7 +81,8 @@ internal fun rememberGhostWriter(
     links: List<IntRange> = emptyList(),
     onStart: (() -> () -> Unit)? = null
 ): GhostWriter? {
-    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val scope = key(identity) { rememberCoroutineScope() }
+    val scale = scope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val animate = enabled && scale > 0f
     val delivery = LocalGhostDelivery.current
     val clock = rememberSaveable(identity, saver = clockSaver) { GhostClock().apply { this.streaming = delivery?.waiting == true } }
@@ -91,18 +100,24 @@ internal fun rememberGhostWriter(
         clock.text = text
         clock.streaming = streaming
         clock.reveal = reveal
-        if (reveal == GhostReveal.Empty) clock.lastFrame = null
-    }
-    if (reveal == GhostReveal.Empty) return null
-    LaunchedEffect(clock, reveal) {
-        val finish = onStart?.invoke()
-        try {
-            while (clock.now < reveal.finishesAt) withFrameMillis(clock::tick)
+        // A burst can replace the plan every display frame. Extend the
+        // running loop in place so it never loses a tick between chunks.
+        if (reveal == GhostReveal.Empty) {
+            clock.animation?.cancel()
             clock.lastFrame = null
-        } finally {
-            finish?.invoke()
+        } else if (clock.now < reveal.finishesAt && clock.animation?.isActive != true) {
+            clock.animation = scope.launch {
+                val finish = onStart?.invoke()
+                try {
+                    while (clock.now < clock.reveal.finishesAt) withFrameMillis(clock::tick)
+                    clock.lastFrame = null
+                } finally {
+                    finish?.invoke()
+                }
+            }
         }
     }
+    if (reveal == GhostReveal.Empty) return null
     return remember(clock, reveal, links) { GhostWriter(text, reveal, links) { clock.frame.longValue } }
 }
 
@@ -111,12 +126,12 @@ private class GlyphMask {
     private var measured: TextLayoutResult? = null
     private var writer: GhostWriter? = null
     private var boxes = emptyList<Pair<Int, Rect>>()
+    private var band: Rect? = null
     var layout: TextLayoutResult? = null
 
-    fun draw(scope: ContentDrawScope, active: GhostWriter, start: Int, end: Int) = with(scope) {
+    fun draw(scope: ContentDrawScope, active: GhostWriter, start: Int, end: Int, layer: GraphicsLayer?) = with(scope) {
         val result = layout
-        val now = active.now()
-        if (result == null || now >= active.reveal.finishesAt) {
+        if (result == null) {
             drawContent()
             return@with
         }
@@ -124,17 +139,42 @@ private class GlyphMask {
             measured = result
             writer = active
             boxes = glyphBoxes(result, active, start, end)
+            band = if (layer == null || boxes.isEmpty()) {
+                null
+            } else {
+                val top = boxes.minOf { it.second.top }
+                val bottom = boxes.maxOf { it.second.bottom }
+                if ((bottom - top) * 2 < size.height) Rect(0f, top, size.width, bottom) else null
+            }
         }
+        // A node containing only hidden syntax needs no frame invalidations.
         if (boxes.isEmpty()) {
+            drawContent()
+            return@with
+        }
+        val now = active.now()
+        if (now >= active.reveal.finishesAt) {
             drawContent()
             return@with
         }
         // Mask the original rendered ink. Keep link colours, highlighted code,
         // selection, accessibility text, line breaks and hit targets unchanged.
         val canvas = drawContext.canvas
-        canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        // On long pages only the fading lines need an offscreen buffer.
+        // Record once so the two disjoint clips never duplicate draw callbacks.
+        val strip = band
+        if (layer != null && strip != null) {
+            layer.record { scope.drawContent() }
+            clipRect(top = strip.top, bottom = strip.bottom, clipOp = ClipOp.Difference) { drawLayer(layer) }
+        }
+        canvas.saveLayer(strip ?: Rect(0f, 0f, size.width, size.height), paint)
         try {
-            drawContent()
+            if (layer != null && strip != null) {
+                canvas.clipRect(strip)
+                drawLayer(layer)
+            } else {
+                drawContent()
+            }
             for (i in boxes.indices) {
                 val (offset, box) = boxes[i]
                 val alpha = active.reveal.alpha(offset, now)
@@ -196,9 +236,10 @@ internal class GhostText(val modifier: Modifier, val layout: (TextLayoutResult) 
 internal fun rememberGhostText(start: Int, end: Int, writer: GhostWriter? = LocalGhostWriter.current): GhostText {
     if (writer == null || end <= writer.reveal.first || start >= writer.reveal.end) return NoGhostText
     val mask = remember(start) { GlyphMask() }
-    return remember(mask, writer, start, end) {
+    val layer = if (end - start > GHOST_WINDOW) rememberGraphicsLayer() else null
+    return remember(mask, writer, start, end, layer) {
         // Keep frame invalidations inside the active text, away from the list item.
-        GhostText(Modifier.graphicsLayer().drawWithContent { mask.draw(this, writer, start, end) }) { mask.layout = it }
+        GhostText(Modifier.graphicsLayer().drawWithContent { mask.draw(this, writer, start, end, layer) }) { mask.layout = it }
     }
 }
 

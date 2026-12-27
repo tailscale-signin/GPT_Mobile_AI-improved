@@ -189,8 +189,28 @@ internal fun rememberChatScrollInput(
                     historyPixels += moved.coerceAtLeast(0f)
                     if (historyPixels >= slop) detachOnce()
                 }
-                // Engage as soon as a real drag or its fling reaches the footer.
-                if (consumed.y < 0f || available.y < 0f) currentFollowIfAtBottom()
+                // A child can consume a whole wheel tick without ever starting
+                // a list scroll. Neither its direction nor its speed belongs to
+                // the transcript. Unconsumed motion at the footer still counts.
+                val userInput = source == NestedScrollSource.UserInput
+                val childOnly = userInput &&
+                    consumed.y != 0f &&
+                    available.y == 0f &&
+                    beforeIndex == listState.firstVisibleItemIndex &&
+                    beforeOffset == listState.firstVisibleItemScrollOffset
+                if (childOnly) {
+                    input.finishUserScroll()
+                } else if (consumed.y < 0f || available.y < 0f) {
+                    currentFollowIfAtBottom()
+                }
+                // Wheel dispatches have no pointer-up and a stationary list
+                // emits no idle transition to release the drag latch.
+                if (userInput && !input.pointerActive && !listState.isScrollInProgress && !input.userFlingActive) {
+                    gesture.finishScroll()
+                    input.dragging = false
+                    input.finishUserScroll()
+                    input.stopScroll()
+                }
                 return Offset.Zero
             }
 

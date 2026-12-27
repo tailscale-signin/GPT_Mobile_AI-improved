@@ -89,6 +89,96 @@ class GhostWriterTest {
         assertEquals(initialMeasures, measures)
     }
 
+    @Test fun rapidAppendsShareOneFrameLoopAndAnIdleReplyStopsIt() {
+        compose.mainClock.autoAdvance = false
+        var text by mutableStateOf("A")
+        var enabled by mutableStateOf(true)
+        var starts = 0
+        var stops = 0
+        var current: GhostWriter? = null
+        compose.setContent {
+            current = rememberGhostWriter("burst", text, streaming = true, enabled = enabled) {
+                starts++
+                val finish: () -> Unit = { stops++ }
+                finish
+            }
+        }
+        fun step() {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        compose.waitForIdle()
+        repeat(30) {
+            compose.runOnIdle { text += "next " }
+            step()
+            step()
+        }
+        assertEquals(1, starts)
+        assertEquals(0, stops)
+        val writer = checkNotNull(current)
+        assertEquals(text, writer.source)
+        assertEquals(1f, writer.reveal.alpha(0, writer.now()))
+        assertTrue(writer.reveal.alpha(text.lastIndex - 1, writer.now()) < 1f)
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        assertEquals(1, stops)
+        assertEquals(1f, writer.reveal.alpha(text.lastIndex - 1, writer.now()))
+        compose.runOnIdle { text += "again" }
+        step()
+        step()
+        assertEquals(2, starts)
+        compose.runOnIdle { enabled = false }
+        step()
+        step()
+        assertEquals(2, stops)
+        assertEquals(null, current)
+    }
+
+    @Test fun onlyTheLastLineChangesWhileALongParagraphFades() {
+        compose.mainClock.autoAdvance = false
+        val prefix = "Existing text\n".repeat(12)
+        var message by mutableStateOf(prefix)
+        var layoutCount = 0
+        compose.setContent {
+            val writer = rememberGhostWriter("paragraph", message, streaming = true, enabled = true)
+            val ghost = rememberGhostText(0, message.length, writer)
+            Box(Modifier.width(300.dp).background(Color.Black).testTag("surface")) {
+                Text(
+                    message,
+                    ghost.modifier,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    onTextLayout = {
+                        layoutCount++
+                        ghost.layout(it)
+                    }
+                )
+            }
+        }
+        fun capture(frames: Int): Pair<IntArray, Long> {
+            repeat(frames) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+            val image = compose.onNodeWithTag("surface").captureToImage().asAndroidBitmap()
+            val pixels = IntArray(image.width * image.height)
+            image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+            val boundary = pixels.size * 11 / 13
+            return pixels.copyOf(boundary) to (boundary until pixels.size).sumOf { (pixels[it] and 255).toLong() }
+        }
+        val base = capture(30)
+        assertTrue(base.first.any { it and 255 > 0 })
+        compose.runOnIdle { message += "Appearing" }
+        val start = capture(2)
+        val count = layoutCount
+        val mid = capture(8)
+        val end = capture(25)
+        assertTrue(base.first.contentEquals(start.first) && start.first.contentEquals(mid.first) && mid.first.contentEquals(end.first))
+        assertTrue(start.second < mid.second && mid.second < end.second)
+        assertEquals(count, layoutCount)
+    }
+
     @Test fun completionCorrectionsAndReducedMotionNeverReplayOldLetters() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(false)

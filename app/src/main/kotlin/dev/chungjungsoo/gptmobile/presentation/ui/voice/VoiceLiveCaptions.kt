@@ -93,13 +93,14 @@ internal fun VoiceLiveCaptions(state: VoiceState, compact: Boolean, modifier: Mo
             liveCursor?.timing,
             state.recognitionTranscript?.takeIf { caption.speaker == "You" && it.text == caption.text },
             modifier.testTag("voice_live_captions").padding(horizontal = 12.dp),
-            writer
+            writer,
+            silent
         )
     }
 }
 
 @Composable
-private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, recognition: VoiceRecognitionTranscript?, modifier: Modifier, writer: GhostWriter?) {
+private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, speaking: Boolean, compact: Boolean, timing: VoiceCaptionTiming?, recognition: VoiceRecognitionTranscript?, modifier: Modifier, writer: GhostWriter?, silent: Boolean) {
     val wordCache = remember(caption.speaker) { VoiceCaptionWordCache() }
     val words = remember(caption.text) { wordCache.update(caption) }
     var highlightHold by remember { mutableStateOf(VoiceCaptionHighlightHold()) }
@@ -121,7 +122,10 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
     val focus = completed ?: if (timing?.requireVerifiedWordTiming == true) phrase ?: active else active ?: phrase
     if ((speaking || completed != null) && focus != null) SideEffect { lastSpoken = focus.first }
     val base = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
-    val focusStyle = base.copy(fontSize = base.fontSize * 2, lineHeight = base.lineHeight * 2, textAlign = TextAlign.Center)
+    // Centering a growing silent line shifts the visible prefix even while
+    // the new word is transparent. Keep its reading edge through completion.
+    val alignment = if (silent) TextAlign.Start else TextAlign.Center
+    val focusStyle = base.copy(fontSize = base.fontSize * 2, lineHeight = base.lineHeight * 2, textAlign = alignment)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current

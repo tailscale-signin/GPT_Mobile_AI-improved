@@ -41,6 +41,9 @@ internal class GhostReveal private constructor(val first: Int, private val start
             val next = iterator.next().let { if (it == BreakIterator.DONE) text.length else it + contextStart }
             val time = when {
                 index < previousLength && index in first until end -> starts[index - first]
+                // Indentation, line breaks and word spacing have no ink.
+                // Give the next visible cluster the very next start.
+                text[index].isWhitespace() -> last
                 index < previousLength -> now - FADE_MS
                 else -> maxOf(now, last + STEP_MS)
             }

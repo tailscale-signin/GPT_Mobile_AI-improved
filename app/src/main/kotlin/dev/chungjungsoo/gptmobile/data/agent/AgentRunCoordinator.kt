@@ -424,7 +424,12 @@ class AgentRunCoordinator @Inject constructor(
         val included = incoming.filterNot { stopExcludedContributor(it) }
         val participantsBeforeWait = included.groupBy { rootWorkId(it.userMessages, it.runId) }.mapValues { (_, runs) -> runs.map { it.platform.uid }.distinct() }
         val requests = included.map { it.copy(researchParticipantUids = it.researchParticipantUids.ifEmpty { participantsBeforeWait[rootWorkId(it.userMessages, it.runId)].orEmpty() }) }.filter { request ->
-            val cooldown = if (request.providerGitHubTransportCheckpoint != null) null else dev.chungjungsoo.gptmobile.data.network.providerPreflightLimit(request.platform)
+            // Gallery requests use provider-specific web limits and cannot dispatch a model.
+            val cooldown = if (request.providerGitHubTransportCheckpoint != null || request.chatToolConfig?.galleryOnly == true) {
+                null
+            } else {
+                dev.chungjungsoo.gptmobile.data.network.providerPreflightLimit(request.platform)
+            }
             val deadline = cooldown?.retryAt
             val deferred = if (deadline != null && deadline > System.currentTimeMillis()) {
                 val result = providerWaits?.deferResult(request) ?: ProviderWaitSchedulingResult.refused(ProviderWaitSchedulingResult.NoWaitReason.WAIT_STORE_UNAVAILABLE)

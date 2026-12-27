@@ -60,6 +60,30 @@ class IntelligenceAnswerPreferenceTest {
         }
     }
 
+    @Test fun photoRetryRestoresReviewedKeywordsWithoutGrantingAccessOrStartingResearch() {
+        val options = dev.chungjungsoo.gptmobile.data.model.WebSearchOptions(
+            query = "Paris",
+            excludeDomains = listOf("example.org"),
+            photoMode = dev.chungjungsoo.gptmobile.data.model.WebPhotoMode.PHOTOS
+        )
+        val request = ChatMcpToolConfig(galleryOnly = true, webSearch = options)
+        val settings = AcceptedIntelligenceSettings.capture(request)
+        val live = ChatMcpToolConfig(
+            allToolsDisabled = true,
+            disabledToolIds = setOf("web_search"),
+            research = dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(researchToggle = true)
+        )
+        val restored = requireNotNull(AcceptedIntelligenceSettings.decode(settings.json())).applyTo(live)
+        assertTrue(restored.galleryOnly)
+        assertEquals(options, restored.webSearch)
+        assertEquals(null, restored.research)
+        assertFalse(restored.isToolEnabled("web_search"))
+        val ordinary = AcceptedIntelligenceSettings.capture(request.copy(galleryOnly = false))
+        assertFalse(ordinary.json().toString().contains("Paris"))
+        assertFalse(ordinary.json().containsKey("galleryOnly"))
+        assertEquals(live.research, ordinary.applyTo(live).research)
+    }
+
     @Test fun legacyAcceptedLengthCannotAcquireTodaysAutomaticProPreference() {
         val legacy = requireNotNull(AcceptedIntelligenceSettings.decode(AcceptedIntelligenceSettings(effort = IntelligenceEffort.PRO).json()))
         val restored = legacy.applyTo(ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.INSTANT, answerDetail = ResponseDetail.DETAILED))

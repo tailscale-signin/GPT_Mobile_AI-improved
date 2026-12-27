@@ -23,6 +23,18 @@ class PromptPresentationTest {
     private val converter = AssistantTimelineListConverter()
 
     @Test
+    fun galleryMarkerSurvivesStorageWithoutPuttingReviewedKeywordsInThePrompt() {
+        val options = dev.chungjungsoo.gptmobile.data.model.WebSearchOptions(query = "reviewed keywords")
+        val tools = ultra.copy(galleryOnly = true, webSearch = options)
+        val sent = prompt.withPromptPresentation(tools, true).withPromptPresentation(tools, true)
+        val serialized = converter.fromList(sent.timeline)
+        assertFalse(serialized.contains(options.query))
+        assertEquals(1, converter.fromString(serialized).count { it.galleryRequest })
+        assertTrue(sent.isUltraPrompt())
+        assertFalse(converter.fromList(prompt.withPromptPresentation(ultra, true).timeline).contains("galleryRequest"))
+    }
+
+    @Test
     fun onlyAvailableUltraMarksUserPrompts() {
         for (level in IntelligenceEffort.entries) {
             val turn = prompt.withPromptPresentation(ChatMcpToolConfig(intelligenceEffort = level), ultraEnabled = true)

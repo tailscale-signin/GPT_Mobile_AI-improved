@@ -2,13 +2,14 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A retry restores only its accepted intelligence settings; current tool restrictions remain current. */
+/** Protected retry preferences. The live tool policy and search grants still govern each dispatch. */
 @Serializable
 data class AcceptedIntelligenceSettings(
     val schemaVersion: Int = 1,
@@ -16,7 +17,11 @@ data class AcceptedIntelligenceSettings(
     val effort: IntelligenceEffort? = null,
     val answerDetail: ResponseDetail? = null,
     val conversationReasoning: Boolean? = null,
-    val profileReasoningPreferences: Map<String, ProfileReasoningPreference>? = null
+    val profileReasoningPreferences: Map<String, ProfileReasoningPreference>? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val galleryOnly: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val galleryOptions: WebSearchOptions? = null
 ) {
     fun applyTo(current: ChatMcpToolConfig): ChatMcpToolConfig = current.copy(
         intelligenceEffort = effort,
@@ -25,7 +30,10 @@ data class AcceptedIntelligenceSettings(
         answerDetail = answerDetail ?: ResponseDetail.NORMAL,
         reasoning = conversationReasoning,
         profileReasoningPreferences = profileReasoningPreferences?.toMap()
-    )
+    ).let { restored ->
+        // A gallery retry cannot become a model request or a new research/synthesis workflow.
+        if (!galleryOnly) restored else restored.copy(galleryOnly = true, webSearch = galleryOptions, research = null, combined = null)
+    }
 
     fun json(): JsonObject = codec.encodeToJsonElement(serializer(), this) as JsonObject
 
@@ -49,7 +57,9 @@ data class AcceptedIntelligenceSettings(
             effort = config.intelligenceEffort,
             answerDetail = ResponseDetail.forNewMessage(config.intelligenceEffort, config.answerDetail, voiceResponse = config.voiceResponsePolicy != null),
             conversationReasoning = config.reasoning,
-            profileReasoningPreferences = config.profileReasoningPreferences?.toMap()
+            profileReasoningPreferences = config.profileReasoningPreferences?.toMap(),
+            galleryOnly = config.galleryOnly,
+            galleryOptions = config.webSearch.takeIf { config.galleryOnly }
         )
 
         fun decode(value: JsonObject?): AcceptedIntelligenceSettings? {

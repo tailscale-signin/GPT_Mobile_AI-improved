@@ -7,12 +7,17 @@ import dev.chungjungsoo.gptmobile.data.agent.CombinedPolicyResolver
 import dev.chungjungsoo.gptmobile.data.agent.CombinedResearchRequirement
 import dev.chungjungsoo.gptmobile.data.agent.CombinedSynthesisPreferences
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation
@@ -20,6 +25,8 @@ import dev.chungjungsoo.gptmobile.data.knowledge.MemoryDocumentRepository
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
@@ -403,6 +410,42 @@ class DurableExecutionIntegrationTest {
         database.pendingPromptDao().pause("q", true)
         assertTrue(runCatching { database.agentPersistenceDao().persistAgentTurn(request("changed")) }.isFailure)
         assertTrue(database.messageDao().loadMessages(1).isEmpty())
+    }
+
+    @Test fun completedDirectGalleryReleasesCombinedQueueWithOneUnpausedProfile() = runBlocking {
+        val room = request().chatRoom.copy(enabledPlatform = listOf("p", "other"), activePlatform = listOf("p", "other"), conversationMode = "COMBINED")
+        val paused = setOf("other")
+        val owner = database.agentPersistenceDao()
+        val turn = owner.persistAgentTurn(
+            request("Pictures of Paris").copy(
+                chatRoom = room,
+                queuedPromptId = null,
+                runs = listOf(AgentRunDraft("gallery", "p", "CUSTOM", "model", displayRole = ReplyDisplayRole.DIRECT))
+            )
+        )
+        val hit = PhotoHit("Paris", page = "https://example.org/paris", creator = "Lou", license = "CC0", licenseUrl = "", provider = "Openverse")
+        val report = AssistantTimelineItem(
+            AssistantTimelineItemType.TEXT,
+            content = "Photo results",
+            outputLineage = OutputLineage(OutputOrigin.APPLICATION_REPORT),
+            photoGroups = listOf(PhotoGroup("Paris", listOf(hit)))
+        )
+        val reply = turn.assistantMessages.single().copy(content = report.content, timeline = listOf(report))
+        owner.updateMessage(reply)
+        database.pendingPromptDao().enqueue(prompt())
+        assertFalse(owner.queuedTurnReady(1, paused))
+
+        val completed = turn.runs.single().copy(status = "COMPLETED", startedAt = 1, completedAt = 2)
+        database.agentRunDao().upsert(completed.copy(displayRole = ReplyDisplayRole.CONTRIBUTOR))
+        assertFalse(owner.queuedTurnReady(1, paused))
+        database.agentRunDao().upsert(completed)
+        owner.updateMessage(reply.copy(timeline = listOf(report.copy(outputLineage = OutputLineage(OutputOrigin.MODEL_TEXT)))))
+        assertFalse(owner.queuedTurnReady(1, paused))
+
+        owner.updateMessage(reply)
+        assertTrue(owner.queuedTurnReady(1, paused))
+        val next = owner.persistAgentTurn(request().copy(chatRoom = room, queuedPausedProfiles = paused))
+        assertEquals(next.userMessage.id, database.pendingPromptDao().get("q")!!.userMessageId)
     }
 
     @Test fun `queued turn cannot overtake pending combined synthesis`() = runBlocking {

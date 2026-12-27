@@ -2150,7 +2150,7 @@ class ChatViewModel @Inject constructor(
                 selected.any { it in features.localOnlyGatewayProfiles } ||
                 _platformsInApp.value.any { it.uid in selected && dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(it, features.gatewayExclusiveConnections) },
             combined = combined,
-            owner = config.combined?.requested?.preferredOwnerUid,
+            owner = nextMessageProfileUid.value ?: room.combinedPrimaryUid ?: config.combined?.requested?.preferredOwnerUid,
             translation = translation || config.voiceResponsePolicy?.translationOnly == true,
             protectedWorkflow = config.githubDraftRepair != null ||
                 config.reviewedResearchPlan != null ||
@@ -2188,11 +2188,14 @@ class ChatViewModel @Inject constructor(
                         val github = _chatToolConfig.value.github
                         val blocker = startupSelectionBlocker(selected, liveProfiles, liveFeatures, _chatToolConfig.value)
                         require(blocker == null) { blocker.orEmpty() }
+                        val galleryDraft = photoRoute(questionText, attempt.voiceResponsePolicy?.translationOnly == true, attachments.isNotEmpty())
                         selected.profileUids.forEach { uid ->
                             val profile = liveProfiles.getValue(uid)
                             require(!settingRepository.providerActivationRequired(profile)) { "Review ${profile.name}'s data policy in AI profile settings before starting." }
-                            val unavailable = dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)
-                            require(unavailable == null) { unavailable?.message.orEmpty() }
+                            if (galleryDraft == null) {
+                                val unavailable = dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)
+                                require(unavailable == null) { unavailable?.message.orEmpty() }
+                            }
                         }
                         if (selected.mode != NewChatType.SINGLE) {
                             val gatewayParticipant = selected.profileUids.any { uid ->
@@ -5553,12 +5556,14 @@ class ChatViewModel @Inject constructor(
                 return
             }
         }
+        val galleryRetry = userMessage.timeline.any { it.galleryRequest } ||
+            currentAssistantMessage.timeline.any { it.photoGroups.isNotEmpty() || it.profileFailure?.category?.startsWith("PHOTO_") == true }
         val singlePassAttempt = previousRun?.synthesisSnapshot?.let { raw ->
             dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.decode(raw)?.context?.requested?.singlePass
                 ?: runCatching { LenientJson.decodeFromString<dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot>(raw).combined?.requested?.singlePass }.getOrNull()
         } == true
         val needsFreshCombinedTurn = previousRun?.status in setOf(AgentRunStatus.COMPLETED, AgentRunStatus.CANCELED, "CANCELLED") || currentAssistantMessage.timeline.any { it.combinedTurn?.deliveryStatus == "MERGE_UNAVAILABLE" }
-        if (_chatRoom.value.conversationMode == ConversationMode.COMBINED && previousRun != null && !singlePassAttempt && needsFreshCombinedTurn && requestedRecovery != dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING) {
+        if (!galleryRetry && _chatRoom.value.conversationMode == ConversationMode.COMBINED && previousRun != null && !singlePassAttempt && needsFreshCombinedTurn && requestedRecovery != dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING) {
             regenerateCombinedTurn(currentAssistantMessage, userMessage, previousRun)
             return
         }
@@ -5583,7 +5588,7 @@ class ChatViewModel @Inject constructor(
                 temperature = if (accepted != null) accepted.context.requested.temperatureFor(current.uid, current.temperature) else current.temperature
             )
         }
-        if (_chatRoom.value.conversationMode != ConversationMode.COMBINED && rejectUnavailableFreeProfile(platformWithChatModel)) return
+        if (!galleryRetry && _chatRoom.value.conversationMode != ConversationMode.COMBINED && rejectUnavailableFreeProfile(platformWithChatModel)) return
         var reconciledAnswer: String? = null
         if (currentAssistantMessage.currentRunId?.startsWith(COMBINED_RUN_PREFIX) == true) {
             retryFrozenCombined(turnIndex, platformIndex, currentAssistantMessage, platformWithChatModel)
@@ -5614,6 +5619,11 @@ class ChatViewModel @Inject constructor(
                     throw cancelled
                 } catch (_: Exception) {
                     _attachmentNotice.value = "The accepted intelligence settings could not be restored. The saved reply is kept; start a new turn to use the current settings."
+                    _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
+                    return@withChatGate
+                }
+                if (galleryRetry && (acceptedIntelligence?.galleryOnly != true || expectedResearch != null)) {
+                    _attachmentNotice.value = "The original photo search settings are unavailable. Choose Photos and review your public keywords before sending again."
                     _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
                     return@withChatGate
                 }
@@ -5658,7 +5668,7 @@ class ChatViewModel @Inject constructor(
                     interruptedResponse -> dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.CONTINUE_RUN
                     else -> dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE
                 }
-                val recovery = if (recordedFailure?.isUnsentSetup == true && accepted == null && requestedRecovery == null) {
+                val recovery = if (retryTools.galleryOnly || recordedFailure?.isUnsentSetup == true && accepted == null && requestedRecovery == null) {
                     null
                 } else {
                     dev.chungjungsoo.gptmobile.data.agent.TaskResumeDescriptor(

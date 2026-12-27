@@ -10,6 +10,7 @@ import androidx.room.Upsert
 import dev.chungjungsoo.gptmobile.data.agent.liveRevisionId
 import dev.chungjungsoo.gptmobile.data.agent.localMemoryRecoveryReport
 import dev.chungjungsoo.gptmobile.data.agent.withPersistedAnswerDelivery
+import dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole
 import dev.chungjungsoo.gptmobile.data.chat.decodedArchiveText
 import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
@@ -26,6 +27,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.appendChronologicalText
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.snapshotLatestAssistantRevision
+import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProtectionReceipt
 import dev.chungjungsoo.gptmobile.util.LenientJson
@@ -1282,7 +1284,25 @@ interface AgentPersistenceDao :
         if (replies.mapNotNull { it.platformType }.toSet() != participants) return true
         val runIds = replies.map { it.currentRunId }
         if (runIds.any { it.isNullOrBlank() || it.startsWith("combined-synthesis:") }) return true
-        if (runIds.any { recoveryRun(it!!) == null }) return true
+        // With one unpaused profile a direct gallery fills the whole roster, but has no synthesis step.
+        val gallery = latest.singleOrNull()?.takeIf { reply ->
+            accepted == null &&
+                reply.timeline.any { item ->
+                    item.type == AssistantTimelineItemType.TEXT &&
+                        item.outputLineage?.origin == OutputOrigin.APPLICATION_REPORT &&
+                        item.photoGroups.any { it.photos.isNotEmpty() }
+                }
+        }
+        for (id in runIds) {
+            val run = recoveryRun(id!!) ?: return true
+            if (gallery != null &&
+                run.displayRole == ReplyDisplayRole.DIRECT &&
+                run.assistantMessageId == gallery.id &&
+                run.ownershipFence == gallery.ownershipFence
+            ) {
+                return true
+            }
+        }
         return replies.none {
             val content = it.effectiveContent().trim()
             content.isNotEmpty() && !dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage(content)

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.plugin
 import io.ktor.utils.io.ByteReadChannel
@@ -138,9 +139,8 @@ class FreePhotoLiveTest {
     fun everySourceReturnsADecodablePreview() {
         assumeTrue("Set GPTMOBILE_LIVE_PHOTOS=1 to contact public photo providers", System.getenv("GPTMOBILE_LIVE_PHOTOS") == "1")
         runBlocking {
-            val network = NetworkClient(CIO)
+            val network = NetworkClient(OkHttp)
             val client = network.searchClient()
-            val transport = FreePhotoTransport(network) { true }
             val events = ConcurrentLinkedQueue<String>()
             // Observe this client's real exchanges without recording URLs, headers, payloads or messages.
             client.plugin(HttpSend).intercept { request ->
@@ -155,6 +155,8 @@ class FreePhotoLiveTest {
             try {
                 for (source in FreePhotoSource.entries) {
                     events.clear()
+                    // One bounded turn per source, sharing the production client and host cooldowns.
+                    val transport = FreePhotoTransport(network) { true }
                     val result = try {
                         withTimeoutOrNull(23_000L) { probe(source, transport, events) } ?: "FAIL timeout"
                     } catch (failure: Exception) {

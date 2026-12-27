@@ -199,6 +199,11 @@
     "Maps companion qualification"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AssistantTimelineItem.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/PromptPresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/UltraPromptTrail.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/PromptPresentationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/UltraPromptTrailTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AdaptiveIntelligenceController.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ClaimCitationCheck.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",

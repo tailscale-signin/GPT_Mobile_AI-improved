@@ -1,0 +1,70 @@
+package dev.chungjungsoo.gptmobile.data.database.entity
+
+import dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext
+import dev.chungjungsoo.gptmobile.data.agent.CombinedRequestedPolicy
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings
+import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
+import dev.chungjungsoo.gptmobile.data.queue.PendingPromptPayload
+import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
+import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PromptPresentationTest {
+    private val prompt = MessageV2(chatId = 7, content = "Explain this design.", platformType = null)
+    private val ultra = ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.ULTRA)
+    private val converter = AssistantTimelineListConverter()
+
+    @Test
+    fun onlyAvailableUltraMarksUserPrompts() {
+        for (level in IntelligenceEffort.entries) {
+            val turn = prompt.withPromptPresentation(ChatMcpToolConfig(intelligenceEffort = level), ultraEnabled = true)
+            assertEquals(level == IntelligenceEffort.ULTRA, turn.isUltraPrompt())
+        }
+        assertSame(prompt, prompt.withPromptPresentation(ChatMcpToolConfig(), ultraEnabled = true))
+        assertSame(prompt, prompt.withPromptPresentation(ultra, ultraEnabled = false))
+        val assistant = prompt.copy(platformType = "profile")
+        assertSame(assistant, assistant.withPromptPresentation(ultra, ultraEnabled = true))
+        assertFalse(prompt.withPromptPresentation(ultra, ultraEnabled = true).copy(platformType = "profile").isUltraPrompt())
+    }
+
+    @Test
+    fun queuedCombinedUsesTheAcceptedLevelEvenWhenProHasTheSameNumericStop() {
+        val context = CombinedExecutionContext(
+            requested = CombinedRequestedPolicy(settings = ConversationCombinedSettings(effort = 100), userPrompt = prompt.content),
+            rootBudgetId = "turn-7"
+        )
+        for (level in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val tools = ChatMcpToolConfig(intelligenceEffort = level, combined = context)
+            val payload = Json.encodeToString(PendingPromptPayload(tools = tools))
+            val queued = PendingPrompt("id", prompt.chatId, prompt.content, payload, 1L)
+            val turn = prompt.withPromptPresentation(queued.details().tools, ultraEnabled = true)
+            assertEquals(level == IntelligenceEffort.ULTRA, turn.isUltraPrompt())
+        }
+    }
+
+    @Test
+    fun roomAndBackupKeepOneMarkerAlongsideVoiceAndExistingMetadata() {
+        val existing = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = "Saved notice")
+        val source = prompt.copy(timeline = listOf(existing))
+        val tools = ultra.copy(voiceResponsePolicy = VoiceResponsePolicy.CONVERSATIONAL)
+        val sent = source.withPromptPresentation(tools, ultraEnabled = true)
+        val saved = sent.copy(id = 11, timeline = converter.fromString(converter.fromList(sent.timeline)))
+        val restored = Json.decodeFromString<MessageV2>(Json.encodeToString(saved))
+        assertTrue(restored.isUltraPrompt())
+        assertEquals(prompt.content, restored.content)
+        assertEquals(existing, restored.timeline.first())
+        assertEquals(VoiceResponsePolicy.CONVERSATIONAL, VoiceResponsePresentation.resolve(listOf(restored)))
+        assertEquals("", restored.timeline.single { it.ultraPrompt }.content)
+        assertEquals(1, restored.withPromptPresentation(tools, ultraEnabled = true).timeline.count { it.ultraPrompt })
+        assertFalse(converter.fromList(source.timeline).contains("ultraPrompt"))
+        assertFalse(prompt.copy(timeline = converter.fromString("""[{"type":"NOTICE"}]""")).isUltraPrompt())
+    }
+}

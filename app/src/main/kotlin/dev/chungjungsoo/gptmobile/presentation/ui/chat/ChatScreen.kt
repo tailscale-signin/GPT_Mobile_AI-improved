@@ -158,6 +158,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveThoughts
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
+import dev.chungjungsoo.gptmobile.data.database.entity.isUltraPrompt
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentMode
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
@@ -397,6 +398,9 @@ private fun ChatScreenContent(
     val visibleTurnCount = groupedMessages.userMessages.size - firstVisibleTurn
     val visibleUserMessages = remember(groupedMessages.userMessages, firstVisibleTurn) {
         groupedMessages.userMessages.drop(firstVisibleTurn)
+    }
+    val latestUltraIndex = remember(visibleUserMessages, hasNewerHistory) {
+        if (hasNewerHistory) -1 else visibleUserMessages.indexOfLast { it.isUltraPrompt() }
     }
     val historyHeaderCount = (if (hiddenTurnCount > 0) 1 else 0) + (if (hasOlderHistory) 1 else 0)
     // Existing expanded/retained turn counts, not a claim about viewport visibility.
@@ -1257,6 +1261,7 @@ private fun ChatScreenContent(
                                     },
                                     replyRevision = rowReplies.hashCode().toLong(),
                                     replyVisible = replyVisible,
+                                    latestUltraPrompt = visibleIndex == latestUltraIndex,
                                     onAnswerDisplayed = { displayed -> chatViewModel.acknowledgeDisplayedReplies(listOf(displayed), rowReplies) },
                                     currentResearchTools = { chatViewModel.chatToolConfig.value },
                                     githubAssistantReferences = githubResponseLinkContext,
@@ -3050,6 +3055,7 @@ internal fun ChatMessagePair(
     onCombinedProfileClick: (String?) -> Unit = {},
     smartSuggestionsEnabled: Boolean = true,
     replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    latestUltraPrompt: Boolean = false,
     latestTurnAvailable: Boolean = true,
     isUserTyping: Boolean = false,
     targetMessageId: Int = -1,
@@ -3431,6 +3437,8 @@ internal fun ChatMessagePair(
                     UserChatBubble(
                         modifier = Modifier.widthIn(max = if (message.attachments.any { it.isChatPhoto() }) maximumUserChatBubbleWidth * 1.075f else maximumUserChatBubbleWidth),
                         text = visiblePrompt,
+                        ultraPrompt = message.isUltraPrompt(),
+                        animateUltra = latestUltraPrompt && replyVisible,
                         privacyProtectedValues = remember(message) { message.effectivePrivacyProtectedValues() },
                         timestamp = (message.createdAt * 1000L).takeIf { debugSettings.messageTimestamps },
                         files = message.attachments,

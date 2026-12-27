@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -126,7 +128,9 @@ fun UserChatBubble(
     onToggleDetails: () -> Unit = {},
     canGenerate: Boolean = false,
     onCopyClick: () -> Unit = {},
-    onGenerateClick: () -> Unit = {}
+    onGenerateClick: () -> Unit = {},
+    ultraPrompt: Boolean = false,
+    animateUltra: Boolean = false
 ) {
     val formattedTime = remember(timestamp) { formatMessageTimestamp(timestamp) }
     val colors = MaterialTheme.colorScheme
@@ -151,32 +155,49 @@ fun UserChatBubble(
         val face = lerp(colors.primaryContainer, colors.primary, pulse)
         val protectedText = rememberPrivacyProtectedText(
             text = remember(text) { AnnotatedString(text) },
-            surface = face,
+            surface = if (ultraPrompt) ultraPromptInkSurface else face,
             values = privacyProtectedValues,
             sourceText = text
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             val outline = RoundedCornerShape(if (photos.isEmpty()) 35.dp else 27.dp)
+            val underlay = if (ultraPrompt) {
+                val tint = colors.primary
+                val brush = remember(tint) {
+                    Brush.horizontalGradient(listOf(tint.copy(alpha = .22f).compositeOver(Color(0xFF070924)), Color(0xFF271556), Color(0xFF53116E)))
+                }
+                Modifier.background(brush, outline)
+            } else {
+                Modifier.background(lerp(backing, colors.primary, pulse * .36f), outline)
+            }
             Box(
                 modifier = modifier
                     .testTag("user_prompt_backing")
                     .shadow((16 * pulse).dp, outline, clip = false, ambientColor = colors.primary, spotColor = colors.primary)
-                    .background(lerp(backing, colors.primary, pulse * .36f), outline)
+                    .then(underlay)
                     .padding(start = 3.dp, end = 3.dp, top = 1.dp, bottom = 7.dp)
             ) {
+                if (ultraPrompt) UltraPromptTrail(colors.primary, photos.isNotEmpty(), animateUltra, pulse)
                 Column(
                     Modifier.testTag("user_prompt_face")
                         .semantics { stateDescription = senderLabel }
-                        .background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp))
+                        .then(if (ultraPrompt) Modifier else Modifier.background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp)))
                 ) {
                     if (photos.isNotEmpty()) ChatPhotoGrid(photos, Modifier.fillMaxWidth().padding(4.dp))
+                    if (ultraPrompt && photos.isNotEmpty() && text.isBlank()) Spacer(Modifier.height(52.dp))
                     if (photos.isEmpty() || text.isNotBlank()) {
                         androidx.compose.foundation.text.selection.SelectionContainer(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = if (photos.isEmpty()) 14.dp else 10.dp)
+                            modifier = if (ultraPrompt) {
+                                Modifier.padding(start = 20.dp, end = 52.dp, top = 14.dp, bottom = 14.dp)
+                            } else {
+                                Modifier.padding(horizontal = 16.dp, vertical = if (photos.isEmpty()) 14.dp else 10.dp)
+                            }
                         ) {
                             Text(
                                 text = protectedText,
-                                color = if (pulse == 0f) {
+                                color = if (ultraPrompt) {
+                                    Color.White
+                                } else if (pulse == 0f) {
                                     colors.onPrimaryContainer
                                 } else if (face.luminance() > 0.179f) {
                                     Color.Black
@@ -187,7 +208,7 @@ fun UserChatBubble(
                                     fontSize = 16.sp,
                                     lineHeight = 24.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+                                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, if (ultraPrompt) LineHeightStyle.Trim.None else LineHeightStyle.Trim.Both)
                                 )
                             )
                         }

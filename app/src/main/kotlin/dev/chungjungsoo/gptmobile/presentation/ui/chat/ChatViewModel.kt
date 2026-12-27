@@ -48,6 +48,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.rebuildAssistantTimelineF
 import dev.chungjungsoo.gptmobile.data.database.entity.resetActiveRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.selectRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.snapshotLatestAssistantRevision
+import dev.chungjungsoo.gptmobile.data.database.entity.withPromptPresentation
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticContentMode
 import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
 import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
@@ -7121,13 +7122,14 @@ class ChatViewModel @Inject constructor(
         webSelection: ComposerWebSelection? = null,
         attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace()
     ) {
-        MessageV2(
+        val prompt = MessageV2(
             chatId = _chatRoom.value.id,
             content = questionText,
             attachments = attachments.mapNotNull { it.attachment },
             platformType = null,
             createdAt = currentTimeStamp
-        ).let { addMessage(dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.attach(it, acceptedTools.voiceResponsePolicy, acceptedTools.voicePortuguesePlayback)) }
+        )
+        addMessage(prompt.withPromptPresentation(acceptedTools, featureSettings.value.ultraIntelligenceEnabled))
         profileUid?.let { uid ->
             val index = enabledPlatformsInChat.indexOf(uid)
             if (index >= 0) _indexStates.update { states -> states.dropLast(1) + index }

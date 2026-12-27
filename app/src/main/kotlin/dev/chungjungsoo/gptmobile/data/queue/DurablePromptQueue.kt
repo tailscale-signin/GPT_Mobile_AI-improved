@@ -16,6 +16,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.database.entity.withPromptPresentation
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup
 import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
 import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
@@ -405,7 +406,7 @@ class DurablePromptQueue @Inject constructor(
                 return
             }
         }
-        persistAndDispatchPrompt(prompt, payload, room, targets, pausedProfiles, ready, counts, states)
+        persistAndDispatchPrompt(prompt, payload, room, targets, pausedProfiles, ready, counts, states, features.ultraIntelligenceEnabled)
     }
 
     private suspend fun persistAndDispatchPrompt(
@@ -416,7 +417,8 @@ class DurablePromptQueue @Inject constructor(
         pausedProfiles: Set<String>,
         ready: Map<String, GatewayAvailability>,
         counts: Map<Int, Int>,
-        states: MutableMap<Int, GatewayQueuedChatState>
+        states: MutableMap<Int, GatewayQueuedChatState>,
+        ultraEnabled: Boolean
     ) {
         val chatId = prompt.chatId
         val selected = payload.gateway
@@ -444,11 +446,8 @@ class DurablePromptQueue @Inject constructor(
         }
         val turn = PersistAgentTurnRequest(
             chatRoom = room,
-            userMessage = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.attach(
-                MessageV2(chatId = chatId, content = prompt.text, attachments = payload.attachments, platformType = null),
-                dispatchTools.voiceResponsePolicy,
-                dispatchTools.voicePortuguesePlayback
-            ),
+            userMessage = MessageV2(chatId = chatId, content = prompt.text, attachments = payload.attachments, platformType = null)
+                .withPromptPresentation(dispatchTools, ultraEnabled),
             runs = resolved.map { AgentRunDraft(UUID.randomUUID().toString(), it.uid, it.compatibleType.name, it.model, synthesisSnapshot = acceptedRecord, acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)) },
             chatPlatformModels = chats.fetchChatPlatformModels(chatId),
             queuedPromptId = prompt.id,

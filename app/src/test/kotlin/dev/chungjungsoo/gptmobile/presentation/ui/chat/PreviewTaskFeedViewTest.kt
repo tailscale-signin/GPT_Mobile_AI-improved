@@ -297,16 +297,19 @@ class PreviewTaskFeedViewTest {
         assertNotNull(state.getOrNull(SemanticsProperties.ContentDescription))
     }
 
+    // With the clock paused, publish snapshot writes before advancing it. The very
+    // first frame after a handoff must already show the new text and palette.
+    private fun publishBeforeFrame(change: () -> Unit) {
+        compose.runOnIdle {
+            change()
+            Snapshot.sendApplyNotifications()
+        }
+    }
+
     @Test fun aHandoffFadesOnlyTheOldRowAndNeverDimsTheNewOne() {
         compose.mainClock.autoAdvance = false
         var phase by mutableStateOf(0)
 
-        // Publish the change before ticking the paused clock. The first rendered
-        // frame of a reactivated task must already be fully opaque.
-        fun publishPhase(next: Int) {
-            phase = next
-            Snapshot.sendApplyNotifications()
-        }
         val accent = Color(0xFF8EE8DD)
         val grey = previewSettledInk(Color.Black)
         lateinit var first: State<Color>
@@ -316,10 +319,10 @@ class PreviewTaskFeedViewTest {
             second = rememberPreviewInk(phase == 1, true, accent, grey)
         }
         compose.mainClock.advanceTimeBy(32)
-        compose.runOnIdle {
+        publishBeforeFrame {
             assertEquals(accent, first.value)
             assertEquals(grey, second.value)
-            publishPhase(1)
+            phase = 1
         }
         compose.mainClock.advanceTimeByFrame()
         compose.runOnIdle {
@@ -333,10 +336,10 @@ class PreviewTaskFeedViewTest {
             assertEquals(accent, second.value)
         }
         compose.mainClock.advanceTimeBy(550)
-        compose.runOnIdle {
+        publishBeforeFrame {
             assertEquals(grey, first.value)
             assertEquals(accent, second.value)
-            publishPhase(0)
+            phase = 0
         }
         compose.mainClock.advanceTimeByFrame()
         compose.runOnIdle { assertEquals("Reactivation cannot fade in", accent, first.value) }
@@ -353,24 +356,24 @@ class PreviewTaskFeedViewTest {
             ink = rememberPreviewInk(active, animate, accent, previewSettledInk(background))
         }
         compose.mainClock.advanceTimeBy(32)
-        compose.runOnIdle {
+        publishBeforeFrame {
             assertEquals(previewSettledInk(Color.Black), ink.value)
             background = Color.White
         }
         compose.mainClock.advanceTimeBy(32)
-        compose.runOnIdle {
+        publishBeforeFrame {
             assertEquals("No light grey on a new light surface", previewSettledInk(Color.White), ink.value)
             active = true
         }
         compose.mainClock.advanceTimeBy(64)
-        compose.runOnIdle {
+        publishBeforeFrame {
             assertEquals(accent, ink.value)
             active = false
         }
         compose.mainClock.advanceTimeBy(250)
-        compose.runOnIdle { animate = false }
+        publishBeforeFrame { animate = false }
         compose.mainClock.advanceTimeBy(32)
-        compose.runOnIdle {
+        publishBeforeFrame {
             assertEquals(previewSettledInk(Color.White), ink.value)
             animate = true
         }
@@ -385,7 +388,7 @@ class PreviewTaskFeedViewTest {
         lateinit var shown: State<String>
         compose.setContent { shown = rememberCoalescedText(text, PREVIEW_MINIMUM_READ_MILLIS, enabled) }
         compose.mainClock.advanceTimeBy(32)
-        compose.runOnIdle {
+        publishBeforeFrame {
             assertEquals("Reading files", shown.value)
             text = "Running checks"
             enabled = true
@@ -500,8 +503,9 @@ class PreviewTaskFeedViewTest {
         compose.mainClock.advanceTimeBy(700)
         assertTrue(previous.sameAs(pixels("preview_task_text", 0)))
         assertFalse(current.sameAs(pixels("preview_task_text", 1)))
-        compose.runOnIdle { history = true }
+        publishBeforeFrame { history = true }
         compose.mainClock.advanceTimeBy(1200)
+        compose.onAllNodesWithTag("preview_active_icon", useUnmergedTree = true).assertCountEquals(0)
         paragraphs.forEachIndexed { index, original ->
             val restored = pixels("preview_task_summary", index)
             assertWhite(restored)

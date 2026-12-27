@@ -9758,7 +9758,9 @@ class ChatRepositoryImpl @Inject constructor(
                     }
                     val writerInstruction = if (role == "research-report-initial") {
                         val depth = dev.chungjungsoo.gptmobile.data.agent.SubjectContext.writer(
-                            originalUserRequest, chatToolConfig?.intelligenceEffort, chatToolConfig?.answerDetail,
+                            originalUserRequest,
+                            chatToolConfig?.intelligenceEffort,
+                            chatToolConfig?.answerDetail,
                             voice = chatToolConfig?.voiceResponsePolicy != null
                         )
                         instruction + reportPresentation() + if (depth.isBlank()) "" else "\n$depth"

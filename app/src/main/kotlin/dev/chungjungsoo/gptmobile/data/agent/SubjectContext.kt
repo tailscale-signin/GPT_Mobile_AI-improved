@@ -18,10 +18,14 @@ internal object SubjectContext {
     fun writer(request: String, effort: IntelligenceEffort?, detail: ResponseDetail?, voice: Boolean): String {
         val resolved = ResponseDetail.forRequest(request, effort, detail, voice)
         val preference = resolved.preferenceInstruction(request)
-        if (effort == null || ResponseDetail.from(request) != ResponseDetail.NORMAL ||
-            detail != null && detail != ResponseDetail.forEffort(effort) ||
+        if (effort == null ||
+            ResponseDetail.from(request) != ResponseDetail.NORMAL ||
+            detail != null &&
+            detail != ResponseDetail.forEffort(effort) ||
             IntelligenceExecutionPolicy.classify(request) == IntelligenceTaskKind.CONVERSATION
-        ) return preference
+        ) {
+            return preference
+        }
         val shape = if (voice) "Keep the spoken reply natural and within the voice limit. " else ""
         return shape + guidance(effort)
     }

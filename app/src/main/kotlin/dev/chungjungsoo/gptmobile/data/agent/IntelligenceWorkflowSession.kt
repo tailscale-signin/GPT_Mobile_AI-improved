@@ -1120,7 +1120,8 @@ internal class IntelligenceWorkflowSession(
             transportComplete && text.isBlank() -> AdvisoryValidation(rejection = AdvisoryRejection.TEXT_BLANK)
             transportComplete -> {
                 val checked = validateAdvisoryOutput(role, key, text.toString())
-                if (checked.rejection == null && patchTarget != null &&
+                if (checked.rejection == null &&
+                    patchTarget != null &&
                     ResearchAnswerPatch.apply(patchTarget, key.split(':')[1], text.toString()) == null
                 ) {
                     AdvisoryValidation(rejection = AdvisoryRejection.PATCH_TARGET_INVALID)

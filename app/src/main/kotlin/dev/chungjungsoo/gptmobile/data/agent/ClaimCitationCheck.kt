@@ -30,8 +30,11 @@ internal object ClaimCitationCheck {
 
     // Match common reporting variants without weakening polarity, number or source checks.
     private val variants = mapOf(
-        "announces" to "announced", "confirms" to "confirmed", "dies" to "died",
-        "closes" to "closed", "concludes" to "concluded"
+        "announces" to "announced",
+        "confirms" to "confirmed",
+        "dies" to "died",
+        "closes" to "closed",
+        "concludes" to "concluded"
     )
 
     private fun terms(value: String) = word.findAll(value.lowercase()).map { variants[it.value] ?: it.value }.filterNot { it in common }.toSet()

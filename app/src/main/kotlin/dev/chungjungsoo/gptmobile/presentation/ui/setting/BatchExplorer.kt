@@ -170,7 +170,10 @@ private fun BatchResultsList(
                 }
             }
             if (filter == "Compare") {
-                TextButton(onClick = { compare = emptyList(); filter = "All" }) { Text("Clear comparison") }
+                TextButton(onClick = {
+                    compare = emptyList()
+                    filter = "All"
+                }) { Text("Clear comparison") }
                 Text(matches.joinToString("  ·  ") { "${it.id}  ${it.text.length} characters" })
             } else if (matches.isEmpty()) {
                 Text("No matching results.")

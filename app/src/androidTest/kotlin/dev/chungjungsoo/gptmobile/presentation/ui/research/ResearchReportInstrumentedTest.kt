@@ -4,6 +4,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -53,15 +54,22 @@ class ResearchReportInstrumentedTest {
         compose.setContent { MaterialTheme { ResearchReportDialog(report, onDismiss = {}, allowDownloads = false) } }
         scrollToReportVisual()
         compose.onNodeWithText("Overview").assertExists()
-        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithTag("chart_view_overview").performScrollTo().assertIsDisplayed().assertIsSelected()
         compose.onNodeWithTag("chart_palette").assertExists()
         for (tag in listOf("chart_view_spotlight", "chart_view_head_to_head", "chart_view_overview")) {
-            compose.onNodeWithTag(tag).performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         }
-        compose.onNodeWithText("More").performScrollTo().performClick()
+        fun clickToolbarAction(label: String) {
+            // Scroll the report vertically first, then the toolbar's horizontal row.
+            compose.onNodeWithTag("chart_toolbar").performScrollTo()
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+        }
+        clickToolbarAction("More")
+        compose.onNodeWithText("Less").assertExists()
         compose.onNodeWithText("Save PNG").assertDoesNotExist()
         compose.onNodeWithText("Save CSV").assertDoesNotExist()
-        compose.onNodeWithText("View table").performScrollTo().performClick()
+        clickToolbarAction("View table")
+        compose.onNodeWithText("View chart").assertExists()
         compose.onNodeWithText("Save CSV").assertDoesNotExist()
         compose.onNodeWithTag("research_report_download").assertDoesNotExist()
     }

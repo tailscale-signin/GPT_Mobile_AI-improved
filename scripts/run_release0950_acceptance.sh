@@ -462,6 +462,7 @@ for test in (
     'promptTapShowsItsOwnTimeWithoutMovingEitherBubbleLayer',
     'shortTapRevealsActionButChildTapAndLongPressDoNot',
     'markingOnlySecondOccurrencePreservesTextAndChangingRevisionClearsTemporaryMark',
+    'movingBetweenParagraphsKeepsOnlyTheLatestSelectionAction',
 ):
     check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
 for test in (

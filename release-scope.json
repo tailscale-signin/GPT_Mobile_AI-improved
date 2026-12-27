@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Adjust your specialist team, review and limits directly on the Ultra mode page. Reset limits without losing assignments or changing permissions.",
     "Choose one or several answers, add details or type your own reply above the message box. More offers early choices for open-ended designs, phone comparisons and plans. The popup also recognises Spanish and Portuguese choice prompts.",
     "Review multiple photos offline and keep the intended caption when sending through Gateway. GitHub conversations recheck whether their evidence is current.",
     "Nexus AI opens a new chat without loading your conversation history screen first. Local model names load when you open the model picker.",
@@ -1007,7 +1008,13 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ChartDeliveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryTest.kt",
     "scripts/validation/read_url_crawler_host.py",
-    "scripts/tests/test_gateway_capability_fixtures.py"
+    "scripts/tests/test_gateway_capability_fixtures.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/LocalToolsViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ModelDelegationSettingsPanel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimitControls.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraTeamMembers.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegationSettingsContentTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimitControlsTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

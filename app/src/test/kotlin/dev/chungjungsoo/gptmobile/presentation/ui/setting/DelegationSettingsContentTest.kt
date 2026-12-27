@@ -19,9 +19,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,13 +46,77 @@ class DelegationSettingsContentTest {
                 }
             }
         }
-        compose.onNodeWithText("Search Queries: 9").assertDoesNotExist()
-        compose.onNodeWithText("Workers").performScrollTo().performClick()
+        compose.onNodeWithText("Workers").assertDoesNotExist()
+        compose.onNodeWithText("Search queries").assertDoesNotExist()
+        compose.onNodeWithTag("ultra_helpers").performScrollTo().performClick()
         compose.onNodeWithTag("delegate_model_dropdown").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Overview").performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_helpers").performScrollTo().performClick()
         compose.onNodeWithTag("delegation_advanced").performScrollTo().performClick()
-        compose.onNodeWithText("Search Queries: 9").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Pages To Read: 11").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Search and pages").performScrollTo().performClick()
+        compose.onNodeWithText("Search queries").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("9").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Pages to read").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("11").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun approvalOrderReviewAndFallbackSurvivePausingTheTeam() {
+        val a = PlatformV2(uid = "a", name = "Amber", model = "model-a", apiUrl = "http://localhost:8080", enabled = true)
+        val b = a.copy(uid = "b", name = "Blue", model = "model-b")
+        var state by mutableStateOf(ModelDelegationSettings(enabled = true, approvedWorkerUids = listOf("deleted")).normalized())
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ModelDelegationSettingsContent(state, listOf(a, b), false, null, { change -> state = change(state).normalized() }, {})
+                }
+            }
+        }
+        fun click(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
+        click("ultra_helpers")
+        click("ultra_approved_deleted")
+        click("ultra_approved_a")
+        click("ultra_approved_b")
+        click("ultra_move_up_b")
+        compose.onNodeWithText("Ask first").performScrollTo().performClick()
+        click("ultra_review")
+        compose.onNodeWithText("Required").performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_reviewer_model").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Specialist team").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertFalse(state.enabled)
+            assertEquals(listOf("b", "a"), state.approvedWorkerUids)
+            assertFalse(state.fallbackToAnotherProfile)
+            assertTrue(state.reviewerEnabled)
+            assertEquals(DelegationReviewMode.REQUIRED, state.reviewMode)
+        }
+    }
+
+    @Test fun resetOnlyTouchesNumericLimitsAndRequiresConfirmation() {
+        val before = ModelDelegationSettings(
+            enabled = true,
+            reviewerEnabled = true,
+            reviewMode = DelegationReviewMode.REQUIRED,
+            reviewerProfileUid = "reviewer",
+            reviewerMinimumScore = 90,
+            targetProfileUid = "helper",
+            approvedWorkerUids = listOf("helper", "alternate"),
+            orchestrationEnabled = true,
+            automaticResearch = false,
+            processingOwnership = 65
+        ).withRemoteWorkersAllowed(true).normalized()
+        var state by mutableStateOf(before.copy(maxPages = 3, preparationTimeoutSeconds = 81, maxConcurrentDelegates = 4))
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ModelDelegationSettingsContent(state, emptyList(), false, null, {}, { state = state.resetUltraLimits() })
+                }
+            }
+        }
+        compose.onNodeWithText("Reset limits").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(81, state.preparationTimeoutSeconds) }
+        compose.onNodeWithText("Reset limits").performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_confirm_action").performClick()
+        compose.runOnIdle { assertEquals(before, state) }
     }
 
     @Test fun savedServiceDenialsCanBeRestoredSeparatelyWithoutChangingOtherProfiles() {
@@ -81,6 +147,7 @@ class DelegationSettingsContentTest {
                 }
             }
         }
+        compose.onNodeWithTag("ultra_permissions").performScrollTo().performClick()
         val global = compose.onNodeWithContentDescription("Allow specialist requests")
         val profile = compose.onNodeWithContentDescription("Allow specialist requests for this profile")
         profile.assertIsNotEnabled().assertIsOff()

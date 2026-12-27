@@ -74,25 +74,7 @@ class LocalToolsViewModel @Inject constructor(
         }
     }
 
-    fun resetDelegationDefaults() {
-        update { current ->
-            ModelDelegationSettings(
-                policyVersion = 2,
-                selectionMode = current.selectionMode,
-                enabled = current.enabled,
-                targetProfileUid = current.targetProfileUid,
-                localPlatformsOnly = current.localPlatformsOnly,
-                allowRemoteWorkers = current.allowRemoteWorkers,
-                cloudPermission = current.cloudPermission,
-                reviewerEnabled = current.reviewerEnabled,
-                reviewerProfileUid = current.reviewerProfileUid,
-                approvedWorkerUids = current.approvedWorkerUids,
-                fallbackPolicy = current.fallbackPolicy,
-                fallbackToAnotherProfile = current.fallbackToAnotherProfile,
-                processingOwnership = current.processingOwnership
-            )
-        }
-    }
+    fun resetDelegationDefaults() = update { it.resetUltraLimits() }
 
     private var pendingEdits = 0
     fun setSpecialistAccess(enabled: Boolean) = edit { it.withToolPluginEnabled(ToolPluginId.MODEL_DELEGATION, enabled) }
@@ -117,4 +99,35 @@ class LocalToolsViewModel @Inject constructor(
             }
         }
     }
+}
+
+// Only the limits displayed in UltraLimitControls belong to this reset.
+internal fun ModelDelegationSettings.resetUltraLimits(): ModelDelegationSettings {
+    val defaults = ModelDelegationSettings()
+    return copy(
+        maxConcurrentDelegates = defaults.maxConcurrentDelegates,
+        preparationTimeoutSeconds = defaults.preparationTimeoutSeconds,
+        maxSearchQueries = defaults.maxSearchQueries,
+        searchResultsPerEngine = defaults.searchResultsPerEngine,
+        maxPages = defaults.maxPages,
+        crawlDepth = defaults.crawlDepth,
+        pageFetchConcurrency = defaults.pageFetchConcurrency,
+        maxPageCharacters = defaults.maxPageCharacters,
+        maxLocalModelCalls = defaults.maxLocalModelCalls,
+        maxCallsPerTurn = defaults.maxCallsPerTurn,
+        maxOutputTokens = defaults.maxOutputTokens,
+        handoffTokens = defaults.handoffTokens,
+        maxInputCharacters = defaults.maxInputCharacters,
+        maxInputTokensPerDelegate = defaults.maxInputTokensPerDelegate,
+        chunkSizeTokens = defaults.chunkSizeTokens,
+        retryChunkSizeTokens = defaults.retryChunkSizeTokens,
+        compactionThresholdCharacters = defaults.compactionThresholdCharacters,
+        timeoutSeconds = defaults.timeoutSeconds,
+        timeToFirstTokenTimeoutSeconds = defaults.timeToFirstTokenTimeoutSeconds,
+        idleTokenTimeoutSeconds = defaults.idleTokenTimeoutSeconds,
+        maxDelegateRuntimeSeconds = defaults.maxDelegateRuntimeSeconds,
+        localRetryLimit = defaults.localRetryLimit,
+        maxWastedLocalTokensPerTurn = defaults.maxWastedLocalTokensPerTurn,
+        lowBatteryThresholdPercent = defaults.lowBatteryThresholdPercent
+    )
 }

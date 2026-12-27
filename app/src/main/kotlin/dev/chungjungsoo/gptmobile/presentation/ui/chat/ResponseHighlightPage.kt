@@ -301,12 +301,18 @@ private fun SelectionEditor(
         val measured = layout
         if (state.selectionOwner === owner && !active.collapsed && state.sheet == null && measured != null) {
             val clip = viewport ?: return@Box
+            // A selection can arrive before its layout, or between the two UTF-16
+            // units of a character. Only offer actions on a range we can save.
             if (clip.isEmpty ||
-                measured.getBoundingBox(active.max - 1).bottom <= clip.top ||
-                measured.getBoundingBox(active.min).top >= clip.bottom
+                measured.layoutInput.text.text != marked.text ||
+                active.max > measured.highlightLayoutEnd() ||
+                !ResponseMark(pageKey, active.min, active.max).matches(pageKey, marked.text)
             ) {
                 return@Box
             }
+            val top = measured.getBoundingBox(active.min).top
+            val bottom = measured.getBoundingBox(active.max - 1).bottom
+            if (!top.isFinite() || !bottom.isFinite() || bottom <= clip.top || top >= clip.bottom) return@Box
             // Code and table cells can pan sideways. Test actual glyphs because
             // wrapped or bidirectional selections may have gaps between their ends.
             val clippedHorizontally = clip.left > 0f || clip.right < measured.size.width
@@ -314,7 +320,7 @@ private fun SelectionEditor(
                 return@Box
             }
             val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)
-            HighlightQuickActions(measured, range, marks, state) {
+            HighlightQuickActions(top, bottom, range, marks, state) {
                 if (focused) focus.clearFocus()
             }
         }

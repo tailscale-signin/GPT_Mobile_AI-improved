@@ -62,6 +62,14 @@ internal data class HighlightEntry(val mark: ResponseMark, val text: String)
 internal data class HighlightFragment(val mark: ResponseMark, val rect: Rect)
 internal data class HighlightPlacement(val origin: Offset, val clip: Rect)
 
+// A collapsed layout retains the complete input. Compose only creates paragraph
+// geometry up to the last measured line, including when a mark spans that cut.
+internal fun TextLayoutResult.highlightLayoutEnd(): Int {
+    val last = lineCount - 1
+    if (last < 0) return 0
+    return getLineEnd(last, visibleEnd = isLineEllipsized(last)).coerceIn(0, layoutInput.text.length)
+}
+
 /**
  * All three operations (paint, hit test and cut-out) share the same glyph bounds.
  * A selection path can include the unused end of a wrapped line. Combining adjacent
@@ -69,10 +77,11 @@ internal data class HighlightPlacement(val origin: Offset, val clip: Rect)
  */
 internal fun highlightFragments(layout: TextLayoutResult, marks: List<ResponseMark>): List<HighlightFragment> = buildList {
     val text = layout.layoutInput.text.text
+    val end = layout.highlightLayoutEnd()
     for (mark in marks) {
-        if (!mark.matches(mark.page, text)) continue
+        if (mark.start >= end || !mark.matches(mark.page, text)) continue
         var span: Rect? = null
-        for (index in mark.start until mark.end) {
+        for (index in mark.start until minOf(mark.end, end)) {
             if (text[index] == '\n' || text[index] == '\r') continue
             val box = layout.getBoundingBox(index)
             if (box.isEmpty) continue

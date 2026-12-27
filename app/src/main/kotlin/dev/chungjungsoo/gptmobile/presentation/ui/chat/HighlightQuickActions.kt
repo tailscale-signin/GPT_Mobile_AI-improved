@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,15 +85,20 @@ internal fun Modifier.selectHighlightWord(layout: () -> TextLayoutResult?, selec
 
 private fun TextLayoutResult.wordAt(position: Offset): TextRange? {
     val text = layoutInput.text.text
+    val end = highlightLayoutEnd()
+    if (end == 0 || !position.isFinite) return null
     val caret = getOffsetForPosition(position)
+    if (caret !in 0..end) return null
     // A trailing-edge tap returns the next caret. Step back a whole character,
     // since the last UTF-16 unit of an emoji may have no bounds of its own.
     val characters = BreakIterator.getCharacterInstance().apply { setText(text) }
     val offset = listOf(caret, characters.preceding(caret)).firstOrNull {
-        it in text.indices && !text[it].isWhitespace() && position in getBoundingBox(it)
+        it in 0 until end && !text[it].isWhitespace() && position in getBoundingBox(it)
     } ?: return null
     val word = getWordBoundary(offset)
-    return if (offset in word) word else TextRange(offset, characters.following(offset))
+    if (offset in word) return word.takeIf { it.max <= end }
+    val next = characters.following(offset)
+    return if (next > offset && next <= end) TextRange(offset, next) else null
 }
 
 private data class HighlightMenuPosition(val top: Int, val bottom: Int, val handleGap: Int, val edge: Int) : PopupPositionProvider {
@@ -118,17 +124,18 @@ private data class HighlightMenuPosition(val top: Int, val bottom: Int, val hand
 /** Anchor to the selection, never to the end of a potentially very long paragraph. */
 @Composable
 internal fun HighlightQuickActions(
-    layout: TextLayoutResult,
+    top: Float,
+    bottom: Float,
     range: HighlightSelection,
     marks: List<ResponseMark>,
     state: ResponseHighlights,
     clearFocus: () -> Unit
 ) {
     val density = LocalDensity.current
-    val position = remember(layout, range, density) {
+    val position = remember(top, bottom, density) {
         HighlightMenuPosition(
-            top = layout.getBoundingBox(range.start).top.roundToInt(),
-            bottom = layout.getBoundingBox(range.end - 1).bottom.roundToInt(),
+            top = top.roundToInt(),
+            bottom = bottom.roundToInt(),
             handleGap = with(density) { 32.dp.roundToPx() },
             edge = with(density) { 8.dp.roundToPx() }
         )

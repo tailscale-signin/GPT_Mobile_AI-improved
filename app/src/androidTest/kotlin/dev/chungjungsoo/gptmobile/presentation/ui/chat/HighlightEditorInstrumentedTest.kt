@@ -32,8 +32,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
@@ -143,6 +146,51 @@ class HighlightEditorInstrumentedTest {
         palette.assertDoesNotExist()
         compose.runOnIdle { scroll.dispatchRawDelta(-scroll.maxValue.toFloat()) }
         palette.assertIsDisplayed()
+    }
+
+    @Test fun quickColourOnCollapsedReplyKeepsTheFullRangeWhenExpanded() {
+        val text = buildAnnotatedString {
+            withStyle(ParagraphStyle()) { append("Shown") }
+            withStyle(ParagraphStyle()) { append("Hidden") }
+        }
+        val expanded = mutableStateOf(false)
+        lateinit var state: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost("clipped", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                    state = checkNotNull(LocalResponseHighlights.current)
+                    ResponseDocument("clipped") {
+                        ResponsePage("body", text, MaterialTheme.typography.bodyLarge) { value, ink, report ->
+                            Text(value, ink, maxLines = if (expanded.value) Int.MAX_VALUE else 1, onTextLayout = report)
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(1, text.length)
+        compose.onNodeWithTag("highlight_quick_64B5F6").performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals(ResponseMark(sharedHighlightPageKey("body", text.text), 1, text.length, blue, "Blue"), state.marks.single())
+            val page = state.pages.single()
+            assertTrue(page.fragments.isNotEmpty())
+            assertEquals(1, page.fragments.map { it.rect.top }.distinct().size)
+            expanded.value = true
+        }
+        compose.runOnIdle {
+            assertEquals(2, state.pages.single().fragments.map { it.rect.top }.distinct().size)
+            assertEquals(text.length, state.marks.single().end)
+        }
+    }
+
+    @Test fun partialEmojiSelectionDoesNotOpenPaletteAndNextValidSelectionCanRecolour() {
+        tapFirstGlyph("💝 Smile")
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        field.selectHighlightRange(0, 1)
+        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        field.selectHighlightRange(2, 0)
+        compose.onNodeWithTag("highlight_quick_64B5F6").performTouchInput { click() }
+        field.assertDoesNotExist()
+        compose.onNodeWithText("💝 Smile").assertExists()
     }
 
     @Test fun penAndOpacityOnlyAffectMatchingColourWhenScopeIsEnabled() {

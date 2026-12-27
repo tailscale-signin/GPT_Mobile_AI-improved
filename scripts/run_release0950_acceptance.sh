@@ -555,6 +555,8 @@ for test in (
     'clearAllRequiresConfirmation',
     'paletteTracksSelectionAcrossHorizontalScroll',
     'tapSelectsWholeSupplementaryCharacter',
+    'quickColourOnCollapsedReplyKeepsTheFullRangeWhenExpanded',
+    'partialEmojiSelectionDoesNotOpenPaletteAndNextValidSelectionCanRecolour',
 ):
     check_instrumentation(folder / 'highlight-editor-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightEditorInstrumentedTest', test)
 for test in (

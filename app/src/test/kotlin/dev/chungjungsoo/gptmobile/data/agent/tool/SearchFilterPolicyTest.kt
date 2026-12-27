@@ -194,6 +194,51 @@ class SearchFilterPolicyTest {
         assertEquals(JsonPrimitive(false), refill["dispatched"])
     }
 
+    @Test fun sharedResultsRespectPageOwnershipAndOfficialDiscoveryScope() = runBlocking {
+        var calls = 0
+        var crawls = 0
+        val provider = engine("preview", """{"query":{"type":"string"}}""") { id, _ ->
+            calls++
+            success(id)
+        }
+        val tool = MultiEngineSearchTool(listOf(provider), afterSearch = { _, _ ->
+            crawls++
+            buildJsonObject {}
+        })
+        val args = buildJsonObject { put("query", "reference material") }
+        assertFalse(tool.execute("enriched", args).isError)
+        assertEquals(1, crawls)
+        withContext(AppOwnsPageEnrichment()) {
+            assertFalse(tool.execute("preview", args).sharedResult)
+            assertTrue(tool.execute("same-preview", args).sharedResult)
+            withContext(OfficialDiscovery(setOf("example.org"))) {
+                assertFalse(tool.execute("official", args).sharedResult)
+            }
+        }
+        assertEquals(3, calls)
+        assertEquals(1, crawls)
+    }
+
+    @Test fun changingConfigurationDuringReuseValidationDiscardsOldResults() = runBlocking {
+        var calls = 0
+        var revision = "first"
+        var change = false
+        val provider = engine("revision", """{"query":{"type":"string"}}""") { id, _ ->
+            calls++
+            success(id)
+        }.copy(canReuseResult = {
+            if (change) revision = "second"
+            true
+        })
+        val tool = MultiEngineSearchTool(listOf(provider), configurationRevision = { revision })
+        val args = buildJsonObject { put("query", "reference material") }
+        assertFalse(tool.execute("first", args).isError)
+        assertTrue(tool.execute("same", args).sharedResult)
+        change = true
+        assertFalse(tool.execute("different", args).sharedResult)
+        assertEquals(2, calls)
+    }
+
     @Test fun mapsExplicitSafeSearchLevelsAndPreservesRecencyCapabilityTruth() {
         val adapter = adapter("brave_web_search", """{"query":{"type":"string"},"safesearch":{"type":"string","enum":["off","moderate","strict"]}}""")
         for (mode in SearchSafeSearch.entries) assertEquals(JsonPrimitive(mode.name.lowercase()), adapter.safeSearchParameters(mode)["safesearch"])

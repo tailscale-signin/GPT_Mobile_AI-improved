@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -44,6 +45,106 @@ class CrawlerAcquisitionTest {
         false
     )
     private val robots = reader { AgentToolResult("robots", ToolResultContent.Text("User-agent: *\nDisallow:\n"), false) }
+
+    private fun remoteStatus(remoteId: String, state: String, source: String? = null) = buildJsonObject {
+        put("jobId", remoteId)
+        put("state", state)
+        put("physicalRequests", 2)
+        put("attemptedPages", 1)
+        put("downloadedBytes", 98)
+        put("uniqueSources", if (source == null) 0 else 1)
+        put("evidenceIds", JsonArray(listOfNotNull(source?.let(::JsonPrimitive))))
+    }
+
+    @Test fun interruptedGatewayPageTransferRetainsRemoteIdentityAndNeverResubmits() = runBlocking {
+        val directory = Files.createTempDirectory("gateway-result-recovery").toFile()
+        try {
+            val owner = "original-owner"
+            val remoteId = crawlHash("assigned-job")
+            val sourceId = crawlHash("accepted-source")
+            val url = "https://source.example.org/story"
+            val status = remoteStatus(remoteId, "completed", sourceId)
+            val actions = mutableListOf<String>()
+            val first = GatewayCrawlController(CrawlStore(directory), scope, GatewayCrawlPlan.forLevel("instant"), false, { true }) {
+                GatewayWebSession(owner) { request ->
+                    actions += request.crawlString("action").ifEmpty { "start" }
+                    if (request.crawlString("action") == "results") error("Disconnected during download")
+                    status
+                }
+            }
+            val args = buildJsonObject { put("url", url) }
+            val lost = requireNotNull(first.start(args, "download", true) {})
+            assertEquals("INTERRUPTED", lost.state)
+            val reopened = CrawlStore(directory)
+            val checkpoint = requireNotNull(reopened.read(lost.id))
+            assertEquals(remoteId, checkpoint.gateway?.jobId)
+            assertEquals(2, checkpoint.gateway?.physicalRequests)
+            assertTrue(checkpoint.pageIds.isEmpty())
+            val page = buildJsonObject {
+                put("sourceId", sourceId)
+                put("evidenceId", sourceId)
+                put("url", url)
+                put("finalUrl", url)
+                put("contentHash", crawlHash("Retained result"))
+                put("text", "Retained result")
+                put("complete", true)
+                put("backend", "html")
+                put("retrievedAt", 100L)
+                put("sourceType", "live")
+            }
+            val recovery = GatewayCrawlController(reopened, scope, GatewayCrawlPlan.forLevel("ultra"), true, { true }) {
+                GatewayWebSession(owner, searchConfigured = true, supportsUltra = true) { request ->
+                    assertEquals(remoteId, request.crawlString("jobId"))
+                    assertFalse("rootRunId" in request || "options" in request)
+                    actions += request.crawlString("action")
+                    JsonObject(status + ("results" to JsonArray(listOf(page))))
+                }
+            }
+            val done = requireNotNull(recovery.start(args, "download", true) { error("Unexpected resubmission") })
+            assertEquals("COMPLETED", done.state)
+            assertEquals("instant", done.gateway?.level)
+            assertEquals(listOf(sourceId), done.pageIds)
+            assertEquals(listOf("start", "results", "status", "results"), actions)
+        } finally {
+            directory.deleteRecursively()
+        }
+        Unit
+    }
+
+    @Test fun cancelledResumeKeepsRecoveryScheduledAndReconnectOnlyReadsStatus() = runBlocking {
+        val directory = Files.createTempDirectory("gateway-resume-cancellation").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val root = crawlHash("root")
+            val remote = crawlHash("accepted")
+            val owner = "gateway"
+            val plan = GatewayCrawlPlan.forLevel("ultra")
+            val paused = store.update(root) {
+                CrawlJob(root, scope, listOf("gateway"), plan.level, plan.pages, plan.depth, emptySet(), emptyList(), gateway = GatewayCrawlProgress(owner, plan.level, plan.sources, remote))
+            }
+            val transitions = mutableListOf<String>()
+            val actions = mutableListOf<String>()
+            val controller = GatewayCrawlController(store, scope, plan, false, { true }, { transitions += it.state }) {
+                GatewayWebSession(owner) { request ->
+                    val action = request.crawlString("action")
+                    actions += action
+                    if (action == "resume") throw kotlinx.coroutines.CancellationException("Caller detached")
+                    remoteStatus(remote, "cancelled")
+                }
+            }
+            assertTrue(runCatching { controller.action(paused, "resume") }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            val saved = requireNotNull(CrawlStore(directory).read(root))
+            assertTrue(saved.state in setOf("RUNNING", "INTERRUPTED"))
+            assertEquals(listOf("RUNNING"), transitions)
+            assertEquals("CANCELLED", controller.action(saved, "status").state)
+            assertEquals("CANCELLED", controller.action(saved, "resume").state)
+            assertEquals(listOf("resume", "status"), actions)
+            assertEquals(listOf("RUNNING", "CANCELLED"), transitions)
+        } finally {
+            directory.deleteRecursively()
+        }
+        Unit
+    }
 
     @Test fun missingEvidenceDowngradesCompletedJobAndDoesNotTrapResultCursor() = runBlocking {
         val directory = Files.createTempDirectory("crawler-missing-page-cursor").toFile()

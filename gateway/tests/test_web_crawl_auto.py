@@ -348,6 +348,73 @@ class ManagedCrawlTests(unittest.TestCase):
             self.assertEqual(self.status("results", rootRunId=mode)["results"], [])
             self.assertEqual(status["jobId"], result["jobId"])
 
+    def test_deadline_keeps_timely_pages_waiting_for_an_earlier_rank(self):
+        fetch = self.web._fetch
+        for level in LEVELS:
+            with self.subTest(level=level):
+                ready = threading.Event()
+
+                def delayed_first(stop, url):
+                    if url == self.urls[0]:
+                        self.assertTrue(ready.wait(4))
+                        stop.deadline = time.monotonic() - 1
+                        return WebError("CANCELLED")
+                    page = fetch(stop, url)
+                    ready.set()
+                    return page
+
+                request = {"operation": "web_research", "seeds": self.urls[:2], "options": {"level": level}}
+                with patch.object(self.web, "_fetch", delayed_first):
+                    result = self.web.execute(self.owner, request)
+                self.assertEqual(result["state"], "partial")
+                self.assertEqual([page["url"] for page in result["results"]], self.urls[1:2])
+                self.assertEqual(result["uniqueSources"], 1)
+                self.assertEqual(result["physicalRequests"], 1)
+
+    def test_cancel_ack_survives_a_restart_before_the_reader_drains(self):
+        started, release = threading.Event(), threading.Event()
+        self.reader.before = lambda url, stop: (started.set(), release.wait(8))
+        self.job["options"].update(background=True, maxWorkers=1)
+        self.web.execute(self.owner, self.job)
+        self.assertTrue(started.wait(4))
+        with contextlib.closing(sqlite3.connect(":memory:")) as snapshot:
+            try:
+                self.status("cancel")
+                # Snapshot just after acknowledgement, before in-flight readers have stopped.
+                self.tx(lambda db: db.backup(snapshot))
+            finally:
+                release.set()
+                self.wait_state("cancelled")
+            self.tx(lambda db: snapshot.backup(db))
+        restarted = WebIntelligence(self.tx, self.reader)
+        self.addCleanup(restarted.acquisition.shutdown)
+        status = {"operation": "web_job_status", "rootRunId": "root"}
+        self.assertEqual(restarted.execute(self.owner, self.job)["state"], "cancelled")
+        self.assertEqual(restarted.execute(self.owner, dict(status, action="pause"))["state"], "cancelled")
+        with self.assertRaisesRegex(WebError, "JOB_CANCELLED"):
+            restarted.execute(self.owner, dict(status, action="resume"))
+        self.assertEqual(restarted.execute(self.owner, status)["physicalRequests"], 1)
+        self.assertEqual(self.reader.calls, self.urls[:1])
+
+    def test_expired_root_cannot_be_reused_with_another_operation_id(self):
+        for operation_id in (None, "first"):
+            with self.subTest(operation_id=operation_id):
+                root = "root-" + str(operation_id)
+                request = {"operation": "web_read", "url": self.urls[0], "rootRunId": root,
+                           "options": {"temporary": True}}
+                if operation_id:
+                    request["operationId"] = operation_id
+                result = self.web.execute(self.owner, request)
+                count = len(self.reader.calls)
+                with patch("v14.web_intelligence.time.time", return_value=result["expiresAt"] / 1000 + 1):
+                    with self.assertRaisesRegex(WebError, "OPERATION_EXPIRED"):
+                        self.web.execute(self.owner, request)
+                    with self.assertRaisesRegex(WebError, "OPERATION_CONFLICT"):
+                        self.web.execute(self.owner, dict(request, operationId="other"))
+                    self.assertEqual(len(self.reader.calls), count)
+                    # Other users have an independent operation namespace.
+                    self.assertEqual(self.web.execute("other-owner", request)["state"], "completed")
+
     def test_background_pause_lost_ack_and_resume(self):
         ready, release = threading.Event(), threading.Event()
         self.reader.before = lambda url, stop: (ready.set(), release.wait(2))

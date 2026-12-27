@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.model.WebSourcePreset
@@ -34,6 +35,7 @@ import dev.chungjungsoo.gptmobile.data.model.deviceLimitReasons
 import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import java.math.BigDecimal
+import java.time.Instant
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -46,6 +48,8 @@ internal fun WebSearchEditor(
     dismiss: () -> Unit,
     reset: (() -> Unit)? = null,
     busy: Boolean = false,
+    previewLevel: IntelligenceEffort? = null,
+    mergedResults: Int = 100,
     apply: (WebSearchOptions, List<WebSourcePreset>) -> Unit
 ) {
     // Keep draft keywords out of saved instance state and profile preferences.
@@ -96,7 +100,7 @@ internal fun WebSearchEditor(
                         TextButton(onClick = { options = options.copy(avoidEngines = emptyList()) }) { Text("Allow previous engines") }
                     }
                 }
-                WebLimitNotice(options)
+                if (error == null) WebLimitNotice(edited, draft, previewLevel, mergedResults)
                 DetailsSection("Language and region") {
                     val device = LocalLocale.current.platformLocale.toLanguageTag()
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,6 +121,20 @@ internal fun WebSearchEditor(
                 }
                 DetailsSection("Publication dates") {
                     Text("Inclusive dates in YYYY-MM-DD format. Leave either end blank for no limit.", style = MaterialTheme.typography.bodySmall)
+                    if (draft != null && searchable) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for ((days, label) in listOf(1 to "Today", 7 to "7 days", 30 to "30 days", 90 to "90 days", 0 to "Any date")) {
+                                val window = options.recentDates(days, Instant.now())
+                                FilterChip(
+                                    selected = window != null && options == window,
+                                    onClick = { options.recentDates(days, Instant.now())?.let { options = it } },
+                                    label = { Text(label) },
+                                    enabled = window != null
+                                )
+                            }
+                        }
+                        Text("Ranges include today in your selected time zone and exclude undated results. You can adjust both below.", style = MaterialTheme.typography.bodySmall)
+                    }
                     WebField("Start date", options.startDate) { options = options.copy(startDate = it) }
                     WebField("End date", options.endDate) { options = options.copy(endDate = it) }
                     WebField("Time zone", options.zoneId) { options = options.copy(zoneId = it) }
@@ -200,17 +218,50 @@ private fun WebSitesEditor(
 }
 
 @Composable
-private fun WebLimitNotice(options: WebSearchOptions) {
-    if (options.mode == WebSearchMode.OFF || !(options.narrowMobile || options.narrowMetered || options.narrowBattery)) return
+private fun WebLimitNotice(options: WebSearchOptions, draft: String?, level: IntelligenceEffort?, mergedResults: Int) {
+    if (options.mode == WebSearchMode.OFF) return
     val context = LocalContext.current
     val reasons by produceState(emptyList<String>(), context, options.narrowMobile, options.narrowMetered, options.narrowBattery) {
-        while (true) {
-            value = options.deviceLimitReasons(context)
-            delay(3_000)
+        if (options.narrowMobile || options.narrowMetered || options.narrowBattery) {
+            while (true) {
+                value = options.deviceLimitReasons(context)
+                delay(3_000)
+            }
+        } else {
+            value = emptyList()
         }
     }
     if (reasons.isNotEmpty()) {
-        Text("Reduced usage · ${reasons.joinToString()}. Up to 4 page reads and 2 workers. Android also limits search to 4 attempts and 12 results.", style = MaterialTheme.typography.bodySmall)
+        Text("Reduced usage · ${reasons.joinToString()}", style = MaterialTheme.typography.bodySmall)
+    }
+    if (draft == null && reasons.isNotEmpty()) {
+        Text("Up to 4 page reads and 2 workers. Android also limits search to 4 attempts and 12 results.", style = MaterialTheme.typography.bodySmall)
+    }
+    if (level == null || draft == null) return
+    val conserving = reasons.isNotEmpty()
+    val limits = remember(options, draft, level, mergedResults, conserving) {
+        options.messageLimits(draft, level, mergedResults, conserving)
+    }
+    if (limits.providedLinks == 0) {
+        Text("Add a link that matches your site filters before sending.", color = MaterialTheme.colorScheme.primary)
+    } else if (limits.searches == 0 && limits.pages == 0) {
+        Text("This message excludes web search and page reads.", style = MaterialTheme.typography.bodySmall)
+    } else {
+        DetailsSection("Search limits · ${level.title}") {
+            val discovery = if (limits.searches == 0) {
+                "Search is off"
+            } else {
+                "${limits.searches} attempts · ${limits.results} results per search"
+            }
+            Text("Android · $discovery", style = MaterialTheme.typography.bodyMedium)
+            if (limits.pages > 0) {
+                Text("Page reads · ${limits.pages} total · ${limits.parallelReads} at once", style = MaterialTheme.typography.bodySmall)
+                Text("If using a managed Gateway crawl · ${limits.gatewayPages} pages · depth ${limits.gatewayDepth}", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text("Search results only. Page reads are off.", style = MaterialTheme.typography.bodySmall)
+            }
+            Text("These are upper limits. Permissions, host support and available time can reduce them.", style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

@@ -32,21 +32,37 @@ internal object SearchSelection {
         limit: Int,
         row: (T) -> SearchCandidate
     ): List<T> {
+        if (limit <= 0 || perEngine <= 0) return emptyList()
+        val used = mutableMapOf<Int, Int>()
         val ranked = when (order) {
             SearchResultOrder.BALANCED -> candidates
             SearchResultOrder.NEWEST -> candidates.map { it to published(row(it)) }.sortedByDescending { it.second }.map { it.first }
             SearchResultOrder.PASSAGES -> candidates.sortedByDescending { hasPassage(row(it)) }
             SearchResultOrder.VARIED_HOSTS -> {
-                val counts = mutableMapOf<String, Int>()
-                candidates.map {
-                    val key = host(row(it))
-                    val rank = counts.getOrDefault(key, 0)
-                    counts[key] = rank + 1
-                    it to rank
-                }.sortedBy { it.second }.map { it.first }
+                // A candidate discarded by an engine quota cannot consume a host's first slot.
+                var pending = candidates.map { it to host(row(it)) }
+                val selected = mutableListOf<T>()
+                while (pending.isNotEmpty()) {
+                    val hosts = mutableSetOf<String>()
+                    val deferred = mutableListOf<Pair<T, String>>()
+                    for (entry in pending) {
+                        val (candidate, key) = entry
+                        val engine = row(candidate).ownerIndex
+                        val count = used.getOrDefault(engine, 0)
+                        if (count >= perEngine) continue
+                        if (!hosts.add(key)) {
+                            deferred += entry
+                            continue
+                        }
+                        used[engine] = count + 1
+                        selected += candidate
+                        if (selected.size == limit) return selected
+                    }
+                    pending = deferred
+                }
+                return selected
             }
         }
-        val used = mutableMapOf<Int, Int>()
         return ranked.asSequence().filter {
             val engine = row(it).ownerIndex
             val count = used.getOrDefault(engine, 0)

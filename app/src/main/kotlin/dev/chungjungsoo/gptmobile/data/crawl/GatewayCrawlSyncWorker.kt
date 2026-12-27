@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -34,7 +35,9 @@ internal suspend fun AgentToolResolver.controlCrawl(job: CrawlJob, action: Strin
         platformType = null,
         createdAt = parts.getOrNull(2)?.toLongOrNull() ?: 0
     )
-    val tools = resolve(job.scope.profileUid, userMessage = message, cachedCataloguesOnly = true)
+    val tools = withContext(CrawlerRunContext(job.scope)) {
+        resolve(job.scope.profileUid, userMessage = message, cachedCataloguesOnly = true)
+    }
     val tool = requireNotNull(tools.firstOrNull { it.modelToolName == "crawler" }) { "Enable Crawlers for the original profile before continuing" }
     return ToolExecutionBudget(AgentRunLimits(maxToolCalls = 32, maxConcurrentTools = 2)).bind(tool.tool).execute(
         "crawler-ui-${UUID.randomUUID()}",

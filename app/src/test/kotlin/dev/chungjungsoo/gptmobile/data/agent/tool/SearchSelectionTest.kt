@@ -36,6 +36,36 @@ class SearchSelectionTest {
         assertEquals(4, result.retainedSources.size)
     }
 
+    @Test fun discardedEngineResultsDoNotConsumeHostDiversitySlots() {
+        val result = merge(
+            SearchResultOrder.VARIED_HOSTS,
+            candidate("first"),
+            candidate("discarded", "second.example"),
+            candidate("repeat", owner = 1),
+            candidate("distinct", "second.example", owner = 1),
+            perEngine = 1
+        )
+        assertEquals(listOf("first", "distinct"), titles(result))
+        assertEquals(mapOf(0 to 1, 1 to 1), result.contributions)
+    }
+
+    @Test fun duplicateMetadataIsAvailableBeforeRankingAndTrimming() {
+        for (order in listOf(SearchResultOrder.NEWEST, SearchResultOrder.PASSAGES)) {
+            val result = merge(
+                order,
+                candidate("older", date = "2025-02-15"),
+                candidate("shared", owner = 1),
+                candidate("shared", date = "2026-03-21", snippet = "Relevant passage"),
+                total = 1,
+                perEngine = 1
+            )
+            assertEquals(listOf("shared"), titles(result))
+            assertEquals(mapOf(1 to 1), result.contributions)
+            assertEquals(JsonPrimitive("2026-03-21"), result.sources.single()["publishedDate"])
+            assertEquals(JsonPrimitive("Relevant passage"), result.sources.single()["snippet"])
+        }
+    }
+
     @Test fun publicationDatesUseOffsetsAndKeepUnknownDatesInOriginalOrder() {
         val result = merge(
             SearchResultOrder.NEWEST,

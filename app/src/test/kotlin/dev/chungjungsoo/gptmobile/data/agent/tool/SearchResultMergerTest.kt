@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -69,6 +70,19 @@ class SearchResultMergerTest {
         assertEquals(1, result.urlDuplicates)
         assertFalse(result.sources.single().containsKey("similarSources"))
         assertEquals(2, (result.retainedSources.single()["similarSources"] as JsonArray).size)
+    }
+
+    @Test fun datesAndPublishersNeverTransferFromSimilarArticlesAtOtherAddresses() {
+        val original = candidate(0, "original", text)
+        val similar = candidate(1, "copy", text)
+        val rich = similar.copy(
+            source = JsonObject(similar.source + mapOf("publishedDate" to JsonPrimitive("2026-05-16"), "publisher" to JsonPrimitive("Other publisher")))
+        )
+        val result = SearchResultMerger.merge(listOf(listOf(original), listOf(similar, rich)), 10, 20, SearchMergePolicy(contentMode = SearchContentMode.ENABLED))
+        assertEquals(listOf("original"), paths(result))
+        assertFalse("publisher" in result.sources.single())
+        assertFalse("publishedDate" in result.sources.single())
+        assertEquals(JsonPrimitive("2026-05-16"), ((result.retainedSources.single()["similarSources"] as JsonArray).last() as JsonObject)["publishedDate"])
     }
 
     @Test fun shadowModeRetainsBothSourcesAndRollbackIsIndependentOfUrlGrouping() {

@@ -74,7 +74,10 @@ internal class GatewayCrawlController(
             notice = "Starting on Gateway…"
         )
         var current = locked(id) {
-            if (store.read(id) != null) return@locked requireNotNull(store.read(id))
+            store.read(id)?.let { saved ->
+                check(saved.gateway?.owner == remote.owner) { "Restore the original Gateway owner to continue." }
+                return@locked saved
+            }
             check(allowed())
             store.update(id) { job }
             runCatching { onCheckpoint(job) }
@@ -101,19 +104,38 @@ internal class GatewayCrawlController(
         val remote = requireNotNull(session()) { "Reconnect the original Gateway to update this job." }
         check(remote.owner == owner.owner) { "Restore the original Gateway owner to continue." }
         val command = owner.command(job.id, if (action == "results") "status" else action)
-        sync(job, remote, command)
+        // A detached caller cannot tell whether the host received resume. Persist a pollable
+        // state before transmission. Reconnecting workers only request status by the original ID.
+        val pending = if (action == "resume" && job.state != "RUNNING") {
+            check(allowed())
+            store.update(job.id) { requireNotNull(it).copy(state = "RUNNING", notice = "Checking resume status on Gateway…") }
+                .also { runCatching { onCheckpoint(it) } }
+        } else {
+            job
+        }
+        sync(pending, remote, command)
     }
 
     private suspend fun sync(job: CrawlJob, remote: GatewayWebSession, request: JsonObject): CrawlJob {
+        val previous = requireNotNull(job.gateway)
+        check(previous.owner == remote.owner) { "Restore the original Gateway owner to continue." }
         try {
             check(allowed())
             val status = remote.execute(request)
-            val progress = requireNotNull(job.gateway).observe(status, job.maxPages)
+            if ("rootRunId" in status) require(status.crawlString("rootRunId") == job.id)
+            if ("level" in status) require(status.crawlString("level") == previous.level)
+            val progress = previous.observe(status, job.maxPages)
             val state = status.crawlString("state").uppercase()
             require(state in TERMINAL || state in setOf("RUNNING", "PAUSED", "INTERRUPTED"))
             val ids = (status["evidenceIds"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }
             require(ids.size in progress.uniqueSources..job.maxPages && ids.take(job.pageIds.size) == job.pageIds && ids.distinct().size == ids.size)
             if (progress.receipts.isNotEmpty()) require(progress.receipts.keys == ids.toSet())
+            // A later result window may fail or be cancelled. Keep the verified acknowledgement
+            // and counters without marking the job complete before its evidence is durable.
+            if (job.pageIds.size < ids.size && progress != previous) {
+                check(allowed())
+                store.update(job.id) { requireNotNull(it).copy(gateway = progress, readerAttempts = progress.attemptedPages) }
+            }
             var cursor = job.pageIds.size
             while (cursor < ids.size) {
                 check(allowed())

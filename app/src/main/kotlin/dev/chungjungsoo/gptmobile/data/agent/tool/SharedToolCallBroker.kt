@@ -95,7 +95,16 @@ class SharedToolCallBroker(
         canReuseResult: (suspend () -> Boolean)? = null
     ): AgentTool {
         if (scopeId.isNullOrBlank() || !shareableReadOnly) return tool
+        return wrapScoped({ scopeId }, toolIdentity, tool, canReuseResult = canReuseResult)
+    }
 
+    internal fun wrapScoped(
+        scope: suspend () -> String,
+        toolIdentity: String,
+        tool: AgentTool,
+        freshness: suspend (JsonObject) -> Long = { Long.MAX_VALUE },
+        canReuseResult: (suspend () -> Boolean)?
+    ): AgentTool {
         return object : OwnedAgentTool {
             init {
                 dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.inherit(this, tool)
@@ -116,11 +125,14 @@ class SharedToolCallBroker(
                 ) {
                     return tool.execute(callId, arguments)
                 }
+                val lifetime = freshness(arguments)
+                if (lifetime <= 0L) return tool.execute(callId, arguments)
                 val result = executeShared(
-                    scopeId = scopeId,
+                    scopeId = scope(),
                     toolIdentity = toolIdentity,
                     callId = callId,
-                    arguments = arguments
+                    arguments = arguments,
+                    inFlightOnly = lifetime < ttlMillis
                 ) {
                     tool.execute(callId, arguments)
                 }

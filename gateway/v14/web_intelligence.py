@@ -600,8 +600,8 @@ class WebIntelligence:
                     # A reused capture may outlive the first job that fetched it.
                     db.executemany("UPDATE web_expiry SET until_ms=MAX(until_ms,?) WHERE owner=? AND id=? AND kind='evidence'",
                                    [(expires, owner, item) for item in value.get("evidenceIds", [])])
-                if kind == "job" and value.get("operationId") and value.get("revision") == 1:
-                    binding = digest(json.dumps(["web-operation", owner, value["operationId"]]))
+                bindings = self._bindings(owner, value) if kind == "job" and value.get("revision") == 1 else ()
+                for binding in bindings:
                     token = json.dumps(["web-v1", owner, binding, "operation"], separators=(",", ":"))
                     marker = {"jobId": ident, "fingerprint": value["requestFingerprint"]}
                     encoded = EngineeringCipher.encrypt(db, token, json.dumps(marker))
@@ -874,6 +874,15 @@ class WebIntelligence:
         return digest(json.dumps(["web-root", owner, root], separators=(",", ":")))
 
     @staticmethod
+    def _bindings(owner, job):
+        # The initial checkpoint binds both IDs atomically, including root-only
+        # background requests. Neither ID becomes reusable when the pages expire.
+        if operation := job.get("operationId"):
+            yield digest(json.dumps(["web-operation", owner, operation]))
+        if job.get("rootRunId"):
+            yield job["jobId"]
+
+    @staticmethod
     def _benchmark(job):
         # Time since admission includes any pause. Polling must not change these measurements.
         if "createdAt" not in job:  # Older checkpoints have no reliable start time.
@@ -897,6 +906,16 @@ class WebIntelligence:
         return {k: v for k, v in job.items() if k not in (
             "frontier", "seen", "hosts", "pending", "query", "firstUsefulMs", "discovery", "webFilters", "discoveryDetails", "requestFingerprint", "searchPending", "extractFields", "extractions")}
 
+    def _recover_cancel(self, owner, job):
+        # A crash can occur after cancel acknowledgement and before workers
+        # drain. Keep their reservations and evidence, never restart their I/O.
+        ident = job["jobId"]
+        if (job["state"] not in ("completed", "cancelled") and (owner, ident) not in self.active
+                and self._existing(owner, ident, "cancel") is not None):
+            job["state"] = "cancelled"
+            self._benchmark(job)
+            self.save(owner, ident, "job", job)
+
     def _status(self, owner, request, cancelled):
         ident = request.get("jobId")
         if not ident and "rootRunId" in request:
@@ -907,10 +926,15 @@ class WebIntelligence:
             raise WebError("INVALID_ACTION")
         with self.lock:
             job = self.load(owner, ident, "job")
+            self._recover_cancel(owner, job)
             active = self.active.get((owner, ident))
             if action in ("cancel", "pause") and job["state"] not in ("completed", "cancelled"):
                 if active:
                     (active.cancel if action == "cancel" else active.pause).set()
+                    if action == "cancel":
+                        # A separate owner-bound record cannot be overwritten by
+                        # a concurrent page or transport checkpoint.
+                        self.save(owner, ident, "cancel", {"requested": True}, expires=job.get("expiresAt"))
                 else:
                     job["state"] = "cancelled" if action == "cancel" else "paused"
                     self._benchmark(job)
@@ -966,7 +990,10 @@ class WebIntelligence:
             # Bind both supplied IDs. Neither a fresh operation under the
             # same root, nor a new root for an existing operation, refreshes debt.
             previous = self._existing(owner, ident, "job")
+            if resume and previous is None:
+                raise WebError("NOT_FOUND")
             if previous:
+                self._recover_cancel(owner, previous)
                 if not resume and previous.get("requestFingerprint") != job.get("requestFingerprint"):
                     raise WebError("OPERATION_CONFLICT")
                 job = previous
@@ -984,9 +1011,7 @@ class WebIntelligence:
                 raise WebError("CANCELLED")
             if len(self.active) >= 12:
                 raise WebError("RESOURCE_BUSY", True)
-            operation = job.get("operationId")
-            if operation:
-                binding = digest(json.dumps(["web-operation", owner, operation]))
+            for binding in self._bindings(owner, job):
                 saved = self._existing(owner, binding, "operation")
                 payload = {"jobId": ident, "fingerprint": job["requestFingerprint"]}
                 if saved and previous is None and saved == payload:
@@ -1118,6 +1143,10 @@ class WebIntelligence:
                 if not isinstance(parsed, dict):
                     from v14.web_local_adapters import extract_fields
                     page["_extraction"] = extract_fields(page["text"], fields, deadline=stop.deadline, cancelled=stop)
+            # Judge completion on this worker. The collector processes pages
+            # in rank order and can still be waiting for an earlier source.
+            if stop():
+                return WebError("CANCELLED")
             return page
         except WebError as error:
             return error
@@ -1181,7 +1210,9 @@ class WebIntelligence:
             for url, depth, future in work:
                 outcome = future.result()
                 with stop.mutex:
-                    if isinstance(outcome, WebError) or stop():
+                    # An on-time capture remains usable after the deadline,
+                    # but explicit cancellation and permission changes still win.
+                    if isinstance(outcome, WebError) or stop.cancel.is_set() or stop.cancelled():
                         error = outcome if isinstance(outcome, WebError) else WebError("CANCELLED")
                         job["failures"].append({"url": url, "code": error.code, "retryable": error.retryable})
                     else:

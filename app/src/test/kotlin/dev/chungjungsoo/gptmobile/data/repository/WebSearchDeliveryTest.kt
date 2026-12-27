@@ -218,7 +218,9 @@ class WebSearchDeliveryTest {
         assertEquals(JsonPrimitive(false), payload["allowRead"])
     }
 
-    @Test fun managedCrawlChecksTheLiveTurnBeforeConnectingAtEveryLevel() = runBlocking {
+    @Test fun managedCrawlChecksTheLiveTurnBeforeConnectingAtEveryLevel() = runBlocking { checkManagedGateway() }
+
+    internal suspend fun checkManagedGateway(transport: (suspend (JsonObject) -> JsonObject)? = null) {
         val directory = Files.createTempDirectory("web-turn-guard").toFile()
         try {
             val store = CrawlStore(directory)
@@ -261,7 +263,7 @@ class WebSearchDeliveryTest {
                         connections++
                         GatewayWebSession("owner", true, true, approvals) { request ->
                             requests += request
-                            response
+                            transport?.invoke(request) ?: response
                         }
                     }
                     val initial = connections
@@ -282,9 +284,16 @@ class WebSearchDeliveryTest {
                                 }
                             }
                             val job = requireNotNull(controller.start(args, label, false) {})
-                            assertEquals(label, "PARTIAL", job.state)
+                            if (transport == null) {
+                                assertEquals(label, "PARTIAL", job.state)
+                                assertEquals(label, 1, requests.size)
+                            } else {
+                                assertEquals(label, "COMPLETED", job.state)
+                                assertEquals(label, 1, job.gateway?.uniqueSources)
+                                assertEquals(label, "Read from $url", store.page(scope, job.pageIds.single())?.content)
+                            }
                             assertEquals(label, initial + 1, connections)
-                            val sent = requests.single()
+                            val sent = requests.first()
                             val limits = sent.getValue("options").jsonObject
                             assertEquals(label, JsonPrimitive(plan.level), limits["level"])
                             assertEquals(label, JsonPrimitive(if (route == "Voice") minOf(4, plan.pages) else plan.pages), limits["maxPages"])
@@ -327,7 +336,6 @@ class WebSearchDeliveryTest {
         } finally {
             directory.deleteRecursively()
         }
-        Unit
     }
 
     private fun result(id: String, sources: List<JsonObject>) = AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("results", JsonArray(sources)) }), false)

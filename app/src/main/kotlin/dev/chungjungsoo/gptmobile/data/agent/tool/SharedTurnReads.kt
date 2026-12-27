@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
+import dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed
 import dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority
 import dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -108,6 +109,15 @@ internal class SharedTurnReads(
             resolved.realToolName !in setOf("web_search", "read_url", "news", "calculate_expression", "current_date")
         ) {
             return tool
+        }
+        if (resolved.realToolName == "web_search" || resolved.realToolName == "read_url") {
+            return broker.wrapScoped({ webReadScope(key) }, identity, tool, freshness = { arguments ->
+                when {
+                    resolved.realToolName == "web_search" -> sharedSearchFreshness(arguments)
+                    researchCaptureCachingAllowed() -> Long.MAX_VALUE
+                    else -> 0L
+                }
+            }, canReuseResult = authorized)
         }
         return broker.wrap(key, identity, true, tool, authorized)
     }

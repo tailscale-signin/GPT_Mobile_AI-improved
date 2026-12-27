@@ -1300,7 +1300,19 @@
     "app/src/debug/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MeshChatFixtureActivity.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegationTemplatePanel.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraAgentPolicyTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraAgentPolicyTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerAccessSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/GatewayCrawlSyncWorker.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/WebMessageLimits.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFilterPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchResultMergerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedTurnSearchTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerAccessSettingsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/WebMessageLimitsTest.kt",
+    "scripts/validation/WebGatewayRoundTripTest.kt",
+    "scripts/validation/source_diagnostics_host.py",
+    "scripts/validation/web_gateway_bridge.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

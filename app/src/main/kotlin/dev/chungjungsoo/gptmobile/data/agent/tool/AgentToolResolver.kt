@@ -11,6 +11,8 @@ import dev.chungjungsoo.gptmobile.data.agent.matchesTool
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonHtmlProvider
 import dev.chungjungsoo.gptmobile.data.amazon.SerpApiAmazonClient
 import dev.chungjungsoo.gptmobile.data.context.DispatchPolicyChangedException
+import dev.chungjungsoo.gptmobile.data.crawl.crawlerAccessSettings
+import dev.chungjungsoo.gptmobile.data.crawl.sameCrawlerAccessAs
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentToolBindingWithConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -1307,7 +1309,7 @@ class AgentToolResolver @Inject constructor(
     private suspend fun attachCrawlers(tools: List<ResolvedAgentTool>, profileUid: String, platform: PlatformV2?, features: AppFeatureSettings, message: MessageV2?, chat: ChatMcpToolConfig?, consentPlatform: PlatformV2? = platform): List<ResolvedAgentTool> {
         val context = documentContext ?: return tools
         if (message == null || platform == null || platform.disableAllTools || platform.disableRemoteTools || chat?.allToolsDisabled == true || chat?.isToolEnabled(listOf("crawler", ToolPluginId.CRAWLERS)) == false || !features.isToolPluginEnabledForProfile(profileUid, ToolPluginId.CRAWLERS)) return tools
-        val scope = dev.chungjungsoo.gptmobile.data.crawl.CrawlScope(profileUid, message.chatId, "${message.chatId}:${message.id}:${message.createdAt}", dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.toString() + platform.toString()), factVault?.scopeForChat(message.chatId)?.isTemporary == false)
+        val scope = dev.chungjungsoo.gptmobile.data.crawl.CrawlScope(profileUid, message.chatId, "${message.chatId}:${message.id}:${message.createdAt}", dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.crawlerAccessSettings(platform).toString() + platform.toString()), factVault?.scopeForChat(message.chatId)?.isTemporary == false)
         val crawlerProfiles = settingRepository.fetchPlatformV2s()
         val crawlerSettings = features.crawlerIntelligenceFor(profileUid)
         val crawlerSelection = dev.chungjungsoo.gptmobile.data.crawl.CrawlerProfileResolver.resolve(crawlerSettings, crawlerProfiles, platform)
@@ -1316,7 +1318,7 @@ class AgentToolResolver @Inject constructor(
             val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chat?.github)
             val currentProfiles = settingRepository.fetchPlatformV2s()
             currentProfiles.firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chat?.github) } == platform &&
-                live == features &&
+                live.sameCrawlerAccessAs(features) &&
                 boundProfiles.all { saved -> currentProfiles.singleOrNull { it.uid == saved.uid } == saved }
         }
         // Attachment replaces the native reader with a cache and introduces direct engines.
@@ -2945,7 +2947,7 @@ class AgentToolResolver @Inject constructor(
                     metadata = if (dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.recognizes(connection)) {
                         (
                             {
-                                check(GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext) == features && toolConnectionRepository.getConnection(connection.connectionUid) == connection) { "Crawler authority changed" }
+                                check(GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext).sameCrawlerAccessAs(features) && toolConnectionRepository.getConnection(connection.connectionUid) == connection) { "Crawler authority changed" }
                                 val intelligence = features.crawlerIntelligenceFor(profileUid)
                                 val profiles = settingRepository.fetchPlatformV2s()
                                 val selected = dev.chungjungsoo.gptmobile.data.crawl.CrawlerProfileResolver.resolve(intelligence, profiles, profiles.singleOrNull { it.uid == profileUid })
@@ -2953,10 +2955,11 @@ class AgentToolResolver @Inject constructor(
                                 val intelligencePolicy = dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.intelligence(intelligence, selected, acquisitionOnly = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null)
                                 val persistent = intelligence.persistentJobs && userMessage?.let { factVault?.scopeForChat(it.chatId)?.isTemporary == false } == true
                                 val currentProfile = profiles.singleOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, features, workspaceContext) }
+                                val access = features.crawlerAccessSettings(currentProfile)
                                 val currentScope = userMessage?.let { turn ->
-                                    dev.chungjungsoo.gptmobile.data.crawl.CrawlScope(profileUid, turn.chatId, "${turn.chatId}:${turn.id}:${turn.createdAt}", dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.toString() + currentProfile.toString()), persistent)
+                                    dev.chungjungsoo.gptmobile.data.crawl.CrawlScope(profileUid, turn.chatId, "${turn.chatId}:${turn.id}:${turn.createdAt}", dev.chungjungsoo.gptmobile.data.crawl.crawlHash(access.toString() + currentProfile.toString()), persistent)
                                 }
-                                dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.metadata(secretVault, connection, profileUid, userMessage, dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.toString() + intelligencePolicy.toString()), persistent, limit, intelligencePolicy, currentScope)
+                                dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.metadata(secretVault, connection, profileUid, userMessage, dev.chungjungsoo.gptmobile.data.crawl.crawlHash(access.toString() + intelligencePolicy.toString()), persistent, limit, intelligencePolicy, currentScope)
                             }
                             )
                     } else {

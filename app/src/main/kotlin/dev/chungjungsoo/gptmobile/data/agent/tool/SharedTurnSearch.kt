@@ -28,21 +28,17 @@ class SharedTurnSearch internal constructor(
     internal suspend fun acquire(callId: String, arguments: JsonObject, execute: suspend () -> AgentToolResult): AgentToolResult {
         val context = currentCoroutineContext()
         val effort = context[AdaptiveWebSearch]
-        val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
-        val freshness = AuthoritativeSearchEvidence.freshnessMillis(query)
-        if (query.isBlank() ||
-            freshness <= 0L ||
+        val freshness = sharedSearchFreshness(arguments)
+        if (freshness <= 0L ||
             effort?.searchAllowed == false ||
             context[PersonalDataContext]?.snapshot()?.isNotEmpty() == true ||
-            !researchCaptureCachingAllowed() ||
             arguments.keys.any { it !in fields }
         ) {
             return execute()
         }
         if (!authorized()) throw SecurityException("Tool permission changed")
         val captured = revision()
-        val discovery = context[OfficialDiscovery]?.domains.orEmpty().sorted()
-        val key = researchHash("$scope|$captured|${effort?.effort}|$discovery")
+        val key = webReadScope(researchHash("$scope|$captured"))
         var original: AgentToolResult? = null
         val shared = broker.executeShared(key, "builtin:search-previews", callId, arguments, inFlightOnly = freshness < 30_000L) {
             val result = execute()
@@ -111,4 +107,44 @@ class SharedTurnSearch internal constructor(
         val fields = setOf("query", "maxResults", "totalResults", "includeDomains", "excludeDomains", "recencyDays")
         val previewFields = setOf("url", "title", "snippet", "publishedDate", "publishedAt", "retrieved_at", "partial", "engine", "originalUrl", "syndicatedFrom", "canonicalUrl", "publisher")
     }
+}
+
+internal suspend fun sharedSearchFreshness(arguments: JsonObject): Long {
+    if (!researchCaptureCachingAllowed()) return 0L
+    val requested = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+    if (requested.isBlank()) return 0L
+    val reviewed = currentCoroutineContext()[AdaptiveWebSearch]?.rules?.publicQuery ?: requested
+    if (reviewed.isBlank()) return 0L
+    return AuthoritativeSearchEvidence.freshnessMillis(reviewed)
+}
+
+/** Arguments alone omit turn-level filters. Bind both the preview and raw read caches at execution time. */
+internal suspend fun webReadScope(scope: String): String {
+    val context = currentCoroutineContext()
+    val effort = context[AdaptiveWebSearch]
+    fun strings(values: Collection<String>) = JsonArray(values.map(::JsonPrimitive))
+    val policy = buildJsonObject {
+        put("scope", scope)
+        put("effort", effort?.effort?.name)
+        put("searchAllowed", effort?.searchAllowed)
+        put("pagesAllowed", effort?.pagesAllowed)
+        put("appEnrichment", context[AppOwnsPageEnrichment] != null)
+        put("discovery", strings(context[OfficialDiscovery]?.domains.orEmpty().sorted()))
+        context[PassageSelection]?.let { put("passage", researchHash(it.question)) }
+        effort?.rules?.takeIf { it.custom }?.let { rules ->
+            put("forceSearch", rules.forceSearch)
+            put("publicQuery", rules.publicQuery)
+            rules.allowedLinks?.let { put("links", strings(it.sorted())) }
+            put("include", strings(rules.include))
+            put("exclude", strings(rules.exclude))
+            put("language", rules.language)
+            put("firstDate", rules.firstDate?.toString())
+            put("lastDate", rules.lastDate?.toString())
+            put("zone", rules.zone.id)
+            put("includeUndated", rules.includeUndated)
+            put("avoid", strings(rules.avoid))
+            put("conserve", rules.conserve)
+        }
+    }
+    return researchHash(policy.toString())
 }

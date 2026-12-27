@@ -7,8 +7,9 @@ marketplace discovery, transport exception classification and full ToolExecution
 binding are explicit boundary ports; this receipt does not qualify those integrations.
 The delivery fixture additionally compiles exact repository manifest argument, ledger
 privacy/context-construction, serializer capture and terminal receipt insertion slices.
-HTTP observations, model streaming, cross-profile sharing, database persistence and
-the rest of accounting remain boundary ports.
+SharedTurnSearch, SharedToolCallBroker and SharedToolRetention execute with real
+query policy and cache logic. HTTP observations, model streaming, Android profile
+admission, database persistence and the rest of accounting remain boundary ports.
 """
 import argparse
 import hashlib
@@ -84,13 +85,14 @@ def main():
               'agent/tool/SearchUrlIdentity.kt', 'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
               'agent/tool/SearchServiceHealth.kt', 'agent/tool/SnippetFingerprint.kt', 'agent/tool/BraveSearchParameters.kt', 'agent/tool/WebToolClassification.kt']
     owners += [
-        'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt',
+        'agent/tool/SharedTurnSearch.kt', 'agent/tool/SharedToolCallBroker.kt', 'agent/tool/SharedToolRetention.kt',
+        'crawl/CrawlHttpCache.kt', 'agent/SafetyCriticalIntent.kt', 'agent/DirectFactRoute.kt', 'agent/ToolContractFingerprint.kt',
         'agent/StatusAnswerPolicy.kt', 'agent/tool/CurrentTemperature.kt', 'agent/tool/PageClutter.kt',
         'agent/tool/SearchAttemptWindow.kt', 'agent/tool/SearchEngineShare.kt', 'agent/tool/SearchFailureNotice.kt',
         'agent/tool/PublicSearchPage.kt', 'research/ResearchTimeouts.kt', 'repository/SearchAnswerGuidance.kt',
     ]
-    ranking_tests = ('SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest')
-    for name in ranking_tests:
+    search_tests = ('SharedTurnSearchTest', 'SearchResultMergerTest', 'SearchSelectionTest', 'SearchUrlIdentityTest', 'SnippetFingerprintTest')
+    for name in search_tests:
         whole(testbase + 'agent/tool/' + name + '.kt')
     if args.provider_transport:
         owners += ['agent/tool/WebSearchTool.kt']
@@ -101,8 +103,6 @@ def main():
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
-        'PreferAlternatePage.kt': header('agent.tool') + 'import kotlin.coroutines.*\n' +
-            selected('agent/tool/SharedToolCallBroker.kt', 'internal class PreferAlternatePage', '\n\n'),
         'VisualPolicy.kt': header('model') + 'internal object AnswerDataset {\n' +
             selected('model/AnswerDataset.kt', '        private val textOnly =', '        private const val STATUS_HINT') +
             selected('model/AnswerDataset.kt', '        fun allowsAutomaticVisuals(', '        fun proVisualInstruction(') +
@@ -187,7 +187,8 @@ class AgentToolExchange
 interface AgentProviderSession {
     fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent>
 }
-class ToolPayloadMetrics
+object LocalToolTransport { fun inherit(owner: Any, source: Any) {} }
+class ToolPayloadMetrics(val timingSource: String? = null)
 class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
 class GitHubSearchValidationEvidence { class Owner }
@@ -197,21 +198,40 @@ object ToolExceptionEvidence { fun attach(result: AgentToolResult, error: Throwa
 ''',
         'SecretVaultPort.kt': header('security') + 'interface SecretVault { suspend fun put(secretRef: String, secret: ByteArray); suspend fun read(secretRef: String): ByteArray?; suspend fun delete(secretRef: String) }\n',
         'InjectPort.kt': 'package javax.inject\nannotation class Inject\nannotation class Singleton\n',
-        'PersonalDataPort.kt': header('permissions') + 'class PersonalDataProvenance\n',
+        'PersonalDataPort.kt': header('permissions') + '''
+class PersonalDataProvenance(val sourceToolId: String?, val sourceProfileUid: String?, val sourceRef: String?,
+    val sourceConnectionUid: String?, val categories: Set<String>, val sourceRecipients: List<String>)
+class PersonalDataContext : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<PersonalDataContext>
+    fun snapshot(): List<PersonalDataProvenance> = emptyList()
+}
+''',
+        'CrawlPagePort.kt': header('crawl') + '''
+class CrawlPage(val url: String, val finalUrl: String, val retrievedAt: Long, val httpCache: JsonObject?)
+''',
+        'MemoryPort.kt': header('diagnostics') + '''
+interface IntelligenceMemoryOwner { fun releaseOptionalMemory(): Long }
+object IntelligenceMemoryPressure { fun register(owner: IntelligenceMemoryOwner) {} }
+''',
+        'StatisticsPort.kt': header('telemetry.tool') + '''
+class ToolStatisticsContext(val invocationId: String) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolStatisticsContext>
+}
+''',
         'LineagePort.kt': header('diagnostics') + '''
 enum class OutputOrigin { APPLICATION_REPORT }
 data class OutputLineage(val origin: OutputOrigin)
 ''',
         'ToolPorts.kt': header('agent.tool') + '''
 import dev.chungjungsoo.gptmobile.data.agent.*
+object GitHubOperationTool {
+    fun operationName(name: String): String? = null
+    fun immutableRead(name: String, arguments: JsonObject) = false
+}
 data class ResolvedAgentTool(val tool: AgentTool, val connectionUid: String?, val connectionName: String?, val realToolName: String, val modelToolName: String,
     val searchPreflight: (() -> String?)? = null, val historicalReliability: Int = 50, val authorizationIdentity: String? = null,
     val canReuseResult: (suspend () -> Boolean)? = null, val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN,
     val turnSearch: SharedTurnSearch? = null)
-class SharedTurnSearch {
-    fun scoped(policy: SearchMergePolicy, configurationRevision: suspend () -> String): SharedTurnSearch =
-        error("Cross-profile sharing is outside this acquisition fixture")
-}
 fun aggregateAmazonTools(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> = error("Amazon aggregation is outside this host scope")
 class MeasuredAgentTool(private val source: AgentTool, override val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN): AgentTool by source, TrustedToolOperation
 ''',
@@ -398,7 +418,7 @@ object LocalServiceHealth {
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
     classes = ['dev.chungjungsoo.gptmobile.data.network.SearchEvidenceDispatchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ReadUrlFailureReceiptTest', 'dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStoreTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveDiscoveryTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.ProDiscoveryStopPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
-    classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in ranking_tests]
+    classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.' + name for name in search_tests]
     classes.insert(0, 'dev.chungjungsoo.gptmobile.data.accounting.SearchDeliveryPipelineHostTest')
     if args.provider_transport:
         classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest']

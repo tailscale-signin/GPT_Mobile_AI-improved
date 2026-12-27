@@ -2,7 +2,8 @@
 """Run the whole crawler coordination, evidence, storage and settings owners on the JVM.
 
 This bounded host receipt exercises production Kotlin with callback readers and a fake
-Gateway transport. HTTP, Room/Parcelable, Android UI, native inference and the shared
+Gateway transport. --gateway-roundtrip also runs the Python Gateway with SQLite
+and controlled search and read callbacks over a local pipe. HTTP, Room/Parcelable, Android UI, native inference and the shared
 ToolExecutionBudget remain explicit boundaries. It is not full Android, device,
 live-model, paid-provider or release qualification.
 """
@@ -10,6 +11,8 @@ live-model, paid-provider or release qualification.
 import argparse
 import hashlib
 import json
+import os
+import sys
 from pathlib import Path
 import re
 import subprocess
@@ -27,7 +30,10 @@ def main():
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--compile-only', action='store_true')
     parser.add_argument('--suite', choices=('managed', 'acquisition', 'all'), default='managed')
+    parser.add_argument('--gateway-roundtrip', action='store_true', help='Run controller through Gateway using the current Python environment')
     args = parser.parse_args()
+    if args.gateway_roundtrip and args.suite == 'managed':
+        parser.error('--gateway-roundtrip requires --suite all or --suite acquisition')
     root, out = args.repo.resolve(), args.out.resolve()
     source = out / 'source'
     source.mkdir(parents=True, exist_ok=True)
@@ -77,7 +83,7 @@ def main():
 
     owners = [
         'crawl/CrawlPolicy.kt', 'crawl/CrawlerRequestPolicy.kt', 'crawl/CrawlerRemotePolicy.kt', 'crawl/CrawlStore.kt', 'crawl/CrawlHttpCache.kt', 'crawl/MultiCrawlerTool.kt',
-        'crawl/CrawlerReaders.kt', 'crawl/CachedPageReader.kt', 'crawl/CrawlerCompanionEvidence.kt', 'crawl/CrawlerCompanionGrant.kt',
+        'crawl/CrawlerAccessSettings.kt', 'crawl/CrawlerReaders.kt', 'crawl/CachedPageReader.kt', 'crawl/CrawlerCompanionEvidence.kt', 'crawl/CrawlerCompanionGrant.kt',
         'crawl/CrawlerIntelligenceEvidence.kt', 'crawl/CrawlerResourcePool.kt',
         'crawl/CrawlerIntelligenceController.kt', 'crawl/CrawlerProfileResolver.kt',
         'crawl/GatewayCrawlController.kt', 'crawl/GatewayCrawlProtocol.kt', 'network/gateway/GatewayWebFilters.kt',
@@ -124,13 +130,28 @@ def main():
         tests = acquisition_tests
     elif args.suite == 'all':
         tests = list(dict.fromkeys(tests + acquisition_tests))
-    tests.append('crawl/CrawlerPolicySafetyTest.kt')
+    tests += ['crawl/CrawlerPolicySafetyTest.kt', 'crawl/CrawlerAccessSettingsTest.kt']
     for path in tests:
         if (root / testbase / path).exists():
             whole(testbase + path)
             classes.append('dev.chungjungsoo.gptmobile.data.' + path.removesuffix('.kt').replace('/', '.'))
         elif not args.compile_only:
             raise SystemExit('Required production test is missing: ' + path)
+
+    if args.suite in ('acquisition', 'all'):
+        whole(base.removesuffix('data/') + 'presentation/ui/setting/WebMessageLimits.kt')
+        whole(testbase.removesuffix('data/') + 'presentation/ui/setting/WebMessageLimitsTest.kt')
+        classes.append('dev.chungjungsoo.gptmobile.presentation.ui.setting.WebMessageLimitsTest')
+
+    runtime_options = []
+    if args.gateway_roundtrip:
+        whole('scripts/validation/WebGatewayRoundTripTest.kt')
+        classes.append('dev.chungjungsoo.gptmobile.data.repository.WebGatewayRoundTripTest')
+        bridge = 'scripts/validation/web_gateway_bridge.py'
+        runtime_options = ['-Dgateway.python=' + sys.executable, '-Dgateway.bridge=' + str(root / bridge)]
+        for path in (bridge, 'gateway/tests/test_web_crawl_auto.py', 'gateway/v14/web_intelligence.py',
+                     'gateway/v14/web_crawl_policy.py', 'gateway/v14/web_discovery.py'):
+            receipt['whole_files'][path] = digest((root / path).read_bytes())
 
     declarations = {
         'GatewayEffort.kt': header('network.gateway') + 'import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n' +
@@ -214,7 +235,15 @@ class SecretVault {
 ''',
         'AndroidContextPort.kt': 'package android.content\nclass Context\n',
         'FeatureModelPorts.kt': header('model') + '''
-data class AppFeatureSettings(val pluginExecution: Map<String, PluginExecutionSettings> = emptyMap(), val profileBehavior: Map<String, ProfileBehaviorSettings> = emptyMap())
+data class AppFeatureSettings(
+    val pluginExecution: Map<String, PluginExecutionSettings> = emptyMap(),
+    val profileBehavior: Map<String, ProfileBehaviorSettings> = emptyMap(),
+    val conversationIdentities: Map<Int, String> = emptyMap(),
+    val conversationIntelligenceEffort: Map<Int, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort> = emptyMap(),
+    val conversationAnswerDetail: Map<Int, dev.chungjungsoo.gptmobile.data.agent.ResponseDetail> = emptyMap(),
+    val deferredConversationIntelligenceEffort: Map<String, String> = emptyMap(),
+    val deferredConversationAnswerDetail: Map<String, String> = emptyMap()
+)
 data class PluginExecutionSettings(val crawlerIntelligence: CrawlerIntelligenceSettings = CrawlerIntelligenceSettings(), val crawlerMaxPages: Int = 100, val searchSafeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE) {
     fun normalized(): PluginExecutionSettings = this
 }
@@ -288,7 +317,7 @@ object FreeCatalogState {
 
     receipt['compiled_sources'] = {path.name: digest(path.read_bytes()) for path in sorted(source.glob('*.kt'))}
 
-    cp = ':'.join(map(str, jars))
+    cp = os.pathsep.join(map(str, jars))
     command = [
         'java', '-Xmx512m', '-XX:ActiveProcessorCount=2', '-cp', cp,
         'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect',
@@ -303,7 +332,7 @@ object FreeCatalogState {
     if code:
         print(compiled.stdout + compiled.stderr)
     elif not args.compile_only:
-        command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *classes]
+        command = ['java', *runtime_options, '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + os.pathsep + cp, 'org.junit.runner.JUnitCore', *classes]
         receipt['test_command'] = command
         tested = subprocess.run(command, capture_output=True, text=True, timeout=120)
         log = tested.stdout + tested.stderr

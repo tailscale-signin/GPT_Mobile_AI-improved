@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f83de24b541cf8c93cf10d10466333ae752ece2b9cb372b11684d15c4610f830"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "d5958f6f521f68e30722c33703d6e55d41f8cc383aab2b733dd83fc83bbfb18a"
-    val fileCount: Int = 4582
-    val lineCount: Int = 815948
+    val sourceDigest: String = "3bd4e1e3476cf57723443e3724ff6cceff42ec423617031070f1438a5350fba4"
+    val fileCount: Int = 4584
+    val lineCount: Int = 816234
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,10 +46,10 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 73, 9262),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 914, 172446),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 915, 172557),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8418),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 398, 78653),
-        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 35628),
+        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 35717),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 85, 12219),
@@ -58,7 +58,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("gateway_client", "Android gateway client", 60, 11041),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14640),
         AppAuditSourceArea("github", "GitHub and engineering workspace", 549, 106993),
-        AppAuditSourceArea("research", "Research and source acquisition", 189, 25749),
+        AppAuditSourceArea("research", "Research and source acquisition", 190, 25804),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 54, 5881),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 118, 20015),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 153, 24844),
@@ -67,7 +67,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("voice_and_media", "Voice and media", 300, 52277),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 112),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 21, 3303),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 451, 135821),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 451, 135852),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 13, 3858),
         AppAuditSourceArea("external_integrations", "External integration servers", 68, 7603),
         AppAuditSourceArea("other_production", "Additional production source", 100, 9649)

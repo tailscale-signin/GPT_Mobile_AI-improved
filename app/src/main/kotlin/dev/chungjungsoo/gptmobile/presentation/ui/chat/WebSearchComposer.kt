@@ -106,6 +106,13 @@ internal fun WebSearchComposer(
         saved = behaviors.flatMap { it.webSearchPresets }.distinct(),
         destination = destination,
         draft = model.question.text.toString(),
+        previewLevel = level.takeIf {
+            !privateChat &&
+                !config.allToolsDisabled &&
+                features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) &&
+                profiles.any { !it.disableAllTools && !it.disableRemoteTools }
+        },
+        mergedResults = features.pluginExecution[ToolPluginId.WEB_SEARCH]?.searchTotalResults ?: 100,
         dismiss = { open = false },
         reset = {
             model.setComposerWebSearch(null)

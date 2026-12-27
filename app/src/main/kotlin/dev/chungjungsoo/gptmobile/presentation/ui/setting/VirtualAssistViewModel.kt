@@ -79,7 +79,7 @@ class VirtualAssistViewModel @Inject constructor(
     }.distinctUntilChanged().flatMapLatest { targets -> availability?.observe(targets) ?: flowOf(emptyMap()) }
 
     val profiles = savedProfiles.map { list ->
-        list.filter { AssistProfileResolver.issue(it, list) == null }.map { it.uid to "${it.name} · ${it.model}" }
+        list.filter { AssistProfileResolver.issue(it, list) == null }
     }
 
     internal fun selectProfile(profile: PlatformV2) = preferences { AssistProfileResolver.select(it, profile) }
@@ -267,8 +267,7 @@ class VirtualAssistViewModel @Inject constructor(
             memory.load()
             if (!updates.validSource(follow, memory)) return null
         }
-        val uid = item.replyProfile.ifBlank { state.preferences.profile }
-        val selection = if (uid == state.preferences.profile) state.preferences else AssistPreferences(profile = uid)
+        val selection = AssistProfileResolver.replySelection(item, state.preferences)
         val profile = AssistProfileResolver.resolve(settings.fetchPlatformV2s(), selection, settings.getFeatureSettings()) ?: return null
         if (policy != privacy.snapshot()) return null
         return updates.ask(item, profile, memory.state)
@@ -291,6 +290,21 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
+    internal fun reassign(item: AssistItem, profile: PlatformV2) = perform {
+        val revision = CapturedProviderAuthority.routeRevision(profile)
+        if (privacy.snapshot().enabled || AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), profile.uid, revision) == null) {
+            error = "Review the AI profile and model before updating this task."
+            return@perform
+        }
+        store.change(item.id) { current ->
+            if (current != item.task || current.completed || current.homeOnly || current.routineDay != 0) {
+                current
+            } else {
+                current.copy(profile = profile.uid, profileRevision = revision, paused = true, status = "Profile updated · Resume to continue")
+            }
+        }
+    }
+
     fun add(text: String, task: AssistTask, saved: () -> Unit) {
         if (adding) return
         adding = true
@@ -298,6 +312,8 @@ class VirtualAssistViewModel @Inject constructor(
             try {
                 if (privacy.snapshot().enabled) {
                     error = "Turn off Privacy Mode to schedule Virtual Assist."
+                } else if (task.profileRevision.isEmpty() || AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) == null) {
+                    error = "The selected AI profile or model changed. Review the task and try again."
                 } else {
                     store.add(text, task)
                     saved()

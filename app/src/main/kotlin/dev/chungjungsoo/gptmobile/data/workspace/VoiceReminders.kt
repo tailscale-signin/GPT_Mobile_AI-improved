@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.workspace
 import android.app.NotificationManager as AndroidNotifications
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.util.NotificationManager
@@ -40,9 +41,11 @@ class VoiceReminders @Inject constructor(
                 val protection = privacy.snapshot()
                 if (!store.options.value.enabled) return@withContext "Virtual Assist is off. No reminder was set."
                 if (protection.enabled || !stillAllowed()) return@withContext "Reminders are unavailable in this chat. No reminder was set."
-                val profile = settings.fetchPlatformV2s().firstOrNull { it.enabled && (profileId.isNullOrBlank() || it.uid == profileId) }
-                    ?: return@withContext "Enable your reply profile in Settings, then ask again. No reminder was set."
-                val task = AssistTask(profile.uid, due, homeOnly = request == null)
+                val profiles = settings.fetchPlatformV2s()
+                val profile = profiles.firstOrNull {
+                    (profileId.isNullOrBlank() || it.uid == profileId) && AssistProfileResolver.issue(it, profiles) == null
+                } ?: return@withContext "Enable your reply profile in Settings, then ask again. No reminder was set."
+                val task = AssistTask(profile.uid, due, homeOnly = request == null, profileRevision = CapturedProviderAuthority.routeRevision(profile))
                 store.addIfAllowed(subject, task) {
                     privacy.snapshot() == protection && stillAllowed() && due > System.currentTimeMillis()
                 }

@@ -22,7 +22,7 @@ class MemoryPreviewCoordinator @Inject constructor(
     @dev.chungjungsoo.gptmobile.di.ReadinessScope private val scope: CoroutineScope
 ) {
     private data class Key(val chat: Int, val profile: String, val text: String, val local: Boolean, val localOnly: Boolean, val history: String, val effort: IntelligenceEffort?)
-    private data class Preview(val key: Key, val revision: Long, val snapshot: dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot, val boundary: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope, val recall: FactRecall, val semanticAttempted: Boolean = false)
+    private data class Preview(val key: Key, val revision: Long, val snapshot: dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot, val boundary: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope, val recall: FactRecall, val semanticAttempted: Boolean = false, val epoch: Long = ReadinessInvalidation.epoch)
     internal class VoiceSearch(val chat: Int, val profile: String)
     private val voiceOwners = mutableMapOf<Pair<Int, String>, VoiceSearch>()
     private val voicePreviews = mutableMapOf<VoiceSearch, LinkedHashMap<Key, Preview>>()
@@ -74,7 +74,7 @@ class MemoryPreviewCoordinator @Inject constructor(
             val owner = voiceOwners[chat to profile] ?: return null
             owner to (voicePreviews[owner]?.get(key) ?: return null)
         }
-        if (requireSemantic && ready.snapshot.settings.semanticRecall && !ready.semanticAttempted) return null
+        if (requireSemantic && effort != IntelligenceEffort.INSTANT && ready.snapshot.settings.semanticRecall && !ready.semanticAttempted) return null
         val boundary = vault.scopeForChat(chat)
         val usable = synchronized(this) {
             voiceOwners[chat to profile] === owner && ready.revision == ReadinessInvalidation.epoch && ready.snapshot == vault.state.value && ready.boundary == boundary && !boundary.isTemporary
@@ -106,25 +106,31 @@ class MemoryPreviewCoordinator @Inject constructor(
     }
 
     @Synchronized
-    fun draft(chat: Int, profile: String, text: String, local: Boolean, localOnly: Boolean, history: String = "", effort: IntelligenceEffort? = null) {
+    fun draft(chat: Int, profile: String, text: String, local: Boolean, localOnly: Boolean, history: String = "", resolveEffort: suspend () -> IntelligenceEffort?) {
         clear()
         if (chat <= 0 || text.length !in 16..16_384 || sensitiveDraft.containsMatchIn(text)) return
         val expected = revision
-        val key = Key(chat, profile, text, local, localOnly, history, effort)
-        val snapshot = vault.state.value
+        val epoch = ReadinessInvalidation.epoch
         job = scope.launch {
             try {
                 kotlinx.coroutines.delay(300)
+                val effort = resolveEffort() ?: return@launch
+                if (epoch != ReadinessInvalidation.epoch) return@launch
+                val key = Key(chat, profile, text, local, localOnly, history, effort)
+                vault.ensureLoadedReadOnly()
+                val snapshot = vault.state.value
+                if (!snapshot.enabled || !snapshot.settings.recallEnabled || !local && !snapshot.settings.allowCloudRecall) return@launch
                 val boundary = vault.scopeForChat(chat)
+                if (boundary.isTemporary) return@launch
                 val lexical = vault.recallReadOnly(text, chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history, effort = effort)
                 synchronized(this@MemoryPreviewCoordinator) {
-                    if (revision == expected && vault.state.value == snapshot) preview = Preview(key, expected, snapshot, boundary, lexical)
+                    if (revision == expected && epoch == ReadinessInvalidation.epoch && vault.state.value == snapshot) preview = Preview(key, expected, snapshot, boundary, lexical, epoch = epoch)
                 }
-                if (effort == IntelligenceEffort.INSTANT) return@launch
+                if (effort == IntelligenceEffort.INSTANT || !snapshot.settings.semanticRecall || epoch != ReadinessInvalidation.epoch) return@launch
                 val result = vault.recallReadOnly(text, chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history, useSemantic = true, effort = effort)
                 val currentBoundary = vault.scopeForChat(chat)
                 synchronized(this@MemoryPreviewCoordinator) {
-                    if (revision == expected && vault.state.value == snapshot && boundary == currentBoundary) preview = Preview(key, expected, snapshot, boundary, result, semanticAttempted = true)
+                    if (revision == expected && epoch == ReadinessInvalidation.epoch && vault.state.value == snapshot && boundary == currentBoundary) preview = Preview(key, expected, snapshot, boundary, result, semanticAttempted = true, epoch = epoch)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -135,7 +141,8 @@ class MemoryPreviewCoordinator @Inject constructor(
     internal suspend fun submitted(chat: Int, profile: String, text: String, messageId: Int, local: Boolean, localOnly: Boolean, history: String, budgetMillis: Long, effort: IntelligenceEffort? = null): FactRecall {
         if (budgetMillis <= 0 || chat <= 0) return FactRecall()
         val key = Key(chat, profile, text, local, localOnly, history, effort)
-        val ready = synchronized(this) { preview?.takeIf { it.key == key && it.revision == revision } }
+        val epoch = ReadinessInvalidation.epoch
+        val ready = synchronized(this) { preview?.takeIf { it.key == key && it.revision == revision && it.epoch == epoch } }
         // Capture of an accepted turn can finish during ranking. Bind the fallback to the
         // exact records/permissions it used and retry lexical retrieval once on a real change.
         val fallback = java.util.concurrent.atomic.AtomicReference<Pair<FactVaultSnapshot, FactRecall>?>(null)
@@ -169,7 +176,7 @@ class MemoryPreviewCoordinator @Inject constructor(
             lookup.cancel()
         }
         val (snapshot, result) = fallback.get() ?: return FactRecall()
-        if (!snapshot.sameRecallInputs(vault.state.value)) return FactRecall()
+        if (epoch != ReadinessInvalidation.epoch || !snapshot.sameRecallInputs(vault.state.value)) return FactRecall()
         // Typing previews precede the final message ID. Reapply expiry and self-reference rules.
         val now = System.currentTimeMillis()
         val eligible = result.facts.filter {
@@ -178,7 +185,7 @@ class MemoryPreviewCoordinator @Inject constructor(
         return if (eligible.size == result.facts.size) result else result.copy(facts = eligible)
     }
 
-    fun captureAccepted(text: String, chatId: Int, messageId: Int, local: Boolean, history: String, effort: IntelligenceEffort? = null) {
+    fun captureAccepted(text: String, chatId: Int, messageId: Int, local: Boolean, history: String, effort: IntelligenceEffort? = null, stillAllowed: suspend () -> Boolean = { true }) {
         if (chatId <= 0 || messageId <= 0) return
         val key = "$chatId:$messageId:${dev.chungjungsoo.gptmobile.data.research.researchHash(text)}"
         synchronized(captured) {
@@ -187,6 +194,10 @@ class MemoryPreviewCoordinator @Inject constructor(
         }
         scope.launch {
             try {
+                if (!stillAllowed()) {
+                    synchronized(captured) { captured.remove(key) }
+                    return@launch
+                }
                 vault.prepareTurn(text, chatId, messageId, isLocal = local, previousContext = history, recall = false, effort = effort)
             } catch (cancelled: CancellationException) {
                 synchronized(captured) { captured.remove(key) }

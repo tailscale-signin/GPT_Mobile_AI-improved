@@ -35,6 +35,9 @@ class AssistPublicBriefingTest {
             assertFalse(AssistPublicBriefing.enabled(profile.copy(apiUrl = "https://different.example"), on))
             assertFalse(AssistPublicBriefing.enabled(profile.copy(compatibleType = ClientType.FREE), on))
             assertFalse(AssistPublicBriefing.enabled(profile, on.copy(publicChecks = false)))
+            assertFalse(AssistPublicBriefing.enabled(profile, on.copy(profileRevision = "changed")))
+            assertFalse(AssistPublicBriefing.enabled(profile.copy(disableAllTools = true), on))
+            assertFalse(AssistPublicBriefing.enabled(profile.copy(disableRemoteTools = true), on))
             val changed = AssistFeedState(preferences = on).withPreferences(on.copy(profile = "different"))
             assertTrue(changed.preferences.aiBriefingRoute.isEmpty())
         }

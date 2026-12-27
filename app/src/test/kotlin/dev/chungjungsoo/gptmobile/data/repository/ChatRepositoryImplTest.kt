@@ -161,6 +161,36 @@ class ChatRepositoryImplTest {
         io.mockk.coVerify(exactly = 0) { rooms.getArchivedChatRooms() }
     }
 
+    @Test fun assistantPreviewUsesApprovedProfileAndLiveSharingForEveryEffort() = runBlocking {
+        val platform = groqPlatform(false, "selected")
+        val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY
+        val features = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(ultraIntelligenceEnabled = true)
+            .withToolPluginEnabled(plugin, true)
+            .withProfileToolPluginEnabled(platform.uid, plugin, true)
+        val settings = mockk<SettingRepository>()
+        coEvery { settings.getFeatureSettings() } returns features
+        val messages = mockk<MessageV2Dao>()
+        coEvery { messages.isAssistantChat(1) } returns true
+        coEvery { messages.isAssistantChat(2) } returns false
+        val vault = mockk<dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository>()
+        val consent = dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot(enabled = true)
+        coEvery { vault.recallConsent() } returns consent.copy(settings = consent.settings.copy(allowCloudRecall = true, useInAssistant = true, recallEnabled = true))
+        val feed = mockk<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>()
+        val approved = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.select(dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences(), platform)
+        val repository = createRepository(settingsOverride = settings, messagesOverride = messages, factVault = vault, assistantOverride = feed)
+        for (level in IntelligenceEffort.entries) {
+            coEvery { feed.recallGrant() } returns dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryGrant(approved.copy(cloudMemory = true, intelligence = level), 1L, 1L)
+            assertEquals(level, repository.memoryPreviewEffort(1, platform, IntelligenceEffort.INSTANT))
+            assertNull(repository.memoryPreviewEffort(1, platform.copy(model = "replacement"), level))
+            assertEquals(level, repository.memoryPreviewEffort(2, platform, level))
+        }
+        coEvery { feed.recallGrant() } returns null
+        assertNull(repository.memoryPreviewEffort(1, platform, null))
+        assertEquals(IntelligenceEffort.BALANCED, repository.memoryPreviewEffort(2, platform, null))
+        coEvery { settings.getFeatureSettings() } returns features.withProfileToolPluginEnabled(platform.uid, plugin, false)
+        assertNull(repository.memoryPreviewEffort(2, platform, null))
+    }
+
     @Test fun completionPreviewUsesTheScopedTargetOrItsOwnRoomsLatestAssistant() = runBlocking {
         val messages = mockk<MessageV2Dao>()
         val saved = MessageV2(id = 4, chatId = 7, content = "Saved reply", platformType = "profile")
@@ -3835,6 +3865,7 @@ class ChatRepositoryImplTest {
         privacyModeOverride: dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore? = null,
         roomsOverride: ChatRoomV2Dao? = null,
         messagesOverride: MessageV2Dao? = null,
+        assistantOverride: dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore? = null,
         powerService: () -> Any? = { null }
     ): ChatRepositoryImpl = ChatRepositoryImpl(
         context = contextOverride ?: object : ContextWrapper(null) {
@@ -3885,7 +3916,8 @@ class ChatRepositoryImplTest {
         combinedBudgets = combinedBudgetsOverride,
         privacyPreflight = privacyOverride,
         reasoningCapabilities = reasoningCapabilitiesOverride,
-        privacyMode = privacyModeOverride
+        privacyMode = privacyModeOverride,
+        assistantFeed = assistantOverride?.let { feed -> dagger.Lazy { feed } }
     )
 
     /** Production requires an approval manager. Tests about other behavior start from granted tools. */
@@ -3988,6 +4020,7 @@ class ChatRepositoryImplTest {
         val handler = InvocationHandler { _, method, _ ->
             when {
                 method.name in setOf("fetchPlatformV2s", "getIncompleteRuns", "getMessages", "getByChatId") -> emptyList<Any>()
+                method.name == "isAssistantChat" -> false
                 method.name == "getFeatureSettings" -> dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
                 else -> when (method.returnType) {
                     Boolean::class.javaPrimitiveType -> false

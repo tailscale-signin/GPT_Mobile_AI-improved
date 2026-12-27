@@ -2,7 +2,10 @@ package dev.chungjungsoo.gptmobile.data.workspace
 
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,6 +34,37 @@ class AssistProfileResolverTest {
         for (changed in listOf(a.copy(apiUrl = "https://other.example"), a.copy(model = "changed"), a.copy(enabled = false), a.copy(batchMode = true))) {
             assertNull(AssistProfileResolver.resolve(listOf(changed, b), pinned, settings))
         }
+    }
+
+    @Test
+    fun deliveredCardsAndScheduledTasksKeepTheirOwnModelAcrossRestartAndSelectionChanges() {
+        val chosen = AssistProfileResolver.select(pinned, b)
+        val original = AssistHighlight("card", "topic", "Update", "A public story.", "Site", "https://example.org", 1L, 2L, "Topic")
+            .prepareForDelivery(a.uid, pinned.profileRevision)
+        val delivered = Json.decodeFromString<AssistHighlight>(Json.encodeToString(original)).prepareForDelivery(b.uid, chosen.profileRevision)
+        val selection = AssistProfileResolver.replySelection(delivered, chosen)
+        assertEquals(a, AssistProfileResolver.resolve(listOf(b, a), selection, settings))
+        val scheduled = AssistTask(a.uid, 1L, search = true, profileRevision = pinned.profileRevision)
+        val task = Json.decodeFromString<AssistTask>(Json.encodeToString(scheduled))
+        assertEquals(a, AssistProfileResolver.taskProfile(listOf(a, b), task.profile, task.profileRevision))
+        for (changed in listOf(a.copy(model = "changed"), a.copy(apiUrl = "https://new.example"), a.copy(providerConnectionUid = "other"))) {
+            assertNull(AssistProfileResolver.resolve(listOf(b, changed), selection, settings))
+            assertNull(AssistProfileResolver.taskProfile(listOf(b, changed), task.profile, task.profileRevision))
+        }
+        assertNull(AssistProfileResolver.taskProfile(listOf(a, a), task.profile, task.profileRevision))
+        val legacy = Json.decodeFromString<AssistTask>("""{"profile":"a","due":1}""")
+        assertEquals(a, AssistProfileResolver.taskProfile(listOf(a, b), legacy.profile, legacy.profileRevision))
+        assertEquals(pinned, AssistProfileResolver.replySelection(delivered.copy(replyRevision = ""), pinned))
+    }
+
+    @Test
+    fun switchingToAnUnselectedLocalProfileDoesNotBypassTheChosenRoute() {
+        val phone = a.copy(compatibleType = ClientType.LITERT_LM)
+        assertFalse(AssistProfileResolver.permitsMemory(phone, consent, settings))
+        val selected = AssistProfileResolver.select(consent, phone)
+        assertTrue(AssistProfileResolver.permitsMemory(phone, selected, settings))
+        assertFalse(AssistProfileResolver.permitsMemory(phone.copy(model = "changed"), selected, settings))
+        assertFalse(AssistProfileResolver.permitsMemory(phone.copy(batchMode = true), selected, settings))
     }
 
     @Test

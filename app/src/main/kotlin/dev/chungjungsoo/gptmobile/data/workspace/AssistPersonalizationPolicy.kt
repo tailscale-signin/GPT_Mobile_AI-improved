@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.workspace
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.rag.MemoryEligibility
 import dev.chungjungsoo.gptmobile.data.rag.MemoryLearning
+import dev.chungjungsoo.gptmobile.data.rag.RecurringTopicLearning
 import dev.chungjungsoo.gptmobile.data.rag.VaultFact
 import java.time.DayOfWeek
 import java.time.Instant
@@ -74,8 +75,26 @@ internal object AssistPersonalizationPolicy {
     private val choices = AssistQuestion.entries.flatMap { kind -> AssistFormat.entries.map { AssistStyle(kind, it) } }
     private val byText = choices.associateBy { it.text }
     private val byKey = choices.associateBy { it.key }
-    private val disallowed = Regex("""(?i)(?:[\r\n`<>“”"]|://|\b(?:transcript|example|hypothetical|pretend|if I|assistant(?=\s*:)|user(?=\s*:)|automated|system(?=\s*:)|do not|don.t|never|no need|avoid|private|instead|ignore|forget|previously|remind me|only this time|this time only|just this once)\b)""")
-    private val direct = Regex("""(?i)\b(no|not|without|don.t|never|instead|only|avoid|ignore|skip|format|bullets?|list|brief|short|detailed|sentence|paragraph|summari[sz]e|code only|JSON|CSV|YAML|XML|markdown|translate|respond in|answer in|write in|units|imperial|inches|feet|não|solo|apenas)\b""")
+    private val disallowed = Regex("""(?i)(?:[\r\n`<>“”"]|://|\b(?:transcript|example|hypothetical|pretend|if I|assistant(?=\s*:)|user(?=\s*:)|automated|system(?=\s*:)|do not|don.t|never|no need|avoid|private|confidential|incognito|off the record|this time|for this (?:request|question|answer|reply)|instead|ignore|forget|previously|remind me|just this once)\b)""")
+    private val standalone = Regex("""(?i)\b(?:only|exactly|verbatim|JSON|CSV|YAML|XML|translate|translation|solo|apenas|sem memória|(?:no|without|skip|stop|disable|exclude)\b.{0,48}\b(?:memor(?:y|ies)|profiles?|preferences?|personali[sz]ation|learning|tracking|recording))\b""")
+    private val negative = Regex("""(?i)\b(?:no(?! jargon\b)|not|without|skip|exclude|rather than|não|sem|sin)\b""")
+    private val formatRequest = Regex("""(?i)\b(?:format|tables?|bullets?|lists?|steps?|brief|short|concise|detailed|sentences?|paragraphs?|summari[sz]e|markdown|prose|\d+ words?)\b""")
+    private val unitsRequest = Regex("""(?i)\b(?:units?|imperial|metric|inches|feet|miles|pounds|kilograms|(?:kilo|centi|milli)?met(?:er|re)s|celsius|fahrenheit|in (?:mm|cm|km|kg|lb|lbs|ft|mph))\b""")
+    private val vocabularyRequest = Regex("""(?i)\b(?:jargon|technical terms|plain words|for experts|for a beginner|layman.s terms)\b""")
+    private val languageRequest = Regex("""(?i)\b(?:English|Portuguese|português|inglês|(?:in|em|en) (?:French|Spanish|Italian|German|Japanese|Korean|Mandarin|Chinese|Arabic|Hindi|Dutch|Russian|francês|espanhol|francés|español))\b""")
+    private val answerIn = Regex("""(?i)\b(?:respond|reply|answer|write) in (?!a |an |one |plain language|simple terms|technical language|metric|imperial|steps|detail|depth|prose|bullets|markdown)\p{L}+""")
+    private val tableRequest = Regex("""(?i)\b(?:(?:in|with|as|using|use|make|create|give me|show me) (?:a )?(?:small |comparison )?table|table (?:format|please)|tabular|side.by.side|tabela|tabla)\b""")
+
+    private fun overrides(query: String): Set<String> = buildSet {
+        for (format in AssistFormat.entries) {
+            if (format.cue.containsMatchIn(query)) add(format.dimension)
+        }
+        if (formatRequest.containsMatchIn(query)) add("format")
+        if (unitsRequest.containsMatchIn(query)) add("units")
+        if (vocabularyRequest.containsMatchIn(query)) add("vocabulary")
+        if (languageRequest.containsMatchIn(query) || answerIn.containsMatchIn(query)) add("language")
+    }
+
     private val tasks = linkedMapOf(
         "Prepare a material demo" to Regex("""(?i)\b(?:materials?|texturing|shaders?)\s+(?:class|demo|demonstration|lesson)\b"""),
         "Prepare a lesson plan" to Regex("""(?i)\b(?:class prep|lesson plan|lecture notes|teaching plan|class outline)\b"""),
@@ -96,14 +115,16 @@ internal object AssistPersonalizationPolicy {
             eligible.none { it.memoryType == STYLE } ||
             query.length > 4096 ||
             disallowed.containsMatchIn(query) ||
-            direct.containsMatchIn(query) ||
-            AssistFormat.entries.any { it.cue.containsMatchIn(query) }
+            standalone.containsMatchIn(query)
         ) {
             return emptyList<VaultFact>() to others
         }
         val kind = AssistQuestion.entries.firstOrNull { it.cue.containsMatchIn(query) } ?: return emptyList<VaultFact>() to others
+        val overridden = overrides(query)
+        if (overridden.isEmpty() && negative.containsMatchIn(query)) return emptyList<VaultFact>() to others
+        // Filter the whole dimension before resolving scope. An explicit choice also overrides a personal fallback.
         val selected = eligible.filter { it.enabled && !it.awaitingReview && it.supersededBy == null && style(it)?.question == kind }
-            .groupBy { style(it)?.format?.dimension }.values.mapNotNull { matches ->
+            .groupBy { style(it)?.format?.dimension }.filterKeys { it !in overridden }.values.mapNotNull { matches ->
                 // Equal-scope ambiguity is not permission to pick a winner.
                 val scoped = matches.filterNot { it.scope == "personal" }
                 scoped.ifEmpty { matches }.singleOrNull()
@@ -113,10 +134,16 @@ internal object AssistPersonalizationPolicy {
 
     fun observe(text: String, chat: Int, message: Int, at: Long, p: AssistPreferences): AssistPatternEvent? {
         if (!p.learning || chat <= 0 || message <= 0 || text.length !in 5..500 || disallowed.containsMatchIn(text)) return null
-        val statement = MemoryLearning.statements(text.replace('?', '.')).singleOrNull() ?: return null
+        if (negative.containsMatchIn(text) || standalone.containsMatchIn(text)) return null
+        // A rejected fragment (for example a credential) must not turn the rest into an accepted request.
+        val normalized = RecurringTopicLearning.normalizeAcronyms(text).replace('?', '.').trim()
+        val statement = MemoryLearning.statements(normalized).singleOrNull() ?: return null
+        if (statement != normalized.trimEnd('.', '!')) return null
         val kind = AssistQuestion.entries.firstOrNull { it.cue.containsMatchIn(statement) }
         val styles = if (p.learnQuestionStyles && kind != null) {
-            AssistFormat.entries.filter { it.cue.containsMatchIn(statement) }.groupBy { it.dimension }.values
+            AssistFormat.entries.filter {
+                if (it == AssistFormat.TABLE) tableRequest.containsMatchIn(statement) else it.cue.containsMatchIn(statement)
+            }.groupBy { it.dimension }.values
                 .mapNotNull { formats -> formats.singleOrNull()?.let { AssistStyle(kind, it).key } }
         } else {
             emptyList()

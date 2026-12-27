@@ -57,7 +57,8 @@ class VoiceRemindersTest {
         assertTrue(response.contains("30 minutes") && response.contains("Alerts are off"))
         val task = captured.captured
         assertTrue(task.due - 1_800_000L in before..now)
-        assertEquals(AssistTask("selected", task.due), task)
+        val revision = AssistProfileResolver.select(AssistPreferences(), profile).profileRevision
+        assertEquals(AssistTask("selected", task.due, profileRevision = revision), task)
         coVerify(exactly = 1) { store.addIfAllowed(any(), any(), any()) }
     }
 
@@ -110,6 +111,10 @@ class VoiceRemindersTest {
         assertNull(reminders.handle("What did I tell you yesterday?", "selected"))
         assertTrue(requireNotNull(reminders.handle("remind me in thirty minutes", null)).contains("couldn't"))
         assertTrue(requireNotNull(reminders.handle(command, "disabled")).contains("profile"))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(profile.copy(batchMode = true))
+        assertTrue(requireNotNull(reminders.handle(command, "selected")).contains("profile"))
+        coEvery { settings.fetchPlatformV2s() } returns listOf(profile, profile)
+        assertTrue(requireNotNull(reminders.handle(command, "selected")).contains("profile"))
         assertTrue(requireNotNull(reminders.handle(command, "selected") { false }).contains("unavailable"))
         every { privacy.snapshot() } returns PrivacyModeState(enabled = true)
         assertTrue(requireNotNull(reminders.handle(command, "selected")).contains("unavailable"))

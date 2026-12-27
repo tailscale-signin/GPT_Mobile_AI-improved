@@ -80,8 +80,63 @@ class AssistPersonalizationTest {
         val project = fact("project", AssistStyle(AssistQuestion.COMPARE, AssistFormat.IMPERIAL).text, scope = "project:a")
         val facts = personal + project
         assertEquals(personal.dropLast(1) + project, policy.forQuestion("Compare two cameras", facts, true).first)
-        assertTrue(policy.forQuestion("Compare two cameras using technical terminology", facts, true).first.isEmpty())
-        assertTrue(policy.forQuestion("Compare two cameras in metric units", facts, true).first.isEmpty())
+        assertEquals(listOf(personal[0], personal[1], project), policy.forQuestion("Compare two cameras using technical terminology", facts, true).first)
+        assertEquals(personal.dropLast(1), policy.forQuestion("Compare two cameras in metric units", facts, true).first)
+        assertEquals(listOf(personal[1], personal[2], project), policy.forQuestion("Compare two cameras without a table", facts, true).first)
+        assertEquals(listOf(personal[0], project), policy.forQuestion("Compare two cameras in plain English", facts, true).first)
+        assertEquals(listOf(personal[2], project), policy.forQuestion("Compare two cameras in French in one sentence", facts, true).first)
+    }
+
+    @Test
+    fun directOverridesKeepUnrelatedPreferencesAtEveryEffort() {
+        val english = fact("en", AssistStyle(AssistQuestion.COMPARE, AssistFormat.ENGLISH).text)
+        val metric = fact("units", AssistStyle(AssistQuestion.COMPARE, AssistFormat.METRIC).text)
+        val table = fact("table", AssistStyle(AssistQuestion.COMPARE, AssistFormat.TABLE).text)
+        IntelligenceEffort.entries.forEach { level ->
+            fun choose(request: String, vararg facts: VaultFact) =
+                MemoryRecallPolicy.select("Compare two cameras $request", facts.toList(), FactVaultSettings(), effort = level)
+            assertEquals(listOf(english), choose("in one sentence", table, english))
+            assertEquals(listOf(metric), choose("in Portuguese", english, metric))
+            assertEquals(listOf(table), choose("using imperial units", metric, table))
+            assertEquals(listOf(metric), choose("in English in a table", english, table, metric))
+            assertEquals(listOf(metric), choose("and reply in Welsh in a table", english, table, metric))
+            listOf("as JSON", "without personalization", "in a table without using my saved preferences", "and translate to French", "using my private notes").forEach {
+                assertTrue("$level $it", choose(it, table, english, metric).isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun negationsAndRedactedFragmentsCannotBecomePreferencesOrRoutines() {
+        listOf(
+            "Compare these without a table",
+            "Compare them, not in a table",
+            "Compare these in a table off the record",
+            "Compare the database table schemas",
+            "Compare GPUs in a table. My API key is private123.",
+            "My password is example123. Prepare a lesson plan",
+            "Skip the weekly plan and prepare a material demo",
+            "Compara as câmeras sem tabela",
+            "Compare these in a table just this once",
+            "Use a table to compare these for this request"
+        ).forEach { assertNull(it, policy.observe(it, 1, 1, 1, opted)) }
+        val voice = requireNotNull(policy.observe("Compare L. L. M.s in a table, no jargon?", 1, 1, 1, opted))
+        assertEquals(setOf("COMPARE.TABLE", "COMPARE.PLAIN"), voice.styles.toSet())
+    }
+
+    @Test
+    fun delayedQuestionsDoNotEraseRecentInterestOrStealTheNextVisit() {
+        val now = monday(4)
+        val follow = AssistFollow("local", "Local AI", monday(0), team = false, pinned = true)
+        val newer = AssistInterest(now, 2, 22)
+        val older = AssistInterest(now - 120_000, 1, 11)
+        val recorded = follow.recordInterest(newer, opted).recordInterest(older, opted)
+        assertEquals(listOf(older, newer), recorded.interest)
+        val feed = AssistFeedState(preferences = opted, follows = listOf(recorded))
+        val visited = feed.visit(now + 1, FactVaultSnapshot(enabled = true))
+        assertEquals(listOf(older, newer.copy(visited = true)), visited.follows.single().interest)
+        assertEquals(recorded, recorded.recordInterest(AssistInterest(now - 31 * ASSIST_DAY, 3, 33), opted))
+        assertEquals(recorded, recorded.recordInterest(older, opted))
     }
 
     @Test

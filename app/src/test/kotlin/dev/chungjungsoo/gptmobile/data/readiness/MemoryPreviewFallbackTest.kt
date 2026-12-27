@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.readiness
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope
 import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
@@ -8,6 +9,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -76,5 +78,52 @@ class MemoryPreviewFallbackTest {
             selected
         }
         org.junit.Assert.assertEquals(FactRecall(), coordinator.submitted(1, "local", "coffee", 2, true, false, "", 50))
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun draftsReuseOnlyAnAuthorizedMatchingLevelAndNeverCrossInvalidation() = runTest {
+        val vault = mockk<FactVaultRepository>(relaxed = true)
+        val words = "What was the last decision about the costume?"
+        val snapshot = FactVaultSnapshot(enabled = true)
+        coEvery { vault.state } returns MutableStateFlow(snapshot)
+        coEvery { vault.scopeForChat(1) } returns MemoryScope()
+        val coordinator = MemoryPreviewCoordinator(vault, backgroundScope)
+        coordinator.draft(1, "selected", words, true, false) { null }
+        advanceTimeBy(301)
+        io.mockk.coVerify(exactly = 0) { vault.ensureLoadedReadOnly() }
+        for (level in IntelligenceEffort.entries) {
+            val prepared = FactRecall(includesHistory = true)
+            val submitted = FactRecall()
+            coEvery { vault.recallReadOnly(words, 1, 0, true, false, "", any(), level) } returns prepared
+            coEvery { vault.recallReadOnly(words, 1, 17, true, false, "", any(), level) } returns submitted
+            coordinator.draft(1, "selected", words, true, false) { level }
+            advanceTimeBy(301)
+            assertSame(prepared, coordinator.submitted(1, "selected", words, 17, true, false, "", 50, level))
+            ReadinessInvalidation.advance(invalidateCatalogues = false)
+            assertSame(submitted, coordinator.submitted(1, "selected", words, 17, true, false, "", 50, level))
+        }
+    }
+
+    @Test fun instantVoiceReusesLexicalResultAndRevokedAcceptedCaptureCanBeRetried() = runTest {
+        val vault = mockk<FactVaultRepository>(relaxed = true)
+        val words = "Remember I prefer a short answer"
+        val level = IntelligenceEffort.INSTANT
+        coEvery { vault.state } returns MutableStateFlow(FactVaultSnapshot(enabled = true))
+        coEvery { vault.scopeForChat(1) } returns MemoryScope()
+        val prepared = FactRecall(includesHistory = true)
+        coEvery { vault.recallReadOnly(words, 1, 0, true, false, "", false, level) } returns prepared
+        val coordinator = MemoryPreviewCoordinator(vault, backgroundScope)
+        val owner = coordinator.openVoice(1, "selected")
+        coordinator.previewVoice(owner, words, true, false, "", level)
+        org.junit.Assert.assertEquals(prepared, coordinator.voiceRecall(1, "selected", words, 17, true, false, "", true, level))
+        org.junit.Assert.assertNull(coordinator.voiceRecall(1, "selected", words, 17, true, false, "", false, IntelligenceEffort.PRO))
+        coordinator.closeVoice(owner)
+        coordinator.captureAccepted(words, 1, 17, true, "", level) { false }
+        kotlinx.coroutines.yield()
+        io.mockk.coVerify(exactly = 0) { vault.prepareTurn(words, 1, 17, isLocal = true, recall = false, effort = level) }
+        coordinator.captureAccepted(words, 1, 17, true, "", level) { true }
+        kotlinx.coroutines.yield()
+        io.mockk.coVerify(exactly = 1) { vault.prepareTurn(words, 1, 17, isLocal = true, recall = false, effort = level) }
     }
 }

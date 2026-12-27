@@ -48,6 +48,7 @@ class AssistFeedStore @Inject constructor(
     val loaded = ready.asStateFlow()
     private val codec = workspace.json
     private var revision = 0L
+    private var sharingRevision = 0L
 
     private suspend fun loadLocked() {
         if (ready.value) return
@@ -71,12 +72,17 @@ class AssistFeedStore @Inject constructor(
     }
 
     /** Resolve the live destination grants even after a process restart. Unavailable state denies sharing. */
-    internal suspend fun recallPreferences(): AssistPreferences? {
+    internal suspend fun recallGrant(): AssistMemoryGrant? {
         val policy = privacy.snapshot()
         if (policy.enabled || !tasks.options.value.enabled || PrivacyModeStore.active()) return null
         return try {
-            val (token, saved) = read()
-            saved.preferences.takeIf { current(token, policy.revision) && !PrivacyModeStore.active() }
+            withContext(Dispatchers.IO) {
+                mutex.withLock {
+                    loadLocked()
+                    if (!valid(revision, policy.revision) || PrivacyModeStore.active()) return@withLock null
+                    AssistMemoryGrant(data.value.preferences, sharingRevision, policy.revision)
+                }
+            }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -125,6 +131,7 @@ class AssistFeedStore @Inject constructor(
         }
         // Ranking and read receipts do not revoke a search already in flight. A removed source still does.
         if (!activityOnly || snapshot.follows.map { it.id } != data.value.follows.map { it.id }) revision++
+        if (!AssistMemoryGrant.sameSharing(data.value.preferences, snapshot.preferences) || reset) sharingRevision++
         data.value = snapshot
     }
 
@@ -140,7 +147,9 @@ class AssistFeedStore @Inject constructor(
     /** Revoke an outstanding worker's publish permission even when disabled then immediately re-enabled. */
     suspend fun configure(value: AssistOptions) = withContext(Dispatchers.IO) {
         mutex.withLock {
+            val wasEnabled = tasks.options.value.enabled
             tasks.configure(value)
+            if (wasEnabled != value.enabled) sharingRevision++
             revision++
             if (value.enabled) loadLocked()
             scheduleLocked(value.enabled, replace = true)
@@ -365,7 +374,8 @@ class AssistFeedStore @Inject constructor(
         }
         val db = workspace.database
         val policy = privacy.snapshot()
-        require(!policy.enabled && (item.replyProfile.isBlank() || item.replyProfile == profile.uid))
+        val selection = AssistProfileResolver.replySelection(item, data.value.preferences)
+        require(!policy.enabled && AssistProfileResolver.matches(profile, selection))
         // The receipt is committed with both messages. It contains no topic or search
         // text, is removed with its chat and survives a crash before the feed is marked read.
         val receipt = "assist-chat:" + dev.chungjungsoo.gptmobile.data.research.researchHash(item.deliveryKey)

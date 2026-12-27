@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchProvider
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchProviderConfig
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchTool
+import dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
@@ -188,7 +189,8 @@ class AssistFeedWorker @AssistedInject constructor(
         }
         if (!allowed()) return Result.success()
         for (f in due) if (f.id in follows && !validSource(f)) return Result.success()
-        val prepared = cards.map { it.prepareForDelivery(profile.uid) }.toMutableList()
+        val revision = CapturedProviderAuthority.routeRevision(profile)
+        val prepared = cards.map { it.prepareForDelivery(profile.uid, revision) }.toMutableList()
         if (AssistPublicBriefing.enabled(profile, p) && !config.spendBudget.enforced) {
             val index = cards.indexOfFirst { item ->
                 item.deliveryId.isBlank() &&

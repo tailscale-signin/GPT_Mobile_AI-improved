@@ -19,7 +19,10 @@ internal fun AssistFollow.withoutForgottenInterest(memory: FactVaultSnapshot): A
 internal fun AssistFollow.recordInterest(event: AssistInterest, preferences: AssistPreferences): AssistFollow {
     if (!preferences.learning || !eligible(preferences, event.at)) return this
     if (event.chat > 0 && interest.any { it.chat == event.chat && it.message == event.message }) return this
-    return copy(interest = (interest.filter { event.at - it.at in 0 until 30 * ASSIST_DAY } + event).takeLast(8))
+    // Accepted messages can finish processing out of order. A delayed event cannot erase newer evidence.
+    val ordered = (interest + event).sortedBy { it.at }
+    val newest = ordered.last().at
+    return copy(interest = ordered.filter { newest - it.at in 0 until 30 * ASSIST_DAY }.takeLast(8))
 }
 
 private fun relevance(age: Long): Int = when (age) {

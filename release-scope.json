@@ -1282,7 +1282,12 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegationOutputBudget.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProtocolAndUsageRecoveryTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/UiDemoTheme.kt",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMessageControls.kt"
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMessageControls.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryConsolidation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistMemoryGrant.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryIntelligenceTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/MemoryPreviewFallbackTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistMemoryGrantTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

@@ -121,7 +121,7 @@ internal fun AssistFeedState.addTeam(team: AssistTeam, now: Long, chat: Int = 0,
 }
 
 /** Prepare a short, source-bound excerpt before delivery. No model or tool sees the evidence. */
-internal fun AssistHighlight.prepareForDelivery(profile: String): AssistHighlight {
+internal fun AssistHighlight.prepareForDelivery(profile: String, revision: String = ""): AssistHighlight {
     if (deliveryId.isNotEmpty()) return this
     val cleanTitle = AssistBriefing.plain(title)
     val cleanDetail = AssistBriefing.plain(detail).removePrefix(cleanTitle).trim()
@@ -134,7 +134,8 @@ internal fun AssistHighlight.prepareForDelivery(profile: String): AssistHighligh
     return copy(
         deliveryId = UUID.randomUUID().toString(),
         briefing = revised.take(500),
-        replyProfile = profile
+        replyProfile = profile,
+        replyRevision = revision
     )
 }
 

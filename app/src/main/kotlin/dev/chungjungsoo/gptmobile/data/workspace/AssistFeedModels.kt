@@ -87,7 +87,8 @@ data class AssistHighlight(
     val replyProfile: String = "",
     val publishedDate: String = "",
     val aiWritten: Boolean = false,
-    val checkedAt: Long = 0L
+    val checkedAt: Long = 0L,
+    val replyRevision: String = ""
 ) {
     val deliveryKey: String get() = deliveryId.ifBlank { id }
 }

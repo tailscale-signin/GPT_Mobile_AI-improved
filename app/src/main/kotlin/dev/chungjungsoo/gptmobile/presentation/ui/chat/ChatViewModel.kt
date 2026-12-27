@@ -3289,7 +3289,8 @@ class ChatViewModel @Inject constructor(
                 searchMemory = { text ->
                     if (owner != null && mayPreviewMemory() && VoiceAssistantCommand.detect(text) == null) {
                         withContext(Dispatchers.Default) {
-                            memory.previewVoice(owner, text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) }, effort = _chatToolConfig.value.intelligenceEffort)
+                            val effort = chatRepository.memoryPreviewEffort(room.id, profile, config.intelligenceEffort) ?: return@withContext
+                            memory.previewVoice(owner, text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) }, effort = effort)
                         }
                     }
                 }
@@ -7063,14 +7064,18 @@ class ChatViewModel @Inject constructor(
                 settingRepository.observeFeatureSettings()
             ) { draft, attachments, room, profiles, features ->
                 ReadinessDraftInput(draft.first, draft.second, attachments.isNotEmpty(), room, profiles, features)
-            }.collectLatest { input ->
+            }.combine(_chatToolConfig.map { it.intelligenceEffort }.distinctUntilChanged()) { input, effort ->
+                input to effort
+            }.collectLatest { (input, effort) ->
                 memoryPreview?.clear()
                 val room = input.room
                 val features = input.features
                 if (leavingConversation || !composerRestored || room.id <= 0 || room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled || input.composing || input.hasAttachments || !dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker.visibility.value || !features.readiness.enabled || !features.readiness.predictMemory) return@collectLatest
                 val profile = input.profiles.firstOrNull { it.uid in room.activePlatform && it.enabled } ?: return@collectLatest
-                if (profile.excludesMemory()) return@collectLatest
-                memoryPreview?.draft(room.id, profile.uid, input.text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) }, effort = _chatToolConfig.value.intelligenceEffort)
+                if (profile.excludesMemory() || !features.isToolPluginEnabledForProfile(profile.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY)) return@collectLatest
+                memoryPreview?.draft(room.id, profile.uid, input.text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) }) {
+                    chatRepository.memoryPreviewEffort(room.id, profile, effort)
+                }
             }
         }
         viewModelScope.launch {

@@ -76,6 +76,21 @@ class MemoryIntelligenceTest {
         assertFalse(MemoryConsolidation.canMerge(entry, fact, "project:other", 1.0))
     }
 
+    @Test fun semanticConsolidationRejectsInvalidScoresAndMeaningChanges() {
+        val fact = MemoryLearning.observation("I want the camera height set to 2 metres and 3 feet for the shot")
+        val entry = VaultFact("camera", fact)
+        for (score in listOf(Double.NaN, Double.POSITIVE_INFINITY, 1.01)) {
+            assertFalse(MemoryConsolidation.canMerge(entry, fact, "personal", score))
+        }
+        for (variant in listOf("2 feet and 3 metres", "3 metres and 2 feet", "-2 metres and 3 feet", "2.3 metres and 3 feet")) {
+            val other = MemoryLearning.observation(fact.target.name.replace("2 metres and 3 feet", variant))
+            assertFalse(MemoryConsolidation.canMerge(entry, other, "personal", 0.999))
+        }
+        val negative = MemoryLearning.observation(fact.target.name.replace("I want", "I don’t want"))
+        assertFalse(MemoryConsolidation.canMerge(entry, negative, "personal", 1.0))
+        assertFalse(MemoryConsolidation.canMerge(entry.copy(awaitingReview = true), fact, "personal", 1.0))
+    }
+
     @Test fun `new vault cloud recall requires opt in and deleting a topic prevents relearning`() = runTest {
         val memory = repository()
         repeat(3) { memory.prepareTurn("Astrophotography ideas?", 1, it + 1, isLocal = true) }

@@ -135,6 +135,7 @@ import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
 import dev.chungjungsoo.gptmobile.data.telemetry.tool.forStatisticsProfile
+import dev.chungjungsoo.gptmobile.data.workspace.AssistMemoryGrant
 import dev.chungjungsoo.gptmobile.di.DeviceSocModel
 import dev.chungjungsoo.gptmobile.util.DocumentExtraction
 import dev.chungjungsoo.gptmobile.util.DocumentTextExtractor
@@ -5527,7 +5528,9 @@ class ChatRepositoryImpl @Inject constructor(
                 memorySettings.settings,
                 connectedMemoryTools,
                 readConsent = { factVault?.recallConsent() },
-                readGeneration = { factVault?.recallGeneration() }
+                readGeneration = {
+                    if (stillShared(toolPreparation.assistantGrant, platform)) factVault?.recallGeneration() else null
+                }
             )
         } else {
             null
@@ -5552,12 +5555,16 @@ class ChatRepositoryImpl @Inject constructor(
             ) { "DOCUMENT_RECALL_STALE: Document recall consent was revoked. Prepare the request again." }
         }
         suspend fun validateDocuments() {
-            if (documentRecall?.sources.isNullOrEmpty()) return
-            validateDocumentConsent()
-            knowledge?.validateRecall(requireNotNull(documentRecall))
-            // Canonical document validation can suspend after the consent check.
-            // Revoking and regranting consent still invalidates the prepared bytes.
-            validateDocumentConsent()
+            if (!documentRecall?.sources.isNullOrEmpty()) {
+                validateDocumentConsent()
+                knowledge?.validateRecall(requireNotNull(documentRecall))
+                // Canonical document validation can suspend after the consent check.
+                // Revoking and regranting consent still invalidates the prepared bytes.
+                validateDocumentConsent()
+            }
+            if (documentContext.isNotBlank() || researchMemory.text.isNotBlank() || recallPreparation.recalled.facts.isNotEmpty()) {
+                check(stillShared(toolPreparation.assistantGrant, platform)) { "MEMORY_STALE: Assistant sharing changed. Prepare the request again." }
+            }
         }
         return PrimaryDispatchMemory(memorySettings, connectedMemoryTools, connectedMemoryConsent, researchMemory, documentConsentGeneration, documentContext, ::validateDocuments)
     }
@@ -6368,9 +6375,33 @@ class ChatRepositoryImpl @Inject constructor(
             (platform.compatibleType == ClientType.LITERT_LM || snapshot.settings.allowCloudRecall)
     }
 
+    private suspend fun stillShared(grant: AssistMemoryGrant?, platform: PlatformV2): Boolean {
+        if (grant == null) return true
+        if (!assistantAllowsMemory(grant.preferences, platform, settingRepository.getFeatureSettings())) return false
+        return grant.matches(assistantFeed?.get()?.recallGrant())
+    }
+
+    override suspend fun memoryPreviewEffort(
+        chatId: Int,
+        platform: PlatformV2,
+        requested: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?
+    ): dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? {
+        if (chatId <= 0 || !platform.enabled || platform.excludesMemory()) return null
+        val features = settingRepository.getFeatureSettings()
+        if (!features.isToolPluginEnabledForProfile(platform.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY)) return null
+        val assistant = if (messageV2Dao.isAssistantChat(chatId)) {
+            val grant = assistantFeed?.get()?.recallGrant() ?: return null
+            if (!assistantAllowsMemory(grant.preferences, platform, features)) return null
+            grant.preferences.intelligence
+        } else {
+            null
+        }
+        return AssistMemoryGrant.effort(assistant, requested, features.ultraIntelligenceEnabled)
+    }
+
     private suspend fun validateLiveRecall(recalled: FactRecall, chatId: Int, platform: PlatformV2) {
-        if (recalled.facts.isNotEmpty() && workspace?.database?.messageDao()?.isAssistantChat(chatId) == true) {
-            val preferences = assistantFeed?.get()?.recallPreferences()
+        if (recalled.facts.isNotEmpty() && messageV2Dao.isAssistantChat(chatId)) {
+            val preferences = assistantFeed?.get()?.recallGrant()?.preferences
             check(assistantAllowsMemory(preferences, platform, settingRepository.getFeatureSettings())) { "Assistant memory access changed. Retry without shared context." }
         }
         factVault?.validateRecall(recalled, chatId, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM)
@@ -6412,8 +6443,7 @@ class ChatRepositoryImpl @Inject constructor(
             )
         }
         val previousMemoryContext = effectiveUserMessages.dropLast(1).takeLast(2).joinToString("\n") { it.content.takeLast(1000) }
-        val effort = (tools.assistantEffort ?: input.chatToolConfig?.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED)
-            .availableWhen(admission.runFeatures.ultraIntelligenceEnabled)
+        val effort = AssistMemoryGrant.effort(tools.assistantGrant?.preferences?.intelligence, input.chatToolConfig?.intelligenceEffort, admission.runFeatures.ultraIntelligenceEnabled)
         val recalled = measurePreparation(runId, PreparationPhase.MEMORY_RECALL) {
             if (tools.privateConversation) return@measurePreparation FactRecall()
             if (!admission.runFeatures.isToolPluginEnabledForProfile(platform.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY) ||
@@ -6434,7 +6464,7 @@ class ChatRepositoryImpl @Inject constructor(
                 null
             }
             if (voiceRecall != null && latestUser != null && preparationPlan.kind != dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK) {
-                memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext, effort = effort)
+                memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext, effort = effort) { stillShared(tools.assistantGrant, platform) }
                 voiceRecall.copy(facts = voiceRecall.facts.filterNot { it.id in exclusions.facts })
             } else if (input.verificationOnlyRequested || input.chatToolConfig?.github != null) {
                 FactRecall()
@@ -6442,7 +6472,7 @@ class ChatRepositoryImpl @Inject constructor(
                 recallPrimaryTurnMemory(latestUser, platform, synthesisRun, taskRecovery, effectiveUserMessages, exclusions.facts, voiceRecall, effort, emit)
             } else {
                 if (latestUser != null && !synthesisRun && taskRecovery == null && !platform.excludesMemory()) {
-                    memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext, effort = effort)
+                    memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext, effort = effort) { stillShared(tools.assistantGrant, platform) }
                 }
                 if (latestUser == null || platform.excludesMemory() || synthesisRun || taskRecovery != null) {
                     FactRecall()
@@ -6955,7 +6985,7 @@ class ChatRepositoryImpl @Inject constructor(
         val privateConversation: Boolean,
         val resolvedTools: List<ResolvedAgentTool>,
         val unavailableConnections: List<String>,
-        val assistantEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?
+        val assistantGrant: AssistMemoryGrant?
     )
 
     private suspend fun preparePrimaryToolContext(
@@ -7019,9 +7049,9 @@ class ChatRepositoryImpl @Inject constructor(
             else -> true
         }
         val memoryBoundary = effectiveUserMessages.lastOrNull()?.let { factVault?.scopeForChat(it.chatId) }
-        val assistantChat = effectiveUserMessages.lastOrNull()?.let { workspace?.database?.messageDao()?.isAssistantChat(it.chatId) } == true
-        val preferences = if (assistantChat) assistantFeed?.get()?.recallPreferences() else null
-        val privateConversation = memoryBoundary?.isTemporary == true || (assistantChat && !assistantAllowsMemory(preferences, platform, runFeatures))
+        val assistantChat = effectiveUserMessages.lastOrNull()?.let { messageV2Dao.isAssistantChat(it.chatId) } == true
+        val grant = if (assistantChat) assistantFeed?.get()?.recallGrant() else null
+        val privateConversation = memoryBoundary?.isTemporary == true || (assistantChat && !assistantAllowsMemory(grant?.preferences, platform, runFeatures))
         val resolvedTools = preparePrimaryTools(
             platform, chatToolConfig, effectiveUserMessages, taskRecovery, preparationPlan, preparationStarted, sourceAcquisitionRequested, supportsTools, privateConversation, contextTurns, runId, unavailableConnections,
             readReference = input.readReference,
@@ -7050,7 +7080,7 @@ class ChatRepositoryImpl @Inject constructor(
             (chatToolConfig?.github != null && !admittedPolicy.enabled && it.realToolName == "delegate_to_model") ||
                 (boundRecall && it.connectionUid == null && it.realToolName == "memory")
         }
-        return PrimaryToolPreparation(preparationPlan, synthesisRun, supportsTools, privateConversation, admittedTools, unavailableConnections, preferences?.intelligence)
+        return PrimaryToolPreparation(preparationPlan, synthesisRun, supportsTools, privateConversation, admittedTools, unavailableConnections, grant)
     }
 
     /** Delivery, correction and continuation have distinct funded work identities. */
@@ -11468,7 +11498,10 @@ class ChatRepositoryImpl @Inject constructor(
                 }
                 if (!platform.excludesMemory() && !platform.disableAllTools && !platform.disableLocalTools && factVault?.state?.value?.enabled == true && factVault.state.value.settings.learningEnabled && knowledge != null && message.chatId > 0 && extracted.text.isNotBlank()) {
                     try {
-                        knowledge.index(document.resolvedDisplayName, extracted.text.take(1_000_000), chatId = message.chatId, sourceKey = java.io.File(document.filePathForDisplay).name)
+                        val live = settingRepository.getFeatureSettings()
+                        val canIndex = live.isToolPluginEnabledForProfile(platform.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY) &&
+                            (!messageV2Dao.isAssistantChat(message.chatId) || assistantAllowsMemory(assistantFeed?.get()?.recallGrant()?.preferences, platform, live))
+                        if (canIndex) knowledge.index(document.resolvedDisplayName, extracted.text.take(1_000_000), chatId = message.chatId, sourceKey = java.io.File(document.filePathForDisplay).name)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {

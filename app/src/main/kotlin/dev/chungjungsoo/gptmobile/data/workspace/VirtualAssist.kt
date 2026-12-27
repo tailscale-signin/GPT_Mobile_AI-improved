@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchProvider
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchProviderConfig
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchTool
+import dev.chungjungsoo.gptmobile.data.context.CapturedProviderAuthority
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatPlatformModelV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -75,7 +76,8 @@ data class AssistTask(
     val routineZone: String = "",
     val routineMemoryId: String = "",
     val snoozed: Boolean = false,
-    val homeOnly: Boolean = false
+    val homeOnly: Boolean = false,
+    val profileRevision: String = ""
 ) {
     fun eligible(now: Long, manual: Boolean) = !paused && !completed && (now >= due || manual && search)
 }
@@ -453,8 +455,8 @@ class AssistWorker @AssistedInject constructor(
                 null
             } ?: return deferred("Recreate this task on this device")
             val profiles = settings.fetchPlatformV2s()
-            val profile = profiles.singleOrNull { it.uid == task.profile && AssistProfileResolver.issue(it, profiles) == null }
-                ?: return deferred("Profile unavailable")
+            val profile = AssistProfileResolver.taskProfile(profiles, task.profile, task.profileRevision)
+                ?: return deferred("Review the task’s AI profile and model")
             val policy = privacy.snapshot()
             if (policy.enabled) return deferred("Paused by Privacy Mode")
             val access = if (task.search) feed.get().read() else null
@@ -497,7 +499,7 @@ class AssistWorker @AssistedInject constructor(
                 emptyList()
             }
             if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
-            if (settings.fetchPlatformV2s().none { it == profile }) return deferred("Profile changed")
+            if (AssistProfileResolver.taskProfile(settings.fetchPlatformV2s(), task.profile, task.profileRevision) != profile) return deferred("Profile changed")
             if (task.search) {
                 val latest = settings.getFeatureSettings()
                 if (!latest.backgroundGeneration || !latest.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)) return deferred("Check Web Search and background work")
@@ -505,6 +507,7 @@ class AssistWorker @AssistedInject constructor(
             if (privacy.snapshot() != policy || task.search && !searchAllowed()) return deferred("Check search permissions")
             val deliver = !task.search || sources.isNotEmpty()
             val next = task.copy(
+                profileRevision = CapturedProviderAuthority.routeRevision(profile),
                 completed = task.hours == 0L,
                 seen = (sources.map { it.identity } + task.seen).distinct().take(60),
                 due = if (manual && task.hours > 0) task.due else now + TimeUnit.HOURS.toMillis(task.hours),

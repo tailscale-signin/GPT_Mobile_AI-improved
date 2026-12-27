@@ -46,13 +46,28 @@ internal object AssistProfileResolver {
 
     fun resolve(profiles: List<PlatformV2>, preferences: AssistPreferences, settings: AppFeatureSettings, search: Boolean = false): PlatformV2? {
         if (search && !preferences.publicChecks) return null
-        return profiles.firstOrNull { profile ->
-            (preferences.profile.isBlank() || profile.uid == preferences.profile) &&
-                (preferences.profileModel.isBlank() || profile.model == preferences.profileModel) &&
-                (preferences.profileRevision.isBlank() || preferences.profileRevision == CapturedProviderAuthority.routeRevision(profile)) &&
-                issue(profile, profiles) == null
-        }?.takeIf { !search || canSearch(it, settings) }
+        return profiles.firstOrNull { matches(it, preferences) && issue(it, profiles) == null }
+            ?.takeIf { !search || canSearch(it, settings) }
     }
+
+    fun matches(profile: PlatformV2, preferences: AssistPreferences): Boolean =
+        (preferences.profile.isBlank() || profile.uid == preferences.profile) &&
+            (preferences.profileModel.isBlank() || profile.model == preferences.profileModel) &&
+            (preferences.profileRevision.isEmpty() || preferences.profileRevision == CapturedProviderAuthority.routeRevision(profile))
+
+    /** Calendar cards follow the current selection. Delivered cards retain their original route
+     * across profile changes. Older cards only have a UID, so keep any matching saved pin. */
+    fun replySelection(item: AssistHighlight, current: AssistPreferences): AssistPreferences = when {
+        item.replyProfile.isBlank() -> current
+        item.replyRevision.isEmpty() && item.replyProfile == current.profile -> current
+        else -> AssistPreferences(profile = item.replyProfile, profileRevision = item.replyRevision)
+    }
+
+    /** Legacy tasks acquire a route pin on their next successful delivery. */
+    fun taskProfile(profiles: List<PlatformV2>, uid: String, revision: String): PlatformV2? =
+        profiles.singleOrNull { it.uid == uid }?.takeIf {
+            issue(it, profiles) == null && (revision.isEmpty() || revision == CapturedProviderAuthority.routeRevision(it))
+        }
 
     fun select(previous: AssistPreferences, profile: PlatformV2): AssistPreferences {
         val revision = CapturedProviderAuthority.routeRevision(profile)
@@ -71,6 +86,9 @@ internal object AssistProfileResolver {
 
     fun permitsMemory(profile: PlatformV2, preferences: AssistPreferences, settings: AppFeatureSettings): Boolean {
         if (!profile.enabled ||
+            profile.batchMode ||
+            profile.model.isBlank() ||
+            profile.uid.isBlank() ||
             profile.disableAllTools ||
             profile.disableLocalTools ||
             profile.excludesMemory() ||
@@ -78,7 +96,7 @@ internal object AssistProfileResolver {
         ) {
             return false
         }
-        if (profile.compatibleType == ClientType.LITERT_LM) return true
+        if (profile.compatibleType == ClientType.LITERT_LM) return matches(profile, preferences)
         if (preferences.profile != profile.uid ||
             preferences.profileModel != profile.model ||
             preferences.profileRevision != CapturedProviderAuthority.routeRevision(profile)

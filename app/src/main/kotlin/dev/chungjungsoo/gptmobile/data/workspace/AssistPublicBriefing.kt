@@ -25,9 +25,12 @@ internal object AssistPublicBriefing {
             p.profileModel.isNotBlank() &&
             profile.enabled &&
             !profile.batchMode &&
+            !profile.disableAllTools &&
+            !profile.disableRemoteTools &&
             profile.compatibleType != ClientType.FREE &&
             p.profile == profile.uid &&
             p.profileModel == profile.model &&
+            p.profileRevision == p.aiBriefingRoute &&
             p.aiBriefingProfile == profile.uid &&
             p.aiBriefingModel == profile.model &&
             p.aiBriefingRoute == CapturedProviderAuthority.routeRevision(profile)

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "e2a70eae579b65a4fa3015471edb8f4d05caed33403b9fb0d97118ed449e0638",
+  "source_digest": "1d81d054db162a6164b64a8ab7b4db7dba4a2744ec1e2620ff5ea7f13b10332d",
   "file_count": 4587,
-  "indexed_line_count": 816980,
+  "indexed_line_count": 817019,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 918,
-      "indexed_line_count": 172943
+      "indexed_line_count": 172982
     },
     {
       "id": "accessibility_and_localization",
@@ -20786,8 +20786,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveComposerLayout.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "294281c4df7efa0bde2d6f2cffccd3b3184dded0da4a204c68c9bd1600dd67df",
-      "indexed_lines": 83
+      "sha256": "0772fd4584ae5416dfadb4337f0b50ef78d1a722b2807077ffec32a4e9f0ca52",
+      "indexed_lines": 96
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveConversationLayout.kt",
@@ -26134,8 +26134,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranscriptScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "f5de522458d7bfaedc2871d4ff34cf1da148d855a6b32c9772d793e15df501b3",
-      "indexed_lines": 162
+      "sha256": "359a16a95b742de35d9b12c16e1007a06d098ffa0c7fca9de4b721d9ad9f22db",
+      "indexed_lines": 188
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTransferProgress.kt",

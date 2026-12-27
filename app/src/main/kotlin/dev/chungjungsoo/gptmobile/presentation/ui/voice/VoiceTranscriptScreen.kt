@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
@@ -116,14 +118,33 @@ internal fun VoiceTranscriptFrame(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VoiceTranscriptToolbar(
+internal fun VoiceTranscriptToolbar(
     profileName: String,
     spokenReplies: Boolean,
     changeSpokenReplies: (Boolean) -> Unit,
     showVoice: () -> Unit,
     settings: () -> Unit,
-    end: () -> Unit
+    end: () -> Unit,
+    compact: Boolean = WindowInsets.isImeVisible
 ) {
+    // A wrapping toolbar at large font scales can consume the transcript's entire IME viewport.
+    // Keep the chat and its focused editor mounted while the toolbar changes size.
+    if (compact) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = end, modifier = Modifier.testTag("voice_transcript_back")) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to chats") }
+            IconButton(onClick = showVoice, modifier = Modifier.testTag("voice_transcript_show_voice")) { Icon(Icons.Rounded.GraphicEq, "Voice") }
+            Text(
+                "Auto read",
+                modifier = Modifier.weight(1f).testTag("voice_transcript_auto_read_label"),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            AutoReadSwitch(spokenReplies, changeSpokenReplies)
+            IconButton(onClick = settings, modifier = Modifier.testTag("voice_transcript_settings")) { Icon(Icons.Rounded.Settings, "Voice settings") }
+        }
+        return
+    }
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = end, modifier = Modifier.testTag("voice_transcript_back")) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to chats") }
@@ -141,16 +162,21 @@ private fun VoiceTranscriptToolbar(
             Text("Chat", modifier = Modifier.align(Alignment.CenterVertically).testTag("voice_transcript_chat"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Auto read", modifier = Modifier.testTag("voice_transcript_auto_read_label"), style = MaterialTheme.typography.labelMedium)
-                Switch(
-                    spokenReplies,
-                    changeSpokenReplies,
-                    modifier = Modifier.testTag("voice_chat_auto_read").semantics {
-                        contentDescription = "Speak new AI responses automatically"
-                    }
-                )
+                AutoReadSwitch(spokenReplies, changeSpokenReplies)
             }
         }
     }
+}
+
+@Composable
+private fun AutoReadSwitch(spokenReplies: Boolean, changeSpokenReplies: (Boolean) -> Unit) {
+    Switch(
+        spokenReplies,
+        changeSpokenReplies,
+        modifier = Modifier.testTag("voice_chat_auto_read").semantics {
+            contentDescription = "Speak new AI responses automatically"
+        }
+    )
 }
 
 @Composable

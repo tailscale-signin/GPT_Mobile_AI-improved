@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -46,10 +47,22 @@ internal fun AdaptiveComposerLayout(
             naturalHeight.coerceIn(lineHeight, (maxHeight - 76.dp).roundToPx().coerceAtLeast(lineHeight)).toDp()
         }
         val textHeight by animateDpAsState(targetTextHeight, tween(180), label = "composerTextHeight")
+        // The effort selector uses the same horizontal space as the inline editor.
+        // A settled focus animation alone does not mean the second row fits.
+        val editing = LocalComposerEditing.current
+        val separateRow = with(density) {
+            constraints.maxHeight >= lineHeight + 12.dp.roundToPx() + 8.dp.roundToPx() +
+                48.dp.roundToPx() + 2 * 4.dp.roundToPx()
+        }
         Layout(
             content = {
                 Box(Modifier.clipToBounds()) { editor() }
-                Box { actions() }
+                Box {
+                    CompositionLocalProvider(
+                        LocalComposerEditing provides editing.copy(controlsSettled = editing.controlsSettled && separateRow),
+                        content = actions
+                    )
+                }
             },
             modifier = Modifier.fillMaxWidth().clipToBounds()
         ) { nodes, constraints ->

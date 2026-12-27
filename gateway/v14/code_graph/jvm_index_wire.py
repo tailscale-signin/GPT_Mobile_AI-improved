@@ -6,6 +6,9 @@ source, method, call or provenance record. Expanded symbols are created once and
 shared by every referring row; the input cannot amplify the unique symbol bytes
 beyond the existing decoded-artifact budget.
 """
+import base64
+import re
+
 from .jvm_hierarchy import MAX_CLASSES, MAX_INVOCATIONS, MAX_PARENTS, method_key, numbered, type_name
 from .jvm_index_limits import JSON_LIMIT
 
@@ -16,7 +19,23 @@ LEGACY_MAX_METHODS = 350_000
 MAX_METHODS = 450_000
 MAX_SOURCE_ROWS = LEGACY_MAX_METHODS + MAX_INVOCATIONS
 MAX_SYMBOLS = MAX_SOURCE_ROWS
-TABLES = {'symbol_owners', 'symbol_signatures', 'symbols'}
+FINGERPRINT_ENCODING = 'method_fingerprint_encoding'
+TABLES = {'symbol_owners', 'symbol_signatures', 'symbols', FINGERPRINT_ENCODING}
+
+
+def _pack_fingerprint(value):
+    if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value):
+        raise ValueError('Invalid JVM method fingerprint')
+    return base64.b64encode(bytes.fromhex(value)).decode('ascii')
+
+
+def _unpack_fingerprint(value):
+    if not isinstance(value, str) or len(value) != 44:
+        raise ValueError('Invalid compact JVM method fingerprint')
+    raw = base64.b64decode(value, validate=True)
+    if len(raw) != 32 or base64.b64encode(raw).decode('ascii') != value:
+        raise ValueError('Noncanonical JVM method fingerprint')
+    return raw.hex()
 
 
 class IndexBoundsError(ValueError):
@@ -81,7 +100,15 @@ def encode_index(data):
     symbol_ids = {name: i for i, name in enumerate(symbol_names)}
     packed = dict(data, schema=3, symbol_owners=owner_names, symbol_signatures=signatures,
                   symbols=[[owner_ids[parts[key][0]], signature_ids[parts[key][1]]] for key in symbol_names])
-    packed['methods'] = [[symbol_ids[key], *row] for key, *row in data['methods']]
+    # At Android CI scale, reserving 64 hex characters per fingerprint can
+    # crowd out the JaCoCo lines added after compilation. Carry all 32 bytes
+    # in 44 characters on large graphs, keeping the existing smaller wire form.
+    if len(data['methods']) > LEGACY_MAX_METHODS:
+        packed[FINGERPRINT_ENCODING] = 'base64'
+        packed['methods'] = [[symbol_ids[key], file, line, _pack_fingerprint(digest)]
+                             for key, file, line, digest in data['methods']]
+    else:
+        packed['methods'] = [[symbol_ids[key], *row] for key, *row in data['methods']]
     packed['invocations'] = [[caller, symbol_ids[key], opcode, line]
                              for caller, key, opcode, line in data['invocations']]
     packed['classes'] = [[owner_ids[owner], file, flags, owner_ids[parent] if parent else None,
@@ -116,9 +143,14 @@ def _compact_tables(data):
         expanded_bytes += len(owner.encode('utf-8')) + len(signature.encode('utf-8')) + 1
         if expanded_bytes > JSON_LIMIT:
             raise ValueError('Compact JVM symbol expansion exceeds its bound')
+    encoded = FINGERPRINT_ENCODING in data
+    if encoded and data[FINGERPRINT_ENCODING] != 'base64':
+        raise ValueError('Unknown JVM method fingerprint encoding')
     for row in methods:
         if not isinstance(row, list) or len(row) != 4 or not numbered(row[0], len(symbols)):
             raise ValueError('Invalid compact JVM method')
+        if encoded:
+            _unpack_fingerprint(row[3])
     for row in invocations:
         if (not isinstance(row, list) or len(row) != 4 or not numbered(row[0], len(methods))
                 or not numbered(row[1], len(symbols))):
@@ -149,8 +181,10 @@ def decode_index(data):
     # Repeating a long descriptor at a million call sites cannot repeat its bytes.
     keys = [owners[owner] + '.' + signatures[signature] for owner, signature in symbols]
     expanded = {key: value for key, value in data.items() if key not in TABLES}
+    encoded = FINGERPRINT_ENCODING in data
     expanded.update(schema=2,
-                    methods=[[keys[symbol], *row] for symbol, *row in methods],
+                    methods=[[keys[symbol], file, line, _unpack_fingerprint(digest) if encoded else digest]
+                             for symbol, file, line, digest in methods],
                     invocations=[[caller, keys[symbol], opcode, line] for caller, symbol, opcode, line in invocations],
                     classes=[[owners[owner], file, flags, owners[parent] if parent is not None else '',
                               [owners[name] for name in interfaces]]

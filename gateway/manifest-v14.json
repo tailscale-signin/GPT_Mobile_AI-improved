@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.8",
   "schemaVersion": 1,
-  "sourceCommit": "8e8b8299c0d2cf023b39ac7bdb5e049b4f873dc6",
+  "sourceCommit": "5780e8c8877b645ec36e0801ce36e1815329ef03",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -694,7 +694,7 @@
     "v14/code_graph/jvm_hierarchy.py": "07b7fe4079c5f19b0efa96ff9bf0df9f062099093899f92c12420860aa605914",
     "v14/code_graph/jvm_impact.py": "00bb3531112a2a40e85109f13dc6149eba79614cf4226ffa8e11ed8a2b891ca6",
     "v14/code_graph/jvm_index_limits.py": "afa3dcbbe9d1ae974c44565ece23bbbc6c99c16199aa4d0d11135d3e3a2bd34b",
-    "v14/code_graph/jvm_index_wire.py": "2db7ddd629bbe5c65ad570b5d6ce59257d14cd39c6b8bca635d67003b256b95b",
+    "v14/code_graph/jvm_index_wire.py": "d4272ecca50c4ef2f4103e9c2dd12f1fef3a1fda0d854013c3a995d5e2baebb4",
     "v14/code_graph/jvm_origin.py": "ba80cf874d19d03c5f0c221ac48720cd77b07c20e001e97e262154b252a7ffcf",
     "v14/code_graph/jvm_reachability.py": "ceb429ab25fc4318c4be53271953229ee322145884d124019c09d96619824d02",
     "v14/code_graph/maintenance.py": "61815a5baace364529d26b55576712c57b522bbb31827b22583f53a229e46e84",

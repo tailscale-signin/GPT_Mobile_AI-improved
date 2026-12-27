@@ -39,6 +39,43 @@ def snapshot(data):
 
 
 class CompactIndexTest(unittest.TestCase):
+    def test_large_index_preserves_fingerprints_and_room_for_runtime_lines(self):
+        data = fixture()
+        data['methods'][0][3] = bytes(range(32)).hex()
+        legacy = encode_index(data)
+        self.assertNotIn('method_fingerprint_encoding', legacy)
+        self.assertEqual(data, decode_index(legacy))
+        with patch.object(jvm_index_wire, 'LEGACY_MAX_METHODS', 1):
+            packed = encode_index(data)
+            self.assertEqual('base64', packed['method_fingerprint_encoding'])
+            self.assertEqual(data, decode_index(json.loads(json.dumps(packed))))
+            self.assertEqual(packed, encode_index(decode_index(packed)))
+            self.assertEqual(data['methods'], Index(packed, snapshot(data)).methods)
+            self.assertEqual(legacy['calls'], packed['calls'])
+            self.assertEqual(legacy['invocations'], packed['invocations'])
+        # Android run 52032560694, using its measured method count and
+        # pre-coverage size, with 4 MiB reserved for observed lines.
+        saving = len(legacy['methods'][0][3]) - len(packed['methods'][0][3])
+        self.assertEqual(20, saving)
+        self.assertLess(131045267 - 440921 * saving + 4 * 1024 * 1024 + 64, jvm_index_wire.JSON_LIMIT)
+
+    def test_large_index_rejects_bad_or_ambiguous_fingerprint_encodings(self):
+        data = fixture()
+        with patch.object(jvm_index_wire, 'LEGACY_MAX_METHODS', 1):
+            packed = encode_index(data)
+            data['methods'][0][3] = 'not a digest'
+            with self.assertRaises(ValueError):
+                encode_index(data)
+        for invalid in ('A' * 44, 'A' * 42 + 'B=', '!' * 43 + '=', '', None):
+            bad = deepcopy(packed)
+            bad['methods'][0][3] = invalid
+            for read in (decode_index, encode_index):
+                with self.subTest(invalid=invalid, read=read.__name__), self.assertRaises(ValueError):
+                    read(bad)
+        packed['method_fingerprint_encoding'] = 'unknown'
+        with self.assertRaises(ValueError):
+            decode_index(packed)
+
     def test_recorded_pr_shape_fits_without_increasing_the_total_row_budget(self):
         # The diagnostic for run 49194773417 contains counts only. Check them
         # before key allocation, without manufacturing a compiler receipt.

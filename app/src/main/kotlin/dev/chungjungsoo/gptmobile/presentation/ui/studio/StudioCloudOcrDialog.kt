@@ -38,8 +38,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
-internal fun StudioCloudOcrDialog(photo: Bitmap, privateMode: Boolean, onClose: () -> Unit) = key(photo, privateMode) {
-    if (privateMode) return@key
+internal fun StudioCloudOcrDialog(photo: Bitmap, privateMode: Boolean, onClose: () -> Unit) {
+    if (privateMode) return
+    key(photo, privateMode) { StudioCloudOcrReview(photo, privateMode, onClose) }
+}
+
+@Composable
+private fun StudioCloudOcrReview(photo: Bitmap, privateMode: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var profiles by remember { mutableStateOf(listOf<StudioCloudOcr.Profile>()) }

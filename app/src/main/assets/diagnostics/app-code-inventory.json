@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a9a6b081a78cbb25f0d68a15d024bc30831fe433e22a41aa14007c620914f22b",
+  "source_digest": "b0e63ac7b50e5baab295f1ba95fd2bf768a1987bc69b340b1eb0543101643e3a",
   "file_count": 4708,
-  "indexed_line_count": 839942,
+  "indexed_line_count": 839947,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 973,
-      "indexed_line_count": 186509
+      "indexed_line_count": 186514
     },
     {
       "id": "accessibility_and_localization",
@@ -25896,8 +25896,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioCloudOcrDialog.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "6fbee359a747e82ec9d44b4b0aa34a4995ab234700be6fd7eb7c1dda7c515435",
-      "indexed_lines": 116
+      "sha256": "07feb54620606ee345131480b53e1cfbc4449acbb2e6dfa2444fc42f6952fc8d",
+      "indexed_lines": 121
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioComposer.kt",

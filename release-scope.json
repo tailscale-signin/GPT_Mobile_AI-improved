@@ -1337,7 +1337,19 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedLifecycleIntegrationTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AssistantOverviewTest.kt",
     "scripts/validation/intelligence_execution_host.py",
-    ".github/workflows/native-memory-smoke.yml"
+    ".github/workflows/native-memory-smoke.yml",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ConfiguredDispatchAuthorityTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubPolicyReportSubmissionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsuleTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt",
+    "authentication/incident_report_contract.py",
+    "authentication/issue_report_app.py",
+    "authentication/test_app.py",
+    "authentication/test_incident_report_contract.py",
+    "scripts/validation/issue_batch_host.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

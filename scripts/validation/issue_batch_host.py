@@ -96,8 +96,11 @@ class AtomicFile(val baseFile: File) {
 ''')
 path = base + 'IssueReportDiagnostics.kt'
 raw = (root / path).read_text()
-voice_feature = next(line for line in raw.splitlines() if line.strip().startswith('const val VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE = '))
-receipt['slices'][path] = {'source_sha256': sha(raw.encode()), 'compiled_sha256': sha(voice_feature.encode()), 'scope': 'Exact voice feature name used for report service capability negotiation.'}
+dedicated_features = '\n'.join(
+    next(line for line in raw.splitlines() if line.strip().startswith('const val ' + name + ' = '))
+    for name in ('VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE', 'WEB_SEARCH_POLICY_FEATURE')
+)
+receipt['slices'][path] = {'source_sha256': sha(raw.encode()), 'compiled_sha256': sha(dedicated_features.encode()), 'scope': 'Exact voice focus and web search policy feature names used for separate readiness queries.'}
 port('DiagnosticPorts.kt', '''package dev.chungjungsoo.gptmobile.data.diagnostics
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -106,7 +109,7 @@ import kotlinx.serialization.json.*
  fun requiredServiceFeatures(): Set<String> = emptySet()
  fun requiredReporterVersion(): Int = 0
  companion object {
-''' + voice_feature + '''
+''' + dedicated_features + '''
   val modelPreparationReasonCodes: Set<String> = emptySet()
   fun fromJson(value: JsonElement?): IssueReportDiagnostics? { check(value == null || value == JsonNull) { "Extended diagnostics are outside this host scope" }; return null }
   fun fromFields(source: String, fields: Map<String, Any?>, occurredAtMillis: Long): IssueReportDiagnostics? { check("diagnostic_area" !in fields) { "Extended diagnostics are outside this host scope" }; return null }
@@ -137,7 +140,7 @@ allowed = {}
 for artifact in ET.parse(metadata).getroot().iter():
     if artifact.tag.split('}')[-1] == 'artifact':
         allowed.setdefault(artifact.attrib['name'], set()).update(node.attrib['value'] for node in artifact if node.tag.split('}')[-1] == 'sha256')
-names = ['kotlin-compiler-embeddable-2.4.20.jar', 'kotlin-script-runtime-2.4.20.jar', 'kotlin-stdlib-2.4.20.jar', 'kotlin-reflect-1.6.10.jar', 'kotlinx-coroutines-core-jvm-1.11.0.jar', 'kotlinx-serialization-core-jvm-1.11.0.jar', 'kotlinx-serialization-json-jvm-1.11.0.jar', 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar', 'annotations-23.0.0.jar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar', 'okhttp-jvm-5.5.0.jar', 'okio-jvm-3.17.0.jar']
+names = ['kotlin-compiler-embeddable-2.4.20.jar', 'kotlin-script-runtime-2.4.20.jar', 'kotlin-stdlib-2.4.20.jar', 'kotlin-reflect-1.6.10.jar', 'kotlinx-coroutines-core-jvm-1.11.0.jar', 'kotlinx-serialization-core-jvm-1.11.0.jar', 'kotlinx-serialization-json-jvm-1.11.0.jar', 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar', 'annotations-23.0.0.jar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar', 'okhttp-jvm-5.5.0.jar', 'okio-jvm-3.18.2.jar']
 jars = [a.tools.resolve() / name for name in names]
 receipt['dependencies'] = {}
 for jar in jars:

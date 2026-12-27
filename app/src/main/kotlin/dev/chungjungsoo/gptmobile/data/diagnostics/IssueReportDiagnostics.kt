@@ -282,9 +282,10 @@ internal data class IssueReportDiagnostics(
         }
         val policyNames = (values["changed_policy_fields"] as? JsonArray).orEmpty()
         if (policyNames.any { (it as? JsonPrimitive)?.contentOrNull?.startsWith("githubProfileOverride.") == true }) add("ISSUE_RECOVERY_DETAILS_V1")
-        // An older reporter knows 81 names. A clipped sample can hide every new name,
-        // so its distinct retained-plus-omitted count also carries the newer contract.
+        // A clipped sample can hide new names. Only distinct known fields count
+        // toward the limits of each previous reporter vocabulary.
         val knownPolicyCount = policyNames.size.toLong() + ((values["changed_policy_omitted_count"] as? JsonPrimitive)?.longOrNull ?: 0L)
+        if (policyNames.any { (it as? JsonPrimitive)?.contentOrNull in webSearchPolicyFields } || knownPolicyCount > PRE_WEB_SEARCH_POLICY_FIELD_LIMIT) add(WEB_SEARCH_POLICY_FEATURE)
         if (policyNames.any { (it as? JsonPrimitive)?.contentOrNull in crawlerPolicyFields } || knownPolicyCount > PRE_CRAWLER_POLICY_FIELD_LIMIT) add(CRAWLER_POLICY_FEATURE)
         val policySections = (values["dispatch_policy_sections"] as? JsonArray).orEmpty()
         if (JsonPrimitive("devicePrivacy") in policyNames || JsonPrimitive("PRIVACY") in policySections || knownPolicyCount > PRE_DEVICE_PRIVACY_POLICY_FIELD_LIMIT) add(DEVICE_PRIVACY_POLICY_FEATURE)
@@ -352,6 +353,7 @@ internal data class IssueReportDiagnostics(
         const val MISSING_TOOL_IDENTITY_FEATURE = "CATALOG_MISSING_TOOL_IDENTITY_V1"
         const val DEVICE_PRIVACY_POLICY_FEATURE = "DEVICE_PRIVACY_POLICY_CHANGE_V1"
         const val CRAWLER_POLICY_FEATURE = "CRAWLER_POLICY_FIELDS_V1"
+        const val WEB_SEARCH_POLICY_FEATURE = "WEB_SEARCH_POLICY_FIELDS_V1"
         const val POLICY_SELECTION_FEATURE = "GITHUB_POLICY_SELECTION_FIELDS_V1"
         const val VOICE_STREAMING_INSTALL_FEATURE = "VOICE_STREAMING_INSTALL_EVIDENCE_V1"
         const val VOICE_LARGE_MODEL_INSTALL_FEATURE = "VOICE_LARGE_MODEL_INSTALL_EVIDENCE_V1"
@@ -363,6 +365,8 @@ internal data class IssueReportDiagnostics(
         private const val LEGACY_POLICY_FIELD_LIMIT = 81
         private const val PRE_DEVICE_PRIVACY_POLICY_FIELD_LIMIT = 84
         private const val PRE_CRAWLER_POLICY_FIELD_LIMIT = 85
+        private const val PRE_WEB_SEARCH_POLICY_FIELD_LIMIT = 89
+        private val webSearchPolicyFields = setOf("profileBehavior.webSearch", "profileBehavior.webSearchPresets")
         private val crawlerPolicyFields = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         private val policySelectionFields = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
         internal val researchCriteria = setOf("WRITER_INCOMPLETE", "NO_ACQUISITION_PACKET", "NO_READABLE_SOURCES", "DELIVERY_VERIFICATION", "EMPTY_REPORT", "UNKNOWN_CITATION", "PARTIAL_COVERAGE_NOT_DISCLOSED", "REVIEW_STATUS_NOT_DISCLOSED", "MISSING_SECTION", "OMITTED_LEADING_STUDY", "OMITTED_UNREAD_LEAD", "UNSOURCED_SCIENTIFIC_PARAGRAPH", "METADATA_PRESENTED_AS_READ", "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE", "UNREGISTERED_REFERENCE_URL", "DIRECT_REFERENCE_MISSING", "QUESTION_EVIDENCE_NOT_CITED", "QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED", "EVIDENCE_CLAIM_NOT_COVERED", "COUNTEREVIDENCE_NOT_DISCLOSED")

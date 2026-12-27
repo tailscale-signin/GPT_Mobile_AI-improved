@@ -518,7 +518,8 @@ class IssueReportIncidentCapsuleTest {
     }
 
     @Test fun everyKnownPolicyNameSurvivesWithoutChangingAuthorityOrUnknownOutcomeEvidence() {
-        assertEquals(89, IssueReportIncidentCapsule.policyFieldNames.size)
+        assertEquals(91, IssueReportIncidentCapsule.policyFieldNames.size)
+        val searchNames = setOf("profileBehavior.webSearch", "profileBehavior.webSearchPresets")
         val crawlerNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         for (field in IssueReportIncidentCapsule.policyFieldNames) {
             val context = capture(
@@ -531,6 +532,7 @@ class IssueReportIncidentCapsuleTest {
             val values = diagnostic.values
             assertEquals(field.startsWith("profileBehavior."), IssueReportDiagnostics.PROFILE_BEHAVIOR_FEATURE in diagnostic.requiredServiceFeatures())
             assertEquals(field in crawlerNames, IssueReportDiagnostics.CRAWLER_POLICY_FEATURE in diagnostic.requiredServiceFeatures())
+            assertEquals(field in searchNames, IssueReportDiagnostics.WEB_SEARCH_POLICY_FEATURE in diagnostic.requiredServiceFeatures())
             assertEquals(JsonArray(listOf(JsonPrimitive(field))), values["changed_policy_fields"])
             assertEquals(JsonPrimitive("OBSERVED"), values["changed_policy_observation"])
             assertEquals(true, context.requiresReconciliation)

@@ -174,6 +174,7 @@ FIELD_NAMES = {
 POLICY_FIELD_NAMES = {
     'devicePrivacy',
     'profileBehavior.delegationEnabled', 'profileBehavior.delegationCloudPermission', 'profileBehavior.crawlersEnabled', 'profileBehavior.crawlerToolIds', 'profileBehavior.crawlerSelectionInitialized', 'profileBehavior.maxCrawlPages', 'profileBehavior.crawlerSettingsVersion', 'profileBehavior.crawlerIntelligence', 'profileBehavior.toolPluginStates', 'profileBehavior.researchDepthOverride', 'profileBehavior.researchEnabledOverride', 'profileBehavior.academicSourcesAllowed', 'profileBehavior.ultra',
+    'profileBehavior.webSearch', 'profileBehavior.webSearchPresets',
     'assist',
     'assistPolicy',
     'budget',

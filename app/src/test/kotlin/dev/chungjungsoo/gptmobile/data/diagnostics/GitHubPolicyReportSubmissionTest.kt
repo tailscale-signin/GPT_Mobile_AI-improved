@@ -20,6 +20,7 @@ class GitHubPolicyReportSubmissionTest {
     private val feature = IssueReportDiagnostics.POLICY_SELECTION_FEATURE
     private val newNames = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
     private val crawlerNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
+    private val priorPolicyNames = IssueReportIncidentCapsule.policyFieldNames - setOf("profileBehavior.webSearch", "profileBehavior.webSearchPresets")
 
     // Added after the 81-name reporter vocabulary; both sides synchronize these with the profile behavior contract.
     private val behaviorNames = setOf("profileBehavior.crawlerSelectionInitialized", "profileBehavior.ultra")
@@ -42,7 +43,7 @@ class GitHubPolicyReportSubmissionTest {
 
     @Test fun clippedPolicyCardinalityNegotiatesWhenNewNamesAreNotInTheSample() {
         for (count in 82..84) {
-            val approved = reportFor((IssueReportIncidentCapsule.policyFieldNames - "devicePrivacy" - crawlerNames - behaviorNames).sorted().take(count))
+            val approved = reportFor((priorPolicyNames - "devicePrivacy" - crawlerNames - behaviorNames).sorted().take(count))
             val snapshot = requireNotNull(approved.context?.diagnostics)
             val retained = requireNotNull(snapshot.values["changed_policy_fields"] as? JsonArray)
             assertEquals(8, retained.size)
@@ -55,7 +56,7 @@ class GitHubPolicyReportSubmissionTest {
     }
 
     @Test fun legacyPolicyEvidenceStillUsesExistingReporterCapabilities() {
-        val legacyNames = IssueReportIncidentCapsule.policyFieldNames - newNames - "devicePrivacy" - crawlerNames - behaviorNames
+        val legacyNames = priorPolicyNames - newNames - "devicePrivacy" - crawlerNames - behaviorNames
         assertEquals(81, legacyNames.size)
         for (names in listOf(listOf("githubProfileOverride.sampling"), legacyNames.sorted())) {
             val approved = reportFor(names)
@@ -67,7 +68,7 @@ class GitHubPolicyReportSubmissionTest {
 
     @Test fun devicePrivacyRequiresItsOwnReporterCapabilityInBothSingleAndClippedReports() {
         val privacyFeature = IssueReportDiagnostics.DEVICE_PRIVACY_POLICY_FEATURE
-        for (names in listOf(listOf("devicePrivacy"), IssueReportIncidentCapsule.policyFieldNames.sorted())) {
+        for (names in listOf(listOf("devicePrivacy"), priorPolicyNames.sorted())) {
             val approved = reportFor(names)
             val snapshot = requireNotNull(approved.context?.diagnostics)
             assertTrue(privacyFeature in snapshot.requiredServiceFeatures())
@@ -75,6 +76,21 @@ class GitHubPolicyReportSubmissionTest {
             assertTrue(JsonPrimitive("devicePrivacy") in retained)
             assertEquals(names.size.coerceAtMost(8), retained.size)
             assertNegotiation(approved, needsUpdate = true, capability = privacyFeature)
+        }
+    }
+
+    @Test fun githubWebSearchAndDuplicateOrUnknownEntriesKeepThePreviousReporterContract() {
+        val known = priorPolicyNames.sorted()
+        assertEquals(89, known.size)
+        for (names in listOf(listOf("githubProfileOverride.webSearch"), known, known + listOf(known.first(), "unsupportedSetting"))) {
+            val approved = reportFor(names)
+            val snapshot = requireNotNull(approved.context?.diagnostics)
+            if (names.size > known.size) {
+                assertEquals(JsonPrimitive(91), snapshot.values["changed_policy_field_count"])
+                assertEquals(JsonPrimitive(1), snapshot.values["changed_policy_unknown_count"])
+                assertEquals(JsonPrimitive(81), snapshot.values["changed_policy_omitted_count"])
+            }
+            assertNegotiation(approved, needsUpdate = false, capability = IssueReportDiagnostics.WEB_SEARCH_POLICY_FEATURE)
         }
     }
 

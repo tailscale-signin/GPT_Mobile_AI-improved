@@ -136,6 +136,8 @@ class ChatReplyInteractionInstrumentedTest {
         lines[0].assertTextEquals("Checked results")
         lines[1].assertTextEquals("Thinking")
         val settled = pixels("preview_task_text")
+        val icon = pixels("preview_active_icon")
+        val dots = pixels("preview_dots")
         val active = pixels("preview_task_text", 1)
         val summary = pixels("preview_task_summary")
         assertInk(settled, Color(0xFFA6A6A6))
@@ -143,6 +145,8 @@ class ChatReplyInteractionInstrumentedTest {
         assertInk(summary, Color.White)
         advance(700)
         assertArrayEquals(settled, pixels("preview_task_text"))
+        assertArrayEquals(icon, pixels("preview_active_icon"))
+        assertArrayEquals(dots, pixels("preview_dots"))
         assertArrayEquals(summary, pixels("preview_task_summary"))
         assertFalse(active.contentEquals(pixels("preview_task_text", 1)))
         node("response_elapsed").assertDoesNotExist()
@@ -209,4 +213,22 @@ class ChatReplyInteractionInstrumentedTest {
         node("response_elapsed").assertTextEquals("Worked for 8s").assertIsDisplayed()
         node("preview_task_summary").assertIsDisplayed()
     }
+
+    @Test fun singleReplyUsesItsRunAndTimeline() = ChatModeReplyScenarios(compose).singleReplyUsesItsRunAndTimeline()
+
+    @Test fun standaloneGitHubUsesWorkspaceStepNotices() = ChatModeReplyScenarios(compose).standaloneGitHubUsesWorkspaceStepNotices()
+
+    @Test fun embeddedGitHubRetainsWorkspaceStepNotices() = ChatModeReplyScenarios(compose).embeddedGitHubRetainsWorkspaceStepNotices()
+
+    @Test fun privateReplyMasksCredentialsInLiveAndSavedSummaries() = ChatModeReplyScenarios(compose).privateReplyMasksCredentialsInLiveAndSavedSummaries()
+
+    @Test fun researchKeepsToolOutputOutOfTheReplyAndPreview() = ChatModeReplyScenarios(compose).researchKeepsToolOutputOutOfTheReplyAndPreview()
+
+    @Test fun savedGatewayWaitDoesNotPanAndResumesIntoTheSameReply() = ChatModeReplyScenarios(compose).savedGatewayWaitDoesNotPanAndResumesIntoTheSameReply()
+
+    @Test fun voiceTranscriptSeparatesPlaybackFromTiming() = ChatModeReplyScenarios(compose).voiceTranscriptSeparatesPlaybackFromTiming()
+
+    @Test fun multiChatUsesTheSelectedProfileRunAndTimeline() = ChatModeReplyScenarios(compose).multiChatUsesTheSelectedProfileRunAndTimeline()
+
+    @Test fun combinedReplyUsesWorkersAndSynthesis() = ChatModeReplyScenarios(compose).combinedReplyUsesWorkersAndSynthesis()
 }

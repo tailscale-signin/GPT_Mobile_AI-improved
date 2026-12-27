@@ -555,6 +555,15 @@ for test in ('oneToFiveItemsAtCompactWidth', 'oneToFiveItemsAtWideWidth', 'oneTo
     check_instrumentation(folder / 'settings-home-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsHomeInstrumentedTest', test)
 check_instrumentation(folder / 'navigation-motion-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.navigation.NavigationMotionInstrumentedTest', 'backUsesFadeWithoutScalingAndCompletesOnThePreviousScreen')
 for test in (
+    'singleReplyUsesItsRunAndTimeline',
+    'standaloneGitHubUsesWorkspaceStepNotices',
+    'embeddedGitHubRetainsWorkspaceStepNotices',
+    'privateReplyMasksCredentialsInLiveAndSavedSummaries',
+    'researchKeepsToolOutputOutOfTheReplyAndPreview',
+    'savedGatewayWaitDoesNotPanAndResumesIntoTheSameReply',
+    'voiceTranscriptSeparatesPlaybackFromTiming',
+    'multiChatUsesTheSelectedProfileRunAndTimeline',
+    'combinedReplyUsesWorkersAndSynthesis',
     'onlyActiveTextMovesAndSummaryTapDoesNotToggleActions',
     'answerTapRaisesAndReversesTheDurationWithoutMovingTheReply',
     'reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration',

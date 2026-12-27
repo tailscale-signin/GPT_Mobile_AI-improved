@@ -177,6 +177,22 @@ class MeshChatEntryInstrumentedTest {
         }
         val (model, mesh) = checkNotNull(ready.get())
         checkpoint("chat composer ready")
+        val githubToggle = compose.onNodeWithTag("github_chat_header_toggle")
+        if (type == NewChatType.GITHUB) {
+            val header = compose.onNodeWithTag("chat_header_toggle")
+            val options = compose.onNodeWithTag("chat_options")
+            header.assertDoesNotExist()
+            options.assertDoesNotExist()
+            githubToggle.assertIsDisplayed().performClick()
+            githubToggle.assertDoesNotExist()
+            options.assertIsDisplayed().assertIsEnabled()
+            header.assertIsDisplayed().performClick()
+            header.assertDoesNotExist()
+            options.assertDoesNotExist()
+            githubToggle.assertIsDisplayed()
+        } else {
+            githubToggle.assertDoesNotExist()
+        }
         fun checkWorkspace() {
             compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
             withinStudio("3D Studio").assertExists()

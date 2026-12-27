@@ -1,13 +1,16 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
 import android.content.ContextWrapper
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunEvent
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.QueuedRunFailure
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapter
 import dev.chungjungsoo.gptmobile.data.agent.tool.AgentToolResolver
@@ -26,9 +29,14 @@ import dev.chungjungsoo.gptmobile.data.database.dao.AgentToolBindingWithConnecti
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.MessageV2Dao
 import dev.chungjungsoo.gptmobile.data.database.dao.ToolConnectionDao
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentToolBinding
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
+import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnResult
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionAuthType
@@ -100,6 +108,9 @@ import java.lang.reflect.Proxy
 import java.util.UUID
 import java.util.regex.PatternSyntaxException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -109,6 +120,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
@@ -129,6 +141,97 @@ class ChatRepositoryImplTest {
     @get:Rule val diagnosticMemory = AmpleDiagnosticMemory()
 
     @get:org.junit.Rule val testFiles = org.junit.rules.TemporaryFolder()
+
+    @Test fun queuedSettingsFailureSettlesEveryCommittedRunBeforeRethrowing() = runBlocking {
+        val (request, committed) = queuedTurnFixture("one", "two", "three")
+        val dao = persistenceFixture()
+        val failure = IllegalStateException("private checkpoint path")
+        val cleanup = IllegalStateException("cleanup failed")
+        coEvery { dao.persistAgentTurn(request) } returns committed
+        var reads = 0
+        coEvery { dao.getChatRoom(7) } answers {
+            if (++reads == 2) throw failure
+            committed.chatRoom
+        }
+        coEvery { dao.finishQueuedWithFailure("one", any(), any(), any()) } throws cleanup
+        coEvery { dao.finishQueuedWithFailure("two", any(), any(), any()) } returns false
+        coEvery { dao.finishQueuedWithFailure("three", any(), any(), any()) } returns true
+        coEvery { dao.recoveryRun("three") } returns null
+        val repository = createRepository(persistenceOverride = dao)
+
+        val thrown = runCatching { repository.persistAgentTurn(request) }.exceptionOrNull()
+
+        assertTrue(thrown === failure)
+        assertTrue(cleanup in failure.suppressed)
+        io.mockk.coVerify(exactly = 1) { dao.persistAgentTurn(any()) }
+        val reason = QueuedRunFailure.SETTINGS_NOT_RETAINED
+        committed.runs.forEach { run ->
+            io.mockk.coVerify(exactly = 1) { dao.finishQueuedWithFailure(run.runId, AgentRunStatus.FAILED, any(), reason) }
+        }
+        assertFalse(reason.contains("private checkpoint path"))
+        assertFalse(ProfileFailureRecord.classify(reason).retryAllowed)
+        val evidence = QueuedRunFailure.evidence(reason)
+        assertEquals("SAVED_POLICY_UNAVAILABLE", evidence.reason)
+        assertEquals(false, evidence.dispatched)
+        assertEquals("NOT_ACCEPTED", evidence.remoteAcceptance)
+        assertFalse(evidence.retryable)
+    }
+
+    @Test fun cancellationDuringQueuedSettingsRetentionStillSettlesTheUndispatchedRun() = runBlocking {
+        val (request, committed) = queuedTurnFixture("one")
+        val dao = persistenceFixture()
+        val repository = createRepository(persistenceOverride = dao)
+        val cancelled = CancellationException("cancelled during retention")
+        coEvery { dao.persistAgentTurn(request) } returns committed
+        var settled = false
+        coEvery { dao.finishQueuedWithFailure("one", AgentRunStatus.CANCELED, any(), any()) } coAnswers {
+            currentCoroutineContext().ensureActive()
+            settled = true
+            true
+        }
+        coEvery { dao.recoveryRun("one") } returns null
+
+        val thrown = runCatching {
+            coroutineScope {
+                val caller = coroutineContext.job
+                coEvery { dao.getChatRoom(7) } answers {
+                    caller.cancel(cancelled)
+                    throw cancelled
+                }
+                repository.persistAgentTurn(request)
+            }
+        }.exceptionOrNull()
+
+        assertTrue(thrown is CancellationException)
+        assertTrue(settled)
+        io.mockk.coVerify(exactly = 1) { dao.persistAgentTurn(any()) }
+    }
+
+    @Test fun queuedCleanupSkipsUncommittedAndDirectTurns() = runBlocking {
+        val (request, committed) = queuedTurnFixture("one")
+        val dao = persistenceFixture()
+        val repository = createRepository(persistenceOverride = dao)
+        val rejected = IllegalStateException("queue order changed")
+        val direct = request.copy(queuedPromptId = null)
+        val retention = IllegalStateException("retention failed")
+        coEvery { dao.persistAgentTurn(request) } throws rejected
+        coEvery { dao.persistAgentTurn(direct) } returns committed
+        coEvery { dao.getChatRoom(7) } throws retention
+
+        assertTrue(runCatching { repository.persistAgentTurn(request) }.exceptionOrNull() === rejected)
+        assertTrue(runCatching { repository.persistAgentTurn(direct) }.exceptionOrNull() === retention)
+        io.mockk.coVerify(exactly = 0) { dao.finishQueuedWithFailure(any(), any(), any(), any()) }
+    }
+
+    private fun queuedTurnFixture(vararg ids: String): Pair<PersistAgentTurnRequest, PersistAgentTurnResult> {
+        val room = ChatRoomV2(id = 7, title = "Queued", enabledPlatform = ids.toList())
+        val user = MessageV2(id = 1, chatId = room.id, content = "Queued question", platformType = null)
+        val drafts = ids.map { AgentRunDraft(it, it, "GROQ", "model", acceptedIntelligenceSettings = AcceptedIntelligenceSettings()) }
+        val request = PersistAgentTurnRequest(room, user, drafts, ids.associateWith { "model" }, queuedPromptId = "pending")
+        val runs = ids.mapIndexed { index, id -> AgentRun(id, room.id, user.id, index + 2, id, "GROQ", "model") }
+        val replies = runs.map { MessageV2(id = it.assistantMessageId, chatId = room.id, content = "", platformType = it.profileUid, currentRunId = it.runId) }
+        return request to PersistAgentTurnResult(room, user, replies, runs)
+    }
 
     @Test fun singleConversationLookupIncludesArchivedRoomsAndPreservesUnsettledSettings() = runBlocking {
         val room = ChatRoomV2(id = 7, title = "Saved", isArchived = true, enabledPlatform = listOf("new"), activePlatform = listOf("new"))

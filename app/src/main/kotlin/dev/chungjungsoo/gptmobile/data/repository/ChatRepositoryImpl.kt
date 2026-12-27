@@ -11874,9 +11874,26 @@ class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun persistAgentTurn(request: PersistAgentTurnRequest): PersistAgentTurnResult {
         val persisted = agentPersistenceDao.persistAgentTurn(request)
-        for (draft in request.runs) {
-            val accepted = draft.acceptedIntelligenceSettings ?: continue
-            persisted.runs.singleOrNull { it.runId == draft.runId }?.let { retainAcceptedIntelligence(it, accepted) }
+        try {
+            for (draft in request.runs) {
+                val accepted = draft.acceptedIntelligenceSettings ?: continue
+                persisted.runs.singleOrNull { it.runId == draft.runId }?.let { retainAcceptedIntelligence(it, accepted) }
+            }
+        } catch (failure: Exception) {
+            if (request.queuedPromptId == null) throw failure
+            // Room already consumed the prompt. The caller has no run IDs until this method returns.
+            withContext(NonCancellable) {
+                val status = if (failure is CancellationException) AgentRunStatus.CANCELED else AgentRunStatus.FAILED
+                val completedAt = currentEpochSeconds()
+                for (run in persisted.runs) {
+                    try {
+                        finishQueuedAgentRun(run.runId, status, completedAt, dev.chungjungsoo.gptmobile.data.agent.QueuedRunFailure.SETTINGS_NOT_RETAINED)
+                    } catch (cleanup: Exception) {
+                        if (cleanup !== failure) failure.addSuppressed(cleanup)
+                    }
+                }
+            }
+            throw failure
         }
         return persisted
     }

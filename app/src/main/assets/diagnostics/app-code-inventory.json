@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c904ef91295e90c21f42ef6437560bc3e3a1e4532b3e1d8c68fa3ce64a702718",
+  "source_digest": "d3716ac0c195ba26e76cda96971f001ca4b1cc43fb75fe2695f70dfa5f3c7705",
   "file_count": 4609,
-  "indexed_line_count": 822452,
+  "indexed_line_count": 822555,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,13 +55,13 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 73,
-      "indexed_line_count": 9430
+      "indexed_line_count": 9470
     },
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 927,
-      "indexed_line_count": 175881
+      "indexed_line_count": 175913
     },
     {
       "id": "accessibility_and_localization",
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 398,
-      "indexed_line_count": 78837
+      "indexed_line_count": 78860
     },
     {
       "id": "agent_tools",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 553,
-      "indexed_line_count": 107750
+      "indexed_line_count": 107758
     },
     {
       "id": "research",
@@ -2509,8 +2509,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/QueuedRunFailure.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "68cda3c46755b51c7c24b7cf4fd7d80732a0fae2e7bb2be766fbde94f90282c2",
-      "indexed_lines": 92
+      "sha256": "8d585c8b1c229b8fae93af4e05371ffff974739c0633dab8eaf97f56d0524039",
+      "indexed_lines": 98
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RecoveryAccessDecision.kt",
@@ -10363,8 +10363,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDesignChecklist.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "c65ea914d86b4afce15d6fb932e12314af74d6472b7a5b02a02e3506b40c9c41",
-      "indexed_lines": 243
+      "sha256": "a0298a1a03181449f0fe509c82d8ea792e83d1937544f386c648bdac5b7687df",
+      "indexed_lines": 251
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDesignVerification.kt",
@@ -16201,8 +16201,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/FollowUpAgentSession.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "af17de3ff4d4463b16a75ce2d2482f1dff4081df7c33717e74f0e30e2623d8c6",
-      "indexed_lines": 160
+      "sha256": "f71185fdc047886eaf07f3b645d00c18a312592abfa427462d53a04ce9ea73bc",
+      "indexed_lines": 200
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/FollowUpContext.kt",
@@ -16593,8 +16593,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "236b7284a8db21fccbe636e29b63d931d531397c8febe2ba8e743cfc324c8cc3",
-      "indexed_lines": 12674
+      "sha256": "c7ae351447aea37ff81dc31e786e4826f4b2e0263cb449327ed1a96b0cf3e13f",
+      "indexed_lines": 12691
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -21367,8 +21367,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ef6b8809a7f18bab0702fb73e003f06bc549a2c2a5528bced42a2e449168ac76",
-      "indexed_lines": 8450
+      "sha256": "96d404bb2c83111028d1a45d5ee54553f40ac637245f907e8be8ec90c62bb38a",
+      "indexed_lines": 8482
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",

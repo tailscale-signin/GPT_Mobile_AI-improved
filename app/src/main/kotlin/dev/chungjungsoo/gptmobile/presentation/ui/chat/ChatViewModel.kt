@@ -1882,18 +1882,32 @@ class ChatViewModel @Inject constructor(
             return
         }
         val room = _chatRoom.value
+        // Native design implementation needs its own tracked user message and approval scope.
+        val implementation = attachments.isEmpty() &&
+            savedStateHandle.get<Boolean>("photoTextOnly") != true &&
+            _chatToolConfig.value.github != null &&
+            dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.implementationCommand(text) != null
+        val designs = if (implementation) currentGitHubDesigns() else emptyMap()
         val target = currentFollowUpTarget(voice)
         val restriction = when {
             room.privacyModeLocked || room.privacyModeEnabled -> PromptDelivery.Restriction.PRIVATE
             attachments.isNotEmpty() -> PromptDelivery.Restriction.ATTACHMENTS
             !featureSettings.value.queuedFollowUps -> PromptDelivery.Restriction.DISABLED
             target == null ||
+                designs.isNotEmpty() ||
                 text.length > 3000 ||
                 CurrentRequestContract.from(text).conversational -> PromptDelivery.Restriction.SEPARATE_TURN
             else -> null
         }
         _draftQuestion.value = null
-        _promptDelivery.value = PromptDelivery(room.id, voice, target, restriction, text, captureSendSelection())
+        val selection = captureSendSelection()
+        val spokenPolicy = voiceReplyPolicy
+        val playback = voicePortuguesePlayback
+        _promptDelivery.value = PromptDelivery(room.id, voice, target, restriction, text) {
+            selection() &&
+                (!implementation || designs == currentGitHubDesigns()) &&
+                (!voice || (voiceReplyPolicy == spokenPolicy && voicePortuguesePlayback == playback))
+        }
     }
 
     internal fun dismissPromptDelivery(choice: PromptDelivery) {
@@ -2021,7 +2035,7 @@ class ChatViewModel @Inject constructor(
             attempt.finish("ROOM_LOAD_FAILED")
             return
         }
-        if (!fromSuggestion && savedStateHandle.get<Boolean>("photoTextOnly") != true && attachments.isEmpty() && handleGitHubDesignCommand(questionText)) {
+        if (!fromSuggestion && savedStateHandle.get<Boolean>("photoTextOnly") != true && attachments.isEmpty() && handleGitHubDesignCommand(questionText, checks.queueRequested)) {
             if (question.text.toString() == questionText) question.clearText()
             attempt.finish("DESIGN_SELECTION")
             return
@@ -2473,7 +2487,16 @@ class ChatViewModel @Inject constructor(
             attempt.finish("VALIDATION_REJECTED")
             return
         }
-        val acceptedProfiles = acceptedTools.combined?.requested?.participantUids ?: oneMessageUid?.let(::listOf) ?: _activePlatformUids.value
+        val members = _activePlatformUids.value
+        val acceptedProfiles = when {
+            acceptedTools.combined != null -> acceptedTools.combined.requested.participantUids
+            oneMessageUid != null -> listOf(oneMessageUid)
+            room.conversationMode == ConversationMode.STANDARD && acceptedTools.github == null && members.size > 1 -> {
+                // Freeze the same broadcast recipients as an immediate send. An entirely paused chat must still wait.
+                members.filterNot { it in _disabledPlatformUids.value }.ifEmpty { members }
+            }
+            else -> members
+        }
         if (attachments.any { it.isChatPhoto() }) {
             val destination = currentPhotoDestination()
             if (!destination.allowPhoto ||
@@ -3235,14 +3258,19 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun handleGitHubDesignCommand(text: String): Boolean {
-        val workspace = chatToolConfig.value.github ?: return false
+    private fun currentGitHubDesigns(): Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection> {
+        val workspace = chatToolConfig.value.github ?: return emptyMap()
         val prefix = "${_chatRoom.value.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
-        val entries = _gitHubDesignStates.value.entries.filter { it.key.startsWith(prefix) }
-        val command = text.trim().trimEnd('.', '!').lowercase()
+        return _gitHubDesignStates.value.filterKeys { it.startsWith(prefix) }
+    }
+
+    private fun handleGitHubDesignCommand(text: String, queueRequested: Boolean): Boolean {
+        val entries = currentGitHubDesigns().entries
+        if (entries.isEmpty()) return false
+        val implementation = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.implementationCommand(text)
         if (entries.size > 1 &&
             (
-                command in setOf("implement everything", "implement all", "implement selected") ||
+                implementation != null ||
                     entries.any { dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.selectionCommand(it.value, text) != null }
                 )
         ) {
@@ -3250,13 +3278,13 @@ class ChatViewModel @Inject constructor(
             return true
         }
         val entry = entries.singleOrNull() ?: return false
-        if (command == "implement selected") {
-            implementGitHubDesign(entry.key, entry.value)
-            return true
-        }
-        if (command in setOf("implement everything", "implement all")) {
-            val all = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.change(entry.value, entry.value.design.features.map { it.id })
-            implementGitHubDesign(entry.key, all)
+        if (implementation != null) {
+            val state = when (implementation) {
+                dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.Implementation.SELECTED -> entry.value
+                dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.Implementation.ALL ->
+                    dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.change(entry.value, entry.value.design.features.map { it.id })
+            }
+            submitGitHubDesign(entry.key, state, queueRequested)
             return true
         }
         val next = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.selectionCommand(entry.value, text) ?: return false
@@ -3305,13 +3333,17 @@ class ChatViewModel @Inject constructor(
     }
 
     internal fun implementGitHubDesign(key: String, state: dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) {
+        submitGitHubDesign(key, state, queueRequested = false)
+    }
+
+    private fun submitGitHubDesign(key: String, state: dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection, queueRequested: Boolean) {
         val room = _chatRoom.value
         val workspace = chatToolConfig.value.github ?: return
         val expectedPrefix = "${room.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
         if (room.id <= 0 || !key.startsWith(expectedPrefix) || state.selected.isEmpty()) return
         val valid = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.change(state, state.selected)
         val request = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.implementationRequest(valid) + "\nDesign tracking: $key"
-        submitOrQueueQuestion(request, emptyList())
+        submitOrQueueQuestion(request, emptyList(), checks = SendChecks(queueRequested = queueRequested))
         saveGitHubDesign(key, valid.copy(submitted = valid.submitted + valid.selected))
     }
 

@@ -147,6 +147,95 @@ class FollowUpStreamingTest {
         }
     }
 
+    @Test fun eligibleWriterCanRedirectWhileWaitingForItsFirstToken() = runTest {
+        val correction = prompt("a", "Actually, compare Canadian prices")
+        val pending = MutableStateFlow(listOf(correction))
+        val inbox = FollowUpInbox(backgroundScope, pending, { true }, {
+            pending.value = emptyList()
+            true
+        }, nowMs = { testScheduler.currentTime })
+        var closed = false
+        val waiting = object : AgentProviderSession {
+            override val supportsIntelligenceRunControl = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                try {
+                    emit(ProviderEvent.RequestConfigured(requestedOutputTokens = 512))
+                    delay(60_000)
+                    emit(ProviderEvent.Failed("Stale request timed out"))
+                } finally {
+                    closed = true
+                }
+            }
+        }
+        val session = FollowUpAgentSession(waiting, inbox) { instruction, draft, _ ->
+            assertTrue(closed)
+            assertTrue(draft.isEmpty())
+            assertTrue(correction.text in instruction)
+            provider {
+                emit(ProviderEvent.TextDelta("Canadian prices"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(FollowUpInbox.GRACE_MS, testScheduler.currentTime)
+        assertEquals("Canadian prices", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertTrue(events.none { it is ProviderEvent.Failed })
+        assertEquals(1, events.count { it == ProviderEvent.Completed })
+    }
+
+    @Test fun controllableWriterWithPendingToolsWaitsForTheToolCall() = runTest {
+        val pending = MutableStateFlow(listOf(prompt("a", "Add citations")))
+        val inbox = FollowUpInbox(backgroundScope, pending, { true }, { true }, nowMs = { testScheduler.currentTime })
+        val call = ProviderEvent.ToolCall("r", "read", JsonObject(emptyMap()))
+        val waiting = object : AgentProviderSession {
+            override val supportsIntelligenceRunControl = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                delay(5000)
+                emit(call)
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = FollowUpAgentSession(waiting, inbox) { _, _, _ -> error("The pending tool must finish first") }
+        val read = AgentToolDefinition("read", "Read source", JsonObject(emptyMap()))
+        val events = session.streamRound(listOf(read), emptyList()).toList()
+        assertEquals(5000L, testScheduler.currentTime)
+        assertEquals(call, events.filterIsInstance<ProviderEvent.ToolCall>().single())
+        inbox.close()
+    }
+
+    @Test fun handoffKeepsReasoningUsageAndStopReasonSeparateFromPrivateWork() = runTest {
+        val pending = MutableStateFlow(listOf(prompt("a", "Include a summary")))
+        val inbox = FollowUpInbox(backgroundScope, pending, { true }, {
+            pending.value = emptyList()
+            true
+        }, nowMs = { testScheduler.currentTime })
+        val advisor = ProviderEvent.Usage(100, 15, 115, invocationId = "private", advisoryRole = "review")
+        val session = FollowUpAgentSession(
+            provider {
+                emit(ProviderEvent.TextDelta("Draft"))
+                emit(ProviderEvent.Usage(10, 2, 12, reasoningTokens = 1, invocationId = "first"))
+                emit(advisor)
+                emit(ProviderEvent.Usage(10, 4, 14, reasoningTokens = 3, invocationId = "first"))
+                delay(60_000)
+            },
+            inbox
+        ) { _, _, _ ->
+            provider {
+                emit(ProviderEvent.Usage(21, 8, 29, reasoningTokens = 5, invocationId = "second"))
+                emit(ProviderEvent.TextDelta("Summary"))
+                emit(ProviderEvent.Usage(invocationId = "second", finishReason = "length"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val usage = session.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.Usage>()
+        assertEquals(advisor, usage.single { it.advisoryRole != null })
+        val public = usage.filter { it.advisoryRole == null }
+        assertEquals(listOf("first", "second"), public.map { it.invocationId })
+        assertEquals(listOf(14, 29), public.map { it.totalTokens })
+        assertEquals(listOf(3, 5), public.map { it.reasoningTokens })
+        assertEquals("length", public.last().finishReason)
+    }
+
     @Test fun userStopWhileStreamingNeverRestartsTheProvider() = runTest {
         val pending = MutableStateFlow(listOf(prompt("a", "More details")))
         val inbox = FollowUpInbox(backgroundScope, pending, { true }, { true }, nowMs = { testScheduler.currentTime })

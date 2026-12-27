@@ -238,6 +238,53 @@ class ChatPromptQueueTest {
         assertTrue(submissions.isEmpty())
     }
 
+    @Test fun queuedVoiceDraftRequiresTheReviewedLanguageAndPlaybackSettings() = runTest(dispatcher) {
+        val queue = mockk<DurablePromptQueue>(relaxed = true)
+        val saved = mutableListOf<PendingPromptPayload>()
+        every { queue.observe(7) } returns flowOf(emptyList())
+        every { queue.gatewayStates } returns MutableStateFlow(emptyMap())
+        every { queue.pausedProfiles(7) } returns emptySet()
+        coEvery { queue.enqueue(7, any(), capture(saved), any()) } returns Unit
+        val model = createViewModel(queue = queue)
+        runCurrent()
+        val draft = "Include the train schedule"
+        model.question.setTextAndPlaceCursorAtEnd(draft)
+        model.requestComposerSend(voice = true)
+        val first = requireNotNull(model.promptDelivery.value)
+        assertTrue(first.canQueue)
+        assertFalse(first.canFollowUp)
+        model.voiceReplyPolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.TRANSLATE_FRENCH
+        model.choosePromptDelivery(first, followUp = false)
+        runCurrent()
+        assertTrue(saved.isEmpty())
+        assertEquals(draft, model.question.text.toString())
+
+        model.voiceReplyPolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.REPLY_EUROPEAN_PORTUGUESE
+        model.requestComposerSend(voice = true)
+        val second = requireNotNull(model.promptDelivery.value)
+        val playback = requireNotNull(
+            dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback.capture(
+                model.voiceReplyPolicy,
+                "portuguese-m1",
+                dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput.SPOKEN,
+                dev.chungjungsoo.gptmobile.data.voice.VoicePortugueseProfile()
+            )
+        )
+        model.voicePortuguesePlayback = playback
+        model.choosePromptDelivery(second, followUp = false)
+        runCurrent()
+        assertTrue(saved.isEmpty())
+        assertTrue(submissions.isEmpty())
+        assertEquals(draft, model.question.text.toString())
+        model.requestComposerSend(voice = true)
+        model.choosePromptDelivery(requireNotNull(model.promptDelivery.value), followUp = false)
+        runCurrent()
+        assertEquals(model.voiceReplyPolicy, saved.single().tools.voiceResponsePolicy)
+        assertEquals(playback, saved.single().tools.voicePortuguesePlayback)
+        assertEquals(null, saved.single().followUpRunId)
+        assertTrue(model.question.text.isEmpty())
+    }
+
     @Test fun changingToTranslationInvalidatesTheVoiceOfferWithoutLosingTheDraft() = runTest(dispatcher) {
         val model = createViewModel()
         runCurrent()
@@ -703,6 +750,45 @@ class ChatPromptQueueTest {
         } finally {
             paletteGate.complete(Unit)
         }
+    }
+
+    @Test
+    fun `durable broadcasts freeze unpaused recipients without changing one-message or fully paused queues`() = runTest(dispatcher) {
+        val queue = mockk<DurablePromptQueue>(relaxed = true)
+        val saved = mutableListOf<PendingPromptPayload>()
+        var paused = emptySet<String>()
+        every { queue.observe(7) } returns flowOf(emptyList())
+        every { queue.gatewayStates } returns MutableStateFlow(emptyMap())
+        every { queue.pausedProfiles(7) } answers { paused }
+        every { queue.setPausedProfiles(7, any()) } answers { paused = secondArg() }
+        coEvery { queue.enqueue(7, any(), capture(saved), any()) } returns Unit
+        val model = createViewModel(queue = queue, availableProfileCount = 2)
+        runCurrent()
+        model.setPlatformMembership("profile-2", true)
+        runCurrent()
+
+        model.togglePlatformDisabled("profile-2")
+        model.question.setTextAndPlaceCursorAtEnd("Send only to the unpaused profile")
+        model.requestComposerSend(false)
+        val offer = requireNotNull(model.promptDelivery.value)
+        assertFalse(offer.canFollowUp)
+        model.choosePromptDelivery(offer, followUp = false)
+        runCurrent()
+        assertEquals(listOf("profile-1"), saved.single().profileUids)
+        assertEquals(null, saved.single().followUpRunId)
+
+        model.togglePlatformDisabled("profile-2")
+        send(model, "Broadcast to both profiles")
+        model.selectNextMessageProfile("profile-2")
+        send(model, "Send to the selected profile once")
+        model.togglePlatformDisabled("profile-1")
+        model.togglePlatformDisabled("profile-2")
+        send(model, "Wait for the paused profiles")
+
+        val members = listOf("profile-1", "profile-2")
+        assertEquals(listOf(listOf("profile-1"), members, listOf("profile-2"), members), saved.map { it.profileUids })
+        assertEquals(members, model.activePlatformUids.value)
+        assertTrue(submissions.isEmpty())
     }
 
     @Test

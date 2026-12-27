@@ -191,51 +191,66 @@ class ToolCatalogSelectorRecoveryTest {
             override val definition = reader("github")
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Local queries must not reach the remote backend")
         }
-        for (effort in IntelligenceEffort.entries + null) {
-            withContext(AcceptedIntelligenceEffortScope(effort)) {
-                val scope = "saved-${effort?.name ?: "legacy"}"
-                val views = GitHubResultViews()
-                val tools = listOf("github_pr", "github_search").map { GitHubOperationTool(it, backend, scope, "${it}__selected", views) }
-                val definitions = tools.map { it.definition }
-                val limits = AgentRunLimits(
-                    maxToolCalls = effort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS,
-                    contextTokens = effort?.budget?.context ?: Int.MAX_VALUE,
-                    githubMode = true
-                )
-                val budget = ToolExecutionBudget(limits)
-                val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, contextCeilingTokens = limits.contextTokens)
-                val selection = Json.parseToJsonElement(
-                    """{"names":["github_pr__selected","github_search__selected"],"action":"saved_query","repository_hint":{"symbols":["Reader"]}}"""
-                ).jsonObject
-                val discovery = budget.bind(catalog.withRunContext(scope)).execute("discover-$scope", selection)
-                assertFalse("$scope $discovery", discovery.isError)
-                assertFalse(discovery.dispatched)
-                val allowed = definitions + catalog.definition
-                for ((index, tool) in tools.withIndex()) {
-                    val name = tool.definition.name
-                    val selected = catalog.selected(allowed)
-                    assertEquals(scope, name, catalog.focusedOperation(selected))
-                    val projected = selected.single { it.name == name }
-                    assertEquals(scope, GitHubActionSchema.project(tool.definition, "saved_query"), projected)
-                    val source = ToolResultContent.Json(JsonArray(List(index + 1) { JsonPrimitive(it) }))
-                    val saved = views.present(scope, tool.operation, name, AgentToolResult("source-$index", source, false))
-                    val page = (saved.content as ToolResultContent.Json).value.jsonObject
-                    val cursor = page.getValue("recovery_call").jsonObject.getValue("arguments").jsonObject
-                    val query = buildJsonObject {
-                        put("path", "")
-                        put("count_only", true)
+        for (githubTask in listOf(false, true)) {
+            for (effort in IntelligenceEffort.entries + null) {
+                withContext(AcceptedIntelligenceEffortScope(effort)) {
+                    val scope = "saved-${effort?.name ?: "legacy"}-${if (githubTask) "verified" else "ordinary"}"
+                    val views = GitHubResultViews()
+                    val tools = listOf("github_pr", "github_search").map { GitHubOperationTool(it, backend, scope, "${it}__selected", views) }
+                    val definitions = tools.map { it.definition }
+                    val limits = AgentRunLimits(
+                        maxToolCalls = effort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS,
+                        contextTokens = effort?.budget?.context ?: Int.MAX_VALUE,
+                        githubTask = githubTask,
+                        githubTaskRequest = "Review the saved pull request and search results".takeIf { githubTask },
+                        githubMode = true
+                    )
+                    val budget = ToolExecutionBudget(limits)
+                    // At Instant, discovery uses the only acquisition slot. Both saved queries must still fit the total allowance.
+                    if (githubTask) budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 0)
+                    val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, contextCeilingTokens = limits.contextTokens)
+                    val selection = Json.parseToJsonElement(
+                        """{"names":["github_pr__selected","github_search__selected"],"action":"saved_query","repository_hint":{"symbols":["Reader"]}}"""
+                    ).jsonObject
+                    val discovery = budget.bind(catalog.withRunContext(scope)).execute("discover-$scope", selection)
+                    assertFalse("$scope $discovery", discovery.isError)
+                    assertFalse(discovery.dispatched)
+                    val allowed = definitions + catalog.definition
+                    for ((index, tool) in tools.withIndex()) {
+                        val name = tool.definition.name
+                        val selected = catalog.selected(allowed)
+                        assertEquals(scope, name, catalog.focusedOperation(selected))
+                        val projected = selected.single { it.name == name }
+                        assertEquals(scope, GitHubActionSchema.project(tool.definition, "saved_query"), projected)
+                        val source = ToolResultContent.Json(JsonArray(List(index + 1) { JsonPrimitive(it) }))
+                        val saved = views.present(scope, tool.operation, name, AgentToolResult("source-$index", source, false))
+                        val page = (saved.content as ToolResultContent.Json).value.jsonObject
+                        val cursor = page.getValue("recovery_call").jsonObject.getValue("arguments").jsonObject
+                        val query = buildJsonObject {
+                            put("path", "")
+                            put("count_only", true)
+                        }
+                        val arguments = JsonObject(cursor + ("view_query" to query))
+                        val reader = budget.bindPresented(tool, projected)
+                        if (githubTask && effort == IntelligenceEffort.INSTANT && index == 1) {
+                            budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 1)
+                            val reserved = reader.execute("reserve-$scope", arguments)
+                            assertEquals("VERIFICATION_RESERVE_REACHED", reserved.errorCode)
+                            assertEquals(2, budget.usedCalls())
+                            budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 0)
+                        }
+                        val result = reader.execute("read-$scope-$index", arguments)
+                        assertFalse("$scope $result", result.isError)
+                        assertTrue(result.sharedResult)
+                        assertFalse(result.dispatched)
+                        val observation = (result.content as ToolResultContent.Json).value.jsonObject.getValue("query_result").jsonObject
+                        assertEquals(scope, JsonPrimitive(index + 1), observation["matched_records"])
+                        catalog.recordObservation(name, result, arguments = arguments)
                     }
-                    val arguments = JsonObject(cursor + ("view_query" to query))
-                    val result = budget.bindPresented(tool, projected).execute("read-$scope-$index", arguments)
-                    assertFalse("$scope $result", result.isError)
-                    assertTrue(result.sharedResult)
-                    assertFalse(result.dispatched)
-                    val observation = (result.content as ToolResultContent.Json).value.jsonObject.getValue("query_result").jsonObject
-                    assertEquals(scope, JsonPrimitive(index + 1), observation["matched_records"])
-                    catalog.recordObservation(name, result, arguments = arguments)
+                    assertEquals(scope, null, catalog.focusedOperation(allowed))
+                    assertEquals(scope, 1 + tools.size, budget.usedCalls())
+                    assertTrue(scope, budget.usedCalls() <= limits.maxToolCalls)
                 }
-                assertEquals(scope, null, catalog.focusedOperation(allowed))
-                assertTrue(scope, budget.usedCalls() <= limits.maxToolCalls)
             }
         }
     }

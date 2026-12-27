@@ -312,6 +312,9 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibrationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubExecutionRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubLogicalContinuationRunnerTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubTaskRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubToolBudgetTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedQuerySelectionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolCatalogSelectorRecoveryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsStressTest' \
@@ -331,6 +334,8 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryGraphSessionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.ProviderContinuationConnectivityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.ProviderConnectivityPreflightTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.ProviderTransportFailureTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecisionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerSavedPageResizeTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedViewRecoveryTest' \

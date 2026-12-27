@@ -1,5 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.network.ProviderConnectivityPendingException
+import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.providerConnectivityWait
+import dev.chungjungsoo.gptmobile.data.network.providerTransportFailureDetails
+import dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -9,7 +14,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -146,10 +153,51 @@ class GitHubLogicalContinuationRunnerTest {
     }
 
     @Test fun reasoningOnlyPartialFailureContinuesOnceFromSavedReads() = runTest {
+        resumeFromSavedRead(null)
+    }
+
+    @Test fun locallyRejectedDnsRoundWaitsOnceWithoutRepeatingTheReadAtEveryEffort() = runTest {
+        for (effort in IntelligenceEffort.entries) {
+            withContext(AcceptedIntelligenceEffortScope(effort)) {
+                resumeFromSavedRead(effort)
+            }
+        }
+    }
+
+    private fun dnsPreflight(): ProviderEvent.Failed {
+        val config = ProviderRequestConfig("https://provider.example/v1", "", profileUid = "profile", lockedModel = "model")
+        val pending = ProviderConnectivityPendingException(dnsRecovery = true, retryAfterMs = 15_000)
+        val wait = requireNotNull(providerConnectivityWait(config, "model", pending, false, false, gate = ResearchConnectivityGate { 0L }))
+        val details = providerTransportFailureDetails(
+            buildJsonObject {
+                put("failed_stage", "provider_admission")
+                put("dispatch_state", "PRECHECK_REJECTED")
+                put("dispatched", false)
+                put("retryable", false)
+                put("waiting_for_connectivity", true)
+                put("retry_after_ms", pending.retryAfterMs)
+            },
+            pending, timing = null, dispatched = false, receivedPayload = false, receivedVisibleText = false,
+            generationCompleted = false, replayAllowed = false, requiresReconciliation = false
+        )
+        val failure = ProviderEvent.Failed("Connectivity precheck", errorCode = wait.category, providerLimit = wait, failureDetails = details)
+        val deferred = failure.copy(providerLimit = wait.copy(retryAt = Long.MAX_VALUE))
+        assertEquals(deferred, GitHubTaskRecovery.afterToolDnsPreflight(deferred, checkpointContext))
+        return failure
+    }
+
+    private val checkpointContext = buildJsonObject {
+        put("profile_uid", "profile")
+        put("model", "model")
+        put("task_binding", "b".repeat(64))
+    }
+
+    private suspend fun TestScope.resumeFromSavedRead(dnsEffort: IntelligenceEffort?) {
         var reads = 0
         var requests = 0
         var waits = 0
         var reopens = 0
+        var blockedAt = 0L
         var checkpoint: JsonObject? = null
         val tool = object : AgentTool {
             override val definition = AgentToolDefinition("github_read", "Read", JsonObject(emptyMap()))
@@ -166,18 +214,22 @@ class GitHubLogicalContinuationRunnerTest {
                     emit(ProviderEvent.ToolCall("read-once", tool.definition.name, JsonObject(emptyMap())))
                     emit(ProviderEvent.Completed)
                 } else {
-                    // An ordinary post-tool round still belongs to this provider.
-                    // Its reasoning-only interruption creates the recovery boundary.
                     assertEquals(2, requests)
                     assertEquals(1, reads)
                     assertSavedRead(exchanges)
-                    emit(ProviderEvent.ThinkingDelta("Unpublished reasoning"))
-                    emit(interrupted())
+                    if (dnsEffort == null) {
+                        emit(ProviderEvent.ThinkingDelta("Unpublished reasoning"))
+                        emit(interrupted())
+                    } else {
+                        blockedAt = testScheduler.currentTime
+                        emit(dnsPreflight())
+                    }
                 }
             }
         }
-        val session = GitHubOutputContinuationSession(provider, recoveryRevision = "run", readCheckpoint = { checkpoint }, saveCheckpoint = { checkpoint = it }, awaitConnectivity = {
+        val session = GitHubOutputContinuationSession(provider, recoveryRevision = "run", checkpointContext = checkpointContext, readCheckpoint = { checkpoint }, saveCheckpoint = { checkpoint = it }, awaitConnectivity = {
             waits++
+            if (dnsEffort != null) assertEquals(15_000L, testScheduler.currentTime - blockedAt)
             true
         }) { draft, retained, _ ->
             reopens++
@@ -196,7 +248,13 @@ class GitHubLogicalContinuationRunnerTest {
                 }
             }
         }
-        val events = AgentRunner(AgentRunLimits(githubTask = true)).run(session, listOf(tool)).toList()
+        val limits = AgentRunLimits(
+            githubTask = true,
+            githubMode = dnsEffort != null,
+            maxToolCalls = dnsEffort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS,
+            contextTokens = dnsEffort?.budget?.context ?: Int.MAX_VALUE
+        )
+        val events = AgentRunner(limits).run(session, listOf(tool)).toList()
         assertEquals(1, reads)
         assertEquals(3, requests)
         assertEquals(1, waits)

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "82ee7fa4ae93bafaea3f6d48c73088fa9b3e64fa8c5805e5a87179e71a8ac97a",
+  "source_digest": "87a17237a554cc1aa43f1ebef2559f08df3dff90e8109fb7e4cd4ecd53589c68",
   "file_count": 4501,
-  "indexed_line_count": 795620,
+  "indexed_line_count": 795659,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 395,
-      "indexed_line_count": 77843
+      "indexed_line_count": 77848
     },
     {
       "id": "agent_tools",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 449,
-      "indexed_line_count": 134058
+      "indexed_line_count": 134092
     },
     {
       "id": "authentication_service",
@@ -2999,8 +2999,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "6544056b9dfa09f91a4e57ba4a9bf6e2987fe3214620f1ca8352a18b30c89a22",
-      "indexed_lines": 1224
+      "sha256": "a5638ee98f72020414a36a45038a374a93d280587590b2414d67253ea24da462",
+      "indexed_lines": 1229
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
@@ -29438,8 +29438,8 @@
       "path": "gateway/v14/code_graph/jvm_index_wire.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "2db7ddd629bbe5c65ad570b5d6ce59257d14cd39c6b8bca635d67003b256b95b",
-      "indexed_lines": 158
+      "sha256": "d4272ecca50c4ef2f4103e9c2dd12f1fef3a1fda0d854013c3a995d5e2baebb4",
+      "indexed_lines": 192
     },
     {
       "path": "gateway/v14/code_graph/jvm_origin.py",

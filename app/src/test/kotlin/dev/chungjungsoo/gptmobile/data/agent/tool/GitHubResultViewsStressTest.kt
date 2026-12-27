@@ -69,42 +69,53 @@ class GitHubResultViewsStressTest {
             put("commit_sha", head)
             put("ranges", JsonArray(listOf(source)))
         }
-        for (effort in IntelligenceEffort.entries + null) {
-            withContext(AcceptedIntelligenceEffortScope(effort)) {
-                val scope = "precheck-${effort?.name ?: "legacy"}"
-                var prechecks = 0
-                val backend = object : AgentTool {
-                    override val definition = AgentToolDefinition("github", "Pinned tree", buildJsonObject {})
-                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
-                        prechecks++
-                        assertEquals(JsonPrimitive("read_ranges"), arguments["action"])
-                        val path = arguments.getValue("ranges").jsonArray.single().jsonObject.getValue("path").jsonPrimitive.content
-                        assertEquals("config/build.json", path)
-                        return try {
-                            GitHubPinnedPathResolver.resolve(path, emptyMap(), head, treeComplete = false)
-                            error("No file was observed")
-                        } catch (failure: GitHubReadValidation) {
-                            AgentToolResult(callId, ToolResultContent.Json(failure.details), true, errorCode = failure.code, dispatched = false)
+        for (githubTask in listOf(false, true)) {
+            for (effort in IntelligenceEffort.entries + null) {
+                withContext(AcceptedIntelligenceEffortScope(effort)) {
+                    val scope = "precheck-${effort?.name ?: "legacy"}-${if (githubTask) "verified" else "ordinary"}"
+                    var prechecks = 0
+                    val backend = object : AgentTool {
+                        override val definition = AgentToolDefinition("github", "Pinned tree", buildJsonObject {})
+                        override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                            prechecks++
+                            assertEquals(JsonPrimitive("read_ranges"), arguments["action"])
+                            val path = arguments.getValue("ranges").jsonArray.single().jsonObject.getValue("path").jsonPrimitive.content
+                            assertEquals("config/build.json", path)
+                            return try {
+                                GitHubPinnedPathResolver.resolve(path, emptyMap(), head, treeComplete = false)
+                                error("No file was observed")
+                            } catch (failure: GitHubReadValidation) {
+                                AgentToolResult(callId, ToolResultContent.Json(failure.details), true, errorCode = failure.code, dispatched = false)
+                            }
                         }
                     }
+                    val views = GitHubResultViews(pageBytes = (effort?.budget?.output ?: 8192).coerceAtLeast(2048))
+                    val read = GitHubOperationTool("github_read", backend, scope, "github_read__selected", views)
+                    val limits = AgentRunLimits(
+                        maxToolCalls = effort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS,
+                        contextTokens = effort?.budget?.context ?: Int.MAX_VALUE,
+                        githubTask = githubTask,
+                        githubTaskRequest = "Review the source referenced by this CI failure".takeIf { githubTask },
+                        githubMode = true
+                    )
+                    val budget = ToolExecutionBudget(limits)
+                    if (githubTask) budget.updateVerificationBudget(pendingCriteria = 1, cleanupReserve = 0)
+                    val result = budget.bind(read).execute(scope, request)
+                    assertEquals(scope, 1, budget.usedCalls())
+                    assertEquals(scope, 1, prechecks)
+                    assertEquals(scope, "GITHUB_TREE_INCOMPLETE", result.errorCode)
+                    assertFalse(result.dispatched)
+                    val page = data(result)
+                    assertFalse("source_recovery_call" in page || "recovery_call" in page)
+                    val failure = page.getValue("data").jsonObject
+                    assertEquals(JsonPrimitive(false), failure["retry_unchanged"])
+                    val correction = failure.getValue("corrective_actions").jsonArray.first().jsonObject
+                    assertEquals(JsonPrimitive("github_search__selected"), correction["tool"])
+                    val arguments = correction.getValue("arguments").jsonObject
+                    assertEquals(JsonPrimitive(head), arguments["commit_sha"])
+                    assertEquals(JsonPrimitive("build.json"), arguments["query"])
+                    assertTrue(ToolArgumentValidator.errors(arguments, GitHubOperationTool.definition("github_search").inputSchema).isEmpty())
                 }
-                val views = GitHubResultViews(pageBytes = (effort?.budget?.output ?: 8192).coerceAtLeast(2048))
-                val read = GitHubOperationTool("github_read", backend, scope, "github_read__selected", views)
-                val limits = AgentRunLimits(maxToolCalls = effort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS, githubMode = true)
-                val result = ToolExecutionBudget(limits).bind(read).execute(scope, request)
-                assertEquals(scope, 1, prechecks)
-                assertEquals(scope, "GITHUB_TREE_INCOMPLETE", result.errorCode)
-                assertFalse(result.dispatched)
-                val page = data(result)
-                assertFalse("source_recovery_call" in page || "recovery_call" in page)
-                val failure = page.getValue("data").jsonObject
-                assertEquals(JsonPrimitive(false), failure["retry_unchanged"])
-                val correction = failure.getValue("corrective_actions").jsonArray.first().jsonObject
-                assertEquals(JsonPrimitive("github_search__selected"), correction["tool"])
-                val arguments = correction.getValue("arguments").jsonObject
-                assertEquals(JsonPrimitive(head), arguments["commit_sha"])
-                assertEquals(JsonPrimitive("build.json"), arguments["query"])
-                assertTrue(ToolArgumentValidator.errors(arguments, GitHubOperationTool.definition("github_search").inputSchema).isEmpty())
             }
         }
     }

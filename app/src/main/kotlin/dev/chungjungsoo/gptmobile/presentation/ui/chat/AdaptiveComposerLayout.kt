@@ -54,17 +54,24 @@ internal fun AdaptiveComposerLayout(
             modifier = Modifier.fillMaxWidth().clipToBounds()
         ) { nodes, constraints ->
             val controls = nodes[1].measure(Constraints.fixedWidth(constraints.maxWidth))
+            val textTop = 12.dp.roundToPx()
+            val textGap = 8.dp.roundToPx()
+            // A header, voice controls and the IME can leave less space than the window
+            // estimate. Keep actions beside the editor when a second row cannot fit.
+            val expandedEditorBudget = constraints.maxHeight - controls.height - textTop - textGap
+            val canExpand = expandedEditorBudget >= lineHeight
+            val compactTextTop = ((constraints.maxHeight - lineHeight) / 2).coerceIn(0, textTop)
             val geometry = composerGeometry(
                 width = constraints.maxWidth,
-                progress = progress,
+                progress = if (canExpand) progress else 0f,
                 lineHeight = lineHeight,
-                expandedTextHeight = textHeight.roundToPx().coerceAtLeast(lineHeight),
+                expandedTextHeight = textHeight.roundToPx().coerceIn(lineHeight, expandedEditorBudget.coerceAtLeast(lineHeight)),
                 controlsHeight = controls.height,
                 inset = 16.dp.roundToPx(),
                 compactLeading = (if (attachmentsEnabled) 64.dp else 16.dp).roundToPx() + if (webSearchEnabled) 48.dp.roundToPx() else 0,
                 compactTrailing = 64.dp.roundToPx() + extraTrailingWidth,
-                textTop = 12.dp.roundToPx(),
-                textGap = 8.dp.roundToPx()
+                textTop = if (canExpand) textTop else compactTextTop,
+                textGap = textGap
             )
             val field = nodes[0].measure(Constraints.fixed(geometry.editorWidth, geometry.editorHeight))
             layout(constraints.maxWidth, constraints.constrainHeight(geometry.height)) {

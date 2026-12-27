@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -16,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
@@ -30,6 +33,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.AdaptiveComposerLayout
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerOverlayAnchor
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshComposerControl
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.trackComposerAnchor
@@ -63,7 +67,7 @@ class MeshQuickPopupTest {
     private lateinit var session: MeshSession
     private lateinit var root: File
 
-    private fun mount(privateChat: Boolean = false, blocked: Boolean = false, compact: Boolean = false, onConcept: ((String) -> Unit)? = null) {
+    private fun mount(privateChat: Boolean = false, blocked: Boolean = false, compact: Boolean = false, onConcept: ((String) -> Unit)? = null, constrainedComposer: Boolean = false) {
         val app = ApplicationProvider.getApplicationContext<Context>()
         root = File(app.cacheDir, "quick-" + UUID.randomUUID())
         val library = MeshLibrary(root)
@@ -88,12 +92,29 @@ class MeshQuickPopupTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, text)) {
                 MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF8EE8DD), surface = Color(0xFF040A0E))) {
                     Box(Modifier.fillMaxSize(), contentAlignment = if (compact) Alignment.TopCenter else Alignment.BottomCenter) {
+                        val prompt = "A brass camera"
+                        val cube: @Composable () -> Unit = {
+                            MeshComposerControl(anchor, session, 0, { paused++ }) { target ->
+                                session.review(MeshDraft(prompt, composer = true), target)
+                            }
+                        }
                         Box(
-                            Modifier.padding(16.dp).fillMaxWidth().height(64.dp).trackComposerAnchor(anchor),
+                            Modifier.padding(16.dp).fillMaxWidth().height(if (constrainedComposer) 56.dp else 64.dp).trackComposerAnchor(anchor),
                             contentAlignment = Alignment.CenterEnd
                         ) {
-                            MeshComposerControl(anchor, session, 0, { paused++ }) { target ->
-                                session.review(MeshDraft("A brass camera", composer = true), target)
+                            if (constrainedComposer) {
+                                AdaptiveComposerLayout(
+                                    progress = 1f,
+                                    text = prompt,
+                                    textStyle = MaterialTheme.typography.bodyLarge,
+                                    maxHeight = 180.dp,
+                                    attachmentsEnabled = true,
+                                    extraTrailingWidth = with(LocalDensity.current) { 44.dp.roundToPx() },
+                                    editor = { Text(prompt, style = MaterialTheme.typography.bodyLarge) },
+                                    actions = { Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.CenterEnd) { cube() } }
+                                )
+                            } else {
+                                cube()
                             }
                         }
                         MeshStudio(session, onConcept = onConcept)
@@ -101,7 +122,7 @@ class MeshQuickPopupTest {
                 }
             }
         }
-        open()
+        if (!constrainedComposer) open()
     }
 
     private fun open() {
@@ -145,6 +166,17 @@ class MeshQuickPopupTest {
         assertEquals(2048, draft.options.texture)
         assertFalse(draft.options.pbr)
         assertEquals(3, paused)
+        assertTrue(probes.isEmpty())
+        assertEquals(0, jobs)
+    }
+
+    @Test fun focusedComposerWithKeyboardSizedSpaceKeepsCubeTouchable() {
+        mount(compact = true, constrainedComposer = true)
+        compose.onNodeWithTag("mesh.open").assertIsDisplayed().assertHeightIsAtLeast(44.dp).performTouchInput { click() }
+        compose.onNodeWithTag("mesh.quick.panel").assertIsDisplayed()
+        tap("review")
+        compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
+        assertEquals("A brass camera", session.draft?.text)
         assertTrue(probes.isEmpty())
         assertEquals(0, jobs)
     }

@@ -586,7 +586,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/StartupRecoveryGate.kt":"793e7e965805e6570a4d1a1e01147b02d725515c",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationGraph.kt":"dc3fbac5b74714cda9207ed4517f09fbeba6675e",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/service/BenchmarkForegroundService.kt":"ae06efe53f7d6572f519d7c8017840d26e187734",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveComposerLayout.kt":"846b393faec662a341fc2535652b20acaed167d4",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveComposerLayout.kt":"3b820bbe26f2dc88cf0f8e97233ba16dadb8befb",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt":"f0aa3bf2fbc1d3f38b585daaf9ea54c34939f0f6",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetVisuals.kt":"af02c1bf130031d935920765ad11cd2d0d65afc1",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt":"a342516c1a0d21b749da0fc67b20871abe6199fc",

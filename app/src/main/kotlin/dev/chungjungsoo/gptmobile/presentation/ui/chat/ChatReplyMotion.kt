@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -26,14 +27,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
@@ -44,10 +48,13 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -94,28 +101,48 @@ internal fun Modifier.chatAnswerFeedback(): Modifier {
     }
 }
 
-@Composable
-private fun ReplyElapsed(timing: GenerationTiming?, running: Boolean) {
-    val seconds = when {
-        timing == null -> null
-        timing.completedAt != null -> timing.completedAt - timing.startedAt
-        running -> {
-            val now by produceState(System.currentTimeMillis() / 1000L, timing.startedAt) {
-                while (true) {
-                    value = System.currentTimeMillis() / 1000L
-                    delay(1000L)
-                }
-            }
-            now - timing.startedAt
+internal const val REPLY_DURATION_MILLIS = 1_000
+internal const val REPLY_DURATION_ALPHA = .4f
+
+private fun Modifier.toggleReplyDuration(shown: MutableState<Boolean>?, summary: Boolean): Modifier {
+    if (shown == null) return this
+    return semantics {
+        onClick(if (shown.value) "Hide response duration" else "Show response duration") {
+            shown.value = !shown.value
+            true
         }
-        else -> null
+    }.pointerInput(shown, summary) {
+        detectMessageTaps(consumeUp = summary) { shown.value = !shown.value }
     }
-    Text(
-        text = seconds?.let(::workedTimeText) ?: "Time unavailable",
-        modifier = Modifier.testTag("response_elapsed"),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .4f)
-    )
+}
+
+/** Keep the existing line above the icon stable. A hidden reply has no timer or accessibility node. */
+@Composable
+private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boolean) {
+    val style = MaterialTheme.typography.labelSmall
+    val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
+    val duration = if (motion) REPLY_DURATION_MILLIS else 0
+    Box(Modifier.fillMaxWidth().height(lineHeight).clipToBounds()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(duration, easing = LinearEasing)) + slideInVertically(tween(duration, easing = LinearEasing)) { it },
+            exit = fadeOut(tween(duration, easing = LinearEasing)) + slideOutVertically(tween(duration, easing = LinearEasing)) { it }
+        ) {
+            val end = timing.completedAt ?: produceState(System.currentTimeMillis() / 1000L, timing.startedAt) {
+                while (true) {
+                    delay(1000L)
+                    value = System.currentTimeMillis() / 1000L
+                }
+            }.value
+            Text(
+                text = workedTimeText(end - timing.startedAt),
+                modifier = Modifier.testTag("response_elapsed"),
+                style = style,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = REPLY_DURATION_ALPHA)
+            )
+        }
+    }
 }
 
 @Composable
@@ -240,6 +267,11 @@ internal fun ChatReplyPresentation(
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
     val controls = LocalChatControlsVisible.current
     val session = remember(identity, input.privateChat, input.privateValues) { ReplyPreviewSession() }
+    // Toolbars may be pinned or absent during generation. Do not restore this toggle across replies.
+    val available = timing?.takeIf { it.completedAt != null || running }
+    val elapsed = remember(session, available != null) { mutableStateOf(false) }
+    val tap = elapsed.takeIf { available != null && LocalResponseHighlights.current?.editing != true }
+    val summaryTap = Modifier.toggleReplyDuration(tap, summary = true)
     val projected = combined ?: run {
         val projector = remember(session) { PreviewTaskProjector() }
         remember(input, projector) { projector.project(input) }
@@ -265,7 +297,9 @@ internal fun ChatReplyPresentation(
     val history = if (projected.groups.isNotEmpty()) projected else outgoing
     val hasHistory = delivered && history != null && history.groups.isNotEmpty()
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-        ReplyElapsed(timing, running)
+        if (available != null) {
+            key(session) { ReplyElapsed(available, elapsed.value, motion && animate) }
+        }
         ReplyIconRow(
             icon,
             running && !LocalChatProgressInHeader.current && !LocalUniversalProgressInHeader.current,
@@ -285,7 +319,8 @@ internal fun ChatReplyPresentation(
                     events,
                     animate,
                     if (merging) Modifier.mergePreview(merge) else Modifier,
-                    visible.opening
+                    visible.opening,
+                    summaryModifier = if (merging) Modifier else summaryTap
                 )
             } else if (hasHistory) {
                 val duration = if (motion) 300 else 0
@@ -294,7 +329,7 @@ internal fun ChatReplyPresentation(
                     enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
                     exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) + fadeOut(tween(duration))
                 ) {
-                    PreviewTaskGroups(history.groups, events, false, opening = history.opening, history = true)
+                    PreviewTaskGroups(history.groups, events, false, opening = history.opening, history = true, summaryModifier = summaryTap)
                 }
             }
         }
@@ -306,7 +341,7 @@ internal fun ChatReplyPresentation(
     }
     // Keep the answer mounted throughout the transition, including any existing selection.
     val entry = if (merging && !streamed) Modifier.graphicsLayer { alpha = answerEntryAlpha(merge.value) } else Modifier
-    Box(Modifier.fillMaxWidth().then(entry)) {
+    Box(Modifier.fillMaxWidth().then(entry).toggleReplyDuration(tap, summary = false)) {
         CompositionLocalProvider(LocalGhostDelivery provides delivery, content = answer)
     }
 }

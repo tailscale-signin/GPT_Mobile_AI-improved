@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
 import dev.chungjungsoo.gptmobile.presentation.theme.contrastRatio
 import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
@@ -19,16 +18,14 @@ class PreviewTaskMotionTest {
         assertEquals(4800L, PREVIEW_ROTATION_MILLIS)
         assertEquals(2400L, PREVIEW_PULSE_MILLIS)
         assertEquals(300L, PREVIEW_PULSE_OFFSET_MILLIS)
-        assertEquals(1800L, PREVIEW_DOTS_MILLIS)
         assertEquals(1000, PREVIEW_SETTLE_MILLIS)
-        assertEquals(0.40f, PREVIEW_SETTLED_ALPHA, 0f)
         assertEquals(450, PREVIEW_SHEET_OPEN_MILLIS)
         assertEquals(300, PREVIEW_SHEET_CLOSE_MILLIS)
         assertTrue(PREVIEW_SHEET_DEFAULT in 0.45f..0.48f)
         assertTrue(PREVIEW_SHEET_EXPANDED in 0.85f..0.90f)
     }
 
-    @Test fun oneContinuousSweepWrapsOutsideTheIconAndDots() {
+    @Test fun oneContinuousSweepWrapsOutsideTheActiveText() {
         assertEquals(0f, previewGradientPhase(0), 0f)
         assertEquals(0.5f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS / 2), 0.01f)
         assertEquals(0f, previewGradientPhase(PREVIEW_GRADIENT_MILLIS), 0f)
@@ -59,10 +56,18 @@ class PreviewTaskMotionTest {
         for (millis in 0L..30_000L step 16L) assertTrue(abs(previewSquareShift(millis + 16) - previewSquareShift(millis)) < 0.05f)
     }
 
-    @Test fun dotsFadeInSequenceAndNeverDisappear() {
-        for (millis in 0L..PREVIEW_DOTS_MILLIS step 50L) for (index in 0 until 3) assertTrue(previewDotAlpha(millis, index) in 0.27f..1f)
-        assertEquals(previewDotAlpha(400, 0), previewDotAlpha(700, 1), 0.001f)
-        assertNotEquals(previewDotAlpha(400, 0), previewDotAlpha(400, 1), 0.05f)
+    @Test fun customBackgroundsKeepNeutralLabelsReadableAndSummariesOpaque() {
+        for (level in 0..255) {
+            val background = Color(level, level, level)
+            val summary = previewSummaryInk(background)
+            val settled = previewSettledInk(background)
+            assertTrue(summary == Color.White || summary == Color.Black)
+            assertTrue(contrastRatio(summary, background) >= 4.5)
+            assertTrue(contrastRatio(settled, background) >= 4.5)
+            assertEquals(1f, settled.alpha, 0f)
+            assertEquals(settled.red, settled.green, 0.005f)
+            assertEquals(settled.green, settled.blue, 0.005f)
+        }
     }
 
     @Test fun gradientColoursStayReadableOnEveryBackground() {
@@ -89,7 +94,7 @@ class PreviewTaskMotionTest {
         }
     }
 
-    @Test fun everyBuiltInThemeHasAnOpaqueGradientAndLightlyTintedFinish() {
+    @Test fun everyBuiltInThemeHasAnOpaqueGradientNeutralLabelsAndFullContrastSummaries() {
         for (theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark + dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.light) {
             val dark = theme in dev.chungjungsoo.gptmobile.data.dto.NexusPalettes.dark
             val scheme = resolveThemeColorScheme(dev.chungjungsoo.gptmobile.data.model.DynamicTheme.OFF, dark, null, theme.palette)
@@ -99,9 +104,13 @@ class PreviewTaskMotionTest {
             assertTrue(theme.name, contrastRatio(highlight, scheme.background) >= 4.5)
             assertEquals(theme.name, 1f, accent.alpha, 0f)
             assertEquals(theme.name, 1f, highlight.alpha, 0f)
-            val settled = previewSettled(scheme.onBackground, accent)
-            assertEquals(theme.name, lerp(scheme.onBackground, accent, 0.16f), settled)
-            assertTrue("Unfaded ink must stay readable", contrastRatio(settled, scheme.background) >= 4.5)
+            val settled = previewSettledInk(scheme.background)
+            val summary = previewSummaryInk(scheme.background)
+            assertEquals(theme.name, if (dark) Color.White else Color.Black, summary)
+            assertNotEquals(theme.name, summary, settled)
+            assertEquals(settled.red, settled.green, 0f)
+            assertEquals(settled.green, settled.blue, 0f)
+            assertTrue(theme.name, contrastRatio(settled, scheme.background) >= 4.5)
         }
     }
 
@@ -110,7 +119,7 @@ class PreviewTaskMotionTest {
             val accent = previewAccent(Color(0x338EE8DD), text, background)
             assertEquals(1f, accent.alpha, 0f)
             assertEquals(1f, previewHighlight(accent, text, background).alpha, 0f)
-            assertEquals(1f, previewSettled(text, accent).alpha, 0f)
+            assertEquals(1f, previewSettledInk(background).alpha, 0f)
             assertTrue(contrastRatio(accent, background) >= 4.5)
         }
     }

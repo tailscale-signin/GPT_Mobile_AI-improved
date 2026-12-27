@@ -53,13 +53,13 @@ The mapping is an exhaustive `when`, so a new operation without an icon does not
 
 | Part | Value |
 |---|---|
-| Gradient | A fully opaque band of the theme colour travels from icon to text to dots in 1,933 ms. The brush is 2.5 times the line width and wraps offscreen |
-| Squares | Turn in 4,800 ms, pulse in 2,400 ms, each 300 ms after the last, in a fixed 18 dp box |
-| Dots | 1,800 ms, fixed width |
+| Gradient | The most recent live task has a theme-coloured sweep across its text every 1,933 ms. The brush is 2.5 times the text width and wraps offscreen |
+| Icons and dots | The operation icon and the dots stay still in the task list. The whole row remains tappable without a trailing arrow |
 | Text change | A single text node stays opaque. Faster updates skip to the newest text after 650 ms |
-| Finished | When the next line becomes active, the previous row and its summary fade to 40% opacity in 1,000 ms. The settled colour mixes 16% accent into the text colour |
+| Finished | The previous activity label settles to neutral grey. Opening paragraphs and summaries remain fully opaque in live and restored history, white on dark backgrounds and black on light ones |
 | Answer delivery | The preview and summaries slide down and fade out together. The space closes within 1,000 ms. Already visible answer text keeps its brightness |
-| Reply controls | A tap reveals the upper history button and lower toolbar over 1,500 ms. The button restores public steps independently of diagnostics. Elapsed time stays above the icon |
+| Reply controls | A tap reveals the upper history button and lower toolbar over 1,500 ms. The button restores public steps independently of diagnostics. The preparation label appears only in debug mode |
+| Elapsed time | The duration starts hidden for every reply. A tap on an answer or a summary slides the theme-coloured time up one line above the icon, fading from 0 to 40% over 1,000 ms. A second tap reverses the effect. A summary tap keeps history open |
 | Tap feedback | The prompt face or answer text reaches the theme accent in 90 ms and fades back by 250 ms. The prompt timestamp slides in from above |
 | Timeline sheet | Opens in 450 ms to 47% of the screen, expands to 88%, closes in 300 ms |
 
@@ -67,7 +67,7 @@ One frame clock drives a feed, and each part derives its own phase from it. The 
 drawing, so a frame does not recompose text. It stops when no task is live, when the rows leave the
 screen, when the app is in the background and with reduced motion. It continues from the same phase.
 While the app is short of frames it redraws every 50 ms instead of stopping, and without motion the
-gradient stays visible at a fixed place.
+active text keeps a solid accent. Reduced motion also makes the duration toggle instant.
 
 ### 3.4 Timeline
 

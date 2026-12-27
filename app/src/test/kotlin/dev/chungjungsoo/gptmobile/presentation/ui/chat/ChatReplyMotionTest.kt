@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,10 +16,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
@@ -77,6 +80,8 @@ class ChatReplyMotionTest {
     private var completed by mutableStateOf(false)
     private var delivered by mutableStateOf(false)
     private var controls by mutableStateOf(false)
+    private var replyId by mutableStateOf("r")
+    private var timing by mutableStateOf<GenerationTiming?>(GenerationTiming(100, 108))
 
     // Android measures the collapsing preview and the incoming history outside the
     // animation clock. Let the host lay out each frame before sampling its bounds.
@@ -88,7 +93,7 @@ class ChatReplyMotionTest {
         }
     }
 
-    private fun showReply(motion: Boolean = true) {
+    private fun showReply(motion: Boolean = true, withToolbar: Boolean = false) {
         val summary = PreviewSummary("summary", "step", "Checked the saved results.", emptyList(), "public")
         val group = PreviewTaskGroup(
             "step", "r", "Checking results", null, PreviewOperation.THINKING, null,
@@ -97,33 +102,40 @@ class ChatReplyMotionTest {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalChatControlsVisible provides controls, LocalReadingMotionEnabled provides motion) {
-                    Column {
-                        ChatReplyPresentation(
-                            identity = "r",
-                            input = PreviewTaskInput(
-                                "r",
-                                emptyList(),
-                                emptyList(),
-                                runStatus = if (completed) AgentRunStatus.COMPLETED else AgentRunStatus.RUNNING,
-                                active = !completed,
-                                answerVisible = delivered
-                            ),
-                            combined = if (completed && !delivered) PreviewTaskFeed.EMPTY else PreviewTaskFeed(listOf(group)),
-                            events = emptyList(),
-                            timing = GenerationTiming(100, 108),
-                            delivered = delivered,
-                            pending = !completed,
-                            running = !completed,
-                            animate = true,
-                            hasError = false,
-                            showOutcome = false,
-                            diagnostics = false,
-                            debugExpanded = false,
-                            onDebugChange = { error("Preview history must not open diagnostics") },
-                            icon = { Box(Modifier.size(40.dp).testTag("glyph")) }
-                        ) {
-                            if (delivered) Text("Final answer", Modifier.testTag("answer"))
+                    val reply: @Composable () -> Unit = {
+                        Column {
+                            ChatReplyPresentation(
+                                identity = replyId,
+                                input = PreviewTaskInput(
+                                    "r",
+                                    emptyList(),
+                                    emptyList(),
+                                    runStatus = if (completed) AgentRunStatus.COMPLETED else AgentRunStatus.RUNNING,
+                                    active = !completed,
+                                    answerVisible = delivered
+                                ),
+                                combined = if (completed && !delivered) PreviewTaskFeed.EMPTY else PreviewTaskFeed(listOf(group)),
+                                events = emptyList(),
+                                timing = timing,
+                                delivered = delivered,
+                                pending = !completed,
+                                running = !completed,
+                                animate = true,
+                                hasError = false,
+                                showOutcome = false,
+                                diagnostics = false,
+                                debugExpanded = false,
+                                onDebugChange = { error("Preview history must not open diagnostics") },
+                                icon = { Box(Modifier.size(40.dp).testTag("glyph")) }
+                            ) {
+                                if (delivered) Text("Final answer", Modifier.testTag("answer"))
+                            }
                         }
+                    }
+                    if (withToolbar) {
+                        ResponseActionHost(replyId, emptyList(), null, allowHighlight = false, timestamp = "12:00", reserveToolbar = true, content = reply)
+                    } else {
+                        reply()
                     }
                 }
             }
@@ -134,8 +146,7 @@ class ChatReplyMotionTest {
         compose.mainClock.autoAdvance = false
         showReply()
         fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
-        assertTrue(bounds("response_elapsed").bottom <= bounds("glyph").top)
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
         compose.onNodeWithTag("reply_preview_toggle").assertDoesNotExist()
         compose.runOnIdle { completed = true }
         advanceFrames(100)
@@ -159,7 +170,91 @@ class ChatReplyMotionTest {
         compose.onNodeWithText("Final answer").assertIsDisplayed()
         compose.runOnIdle { controls = false }
         compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+    }
+
+    @Test fun summaryRaisesDurationAndSecondTapReversesWithoutMovingContent() {
+        compose.mainClock.autoAdvance = false
+        showReply()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        fun tap() = compose.onNodeWithTag("preview_task_summary").performTouchInput { click() }
+        val origin = bounds("glyph") to bounds("preview_task_summary")
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        assertEquals(1_000, REPLY_DURATION_MILLIS)
+        assertEquals(.4f, REPLY_DURATION_ALPHA, 0f)
+        tap()
+        advanceFrames(400)
+        val rising = bounds("response_elapsed")
+        advanceFrames(700)
         compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
+        val shown = bounds("response_elapsed")
+        assertTrue(rising.top > shown.top)
+        assertTrue(shown.bottom <= bounds("glyph").top)
+        assertEquals(origin, bounds("glyph") to bounds("preview_task_summary"))
+        tap()
+        advanceFrames(400)
+        assertTrue(bounds("response_elapsed").top > shown.top)
+        advanceFrames(700)
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        assertEquals(origin, bounds("glyph") to bounds("preview_task_summary"))
+    }
+
+    @Test fun answerAndHistoryShareOnlyTheirOwnDurationEvenWithControlsPinned() {
+        completed = true
+        delivered = true
+        controls = true
+        showReply(motion = false)
+        fun tapAnswer() = compose.onNodeWithTag("answer").performTouchInput { click() }
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        tapAnswer()
+        compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
+        compose.onNodeWithTag("reply_preview_toggle").performClick()
+        compose.onNodeWithTag("preview_task_summary").performTouchInput { click() }
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        tapAnswer()
+        compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
+        compose.runOnIdle { replyId = "next" }
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        compose.runOnIdle { timing = null }
+        tapAnswer()
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        compose.onNodeWithText("Time unavailable").assertDoesNotExist()
+    }
+
+    @Test fun summaryTapDoesNotCloseHistoryOrToggleTheResponseToolbar() {
+        completed = true
+        delivered = true
+        showReply(motion = false, withToolbar = true)
+        compose.onNodeWithTag("answer").performTouchInput { click() }
+        compose.onNodeWithTag("response_time").assertIsDisplayed()
+        compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
+        compose.onNodeWithTag("reply_preview_toggle").performClick()
+        compose.onNodeWithTag("preview_task_summary").performTouchInput { click() }
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        compose.onNodeWithTag("response_time").assertIsDisplayed()
+    }
+
+    @Test fun longPressAndInterruptedAnimationDoNotLeaveTheDurationVisible() {
+        compose.mainClock.autoAdvance = false
+        completed = true
+        delivered = true
+        showReply()
+        val answer = compose.onNodeWithTag("answer")
+        answer.performTouchInput {
+            down(center)
+            advanceEventTime(1_200)
+            up()
+        }
+        advanceFrames(100)
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        answer.performTouchInput { click() }
+        advanceFrames(240)
+        compose.onNodeWithTag("response_elapsed").assertExists()
+        answer.performTouchInput { click() }
+        advanceFrames(1_100)
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
     }
 
     @Test fun reducedMotionSkipsMergeAndDoesNotRemoveHistoryAccess() {

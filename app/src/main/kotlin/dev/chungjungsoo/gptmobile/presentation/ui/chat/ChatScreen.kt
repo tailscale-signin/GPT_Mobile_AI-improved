@@ -1223,7 +1223,7 @@ private fun ChatScreenContent(
                         },
                         topFade = when {
                             !featureSettings.edgeFades -> 0.dp
-                            embeddedHeaderHeight > 0.dp -> gitHubTopFadeHeight(embeddedHeaderHeight.value, stableWindowHeight.value, true, embeddedHeaderExpansion, LocalGitHubFadeProfile.current).dp
+                            embeddedHeaderHeight > 0.dp || LocalGitHubChatCornerInset.current > 0.dp -> gitHubTopFadeHeight(embeddedHeaderHeight.value, stableWindowHeight.value, true, embeddedHeaderExpansion, LocalGitHubFadeProfile.current).dp
                             else -> gitHubTopFadeHeight(
                                 (innerPadding.calculateTopPadding() + 48.dp - viewportHeight * 0.05f).value,
                                 stableWindowHeight.value,
@@ -3262,7 +3262,7 @@ internal fun ChatMessagePair(
                 .onSizeChanged {
                     if (targetAssistantIndex >= 0) onTargetResponseOffset(it.height + responseInsetPx)
                 }
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(start = 8.dp, end = maxOf(8.dp, LocalGitHubChatCornerInset.current), top = 12.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.End
         ) {
             Box {
@@ -3429,7 +3429,16 @@ internal fun ChatMessagePair(
                     null
                 }
                 if (previewWait != null && combinedPreviewVisible) {
-                    PreviewTaskRow(previewWait.text, previewWait.operation, live = true, clock = rememberPreviewClock(live = true, visible = true), identity = "combined-wait")
+                    // A running profile or the combined answer already owns the active text effect.
+                    val activeWait = combinedPreview?.first?.live != true
+                    PreviewTaskRow(
+                        previewWait.text,
+                        previewWait.operation,
+                        live = true,
+                        clock = rememberPreviewClock(live = activeWait, visible = true),
+                        identity = "combined-wait",
+                        active = activeWait
+                    )
                 }
                 val featured = if (sourceProgress != null && !isResponseLoading) {
                     val origins = if (isSourceResponse) listOfNotNull(selectedSource) else synthesisMessage?.effectiveCombinedSources().orEmpty()

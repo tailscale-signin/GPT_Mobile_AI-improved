@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
@@ -44,7 +46,9 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.note
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.tool
 import dev.chungjungsoo.gptmobile.data.preview.PreviewNotes
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -255,7 +259,8 @@ class PreviewTaskFeedViewTest {
         compose.mainClock.advanceTimeBy(32)
         compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertTextEquals("Reading the second file")
         compose.onNodeWithTag("preview_active_icon", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("preview_chevron", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("preview_chevron", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("preview_task_row").assertHasClickAction()
     }
 
     @Test fun rapidUpdatesReachTheNewestTextWithoutShowingEveryOne() {
@@ -302,45 +307,43 @@ class PreviewTaskFeedViewTest {
             phase = next
             Snapshot.sendApplyNotifications()
         }
-        lateinit var first: State<Float>
-        lateinit var second: State<Float>
+        val accent = Color(0xFF8EE8DD)
+        val grey = previewSettledInk(Color.Black)
+        lateinit var first: State<Color>
+        lateinit var second: State<Color>
         compose.setContent {
-            first = rememberPreviewOpacity(live = phase == 0, animate = true, awaitNext = phase == 1)
-            second = rememberPreviewOpacity(live = phase == 2, animate = true)
+            first = rememberPreviewInk(phase == 0, true, accent, grey)
+            second = rememberPreviewInk(phase == 1, true, accent, grey)
         }
         compose.mainClock.advanceTimeBy(32)
         compose.runOnIdle {
-            assertEquals(1f, first.value, 0f)
-            assertEquals(0.4f, second.value, 0f)
+            assertEquals(accent, first.value)
+            assertEquals(grey, second.value)
             publishPhase(1)
-        }
-        compose.mainClock.advanceTimeBy(1200)
-        compose.runOnIdle {
-            assertEquals("Wait for an actual successor", 1f, first.value, 0f)
-            publishPhase(2)
         }
         compose.mainClock.advanceTimeByFrame()
         compose.runOnIdle {
-            assertEquals(1f, first.value, 0.01f)
-            assertEquals(1f, second.value, 0f)
+            assertEquals(accent, first.value)
+            assertEquals(accent, second.value)
         }
         compose.mainClock.advanceTimeBy(500)
         compose.runOnIdle {
-            assertEquals(0.70f, first.value, 0.03f)
-            assertEquals(1f, second.value, 0f)
+            assertTrue(first.value.green > grey.green && first.value.green < accent.green)
+            assertEquals(1f, first.value.alpha, 0f)
+            assertEquals(accent, second.value)
         }
         compose.mainClock.advanceTimeBy(550)
         compose.runOnIdle {
-            assertEquals(0.40f, first.value, 0f)
-            assertEquals(1f, second.value, 0f)
+            assertEquals(grey, first.value)
+            assertEquals(accent, second.value)
             publishPhase(0)
         }
         compose.mainClock.advanceTimeByFrame()
-        compose.runOnIdle { assertEquals("Reactivation cannot fade in", 1f, first.value, 0f) }
+        compose.runOnIdle { assertEquals("Reactivation cannot fade in", accent, first.value) }
     }
 
     @Test fun historyNeverReplaysTheLastLiveGradient() {
-        val projected = dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector().project(input(listOf(search, reading), active = true))
+        val projected = PreviewTaskProjector().project(input(listOf(search, reading), active = true))
         assertTrue(projected.live)
         compose.setContent { MaterialTheme { PreviewTaskGroups(projected.groups, emptyList(), animate = true, history = true) } }
         compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).assertIsDisplayed()
@@ -351,7 +354,7 @@ class PreviewTaskFeedViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theGradientPansAndSettlesAtFortyPercentOpacity() {
+    fun onlyTheTextPansAndSettlesToNeutralGrey() {
         compose.mainClock.autoAdvance = false
         var live by mutableStateOf(true)
         var accent by mutableStateOf(Color(0xFF0061A4))
@@ -362,7 +365,7 @@ class PreviewTaskFeedViewTest {
                 }
             }
         }
-        fun pixels(): Bitmap = compose.onNodeWithTag("preview_task_text", useUnmergedTree = true).captureToImage().asAndroidBitmap()
+        fun pixels(tag: String = "preview_task_text"): Bitmap = compose.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().asAndroidBitmap()
         fun dominant(bitmap: Bitmap): Triple<Int, Int, Int> {
             var red = 0L
             var green = 0L
@@ -384,8 +387,12 @@ class PreviewTaskFeedViewTest {
         }
         compose.mainClock.advanceTimeBy(400)
         val first = pixels()
+        val icon = pixels("preview_active_icon")
+        val dots = pixels("preview_dots")
         compose.mainClock.advanceTimeBy(700)
         assertFalse("The gradient moves across the text", first.sameAs(pixels()))
+        assertTrue("The icon is still", icon.sameAs(pixels("preview_active_icon")))
+        assertTrue("Dots are outside the sweep", dots.sameAs(pixels("preview_dots")))
         dominant(first).let { (red, _, blue) -> assertTrue("Blue accent: $red, $blue", blue > red + 30) }
         compose.runOnIdle { accent = Color(0xFFBA1A1A) }
         compose.mainClock.advanceTimeBy(100)
@@ -395,15 +402,59 @@ class PreviewTaskFeedViewTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1100)
         val settled = pixels()
-        // A fully covered glyph on white contains 60% background and 40% lightly tinted ink.
-        val ink = previewSettled(lightColorScheme().onBackground, accent)
-        val expectedGreen = ((0.6f + ink.green * 0.4f) * 255).toInt()
+        val expectedGreen = (previewSettledInk(Color.White).green * 255).toInt()
+        dominant(settled).let { (red, green, blue) ->
+            assertEquals(red, green)
+            assertEquals(green, blue)
+        }
         val darkestGreen = (0 until settled.width).minOf { x ->
             (0 until settled.height).minOf { y -> android.graphics.Color.green(settled.getPixel(x, y)) }
         }
         assertTrue("Expected green near $expectedGreen, got $darkestGreen", darkestGreen in (expectedGreen - 3)..(expectedGreen + 12))
         compose.mainClock.advanceTimeBy(700)
         assertTrue("A settled row is still", settled.sameAs(pixels()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyTheNewestLiveTextPansAndBothSummaryKindsRemainWhiteInHistory() {
+        compose.mainClock.autoAdvance = false
+        var history by mutableStateOf(false)
+        val task = PreviewTaskProjector().project(input(listOf(search, reading), active = true)).groups.single()
+        val summary = PreviewSummary("finding", task.id, "The game keeps a backup. It loads automatically.", emptyList(), "finding")
+        val opening = summary.copy(id = "opening", text = "I’ll check where progress is saved. Then I’ll check recovery.")
+        val groups = listOf(task.copy(summary = summary), task.copy(id = "next", activeText = "Checking the latest recovery test results"))
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, primary = Color(0xFF8EE8DD))) {
+                Surface(Modifier.width(320.dp), color = Color.Black) {
+                    PreviewTaskGroups(groups, emptyList(), animate = true, opening = opening, history = history)
+                }
+            }
+        }
+        fun pixels(tag: String, index: Int) = compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].captureToImage().asAndroidBitmap()
+        fun assertWhite(bitmap: Bitmap) {
+            val brightest = (0 until bitmap.width).maxOf { x ->
+                (0 until bitmap.height).maxOf { y ->
+                    val pixel = bitmap.getPixel(x, y)
+                    minOf(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel), android.graphics.Color.blue(pixel))
+                }
+            }
+            assertTrue("Expected full white text, got $brightest", brightest >= 245)
+        }
+        compose.mainClock.advanceTimeBy(400)
+        val previous = pixels("preview_task_text", 0)
+        val current = pixels("preview_task_text", 1)
+        val paragraphs = List(2) { pixels("preview_task_summary", it).also(::assertWhite) }
+        compose.mainClock.advanceTimeBy(700)
+        assertTrue(previous.sameAs(pixels("preview_task_text", 0)))
+        assertFalse(current.sameAs(pixels("preview_task_text", 1)))
+        compose.runOnIdle { history = true }
+        compose.mainClock.advanceTimeBy(1200)
+        paragraphs.forEachIndexed { index, original ->
+            val restored = pixels("preview_task_summary", index)
+            assertWhite(restored)
+            assertTrue(original.sameAs(restored))
+        }
     }
 
     @Test

@@ -44,6 +44,24 @@ class InferenceOriginTest {
         }.toString()
     )
 
+    @Test fun preparationDisappearsImmediatelyWhenDebugModeIsTurnedOff() {
+        val waiting = requireNotNull(classifyExecution(run, emptyList(), emptyList(), running = true))
+        assertNull(waiting.forChat(debugMode = false))
+        assertEquals("Application · Preparing", waiting.forChat(debugMode = true)?.title)
+        assertNull(waiting.forChat(debugMode = false))
+        assertNull(classifyExecution(run, emptyList(), emptyList(), running = false))
+    }
+
+    @Test fun preparationGatePreservesReceiptsAndProviderActivityInNormalChat() {
+        val requesting = record(null).copy(status = "RUNNING")
+        val pending = classifyExecution(run, emptyList(), listOf(requesting), running = true)
+        val appReport = classifyExecution(run, listOf(report), emptyList(), running = true)
+        val verified = classifyExecution(run, listOf(model), listOf(record(gateway)), running = true)
+        assertEquals("Requesting LLAMA", pending?.forChat(debugMode = false)?.title)
+        assertEquals("Application report", appReport?.forChat(debugMode = false)?.title)
+        assertEquals("Gateway AI · local", verified?.forChat(debugMode = false)?.title)
+    }
+
     @Test fun reproducesBuild154WithoutAttributingTheQueuedGraphToTheModel() {
         val unrelated = listOf(record(gateway).copy(parentRunId = "other"), record(gateway).copy(kind = "github-progress-summary"))
         val label = classifyExecution(run, listOf(report), unrelated, false)

@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,7 +22,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -46,7 +42,7 @@ internal const val PREVIEW_MINIMUM_READ_MILLIS = 650L
 internal const val PREVIEW_ANNOUNCEMENT_MILLIS = 5000L
 
 /**
- * One parent task on one line: icon, text, dots while it is live, and a chevron when it opens.
+ * One parent task per line. The whole row opens its timeline when one is available.
  * Counts, elapsed time and completion labels belong in the timeline, never under this row.
  */
 @Composable
@@ -58,13 +54,15 @@ internal fun PreviewTaskRow(
     modifier: Modifier = Modifier,
     identity: Any = text,
     motion: Boolean = rememberPreviewMotionAllowed(),
-    opacity: State<Float> = rememberPreviewOpacity(live, motion),
+    active: Boolean = live,
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = remember(colors.primary, colors.onBackground, colors.background) { previewAccent(colors.primary, colors.onBackground, colors.background) }
     val highlight = remember(accent, colors.onBackground, colors.background) { previewHighlight(accent, colors.onBackground, colors.background) }
-    val ink = if (live) accent else previewSettled(colors.onBackground, accent)
+    val highlighted = active && live
+    val settled = remember(colors.background) { previewSettledInk(colors.background) }
+    val ink by rememberPreviewInk(highlighted, motion, accent, settled)
     val displayed by rememberCoalescedText(text, PREVIEW_MINIMUM_READ_MILLIS, live && motion)
     val announced by rememberCoalescedText(text, PREVIEW_ANNOUNCEMENT_MILLIS, live)
     val interaction = if (onOpen == null) {
@@ -77,33 +75,25 @@ internal fun PreviewTaskRow(
         Row(
             Modifier.fillMaxWidth().then(interaction).heightIn(min = 36.dp).padding(vertical = 4.dp)
                 .semantics { if (live) stateDescription = "In progress" }.testTag("preview_task_row"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val line = if (live) Modifier.previewGradient(clock, accent, highlight) else Modifier.graphicsLayer { alpha = opacity.value }
-            // One text node even as the active words change. A crossfade would dim both copies.
-            Row(Modifier.weight(1f, fill = false).then(line), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(PREVIEW_ICON_SIZE), contentAlignment = Alignment.Center) {
-                    if (live) {
-                        PreviewSquares(clock, accent, Modifier.testTag("preview_active_icon"))
-                    } else {
-                        Icon(previewIcon(operation), contentDescription = null, tint = ink, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
-                    }
-                }
-                Text(
-                    displayed,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = reportLayout,
-                    modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).testTag("preview_task_text")
-                )
-                if (live) PreviewDots(clock, accent, Modifier.testTag("preview_dots"))
+            if (live) {
+                PreviewSquares(null, ink, Modifier.testTag("preview_active_icon"))
+            } else {
+                Icon(previewIcon(operation), contentDescription = null, tint = ink, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
             }
-            if (onOpen != null) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = accent.copy(alpha = 0.7f), modifier = Modifier.size(18.dp).testTag("preview_chevron"))
-            }
+            // Keep the gradient layer tightly scoped to the glyphs, excluding the icon and dots.
+            val sweep = if (highlighted && motion) Modifier.previewGradient(clock, accent, highlight) else Modifier
+            Text(
+                displayed,
+                style = MaterialTheme.typography.bodyMedium,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = reportLayout,
+                modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(sweep).testTag("preview_task_text")
+            )
+            if (live) PreviewDots(ink, Modifier.testTag("preview_dots"))
         }
         // Kept outside the row, so rapid visual updates are never announced one by one.
         if (live) {

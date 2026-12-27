@@ -2,8 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
@@ -35,8 +33,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Commit
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Launch
@@ -76,13 +72,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
@@ -209,16 +203,18 @@ fun GitHubWorkspaceScreen(
     val workspaceScroll = rememberScrollState()
     val setupScroll = rememberScrollState()
     var tab by rememberSaveable { mutableIntStateOf(3) }
-    val headerState = rememberSaveable(connection.connectionUid, saver = GitHubHeaderState.Saver) { GitHubHeaderState() }
-    LaunchedEffect(connection.connectionUid) {
+    val collapsibleWorkspace = !state.setupRequired && (state.selection != null || savedContext != null)
+    val collapsibleHeader = tab == GitHubWorkspaceDestination.CHAT.id && collapsibleWorkspace
+    val workspaceHeader = rememberSaveable(connection.connectionUid, saver = GitHubHeaderState.Saver) { GitHubHeaderState() }
+    val headerState = rememberGitHubHeaderState(workspaceHeader, collapsibleHeader, connection.connectionUid, initialChatId, visibleProgrammer.chatId)
+    LaunchedEffect(workspaceHeader, collapsibleHeader) {
+        if (collapsibleHeader) return@LaunchedEffect
         val expanded = withContext(Dispatchers.IO) {
             workspaceContext.getSharedPreferences("github_workspace_appearance", android.content.Context.MODE_PRIVATE)
                 .getBoolean("header_expanded", false)
         }
-        headerState.restorePreference(expanded)
+        workspaceHeader.restorePreference(expanded)
     }
-    val collapsibleWorkspace = !state.setupRequired && (state.selection != null || savedContext != null)
-    val collapsibleHeader = tab == GitHubWorkspaceDestination.CHAT.id && collapsibleWorkspace
     val showWorkspaceIdentity = headerState.showsIdentity(collapsibleWorkspace)
     val headerExpanded = headerState.isExpanded(collapsibleHeader)
     var exportChatId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -304,6 +300,7 @@ fun GitHubWorkspaceScreen(
                 repositoryAccessFailure == null &&
                 state.error.isNullOrBlank() &&
                 visibleProgrammer.error.isNullOrBlank()
+            val floatingToggle = overlayChatHeader && !headerExpanded
             val workspaceNavigation: @Composable () -> Unit = {
                 val workspaceTabs = buildList {
                     add(GitHubWorkspaceDestination.CHAT.id to "Chat")
@@ -352,7 +349,7 @@ fun GitHubWorkspaceScreen(
                 },
                 containerColor = MaterialTheme.colorScheme.surface,
                 topBar = {
-                    Column(Modifier.zIndex(1f).animateContentSize(tween(220))) {
+                    GitHubWorkspaceHeader(floatingToggle) {
                         TopAppBar(
                             colors = if (overlayChatHeader || !headerExpanded) {
                                 androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -412,24 +409,15 @@ fun GitHubWorkspaceScreen(
                                             }
                                         }
                                     }
-                                    IconButton(
-                                        onClick = {
-                                            headerState.toggle()
+                                    GitHubHeaderToggle(headerState) {
+                                        headerState.toggle()
+                                        if (!collapsibleHeader) {
                                             val expanded = headerState.expanded
                                             scope.launch(Dispatchers.IO) {
                                                 workspaceContext.getSharedPreferences("github_workspace_appearance", android.content.Context.MODE_PRIVATE)
                                                     .edit().putBoolean("header_expanded", expanded).apply()
                                             }
-                                        },
-                                        modifier = Modifier.size(48.dp).testTag("github_chat_header_toggle").semantics {
-                                            stateDescription = if (headerState.expanded) "Expanded" else "Collapsed"
                                         }
-                                    ) {
-                                        Icon(
-                                            if (headerState.expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                            if (headerState.expanded) "Collapse GitHub workspace header" else "Expand GitHub workspace header",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
                                     }
                                 }
                             }
@@ -439,7 +427,10 @@ fun GitHubWorkspaceScreen(
                 },
                 bottomBar = {}
             ) { padding ->
-                val workspaceInsets = if (overlayChatHeader) PaddingValues(bottom = padding.calculateBottomPadding()) else padding
+                // With no top bar, the parent consumes only the system insets. The chevron
+                // overlays the transcript and must never count toward its scroll padding.
+                val overlayExpanded = overlayChatHeader && headerExpanded
+                val workspaceInsets = if (overlayExpanded) PaddingValues(bottom = padding.calculateBottomPadding()) else padding
                 val setupVisible = state.setupRequired || state.selection == null && (savedContext == null || tab != GitHubWorkspaceDestination.CHAT.id)
                 Column(Modifier.fillMaxSize().padding(workspaceInsets).then(if (setupVisible) Modifier.verticalScroll(setupScroll) else Modifier)) {
                     if (setupVisible && !state.uiReady && state.error == null) {
@@ -508,11 +499,11 @@ fun GitHubWorkspaceScreen(
                                 3 -> {
                                     val chatId = visibleProgrammer.chatId
                                     if (chatId != null && commandContext != null) {
-                                        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                                        GitHubChatFrame(Modifier.weight(1f), headerState, floatingToggle) {
                                             GitHubChatConversation(
                                                 chatId = chatId,
                                                 targetMessageId = if (chatId == initialChatId) initialTargetMessageId else -1,
-                                                headerHeight = if (overlayChatHeader) padding.calculateTopPadding() else 0.dp,
+                                                headerHeight = if (overlayExpanded) padding.calculateTopPadding() else 0.dp,
                                                 headerExpanded = headerExpanded,
                                                 fadeProfile = fadeProfile,
                                                 profileUid = commandContext.mainProfileUid,

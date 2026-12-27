@@ -543,7 +543,7 @@ fun OpponentChatBubble(
                         icon = responseIcon ?: { GPTMobileIcon(loading = false) },
                         origin = {
                             if (agentRun != null && privacyProtectedValues.isEmpty() && isLoading) {
-                                InferenceOrigin(agentRun, timeline, invocations, isLoading)
+                                InferenceOrigin(agentRun, timeline, invocations, isLoading, debugMode = debugMode)
                             }
                         }
                     ) {

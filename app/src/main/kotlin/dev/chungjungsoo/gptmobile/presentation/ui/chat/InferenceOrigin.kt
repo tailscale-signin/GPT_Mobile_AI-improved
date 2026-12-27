@@ -61,7 +61,9 @@ internal fun GatewayInferenceControl(profile: PlatformV2, locked: Boolean, enabl
     }
 }
 
-internal data class InferenceLabel(val title: String, val detail: String, val sample: GatewayExecution? = null)
+internal data class InferenceLabel(val title: String, val detail: String, val sample: GatewayExecution? = null, private val debugOnly: Boolean = false) {
+    fun forChat(debugMode: Boolean): InferenceLabel? = takeIf { debugMode || !debugOnly }
+}
 
 internal fun classifyExecution(
     run: AgentRun,
@@ -87,7 +89,7 @@ internal fun classifyExecution(
             return InferenceLabel("Application report", "The app wrote this report. No model answer bytes were delivered.")
         }
         return when {
-            running -> InferenceLabel("Application · preparing", "Waiting for model execution evidence.")
+            running -> InferenceLabel("Application · Preparing", "Waiting for model execution evidence.", debugOnly = true)
             owners.isNotEmpty() -> InferenceLabel("AI response · route unverified", "The execution receipt is unavailable.")
             else -> null
         }
@@ -183,7 +185,7 @@ internal fun ExecutionReceiptDialog(
 }
 
 @Composable
-internal fun InferenceOrigin(run: AgentRun, timeline: List<AssistantTimelineItem>, requests: List<ModelInvocation>, running: Boolean) {
+internal fun InferenceOrigin(run: AgentRun, timeline: List<AssistantTimelineItem>, requests: List<ModelInvocation>, running: Boolean, debugMode: Boolean) {
     val live = if (running) {
         val samples by GatewayLiveExecutions.active.collectAsStateWithLifecycle()
         samples.values.singleOrNull { it.runId == run.runId && it.requested == run.modelSnapshot }?.execution
@@ -198,7 +200,8 @@ internal fun InferenceOrigin(run: AgentRun, timeline: List<AssistantTimelineItem
     val label = if (live != null) {
         InferenceLabel("Gateway · ${live.state.lowercase(Locale.ROOT)}", "Selected model · ${run.modelSnapshot}", live)
     } else {
-        saved ?: return
+        // Apply the current switch synchronously, even while an older receipt is being classified.
+        saved?.forChat(debugMode) ?: return
     }
     var expanded by remember(run.runId) { mutableStateOf(false) }
     Surface(

@@ -9,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -18,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -65,7 +63,8 @@ internal fun PreviewTaskGroups(
     animate: Boolean,
     modifier: Modifier = Modifier,
     opening: PreviewSummary? = null,
-    history: Boolean = false
+    history: Boolean = false,
+    summaryModifier: Modifier = Modifier
 ) {
     if (groups.isEmpty()) return
     PreviewTimelineHost {
@@ -74,8 +73,9 @@ internal fun PreviewTaskGroups(
         PreviewSourcesEffect(controller, groups, toolEvents)
         // A long answer can push its rows off screen while the item stays composed.
         var visible by remember { mutableStateOf(true) }
-        val hasLiveRow = !history && groups.any { it.live }
-        val clock = rememberPreviewClock(live = animate && hasLiveRow, visible = visible)
+        // Parallel profiles keep their own status, but only the latest live line carries the sweep.
+        val activeIndex = if (history) -1 else groups.indexOfLast { it.live }
+        val clock = rememberPreviewClock(live = animate && activeIndex >= 0, visible = visible)
         val motion = animate && !history && visible && rememberPreviewMotionAllowed()
 
         // The line ledger distinguishes incoming paragraphs from restored history.
@@ -90,13 +90,8 @@ internal fun PreviewTaskGroups(
             groups.forEachIndexed { index, group ->
                 key(group.id) {
                     val live = !history && group.live
-                    val opacity = rememberPreviewOpacity(
-                        live,
-                        motion,
-                        awaitNext = !history && !hasLiveRow && group.state == PreviewTaskState.COMPLETED
-                    )
                     if (index == 0 && opening != null) {
-                        PreviewSummaryParagraph(opening, opacity, incoming = false, history = history)
+                        PreviewSummaryParagraph(opening, summaryModifier, incoming = false, history = history)
                     }
                     PreviewTaskRow(
                         text = if (history) group.headline else previewHeadline(group),
@@ -105,11 +100,11 @@ internal fun PreviewTaskGroups(
                         clock = clock,
                         identity = group.id,
                         motion = motion,
-                        opacity = opacity,
+                        active = index == activeIndex,
                         onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )
                     group.summary?.let { summary ->
-                        PreviewSummaryParagraph(summary, opacity, incoming = !history && summary.id !in initialSummaries, history = history)
+                        PreviewSummaryParagraph(summary, summaryModifier, incoming = !history && summary.id !in initialSummaries, history = history)
                     }
                 }
             }
@@ -133,20 +128,19 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
 
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
-private fun PreviewSummaryParagraph(summary: PreviewSummary, opacity: State<Float>, incoming: Boolean, history: Boolean) {
+private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, incoming: Boolean, history: Boolean) {
     val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = incoming)
     val colors = MaterialTheme.colorScheme
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
-        color = previewSettled(colors.onBackground, colors.primary),
+        color = previewSummaryInk(colors.background),
         minLines = 2,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = reportLayout,
-        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
-            .graphicsLayer { alpha = opacity.value }
+        modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp)
             .testTag("preview_task_summary")
             .semantics { if (!history) liveRegion = LiveRegionMode.Polite }
     )

@@ -84,7 +84,7 @@ defines the 50-feature target across execution, reasoning, repository intelligen
 evidence, and qualification. It is a specification, not proof that every feature
 is implemented or qualified.
 
-GitHub chat opens on the selected repository and branch. The empty composer offers editable starting questions. The expanded chat header shows the branch and live progress, with actions for repository files, checks, maps, task details and staged changes. Its saved collapse preference removes all header content except a 48 dp expand arrow; hidden controls leave touch and accessibility traversal. Header changes do not refresh the repository or restart generation.
+GitHub chat opens on the selected repository and branch. The empty composer offers editable starting questions. The expanded chat header shows the branch and live progress, with actions for repository files, checks, maps, task details and staged changes. Each visit to an active GitHub conversation starts with no space reserved for the header. A floating 48 dp expand button at the top end reopens it. Other workspace tabs retain their saved preference. Hidden controls leave touch and accessibility traversal. Header changes do not refresh the repository or restart generation.
 
 A selected GitHub plugin in ordinary chat and the dedicated GitHub screen use
 the same request-scoped planning policy for repository work. For example,

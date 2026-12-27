@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -68,6 +69,23 @@ internal const val CHAT_CONTROLS_REVEAL_MS = 1_500
 internal const val CHAT_CONTROLS_HIDE_MS = 240
 internal val LocalChatControlsVisible = compositionLocalOf { false }
 internal val LocalChatTapPulse = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
+
+/** A summary owns its tap. On an answer the toolbar can observe the same unclaimed release. */
+internal suspend fun PointerInputScope.detectMessageTaps(consumeUp: Boolean = false, onTap: () -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+        if (
+            up != null &&
+            up.id == down.id &&
+            up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
+            (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
+        ) {
+            if (consumeUp) up.consume()
+            onTap()
+        }
+    }
+}
 
 /** A short unclaimed tap toggles actions. Leave long presses, links, scrolling and selection handles to their owners. */
 @Composable
@@ -145,18 +163,7 @@ internal fun ResponseActionHost(
                 }
             }
             .pointerInput(highlights, toolbarIdentity, reserveToolbar) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
-                    if (
-                        up != null &&
-                        up.id == down.id &&
-                        up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
-                        (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
-                    ) {
-                        tapMessage()
-                    }
-                }
+                detectMessageTaps { tapMessage() }
             }
     }
 

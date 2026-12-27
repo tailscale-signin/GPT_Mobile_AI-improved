@@ -882,7 +882,11 @@ class SettingViewModelV2 @Inject constructor(
         while (true) {
             val state = _backupUi.value
             if (!state.canCancelRestore) return
-            val message = if (stalled) "The backup stopped responding. Save a local copy and try again." else "Restore cancelled."
+            val message = when {
+                !stalled -> "Restore cancelled."
+                state.restoreProgress?.phase == RestorePhase.WAITING -> "The app database is busy. Wait for other work to finish and try again."
+                else -> "The backup stopped responding. Save a local copy and try again."
+            }
             if (_backupUi.compareAndSet(state, state.copy(isWorking = false, message = message, isError = stalled))) {
                 backupOperationGeneration++
                 backupOperationJob?.cancel()
@@ -1010,7 +1014,8 @@ class SettingViewModelV2 @Inject constructor(
                     RestorePhase.DECRYPTING,
                     RestorePhase.EXTRACTING,
                     RestorePhase.VERIFYING,
-                    RestorePhase.PREPARING
+                    RestorePhase.PREPARING,
+                    RestorePhase.WAITING
                 )
         val encryptBackup: Boolean
             get() = passwordProtectionEnabled || selection.requiresEncryption

@@ -329,6 +329,13 @@ internal fun RestoreWorkingContent(progress: RestoreProgress?, inspecting: Boole
                 modifier = Modifier.align(Alignment.End).testTag("restore_percentage")
             )
         }
+        if (progress != null && progress.rowsCopied > 0L) {
+            Text(
+                stringResource(R.string.backup_restore_rows, progress.rowsCopied),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag("restore_records")
+            )
+        }
         if (progress != null && progress.completedBytes > 0) {
             val completed = Formatter.formatShortFileSize(context, progress.completedBytes)
             Text(

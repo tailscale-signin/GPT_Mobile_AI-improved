@@ -21,13 +21,18 @@ internal class RestoreStoreJournal(private val vault: SecretVault) {
     @Serializable private data class Manifest(val parts: List<String>)
     private val json = Json { encodeDefaults = true }
 
-    suspend fun write(snapshot: RestoreStoreSnapshot) {
+    suspend fun write(snapshot: RestoreStoreSnapshot) = prepare(snapshot).invoke()
+
+    // Preparing encrypted parts must not arm rollback. We may still be queued for
+    // the Room writer, and the user can cancel until that writer is available.
+    suspend fun prepare(snapshot: RestoreStoreSnapshot, checkpoint: () -> Unit = {}): suspend () -> Unit {
         check(vault.read(MANIFEST) == null) { "An interrupted restore requires recovery first." }
         cleanupParts()
         val bytes = json.encodeToString(RestoreStoreSnapshot.serializer(), snapshot).encodeToByteArray()
         try {
             require(bytes.size <= 64 * 1024 * 1024) { "Restore recovery state exceeds its storage budget." }
             val parts = (bytes.indices step PART_BYTES).mapIndexed { index, offset ->
+                checkpoint()
                 val ref = "${PREFIX}${snapshot.transactionId}-$index"
                 val part = bytes.copyOfRange(offset, minOf(offset + PART_BYTES, bytes.size))
                 try {
@@ -37,11 +42,13 @@ internal class RestoreStoreJournal(private val vault: SecretVault) {
                 }
                 ref
             }
-            val manifest = json.encodeToString(Manifest.serializer(), Manifest(parts)).encodeToByteArray()
-            try {
-                vault.put(MANIFEST, manifest)
-            } finally {
-                manifest.fill(0)
+            return {
+                val manifest = json.encodeToString(Manifest.serializer(), Manifest(parts)).encodeToByteArray()
+                try {
+                    vault.put(MANIFEST, manifest)
+                } finally {
+                    manifest.fill(0)
+                }
             }
         } finally {
             bytes.fill(0)

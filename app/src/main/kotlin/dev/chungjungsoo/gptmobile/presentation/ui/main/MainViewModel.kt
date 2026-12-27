@@ -8,7 +8,7 @@ import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
 import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingStore
 import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.WelcomeDestination
-import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.welcomeDestination
+import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.WelcomeProfileLookup
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +43,7 @@ class MainViewModel @Inject constructor(
     val event: SharedFlow<SplashEvent> = _event.asSharedFlow()
 
     private var startupJob: kotlinx.coroutines.Job? = null
+    private val profiles = WelcomeProfileLookup(viewModelScope)
     private val navigation = NotificationNavigationQueue(savedState)
     val pendingNavigation = navigation.pending
     fun enqueueNavigation(route: String, identity: String = java.util.UUID.randomUUID().toString()) = navigation.enqueue(route, identity)
@@ -74,9 +75,7 @@ class MainViewModel @Inject constructor(
                 val destination = if (!progress.completed) {
                     WelcomeDestination.INTRODUCTION
                 } else {
-                    val settings = settingRepositoryProvider.get()
-                    val hasLegacyProfiles = settings.fetchPlatforms().any { it.enabled || it.token != null }
-                    welcomeDestination(progress, settings.fetchPlatformV2s().any { it.enabled }, hasLegacyProfiles)
+                    profiles.destination(progress, settingRepositoryProvider.get())
                 }
                 when (destination) {
                     WelcomeDestination.INTRODUCTION -> sendSplashEvent(SplashEvent.OpenIntro)

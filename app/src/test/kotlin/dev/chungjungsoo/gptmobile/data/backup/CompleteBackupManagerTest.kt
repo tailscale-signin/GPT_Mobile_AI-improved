@@ -51,6 +51,7 @@ import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1293,6 +1294,12 @@ class CompleteBackupManagerTest {
         val result = manager.restoreReviewedWithProgress(uri, null, preview.available, null, preview, phases::add)
         assertTrue(result.message, result.success)
         assertEquals("Saved", database.messageDao().loadMessages(3).single().content)
+        val ordered = phases.map { it.phase }.distinct()
+        val applyIndex = ordered.indexOf(RestorePhase.APPLYING)
+        assertTrue(ordered.indexOf(RestorePhase.WAITING) in 0 until applyIndex)
+        assertTrue(phases.any { it.phase == RestorePhase.APPLYING && it.rowsCopied >= 2L })
+        assertTrue(ordered.indexOf(RestorePhase.COMMITTING) > applyIndex)
+        assertTrue(ordered.indexOf(RestorePhase.CLEANUP) > ordered.indexOf(RestorePhase.COMMITTING))
         assertEquals(1, preferences.data.first()[keep])
         assertEquals(1, phases.count { it.phase == RestorePhase.CONVERTING })
         assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("complete-backup-") })
@@ -1459,5 +1466,54 @@ class CompleteBackupManagerTest {
         assertEquals(contents.files.values.sum(), stages.last { it.phase == RestorePhase.EXTRACTING }.totalBytes)
         assertFalse(File(context.getExternalFilesDir(null), "old-cache/media.jpg").exists())
         assertEquals("Saved", database.chatRoomDao().getChatRooms().single().title)
+    }
+
+    @Test
+    fun admissionCancellationCannotPublishRecoveryAndAnInterruptedCommitRevertsChanges() = runBlocking {
+        val file = File(context.cacheDir, "admission.gptbackup")
+        val uri = Uri.fromFile(file)
+        val selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))
+        val dao = database.chatRoomDao()
+        dao.addChatRoom(ChatRoomV2(id = 1, title = "Saved"))
+        assertTrue(manager.backup(uri, selection, encrypt = false).success)
+        dao.updateTitle(1, "Current", true)
+        val cancelled = runCatching {
+            manager.restoreWithProgress(uri, selection = selection) { progress ->
+                if (progress.phase == RestorePhase.WAITING) throw kotlinx.coroutines.CancellationException("Stopped")
+            }
+        }
+        assertTrue(cancelled.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertNull(RestoreStoreJournal(vault).read())
+        assertEquals("Current", dao.getChatRooms().single().title)
+        val result = manager.restoreWithProgress(uri, selection = selection) { progress ->
+            if (progress.phase == RestorePhase.COMMITTING) error("Interrupted commit")
+            if (progress.phase == RestorePhase.ROLLING_BACK) error("Detached observer")
+        }
+        assertFalse(result.success)
+        assertNull(RestoreStoreJournal(vault).read())
+        assertEquals("Current", dao.getChatRooms().single().title)
+        assertTrue(manager.restore(uri, selection = selection).success)
+        assertEquals("Saved", dao.getChatRooms().single().title)
+    }
+
+    @Test
+    fun legacyEncryptedConfigurationAppliesThemeWithoutChangingTheLiveDebugChoice() = runBlocking {
+        val debug = booleanPreferencesKey("debug_mode")
+        val theme = intPreferencesKey("theme_mode")
+        val file = File(context.cacheDir, "old-settings.gptbackup")
+        val uri = Uri.fromFile(file)
+        for (archived in listOf(true, false)) {
+            val payload = ConfigBackupPayload(uiPreferences = UiPreferencesBackupDto(themeMode = 2, debugMode = archived))
+            file.outputStream().use { AppBackupCrypto.encryptConfig(payload, it, "test-password") }
+            val preview = manager.previewRestore(uri, "test-password")
+            preferences.edit {
+                it[debug] = !archived
+                it[theme] = 1
+            }
+            val result = manager.restoreReviewedWithProgress(uri, "test-password", preview.available, null, preview) {}
+            assertTrue(result.message, result.success)
+            assertEquals(!archived, preferences.data.first()[debug])
+            assertEquals(2, preferences.data.first()[theme])
+        }
     }
 }

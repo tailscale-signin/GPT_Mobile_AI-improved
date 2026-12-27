@@ -377,7 +377,6 @@ internal object LegacyBackupConverter {
             values["accessibility_haptic_strength"] = BackupValue("float", (if (ui != null) ui.hapticStrength else theme!!.hapticStrength).toString())
             values["theme_history"] = BackupValue("string", json.encodeToString(if (ui != null) ui.themeHistory else theme!!.themeHistory))
             ui?.let {
-                values["debug_mode"] = BackupValue("boolean", it.debugMode.toString())
                 values["local_runtime_backend"] = BackupValue("string", it.localRuntimeBackend)
             }
         }

@@ -87,8 +87,13 @@ internal object ConversationCombinedPortable {
     ): String {
         snapshot?.let(::validate)
         val current = root(currentRaw)
-        val incoming = root(incomingRaw)
-        val base = baseRaw?.let(::root) ?: if (replaceGlobalSettings) incoming else current
+        val incoming = if (incomingRaw == currentRaw) current else root(incomingRaw)
+        val base = when (baseRaw) {
+            null -> if (replaceGlobalSettings) incoming else current
+            currentRaw -> current
+            incomingRaw -> incoming
+            else -> root(baseRaw)
+        }
         val identities = if (restoredIdMap != null) mutableMapOf() else objectField(current, "conversationIdentities").toMutableMap()
         val policies = if (restoredIdMap != null) mutableMapOf() else objectField(current, "conversationCombined").toMutableMap()
         val deferred = (objectField(current, "deferredConversationCombined") + objectField(incoming, "deferredConversationCombined")).toMutableMap()
@@ -165,7 +170,14 @@ internal object ConversationCombinedPortable {
                 }
             }
         } else {
-            // A settings-only restore may change a preference only for a live matching identity.
+            // Index live chats once. Keep duplicates ambiguous even when a third chat has the same identity.
+            val liveByIdentity = HashMap<String, String?>()
+            identities.forEach { (id, value) ->
+                val identity = (value as? JsonPrimitive)?.contentOrNull ?: return@forEach
+                if (id.toIntOrNull() in existingChatIds) {
+                    liveByIdentity[identity] = if (identity in liveByIdentity) null else id
+                }
+            }
             val preferenceIds = snapshot?.conversations?.map { it.sourceChatId } ?: (incomingEfforts.keys + incomingDetails.keys).mapNotNull(String::toIntOrNull)
             val byId = entries.associateBy { it.sourceChatId }
             preferenceIds.forEach { sourceId ->
@@ -174,11 +186,7 @@ internal object ConversationCombinedPortable {
                 if (identity.isNullOrBlank() || identity in blockedPreferenceIdentities) return@forEach
                 val effort = incomingEffort(sourceId, record)
                 val detail = incomingDetail(sourceId, record)
-                val target = identities.filter { (id, value) ->
-                    id.toIntOrNull() in existingChatIds &&
-                        id !in currentDeletions &&
-                        (value as? JsonPrimitive)?.contentOrNull == identity
-                }.keys.singleOrNull()
+                val target = liveByIdentity[identity]?.takeUnless { it in currentDeletions }
                 if (target == null) {
                     effort?.let { deferredEfforts[identity] = JsonPrimitive(it.name) }
                     detail?.let { deferredDetails[identity] = JsonPrimitive(it.name) }
@@ -194,8 +202,7 @@ internal object ConversationCombinedPortable {
                 }
             }
             entries.forEach { record ->
-                val matching = identities.filter { (id, value) -> id.toIntOrNull() in existingChatIds && (value as? JsonPrimitive)?.contentOrNull == record.identity }.keys.singleOrNull()
-                val encoded = json.encodeToJsonElement(ConversationCombinedSettingsSerializer, record.settings)
+                val matching = liveByIdentity[record.identity]
                 if (matching != null) {
                     val previous = policies[matching]?.let { json.decodeFromJsonElement(ConversationCombinedSettingsSerializer, it) }
                     val incomingSettings = record.settings
@@ -209,7 +216,7 @@ internal object ConversationCombinedPortable {
                     policies[matching] = json.encodeToJsonElement(ConversationCombinedSettingsSerializer, adopted)
                     deferred.remove(record.identity)
                 } else {
-                    deferred[record.identity] = encoded
+                    deferred[record.identity] = json.encodeToJsonElement(ConversationCombinedSettingsSerializer, record.settings)
                 }
             }
         }

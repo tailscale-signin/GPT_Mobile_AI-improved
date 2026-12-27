@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.backup
 
 import android.app.Application
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -158,6 +159,83 @@ class LegacyBackupDatabaseTest {
     }
 
     @Test
+    fun exportAndRestoreBoundHistoryCursorsAndPreserveSparseSignedKeys() {
+        helper(cacheOnly = true).use { source ->
+            helper(cacheOnly = true).use { staging ->
+                val incoming = source.writableDatabase
+                val target = staging.writableDatabase
+                for (db in listOf(incoming, target)) {
+                    db.execSQL("ALTER TABLE openrouter_batch_cache ADD COLUMN _ROWID_ TEXT DEFAULT 'same'")
+                    db.execSQL("ALTER TABLE openrouter_batch_cache ADD COLUMN rowid TEXT DEFAULT 'same'")
+                }
+                incoming.execSQL("WITH RECURSIVE n(i) AS (VALUES(-256) UNION ALL SELECT i+1 FROM n WHERE i < 255) INSERT INTO openrouter_batch_cache(id, value) SELECT i*5, 'row-' || i FROM n")
+                incoming.execSQL("INSERT INTO openrouter_batch_cache(id, value) VALUES(-9223372036854775808,'min'),(9223372036854775807,'max')")
+                val bounded = object : SupportSQLiteDatabase by incoming {
+                    override fun query(query: String): Cursor {
+                        val rows = incoming.query(query)
+                        if ("FROM \"openrouter_batch_cache\"" in query && rows.count > 128) {
+                            rows.close()
+                            throw AssertionError("A cursor read the entire history at once.")
+                        }
+                        return rows
+                    }
+                }
+                val selection = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS))
+                val file = File(context.cacheDir, UUID.randomUUID().toString())
+                try {
+                    CompleteBackupDatabase.snapshot(bounded, file, selection)
+                    SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { exported ->
+                        exported.rawQuery("SELECT id, value FROM openrouter_batch_cache ORDER BY id", null).use(::assertHistory)
+                    }
+                } finally {
+                    file.delete()
+                }
+                val copy = CompleteBackupDatabase.prepareSectionRestore(bounded, target, selection) {}
+                val progress = mutableListOf<Int>()
+                copy.copy({}) { progress += it }
+                assertEquals(listOf(128, 128, 128, 128, 2), progress)
+                target.query("SELECT id, value FROM openrouter_batch_cache ORDER BY id").use(::assertHistory)
+            }
+        }
+    }
+
+    private fun assertHistory(rows: Cursor) {
+        assertEquals(514, rows.count)
+        assertTrue(rows.moveToFirst())
+        assertEquals(Long.MIN_VALUE, rows.getLong(0))
+        for (i in -256..255) {
+            assertTrue(rows.moveToNext())
+            assertEquals(i * 5, rows.getInt(0))
+            assertEquals("row-$i", rows.getString(1))
+        }
+        assertTrue(rows.moveToNext())
+        assertEquals(Long.MAX_VALUE, rows.getLong(0))
+    }
+
+    @Test
+    fun tablesWithoutAnAccessibleRowIdStillCopyEveryRecord() {
+        helper().use { source ->
+            helper().use { staging ->
+                val incoming = source.writableDatabase
+                val target = staging.writableDatabase
+                for (db in listOf(incoming, target)) {
+                    db.execSQL("CREATE TABLE by_key (name TEXT PRIMARY KEY) WITHOUT ROWID")
+                    db.execSQL("CREATE TABLE shadowed (rowid TEXT, oid TEXT, _rowid_ TEXT)")
+                }
+                incoming.execSQL("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 300) INSERT INTO by_key SELECT i FROM n")
+                incoming.execSQL("INSERT INTO shadowed SELECT 'a', 'b', 'c' FROM by_key")
+                CompleteBackupDatabase.restore(incoming, target)
+                for (table in listOf("by_key", "shadowed")) {
+                    target.query("SELECT COUNT(*) FROM $table").use {
+                        assertTrue(it.moveToFirst())
+                        assertEquals(300, it.getInt(0))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun cancellationStopsLargeCopiesAndAllowsTheStagingTransactionToRollBack() {
         helper().use { source ->
             helper().use { staging ->
@@ -183,13 +261,14 @@ class LegacyBackupDatabaseTest {
         }
     }
 
-    private fun helper(): SupportSQLiteOpenHelper = FrameworkSQLiteOpenHelperFactory().create(
+    private fun helper(cacheOnly: Boolean = false): SupportSQLiteOpenHelper = FrameworkSQLiteOpenHelperFactory().create(
         SupportSQLiteOpenHelper.Configuration.builder(context)
             .callback(object : SupportSQLiteOpenHelper.Callback(54) {
                 override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE openrouter_batch_cache (id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT NOT NULL)")
+                    if (cacheOnly) return
                     db.execSQL("CREATE TABLE chats_v2 (chat_id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, draft_attachments TEXT NOT NULL, is_temporary INTEGER DEFAULT 0)")
                     db.execSQL("CREATE TABLE messages_v2 (message_id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER REFERENCES chats_v2(chat_id), content TEXT NOT NULL, attachments TEXT NOT NULL)")
-                    db.execSQL("CREATE TABLE openrouter_batch_cache (id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT NOT NULL)")
                     db.execSQL("CREATE TABLE agent_runs (run_id TEXT PRIMARY KEY, chat_id INTEGER, user_message_id INTEGER, assistant_message_id INTEGER, profile_uid TEXT, provider_snapshot TEXT, model_snapshot TEXT, synthesis_key TEXT, synthesis_snapshot TEXT, status TEXT, terminal_error TEXT)")
                     db.execSQL("CREATE TABLE agent_run_policy_refs (runId TEXT, chatId INTEGER, digest TEXT)")
                 }

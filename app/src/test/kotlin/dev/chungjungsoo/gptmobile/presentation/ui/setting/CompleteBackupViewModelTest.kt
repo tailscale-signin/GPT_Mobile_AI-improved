@@ -639,4 +639,25 @@ class CompleteBackupViewModelTest {
         advanceUntilIdle()
         assertEquals("Done", viewModel.backupUi.value.message)
     }
+
+    @Test
+    fun blockedDatabaseAdmissionCanBeCancelledOrTimeOutWithoutReportingSuccess() = runTest(dispatcher) {
+        val uri = mockk<Uri>()
+        coEvery { manager.restoreReviewedWithProgress(any(), any(), any(), any(), any(), any()) } coAnswers {
+            arg<(RestoreProgress) -> Unit>(5)(RestoreProgress(RestorePhase.WAITING))
+            kotlinx.coroutines.awaitCancellation()
+        }
+        for (timeout in listOf(false, true)) {
+            viewModel.restoreSourceSelected(uri)
+            runCurrent()
+            viewModel.confirmRestore()
+            runCurrent()
+            assertTrue(viewModel.backupUi.value.canCancelRestore)
+            if (timeout) advanceUntilIdle() else viewModel.cancelRestorePreparation()
+            runCurrent()
+            assertFalse(viewModel.backupUi.value.isBusy)
+            assertEquals(timeout, viewModel.backupUi.value.isError)
+            assertEquals(null, viewModel.restoreCompleted.value)
+        }
+    }
 }

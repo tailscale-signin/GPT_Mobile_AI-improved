@@ -1,7 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.backup
 
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,5 +53,41 @@ class RestoreStoreJournalTest {
             assertTrue(runCatching { RestoreStoreJournal(vault).write(snapshot()) }.isFailure)
             assertNull(RestoreStoreJournal(vault).read())
         }
+    }
+
+    @Test fun cancelledWhileWaitingForDatabaseNeverArmsRollback() = runBlocking {
+        val vault = Vault()
+        val journal = RestoreStoreJournal(vault)
+        val expected = snapshot()
+        journal.prepare(expected)
+        assertTrue(vault.records.isNotEmpty())
+        assertNull(RestoreStoreJournal(vault).read())
+        // The next startup can discard unpublished parts without reverting any changes.
+        RestoreStoreJournal(vault).clear()
+        assertTrue(vault.records.isEmpty())
+        val publish = journal.prepare(expected)
+        publish()
+        assertEquals(expected, RestoreStoreJournal(vault).read())
+    }
+
+    @Test fun stalledStoreStopsInsideItsCallerAndExternalCancellationIsPreserved() = runTest {
+        var ended = false
+        val failure = runCatching {
+            restoreStep("Store timed out", 100L) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    ended = true
+                }
+            }
+        }.exceptionOrNull()
+        assertTrue(ended)
+        assertTrue(failure is IllegalStateException)
+        assertEquals("Store timed out", failure?.message)
+        val cancelled = runCatching {
+            restoreStep("Store timed out") { throw CancellationException("Leaving") }
+        }.exceptionOrNull()
+        assertTrue(cancelled is CancellationException)
+        assertEquals("Leaving", cancelled?.message)
     }
 }

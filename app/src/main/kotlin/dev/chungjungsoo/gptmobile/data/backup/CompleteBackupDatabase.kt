@@ -9,6 +9,8 @@ import java.io.File
 
 /** Copies logical rows under the caller's Room transaction, including data still in the WAL. */
 internal object CompleteBackupDatabase {
+    private const val PAGE_ROWS = 128
+
     fun snapshot(source: SupportSQLiteDatabase, target: File, selection: CompleteBackupSelection? = null) {
         // Retain the full schema but avoid copying heavy rows just to delete them in retainSections.
         // Standalone snapshots still receive the full database.
@@ -36,7 +38,9 @@ internal object CompleteBackupDatabase {
                             if (name == excluded) "'[]' AS ${quote(name)}" else quote(name)
                         }
                     }
-                    source.query("SELECT $projection FROM ${quote(table)}").use { rows -> copyRows(table, rows) { sql, values -> copy.execSQL(sql, values) } }
+                    forEachPage(source, table, projection) { rows, count ->
+                        copyRows(table, rows, count) { sql, values -> copy.execSQL(sql, values) }
+                    }
                 }
                 source.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name NOT GLOB 'conversation_search_*'").use { cursor ->
                     while (cursor.moveToNext()) copy.execSQL(cursor.getString(0))
@@ -180,7 +184,33 @@ internal object CompleteBackupDatabase {
         selection: CompleteBackupSelection,
         checkActive: () -> Unit = {}
     ) {
+        prepareSectionRestore(source, destination, selection, checkActive).copy(checkActive) {}
+    }
+
+    fun interface SectionRestore {
+        fun copy(checkActive: () -> Unit, onRowsCopied: (Int) -> Unit)
+    }
+
+    // Bind validation to this isolated snapshot and this destination. The manager
+    // finishes all staging edits first. No second full integrity scan in the live writer.
+    fun prepareSectionRestore(
+        source: SupportSQLiteDatabase,
+        destination: SupportSQLiteDatabase,
+        selection: CompleteBackupSelection,
+        checkActive: () -> Unit
+    ): SectionRestore {
         validate(source, destination, checkActive)
+        return SectionRestore { check, progress -> copySections(source, destination, selection, check, progress) }
+    }
+
+    private fun copySections(
+        source: SupportSQLiteDatabase,
+        destination: SupportSQLiteDatabase,
+        selection: CompleteBackupSelection,
+        checkActive: () -> Unit,
+        onRowsCopied: (Int) -> Unit
+    ) {
+        checkActive()
         val selectedTables = tablesFor(selection.normalized())
         if (selectedTables.isEmpty()) return
         val protectedChatIds = if ("chats_v2" in selectedTables) lockedConversationIds(destination) else emptyList()
@@ -191,7 +221,7 @@ internal object CompleteBackupDatabase {
             .forEach { destination.execSQL("DELETE FROM ${quote(it)}") }
 
         order.filter { it in selectedTables }.forEach { table ->
-            copyCompatibleRows(source, destination, table, selection, checkActive)
+            copyCompatibleRows(source, destination, table, selection, checkActive, onRowsCopied)
         }
         checkActive()
         preserveConversationPrivacy(destination, protectedChatIds)
@@ -360,12 +390,54 @@ internal object CompleteBackupDatabase {
         return result
     }
 
-    private fun copyRows(table: String, rows: Cursor, insert: (String, Array<Any?>) -> Unit) {
-        val sql = "INSERT INTO ${quote(table)} (${rows.columnNames.joinToString { quote(it) }}) VALUES (${rows.columnNames.joinToString { "?" }})"
+    // A large SQLiteCursor can rescan all preceding rows on each CursorWindow refill.
+    // Both copies run against a stable snapshot. Seek after the last key, with no
+    // sentinel or arithmetic that could drop the smallest or largest signed rowid.
+    private fun forEachPage(source: SupportSQLiteDatabase, table: String, projection: String, copy: (Cursor, Int) -> Unit) {
+        val from = quote(table)
+        val definition = source.query("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        // Use a SQLite alias only when its name is absent from the declaration.
+        // A shadowing column can contain duplicate or null values.
+        val key = definition?.takeUnless { it.contains("WITHOUT", true) || it.contains("VIRTUAL", true) }?.let { sql ->
+            listOf("_rowid_", "rowid", "oid").firstOrNull { !sql.contains(it, true) }
+        }
+        if (key == null) {
+            source.query("SELECT $projection FROM $from").use { copy(it, it.columnCount) }
+            return
+        }
+        val select = "SELECT $projection, $from.$key FROM $from"
+        val order = "ORDER BY $from.$key LIMIT $PAGE_ROWS"
+        var after: Long? = null
+        while (true) {
+            val previous = after
+            val page = if (previous == null) {
+                source.query("$select $order")
+            } else {
+                source.query("$select WHERE $from.$key > ? $order", arrayOf(previous))
+            }
+            page.use { rows ->
+                if (rows.count == 0) return
+                // The final column is only a cursor bookmark and must never be copied.
+                val bookmark = rows.columnCount - 1
+                copy(rows, bookmark)
+                if (rows.count < PAGE_ROWS) return
+                check(rows.moveToLast())
+                val last = rows.getLong(bookmark)
+                check(previous == null || last > previous) { "The backup table could not be read in order." }
+                after = last
+            }
+        }
+    }
+
+    private fun copyRows(table: String, rows: Cursor, count: Int = rows.columnCount, insert: (String, Array<Any?>) -> Unit) {
+        val names = rows.columnNames.take(count)
+        val sql = "INSERT INTO ${quote(table)} (${names.joinToString { quote(it) }}) VALUES (${names.joinToString { "?" }})"
         while (rows.moveToNext()) {
             insert(
                 sql,
-                Array(rows.columnCount) { column ->
+                Array(count) { column ->
                     when (rows.getType(column)) {
                         Cursor.FIELD_TYPE_NULL -> null
                         Cursor.FIELD_TYPE_INTEGER -> rows.getLong(column)
@@ -395,7 +467,8 @@ internal object CompleteBackupDatabase {
         destination: SupportSQLiteDatabase,
         table: String,
         selection: CompleteBackupSelection?,
-        checkActive: () -> Unit
+        checkActive: () -> Unit,
+        onRowsCopied: (Int) -> Unit = {}
     ) {
         checkActive()
         val incoming = columns(source, table)
@@ -413,12 +486,12 @@ internal object CompleteBackupDatabase {
                 else -> quote(name)
             }
         }
-        source.query("SELECT $projection FROM ${quote(table)}").use { rows ->
-            if (!rows.moveToFirst()) return
-            val sql = "INSERT INTO ${quote(table)} (${names.joinToString { quote(it) }}) VALUES (${names.joinToString { "?" }})"
-            destination.compileStatement(sql).use { statement ->
-                do {
-                    if (rows.position % 128 == 0) checkActive()
+        val sql = "INSERT INTO ${quote(table)} (${names.joinToString { quote(it) }}) VALUES (${names.joinToString { "?" }})"
+        destination.compileStatement(sql).use { statement ->
+            forEachPage(source, table, projection) { rows, _ ->
+                var copied = 0
+                while (rows.moveToNext()) {
+                    if (copied == 0) checkActive()
                     for (index in names.indices) {
                         when (rows.getType(index)) {
                             Cursor.FIELD_TYPE_NULL -> statement.bindNull(index + 1)
@@ -429,7 +502,12 @@ internal object CompleteBackupDatabase {
                         }
                     }
                     statement.executeInsert()
-                } while (rows.moveToNext())
+                    if (++copied == PAGE_ROWS) {
+                        onRowsCopied(copied)
+                        copied = 0
+                    }
+                }
+                if (copied > 0) onRowsCopied(copied)
             }
         }
     }

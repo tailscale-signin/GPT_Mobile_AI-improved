@@ -18,8 +18,11 @@ import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
 import dev.chungjungsoo.gptmobile.data.model.LocalRuntimeBackend
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -227,13 +230,13 @@ class SettingDataSourceImpl @Inject constructor(
         }
     }
 
-    override suspend fun getDebugMode(): Boolean = dataStore.data.map { pref ->
-        pref[debugModeKey] ?: false
-    }.first()
+    override suspend fun getDebugMode(): Boolean = observeDebugMode().first()
 
+    // A previous restore may have installed a differently typed legacy value.
+    // Never start diagnostic capture without an explicit Boolean preference.
     override fun observeDebugMode(): Flow<Boolean> = dataStore.data.map { pref ->
-        pref[debugModeKey] ?: false
-    }
+        pref.asMap()[debugModeKey] as? Boolean ?: false
+    }.distinctUntilChanged()
 
     override suspend fun updateFeatureSettings(settings: AppFeatureSettings) {
         mutateFeatureSettings { settings }
@@ -246,17 +249,15 @@ class SettingDataSourceImpl @Inject constructor(
         }
     }
 
-    override suspend fun getFeatureSettings(): AppFeatureSettings = dataStore.data.map { pref ->
-        pref[featureSettingsKey]
-            ?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode)
-            ?: AppFeatureSettings()
-    }.first()
+    override suspend fun getFeatureSettings(): AppFeatureSettings = observeFeatureSettings().first()
 
-    override fun observeFeatureSettings(): Flow<AppFeatureSettings> = dataStore.data.map { pref ->
-        pref[featureSettingsKey]
-            ?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode)
-            ?: AppFeatureSettings()
-    }
+    // A debug toggle or unrelated preference edit must not reparse every restored
+    // conversation in each UI collector. Decode changed settings off the UI thread.
+    override fun observeFeatureSettings(): Flow<AppFeatureSettings> = dataStore.data
+        .map { it[featureSettingsKey] }
+        .distinctUntilChanged()
+        .map { raw -> raw?.let(dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson::decode) ?: AppFeatureSettings() }
+        .flowOn(Dispatchers.Default)
 
     override suspend fun updateStatus(apiType: ApiType, status: Boolean) {
         dataStore.edit { pref ->

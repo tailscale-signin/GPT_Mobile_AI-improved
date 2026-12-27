@@ -17,7 +17,11 @@ import java.util.Base64
 import kotlinx.coroutines.flow.first
 
 internal class CompleteBackupPreferences(private val context: Context, private val dataStore: DataStore<Preferences>) {
-    suspend fun read() = dataStore.data.first().asMap().map { (key, value) -> key.name to encode(value) }.toMap()
+    private val debugMode = booleanPreferencesKey("debug_mode")
+
+    suspend fun read() = dataStore.data.first().asMap()
+        .filterKeys { it.name != debugMode.name }
+        .map { (key, value) -> key.name to encode(value) }.toMap()
     fun readShared() = sharedNames().associateWith { name ->
         context.getSharedPreferences(name, Context.MODE_PRIVATE).all.mapValues { (_, value) -> encode(requireNotNull(value)) }
     }
@@ -65,11 +69,15 @@ internal class CompleteBackupPreferences(private val context: Context, private v
             }
             check(editor.commit()) { "Could not reset restored data-sharing permissions." }
         }
-        val normalized = values.mapValues { (key, value) ->
+        val normalized = values.filterKeys { it != debugMode.name }.mapValues { (key, value) ->
             if (key == "advanced_feature_settings_json") value.copy(value = dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson.normalize(value.value)) else value
         }
         dataStore.edit { prefs ->
+            // Restore and rollback must both respect the switch on this installation.
+            // Read it inside the edit so a toggle made since preview cannot be lost.
+            val localDebug = prefs.asMap()[debugMode] as? Boolean
             prefs.clear()
+            if (localDebug != null) prefs[debugMode] = localDebug
             normalized.forEach { (name, value) ->
                 when (val decoded = decode(value)) {
                     is Boolean -> prefs[booleanPreferencesKey(name)] = decoded
@@ -100,8 +108,9 @@ internal class CompleteBackupPreferences(private val context: Context, private v
     }
 
     fun validate(values: Map<String, BackupValue>, shared: Map<String, Map<String, BackupValue>>) {
-        values.values.forEach(::decode)
+        values.forEach { (key, value) -> if (key != debugMode.name) decode(value) }
         shared.forEach { (name, entries) ->
+            if (name in LOCAL_DIAGNOSTIC_PREFERENCES) return@forEach
             require(name.isNotBlank() && name !in setOf(".", "..") && name.none { it == '/' || it == '\\' || it == '\u0000' }) { "Invalid preferences name." }
             entries.values.forEach {
                 require(it.type !in setOf("double", "bytes"))
@@ -146,4 +155,6 @@ internal val DEVICE_LOCAL_CONSENT_PREFERENCES = setOf("free_model_tool_consent_v
 internal const val PROFILE_STATISTICS_PREFERENCES = "profile_statistics"
 
 // Personal authority is never imported; pending provider writes stay on this device until reconciled.
-internal val SECTION_OWNED_SHARED_PREFERENCES = DEVICE_LOCAL_CONSENT_PREFERENCES + setOf("privacy_authority", "privacy_setup_mutations_v1", "complete_backup_ui_v1", "welcome_introduction", "profile_benchmarks_v1", "generation_completion_inbox_v1", "conversation_read_state_v1", PROFILE_STATISTICS_PREFERENCES)
+// Process identity, log tracking and automatic report approvals belong to this installation.
+private val LOCAL_DIAGNOSTIC_PREFERENCES = setOf("app_diagnostics", "issue_report_process", "issue_report_receipts")
+internal val SECTION_OWNED_SHARED_PREFERENCES = DEVICE_LOCAL_CONSENT_PREFERENCES + LOCAL_DIAGNOSTIC_PREFERENCES + setOf("privacy_authority", "privacy_setup_mutations_v1", "complete_backup_ui_v1", "welcome_introduction", "profile_benchmarks_v1", "generation_completion_inbox_v1", "conversation_read_state_v1", PROFILE_STATISTICS_PREFERENCES)

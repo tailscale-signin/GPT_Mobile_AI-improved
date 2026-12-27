@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.main
 
 import androidx.lifecycle.SavedStateHandle
+import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
@@ -9,12 +10,16 @@ import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -146,6 +151,71 @@ class StartupAndNavigationTest {
             assertTrue(vm.isReady.value)
             assertNull(vm.startupError.value)
         } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun committedRestoreDoesNotWaitForLegacyCredentialsWhenCurrentProfileIsEnabled() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            StartupRecoveryGate.start(backgroundScope) {}
+            StartupRecoveryGate.await()
+            val repository = mockk<SettingRepository>()
+            coEvery { repository.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Restored profile"))
+            coEvery { repository.fetchPlatforms() } throws IllegalStateException("Credential lookup unavailable")
+            val onboarding = mockk<OnboardingStore>()
+            var progress = OnboardingProgress().awaitingRestore("previous")
+            coEvery { onboarding.read() } answers { progress }
+            coEvery { onboarding.update(any()) } answers { firstArg<(OnboardingProgress) -> OnboardingProgress>()(progress).also { progress = it } }
+            val backups = mockk<CompleteBackupManager>()
+            coEvery { backups.lastCommittedRestoreIdentity() } returns "restored"
+            val vm = MainViewModel(javax.inject.Provider { repository }, SavedStateHandle(), onboarding, javax.inject.Provider { backups })
+            advanceUntilIdle()
+            assertTrue(progress.completed)
+            assertFalse(progress.restorePending)
+            assertEquals(listOf(MainViewModel.SplashEvent.OpenHome), vm.event.replayCache)
+            coVerify(exactly = 0) { repository.fetchPlatforms() }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun blockedProfileReadExposesRetryWithoutGuessingSetupOrPublishingALateRoute() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val release = CompletableDeferred<Unit>()
+        try {
+            StartupRecoveryGate.start(backgroundScope) {}
+            StartupRecoveryGate.await()
+            val repository = mockk<SettingRepository>()
+            coEvery { repository.fetchPlatformV2s() } returns emptyList()
+            coEvery { repository.fetchPlatforms() } coAnswers {
+                withContext(NonCancellable) { release.await() }
+                emptyList()
+            }
+            val onboarding = mockk<OnboardingStore>()
+            coEvery { onboarding.read() } returns OnboardingProgress().complete()
+            val vm = MainViewModel(javax.inject.Provider { repository }, SavedStateHandle(), onboarding, mockk())
+            advanceUntilIdle()
+            assertFalse(vm.isReady.value)
+            assertTrue(vm.startupError.value.orEmpty().contains("profile", ignoreCase = true))
+            assertTrue(vm.event.replayCache.isEmpty())
+
+            vm.retryStartup()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { repository.fetchPlatforms() }
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(vm.event.replayCache.isEmpty())
+
+            coEvery { repository.fetchPlatformV2s() } returns listOf(PlatformV2(name = "Recovered"))
+            vm.retryStartup()
+            advanceUntilIdle()
+            assertTrue(vm.isReady.value)
+            assertNull(vm.startupError.value)
+            assertEquals(listOf(MainViewModel.SplashEvent.OpenHome), vm.event.replayCache)
+        } finally {
+            release.complete(Unit)
+            advanceUntilIdle()
             Dispatchers.resetMain()
         }
     }

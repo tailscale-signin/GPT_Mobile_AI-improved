@@ -223,6 +223,8 @@ class CompleteBackupDialogTest {
         }
         compose.onNodeWithTag("restore_cancel").performScrollTo().performClick()
         assertEquals(1, cancelled)
+        compose.runOnIdle { phase = RestorePhase.WAITING }
+        compose.onNodeWithTag("restore_cancel").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { phase = RestorePhase.APPLYING }
         compose.onNodeWithTag("restore_cancel").assertDoesNotExist()
         compose.onNodeWithText("Restoring selected data").assertIsDisplayed()
@@ -391,5 +393,17 @@ class CompleteBackupDialogTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun committedPageCountAppearsWhileTheDatabaseIsBeingCopied() {
+        compose.setContent {
+            MaterialTheme {
+                RestoreWorkingContent(RestoreProgress(RestorePhase.APPLYING, rowsCopied = 128L))
+            }
+        }
+        compose.onNodeWithTag("restore_records").assertIsDisplayed()
+        compose.onNodeWithText("128 records copied").assertIsDisplayed()
+        compose.onNodeWithTag("restore_percentage").assertDoesNotExist()
     }
 }

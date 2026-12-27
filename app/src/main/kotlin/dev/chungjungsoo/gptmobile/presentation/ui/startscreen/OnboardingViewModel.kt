@@ -31,6 +31,7 @@ internal class OnboardingViewModel @Inject constructor(
     val state = mutable.asStateFlow()
     private var reloading = false
     private var restoreAfterReload: ((WelcomeDestination) -> Unit)? = null
+    private val profiles = WelcomeProfileLookup(viewModelScope)
 
     init {
         reload()
@@ -38,14 +39,22 @@ internal class OnboardingViewModel @Inject constructor(
 
     fun reload() = runChange(reload = true) {
         val progress = store.read()
-        mutable.value = mutable.value.copy(
-            progress = progress,
-            hasLocalData = settings.fetchPlatformV2s().isNotEmpty() ||
-                settings.fetchPlatforms().any { it.enabled || it.token != null } ||
-                settings.fetchProviderConnections().isNotEmpty() ||
+        mutable.value = mutable.value.copy(progress = progress)
+        val hasLocalData = try {
+            profiles.read {
                 chats.hasSavedChats() ||
-                backups.hasSavedSettings()
-        )
+                    settings.fetchPlatformV2s().isNotEmpty() ||
+                    settings.fetchProviderConnections().isNotEmpty() ||
+                    backups.hasSavedSettings() ||
+                    settings.fetchPlatforms().any { it.enabled || it.token != null }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // This optional hint controls export visibility. Restore stays available.
+            mutable.value.hasLocalData
+        }
+        mutable.value = mutable.value.copy(hasLocalData = hasLocalData)
     }
 
     fun goToPage(page: Int) = runChange {
@@ -59,11 +68,21 @@ internal class OnboardingViewModel @Inject constructor(
 
     /** Optional setup may have added a profile while the tour was on the back stack. */
     fun finishAndRoute(onFinished: (WelcomeDestination) -> Unit) = runChange {
-        val hasProfiles = settings.fetchPlatformV2s().any { it.enabled }
-        val hasLegacyProfiles = settings.fetchPlatforms().any { it.enabled || it.token != null }
         val progress = store.update { it.complete() }
         mutable.value = mutable.value.copy(progress = progress)
-        onFinished(welcomeDestination(progress, hasProfiles, hasLegacyProfiles))
+        routeAfterCompletion(progress, onFinished)
+    }
+
+    private suspend fun routeAfterCompletion(progress: OnboardingProgress, onFinished: (WelcomeDestination) -> Unit) {
+        val destination = try {
+            profiles.destination(progress, settings)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            mutable.value = mutable.value.copy(error = "Progress saved. Could not read your profiles. Try continuing again in a moment.")
+            return
+        }
+        onFinished(destination)
     }
 
     fun openBackupRestore(onOpen: () -> Unit) = runChange {
@@ -83,7 +102,7 @@ internal class OnboardingViewModel @Inject constructor(
         runChange {
             val progress = store.update { it.complete() }
             mutable.value = mutable.value.copy(progress = progress, hasLocalData = true)
-            onFinished(welcomeDestination(progress, settings.fetchPlatformV2s().any { it.enabled }, settings.fetchPlatforms().any { it.enabled || it.token != null }))
+            routeAfterCompletion(progress, onFinished)
         }
     }
 

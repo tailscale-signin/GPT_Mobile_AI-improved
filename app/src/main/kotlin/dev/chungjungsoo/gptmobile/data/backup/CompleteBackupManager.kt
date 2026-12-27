@@ -562,7 +562,11 @@ class CompleteBackupManager @Inject constructor(
         val restorePreferences = restoreSettings || restoreConversations || CompleteBackupSection.TOOLS in effective.sections || CompleteBackupSection.STATISTICS in effective.sections
         if (restoreSettings || restoreConversations) manifest.conversationSettings?.let(ConversationCombinedPortable::validate)
         val restoreSecrets = effective.requiresEncryption
-        val currentGitHubSecrets = githubCredentialReferences(database.toolConnectionDao().getAllConnections())
+        val currentGitHubSecrets = if (restoreSecrets && manifest.secrets.isNotEmpty()) {
+            githubCredentialReferences(database.toolConnectionDao().getAllConnections())
+        } else {
+            emptySet()
+        }
         val portableGitHub = manifest.portableGitHubCredentials && effective.includes(CompleteBackupSection.CREDENTIALS)
         require(!portableGitHub || encryptedArchive) { "GitHub API credentials require an encrypted backup." }
         var selectedSecrets = manifest.secrets.filterKeys {
@@ -656,8 +660,6 @@ class CompleteBackupManager @Inject constructor(
             operationContext.ensureActive()
             val source = snapshot?.openHelper?.writableDatabase
             if (source != null) {
-                CompleteBackupDatabase.validate(source, database.openHelper.writableDatabase, preparing)
-
                 if (!convertedLegacy && effective.includes(CompleteBackupSection.PLATFORMS)) {
                     // Early schemas stored tokens inline. A profile selection alone never imports secrets.
                     source.execSQL("UPDATE platform_v2 SET token = NULL")
@@ -691,6 +693,9 @@ class CompleteBackupManager @Inject constructor(
                 }
             }
 
+            val sectionRestore = source?.let {
+                CompleteBackupDatabase.prepareSectionRestore(it, database.openHelper.writableDatabase, effective, preparing)
+            }
             val lockToolState = effective.includes(CompleteBackupSection.TOOLS) || effective.includes(CompleteBackupSection.CREDENTIALS)
             if (lockToolState) dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.lock()
             try {
@@ -717,16 +722,8 @@ class CompleteBackupManager @Inject constructor(
                     val protectedMemory = if (effective.includes(CompleteBackupSection.MEMORY) || restoreConversations) memoryStore?.read() else null
                     val oldProtection = if (restoreSettings) savedProtection() else BackupProtection()
                     val restoreTransactionId = UUID.randomUUID().toString()
-                    // Cancellation competes with this transition before the first live write.
-                    operationContext.ensureActive()
-                    report(RestorePhase.APPLYING)
-                    operationContext.ensureActive()
-                    // Restored inference credentials cannot silently inherit a different account's
-                    // protected management association. Even a rolled-back restore requires revalidation.
-                    if (restoreSettings || effective.includes(CompleteBackupSection.PLATFORMS) || effective.includes(CompleteBackupSection.CREDENTIALS)) walletLocal?.invalidateAssociations()
                     val replacement = storage.replacement(staging, selectedPaths, restoreTransactionId)
-
-                    restoreJournal.write(
+                    val publishRecovery = restoreJournal.prepare(
                         RestoreStoreSnapshot(
                             restoreTransactionId,
                             effective,
@@ -736,11 +733,25 @@ class CompleteBackupManager @Inject constructor(
                             oldProtection.takeIf { restoreSettings },
                             oldProtection.password,
                             benchmarkImportJson
-                        )
+                        ),
+                        preparing
                     )
+                    // Waiting for another Room writer remains cancellable. An unpublished
+                    // journal cannot revert unrelated edits if the wait is interrupted.
+                    var applying = false
+                    report(RestorePhase.WAITING)
                     try {
                         database.withTransaction {
+                            operationContext.ensureActive()
                             ensureIdle(restoring = true)
+                            report(RestorePhase.APPLYING)
+                            operationContext.ensureActive()
+                            applying = true
+                            restoreStep("The recovery record could not be saved in time. Try again.") { publishRecovery() }
+                            // Restored credentials must not inherit another account's association.
+                            if (restoreSettings || effective.includes(CompleteBackupSection.PLATFORMS) || effective.includes(CompleteBackupSection.CREDENTIALS)) {
+                                restoreStep("Account protection did not respond. Try again.") { walletLocal?.invalidateAssociations() }
+                            }
                             // Revocation survives rollback and also covers credential/platform-only restores.
                             // Never erase pending provider mutation receipts or the independently trusted issuer.
                             check(
@@ -752,23 +763,44 @@ class CompleteBackupManager @Inject constructor(
                                 require(matches > 0) { "No saved replies matched this favourites backup. Your data is unchanged." }
                                 statisticsNotice += " Matched $matches of $originalFavoriteCount saved replies."
                             }
-                            if (source != null) {
-                                CompleteBackupDatabase.restoreSections(
-                                    source,
-                                    database.openHelper.writableDatabase,
-                                    effective
-                                )
+                            if (sectionRestore != null) {
+                                var copied = 0L
+                                var published = 0L
+                                var lastUpdate = 0L
+                                sectionRestore.copy({ operationContext.ensureActive() }) { count ->
+                                    copied += count
+                                    val now = System.nanoTime()
+                                    if (lastUpdate == 0L || now - lastUpdate >= 150_000_000L) {
+                                        onProgress(RestoreProgress(RestorePhase.APPLYING, rowsCopied = copied))
+                                        published = copied
+                                        lastUpdate = now
+                                    }
+                                }
+                                if (copied != published) onProgress(RestoreProgress(RestorePhase.APPLYING, rowsCopied = copied))
                             }
-                            if (selectedPaths.isNotEmpty()) replacement.apply()
+                            if (selectedPaths.isNotEmpty()) {
+                                report(RestorePhase.FILES)
+                                replacement.apply()
+                            }
                             run {
                                 database.openHelper.writableDatabase.execSQL(
                                     "INSERT OR REPLACE INTO $RESTORE_MARKER_TABLE(singleton, transaction_id) VALUES (1, ?)",
                                     arrayOf(restoreTransactionId)
                                 )
                             }
-                            if (restoreSecrets) replaceSecrets(selectedSecrets, effective)
-                            if (effective.includes(CompleteBackupSection.MEMORY)) memoryStore?.restorePortable(selectedSecrets, protectedMemory)
+                            if (restoreSecrets) {
+                                report(RestorePhase.CREDENTIALS)
+                                replaceSecrets(selectedSecrets, effective)
+                            }
+                            if (effective.includes(CompleteBackupSection.MEMORY)) {
+                                restoreStep("The memory store did not respond. Try again.") { memoryStore?.restorePortable(selectedSecrets, protectedMemory) }
+                            }
                             if (restorePreferences) {
+                                report(RestorePhase.SETTINGS)
+                                val live = database.openHelper.writableDatabase
+                                val existingIds = live.query("SELECT chat_id FROM chats_v2").use { rows ->
+                                    buildSet { while (rows.moveToNext()) add(rows.getInt(0)) }
+                                }
                                 var nextPreferences = if (restoreSettings) PluginBackupPreferences.sanitizeAcademic(manifest.preferences) else PluginBackupPreferences.merge(oldPreferences, manifest.preferences)
                                 if (restoreSettings || restoreConversations) {
                                     val restoredIds = if (restoreConversations && source != null) {
@@ -777,9 +809,6 @@ class CompleteBackupManager @Inject constructor(
                                         }
                                     } else {
                                         null
-                                    }
-                                    val existingIds = database.openHelper.readableDatabase.query("SELECT chat_id FROM chats_v2").use { rows ->
-                                        buildSet { while (rows.moveToNext()) add(rows.getInt(0)) }
                                     }
                                     val combined = ConversationCombinedPortable.restore(
                                         currentRaw = oldPreferences[ConversationCombinedPortable.FEATURE_KEY]?.value,
@@ -797,9 +826,13 @@ class CompleteBackupManager @Inject constructor(
                                     manifest.conversationSettings,
                                     restoringChats = restoreConversations && source != null,
                                     restoreGlobal = restoreSettings || effective.includes(CompleteBackupSection.TOOLS),
-                                    existingChatIds = (database.chatRoomDao().getChatRooms() + database.chatRoomDao().getArchivedChatRooms()).map { it.id }.toSet(),
-                                    connections = database.toolConnectionDao().getAllConnections().map { it.connectionUid }.toSet(),
-                                    profiles = database.platformDao().getPlatforms().map { it.uid }.toSet()
+                                    existingChatIds = existingIds,
+                                    connections = live.query("SELECT connection_uid FROM tool_connections").use { rows ->
+                                        buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+                                    },
+                                    profiles = live.query("SELECT uid FROM platform_v2").use { rows ->
+                                        buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+                                    }
                                 )
                                 val nextShared = if (restoreSettings) {
                                     if (effective.includes(CompleteBackupSection.STATISTICS)) manifest.sharedPreferences else manifest.sharedPreferences - PROFILE_STATISTICS_PREFERENCES
@@ -810,25 +843,43 @@ class CompleteBackupManager @Inject constructor(
                                 }.let { shared ->
                                     if (effective.includes(CompleteBackupSection.TOOLS) && "github_workspace" in manifest.sharedPreferences) shared + ("github_workspace" to manifest.sharedPreferences.getValue("github_workspace")) else shared
                                 }
-                                preferences.replace(nextPreferences, nextShared)
+                                restoreStep("The settings store did not respond. Try again.") { preferences.replace(nextPreferences, nextShared) }
                             }
-                            if (selectedPaths.any(CompleteBackupFiles::isPluginPath)) nativePlugins?.reload()
-                            if (restoreSettings) manifest.protection?.let { saveProtection(it.copy(password = oldProtection.password)) }
+                            if (selectedPaths.any(CompleteBackupFiles::isPluginPath)) {
+                                restoreStep("The plugin registry did not respond. Try again.") { nativePlugins?.reload() }
+                            }
+                            if (restoreSettings) {
+                                manifest.protection?.let { protection ->
+                                    restoreStep("Backup protection did not respond. Try again.") { saveProtection(protection.copy(password = oldProtection.password)) }
+                                }
+                            }
+                            report(RestorePhase.COMMITTING)
                         }
                     } catch (error: Throwable) {
-                        report(RestorePhase.ROLLING_BACK)
-                        withContext(NonCancellable) {
-                            // Keep the journal if rollback itself fails; startup must retry it.
-                            recoverInterruptedRestore()
+                        if (applying) {
+                            withContext(NonCancellable) {
+                                // Neither a detached UI nor a failed progress observer may prevent recovery.
+                                try {
+                                    report(RestorePhase.ROLLING_BACK)
+                                } finally {
+                                    restoreStep("Recovery is still pending. Restart the app before trying again.", 180_000L) { recoverInterruptedRestore() }
+                                }
+                            }
                         }
                         throw error
                     }
 
+                    settings.invalidatePlatformCache()
+                    report(RestorePhase.CLEANUP)
                     if (selectedPaths.isNotEmpty()) replacement.cleanup()
-                    if (benchmarkImportJson != null && benchmarkStore.importCommittedBackupJson(benchmarkImportJson) == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBackupImportOutcome.RETAINED_PENDING_OWNERSHIP) {
-                        benchmarkNotice = " " + dev.chungjungsoo.gptmobile.data.benchmark.BENCHMARK_BACKUP_RETAINED_NOTICE
+                    if (benchmarkImportJson != null) {
+                        restoreStep("Data was saved. Restart the app to finish restoring benchmark results.", 180_000L) {
+                            if (benchmarkStore.importCommittedBackupJson(benchmarkImportJson) == dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkBackupImportOutcome.RETAINED_PENDING_OWNERSHIP) {
+                                benchmarkNotice = " " + dev.chungjungsoo.gptmobile.data.benchmark.BENCHMARK_BACKUP_RETAINED_NOTICE
+                            }
+                        }
                     }
-                    restoreJournal.clear()
+                    restoreStep("Data was saved. Restart the app to finish clearing the recovery record.") { restoreJournal.clear() }
                     clearRestoreMarker()
                 }
             } finally {
@@ -836,9 +887,10 @@ class CompleteBackupManager @Inject constructor(
             }
             if (effective.includes(CompleteBackupSection.CREDENTIALS) || effective.includes(CompleteBackupSection.TOOLS)) dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.clear()
             if (restoreConversations || effective.includes(CompleteBackupSection.TOOLS)) {
-                githubDecisions?.resetAfterRestore()?.forEach { githubNotifications?.dismiss(it) }
+                restoreStep("Data was saved. Restart the app before using GitHub chats.") {
+                    githubDecisions?.resetAfterRestore()?.forEach { githubNotifications?.dismiss(it) }
+                }
             }
-            settings.invalidatePlatformCache()
         } finally {
             snapshot?.close()
         }
@@ -846,10 +898,16 @@ class CompleteBackupManager @Inject constructor(
         if (conversationRecovery != null || researchSnapshot != null || researchStatisticsSnapshot != null || statisticsSnapshot != null) {
             report(RestorePhase.RESEARCH)
         }
-        if (conversationRecovery != null) requireNotNull(researchBackup).restoreConversationRecovery(conversationRecovery)
+        if (conversationRecovery != null) {
+            restoreStep("Chats were saved. Research task recovery timed out. Keep the backup and retry recovery.", 180_000L) {
+                requireNotNull(researchBackup).restoreConversationRecovery(conversationRecovery)
+            }
+        }
         if (researchSnapshot != null) {
             try {
-                requireNotNull(researchBackup).restore(researchSnapshot, effective, dev.chungjungsoo.gptmobile.data.research.researchHash(File(staging, "research-feature.json").readText()), staging)
+                restoreStep("Research import timed out.", 180_000L) {
+                    requireNotNull(researchBackup).restore(researchSnapshot, effective, dev.chungjungsoo.gptmobile.data.research.researchHash(File(staging, "research-feature.json").readText()), staging)
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -858,7 +916,9 @@ class CompleteBackupManager @Inject constructor(
         }
         if (researchStatisticsSnapshot != null) {
             try {
-                requireNotNull(researchBackup).restoreStatistics(researchStatisticsSnapshot)
+                restoreStep("Research statistics import timed out.", 180_000L) {
+                    requireNotNull(researchBackup).restoreStatistics(researchStatisticsSnapshot)
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -867,11 +927,11 @@ class CompleteBackupManager @Inject constructor(
         }
         if (statisticsSnapshot != null) {
             try {
-                toolStatistics.restore(statisticsSnapshot)
+                restoreStep("Tool statistics import timed out.", 180_000L) { toolStatistics.restore(statisticsSnapshot) }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                statisticsNotice = " Tool statistics could not be restored. Current statistics were preserved."
+                statisticsNotice += " Tool statistics could not be restored. Current statistics were preserved."
             }
         }
         report(RestorePhase.FINALIZING)
@@ -1424,14 +1484,16 @@ class CompleteBackupManager @Inject constructor(
         values.filterKeys { !it.startsWith("memory-portable-") && !it.startsWith("gateway_scope_") && it != "privacy_openrouter_management" }.forEach { (reference, encoded) ->
             val bytes = Base64.getDecoder().decode(encoded)
             try {
-                secretVault.put(reference, bytes)
+                restoreStep("Credential storage did not respond. Try again.") { secretVault.put(reference, bytes) }
             } finally {
                 bytes.fill(0)
             }
         }
-        (secretVault.references().filter { secretBelongsTo(it, selection) && !it.startsWith("github-account-binding-") }.toSet() - values.keys).forEach { secretVault.delete(it) }
-        if (selection.includes(CompleteBackupSection.CREDENTIALS)) {
-            secretVault.references().filter { (it == dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthCoordinator.PENDING_REFERENCE || it.startsWith("mcp_oauth_pending_")) && it !in values }.forEach { secretVault.delete(it) }
+        restoreStep("Credential cleanup did not respond. Try again.") {
+            (secretVault.references().filter { secretBelongsTo(it, selection) && !it.startsWith("github-account-binding-") }.toSet() - values.keys).forEach { secretVault.delete(it) }
+            if (selection.includes(CompleteBackupSection.CREDENTIALS)) {
+                secretVault.references().filter { (it == dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthCoordinator.PENDING_REFERENCE || it.startsWith("mcp_oauth_pending_")) && it !in values }.forEach { secretVault.delete(it) }
+            }
         }
     }
 

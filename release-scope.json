@@ -1349,7 +1349,8 @@
     "authentication/issue_report_app.py",
     "authentication/test_app.py",
     "authentication/test_incident_report_contract.py",
-    "scripts/validation/issue_batch_host.py"
+    "scripts/validation/issue_batch_host.py",
+    "gateway/tests/test_gateway_workspace_profiles.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1229a07474ffc528792ec7d0ef73f42ab9538fa1accb182f11fb3cf9e25e38d7",
+  "source_digest": "3ff54f714d96859e5f16adf8ca43a6fe024a1092b1708a79babdf90736ffc052",
   "file_count": 4587,
-  "indexed_line_count": 816971,
+  "indexed_line_count": 816973,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 451,
-      "indexed_line_count": 135852
+      "indexed_line_count": 135854
     },
     {
       "id": "authentication_service",
@@ -28920,8 +28920,8 @@
       "path": "gateway/desktop/development_profiles.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c943a1cd83701e4593733af5d237f4ae8ee0f19661bbe4b776abedd0431cdce7",
-      "indexed_lines": 437
+      "sha256": "110b0b79e48d78ebc9d1290fbcf50bb4df983de0b8531899f9dd72072dd7c3f3",
+      "indexed_lines": 439
     },
     {
       "path": "gateway/desktop/engineering_composer.py",

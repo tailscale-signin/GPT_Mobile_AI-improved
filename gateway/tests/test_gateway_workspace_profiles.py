@@ -231,6 +231,9 @@ class PreparedProfileTests(TestCase):
                 validate_policy_entry(entry)
 
 
+    # KAPT, production and unit compilation each run a fresh admission check.
+    expected_probes = ['-I - --wait-seconds 30', '-I - --wait-seconds 30 --large-production', '-I - --wait-seconds 30']
+
     def launch(self, *, mode='offline', repository=True, memory_exit=0, memory_fail_at=1, fail_phase='', original=None):
         if not shutil.which('sh'):
             self.skipTest('requires a POSIX shell')
@@ -276,12 +279,12 @@ class PreparedProfileTests(TestCase):
         self.assertEqual(original, calls[4][3:-1])
         self.assertFalse(any('org.gradle.jvmargs' in arg for arg in calls[0]))
         self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[1]))
-        self.assertTrue(any('-Xmx6144m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[2]))
-        self.assertEqual(calls[2][-1], calls[3][-1],
+        self.assertTrue(any('-Xmx8192m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[2]))
+        self.assertEqual(calls[1][-1], calls[3][-1],
                          'The isolated unit compiler needs the admitted 6144/768 MiB compiler budget')
         self.assertTrue(any('-Xmx4096m' in arg and 'MaxMetaspaceSize=768m' in arg for arg in calls[4]))
         self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-        self.assertEqual(['-I - --wait-seconds 30', '-I - --wait-seconds 30', '-I - --wait-seconds 30'], probe_arguments.splitlines())
+        self.assertEqual(self.expected_probes, probe_arguments.splitlines())
 
     def test_preparation_retains_its_mode_and_generic_repositories_do_not_run_the_probe(self):
         seed_arguments = [':app:assembleDebug', ':app:gatewayPrepareAndroidDependencies', ':app:testDebugUnitTest',
@@ -296,7 +299,9 @@ class PreparedProfileTests(TestCase):
         self.assertTrue(all(':app:assembleDebug' not in row and ':app:gatewayPrepareAndroidDependencies' not in row and
                             ':app:testDebugUnitTest' not in row for row in calls[:-1]))
         self.assertIsNotNone(observed)
-        self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
+        self.assertIn('-Xmx8192m ', calls[2][-1])
+        self.assertEqual(calls[1][-1], calls[3][-1])
+        self.assertEqual(self.expected_probes, probe_arguments.splitlines())
         generic, calls, original, observed, _ = self.launch(repository=False)
         self.assertEqual(0, generic.returncode, generic.stderr)
         self.assertEqual([['--no-daemon', '--max-workers=1', '--offline', *original]], calls)
@@ -311,7 +316,7 @@ class PreparedProfileTests(TestCase):
                 self.assertEqual([':app:compileDebugUnitTestKotlin', ':app:compileDebugUnitTestJavaWithJavac'], calls[3][3:-1])
                 self.assertEqual(original, calls[-1][3:-1])
                 self.assertTrue(all(':app:testDebugUnitTest' not in row for row in calls))
-                self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
+                self.assertEqual(self.expected_probes, probe_arguments.splitlines())
 
     def test_assemble_and_lint_do_not_compile_unrequested_unit_tests(self):
         for task in (':app:assembleDebug', ':app:lintDebug'):
@@ -321,7 +326,7 @@ class PreparedProfileTests(TestCase):
                 self.assertEqual(4, len(calls))
                 self.assertEqual(original, calls[-1][3:-1])
                 self.assertFalse(any('UnitTest' in arg for row in calls for arg in row))
-                self.assertEqual(['-I - --wait-seconds 30'] * 2, probe_arguments.splitlines())
+                self.assertEqual(self.expected_probes[:2], probe_arguments.splitlines())
 
     def test_resource_or_prior_stage_failure_never_starts_production_or_final_phase(self):
         cases = [({'memory_exit': 1}, 1, 1),
@@ -334,7 +339,7 @@ class PreparedProfileTests(TestCase):
                 self.assertEqual(expected_calls, len(calls))
                 self.assertTrue(all(':app:compileDebugKotlin' not in row and ':app:testDebugUnitTest' not in row for row in calls))
                 self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-                self.assertEqual(['-I - --wait-seconds 30'] * expected_probes, probe_arguments.splitlines())
+                self.assertEqual(self.expected_probes[:expected_probes], probe_arguments.splitlines())
 
     def test_unit_compiler_admission_or_failure_never_starts_packaging_or_tests(self):
         cases = [({'memory_exit': 1, 'memory_fail_at': 3}, 3),
@@ -348,7 +353,7 @@ class PreparedProfileTests(TestCase):
                 self.assertIn(':app:compileDebugKotlin', calls[2])
                 self.assertTrue(all(not set(original).intersection(row) for row in calls))
                 self.assertEqual(profiles.PRODUCTION_MEMORY_CHECK.encode(), observed)
-                self.assertEqual(['-I - --wait-seconds 30'] * 3, probe_arguments.splitlines())
+                self.assertEqual(self.expected_probes, probe_arguments.splitlines())
 
     def test_embedded_memory_probe_matches_reviewed_source_and_keeps_resource_policy(self):
         source = Path(__file__).resolve().parents[2]/'scripts/check_android_compile_memory.py'
@@ -383,6 +388,15 @@ class PreparedProfileTests(TestCase):
                 self.assertEqual(required, receipt['requiredBytes'])
                 self.assertFalse(receipt['swapCountsAsHeadroom'])
                 self.assertNotIn('/worker', json.dumps(receipt))
+        # A container with enough room for the smaller JVM still cannot
+        # start production compilation. Swap must never satisfy admission.
+        self.assertEqual('INSUFFICIENT', namespace['observe'](values.get, large_production=True)['status'])
+        for available, expected in ((11008 * mib - 1, 'INSUFFICIENT'), (11008 * mib, 'SUFFICIENT')):
+            observations = dict(values, **{'/sys/fs/cgroup/worker/memory.max': str(available),
+                                          '/sys/fs/cgroup/worker/memory.current': '0'})
+            receipt = namespace['observe'](observations.get, large_production=True)
+            self.assertEqual((8192, 11008 * mib, expected),
+                             (receipt['heapMiB'], receipt['requiredBytes'], receipt['status']))
         missing = dict(values)
         del missing['/sys/fs/cgroup/worker/memory.current']
         self.assertEqual('UNKNOWN', namespace['observe'](missing.get)['status'])

@@ -3,6 +3,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ShapePath = System.Windows.Shapes.Path;
 
 namespace Gateway.Desktop;
@@ -93,5 +95,95 @@ public partial class MainWindow
         meter.SetResourceReference(BackgroundProperty, "LineBrush");
         AutomationProperties.SetName(meter, name);
         return meter;
+    }
+
+    private FrameworkElement BuildSavedPreview(BitmapImage[] images, bool autoplay = true)
+    {
+        var image = new Image { Source = images[0], MaxHeight = 280, Stretch = Stretch.Uniform };
+        AutomationProperties.SetName(image, images.Length == 1 ? "Saved render" : "Saved turntable");
+        var surface = new Border { Child = image, CornerRadius = new CornerRadius(12), Padding = new Thickness(6) };
+        surface.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+        if (images.Length == 1) return surface;
+
+        var play = StudioButton("Play");
+        play.MinWidth = 84;
+        var counter = Ui.Text("", 14, "SecondaryBrush", true);
+        counter.VerticalAlignment = VerticalAlignment.Center;
+        var scrub = new Slider
+        {
+            Minimum = 0, Maximum = images.Length - 1, TickFrequency = 1, IsSnapToTickEnabled = true,
+            IsMoveToPointEnabled = true, SmallChange = 1, LargeChange = 1, MinHeight = 32
+        };
+        AutomationProperties.SetName(scrub, "Turntable frame");
+        scrub.SetResourceReference(Control.ForegroundProperty, "PrimaryBrush");
+        var panel = Ui.Column(surface, scrub, Ui.Actions(play, counter));
+        // A full orbit takes about three seconds regardless of the chosen frame count.
+        var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.0 / images.Length) };
+        void ShowFrame()
+        {
+            int index = (int)Math.Round(scrub.Value);
+            image.Source = images[index];
+            counter.Text = $"Frame {index + 1} / {images.Length}   ·   {360.0 * index / images.Length:0.#}°";
+        }
+        void Playing(bool enabled)
+        {
+            tick.IsEnabled = enabled;
+            play.Content = enabled ? "Pause" : "Play";
+            AutomationProperties.SetName(play, enabled ? "Pause turntable" : "Play turntable");
+        }
+        bool introduction = false;
+        play.Click += (_, _) => { introduction = false; Playing(!tick.IsEnabled); };
+        scrub.PreviewMouseDown += (_, _) => Playing(false);
+        scrub.PreviewTouchDown += (_, _) => Playing(false);
+        scrub.PreviewKeyDown += (_, _) => Playing(false);
+        scrub.ValueChanged += (_, _) => ShowFrame();
+        tick.Tick += (_, _) =>
+        {
+            if (!panel.IsVisible || !IsActive || WindowState == WindowState.Minimized || (introduction && ReducedMotion))
+            {
+                Playing(false);
+                return;
+            }
+            scrub.Value = ((int)Math.Round(scrub.Value) + 1) % images.Length;
+            if (introduction && scrub.Value == 0) Playing(false);
+        };
+        panel.Unloaded += (_, _) => Playing(false);
+        ShowFrame();
+        introduction = autoplay && !ReducedMotion && IsActive;
+        Playing(introduction);
+        return panel;
+    }
+
+    // The packaged desktop can exercise playback without a GPU, a server or a user's render.
+    private void CheckTurntableControls()
+    {
+        var frames = Enumerable.Range(0, 8).Select(index =>
+        {
+            var source = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Gray8, null, new byte[] { (byte)(index * 32) }, 1);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using var png = new System.IO.MemoryStream();
+            encoder.Save(png);
+            png.Position = 0;
+            return DecodePreview(png, 1);
+        }).ToArray();
+        var player = BuildSavedPreview(frames, autoplay: false);
+        page.Children.Add(player);
+        try
+        {
+            UpdateLayout();
+            var slider = Ui.Descendants<Slider>(player).Single();
+            var image = Ui.Descendants<Image>(player).Single();
+            var play = Ui.Descendants<Button>(player).Single();
+            if (image.Source != frames[0] || AutomationProperties.GetName(play) != "Play turntable")
+                throw new InvalidOperationException("A paused preview must open at its first frame.");
+            slider.Value = slider.Maximum;
+            if (image.Source != frames[^1]) throw new InvalidOperationException("Cannot reach the last turntable frame.");
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (AutomationProperties.GetName(play) != "Pause turntable") throw new InvalidOperationException("Playback did not start.");
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (AutomationProperties.GetName(play) != "Play turntable") throw new InvalidOperationException("Playback did not pause.");
+        }
+        finally { page.Children.Remove(player); }
     }
 }

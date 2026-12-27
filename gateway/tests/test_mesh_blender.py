@@ -133,6 +133,18 @@ class AdmissionTests(unittest.TestCase):
                 run.assert_called_once()
                 self.assertFalse(run.call_args.args[1].exists())
 
+    def test_turntable_marker_is_bounded_and_only_advances_on_new_frames(self):
+        seen = []
+        with tempfile.TemporaryDirectory() as folder:
+            marker = Path(folder) / 'frames.done'
+            poll = worker._frame_monitor(marker.parent, 8, seen.append)
+            poll()  # No frame yet.
+            for payload in (b'', bytes([0]), bytes([3]), bytes([3]), bytes([2]), bytes([9]),
+                            bytes([5]) * 1024, bytes([6]), bytes([8]), bytes([8])):
+                marker.write_bytes(payload)
+                poll()
+        self.assertEqual(seen, [3, 6, 8])
+
     def test_timeout_and_cancellation_stop_process_and_filter_environment(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, API_TOKEN='private'):
             for timeout, cancelled in ((-1, None), (60, lambda: True)):

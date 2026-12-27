@@ -1,4 +1,7 @@
 using Gateway.Desktop.Core;
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
 internal static class RenderStudioTests
@@ -85,6 +88,16 @@ internal static class RenderStudioTests
         check(RenderStudio.Selection(rows, Guid.NewGuid().ToString("D"), initial: false) == null,
             "A missing submit receipt never selects another job");
         check(RenderStudio.Selection(rows, null, initial: false) == null, "A later poll preserves a cleared selection");
+        var watch = new RenderStudio.QueueWatch { Submitted = job.Text("id") };
+        check(watch.Missed() == 4 && watch.Missed() == 8 && watch.Missed() == 16 && watch.Missed() == null,
+            "Three delayed reads before manual refresh. No command replay.");
+        check(watch.Received(rows, null, false) == job.Text("id") && watch.Submitted == null,
+            "Recover the exact submitted job after a lost response");
+        check(watch.Missed() == 4 && watch.Received(rows, null, false) == null,
+            "Recovery resets the delay and does not keep selecting an old job");
+        watch.Submitted = Guid.NewGuid().ToString("D");
+        check(watch.Received(rows, job.Text("id"), true) == null, "Never fall back to another render on reconnect");
+        CheckTurntable(check);
         check(RenderStudio.ReadJobs(new JsonObject { ["jobs"] = new JsonArray() }).Length == 0, "Empty lists are valid");
         list.Array("jobs").Add(job.DeepClone());
         rejected = false;
@@ -102,5 +115,61 @@ internal static class RenderStudioTests
         check(RenderStudio.Hardware(image) == "", "No guessed GPU or memory details");
         image["freeVramMiB"] = 0;
         check(RenderStudio.Hardware(image).Contains("VRAM"), "Zero memory and unmeasured memory stay distinct");
+    }
+
+    private static void CheckTurntable(Action<bool, string> check)
+    {
+        // Exercise the archive reader independently of the WPF pixel decoder.
+        static byte[] Pack(int count = 8, string? first = null, int size = 512)
+        {
+            using var output = new MemoryStream();
+            using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
+                for (int i = 0; i < count; i++)
+                {
+                    using var entry = zip.CreateEntry(i == 0 && first != null ? first : $"frame-{i:000}.png",
+                        CompressionLevel.NoCompression).Open();
+                    byte[] header = Convert.FromHexString("89504E470D0A1A0A0000000D494844520000000000000000");
+                    BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(16), size);
+                    BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(20), size);
+                    entry.Write(header);
+                    entry.WriteByte((byte)i);
+                }
+            return output.ToArray();
+        }
+        var file = new JsonObject { ["name"] = "turntable.zip", ["mime"] = "application/zip" };
+        var job = new JsonObject { ["operation"] = "turntable", ["status"] = "completed",
+            ["metadata"] = new JsonObject { ["frames"] = 8, ["size"] = 512 },
+            ["expires"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(), ["artifacts"] = new JsonArray(file) };
+        int[] Read(byte[] bytes, bool correctDigest = true, CancellationToken cancellation = default)
+        {
+            file["bytes"] = bytes.Length;
+            file["sha256"] = correctDigest ? Convert.ToHexString(SHA256.HashData(bytes)) : new string('0', 64);
+            using var input = new MemoryStream(bytes);
+            return RenderStudio.ReadTurntable(job, input, (data, width) =>
+            {
+                if (width != 384) throw new Exception("Unbounded preview");
+                data.Position = 24;
+                return data.ReadByte();
+            }, cancellation);
+        }
+        bool Refused(byte[] bytes, bool correctDigest = true)
+        {
+            try { Read(bytes, correctDigest); return false; }
+            catch (InvalidDataException) { return true; }
+        }
+        var valid = Pack();
+        check(Read(valid).SequenceEqual(Enumerable.Range(0, 8)), "Scrub every frame in render order");
+        check(Refused(valid, false), "A replaced ZIP cannot be previewed");
+        check(Refused(Pack(7)) && Refused(Pack(9)), "All and only the requested frames are required");
+        check(Refused(Pack(first: "frame-001.png")) && Refused(Pack(first: "folder/frame-000.png")),
+            "Reject duplicates and nested files");
+        check(Refused(Pack(size: 1024)), "Dimensions must match the job");
+        check(Refused(valid[..^16]), "Reject a truncated archive");
+        bool stopped = false;
+        try { Read(valid, cancellation: new CancellationToken(true)); }
+        catch (OperationCanceledException) { stopped = true; }
+        check(stopped, "Leaving Studio cancels local decoding");
+        job["operation"] = "obj";
+        check(Refused(valid), "Other archive exports are never interpreted as movies");
     }
 }

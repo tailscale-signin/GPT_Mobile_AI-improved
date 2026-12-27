@@ -149,6 +149,12 @@ def render(objects, dest, options):
                 path.unlink()
                 if dest.stat().st_size > 96 * 1024 * 1024:
                     raise InvalidMesh()
+                # One byte in this job's private directory, only after closing the ZIP.
+                # A missed update must never invalidate a successfully packed frame.
+                try:
+                    dest.with_name('frames.done').write_bytes(bytes([i + 1]))
+                except OSError:
+                    pass
 
     receipt = render_device(scene, options['device'], engine, device_name, draw)
     return dict(receipt, renderer='Cycles', size=options['size'], samples=options['samples'], frames=frames)

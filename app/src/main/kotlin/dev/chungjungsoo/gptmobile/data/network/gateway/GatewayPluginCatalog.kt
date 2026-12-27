@@ -118,6 +118,8 @@ internal class GatewayPluginRequest(val action: String, val id: String, private 
 }
 
 internal class GatewayPluginFailure(status: Int) : Exception() {
+    // Storage verification can fail after a write has already committed.
+    val uncertainWrite = status in 500..599
     val requiresRefresh = status !in setOf(413, 422, 429, 502)
     val guidance = when (status) {
         401, 403 -> "Reconnect as an owner with permission to manage plugins."

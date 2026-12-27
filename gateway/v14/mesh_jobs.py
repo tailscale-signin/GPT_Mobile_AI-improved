@@ -257,7 +257,7 @@ class MeshJobs:
             job.update(state)
 
     def _journal_or_wait(self, write):
-        """Worker holds the condition. Retry only cleanup and terminal metadata, never a renderer or its output."""
+        """Worker holds the condition. Retry only cleanup and state writes, never a renderer or its output."""
         delay = 1
         while True:
             try:
@@ -282,6 +282,13 @@ class MeshJobs:
                     self.lock.wait(30)
                     continue
                 job['leased'] = True
+                if job.get('cancel_attempted'):
+                    # The previous process may have stopped the prompt but lost its
+                    # receipt. Never dispatch Cancel again or publish a late result.
+                    message = 'Gateway restarted before confirming the stop. Check the local ComfyUI queue.'
+                    if not self._journal_or_wait(lambda: self._finish(job, 'failed_cancel', message)):
+                        return
+                    continue
             try:
                 self._process(job)
                 continue
@@ -301,6 +308,12 @@ class MeshJobs:
                 message = 'Could not complete this 3D job. Check local memory, software and storage.'
             state = 'failed'
             if job['status'] == 'running' and job['operation'] in ('generate', 'smoke') and not job.get('finished'):
+                # Record the intent before the remote mutation, including automatic
+                # stops on permission loss where the user never pressed Cancel.
+                with self.lock:
+                    job['cancel_attempted'] = True
+                    if not self._journal_or_wait(lambda: self._save(job)):
+                        return
                 try:
                     require(local_port() == job['port'], '3D server changed.', 409)
                     with closing(self.adapter(job['port'])) as client:
@@ -358,8 +371,17 @@ class MeshJobs:
                     result = client.generate(job, base64.b64encode(source).decode('ascii') if source else None, verify, publish)
             else:
                 publish(10, 'Processing this model in Blender')
+                callbacks = {}
+                if job['operation'] == 'turntable' and self.renderer is process_glb:
+                    total = job['options']['frames']
+
+                    def packed(count):
+                        # Reserve completion for the verified, durably stored archive.
+                        publish(10 + 85 * count // total, f'Turntable · {count} of {total} frames packed')
+
+                    callbacks['on_frame'] = packed
                 result = self.renderer(source, job['operation'], job['options'],
-                                       lambda: cancelled() or not self.authorized(job['owner']))
+                                       lambda: cancelled() or not self.authorized(job['owner']), **callbacks)
             verify()
             message = '3D job completed on this PC'
             if job['operation'] == 'smoke':

@@ -32,9 +32,10 @@ public partial class MainWindow
     {
         int view = epoch, revision = 0;
         bool Active() => !closed && view == epoch;
-        bool busy = false, observing = false, smokePending = false, currentJobs = false;
+        bool busy = false, observing = false, smokePending = false, currentJobs = false, enginesMissing = false;
         DateTimeOffset? nextExpiry = null;
         var poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        var watch = new RenderStudio.QueueWatch();
         var headline = Ui.Text("Checking local engines…", 24, bold: true);
         var blender = Ui.Text("Blender · Checking", 13, "SecondaryBrush", true);
         var generator = Ui.Text("TRELLIS.2 · Checking", 13, "SecondaryBrush", true);
@@ -95,8 +96,9 @@ public partial class MainWindow
         settings.Children.Add(format);
         settings.Children.Add(Ui.Actions(submit));
         var savedPath = Ui.Text("", 14, "MutedBrush");
-        var preview = new Image { MaxHeight = 220, Visibility = Visibility.Collapsed };
-        AutomationProperties.SetName(preview, "Preview of the last saved still on this PC");
+        var preview = new StackPanel();
+        CancellationTokenSource? decoding = null;
+        preview.Unloaded += (_, _) => decoding?.Cancel();
         var copy = Ui.Button("Copy file path", () =>
         {
             try { Clipboard.SetText(savedPath.Text); statusLine.Text = "Saved path copied."; }
@@ -123,6 +125,7 @@ public partial class MainWindow
             bool ready = currentJobs && tool != null && !(smokePending && tool.Group == "Create");
             refresh.IsEnabled = settings.IsEnabled = !busy;
             submit.IsEnabled = ready && !busy;
+            jobs.IsEnabled = currentJobs && !busy;
             var row = Ui.Selected(jobs);
             save.IsEnabled = currentJobs && !busy && RenderStudio.CanSave(row);
             cancel.IsEnabled = currentJobs && !busy && RenderStudio.Pending(row);
@@ -156,7 +159,7 @@ public partial class MainWindow
                 "smoke" => "Built-in sample  →  GPU check",
                 "generate" => "PNG  →  Textured GLB",
                 "render" => "GLB  →  PNG",
-                "turntable" => "GLB  →  PNG frames in ZIP",
+                "turntable" => "GLB  →  360° preview + PNG frames in ZIP",
                 "lod" or "remesh" or "bake" => "GLB  →  New GLB",
                 "obj" => "GLB  →  OBJ + materials in ZIP",
                 null => "No tool selected",
@@ -166,6 +169,7 @@ public partial class MainWindow
             {
                 "smoke" => "Test generation with a built-in mug. No personal files needed.",
                 "generate" => "Choose a PNG up to 32 MiB. TRELLIS.2 creates a textured GLB on this PC.",
+                "turntable" => "Choose an embedded GLB up to 32 MiB. Save the result to play or scrub through the full orbit here.",
                 "stl" or "3mf" => "Choose a GLB up to 32 MiB. Check scale and geometry before printing.",
                 null => "Check the local engines to unlock compatible tools.",
                 _ => "Choose a GLB with embedded assets, up to 32 MiB. Blender runs on this PC."
@@ -203,6 +207,7 @@ public partial class MainWindow
         void PresentEngines(JsonObject data)
         {
             available = RenderStudio.Available(data);
+            enginesMissing = false;
             var keep = Current();
             if (keep?.Id == "smoke" && available.Any(t => t.Id == "generate")) keep = null;
             if (keep != null && !available.Contains(keep)) keep = null;
@@ -257,7 +262,7 @@ public partial class MainWindow
             Controls();
         }
         jobs.SelectionChanged += (_, _) => PresentSelection();
-        async Task LoadJobs(string? focus = null)
+        async Task LoadJobs()
         {
             int stamp = revision;
             JsonObject[] rows;
@@ -272,15 +277,25 @@ public partial class MainWindow
                 if (Active() && stamp == revision)
                 {
                     currentJobs = false;
-                    activity.Text = "Jobs · Disconnected";
                     poll.Stop();
+                    nextExpiry = null;
+                    var delay = watch.Missed();
+                    activity.Text = delay == null ? "Jobs · Disconnected" : "Jobs · Reconnecting";
                     progress.Visibility = Visibility.Collapsed;
-                    detail.Text = "Last known state. Check engines and jobs before another action.";
+                    detail.Text = delay == null ? "Last known state. Check engines and jobs to reconnect."
+                        : $"Last known state. Checking again in {delay} seconds.";
+                    if (delay is int seconds)
+                    {
+                        poll.Interval = TimeSpan.FromSeconds(seconds);
+                        poll.Start();
+                    }
                     Controls();
                 }
                 throw;
             }
+            bool reconnected = !currentJobs;
             currentJobs = true;
+            poll.Interval = TimeSpan.FromSeconds(4);
             bool checkTest = smokePending;
             smokePending = rows.Any(item => item.Text("operation") == "smoke" && RenderStudio.Pending(item));
             var pending = rows.Count(RenderStudio.Pending);
@@ -291,8 +306,8 @@ public partial class MainWindow
                 ready > 0 ? $"{ready} ready to save" : "Queue idle";
             nextExpiry = pending > 0 ? null : rows.Select(RenderStudio.Expiry).Min();
             if (pending > 0 || nextExpiry != null) poll.Start(); else poll.Stop();
-            bool submitted = focus != null;
-            focus = RenderStudio.Selection(rows, focus ?? Ui.Selected(jobs)?.Text("id"), initial: jobs.Items.Count == 0);
+            string? submitted = watch.Submitted;
+            var focus = watch.Received(rows, Ui.Selected(jobs)?.Text("id"), initial: jobs.Items.Count == 0);
             // Update in place so a progress tick preserves focus and scrolling.
             var existing = jobs.Items.OfType<ListBoxItem>().ToDictionary(item => ((JsonObject)item.Tag).Text("id"));
             foreach (var item in existing.Values.Where(old => !rows.Any(row => row.Text("id") == ((JsonObject)old.Tag).Text("id"))))
@@ -327,12 +342,13 @@ public partial class MainWindow
                 if (focus == id) jobs.SelectedItem = entry;
             }
             if (focus == null) jobs.SelectedIndex = -1;
-            if (submitted && focus == null) statusLine.Text = "New job not listed. Check engines and jobs before trying again.";
+            if (submitted != null && focus == null) statusLine.Text = $"Job {submitted[..8]} not listed. Check engines and jobs before trying again.";
             else if (rows.Length == 0) statusLine.Text = "Your first render will appear here.";
             else if (smokePending) statusLine.Text = "Waiting for the GPU test to finish…";
-            else if (checkTest || statusLine.Text == "Your first render will appear here.") statusLine.Text = "";
+            else if (reconnected || checkTest || statusLine.Text == "Your first render will appear here.") statusLine.Text = "";
+            if (submitted != null && jobs.SelectedItem != null) jobs.ScrollIntoView(jobs.SelectedItem);
             PresentSelection();
-            if (checkTest && !smokePending)
+            if ((checkTest && !smokePending) || (enginesMissing && reconnected && observing))
             {
                 var current = await Call("gateway-3d-studio", new JsonObject { ["action"] = "models" });
                 if (Active() && stamp == revision) PresentEngines(current);
@@ -350,8 +366,7 @@ public partial class MainWindow
             catch (Exception)
             {
                 if (!Active() || stamp != revision) return;
-                poll.Stop();
-                statusLine.Text = "Updates paused. Check engines and jobs to reconnect.";
+                statusLine.Text = !currentJobs && poll.IsEnabled ? "Waiting for the PC…" : "Check engines and jobs to reconnect.";
             }
             finally { observing = false; }
         }
@@ -370,6 +385,7 @@ public partial class MainWindow
         }
         Task Refresh() => Execute(async () =>
         {
+            watch.Restart();
             headline.Text = "Checking local engines…";
             blender.Text = "Blender · Checking";
             generator.Text = "TRELLIS.2 · Checking";
@@ -384,6 +400,7 @@ public partial class MainWindow
             catch (Exception error)
             {
                 if (!Active()) return;
+                enginesMissing = true;
                 available = [];
                 groups.Children.Clear();
                 SelectGroup(null);
@@ -417,6 +434,7 @@ public partial class MainWindow
             var request = tool.Request(path, int.Parse((string)faces.Input.SelectedItem), int.Parse((string)size.Input.SelectedItem),
                 (string)device.Input.SelectedItem, int.Parse((string)frames.Input.SelectedItem), int.Parse((string)samples.Input.SelectedItem));
             var id = request.Text("id");
+            watch.Submitted = id;
             statusLine.Text = $"Submitting {id[..8]} on this PC…";
             if (tool.Id == "smoke")
             {
@@ -441,14 +459,13 @@ public partial class MainWindow
                 if (!Active()) return;
                 warning = $"Check job {id[..8]} before trying again. " + error.Message;
             }
-            try { await LoadJobs(id); }
+            try { await LoadJobs(); }
             catch (Exception error)
             {
                 warning ??= $"Check job {id[..8]} before trying again. " + error.Message;
             }
             if (!Active()) return;
-            if (warning != null) statusLine.Text = warning;
-            if (jobs.SelectedItem is not null) jobs.ScrollIntoView(jobs.SelectedItem);
+            if (warning != null && (!currentJobs || Ui.Selected(jobs).Text("id") != id)) statusLine.Text = warning;
         });
 
         Task Selected(string action) => Execute(async () =>
@@ -471,22 +488,29 @@ public partial class MainWindow
             {
                 savedPath.Text = path;
                 saved.Visibility = Visibility.Visible;
-                preview.Source = null;
-                preview.Visibility = Visibility.Collapsed;
-                if (row.Text("operation") == "render")
+                preview.Children.Clear();
+                if (row.Text("operation") is "render" or "turntable")
                 {
+                    using var lifetime = new CancellationTokenSource();
+                    decoding = lifetime;
+                    preview.Children.Add(Ui.Text("Preparing preview…", 14, "MutedBrush"));
+                    saved.BringIntoView();
                     try
                     {
-                        var bitmap = await Task.Run(() => SavedStill(row, path));
+                        var images = await Task.Run(() => SavedFrames(row, path, lifetime.Token));
                         if (!Active()) return;
-                        preview.Source = bitmap;
-                        if (bitmap != null) preview.Visibility = Visibility.Visible;
+                        preview.Children.Clear();
+                        preview.Children.Add(BuildSavedPreview(images));
                     }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException
-                        or FormatException or System.Runtime.InteropServices.COMException)
+                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
+                        or NotSupportedException or ArgumentException or FormatException or OperationCanceledException
+                        or InvalidOperationException or System.Runtime.InteropServices.COMException)
                     {
-                        // Preview availability never changes the confirmed save.
+                        if (!Active()) return;
+                        preview.Children.Clear();
+                        preview.Children.Add(Ui.Text("Saved. Preview unavailable for this copy.", 14, "MutedBrush"));
                     }
+                    finally { decoding = null; }
                 }
                 if (!Active()) return;
                 saved.BringIntoView();
@@ -504,23 +528,35 @@ public partial class MainWindow
         Run(Refresh);
     }
 
-    private static BitmapImage? SavedStill(JsonObject job, string path)
+    private static BitmapImage[] SavedFrames(JsonObject job, string path, CancellationToken cancellation)
     {
-        // Read only the named local copy. Never open a URL or decode arbitrary content.
+        // Only this job's saved local output is eligible for an inline preview.
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "NexusAI-3D");
+        var turntable = job.Text("operation") == "turntable";
+        var name = Path.GetFileName(path);
+        var suffix = turntable ? "-turntable.zip" : "-preview.png";
         if (!string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase) ||
-            !Path.GetFileName(path).StartsWith(job.Text("id")[..8] + "-", StringComparison.OrdinalIgnoreCase) ||
-            !path.EndsWith("-preview.png", StringComparison.OrdinalIgnoreCase)) return null;
+            name.Length != 17 + suffix.Length || !name.StartsWith(job.Text("id")[..8] + "-", StringComparison.OrdinalIgnoreCase) ||
+            !name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) || !name.Substring(9, 8).All(char.IsAsciiHexDigit) ||
+            File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+            throw new InvalidDataException();
         using var input = File.OpenRead(path);
-        if (input.Length is <= 0 or > 32 * 1048576 || input.Length != job.Array("artifacts")[0].Number("bytes")) return null;
+        if (turntable) return RenderStudio.ReadTurntable(job, input, DecodePreview, cancellation);
+        if (input.Length is <= 0 or > 32 * 1048576 || input.Length != job.Array("artifacts")[0].Number("bytes"))
+            throw new InvalidDataException();
         var bytes = new byte[(int)input.Length];
         input.ReadExactly(bytes);
-        if (!RenderStudio.MatchesPreview(job, bytes)) return null;
+        if (!RenderStudio.MatchesPreview(job, bytes)) throw new InvalidDataException();
         using var source = new MemoryStream(bytes, writable: false);
+        return [DecodePreview(source, 512)];
+    }
+
+    private static BitmapImage DecodePreview(Stream source, int width)
+    {
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.DecodePixelWidth = 512;
+        bitmap.DecodePixelWidth = width;
         bitmap.StreamSource = source;
         bitmap.EndInit();
         bitmap.Freeze();

@@ -245,7 +245,26 @@ def blender_available():
     return _WORKER.is_file() and bool(_executable())
 
 
-def _run(executable, directory, cancelled, timeout=600):
+def _frame_monitor(root, total, on_frame):
+    marker = root / 'frames.done'
+    last = 0
+
+    def poll():
+        nonlocal last
+        try:
+            with marker.open('rb') as stream:
+                raw = stream.read(2)  # One byte for 1–48 frames, plus an overrun check.
+        except OSError:
+            return
+        # Ignore partial writes, duplicates and earlier frames during CPU fallback.
+        if len(raw) == 1 and last < raw[0] <= total:
+            last = raw[0]
+            on_frame(last)
+
+    return poll
+
+
+def _run(executable, directory, cancelled, timeout=600, *, poll_progress=None):
     # No client-provided path, shell text, code, or environment reaches the process.
     command = [executable, '--background', '--factory-startup', '--disable-autoexec', '--threads', '4',
                '--python-exit-code', '17', '--python', str(_WORKER), '--', str(directory)]
@@ -268,6 +287,8 @@ def _run(executable, directory, cancelled, timeout=600):
             while process.poll() is None:
                 _require(not (cancelled and cancelled()), '3D job cancelled.')
                 _require(time.monotonic() < end, 'Blender timed out. Try lower detail or fewer frames.')
+                if poll_progress:
+                    poll_progress()
                 try:
                     process.wait(timeout=0.25)
                 except subprocess.TimeoutExpired:
@@ -276,6 +297,8 @@ def _run(executable, directory, cancelled, timeout=600):
             if process.poll() is None:
                 process.kill()
                 process.wait()
+        if poll_progress and process.returncode == 0 and not (cancelled and cancelled()):
+            poll_progress()  # The last frame can land between polls and process exit.
         return process.returncode
 
 
@@ -340,7 +363,7 @@ def _verify_render(result, settings, meta):
         raise BlenderError(message) from None
 
 
-def process_glb(data, operation, options=None, cancelled=None):
+def process_glb(data, operation, options=None, cancelled=None, *, on_frame=None):
     """Return (bytes, safe basename, media type, metadata). No persistent plaintext files."""
     settings = validate_options(operation, options)
     _require(not (cancelled and cancelled()), '3D job cancelled.')
@@ -359,7 +382,11 @@ def process_glb(data, operation, options=None, cancelled=None):
                                            encoding='utf-8')
             # Validation and staging can outlive a cancellation or an owner's grant.
             _require(not (cancelled and cancelled()), '3D job cancelled.')
-            code = _run(executable, root, cancelled)
+            if operation == 'turntable' and on_frame is not None:
+                poll = _frame_monitor(root, settings['frames'], on_frame)
+                code = _run(executable, root, cancelled, poll_progress=poll)
+            else:
+                code = _run(executable, root, cancelled)
             _require(not (cancelled and cancelled()), '3D job cancelled.')
             # A SIGKILL does not identify its sender or prove an out-of-memory condition.
             if code == -9:

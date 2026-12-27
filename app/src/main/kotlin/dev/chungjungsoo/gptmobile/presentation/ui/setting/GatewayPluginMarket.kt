@@ -180,8 +180,11 @@ private data class GatewayWorkbenchResult(
     val failed: Boolean = false,
     val sample: JsonObject? = null,
     val summary: String? = null,
-    val legacyFields: GatewaySearchFields? = null
-)
+    val legacyFields: GatewaySearchFields? = null,
+    val raw: Boolean = false
+) {
+    val visible: String get() = if (raw) text else summary ?: text
+}
 
 private fun String.gatewayResultObject(): JsonObject? = try {
     Json.parseToJsonElement(this) as? JsonObject
@@ -309,7 +312,9 @@ internal fun GatewayPluginBrowser(
             val offers = catalog?.plugins.orEmpty().filter { it.canLink }.mapTo(mutableSetOf()) { it.id }
             if (reply.plugins.any { it.canLink && it.id !in offers }) notifyOffer()
         }
-        val previous = catalog?.plugins?.find { it.id == lastTool }
+        // No other catalog is accepted while a change is pending, even across reconnects.
+        val before = catalog
+        val previous = before?.plugins?.find { it.id == lastTool }
         val current = reply.plugins.find { it.id == lastTool }
         catalog = reply
         needsRead = false
@@ -330,8 +335,11 @@ internal fun GatewayPluginBrowser(
         pendingChange = null
         if (change.action == "install_pack") {
             val pack = reply.packs.singleOrNull { it.id == change.id }
-            val installed = reply.plugins.filter { it.state != "available" }.mapTo(mutableSetOf()) { it.id }
-            if (pack != null && installed.containsAll(pack.plugins)) {
+            val requested = before?.packs?.singleOrNull { it.id == change.id }?.plugins?.toSet()
+            val disabled = before?.plugins.orEmpty().filter { it.state == "disabled" }.mapTo(mutableSetOf()) { it.id }
+            val states = reply.plugins.associate { it.id to it.state }
+            val matches = requested?.all { id -> states[id] == (if (id in disabled) "disabled" else "enabled") } == true
+            if (pack != null && pack.plugins.toSet() == requested && matches) {
                 expandedPack = pack.id
                 notice = "Pack installed. Choose a tool below. Disabled tools stay off."
             } else {
@@ -380,9 +388,10 @@ internal fun GatewayPluginBrowser(
                 currentCoroutineContext().ensureActive()
                 if (started != revision) return@launch
                 val failure = error as? GatewayPluginFailure
-                needsRead = failure?.requiresRefresh ?: true
+                // A failed read cannot settle an earlier write. Keep the change until a listing arrives.
+                if (request != null && failure != null && !failure.uncertainWrite) pendingChange = null
+                needsRead = pendingChange != null || failure?.requiresRefresh != false
                 notice = failure?.guidance ?: "Couldn’t confirm the result. Refresh to check the PC before trying again."
-                if (failure != null) pendingChange = null
                 if (request != null && pendingChange != null) {
                     notice = "Checking the change on your PC…"
                     // One read only. A manual refresh, reconnect or foreground read supersedes it.
@@ -513,7 +522,7 @@ internal fun GatewayPluginBrowser(
                             TextButton(
                                 onClick = {
                                     val current = catalog?.plugins?.singleOrNull { it.id == target.id }
-                                    if (choosingDestination && ready && current == target) result?.let { open(target, it.text) }
+                                    if (choosingDestination && ready && current == target) result?.let { open(target, it.visible) }
                                 },
                                 enabled = ready,
                                 modifier = Modifier.fillMaxWidth()
@@ -530,7 +539,9 @@ internal fun GatewayPluginBrowser(
                         fields = it
                         result = null
                         notice = null
-                    }, advancedMode = { advanced = it }, submit = ::submit) {
+                    }, advancedMode = { advanced = it }, toggleResult = {
+                        result = result?.let { it.copy(raw = !it.raw) }
+                    }, submit = ::submit) {
                         choosingDestination = true
                     }
                 } else if (list != null) {
@@ -879,6 +890,7 @@ private fun PluginWorkbench(
     edit: (String) -> Unit,
     update: (GatewaySearchFields) -> Unit,
     advancedMode: (Boolean) -> Unit,
+    toggleResult: () -> Unit,
     submit: (GatewayPluginRequest) -> Unit,
     carry: () -> Unit
 ) {
@@ -981,7 +993,7 @@ private fun PluginWorkbench(
             }
             val focus = LocalFocusManager.current
             val anchor = remember { BringIntoViewRequester() }
-            LaunchedEffect(result) {
+            LaunchedEffect(result.text) {
                 focus.clearFocus()
                 anchor.bringIntoView()
             }
@@ -992,13 +1004,12 @@ private fun PluginWorkbench(
                     style = MaterialTheme.typography.titleMedium,
                     color = if (result.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 )
-                var raw by remember(result) { mutableStateOf(false) }
                 if (result.summary != null) {
-                    TextButton({ raw = !raw }) { Text(if (raw) "View summary" else "View JSON") }
+                    TextButton(toggleResult) { Text(if (result.raw) "View summary" else "View JSON") }
                 }
-                val visible = if (raw) result.text else result.summary ?: result.text
+                val visible = result.visible
                 if (!result.failed && result.text.isNotBlank() && '\u0000' !in result.text && visible.isNotBlank() && '\u0000' !in visible) {
-                    GatewayResultActions(plugin, visible, ready, carry.takeIf { result.text.toByteArray().size <= PLUGIN_INPUT_BYTES })
+                    GatewayResultActions(plugin, visible, ready, carry.takeIf { visible.toByteArray().size <= PLUGIN_INPUT_BYTES })
                 }
                 SelectionContainer { Text(visible.ifEmpty { "Empty result" }) }
             }

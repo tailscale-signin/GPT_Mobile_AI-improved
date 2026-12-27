@@ -225,8 +225,17 @@ internal suspend fun GatewayPluginCatalog.resolvePairedSelection(
     owner: String,
     grants: JsonObject,
     offersInstallAndEnable: Boolean,
+    pendingRemovalIds: suspend () -> Set<String> = { emptySet() },
     refresh: suspend () -> GatewayPluginCatalog
 ): JsonObject? {
+    // Process death can leave a removal journal alongside an enabled native registration.
+    // MCP presets are saved connections, outside the downloadable package store.
+    suspend fun JsonObject.withoutRemovals(): JsonObject {
+        if (keys.none { "optional-$it" in publicAdapters }) return this
+        val removing = pendingRemovalIds().mapNotNull { publicAdapters[it]?.provider }
+        return if (removing.isEmpty()) this else JsonObject(this - removing)
+    }
+    val eligible = grants.withoutRemovals()
     val needsSetup = plugins.any { plugin ->
         if (plugin.id !in pairedIds || plugin.skipAutoInstall) return@any false
         val mutable = when (plugin.state) {
@@ -236,7 +245,7 @@ internal suspend fun GatewayPluginCatalog.resolvePairedSelection(
             else -> false
         }
         if (!mutable) return@any false
-        val grant = grants[plugin.id.removePrefix("paired.")] as? JsonObject ?: return@any false
+        val grant = eligible[plugin.id.removePrefix("paired.")] as? JsonObject ?: return@any false
         val tools = grant["tools"] as? JsonArray ?: return@any false
         // Unclaimed offers and fresh installs publish reviewed names only after setup.
         tools.any { tool ->
@@ -246,8 +255,9 @@ internal suspend fun GatewayPluginCatalog.resolvePairedSelection(
                 (plugin.reviewed.isEmpty() || tool.content in plugin.reviewed)
         }
     }
-    val catalog = if (needsSetup) refresh() else this
-    return catalog.confirmedSelection(owner, grants)
+    if (!needsSetup) return confirmedSelection(owner, eligible)
+    val catalog = refresh()
+    return catalog.confirmedSelection(owner, eligible.withoutRemovals())
 }
 
 /**
@@ -333,7 +343,12 @@ class PairedMarketplaceSync @Inject internal constructor(
             return controls.plugins(current, owner, null) as GatewayPluginCatalog
         }
         val catalog = readCatalog()
-        catalog.resolvePairedSelection(owner.managementKey(), grants, owner.offersInstallAndEnable) {
+        catalog.resolvePairedSelection(
+            owner.managementKey(),
+            grants,
+            owner.offersInstallAndEnable,
+            pendingRemovalIds = { MarketplaceMutations.mutex.withLock { packages.pendingRemovalIds() } }
+        ) {
             if (!settings.getFeatureSettings().verifiedAutomaticGateway(current, owner.installationId, owner.principalId)) {
                 return@resolvePairedSelection catalog
             }

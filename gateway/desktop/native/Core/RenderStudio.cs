@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.IO;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
@@ -114,6 +116,66 @@ internal static class RenderStudio
         return rows.Any(row => row.Text("id") == focus) ? focus : null;
     }
 
+    // A missed status response can follow a successful submission. Only repeat the read,
+    // retaining the intended selection until the first authoritative job list arrives.
+    internal sealed class QueueWatch
+    {
+        public string? Submitted { get; set; }
+        private int failures;
+        public int? Missed() => ++failures switch { 1 => 4, 2 => 8, 3 => 16, _ => null };
+        public void Restart() => failures = 0;
+        public string? Received(JsonObject[] jobs, string? selected, bool initial)
+        {
+            var next = Selection(jobs, Submitted ?? selected, initial);
+            Submitted = null;
+            Restart();
+            return next;
+        }
+    }
+
+    // The desktop only plays frames from the exact archive saved for this job.
+    // Keep the file open while checking and decoding it. Never unpack entries to disk.
+    internal static T[] ReadTurntable<T>(JsonObject job, Stream input, Func<Stream, int, T> decode,
+        CancellationToken cancellation = default)
+    {
+        const string unavailable = "The saved turntable could not be verified.";
+        var metadata = job.Object("metadata");
+        if (!CanSave(job) || job.Text("operation") != "turntable" ||
+            metadata.Number("frames") is not (>= 8 and <= 48 and double frames) || frames != Math.Truncate(frames) ||
+            metadata.Number("size") is not (>= 128 and <= 1024 and double size) || size != Math.Truncate(size))
+            throw new InvalidDataException(unavailable);
+        var file = job.Array("artifacts")[0];
+        if (file.Text("name") != "turntable.zip" || file.Text("mime") != "application/zip" ||
+            input.Length != file.Number("bytes") || input.Position != 0 ||
+            !string.Equals(Convert.ToHexString(SHA256.HashData(input)), file.Text("sha256"), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(unavailable);
+        input.Position = 0;
+        using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+        if (archive.Entries.Count != frames) throw new InvalidDataException(unavailable);
+        var result = new T[(int)frames];
+        var buffer = new byte[(int)(size * size * 4) + 1048576];
+        for (int i = 0; i < result.Length; i++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var entry = archive.Entries[i];
+            if (entry.FullName != $"frame-{i:000}.png" || entry.Length < 24 || entry.Length > buffer.Length ||
+                entry.CompressedLength != entry.Length) throw new InvalidDataException(unavailable);
+            using var stream = entry.Open();
+            int length = (int)entry.Length;
+            stream.ReadExactly(buffer.AsSpan(0, length));
+            if (stream.ReadByte() != -1 || !PngHeader(buffer) ||
+                BinaryPrimitives.ReadUInt32BigEndian(buffer.AsSpan(16)) != size ||
+                BinaryPrimitives.ReadUInt32BigEndian(buffer.AsSpan(20)) != size)
+                throw new InvalidDataException(unavailable);
+            using var source = new MemoryStream(buffer, 0, length, writable: false);
+            result[i] = decode(source, Math.Min((int)size, 384));
+        }
+        return result;
+    }
+
+    private static bool PngHeader(byte[] data) =>
+        data.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82 });
+
     // Preview only an explicitly saved PNG from the selected job. A second read
     // of a replaced file must not change the pixels displayed for that receipt.
     internal static bool MatchesPreview(JsonObject? job, byte[] data)
@@ -122,7 +184,7 @@ internal static class RenderStudio
         var file = job.Array("artifacts")[0];
         return file.Text("name") == "preview.png" && file.Text("mime") == "image/png" &&
             file.Number("bytes") == data.Length && data.Length >= 24 &&
-            data.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82 }) &&
+            PngHeader(data) &&
             BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16)) is > 0 and <= 2048 &&
             BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(20)) is > 0 and <= 2048 &&
             string.Equals(Convert.ToHexString(SHA256.HashData(data)), file.Text("sha256"), StringComparison.OrdinalIgnoreCase);

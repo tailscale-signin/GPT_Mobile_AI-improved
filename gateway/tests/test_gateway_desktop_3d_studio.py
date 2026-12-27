@@ -591,6 +591,84 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(len(self.backend.posts), 1)
         self.assertEqual(self.backend.cancelled, ['/api/jobs/' + self.backend.posts[0]['prompt_id'] + '/cancel'])
 
+    def _restart_with_lost_stop_receipt(self, *, revoke):
+        blocked = threading.Event()
+        save = MeshJobs._save
+
+        def disk_full(service, job, data=None):
+            if job['status'] in ('cancelled', 'failed'):
+                blocked.set()
+                raise sqlite3.OperationalError('database or disk is full')
+            save(service, job, data)
+
+        self.backend.hold = True
+        with patch.object(MeshJobs, '_save', disk_full), self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
+            self.assertTrue(self.backend.started.wait(5))
+            if revoke:
+                self.allowed = False
+            else:
+                client.post(JOB + '/cancel').raise_for_status()
+            self.assertTrue(blocked.wait(5))
+            self.assertEqual(len(self.backend.cancelled), 1)
+
+        # The backend now exposes a late success. Neither a second cancellation
+        # nor a new GPU qualification is valid without a confirmed receipt.
+        self.allowed = True
+        self.backend.hold = False
+        with self.client() as client:
+            failed = self.wait(client, 'failed')
+            self.assertIn('restarted before confirming', failed['message'])
+            self.assertEqual(failed['artifacts'], [])
+            self.assertEqual(client.get(FILE).status_code, 404)
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+            next_id = str(uuid.uuid4())
+            body = dict(id=next_id, operation='render', input=base64.b64encode(model()).decode())
+            client.post(JOBS, json=body).raise_for_status()
+            self.wait(client, path=JOBS + '/' + next_id)
+        self.assertEqual(len(self.backend.posts), 1)
+        self.assertEqual(self.backend.cancelled, ['/api/jobs/' + self.backend.posts[0]['prompt_id'] + '/cancel'])
+
+    def test_restart_during_disk_full_never_replays_user_cancellation(self):
+        self._restart_with_lost_stop_receipt(revoke=False)
+
+    def test_restart_during_disk_full_cannot_publish_after_revocation(self):
+        self._restart_with_lost_stop_receipt(revoke=True)
+
+    def test_cancel_turntable_with_packed_frames_never_releases_an_archive(self):
+        from test_mesh_blender import tetrahedron
+        from v14 import mesh_blender
+        self.render = mesh_blender.process_glb
+        packed, resume = threading.Event(), threading.Event()
+
+        def rendering(executable, root, cancelled, *, poll_progress):
+            (root / 'frames.done').write_bytes(bytes([3]))
+            poll_progress()
+            packed.set()
+            resume.wait(5)
+            return 0
+
+        with patch.object(mesh_blender, '_executable', return_value='blender'), \
+                patch.object(mesh_blender, '_run', side_effect=rendering) as run, self.client() as client:
+            body = dict(id=UID, operation='turntable', input=base64.b64encode(tetrahedron()).decode(),
+                        options=dict(size=128, samples=1, frames=8, device='cpu'))
+            self.assertEqual(client.post(JOBS, json=body).status_code, 200)
+            try:
+                self.assertTrue(packed.wait(5))
+                active = client.get(JOB).json()
+                self.assertEqual(active['status'], 'running')
+                self.assertIn('3 of 8 frames packed', active['message'])
+                self.assertTrue(10 < active['progress'] < 100)
+                self.assertEqual(client.post(JOB + '/cancel').status_code, 200)
+            finally:
+                resume.set()
+            stopped = self.wait(client, 'cancelled')
+            self.assertEqual(stopped['progress'], active['progress'])
+            self.assertFalse(stopped['artifacts'])
+            self.assertEqual(client.get(JOB + '/artifacts/turntable.zip').status_code, 404)
+            run.assert_called_once()
+            self.assertFalse(run.call_args.args[1].exists())
+
     def test_blender_job_and_queue_cancellation(self):
         with self.client() as client:
             self.qualify(client)
@@ -774,6 +852,40 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(client.get(output, headers=OTHER).status_code, 404)
             self.assertEqual(client.get('/v1' + FILE).content, glb.content)
             self.assertEqual(len(self.backend.posts), 1)
+
+    @unittest.skipUnless(os.getenv('NEXUS_TEST_BLENDER') == '1', 'Set NEXUS_TEST_BLENDER=1 for real Blender.')
+    def test_real_turntable_reserves_completion_for_verified_zip(self):
+        from test_mesh_blender import tetrahedron
+        from v14 import mesh_blender
+        self.render = mesh_blender.process_glb
+        verifying, resume = threading.Event(), threading.Event()
+        verify = mesh_blender._verify_render
+
+        def inspect_archive(*args):
+            verifying.set()
+            resume.wait(5)
+            verify(*args)
+
+        with patch.object(mesh_blender, '_verify_render', inspect_archive), self.client() as client:
+            body = dict(id=UID, operation='turntable', input=base64.b64encode(tetrahedron()).decode(),
+                        options=dict(size=128, samples=1, frames=8, device='cpu'))
+            self.assertEqual(client.post(JOBS, json=body).status_code, 200)
+            try:
+                self.assertTrue(verifying.wait(60))
+                active = client.get(JOB).json()
+                self.assertEqual(active['status'], 'running')
+                self.assertIn('8 of 8 frames packed', active['message'])
+                self.assertTrue(10 < active['progress'] < 100)
+                self.assertFalse(active['artifacts'])
+            finally:
+                resume.set()
+            completed = self.wait(client)
+            self.assertEqual(completed['progress'], 100)
+            self.assertEqual(completed['metadata']['device'], 'CPU')
+            self.assertEqual(completed['metadata']['frames'], 8)
+            result = client.get(JOB + '/artifacts/turntable.zip')
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(hashlib.sha256(result.content).hexdigest(), completed['artifacts'][0]['sha256'])
 
     @unittest.skipUnless(os.getenv('NEXUS_TEST_BLENDER') == '1', 'Set NEXUS_TEST_BLENDER=1 for real Blender.')
     def test_real_blender_over_gateway(self):

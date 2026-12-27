@@ -271,6 +271,37 @@ class PairedMarketplaceSyncTest {
     }
 
     @Test
+    fun interruptedRemovalBlocksQueuedReadsAndSetupButKeepsOtherGrants() = runTest {
+        val assets = GatewayPlugin("paired.polyhaven", "Assets", "", "Public", "", "enabled", owner, listOf("assets"))
+        val materials = assets.copy(id = "paired.ambientcg")
+        val art = assets.copy(id = "paired.artnap", reviewed = listOf("list_museums"))
+        val grants = Json.decodeFromString<JsonObject>(
+            """{"polyhaven":{"tools":["assets"]},"ambientcg":{"tools":["assets"],"dailyLimit":3},"artnap":{"tools":["list_museums"]}}"""
+        )
+        for (plugin in listOf(assets, assets.copy(state = "available", managedBy = null, reviewed = emptyList()))) {
+            val catalog = GatewayPluginCatalog(1, listOf(plugin, materials, art), emptyList())
+            val selected = catalog.resolvePairedSelection(owner, grants, true, { setOf("optional-polyhaven") }) {
+                error("A pending removal should not trigger setup")
+            }
+            assertEquals(JsonObject(grants - "polyhaven"), selected)
+        }
+    }
+
+    @Test
+    fun removalDuringSetupOverridesAnEnabledPcReceipt() = runTest {
+        val offer = GatewayPlugin("paired.polyhaven", "Assets", "", "Public", "", "enabled", canLink = true)
+        val catalog = GatewayPluginCatalog(1, listOf(offer), emptyList())
+        val grants = Json.decodeFromString<JsonObject>("""{"polyhaven":{"tools":["assets"]}}""")
+        var removing = emptySet<String>()
+        val selected = catalog.resolvePairedSelection(owner, grants, true, { removing }) {
+            removing = setOf("optional-polyhaven")
+            catalog.copy(plugins = listOf(offer.copy(canLink = false, managedBy = owner, reviewed = listOf("assets"))))
+        }
+        assertTrue(removing.isNotEmpty())
+        assertNull(selected)
+    }
+
+    @Test
     fun immutableOrUnsupportedChatGrantsKeepOtherReadsWithoutAnotherSync() = runTest {
         val art = GatewayPlugin("paired.artnap", "Art", "", "Public", "", "enabled", owner, listOf("list_museums"))
         val weather = GatewayPlugin("paired.meteostat", "Weather", "", "Public", "", "enabled")

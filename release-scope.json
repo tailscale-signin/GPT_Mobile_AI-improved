@@ -840,7 +840,8 @@
       "BatchPlan.kt",
       "OpenRouterBatchClient.kt",
       "OpenRouterCatalogLimits.kt",
-      "OpenRouterCatalogSnapshotStore.kt"
+      "OpenRouterCatalogSnapshotStore.kt",
+      "OpenRouterPolicy.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue": [
       "DurablePromptQueue.kt",

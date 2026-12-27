@@ -45,8 +45,8 @@ internal fun AnswerTimeline(data: AnswerDataset, indices: List<Int>) {
                     Modifier.weight(1f).padding(bottom = if (position < indices.lastIndex) 10.dp else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Text(data.rows[index][0], style = MaterialTheme.typography.labelMedium, color = accent)
-                    Text(data.rows[index][1], style = MaterialTheme.typography.bodyMedium)
+                    Text(data.rows[index][0], rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = accent)
+                    Text(data.rows[index][1], rememberAnswerTextSweep(), style = MaterialTheme.typography.bodyMedium)
                     DatasetRowNote(data, index)
                 }
             }

@@ -206,6 +206,51 @@ class GhostScrollTest {
         }
     }
 
+    @Test fun changingToALiveProfileAllowsItsCompletionOnceWhileTheLatestTurnIsVisible() = switchProfile(true)
+
+    @Test fun switchingProfilesInHistoryDoesNotPullTheReaderToTheLatestAnswer() = switchProfile(false)
+
+    private fun switchProfile(latestVisible: Boolean) {
+        var profile by mutableStateOf("a")
+        var live by mutableStateOf(true)
+        var returned = 0
+        var lit = false
+        lateinit var list: LazyListState
+        compose.setContent {
+            list = rememberLazyListState(initialFirstVisibleItemIndex = if (latestVisible) 2 else 0)
+            val motion = rememberCompletionMotion(
+                roomId = 3,
+                newestPromptKey = "live",
+                latestTurnItem = 3,
+                signal = ChatCompletionSignal(profile, live, !live),
+                positioned = true,
+                following = false,
+                inspecting = false,
+                scrollInput = remember { ChatScrollInput() },
+                listState = list,
+                animate = true,
+                tabPositionLocked = profile == "b"
+            ) { returned++ }
+            if (motion.sweep != null) SideEffect { lit = true }
+            LazyColumn(Modifier.size(220.dp), state = list) {
+                items(3) { Spacer(Modifier.height(100.dp)) }
+                item(key = "live") { Spacer(Modifier.height(460.dp)) }
+            }
+        }
+        compose.runOnIdle { profile = "b" }
+        compose.runOnIdle {
+            assertEquals(0, returned)
+            live = false
+        }
+        compose.runOnIdle {
+            assertEquals(if (latestVisible) 3 else 0, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+            assertEquals(latestVisible, lit)
+            profile = "a"
+        }
+        compose.runOnIdle { assertEquals(if (latestVisible) 1 else 0, returned) }
+    }
+
     @Test fun ghostFramesRespectFollowAndReaderScroll() {
         var body by mutableStateOf("Kept")
         var following by mutableStateOf(true)

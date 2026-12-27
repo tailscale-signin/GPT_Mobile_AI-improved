@@ -52,8 +52,8 @@ internal fun AnswerMetricCards(data: AnswerDataset, indices: List<Int>) {
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(data.rows[index][0], style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(data.displayedValue(index), style = MaterialTheme.typography.headlineSmall)
+                                Text(data.rows[index][0], rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(data.displayedValue(index), rememberAnswerTextSweep(), style = MaterialTheme.typography.headlineSmall)
                                 DatasetRowNote(data, index)
                             }
                         }
@@ -74,15 +74,15 @@ internal fun AnswerOverview(data: AnswerDataset, indices: List<Int>) {
                 if (position > 0) HorizontalDivider()
                 if (stacked) {
                     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-                        Text(data.rows[index][0], style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(data.displayedValue(index), style = MaterialTheme.typography.bodyMedium)
+                        Text(data.rows[index][0], rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(data.displayedValue(index), rememberAnswerTextSweep(), style = MaterialTheme.typography.bodyMedium)
                         DatasetRowNote(data, index)
                     }
                 } else {
                     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(data.rows[index][0], Modifier.weight(0.4f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(data.rows[index][0], Modifier.weight(0.4f).then(rememberAnswerTextSweep()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(Modifier.weight(0.6f)) {
-                            Text(data.displayedValue(index), style = MaterialTheme.typography.bodyMedium)
+                            Text(data.displayedValue(index), rememberAnswerTextSweep(), style = MaterialTheme.typography.bodyMedium)
                             DatasetRowNote(data, index)
                         }
                     }
@@ -103,7 +103,7 @@ internal fun AnswerBars(data: AnswerDataset, indices: List<Int>) {
         indices.forEach { index ->
             val value = remember(data, index) { AnswerDataset.number(data.rows[index][1]) }
             Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${data.rows[index][0]} · ${data.displayedValue(index)}", style = MaterialTheme.typography.bodySmall)
+                Text("${data.rows[index][0]} · ${data.displayedValue(index)}", rememberAnswerTextSweep(), style = MaterialTheme.typography.bodySmall)
                 if (value != null) {
                     Canvas(Modifier.fillMaxWidth().height(10.dp).clearAndSetSemantics {}) {
                         drawRect(track)
@@ -117,8 +117,8 @@ internal fun AnswerBars(data: AnswerDataset, indices: List<Int>) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(scale.minimum.toPlainString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(scale.maximum.toPlainString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(scale.minimum.toPlainString(), rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(scale.maximum.toPlainString(), rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -137,7 +137,7 @@ internal fun AnswerDistribution(data: AnswerDataset, indices: List<Int>) {
         }
         ).map { Color(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (total.signum() == 0) "All listed values are zero." else "Share of listed values", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (total.signum() == 0) "All listed values are zero." else "Share of listed values", rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (total.signum() > 0) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(188.dp).clearAndSetSemantics {}) {
@@ -159,8 +159,8 @@ internal fun AnswerDistribution(data: AnswerDataset, indices: List<Int>) {
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (selection in indices) shareLabel(values[selection], total) else "Total", style = MaterialTheme.typography.titleLarge)
-                    if (selection !in indices) Text(total.stripTrailingZeros().toPlainString(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text(if (selection in indices) shareLabel(values[selection], total) else "Total", rememberAnswerTextSweep(), style = MaterialTheme.typography.titleLarge)
+                    if (selection !in indices) Text(total.stripTrailingZeros().toPlainString(), rememberAnswerTextSweep(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
             }
         }
@@ -172,10 +172,10 @@ internal fun AnswerDistribution(data: AnswerDataset, indices: List<Int>) {
             ) {
                 Canvas(Modifier.size(12.dp).clearAndSetSemantics {}) { drawCircle(colors[index]) }
                 Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                    Text("${data.rows[index][0]} · ${data.displayedValue(index)}", style = MaterialTheme.typography.bodySmall)
+                    Text("${data.rows[index][0]} · ${data.displayedValue(index)}", rememberAnswerTextSweep(), style = MaterialTheme.typography.bodySmall)
                     DatasetRowNote(data, index)
                 }
-                if (total.signum() > 0) Text(shareLabel(values[index], total), style = MaterialTheme.typography.labelMedium)
+                if (total.signum() > 0) Text(shareLabel(values[index], total), rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -188,10 +188,10 @@ private fun shareLabel(value: BigDecimal, total: BigDecimal): String =
 internal fun DatasetRowNote(data: AnswerDataset, index: Int, showStatus: Boolean = true) {
     if (showStatus) {
         data.rowStatus.getOrNull(index)?.let { status ->
-            Text("Data status: $status", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Data status: $status", rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     data.notes.getOrNull(index)?.takeIf(String::isNotBlank)?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(it, rememberAnswerTextSweep(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

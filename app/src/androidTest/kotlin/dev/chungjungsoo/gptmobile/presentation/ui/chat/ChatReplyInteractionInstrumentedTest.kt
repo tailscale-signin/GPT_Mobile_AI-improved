@@ -259,6 +259,8 @@ class ChatReplyInteractionInstrumentedTest {
         node("preview_task_summary").assertIsDisplayed()
     }
 
+    @Test fun finishedRepliesReturnToPromptAndSweepAcrossAllModes() = ChatModeReplyScenarios(compose).finishedRepliesReturnToPromptAndSweepAcrossAllModes()
+
     @Test fun singleReplyUsesItsRunAndTimeline() = ChatModeReplyScenarios(compose).singleReplyUsesItsRunAndTimeline()
 
     @Test fun standaloneGitHubUsesWorkspaceStepNotices() = ChatModeReplyScenarios(compose).standaloneGitHubUsesWorkspaceStepNotices()

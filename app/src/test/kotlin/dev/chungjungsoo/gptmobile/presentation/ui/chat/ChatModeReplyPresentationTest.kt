@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import org.junit.Rule
@@ -15,7 +16,13 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalTestApi::class)
 class ChatModeReplyPresentationTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createComposeRule(
+        effectContext = object : MotionDurationScale {
+            override val scaleFactor = 1f
+        }
+    )
+
+    @Test fun finishedRepliesReturnToPromptAndSweepAcrossAllModes() = ChatModeReplyScenarios(compose).finishedRepliesReturnToPromptAndSweepAcrossAllModes()
 
     @Test fun singleReplyUsesItsRunAndTimeline() = ChatModeReplyScenarios(compose).singleReplyUsesItsRunAndTimeline()
 

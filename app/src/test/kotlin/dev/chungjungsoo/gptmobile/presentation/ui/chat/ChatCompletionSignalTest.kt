@@ -72,6 +72,22 @@ class ChatCompletionSignalTest {
         assertFalse(signal(answer = reply.copy(revisions = listOf(older), activeRevisionIndex = 0)).ready)
     }
 
+    @Test fun combinedRevealsTheFinishedSynthesisOnceEvenIfADeferredContributorIsStillBusy() {
+        val id = "combined-synthesis:fast"
+        val synthesis = reply.copy(id = 4, currentRunId = id)
+        val runs = mapOf(
+            "answer" to completed.copy(status = AgentRunStatus.RUNNING),
+            id to completed.copy(runId = id, assistantMessageId = 4)
+        )
+        val tracker = ChatCompletionTracker()
+        fun project(active: Set<String>, combined: Boolean = true) =
+            chatCompletionSignal(prompt, listOf(reply, synthesis), 1, combined, false, runs, active, active.isNotEmpty())
+        assertFalse(tracker.consume(project(setOf(id, "answer"))))
+        assertFalse(project(setOf("answer"), combined = false).ready)
+        assertTrue(tracker.consume(project(setOf("answer"))))
+        assertFalse(tracker.consume(project(emptySet())))
+    }
+
     @Test fun combinedWaitsForSynthesisAndMultiUsesOnlyTheSelectedProfile() {
         val id = "combined-synthesis:42"
         val synthesis = reply.copy(id = 4, currentRunId = id)

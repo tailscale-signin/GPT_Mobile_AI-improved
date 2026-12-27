@@ -40,7 +40,7 @@ internal fun AnswerRelationshipDiagram(data: AnswerDataset) {
         }
         Box {
             Button(onClick = { menu = true }) {
-                Text(selected, Modifier.clearAndSetSemantics { contentDescription = "Selected node $selected. Choose another node." })
+                Text(selected, Modifier.clearAndSetSemantics { contentDescription = "Selected node $selected. Choose another node." }.then(rememberAnswerTextSweep()))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 nodes.forEach { name ->
@@ -60,10 +60,10 @@ internal fun AnswerRelationshipDiagram(data: AnswerDataset) {
 
 @Composable
 private fun DiagramNeighbors(nodes: List<String>, direction: String, select: (String) -> Unit) {
-    Text(direction, style = MaterialTheme.typography.labelSmall)
+    Text(direction, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         nodes.forEach { name ->
-            OutlinedButton(onClick = { select(name) }) { Text(name) }
+            OutlinedButton(onClick = { select(name) }) { Text(name, rememberAnswerTextSweep()) }
         }
     }
 }

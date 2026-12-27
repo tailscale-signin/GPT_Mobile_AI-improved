@@ -57,10 +57,11 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
     val highlight = if (dark) Color(0xFF34D399) else Color(0xFF087F5B)
     val grid = MaterialTheme.colorScheme.outlineVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!scatter) Text(data.intervalLabel, style = MaterialTheme.typography.labelMedium)
+        if (!scatter) Text(data.intervalLabel, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium)
         if (band) FilterChip(selected = showBand, onClick = { showBand = !showBand }, label = { Text("Show uncertainty") })
         Text(
             "${data.columns[1]}: ${yScale.minimum.stripTrailingZeros().toPlainString()} to ${yScale.maximum.stripTrailingZeros().toPlainString()} ${data.valueUnit}".trimEnd(),
+            modifier = rememberAnswerTextSweep(),
             style = MaterialTheme.typography.labelSmall
         )
         Canvas(
@@ -126,10 +127,10 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (scatter) requireNotNull(xScale).minimum.stripTrailingZeros().toPlainString() else data.rows.first()[0], Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
-            Text(if (scatter) requireNotNull(xScale).maximum.stripTrailingZeros().toPlainString() else data.rows.last()[0], Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+            Text(if (scatter) requireNotNull(xScale).minimum.stripTrailingZeros().toPlainString() else data.rows.first()[0], Modifier.weight(1f).then(rememberAnswerTextSweep()), style = MaterialTheme.typography.labelSmall, maxLines = 2)
+            Text(if (scatter) requireNotNull(xScale).maximum.stripTrailingZeros().toPlainString() else data.rows.last()[0], Modifier.weight(1f).then(rememberAnswerTextSweep()), style = MaterialTheme.typography.labelSmall, maxLines = 2)
         }
-        if (scatter) Text("${data.columns[0]} ${data.xUnit}".trimEnd(), style = MaterialTheme.typography.labelSmall)
+        if (scatter) Text("${data.columns[0]} ${data.xUnit}".trimEnd(), rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall)
         if (data.rows.size > 1) {
             Slider(
                 value = index.toFloat(),
@@ -139,9 +140,9 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
                 modifier = Modifier.semantics { contentDescription = "Select statistical observation" }
             )
         }
-        Text("Observation ${index + 1} of ${data.rows.size}", style = MaterialTheme.typography.titleSmall)
+        Text("Observation ${index + 1} of ${data.rows.size}", rememberAnswerTextSweep(), style = MaterialTheme.typography.titleSmall)
         data.columns.forEachIndexed { column, label ->
-            Text("$label: ${data.statisticalValue(index, column)}", style = MaterialTheme.typography.bodyMedium)
+            Text("$label: ${data.statisticalValue(index, column)}", rememberAnswerTextSweep(), style = MaterialTheme.typography.bodyMedium)
         }
         AskAboutChartPoint(data, index)
         DatasetRowNote(data, index)

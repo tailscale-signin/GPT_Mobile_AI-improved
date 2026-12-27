@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "878f68ae56d2e5b31f73302d2f6cb5796d6df59539cd8bf37f90c1d50540e184",
+  "source_digest": "a0c11eada3e0d3dcb4960fd007a760c86f3e11824d3df3dfd66942c9664e9721",
   "file_count": 4637,
-  "indexed_line_count": 829035,
+  "indexed_line_count": 829055,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 951,
-      "indexed_line_count": 180841
+      "indexed_line_count": 180861
     },
     {
       "id": "accessibility_and_localization",
@@ -20877,7 +20877,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdvancedAnswerChart.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "326d11ff2b0a170a919bef0fe87070a8ef1156a4c667cb15db315e4fe52c774b",
+      "sha256": "e0c692ec188ed2fbfc21d019af865f7ed893b4e066e967c3ad8b0287d195e356",
       "indexed_lines": 157
     },
     {
@@ -20919,14 +20919,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "d84402bd7b07d03bd2d0e305127e0f553e13b277946c5ea51ffac46604041d5e",
-      "indexed_lines": 326
+      "sha256": "7bb3c95df429572e222a2e6a19d0704ca03ff5a60dcc8fe0e6b05cd3bf7f2729",
+      "indexed_lines": 327
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetVisuals.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "3f424b3feaa47a22740e717ddc8806021f15f1daefffd8b944e4cbd1cf42dbb2",
+      "sha256": "f7bbc366db0d4ef69e2da615040387225529d41c5fa97c83eb7c6110b112eb0b",
       "indexed_lines": 197
     },
     {
@@ -20947,7 +20947,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerRelationshipDiagram.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "7a9f03a6955be42400a14a37c8ab94f0732f13e476076acf696d4bd1341156d5",
+      "sha256": "014b6568ec2ba9ab612a7e36c93a6b74fd5f77c30e25acfea9733119d4057822",
       "indexed_lines": 69
     },
     {
@@ -20975,7 +20975,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerTimeline.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "32e0f490ee75d9e587343bb9669273d06384fd4154de08e8604e18438588a22d",
+      "sha256": "fb0b775955491ed69fc2e7efa2a4dbf41e6276f26d0e98b93985f0bbb684e857",
       "indexed_lines": 55
     },
     {
@@ -21080,8 +21080,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartViews.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9b83e2267797147293cb7e4d09ee5a72cb665e9243d2702bafd3251c26aa6604",
-      "indexed_lines": 628
+      "sha256": "5b6d3fbf482300c70eb8b03dcf3f3cc266911db22a1591bd3aff33c3f6117ee7",
+      "indexed_lines": 630
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatAttachmentDraft.kt",
@@ -21332,8 +21332,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e286ec22b6fbba5774e2fb69af96943849826db547d065f3cda52af19512d4c4",
-      "indexed_lines": 5028
+      "sha256": "98c7f772c7232da28ca7182ad43d5dc6d084a989dd76e4fa27e51e4416987c44",
+      "indexed_lines": 5029
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",
@@ -21829,7 +21829,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FinancialAnswerChart.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "b2af1d87b0e03538916792086b851a45918cbc38408ca0ddbafe31d31140cc27",
+      "sha256": "395c54a9464942e85f1345d962a7204736b901a5ce4cae63594e31ea993fa1d7",
       "indexed_lines": 87
     },
     {
@@ -21990,8 +21990,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubCompletionMotion.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "96e996373b89895e551cd270cef04cee7c2f3a9c9edddda4c5eaf363dcc5cbd0",
-      "indexed_lines": 201
+      "sha256": "b150a22c29f067dd21242d71bd413dfab075d512229af6faa2a54992a5bdc62e",
+      "indexed_lines": 216
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubConversationExport.kt",
@@ -22214,7 +22214,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InteractiveAnswerChart.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "b7dbf48f59cf9b9ea4a38918d9b04fd0576ffc8728651dbe8c2b2eec88ef6710",
+      "sha256": "e62ed4a56204c139c7b645b0870e02f721459defc696914752113a0c0b428a8a",
       "indexed_lines": 475
     },
     {
@@ -22788,7 +22788,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SpecializedAnswerChart.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ec7e844c8be9a044a2cee90f6403eb5c3cd302f539fddae6888164c0001ef0b9",
+      "sha256": "05e5952803d42ccf67bf683a5681f01e157a3859614056aa5312b389cf3f4f8e",
       "indexed_lines": 108
     },
     {
@@ -22823,8 +22823,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StatisticalAnswerChart.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "02778f68bb6e6b166864b989a6d81f40098d7098a3fde653a3ba5d94e7a127c5",
-      "indexed_lines": 149
+      "sha256": "418db90204b9db65a1a37ff087c09f6bc6e8812eeeed427fda3531cbe48d9280",
+      "indexed_lines": 150
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StreamingDebugBundle.kt",

@@ -1,20 +1,32 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind
@@ -49,10 +62,23 @@ import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageControls
 /** Exercise the same per-turn routing as ChatScreen, without injecting a feed or elapsed time. */
 @OptIn(ExperimentalTestApi::class)
 internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRule) {
+    private val question = MessageV2(id = 1, chatId = 1, platformType = null, content = "How does recovery work?")
     private val firstFinding = "Two sources agree on the value. Device confirmation is still pending."
     private val secondFinding = "The test reached the server. Both requests returned a valid response."
     private val first = reply(2, "Alpha", "The backup is stored locally. It is available offline.", firstFinding)
     private val second = reply(3, "Beta", "The archive includes settings. Recovery is automatic.", secondFinding)
+    private val synthesis = MessageV2(
+        id = 4,
+        chatId = 1,
+        linkedMessageId = 1,
+        platformType = "Alpha",
+        currentRunId = "combined-synthesis:merge",
+        content = "You can restore the complete backup without a connection.",
+        combinedSources = listOf(first, second).map { reply ->
+            val uid = requireNotNull(reply.platformType)
+            CombinedModelResponse(uid, uid, content = reply.content, attemptId = reply.currentRunId)
+        }
+    )
     private val firstRun = completed(first, 100, 108)
     private val secondRun = completed(second, 103, 120)
     private var selected by mutableIntStateOf(0)
@@ -205,18 +231,6 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         compose.onNodeWithTag("preview_task_summary").performScrollTo().performTouchInput { click() }
         elapsed.assertDoesNotExist()
 
-        val synthesis = MessageV2(
-            id = 4,
-            chatId = 1,
-            linkedMessageId = 1,
-            platformType = "Alpha",
-            currentRunId = "combined-synthesis:merge",
-            content = "You can restore the complete backup without a connection.",
-            combinedSources = listOf(first, second).map { reply ->
-                val uid = requireNotNull(reply.platformType)
-                CombinedModelResponse(uid, uid, content = reply.content, attemptId = reply.currentRunId)
-            }
-        )
         val mergeRun = completed(synthesis, 120, 125)
         compose.runOnIdle {
             messages = listOf(first, second, synthesis.copy(content = ""))
@@ -231,6 +245,157 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         // The merge itself took five seconds. The whole turn began with Alpha.
         checkAnswerAndHistory(synthesis.content, first.content, "Worked for 25s")
         compose.onNodeWithText(second.content).performScrollTo().assertIsDisplayed()
+    }
+
+    private inner class Route(
+        val name: String,
+        val row: List<MessageV2> = listOf(first),
+        val combined: Boolean = false,
+        val tools: ChatMcpToolConfig = ChatMcpToolConfig(),
+        val embedded: Boolean = false,
+        val privateChat: Boolean = false,
+        val deadline: ProviderWaitDeadline? = null,
+        val voice: VoiceMessageControls? = null
+    ) {
+        val answer = row.last()
+        val profiles = row.mapNotNull { it.platformType }.distinct()
+        val completedRuns = row.map { completed(it, 100, 108) }
+    }
+
+    fun finishedRepliesReturnToPromptAndSweepAcrossAllModes() {
+        val github = ChatMcpToolConfig(github = GitHubConversationContext("connection", "example", "repo", "main", "a".repeat(40), "Alpha"))
+        val research = ChatMcpToolConfig(research = MultiSearchResearchSelection(researchToggle = true, depth = 2))
+        val gateway = ProviderWaitDeadline(firstRun.runId, firstRun.ownershipFence, 120, kind = ProviderWaitKind.GATEWAY_CAPABILITY)
+        val voice = VoiceMessageControls(null, VoicePhase.PAUSED, true, { _, _ -> }, {}, {})
+        val routes = listOf(
+            Route("Single"),
+            Route("GitHub", tools = github),
+            Route("Embedded GitHub", tools = github, embedded = true),
+            Route("Private", privateChat = true),
+            Route("Research", tools = research),
+            Route("Gateway", deadline = gateway),
+            Route("Voice", voice = voice),
+            Route("Multi", listOf(first, second)),
+            Route("Combined", listOf(first, second, synthesis), combined = true)
+        )
+        var current by mutableStateOf<Route?>(null)
+        var busy by mutableStateOf(true)
+        var returns = 0
+        lateinit var state: LazyListState
+        lateinit var motion: ChatCompletionMotion
+        val settings = AppFeatureSettings(responseAnimation = true, researchFeature = ResearchFeatureSettings(articleCards = false))
+        compose.setContent {
+            val route = current ?: return@setContent
+            key(route.name) {
+                state = rememberLazyListState()
+                val input = rememberChatScrollInput(state, 8f, promptKey = "latest", onDetach = {}, onFollow = {})
+                val signal = chatCompletionSignal(
+                    prompt = question,
+                    replies = messages,
+                    selectedIndex = selected,
+                    combined = route.combined,
+                    github = route.tools.github != null,
+                    runs = runs.associateBy { it.runId },
+                    activeIds = if (busy) setOf(requireNotNull(route.answer.currentRunId)) else emptySet(),
+                    busy = busy
+                )
+                motion = rememberCompletionMotion(
+                    roomId = question.chatId,
+                    newestPromptKey = "latest",
+                    latestTurnItem = 1,
+                    signal = signal,
+                    positioned = true,
+                    following = true,
+                    inspecting = false,
+                    scrollInput = input,
+                    listState = state,
+                    animate = settings.responseAnimation
+                ) { returns++ }
+                MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF4081), onSurface = Color.White, surface = Color.Black)) {
+                    Surface(color = Color.Black) {
+                        LazyColumn(Modifier.size(360.dp, 520.dp).then(input.modifier), state = state) {
+                            item { Spacer(Modifier.height(64.dp)) }
+                            item(key = "latest") {
+                                CompositionLocalProvider(
+                                    LocalReadingMotionEnabled provides true,
+                                    LocalPrivateChat provides route.privateChat,
+                                    LocalChatProgressInHeader provides route.embedded,
+                                    LocalUniversalProgressInHeader provides false,
+                                    LocalVoiceMessageControls provides route.voice,
+                                    LocalAnswerSweep provides motion.sweep
+                                ) {
+                                    Reply(
+                                        route.profiles,
+                                        route.combined,
+                                        route.tools,
+                                        route.deadline,
+                                        settings,
+                                        if (motion.reserveTurn) 520.dp else 0.dp,
+                                        input.replyModifier
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (route in routes) {
+            compose.mainClock.autoAdvance = false
+            compose.runOnIdle {
+                current = route
+                returns = 0
+                busy = true
+                selected = if (route.combined) 0 else route.row.lastIndex
+                messages = route.row.dropLast(1) + route.answer.copy(content = "", timeline = emptyList())
+                val status = if (route.deadline != null) AgentRunStatus.WAITING_PROVIDER_LIMIT else AgentRunStatus.RUNNING
+                runs = route.completedRuns.dropLast(1) + route.completedRuns.last().copy(status = status, completedAt = null)
+            }
+            compose.mainClock.advanceTimeBy(64)
+            // Let the real asynchronous Markdown renderer publish the final text
+            // before the outstanding generation state settles.
+            compose.runOnIdle {
+                messages = route.row
+                runs = route.completedRuns
+            }
+            compose.mainClock.autoAdvance = true
+            val answer = route.answer.content
+            compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText(answer, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.runOnIdle {
+                check(returns == 0 && motion.sweep == null && state.firstVisibleItemIndex == 0) { route.name }
+                busy = false
+            }
+            val deadline = compose.mainClock.currentTime + 1_500
+            while (motion.sweep == null && compose.mainClock.currentTime < deadline) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+            compose.runOnIdle {
+                check(returns == 1 && state.firstVisibleItemIndex == 1 && state.firstVisibleItemScrollOffset == 0) { route.name }
+            }
+            compose.mainClock.advanceTimeBy(480)
+            compose.runOnIdle { check(motion.sweep?.value?.let { it in 0.4f..0.55f } == true) { route.name } }
+            val lit = accentPixels(answer)
+            compose.mainClock.advanceTimeBy(464)
+            compose.runOnIdle { check((motion.sweep?.value ?: 0f) > .9f) { route.name } }
+            compose.mainClock.advanceTimeBy(112)
+            compose.runOnIdle {
+                check(motion.sweep == null && returns == 1 && state.firstVisibleItemIndex == 1 && state.firstVisibleItemScrollOffset == 0) { route.name }
+            }
+            check(lit > accentPixels(answer)) { "Missing theme sweep on ${route.name} answer text" }
+        }
+    }
+
+    private fun accentPixels(answer: String): Int {
+        val image = compose.onNodeWithText(answer, useUnmergedTree = true).assertIsDisplayed().captureToImage()
+        val pixels = IntArray(image.width * image.height)
+        image.readPixels(pixels)
+        return pixels.count {
+            val color = Color(it)
+            color.red > color.green + .2f && color.red > color.blue + .1f
+        }
     }
 
     private fun tapAnswer(text: String) {
@@ -283,8 +448,6 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
         deadline: ProviderWaitDeadline? = null,
         voice: VoiceMessageControls? = null
     ) {
-        val lookup = profiles.associateWith { PlatformV2(uid = it, name = it, enabled = true, model = "model") }
-        val question = MessageV2(id = 1, chatId = 1, platformType = null, content = "How does recovery work?")
         val settings = AppFeatureSettings(responseAnimation = false, researchFeature = ResearchFeatureSettings(articleCards = false))
         compose.setContent {
             MaterialTheme {
@@ -295,29 +458,44 @@ internal class ChatModeReplyScenarios(private val compose: ComposeContentTestRul
                     LocalUniversalProgressInHeader provides false,
                     LocalVoiceMessageControls provides voice
                 ) {
-                    val busy = runs.any { it.status == AgentRunStatus.RUNNING }
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        ChatMessagePair(
-                            replyRevision = 0, replyVisible = true, onAnswerDisplayed = {}, currentResearchTools = { tools },
-                            messageIndex = 0, message = question, assistantMessages = messages, agentRunsById = runs.associateBy { it.runId },
-                            activeAgentRuns = emptyMap(), runNoticesById = emptyMap(), providerWaitDeadlines = deadline?.let { mapOf(it.runId to it) }.orEmpty(),
-                            toolEventsByRun = events.groupBy { it.runId },
-                            platformIndexState = selected,
-                            loadingStates = profiles.map { uid ->
-                                if (runs.any { it.profileUid == uid && it.status == AgentRunStatus.RUNNING }) ChatViewModel.LoadingState.Loading else ChatViewModel.LoadingState.Idle
-                            },
-                            enabledPlatformsInChat = profiles, enabledPlatformLookup = lookup, disabledPlatformUids = emptySet(), activePlatformUids = profiles.toSet(),
-                            canUseChat = true, isIdle = !busy, isActiveMessage = busy, maximumUserChatBubbleWidth = 400.dp, maximumOpponentChatBubbleWidth = 440.dp,
-                            combinedMode = combined, smartSuggestionsEnabled = false, debugSettings = settings,
-                            onEditQuestion = {}, onEditAssistant = { _, _ -> }, onCopyText = {}, onPlatformClick = { _, next -> selected = next },
-                            onPlatformLongPress = {}, onSelectText = {}, onRetry = { _, _ -> }, onFavoriteClick = { _, _ -> },
-                            onFavoriteLongPress = {}, onShowPreviousRevision = { _, _ -> }, onShowNextRevision = { _, _ -> },
-                            loadCombinedBlocks = { _, _, _ -> error("All test replies are inline") },
-                            resolveCombinedMessage = { it }
-                        )
+                        Reply(profiles, combined, tools, deadline, settings)
                     }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun Reply(
+        profiles: List<String>,
+        combined: Boolean,
+        tools: ChatMcpToolConfig,
+        deadline: ProviderWaitDeadline?,
+        settings: AppFeatureSettings,
+        reservedHeight: Dp = 0.dp,
+        replyScroll: Modifier = Modifier
+    ) {
+        val busy = runs.any { it.status == AgentRunStatus.RUNNING }
+        val lookup = profiles.associateWith { PlatformV2(uid = it, name = it, enabled = true, model = "model") }
+        ChatMessagePair(
+            reservedTurnHeight = reservedHeight, replyScroll = replyScroll,
+            replyRevision = 0, replyVisible = true, onAnswerDisplayed = {}, currentResearchTools = { tools },
+            messageIndex = 0, message = question, assistantMessages = messages, agentRunsById = runs.associateBy { it.runId },
+            activeAgentRuns = emptyMap(), runNoticesById = emptyMap(), providerWaitDeadlines = deadline?.let { mapOf(it.runId to it) }.orEmpty(),
+            toolEventsByRun = events.groupBy { it.runId },
+            platformIndexState = selected,
+            loadingStates = profiles.map { uid ->
+                if (runs.any { it.profileUid == uid && it.status == AgentRunStatus.RUNNING }) ChatViewModel.LoadingState.Loading else ChatViewModel.LoadingState.Idle
+            },
+            enabledPlatformsInChat = profiles, enabledPlatformLookup = lookup, disabledPlatformUids = emptySet(), activePlatformUids = profiles.toSet(),
+            canUseChat = true, isIdle = !busy, isActiveMessage = busy, maximumUserChatBubbleWidth = 400.dp, maximumOpponentChatBubbleWidth = 440.dp,
+            combinedMode = combined, smartSuggestionsEnabled = false, debugSettings = settings,
+            onEditQuestion = {}, onEditAssistant = { _, _ -> }, onCopyText = {}, onPlatformClick = { _, next -> selected = next },
+            onPlatformLongPress = {}, onSelectText = {}, onRetry = { _, _ -> }, onFavoriteClick = { _, _ -> },
+            onFavoriteLongPress = {}, onShowPreviousRevision = { _, _ -> }, onShowNextRevision = { _, _ -> },
+            loadCombinedBlocks = { _, _, _ -> error("All test replies are inline") },
+            resolveCombinedMessage = { it }
+        )
     }
 }

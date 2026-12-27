@@ -89,11 +89,11 @@ private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean, 
     }
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(data.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            if (data.caption.isNotBlank()) Text(data.caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (data.dataStatus.isNotBlank()) Text("Data status: ${data.dataStatus}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(data.title, Modifier.semantics { heading() }.then(rememberAnswerTextSweep()), style = MaterialTheme.typography.titleMedium)
+            if (data.caption.isNotBlank()) Text(data.caption, rememberAnswerTextSweep(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (data.dataStatus.isNotBlank()) Text("Data status: ${data.dataStatus}", rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (data.rowStatus.isNotEmpty()) {
-                Text(data.rowStatus.distinct().joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }, style = MaterialTheme.typography.labelSmall)
+                Text(data.rowStatus.distinct().joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall)
             }
             if (visual && data.type == "places") {
                 val map = remember(data) {
@@ -108,7 +108,7 @@ private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean, 
                 indices.take(limit).forEach { index ->
                     val row = data.rows[index]
                     TextButton(onClick = { openFailed = runCatching { handler.openUri(row[1]) }.isFailure }) {
-                        Text("${row[0]} · ${AnswerDataset.sourceHost(row[1])}")
+                        Text("${row[0]} · ${AnswerDataset.sourceHost(row[1])}", rememberAnswerTextSweep())
                     }
                 }
                 if (openFailed) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
@@ -181,7 +181,7 @@ private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean, 
                 var openFailed by remember(data) { mutableStateOf(false) }
                 data.sources.forEach { source ->
                     TextButton(onClick = { openFailed = runCatching { handler.openUri(source.url) }.isFailure }) {
-                        Text("${source.title} · ${AnswerDataset.sourceHost(source.url)}")
+                        Text("${source.title} · ${AnswerDataset.sourceHost(source.url)}", rememberAnswerTextSweep())
                     }
                 }
                 if (openFailed) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
@@ -240,7 +240,7 @@ internal fun AnswerDataTable(
                         }
                         Text(
                             label + arrow,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().then(rememberAnswerTextSweep()),
                             color = colors.onPrimaryContainer,
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = if (numeric[index]) TextAlign.End else TextAlign.Start
@@ -274,9 +274,10 @@ internal fun AnswerDataTable(
                             } else {
                                 Modifier
                             }
+                            // Keep the comparison bar outside the text mask.
                             Text(
                                 value,
-                                modifier = Modifier.width(cellWidth).then(decoration).padding(horizontal = 10.dp, vertical = 9.dp),
+                                modifier = Modifier.width(cellWidth).then(decoration).padding(horizontal = 10.dp, vertical = 9.dp).then(rememberAnswerTextSweep()),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = if (cell == 0) FontWeight.Medium else FontWeight.Normal,
                                 color = if (raw.isBlank()) colors.onSurfaceVariant else colors.onSurface,

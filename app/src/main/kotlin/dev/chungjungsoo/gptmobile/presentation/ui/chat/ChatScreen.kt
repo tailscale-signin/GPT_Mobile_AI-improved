@@ -932,7 +932,8 @@ private fun ChatScreenContent(
         busy = !isIdle || awaitingGitHubTurn || activeGitHubResponse,
         positioned = entryPositioned,
         following = followingAnswer,
-        inspecting = queueOpen || inspectingCombinedSource || isHoldingEntryCenter || isModelTabPositionLocked || pendingJumpKey != null,
+        inspecting = queueOpen || inspectingCombinedSource || isHoldingEntryCenter || pendingJumpKey != null,
+        tabPositionLocked = isModelTabPositionLocked,
         scrollInput = scrollInput,
         listState = listState
     ) {

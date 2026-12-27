@@ -52,7 +52,7 @@ internal fun SpecializedAnswerChart(data: AnswerDataset) {
     val yScale = remember(data) { if (bubble) data.statisticalScale(listOf(1)) else null }
     val maxSize = if (bubble) values.maxOf { requireNotNull(it[2]) } else 1.0
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (forest) Text(data.intervalLabel, style = MaterialTheme.typography.labelMedium)
+        if (forest) Text(data.intervalLabel, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium)
         Canvas(
             Modifier.fillMaxWidth().height(220.dp)
                 .semantics { contentDescription = "${data.type} plot. Select a row with the observation slider." }
@@ -100,8 +100,8 @@ internal fun SpecializedAnswerChart(data: AnswerDataset) {
             }
         }
         if (values.size > 1) Slider(selected.toFloat(), { selected = it.roundToInt() }, valueRange = 0f..values.lastIndex.toFloat(), steps = (values.size - 2).coerceAtLeast(0))
-        Text("Observation ${selected + 1} of ${values.size}", style = MaterialTheme.typography.titleSmall)
-        data.columns.forEachIndexed { index, label -> Text("$label: ${data.rows[selected][index]}") }
+        Text("Observation ${selected + 1} of ${values.size}", rememberAnswerTextSweep(), style = MaterialTheme.typography.titleSmall)
+        data.columns.forEachIndexed { index, label -> Text("$label: ${data.rows[selected][index]}", rememberAnswerTextSweep()) }
         AskAboutChartPoint(data, selected)
         DatasetRowNote(data, selected)
     }

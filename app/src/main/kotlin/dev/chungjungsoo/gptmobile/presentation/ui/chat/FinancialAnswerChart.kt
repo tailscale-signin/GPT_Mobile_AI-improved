@@ -36,7 +36,7 @@ internal fun FinancialAnswerChart(data: AnswerDataset) {
     var selected by rememberSaveable(data) { mutableIntStateOf(0) }
     val candle = data.type == "candlestick"
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Scale: ${scale.minimum.toPlainString()} to ${scale.maximum.toPlainString()}", style = MaterialTheme.typography.labelSmall)
+        Text("Scale: ${scale.minimum.toPlainString()} to ${scale.maximum.toPlainString()}", rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall)
         Canvas(
             Modifier.fillMaxWidth().height(200.dp)
                 .semantics { contentDescription = "${data.type} chart. Use the slider to select an observation." }
@@ -80,7 +80,7 @@ internal fun FinancialAnswerChart(data: AnswerDataset) {
                 steps = (points.size - 2).coerceAtLeast(0)
             )
         }
-        data.columns.forEachIndexed { i, label -> Text("$label: ${data.rows[selected][i]}") }
+        data.columns.forEachIndexed { i, label -> Text("$label: ${data.rows[selected][i]}", rememberAnswerTextSweep()) }
         AskAboutChartPoint(data, selected)
         DatasetRowNote(data, selected)
     }

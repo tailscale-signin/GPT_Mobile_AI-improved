@@ -249,12 +249,12 @@ internal fun InteractiveAnswerChart(
                             FilterChip(
                                 selected = column == selection.column,
                                 onClick = { change(selection.copy(column = column)) },
-                                label = { Text(data.columns[column]) }
+                                label = { Text(data.columns[column], rememberAnswerTextSweep()) }
                             )
                         }
                     }
                 } else if (compare && !data.columns[1].equals(data.chartUnit(), ignoreCase = true)) {
-                    Text(data.columns[1], style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(data.columns[1], rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (relative) {
                     FilterChip(selected = true, onClick = { relative = false }, label = { Text("Change from first (%)") })
@@ -299,7 +299,7 @@ internal fun InteractiveAnswerChart(
                                             change(selection.copy(column = focus))
                                             saveStyle(mode, result)
                                         },
-                                        label = { Text(data.columns[column], color = ChartAppearance.readable(palette[column - 1], dark)) }
+                                        label = { Text(data.columns[column], rememberAnswerTextSweep(), color = ChartAppearance.readable(palette[column - 1], dark)) }
                                     )
                                 }
                             }
@@ -320,14 +320,14 @@ internal fun InteractiveAnswerChart(
                 val selectedRows = if (compare) selection.pair() else listOf(selection.first)
                 selectedRows.forEach { row ->
                     if (compare && (!data.notes.getOrNull(row).isNullOrBlank() || !data.rowSources.getOrNull(row).isNullOrEmpty())) {
-                        Text(data.rows[row].first(), style = MaterialTheme.typography.labelMedium)
+                        Text(data.rows[row].first(), rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium)
                     }
                     DatasetRowNote(data, row, showStatus = false)
                     if (data.rowSources.isNotEmpty() && VisualPreferences.enabled(store, "sources")) {
                         val handler = LocalUriHandler.current
                         data.rowSources[row].forEach { sourceIndex ->
                             val source = data.sources[sourceIndex]
-                            TextButton(onClick = { runCatching { handler.openUri(source.url) } }) { Text(source.title) }
+                            TextButton(onClick = { runCatching { handler.openUri(source.url) } }) { Text(source.title, rememberAnswerTextSweep()) }
                         }
                     }
                 }
@@ -363,7 +363,7 @@ internal fun InteractiveAnswerChart(
                             if (previous != null && current != null) {
                                 val delta = (current - previous).stripTrailingZeros().toPlainString()
                                 val unit = if (data.chartUnit() == "%") "percentage points" else data.chartUnit()
-                                Text("${data.columns[column]} change from ${data.rows[selection.first - 1][0]}: $delta $unit".trim(), style = MaterialTheme.typography.labelSmall)
+                                Text("${data.columns[column]} change from ${data.rows[selection.first - 1][0]}: $delta $unit".trim(), rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -467,9 +467,9 @@ private fun TrendComparison(summary: ChartTransforms.TrendSummary) {
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(summary.interval, style = MaterialTheme.typography.labelMedium)
-            Text(summary.values, style = MaterialTheme.typography.titleLarge)
-            Text(summary.change, style = MaterialTheme.typography.labelLarge)
+            Text(summary.interval, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium)
+            Text(summary.values, rememberAnswerTextSweep(), style = MaterialTheme.typography.titleLarge)
+            Text(summary.change, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

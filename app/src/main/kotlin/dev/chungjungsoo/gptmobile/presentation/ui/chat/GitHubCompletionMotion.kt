@@ -53,8 +53,10 @@ internal fun chatCompletionSignal(
         run == null -> busy && answer.content.isBlank() && answer.combinedManifest == null
         else -> run.status !in AgentRunStatus.terminal
     }
+    // Combined can publish its synthesis at quorum. Deferred contributors
+    // may still be running, but only the synthesis owns the displayed answer.
     val ready = !live &&
-        !busy &&
+        (combined || !busy && replies.none { it.currentRunId in activeIds }) &&
         answer != null &&
         run != null &&
         run.runId == id &&
@@ -67,7 +69,6 @@ internal fun chatCompletionSignal(
         run.assistantMessageId == answer.id &&
         run.ownershipFence == answer.ownershipFence &&
         !answer.hasHistoricalRevisionSelected() &&
-        replies.none { it.currentRunId in activeIds } &&
         answer.hasCompletionContent(github)
     return ChatCompletionSignal(id, live, ready)
 }
@@ -101,6 +102,7 @@ internal fun rememberChatCompletion(
     inspecting: Boolean,
     scrollInput: ChatScrollInput,
     listState: LazyListState,
+    tabPositionLocked: Boolean = false,
     onReposition: () -> Unit
 ): ChatCompletionMotion {
     val room by conversation.chatRoom
@@ -129,6 +131,7 @@ internal fun rememberChatCompletion(
         conversation.featureSettings.value.responseAnimation &&
             LocalReadingMotionEnabled.current &&
             !LocalReadingComfort.current.reduceDecorativeEffects,
+        tabPositionLocked,
         onReposition
     )
 }
@@ -145,12 +148,14 @@ internal fun rememberCompletionMotion(
     scrollInput: ChatScrollInput,
     listState: LazyListState,
     animate: Boolean,
+    tabPositionLocked: Boolean = false,
     onReposition: () -> Unit
 ): ChatCompletionMotion {
     val motion = remember(roomId, newestPromptKey, listState) { ChatCompletionMotion() }
     val target by rememberUpdatedState(latestTurnItem)
     val blocked by rememberUpdatedState(inspecting)
     val followLatest by rememberUpdatedState(following)
+    val switchedProfile by rememberUpdatedState(tabPositionLocked)
     val reposition by rememberUpdatedState(onReposition)
     LaunchedEffect(motion, signal, positioned, animate, scrollInput) {
         if (newestPromptKey == null || !positioned && !signal.live) return@LaunchedEffect
@@ -164,8 +169,18 @@ internal fun rememberCompletionMotion(
             snapshotFlow { !scrollInput.pointerActive || interrupted() }.first { it }
         }
         if (!canPosition() || target < 0) return@LaunchedEffect
-        // A deliberate visit to older turns, including a deep link, keeps its place.
-        if (!followLatest && listState.firstVisibleItemIndex < target && listState.canScrollForward) return@LaunchedEffect
+        // A tab switch holds the viewport during streaming. Once the selected
+        // answer finishes, return to it only if the latest turn is still in view.
+        if (!followLatest && listState.firstVisibleItemIndex < target && listState.canScrollForward) {
+            val layout = listState.layoutInfo
+            if (!switchedProfile ||
+                layout.visibleItemsInfo.none {
+                    it.key == newestPromptKey && it.offset < layout.viewportEndOffset - layout.afterContentPadding
+                }
+            ) {
+                return@LaunchedEffect
+            }
+        }
 
         // Release the streaming follower before taking the scroll mutation. A short
         // answer needs enough space below it for the prompt to reach offset zero.

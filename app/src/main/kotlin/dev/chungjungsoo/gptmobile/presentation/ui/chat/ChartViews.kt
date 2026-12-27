@@ -277,7 +277,7 @@ internal fun ChartOverview(
         }
     }
     val label = if (showGap) "Gap below the highest value (%)" else data.columns.first() + " · " + data.columns[column]
-    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+    Text(label, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("answer_chart_plot")) {
         val largeText = maxWidth < 245.dp || LocalDensity.current.fontScale > 1.25f
         Column(Modifier.selectableGroup()) {
@@ -304,16 +304,16 @@ internal fun ChartOverview(
                         .padding(horizontal = 6.dp, vertical = 8.dp)
                     Row(mod, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (ranking) {
-                            Text(ranks[index].toString().padStart(2, '0'), style = MaterialTheme.typography.labelMedium, color = ink)
+                            Text(ranks[index].toString().padStart(2, '0'), rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = ink)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (largeText || value.length > 16) {
-                                Text(name, style = style)
-                                Text(value, style = style, fontWeight = FontWeight.SemiBold, color = if (current) ink else colors.onSurface)
+                                Text(name, rememberAnswerTextSweep(), style = style)
+                                Text(value, rememberAnswerTextSweep(), style = style, fontWeight = FontWeight.SemiBold, color = if (current) ink else colors.onSurface)
                             } else {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(name, Modifier.weight(1f), style = style)
-                                    Text(value, style = style, fontWeight = FontWeight.SemiBold, color = if (current) ink else colors.onSurface)
+                                    Text(name, Modifier.weight(1f).then(rememberAnswerTextSweep()), style = style)
+                                    Text(value, rememberAnswerTextSweep(), style = style, fontWeight = FontWeight.SemiBold, color = if (current) ink else colors.onSurface)
                                 }
                             }
                             ChartRowStatus(data, index)
@@ -348,6 +348,7 @@ private fun ChartRowStatus(data: AnswerDataset, index: Int) {
     if (data.rowStatus.isNotEmpty()) {
         Text(
             data.statusAt(index).replaceFirstChar { it.uppercase() },
+            modifier = rememberAnswerTextSweep(),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -365,8 +366,8 @@ internal fun SpotlightReadout(data: AnswerDataset, active: List<Int>, selection:
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             val position = if (data.isScoreRanking()) "Rank ${data.scoreRank(first)}" else "Observation ${first + 1}"
-            Text("$position of ${data.rows.size}", style = MaterialTheme.typography.labelMedium, color = ink)
-            Text(data.rows[first].first(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text("$position of ${data.rows.size}", rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium, color = ink)
+            Text(data.rows[first].first(), rememberAnswerTextSweep(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             ChartRowStatus(data, first)
         }
         IconButton(onClick = { onSelect(first + 1) }, enabled = first < data.rows.lastIndex) {
@@ -377,7 +378,7 @@ internal fun SpotlightReadout(data: AnswerDataset, active: List<Int>, selection:
         val value = data.displayChartValue(first, column)
         Text(
             if (data.columns.size == 2) value else "${data.columns[column]}: $value",
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(rememberAnswerTextSweep()),
             style = if (data.columns.size == 2) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge,
             color = if (column == selection.column) ink else colors.onSurface,
             fontWeight = FontWeight.SemiBold,
@@ -419,7 +420,7 @@ internal fun SpotlightScrubber(data: AnswerDataset, selection: ChartSelection, a
             a < b -> "$delta below"
             else -> "Equal to"
         }
-        Text("$measure$text ${data.rows[other].first()}", style = MaterialTheme.typography.bodyMedium)
+        Text("$measure$text ${data.rows[other].first()}", rememberAnswerTextSweep(), style = MaterialTheme.typography.bodyMedium)
         TextButton(
             modifier = Modifier.fillMaxWidth().testTag("chart_compare_neighbour"),
             onClick = { onChange(adjacent.copy(view = ChartView.HEAD_TO_HEAD)) }
@@ -438,7 +439,7 @@ internal fun HeadToHeadChart(
     val colors = MaterialTheme.colorScheme
     if (data.rows.size < 2) {
         Text("Comparing values needs at least two observations.", style = MaterialTheme.typography.bodyMedium)
-        Text(data.rows.first().first() + " · " + data.chartValue(0, selection.column))
+        Text(data.rows.first().first() + " · " + data.chartValue(0, selection.column), rememberAnswerTextSweep())
         return
     }
     val pair = selection.pair()
@@ -458,7 +459,7 @@ internal fun HeadToHeadChart(
     val percent = selection.relativeDifference(data)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${scale.minimum.toPlainString()} – ${scale.maximum.toPlainString()} $unit".trim(), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text("${scale.minimum.toPlainString()} – ${scale.maximum.toPlainString()} $unit".trim(), Modifier.weight(1f).then(rememberAnswerTextSweep()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             IconButton(onClick = { onChange(selection.swap()) }) { Icon(Icons.Rounded.SwapVert, "Swap observations") }
         }
         pair.forEachIndexed { slot, index ->
@@ -480,13 +481,13 @@ internal fun HeadToHeadChart(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(ring, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                    Text(data.rows[index].first(), style = MaterialTheme.typography.bodyMedium)
+                    Text(ring, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Text(data.rows[index].first(), rememberAnswerTextSweep(), style = MaterialTheme.typography.bodyMedium)
                     ChartRowStatus(data, index)
                 }
                 Text(
                     data.displayChartValue(index, selection.column),
-                    Modifier.weight(.8f),
+                    Modifier.weight(.8f).then(rememberAnswerTextSweep()),
                     style = MaterialTheme.typography.titleSmall,
                     textAlign = TextAlign.End,
                     color = chartInk(tint)
@@ -572,12 +573,12 @@ internal fun HeadToHeadChart(
                         if (!outside) {
                             Column(Modifier.size(side * .5f).semantics(mergeDescendants = true) { contentDescription = description }, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Difference", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                Text(delta, style = if (delta.length > 4) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
-                                if (suffix.isNotBlank()) Text(suffix, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                                Text(delta, rememberAnswerTextSweep(), style = if (delta.length > 4) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+                                if (suffix.isNotBlank()) Text(suffix, rememberAnswerTextSweep(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                    if (outside) Text(description, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
+                    if (outside) Text(description, rememberAnswerTextSweep(), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
@@ -588,15 +589,15 @@ internal fun HeadToHeadChart(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (difference == null) {
-                    Text(description, style = MaterialTheme.typography.titleSmall)
+                    Text(description, rememberAnswerTextSweep(), style = MaterialTheme.typography.titleSmall)
                 } else {
                     FlowRow(
                         Modifier.semantics(mergeDescendants = true) { contentDescription = description },
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                     ) {
                         Text("Difference", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        Text(delta, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        if (suffix.isNotBlank()) Text(suffix, style = MaterialTheme.typography.labelMedium)
+                        Text(delta, rememberAnswerTextSweep(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        if (suffix.isNotBlank()) Text(suffix, rememberAnswerTextSweep(), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -604,13 +605,14 @@ internal fun HeadToHeadChart(
         if (percent != null) {
             Text(
                 (if (percent.signum() > 0) "+" else "") + percent.chartPercent(),
-                Modifier.testTag("chart_pair_percent"),
+                Modifier.testTag("chart_pair_percent").then(rememberAnswerTextSweep()),
                 style = MaterialTheme.typography.headlineMedium,
                 color = chartInk(palette.first()),
                 fontWeight = FontWeight.Bold
             )
             Text(
                 data.rows[selection.first][0] + " relative to " + data.rows[selection.second][0],
+                modifier = rememberAnswerTextSweep(),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center
             )
@@ -618,7 +620,7 @@ internal fun HeadToHeadChart(
             if (explain) {
                 val a = data.rows[selection.first][selection.column]
                 val b = data.rows[selection.second][selection.column]
-                Text("($a − $b) ÷ $b × 100 = ${percent.chartPercent()}", style = MaterialTheme.typography.bodySmall)
+                Text("($a − $b) ÷ $b × 100 = ${percent.chartPercent()}", rememberAnswerTextSweep(), style = MaterialTheme.typography.bodySmall)
             }
         }
         TextButton(onClick = { dial = !dial }, modifier = Modifier.testTag("chart_compare_style")) {

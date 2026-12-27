@@ -255,10 +255,10 @@ class MeshManager @Inject constructor(
 
     internal suspend fun discover(cloud: Boolean): List<MeshEngine> = withContext(Dispatchers.IO) {
         val found = meshCandidates(profiles(cloud)) { profile ->
-            if (cloud) routing(profile)
+            val reviewedRouting = if (cloud) routing(profile) else null
             val client = providers.transport(profile, route(cloud))
             val doc = meshModels(cloud) { client.json(it) }
-            discoverMesh(doc, profile.uid, client.authority, profile.name.take(64), cloud)
+            discoverMesh(doc, profile.uid, client.authority, profile.name.take(64), cloud).copy(reviewedRouting = reviewedRouting)
         }
         if (found.isEmpty()) {
             error(if (cloud) "3D · Enable an OpenRouter Global profile first." else "3D · Connect an owner Gateway profile first.")
@@ -298,6 +298,7 @@ class MeshManager @Inject constructor(
         owner(row)
         val profile = selectedProfile(engine)
         val policy = if (engine.cloud) routing(profile) else JsonObject(emptyMap())
+        row.confirmReviewedRouting(policy)
         val client = providers.transport(profile, route(engine.cloud)) { authorize(row, policy) }
         engine.checkAuthority(client.authority)
         return client to policy

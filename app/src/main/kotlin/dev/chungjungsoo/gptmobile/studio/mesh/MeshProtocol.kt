@@ -77,7 +77,9 @@ internal data class MeshEngine(
     val minFaces: Int = 3000,
     val maxFaces: Int = 200000,
     val limit: Int = INPUT_LIMIT,
-    val setup: String = ""
+    val setup: String = "",
+    // Only provider restrictions, never credentials or asset content. Null means an older, unreviewed offer.
+    val reviewedRouting: JsonObject? = null
 ) {
     fun price(photos: Int) = if (photos > 0) imagePrice else textPrice
 }
@@ -275,6 +277,14 @@ internal fun MeshRecord.afterFailure(code: Int?, interrupted: Boolean, attempt: 
         remote.isNotBlank() && code !in setOf(400, 404, 410, 413, 422) ->
             copy(phase = "paused", status = message)
         else -> copy(phase = "failed", status = message)
+    }
+}
+
+/** Persist the account-level policy with the reviewed offer so a delayed worker cannot broaden it. */
+internal fun MeshRecord.confirmReviewedRouting(current: JsonObject) {
+    val offer = requireNotNull(engine)
+    if (offer.cloud && phase == "queued" && offer.reviewedRouting != current) {
+        throw MeshCloudBlocked(setOf(MeshCloudRestriction.CHANGED))
     }
 }
 

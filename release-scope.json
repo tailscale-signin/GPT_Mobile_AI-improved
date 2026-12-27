@@ -748,6 +748,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshProtocol.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/GlbTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshProtocolTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshReviewedRoutingTest.kt",
     "docs/3d-studio.md",
     "gateway/desktop/mesh_studio.py",
     "gateway/desktop/native/MainWindow.MeshStudio.cs",

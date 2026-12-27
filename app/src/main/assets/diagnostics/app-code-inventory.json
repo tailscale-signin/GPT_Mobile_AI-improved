@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1545e45fb73d6e5600a1c7bd47b366c97d4b1f0053f8aabe0069f4ded2cf8be7",
+  "source_digest": "5e24e9cabb0e596f0d8727d80b5d5015c4d2429d0e16704b4bde7ed7880806be",
   "file_count": 4578,
-  "indexed_line_count": 814649,
+  "indexed_line_count": 814660,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 100,
-      "indexed_line_count": 9619
+      "indexed_line_count": 9630
     }
   ],
   "files": [
@@ -26400,15 +26400,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshManager.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "a4b149f4c430d05fe3e3d1c29afd36e887cc392bbeea67815fcdf9deb4e3c043",
-      "indexed_lines": 486
+      "sha256": "0963088645947ecb28487a0d7dc31853fdfd663beb0bf2a5efd3340f663fbe35",
+      "indexed_lines": 487
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshProtocol.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "5557b050f950758114c650e34746544c5d83531ce0b0881b840017dca95442d1",
-      "indexed_lines": 317
+      "sha256": "2556fe66e0f6cdd4612ada071feff0ef1d7e8f4839d57d0e02c85f48ef25d5eb",
+      "indexed_lines": 327
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/OrbitSample.kt",

@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Review and adjust a Research plan, follow its progress, then read, compare or export saved report revisions.
 - Read text from photos and chart images with a bundled offline reader. The download also stores Vulkan shaders more compactly and checks every shader against its original.
 - Review multiple photos offline and keep the intended caption when sending through Gateway. GitHub conversations recheck whether their evidence is current.
 - Choose one or several answers, add details or type your own reply above the message box. More offers early choices for open-ended designs, phone comparisons and plans. The popup also recognises Spanish and Portuguese choice prompts.

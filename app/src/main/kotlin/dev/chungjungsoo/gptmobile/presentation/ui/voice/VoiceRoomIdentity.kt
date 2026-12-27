@@ -30,6 +30,10 @@ internal enum class VoiceChatEntry {
     TRANSCRIPT
 }
 
+/** Returning to the menu from a saved room must not cancel its active reply. */
+internal fun VoiceChatEntry.shouldEndOnBack(showingTranscript: Boolean, playingInBackground: Boolean): Boolean =
+    this == VoiceChatEntry.NEW && !showingTranscript && !playingInBackground
+
 internal fun ChatRoomV2.savedVoiceEntry(rooms: Set<VoiceRoomIdentity>, targetMessageId: Int): VoiceChatEntry? = when {
     !isVoiceRoom(rooms) -> null
     targetMessageId > 0 -> VoiceChatEntry.TRANSCRIPT

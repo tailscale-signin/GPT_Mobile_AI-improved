@@ -107,7 +107,11 @@ internal class VoiceSpeechBuffer(
                     (adaptive || !startedSpeech) && words.size >= 2 && delayMs == 0L
                 }
                 val naturalClause = clause?.takeIf { it <= 96 && (startedSpeech || !adaptive || completeWord.findAll(tail.substring(0, it)).take(wordLimit + 4).count() <= wordLimit + 3) }
-                val settledSentence = if (openingPunctuationDelayMs() == 0L) speechEnd - consumed else null
+                // Once the full question is visible, an older word timer must not
+                // send everything except its last word while punctuation settles.
+                val punctuationDelay = openingPunctuationDelayMs()
+                if (!final && punctuationDelay != null && punctuationDelay > 0L && clause == null) break
+                val settledSentence = if (punctuationDelay == 0L) speechEnd - consumed else null
                 // Speech projection withholds the last unseparated word. Give it up to two
                 // words of lookahead within the current deadline, never at low reserve.
                 val nearWordTarget = wordEnd != null && words.size < wordLimit + 2
@@ -142,12 +146,11 @@ internal class VoiceSpeechBuffer(
     fun nextFlushDelayMs(feedback: VoiceSynthesisFeedback?): Long? {
         if (startedSpeech && !adaptiveTail) return null
         if (firstPendingAt == null) return null
+        openingPunctuationDelayMs()?.let { return it }
         val tail = previousSpeech.substring(consumed, minOf(previousSpeech.length, consumed + ADAPTIVE_CHARACTERS + 1))
         val ends = completeWord.findAll(tail).take(27).map { it.range.last + 1 }.toList()
-        val punctuationDelay = openingPunctuationDelayMs()
-        if (ends.size < 2 || ends.none { it <= ADAPTIVE_CHARACTERS && permitsBoundary(consumed + it) }) return punctuationDelay
-        val wordDelay = arrivalDelayMs(feedback)
-        return punctuationDelay?.let { minOf(it, wordDelay) } ?: wordDelay
+        if (ends.size < 2 || ends.none { it <= ADAPTIVE_CHARACTERS && permitsBoundary(consumed + it) }) return null
+        return arrivalDelayMs(feedback)
     }
 
     // A provider can pause after a short question without sending the next word or separator.

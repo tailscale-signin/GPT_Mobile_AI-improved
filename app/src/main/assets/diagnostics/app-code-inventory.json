@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2a8f4f740a6340de1ba67952c5aab4c35cca6750fa688e5e80d558ad73631570",
+  "source_digest": "ca4b54664fd5e1788e532ee317231c8fc341d54debe02eb2871f65da45ccf687",
   "file_count": 4679,
-  "indexed_line_count": 833952,
+  "indexed_line_count": 833981,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 963,
-      "indexed_line_count": 183337
+      "indexed_line_count": 183357
     },
     {
       "id": "accessibility_and_localization",
@@ -169,7 +169,7 @@
       "id": "voice_and_media",
       "label": "Voice and media",
       "file_count": 300,
-      "indexed_line_count": 52360
+      "indexed_line_count": 52369
     },
     {
       "id": "portable_domain",
@@ -18336,8 +18336,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "6fddd8b6bd5937ebbe2f7351582fc805325d0394c095dd5c18e5fcb254eef956",
-      "indexed_lines": 2655
+      "sha256": "f4a9e4f825943a18c018302c2bd43d1e1537bb51a3437add98d0e4a8c68151d9",
+      "indexed_lines": 2660
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt",
@@ -19638,8 +19638,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechBuffer.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "6e850ca224fd285ff8d75edb1958e72f826db28b12a982a4dff9be75937cba6c",
-      "indexed_lines": 208
+      "sha256": "c8d88de760348e3ec34a27bd532760f9cc150cdcadbf5c7998ee9c945c3f3567",
+      "indexed_lines": 211
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSpeechEngineBenchmarkExport.kt",
@@ -19778,8 +19778,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceStreamingPhrasePlan.kt",
       "area_id": "voice_and_media",
       "kind": "source",
-      "sha256": "63b2a4708b6ffb86374f90b20042d5132cfebef7dc752138ed8f80f47f43661d",
-      "indexed_lines": 130
+      "sha256": "471539f5ba70e0239f5bb99cf4fdbbc3f482ecfabf2733ffa2a70de728e498a2",
+      "indexed_lines": 131
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSynthesisFeedback.kt",
@@ -26183,8 +26183,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9a5ab696804ca7e02efdf379f55bcc0c530cbbaaf29a191e292b73a2f9d249dc",
-      "indexed_lines": 1947
+      "sha256": "8f5c55966d734ee624226d6315844a5d4485961f7199ecfec8756941bd7bcbec",
+      "indexed_lines": 1948
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatSessionObservations.kt",
@@ -26449,15 +26449,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRoomIdentity.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e511a2f081370fbcb5c24f575864a3177e24e48b5015492e1d5dc55b5468f6c0",
-      "indexed_lines": 37
+      "sha256": "c40e9344b35588430ff5d4526393366d686927ad175d0d65e9fa3936f74395fe",
+      "indexed_lines": 41
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRoomPresentationStore.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "a22092bb1e51bb1fe1f6af7d7d1a72febc6f1d13330e1b90a5d1811e6dacc31f",
-      "indexed_lines": 55
+      "sha256": "aa9799b97257c4ef0a8d1faed41b1efc5e63a6782f39aab05b300be7c4987ab6",
+      "indexed_lines": 70
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRuntimeChoices.kt",

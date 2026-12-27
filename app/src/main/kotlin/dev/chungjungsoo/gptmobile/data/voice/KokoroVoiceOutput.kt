@@ -716,6 +716,13 @@ internal class KokoroVoiceOutput(
 
         @Volatile var queuedAudio = false
 
+        val waitingForText: Boolean
+            get() = !sealed &&
+                (awaitingIncrementalText || !synthesizing) &&
+                queuedAudio &&
+                enqueuedFrames.get() <= consumedFrames.get() &&
+                segments.isEmpty()
+
         @Volatile var focusState = KokoroFocusState()
 
         // Guarded with trackLock; queuedAudio records historical output, not current readiness.
@@ -1057,12 +1064,7 @@ internal class KokoroVoiceOutput(
                 )
                 // Once buffered audio has drained, an open reply may legitimately wait for
                 // more LLM text. First PCM and every sealed reply keep their normal deadlines.
-                val waitingForText = playback.awaitingIncrementalText &&
-                    !playback.sealed &&
-                    playback.queuedAudio &&
-                    playback.enqueuedFrames.get() <= playback.consumedFrames.get() &&
-                    playback.segments.isEmpty()
-                if (!waitingForText && (playback.synthesizing || playback.sealed || !playback.segments.isEmpty()) && expired != null) {
+                if (!playback.waitingForText && (playback.synthesizing || playback.sealed || !playback.segments.isEmpty()) && expired != null) {
                     fail(playback, "timeout", "Speech playback timed out. Your answer remains in chat.", cause = expired)
                 } else {
                     main.postDelayed(this, 1_000)
@@ -1139,6 +1141,9 @@ internal class KokoroVoiceOutput(
 
             override fun finish() {
                 if (active === playback && !playback.sealed) {
+                    // The final SDK flush gets its own idle window after an open text wait.
+                    // Do not extend a stalled preparation or an active synthesis deadline.
+                    if (playback.waitingForText) playback.lastProgress = SystemClock.elapsedRealtime()
                     playback.sealed = true
                     playback.segments.finish()
                     timing("input_complete", playback)

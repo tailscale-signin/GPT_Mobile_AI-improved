@@ -1264,6 +1264,7 @@
       "VoiceOrTextChatScreen.kt",
       "VoiceQuickReplyBar.kt",
       "VoiceRoomIdentity.kt",
+      "VoiceRoomPresentationStore.kt",
       "VoiceRuntimeViewModel.kt",
       "VoiceTranscriptScreen.kt"
     ],
@@ -1680,6 +1681,7 @@
       "VoiceEntryViewModelTest.kt",
       "VoiceListeningEntryTest.kt",
       "VoiceQuickReplyTest.kt",
+      "VoiceRoomIdentityTest.kt",
       "VoiceRoomPresentationTest.kt",
       "VoiceTranslationRevealTest.kt"
     ],

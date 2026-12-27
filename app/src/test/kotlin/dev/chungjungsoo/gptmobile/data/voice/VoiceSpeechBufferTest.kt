@@ -7,6 +7,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSpeechBufferTest {
+    @Test fun aQuestionArrivingJustBeforeTheWordDeadlineCanFinishItsLastWordAndClosingMark() {
+        for (adaptive in listOf(true, false)) {
+            var clock = 0L
+            val buffer = VoiceSpeechBuffer { clock }
+            fun append(text: String) = requireNotNull(buffer.append(text, false, earlyStart = true, adaptive = adaptive))
+            val question = "Can we review the whole thing together?"
+            assertTrue(append("Can we ").isEmpty())
+            clock = 100
+            assertTrue(append(question).isEmpty())
+            clock = 120
+            assertTrue(append(question).isEmpty())
+            assertEquals(60L, buffer.nextFlushDelayMs(null))
+            val closed = "$question”"
+            clock = 130
+            assertTrue(append(closed).isEmpty())
+            assertEquals(80L, buffer.nextFlushDelayMs(null))
+            clock = 210
+            assertEquals(listOf(closed), append(closed))
+            assertNull(buffer.nextFlushDelayMs(null))
+            assertTrue(buffer.append(closed, true).orEmpty().isEmpty())
+        }
+    }
+
     @Test fun adaptiveSpeechKeepsANearbyEndingWithTheOpeningUntilTheExistingDeadline() {
         for (ending in listOf("room.", "room today!")) {
             var clock = 0L

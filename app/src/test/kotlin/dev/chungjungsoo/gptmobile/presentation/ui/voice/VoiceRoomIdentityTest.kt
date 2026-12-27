@@ -6,6 +6,15 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class VoiceRoomIdentityTest {
+    @Test fun onlyANewForegroundSessionEndsItsTurnOnBack() {
+        for (entry in VoiceChatEntry.entries) {
+            assertEquals(entry == VoiceChatEntry.NEW, entry.shouldEndOnBack(showingTranscript = false, playingInBackground = false))
+            assertEquals(false, entry.shouldEndOnBack(showingTranscript = true, playingInBackground = false))
+            assertEquals(false, entry.shouldEndOnBack(showingTranscript = false, playingInBackground = true))
+            assertEquals(false, entry.shouldEndOnBack(showingTranscript = true, playingInBackground = true))
+        }
+    }
+
     @Test fun restoredIdentityMatchesOnlyTheSameRoomCreation() {
         val original = VoiceRoomIdentity.persistent(7, 100, temporary = false)!!
         assertEquals(original, VoiceRoomIdentity.fromPreference(original.preferenceKey, true))

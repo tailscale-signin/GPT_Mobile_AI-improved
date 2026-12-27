@@ -931,15 +931,16 @@ private fun VoiceChatSessionScreen(
         savePreferences()
         settingsOpen = false
     }
-    BackHandler {
+    fun goBack() {
         if (settingsOpen) {
             closeSettings()
-        } else if (chatView || entry != VoiceChatEntry.NEW || runtimeOwner.background.owns(runtime)) {
-            leaveTranscript()
-        } else {
+        } else if (entry.shouldEndOnBack(chatView, runtimeOwner.background.owns(runtime))) {
             end()
+        } else {
+            leaveTranscript()
         }
     }
+    BackHandler(onBack = ::goBack)
     VoiceChatForegroundEffects(
         model = model,
         runtimeOwner = runtimeOwner,
@@ -1789,7 +1790,7 @@ private fun VoiceChatSessionScreen(
                     changeCaptions = ::changeAssistantCaptions,
                     changePortugueseProfile = ::changePortugueseProfile,
                     changeTranslationMode = ::changeTranslationMode,
-                    end = ::end,
+                    end = ::goBack,
                     changeTranslationPair = ::changeTranslationPair,
                     installTranslationModel = backendOwner::installTranslationModel,
                     cancelTranslationModel = backendOwner::cancelTranslationModel,

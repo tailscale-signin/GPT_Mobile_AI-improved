@@ -2165,6 +2165,58 @@ class KokoroStreamingOutputTest {
         }
     }
 
+    @Test
+    @Config(shadows = [PausePcmTrack::class])
+    fun aLateProviderFinishAllowsTheLastPcmToFlushButStillTimesOutAStuckEngine() {
+        for (stuck in listOf(false, true)) {
+            val flushing = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val finished = CountDownLatch(1)
+            val failures = CopyOnWriteArrayList<VoicePlaybackFailure>()
+            val engine = object : VoicePhraseEngine {
+                override val supportsStreaming = true
+                override val supportsIncrementalInput = true
+                override fun streamInput(nextText: () -> String?, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+                    check(nextText() == "hello. ")
+                    check(emit(VoicePcmChunk(FloatArray(4_800) { .1f })))
+                    check(nextText() == null)
+                    flushing.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    if (!stuck) emit(VoicePcmChunk(FloatArray(2_400) { .2f }))
+                }
+                override fun resetCancellation() = Unit
+                override fun cancel() = release.countDown()
+                override fun close() = Unit
+            }
+            withStreamingOutput(false, VoicePauseDuration.NATURAL, engine) { output ->
+                val reply = requireNotNull(
+                    output.openReplyWithFailure(KokoroVoice.HEART, { finished.countDown() }, { failure, _ ->
+                        failures += failure
+                        finished.countDown()
+                    })
+                )
+                try {
+                    reply.enqueue("hello. ")
+                    assertTrue(awaitMainCondition { output.synthesisFeedback.value.bufferState == "refilling" })
+                    val main = shadowOf(Looper.getMainLooper())
+                    main.idleFor(VoicePlaybackDeadlines.SYNTHESIS_MS + 1_000, TimeUnit.MILLISECONDS)
+                    assertEquals(1L, finished.count)
+                    reply.finish()
+                    assertTrue(flushing.await(3, TimeUnit.SECONDS))
+                    main.idleFor(1_000, TimeUnit.MILLISECONDS)
+                    assertEquals("Provider wait must not expire the engine flush", 1L, finished.count)
+                    if (stuck) main.idleFor(VoicePlaybackDeadlines.SYNTHESIS_MS, TimeUnit.MILLISECONDS)
+                } finally {
+                    release.countDown()
+                }
+                awaitMain(finished, advancePlaybackClock = true)
+                assertEquals(0L, finished.count)
+                assertEquals(if (stuck) listOf("TIMEOUT") else emptyList(), failures.map { it.code })
+                assertEquals(if (stuck) 4_800 else 7_200, PausePcmTrack.writes.sumOf { it.size })
+            }
+        }
+    }
+
     private fun withStreamingOutput(
         requiresKokoroAssets: Boolean,
         pause: VoicePauseDuration,

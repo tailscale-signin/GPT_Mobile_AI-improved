@@ -46,6 +46,12 @@ class AutomaticTests(unittest.TestCase):
             self.assertNotIn('web_filter_routes_v1', owner['features'])
             self.assertEqual(routes, owner['web_filter_routes_v1'])
             self.assertEqual([], scoped_capabilities(base, SHARED, runtime)['web_filter_routes_v1'])
+            legacy = dict(owner, features=dict(owner['features'], web_filter_routes_v1=routes))
+            shared = scoped_capabilities(legacy, SHARED, runtime)
+            self.assertFalse(shared['features']['web_filters_v1'])
+            self.assertNotIn('web_filter_routes_v1', shared['features'])
+            self.assertEqual([], shared['web_filter_routes_v1'])
+            self.assertEqual(routes, legacy['features']['web_filter_routes_v1'])
             os.environ['GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE'] = '0'
             self.assertEqual([], scoped_capabilities(base, OWNER, runtime)['web_filter_routes_v1'])
             discover.assert_called_once_with(runtime)

@@ -58,6 +58,9 @@ class GatewayWebFiltersTest {
             "{}",
             "[]",
             """[{"safeSearch":["MODERATE"]}]""",
+            """[{"safeSearch":["STRICT",false],"language":true}]""",
+            """[{"safeSearch":["STRICT"],"language":true,"languageValues":["fr-CA",false]}]""",
+            """[{"safeSearch":["STRICT"],"language":true,"maxCostMicrousd":-1}]""",
             """[{"safeSearch":["STRICT"],"language":true,"languageValues":"fr-CA"}]"""
         )) {
             assertThrows(GatewayCapabilityDiscoveryException::class.java) {

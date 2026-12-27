@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b5bff95317fa3aad9c517b18c9c4b22a0c4d487d7a93440497949091ac66af7d",
+  "source_digest": "1545e45fb73d6e5600a1c7bd47b366c97d4b1f0053f8aabe0069f4ded2cf8be7",
   "file_count": 4578,
-  "indexed_line_count": 814644,
+  "indexed_line_count": 814649,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -115,7 +115,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 60,
-      "indexed_line_count": 11037
+      "indexed_line_count": 11041
     },
     {
       "id": "network",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 451,
-      "indexed_line_count": 135746
+      "indexed_line_count": 135747
     },
     {
       "id": "authentication_service",
@@ -15410,8 +15410,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayWebFilters.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "6e08f7a3a8ea14d42741e5726458613347725e5fafb7bd890241736ac9b7b97e",
-      "indexed_lines": 99
+      "sha256": "b47d234b1509216ae4a1636efc5eb5cd3dcd09438466161957af530bd0fb7c62",
+      "indexed_lines": 103
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/PairedMarketplaceSync.kt",
@@ -30579,8 +30579,8 @@
       "path": "gateway/v14/gateway_automatic.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "3248b8671bfb16bd0d6d9e75e7481788ec441d0cc9117a869214ccabcdcda34e",
-      "indexed_lines": 63
+      "sha256": "8825c7ef810b71195d8c7af216b0b8501ff6a399a7d76551f7b86bef991502cf",
+      "indexed_lines": 64
     },
     {
       "path": "gateway/v14/generation_outcomes.py",

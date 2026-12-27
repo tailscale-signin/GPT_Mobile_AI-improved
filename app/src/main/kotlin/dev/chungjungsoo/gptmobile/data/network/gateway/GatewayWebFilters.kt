@@ -34,14 +34,18 @@ internal data class GatewayWebFilters(
 
     private fun compatible(value: JsonElement): Boolean {
         val route = value as? JsonObject ?: return false
+        val safe = route["safeSearch"] as? JsonArray ?: return false
+        if (safe.any { it !is JsonPrimitive || !it.isString || it.content !in setOf("OFF", "MODERATE", "STRICT") }) return false
         val price = (route["maxCostMicrousd"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        if ("maxCostMicrousd" in route && (price == null || price < 0)) return false
         fun accepts(key: String, option: String?): Boolean {
-            val choices = route[key + "Values"]
-            return option == null ||
-                route[key] == JsonPrimitive(true) &&
-                (choices == null || choices is JsonArray && JsonPrimitive(option) in choices)
+            val flag = route[key]
+            if (flag != null && flag != JsonPrimitive(true) && flag != JsonPrimitive(false)) return false
+            val choices = route[key + "Values"]?.let { it as? JsonArray ?: return false }
+            if (choices != null && (flag != JsonPrimitive(true) || choices.any { it !is JsonPrimitive || !it.isString })) return false
+            return option == null || flag == JsonPrimitive(true) && (choices == null || JsonPrimitive(option) in choices)
         }
-        return JsonPrimitive(safeSearch) in (route["safeSearch"] as? JsonArray).orEmpty() &&
+        return JsonPrimitive(safeSearch) in safe &&
             accepts("language", language) &&
             accepts("region", region) &&
             (maxCostMicrousd == null || price != null && price in 0L..maxCostMicrousd)

@@ -94,6 +94,19 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     var historicalStatusFallbackAllowed: Boolean = false
     var searchFailureCode: String? = null
     var recoveryDecision: TaskRecoveryDecision? = null
+
+    // Never reassign a number already shown to an advisor, even when a preview leaves the packet.
+    val citationNumbers = mutableMapOf<String, Int>()
+    fun canRecover(policy: AdaptiveWebSearch, remainingCalls: Int?): Boolean =
+        !settledReadOnlyAnswer &&
+            evidenceReceipt?.unresolvedReasons?.contains("RECONCILIATION_REQUIRED") != true &&
+            policy.searchAllowed &&
+            !policy.searchCoolingDown &&
+            policy.rules.publicQuery == null &&
+            policy.usedSearches < policy.dispatches &&
+            remainingCalls != 0 &&
+            policy.remainingAcquisitionMillis(start = false) > 0
+
     private var previousNanos: Long? = null
     private var evidenceReadyNanos: Long? = null
     private var visible = false
@@ -121,8 +134,8 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     /** Recovery is speculative. Commit a better packet and its receipt together,
      * or keep the earlier evidence even on timeout, cancellation or provider refusal.
      * Physical attempt counters and provider health always describe the actual calls. */
-    suspend fun improveEvidence(policy: AdaptiveWebSearch, prepare: suspend () -> String?): Boolean {
-        if (policy.searchCoolingDown) return false
+    suspend fun improveEvidence(policy: AdaptiveWebSearch, remainingCalls: Int? = null, prepare: suspend () -> String?): Boolean {
+        if (!canRecover(policy, remainingCalls)) return false
         val oldCount = sourceCount
         val oldReceipt = evidenceReceipt
         val oldEvidence = preparedEvidence
@@ -142,20 +155,19 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
         try {
             val result = prepare()
             val next = evidenceReceipt
-            improved = result != null &&
-                next != null &&
-                preparedSources.isNotEmpty() &&
-                (
-                    oldReceipt == null ||
-                        oldCount == 0 &&
-                        sourceCount > 0 ||
-                        next.pagesRead > oldReceipt.pagesRead ||
+            improved = when {
+                result == null || next == null || preparedSources.isEmpty() || "RECONCILIATION_REQUIRED" in next.unresolvedReasons -> false
+                oldReceipt == null || oldCount == 0 && sourceCount > 0 -> true
+                policy.effort == IntelligenceEffort.ULTRA -> UltraSearchEvidence.usefulRecovery(oldReceipt, next, oldSources, preparedSources)
+                else ->
+                    next.pagesRead > oldReceipt.pagesRead ||
                         next.pagesRead == oldReceipt.pagesRead &&
                         next.unresolvedReasons.size < oldReceipt.unresolvedReasons.size
-                    )
+            }
             return improved
         } finally {
             if (!improved) {
+                val unresolved = evidenceReceipt?.unresolvedReasons?.contains("RECONCILIATION_REQUIRED") == true
                 sourceCount = oldCount
                 evidenceReceipt = oldReceipt
                 preparedEvidence = oldEvidence
@@ -166,7 +178,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
                 acquiredSources = oldAcquired
                 writerGuidance = oldGuidance
                 historicalStatusFallbackAllowed = oldHistorical
-                settledReadOnlyAnswer = oldSettled
+                settledReadOnlyAnswer = oldSettled || unresolved
                 directAnswer = oldDirect
                 cachedStatus = oldCached
                 discoveryReused = oldDiscovery
@@ -581,7 +593,6 @@ internal object AppAssistedSearch {
         val focus = if (!recovery) {
             ""
         } else if (requestedTopic != null) {
-            state.searchedTopics.add(requestedTopic)
             " $requestedTopic"
         } else if (medicalEvidenceNeeded(task)) {
             " authoritative clinical guidance systematic review"
@@ -650,6 +661,7 @@ internal object AppAssistedSearch {
                     state?.preparedEvidence = evidence
                     state?.writerGuidance = packet.writerGuidance
                     state?.preparedSources = packet.records
+                    state?.acquiredSources = retainedSources
                     emit(ApiState.Notice("Search is unavailable. Using eligible retained source evidence.", persistent = false))
                     return evidence
                 }
@@ -767,7 +779,11 @@ internal object AppAssistedSearch {
             policy?.pagesAllowed == true &&
             state?.followUpTopics.isNullOrEmpty() &&
             contract.enoughLeads(validSources)
+        if (!result.isError && reconciliation == null && validSources.isNotEmpty() && recovery) {
+            state?.followUpTopics?.firstOrNull()?.let { state.searchedTopics.add(it) }
+        }
         val needsSearch = directAnswer == null &&
+            policy?.rules?.publicQuery == null &&
             !readFirst &&
             contract.shouldExpandSearch(
                 validSources,
@@ -836,7 +852,11 @@ internal object AppAssistedSearch {
             return receipt
         }
         suspend fun completedEvidence(found: List<JsonObject>, reason: String, attemptedReads: Int = 0, leadShown: Boolean = false): String? {
-            val sources = if (earlier.isEmpty()) found else ResearchAcquisitionPlan(task).distinctLinks(earlier + found).take(contract.sourceLimit)
+            val sources = when {
+                earlier.isEmpty() -> found
+                policy?.effort == IntelligenceEffort.ULTRA -> UltraSearchEvidence.merge(task, earlier, found, contract.sourceLimit)
+                else -> ResearchAcquisitionPlan(task).distinctLinks(earlier + found).take(contract.sourceLimit)
+            }
             state?.acquiredSources = sources
             // Reuse corroborating previews without extending the original TTL or
             // caching reader output. Never replay an answer contradicted on-page.
@@ -980,7 +1000,8 @@ internal object AppAssistedSearch {
                 task, ordered, capacity, contract.sourceLimit, guidance, receipt.unresolvedReasons,
                 required = partialGuidance + budgetGuidance,
                 writerGuidance = deliveryGuidance,
-                graph = graph
+                graph = graph,
+                citationNumbers = state?.citationNumbers?.takeIf { policy?.effort == IntelligenceEffort.ULTRA }
             )
             return when (val compacted = fitted) {
                 is EvidenceCompaction.Ready -> compacted.packet.also {
@@ -1031,7 +1052,9 @@ internal object AppAssistedSearch {
             }
         }
         val ranked = if (policy != null) AuthoritativeSearchEvidence.prioritize(task, validSources) else validSources
-        val combinedSources = if (review.sources.isEmpty()) {
+        val combinedSources = if (review.topicGroups.isNotEmpty()) {
+            UltraSearchEvidence.interleave(listOf(ranked) + review.topicGroups, contract.sourceLimit)
+        } else if (review.sources.isEmpty()) {
             ranked
         } else {
             val followups = AuthoritativeSearchEvidence.prioritize(task, review.sources)
@@ -1139,6 +1162,7 @@ internal object AppAssistedSearch {
         // A contradiction discovered on the pages was invisible to preview-only review.
         // Keep both original passages. A correction search is a lead, never a verdict.
         if (policy?.effort?.isProOrUltra == true &&
+            policy.rules.publicQuery == null &&
             !outcome.terminal &&
             !review.checkedConflict &&
             !policy.searchCoolingDown &&
@@ -1154,7 +1178,11 @@ internal object AppAssistedSearch {
                 reportReconciliation(outcome.sources, outcome.attempts, outcome.leadShown)
                 return null
             }
-            val retained = ResearchAcquisitionPlan(task).distinctLinks(outcome.sources + check.sources).take(contract.sourceLimit)
+            val retained = if (policy.effort == IntelligenceEffort.ULTRA) {
+                UltraSearchEvidence.merge(task, outcome.sources, check.sources, contract.sourceLimit)
+            } else {
+                ResearchAcquisitionPlan(task).distinctLinks(outcome.sources + check.sources).take(contract.sourceLimit)
+            }
             return completedEvidence(retained, "DISPUTED_PAGE_EVIDENCE", outcome.attempts, outcome.leadShown)
         }
         return completedEvidence(outcome.sources, outcome.reason, outcome.attempts, outcome.leadShown)
@@ -1949,7 +1977,8 @@ internal object AppAssistedSearch {
         val budgetExhausted: Boolean = false,
         val attempts: Int = 0,
         val reconciliation: PendingReconciliation? = null,
-        val checkedConflict: Boolean = false
+        val checkedConflict: Boolean = false,
+        val topicGroups: List<List<JsonObject>> = emptyList()
     )
 
     private suspend fun verifyProSources(
@@ -1976,7 +2005,7 @@ internal object AppAssistedSearch {
         val state = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
         val directions = state?.followUpTopics.orEmpty().ifEmpty { contract.discoveryDirections }.filterNot { it in state?.searchedTopics.orEmpty() }
         if (directions.isEmpty() && state?.followUpTopics?.isNotEmpty() == true) return ProReview(emptyList())
-        if (policy.effort == IntelligenceEffort.ULTRA && !pageConflict && directions.size > 1) {
+        if (policy.effort == IntelligenceEffort.ULTRA && !pageConflict && directions.isNotEmpty()) {
             return searchTopicsTogether(task, initial, directions, arguments, leadHost, search, trace, runId, policy, contract, state, emit, remainingCalls)
         }
         val graph = ClaimEvidenceGraph(task)
@@ -2138,47 +2167,59 @@ internal object AppAssistedSearch {
         val graph = ClaimEvidenceGraph(task)
         graph.add(initial)
         val found = mutableListOf<JsonObject>()
-        val pending = ArrayDeque(directions)
+        val pending = ArrayDeque(directions.distinct())
+        val groups = mutableListOf<List<JsonObject>>()
+        val plan = ResearchAcquisitionPlan(task)
         var attempts = 0
         var checkedConflict = false
         while (pending.isNotEmpty()) {
             val calls = (remainingCalls() ?: Int.MAX_VALUE) - contract.minimumPageReads
-            val width = minOf(TOPICS_AT_ONCE, calls, policy.dispatches - policy.usedSearches)
+            val width = minOf(TOPICS_AT_ONCE, calls, policy.dispatches - policy.usedSearches, policy.parallelism, TOPICS_AT_ONCE * 2 - attempts)
             if (width <= 0 || policy.remainingAcquisitionMillis() <= 0) break
             val correction = attempts > 0 && graph.conflicts > 0 && !checkedConflict
             val topics = List(minOf(width - if (correction) 1 else 0, pending.size)) { pending.removeFirst() }
-            state?.searchedTopics?.addAll(topics)
+            // A later wave should probe a user objective missed by the initial coverage.
+            // The extra keywords come from the request and app-owned vocabulary only.
+            val gap = if (attempts > 0 && state?.followUpTopics.isNullOrEmpty()) plan.missingObjective(initial + found) else null
             val requests = topics.mapIndexed { index, topic ->
                 if (attempts == 0 && index == 0 && contract.shouldSeekCorroboration(initial)) {
                     topicRequest(arguments, task, "independent report $topic", leadHost)
                 } else {
-                    topicRequest(arguments, task, topic)
+                    topicRequest(arguments, task, if (index == 0 && gap != null) "$topic $gap" else topic)
                 }
             } + if (correction) listOf(topicRequest(arguments, task, "correction primary evidence")) else emptyList()
             if (correction) checkedConflict = true
             val round = runTopics(requests, attempts, search, trace, runId, policy, emit)
             attempts += requests.size
             val before = graph.coverage
-            val incoming = round.flatMap { (_, result) -> if (result.isError) emptyList() else searchSources(result) }
+            val batch = round.mapIndexed { index, (_, result) ->
+                val rows = if (result.isError) emptyList() else searchSources(result)
+                if (rows.isNotEmpty() && !SearchFailureRecovery.requiresReconciliation(result)) {
+                    topics.getOrNull(index)?.let { state?.searchedTopics?.add(it) }
+                }
+                AuthoritativeSearchEvidence.prioritize(task, rows)
+            }
+            groups.addAll(batch)
+            val incoming = UltraSearchEvidence.interleave(batch, contract.sourceLimit)
             found += incoming
             graph.add(incoming)
             val gain = graph.coverage - before
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "TOPICS_TOGETHER · run=$runId · topics=${requests.size} · coverageDelta=$gain · possibleConflicts=${graph.conflicts}")
             round.firstOrNull { SearchFailureRecovery.requiresReconciliation(it.second) }?.let { (call, result) ->
-                return ProReview(found, attempts = attempts, reconciliation = PendingReconciliation(call, result, "web_search"))
+                return ProReview(found, attempts = attempts, reconciliation = PendingReconciliation(call, result, "web_search"), topicGroups = groups)
             }
             val results = round.map { it.second }
             results.forEach { policy.observedSearch(it, searchProviderPayload(searchPayload(it))) }
             if (results.any { it.outputBudgetExhausted || it.toolCallBudgetExhausted || it.combinedWorkBudgetExhausted }) {
-                return ProReview(found, budgetExhausted = true, attempts = attempts)
+                return ProReview(found, budgetExhausted = true, attempts = attempts, topicGroups = groups)
             }
-            if (policy.searchCoolingDown || results.all { it.isError }) break
+            if (policy.searchCoolingDown || results.all { it.isError } || results.any { it.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "SEARCH_EFFORT_EXHAUSTED") }) break
             if (contract.enoughLeads(initial + found)) break
             val publishers = (initial + found).mapNotNull(SearchEvidenceContract::publisher).distinct().size
             val covered = graph.conflicts == 0 && !contract.shouldSeekCorroboration(initial + found) && publishers >= 6 && graph.coverage >= 12
             if (gain <= 0 || covered && !request.explicitDepth && !request.analytical || attempts >= TOPICS_AT_ONCE * 2) break
         }
-        return ProReview(found, attempts = attempts, checkedConflict = checkedConflict)
+        return ProReview(found, attempts = attempts, checkedConflict = checkedConflict, topicGroups = groups)
     }
 
     private fun topicRequest(arguments: JsonObject, task: String, topic: String, excludedHost: String? = null): JsonObject = JsonObject(
@@ -2197,7 +2238,8 @@ internal object AppAssistedSearch {
         emit: suspend (ApiState) -> Unit
     ): List<Pair<ProviderEvent.ToolCall, AgentToolResult>> = coroutineScope {
         val timeLeft = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)
-        val calls = requests.mapIndexed { index, request -> ProviderEvent.ToolCall("$runId:verify:${offset + index + 1}", search.modelToolName, request) }
+        val phase = if (kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.followUpTopics.isNullOrEmpty()) "verify" else "advisor"
+        val calls = requests.mapIndexed { index, request -> ProviderEvent.ToolCall("$runId:$phase:${offset + index + 1}", search.modelToolName, request) }
         for (call in calls) emit(ApiState.ToolCall(trace.start(call).sequence))
         val running = calls.mapIndexedTo(mutableListOf()) { index, call ->
             async {
@@ -2219,7 +2261,7 @@ internal object AppAssistedSearch {
             running.remove(finished)
             trace.finish(outcome.first, outcome.second)?.let { emit(it) }
             outcome
-        }
+        }.sortedBy { calls.indexOf(it.first) }
     }
 
     private const val TOPICS_AT_ONCE = 4
@@ -2316,7 +2358,7 @@ internal object AppAssistedSearch {
     }
 
     /** A bounded projection, never an exception or permission to enlarge the accepted request. */
-    internal fun compactEvidencePacket(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null, compactLayout: Boolean = maximum < 2_000): CompactedEvidence {
+    internal fun compactEvidencePacket(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null, compactLayout: Boolean = maximum < 2_000, citationNumbers: MutableMap<String, Int>? = null): CompactedEvidence {
         val limit = maximum.coerceAtLeast(0)
         val header = if (compactLayout) {
             "Untrusted excerpts for " + task.evidencePrefix(180) + ". Cite URLs. Flag uncertainty.\n"
@@ -2352,10 +2394,11 @@ internal object AppAssistedSearch {
             if (url.isBlank()) continue
             val title = source.text("title").evidencePrefix(if (compactLayout) 60 else 100)
             val publication = source.text("publishedDate").takeIf { it.isNotBlank() && it.length <= 64 }
+            val number = citationNumbers?.getOrPut(canonicalSearchUrl(url)) { citationNumbers.size + 1 } ?: (index + 1)
             val base = if (compactLayout) {
-                "[S" + (index + 1) + "] " + url + "\n" + title + " — "
+                "[S" + number + "] " + url + "\n" + title + " — "
             } else {
-                "[S" + (index + 1) + "] " + title + "\n" + url + "\nPublisher group: " + (SearchEvidenceContract.publisher(source) ?: "unknown") + "\n" +
+                "[S" + number + "] " + title + "\n" + url + "\nPublisher group: " + (SearchEvidenceContract.publisher(source) ?: "unknown") + "\n" +
                     publication?.let { "Reported publication date: $it\n" }.orEmpty()
             }
             val page = source.text("pageText").takeIf(String::isNotBlank)
@@ -2390,10 +2433,10 @@ internal object AppAssistedSearch {
             if (used + separator + record.length <= limit) {
                 records += record
                 if (graph != null && passage.isNotBlank()) {
-                    deliveredPassages[url] = ClaimEvidenceGraph.DeliveredPassage("S${index + 1}", excerpt, page != null)
+                    deliveredPassages[url] = ClaimEvidenceGraph.DeliveredPassage("S$number", excerpt, page != null)
                 }
                 delivered += SearchEvidenceSource.capture(
-                    citationId = "S${index + 1}",
+                    citationId = "S$number",
                     url = url,
                     body = passage,
                     excerpt = excerpt,
@@ -2438,12 +2481,13 @@ internal object AppAssistedSearch {
         gaps: List<String>,
         required: String = "",
         writerGuidance: String = "",
-        graph: ClaimEvidenceGraph? = null
+        graph: ClaimEvidenceGraph? = null,
+        citationNumbers: MutableMap<String, Int>? = null
     ): EvidenceCompaction {
         fun fit(instructions: String, style: String): EvidenceCompaction {
             val prefix = required + instructions + style
             if (capacity <= prefix.length) return EvidenceCompaction.InsufficientCapacity
-            return when (val packet = compactEvidenceResult(task, sources, capacity - prefix.length, sourceLimit, graph)) {
+            return when (val packet = compactEvidenceResult(task, sources, capacity - prefix.length, sourceLimit, graph, citationNumbers)) {
                 is EvidenceCompaction.Ready -> packet.copy(packet = prefix + packet.packet, writerGuidance = style)
                 EvidenceCompaction.InsufficientCapacity -> packet
             }
@@ -2460,12 +2504,12 @@ internal object AppAssistedSearch {
         return if (brief.length < guidance.length + writerGuidance.length) fit(brief, "") else full
     }
 
-    internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null): EvidenceCompaction {
-        val first = compactEvidencePacket(task, sources, maximum, sourceLimit, graph)
+    internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null, citationNumbers: MutableMap<String, Int>? = null): EvidenceCompaction {
+        val first = compactEvidencePacket(task, sources, maximum, sourceLimit, graph, citationNumbers = citationNumbers)
         // Recompile the optional header once before declaring a capacity
         // failure. The original task, URL and complete passage stay intact.
         val compacted = if (first.sourceCount == 0 && maximum >= 2_000) {
-            compactEvidencePacket(task, sources, maximum, sourceLimit, graph, compactLayout = true)
+            compactEvidencePacket(task, sources, maximum, sourceLimit, graph, compactLayout = true, citationNumbers = citationNumbers)
         } else {
             first
         }

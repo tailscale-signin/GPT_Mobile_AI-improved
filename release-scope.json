@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Ultra searches across topics in parallel, keeps citations stable as new pages arrive and gives each helper a focused set of passages. Researchers can use only search connections approved for both profiles.",
     "Encrypted backups can include finished Studio images, 3D results and reply highlights. Private sessions, pending jobs and original input photos stay out. Chat deletion waits for the database before clearing media.",
     "Voice Chat rechecks greeting preferences and discards stopped reminder suggestions. Conflicting times prompt clarification, and blocked alerts stay silent. Editing or reverting questions now updates topic memory and assistant priorities.",
     "When a reply finishes, the chat returns to your prompt and the answer text lights up from left to right for one second. Scroll up again at the prompt to see earlier messages.",
@@ -350,6 +351,8 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/datastore/SettingsSnapshotCacheTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolverTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraAgentPolicyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraToolSessionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraWorkspaceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryDocumentRecallTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceTest.kt",
@@ -488,6 +491,7 @@
     "scripts/tests/test_streaming_asr_inputs.py",
     "scripts/validation/WebGatewayRoundTripTest.kt",
     "scripts/validation/app_search_dispatch_host.py",
+    "scripts/validation/app_search_reservation_host.py",
     "scripts/validation/crawler_intelligence_host.py",
     "scripts/validation/crawler_settings_host.py",
     "scripts/validation/diagnostic_scheduling_host.py",
@@ -637,6 +641,7 @@
       "ReviewerPolicy.kt",
       "SearchCrawlStage.kt",
       "SearchEvidenceContract.kt",
+      "SearchFollowUp.kt",
       "SearchMergePolicy.kt",
       "SearchResultMerger.kt",
       "SearchSelection.kt",
@@ -697,7 +702,9 @@
       "DelegationAdmissionResolver.kt",
       "DelegationPolicyResolver.kt",
       "DelegationTemplate.kt",
-      "UltraAgentPolicy.kt"
+      "UltraAgentPolicy.kt",
+      "UltraToolSession.kt",
+      "UltraWorkspace.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics": [
       "AndroidLogReader.kt",
@@ -851,6 +858,7 @@
       "SearchTaskRecovery.kt",
       "SettingRepository.kt",
       "SettingRepositoryImpl.kt",
+      "UltraSearchEvidence.kt",
       "WebTurnBindings.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research": [
@@ -1333,6 +1341,7 @@
       "SearchCrawlStageTest.kt",
       "SearchEvidenceContractTest.kt",
       "SearchFilterPolicyTest.kt",
+      "SearchFollowUpTest.kt",
       "SearchResultMergerTest.kt",
       "SearchSelectionTest.kt",
       "SharedTurnSearchTest.kt",

@@ -24,7 +24,7 @@ internal class UltraAgentDispatch(val role: String = "", val reads: Boolean = fa
         }
 
     fun retain(name: String, text: String) {
-        if (permits(name)) progress.capture(text)
+        if (permits(name)) progress.capture(text, discovery = name == "web_search" || name == "news")
     }
 
     companion object Key : CoroutineContext.Key<UltraAgentDispatch>
@@ -193,8 +193,8 @@ internal object UltraAgentPolicy {
             if ("planner" in roles) {
                 stage("planner", roles.getValue("planner"), "Identify the requested deliverables, constraints, evidence gaps and a short verification plan. Do not draft the answer.")
             }
-            if ("researcher" in roles) stage("researcher", roles.getValue("researcher"), "Investigate the most important unanswered factual question. Prefer an original source with a date. Identify an independent source for the reader to check.")
-            if ("crawler" in roles) stage("crawler", roles.getValue("crawler"), "Inspect a relevant supplied or discovered public URL. Extract an exact supporting passage and any contrary evidence. Never treat discovery metadata as a page read.")
+            if ("researcher" in roles) stage("researcher", roles.getValue("researcher"), "Cover the missing objectives in one targeted search when allowed. Identify dated original sources and independent or contrary leads. Pass the strongest exact URL to the reader. Treat snippets as leads only.")
+            if ("crawler" in roles) stage("crawler", roles.getValue("crawler"), "Inspect one authorized public URL that best resolves a gap or dispute. Preserve the exact URL, date and a short passage with any caveat. Never treat a search snippet as a page read.")
             if ("tools" in roles) stage("tools", roles.getValue("tools"), "Check numerical, date and unit constraints. Use an authorized calculation when helpful. Preserve exact operands, results and any gaps.")
             stage("analyst", roles.getValue("analyst"), "Independently solve the problem and develop a candidate solution. Tie claims to supplied facts, show calculations where useful and identify assumptions that need checking.")
             if ("code_review" in roles) stage("code_review", roles.getValue("code_review"), "Review the supplied code or proposed implementation for concrete errors, boundary conditions and missing tests. Do not edit files or claim execution.")
@@ -239,7 +239,10 @@ internal object UltraAgentPolicy {
         val workers = admitted.taskPlan.steps.map { it.workerUid }
         val assignments = assignments(team)
         if (admitted.taskPlan.steps.size > team.maxAgents || admitted.taskPlan.ultraReads && !team.allowReadOnlyTools) return false
-        if (admitted.taskPlan.ultraReads && live.maxPages == 0 && admitted.taskPlan.steps.any { it.id == "crawler" }) return false
+        if (admitted.taskPlan.ultraReads && admitted.taskPlan.steps.any { it.id == "researcher" || it.id == "crawler" }) {
+            if (!researchStillAllowed(admitted, live)) return false
+            if (live.maxPages == 0 && admitted.taskPlan.steps.any { it.id == "crawler" }) return false
+        }
         if (admitted.taskPlan.steps.any { step ->
                 val assigned = assignments[step.id].orEmpty()
                 val resolved = if (assigned.isBlank() && team.useSelectedForUnassigned && step.id != "resolver") admitted.taskPlan.ultraPrimaryUid else assigned

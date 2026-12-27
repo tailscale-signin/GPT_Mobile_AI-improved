@@ -93,6 +93,30 @@ class UltraAgentPolicyTest {
         assertFalse(UltraAgentDispatch("critic", true).permits("calculate_expression"))
     }
 
+    @Test fun liveResearchLimitsOnlyRevokeTeamsThatCanReadTheWeb() {
+        val team = UltraAgentSettings(enabled = true, allowReadOnlyTools = true)
+        val research = UltraAgentPolicy.demand("Research the latest studies and compare results")
+        val admitted = UltraAgentPolicy.resolve(policy, team, primary, pool, research).policy
+        assertTrue(admitted.taskPlan.ultraReads)
+        assertTrue(UltraAgentPolicy.stillAllowed(admitted, policy, team))
+        val textOnly = UltraAgentPolicy.resolve(policy, team.copy(allowReadOnlyTools = false), primary, pool, research).policy
+        val arithmetic = UltraAgentPolicy.resolve(policy, team, primary, pool, research.copy(research = false, crawl = false, tools = true)).policy
+        assertTrue(arithmetic.taskPlan.ultraReads)
+        listOf(
+            policy.copy(maxSearchQueries = 1),
+            policy.copy(searchResultsPerEngine = 1),
+            policy.copy(maxPages = 1),
+            policy.copy(crawlDepth = 0),
+            policy.copy(pageFetchConcurrency = 1),
+            policy.copy(maxPageCharacters = 1000),
+            policy.copy(maxCallsPerTurn = 1)
+        ).forEachIndexed { index, reduced ->
+            assertFalse("Revoked web grant $index", UltraAgentPolicy.stillAllowed(admitted, reduced, team))
+            assertTrue(UltraAgentPolicy.stillAllowed(textOnly, reduced, team))
+            assertTrue(UltraAgentPolicy.stillAllowed(arithmetic, reduced, team))
+        }
+    }
+
     @Test fun faithfulMinorityQuoteSurvivesUnsupportedVotesAndCompetingQuotesRemainOpen() {
         val workspace = UltraWorkspace()
         val quote = "The observed result was 42 percent."

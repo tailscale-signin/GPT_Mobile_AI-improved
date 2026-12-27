@@ -84,6 +84,7 @@ if args.diagnostic_budget_regressions:
 path = base + "context/RequestAdmission.kt"
 value = read(path)
 write(path, header("context") + "import kotlinx.serialization.Serializable\n" + between(value, "@Serializable\nenum class CapacityProvenance", "@Serializable\nenum class TokenMeasurementKind") + "\nobject RequestAdmission {\n" + block(value, "internal fun maximumEstimatedPrompt(") + "\n" + block(value, "fun estimateSafety(") + "\n}\n")
+write(base + "agent/ToolContractFingerprint.kt")
 path = base + "agent/AgentContracts.kt"
 write(path, header("agent") + "import kotlinx.serialization.json.JsonObject\n" + between(read(path), "data class AgentToolWorkflowLink(", "data class AgentToolResult("))
 path = base + "agent/AgentContractValidation.kt"

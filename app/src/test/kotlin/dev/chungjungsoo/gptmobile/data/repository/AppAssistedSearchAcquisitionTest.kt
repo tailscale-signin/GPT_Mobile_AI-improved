@@ -28,6 +28,16 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() = runBlocking { cases().recoveryAddsToThisTurnsPagesInsteadOfReplacingThem() }
 
+    @Test fun ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() = runBlocking { cases().ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() }
+
+    @Test fun ultraPinnedQueryCannotFanOutOrSpendMoreOnEquivalentVariants() = runBlocking { cases().ultraPinnedQueryCannotFanOutOrSpendMoreOnEquivalentVariants() }
+
+    @Test fun ultraRecoveryPreservesCitationsAndUpgradesPreviewsAtCapacity() = runBlocking { cases().ultraRecoveryPreservesCitationsAndUpgradesPreviewsAtCapacity() }
+
+    @Test fun ultraAdvisorsSeeComplementaryBoundedPassagesAndRejectStaleText() = cases().ultraAdvisorsSeeComplementaryBoundedPassagesAndRejectStaleText()
+
+    @Test fun ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget() = cases().ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget()
+
     @Test fun ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() = runBlocking { cases().ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() }
 
     @Test fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() = runBlocking { cases().secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() }

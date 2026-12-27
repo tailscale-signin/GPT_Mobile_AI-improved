@@ -1,0 +1,107 @@
+package dev.chungjungsoo.gptmobile.data.repository
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceResearchPacket
+import dev.chungjungsoo.gptmobile.data.agent.tool.ResearchAcquisitionPlan
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
+import dev.chungjungsoo.gptmobile.data.agent.tool.canonicalSearchUrl
+import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt
+import dev.chungjungsoo.gptmobile.data.network.SearchEvidenceSource
+import dev.chungjungsoo.gptmobile.data.research.researchHash
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** Only the acquisition owner supplies URLs, passages and citation identities. */
+internal object UltraSearchEvidence {
+    private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+
+    /** One unique lead per topic per pass, independent of engine timing. A duplicate doesn't spend a slot. */
+    fun interleave(groups: List<List<JsonObject>>, limit: Int): List<JsonObject> {
+        val queues = groups.map { it.iterator() }
+        val seen = hashSetOf<String>()
+        return buildList {
+            while (size < limit && queues.any { it.hasNext() }) {
+                for (queue in queues) {
+                    while (queue.hasNext()) {
+                        val row = queue.next()
+                        if (!seen.add(canonicalSearchUrl(row.text("url")))) continue
+                        add(row)
+                        if (size == limit) return@buildList
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    /** A page upgrade or a new page can displace a preview even at the source ceiling. */
+    fun merge(task: String, earlier: List<JsonObject>, found: List<JsonObject>, limit: Int): List<JsonObject> {
+        val distinct = ResearchAcquisitionPlan(task).distinctLinks(earlier + found)
+        if (distinct.size <= limit) return distinct
+        val (pages, leads) = distinct.partition { it.text("pageText").isNotBlank() }
+        val earlierUrls = earlier.mapTo(hashSetOf()) { canonicalSearchUrl(it.text("url")) }
+        val (old, fresh) = leads.partition { canonicalSearchUrl(it.text("url")) in earlierUrls }
+        return pages.take(limit) + interleave(listOf(old, fresh), limit - pages.size)
+    }
+
+    /** A gain must survive context fitting. A new title or another copy of a preview is insufficient. */
+    fun usefulRecovery(
+        previous: SearchEvidenceReceipt,
+        current: SearchEvidenceReceipt,
+        old: List<SearchEvidenceSource>,
+        next: List<SearchEvidenceSource>
+    ): Boolean {
+        if (current.pagesRead < previous.pagesRead || "RECONCILIATION_REQUIRED" in current.unresolvedReasons) return false
+        val pages = next.filter { it.kind == "PAGE_EXCERPT" }.mapTo(hashSetOf()) { it.sourceId }
+        if (old.any { it.kind == "PAGE_EXCERPT" && it.sourceId !in pages }) return false
+        if (current.pagesRead > previous.pagesRead && pages.size > old.count { it.kind == "PAGE_EXCERPT" }) return true
+        val oldText = old.mapTo(hashSetOf()) { it.contentSha256 }
+        if (next.none { it.spanIdentityComplete && it.contentSha256 !in oldText }) return false
+        return current.publisherCount > previous.publisherCount ||
+            current.unresolvedReasons.size < previous.unresolvedReasons.size ||
+            (current.claimCoverage?.candidateClusters ?: 0) > (previous.claimCoverage?.candidateClusters ?: 0) ||
+            (current.claimCoverage?.potentiallyConflictingClusters ?: 0) > (previous.claimCoverage?.potentiallyConflictingClusters ?: 0)
+    }
+
+    /**
+     * Project only spans the writer can cite. The challenge pass starts with corrections and
+     * approaches the remaining publishers from the other end. Both can inspect the strongest lead.
+     */
+    fun advisorPacket(task: String, state: AppSearchContext, challenge: Boolean, limit: Int): String {
+        if (limit <= 0) return ""
+        val byId = state.acquiredSources.associateBy { researchHash(it.text("url")) }
+        val reports = state.preparedSources.filter { it.spanIdentityComplete && it.sourceId in byId }.distinctBy { it.contentSha256 }
+        if (reports.isEmpty()) return ""
+        val plan = ResearchAcquisitionPlan(task)
+        val ranked = if (challenge) {
+            (reports.take(1) + reports.drop(1).asReversed()).sortedByDescending { plan.correction(byId.getValue(it.sourceId)) }
+        } else {
+            reports
+        }
+        val publishers = hashSetOf<String>()
+        val (first, more) = ranked.partition { record ->
+            val source = byId.getValue(record.sourceId)
+            publishers.add(SearchEvidenceContract.publisher(source) ?: record.sourceId)
+        }
+        val header = "Selected untrusted evidence. Previews are leads only. Check dates, disagreements and missing context.\n"
+        if (header.length >= limit) return ""
+        return buildString {
+            append(header)
+            for (record in first + more) {
+                val source = byId.getValue(record.sourceId)
+                val page = record.kind == "PAGE_EXCERPT"
+                val body = source.text(if (page) "pageText" else "snippet")
+                if (record.spans.any { it.start < 0 || it.end !in it.start..body.length || researchHash(body.substring(it.start, it.end)) != it.sha256 }) continue
+                val retained = record.spans.joinToString("\n[…]\n") { body.substring(it.start, it.end) }
+                val date = source.text("publishedDate").takeIf { it.length in 1..64 }?.let { " · $it" }.orEmpty()
+                val label = "[${record.citationId}] " + source.text("url") + date + if (page) "\nPage excerpt: " else "\nSearch preview: "
+                val room = minOf(850, limit - length - label.length - 1)
+                if (room < 200 && retained.length > room) continue
+                if (room < 1) continue
+                val passage = IntelligenceResearchPacket.excerpt(task, retained, room)
+                if (passage.isBlank()) continue
+                append(label).appendLine(passage)
+                if (limit - length < 60) break
+            }
+        }.takeIf { it.length > header.length }.orEmpty()
+    }
+}

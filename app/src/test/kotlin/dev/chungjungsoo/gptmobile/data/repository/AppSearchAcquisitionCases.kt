@@ -2223,6 +2223,153 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertTrue("later findings" in state.searchedTopics)
     }
 
+    suspend fun ultraSharesLimitedSlotsAcrossTopicsInPlanOrder() {
+        suspend fun run(reverse: Boolean): List<String> {
+            val state = AppSearchContext()
+            val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 5, 0, 5, 5000)
+            val search = tool("broad", "web_search") { id, _ ->
+                assertTrue(admitSearchTransport())
+                val index = id.substringAfterLast(':').toIntOrNull() ?: 0
+                if (index != 0) delay((if (reverse) 5 - index else index) * 10L)
+                result(id, (1..5).map { source("https://publisher$index.example/report-$it", "Orion Example research covers dataset $index in volume $it.") })
+            }.copy(modelToolName = "web_search")
+            withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Research and compare Orion Example datasets.", platformType = null)),
+                    listOf(search),
+                    trace(),
+                    "broad",
+                    8000,
+                    {},
+                    policy
+                )
+            }
+            assertEquals(5, policy.usedSearches)
+            return state.acquiredSources.map { (it.getValue("url") as JsonPrimitive).content }
+        }
+        val expected = (0..4).map { "https://publisher$it.example/report-1" }
+        assertEquals(expected, run(false))
+        assertEquals(expected, run(true))
+    }
+
+    suspend fun ultraPinnedQueryCannotFanOutOrSpendMoreOnEquivalentVariants() {
+        val state = AppSearchContext()
+        val public = "Compare Orion editions"
+        val policy = AdaptiveWebSearch(
+            IntelligenceEffort.ULTRA,
+            12,
+            0,
+            8,
+            5000,
+            rules = dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules(publicQuery = public)
+        )
+        val requests = mutableListOf<String>()
+        val search = tool("pinned", "web_search") { id, args ->
+            assertTrue(admitSearchTransport())
+            requests += (args.getValue("query") as JsonPrimitive).content
+            result(id, orionSources)
+        }.copy(modelToolName = "web_search")
+        withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Research and compare Orion editions with a private note.", platformType = null)),
+                listOf(search),
+                trace(),
+                "pinned",
+                8000,
+                {},
+                policy
+            )
+        }
+        assertEquals(listOf(public), requests)
+        assertTrue(state.searchedTopics.isEmpty())
+    }
+
+    suspend fun ultraRecoveryPreservesCitationsAndUpgradesPreviewsAtCapacity() {
+        val state = AppSearchContext()
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 10, 3, 3, 5000)
+        var recovering = false
+        val search = tool("refresh", "web_search") { id, _ ->
+            assertTrue(admitSearchTransport())
+            result(
+                id,
+                (if (recovering) listOf("original", "later") else listOf("original", "older", "last")).map {
+                    source("https://$it.example/data", "Orion Example datasets describe the $it archive.")
+                }
+            )
+        }.copy(modelToolName = "web_search")
+        val open = reader { id, args ->
+            assertTrue(policy.reservePage())
+            val url = (args.getValue("url") as JsonPrimitive).content
+            AgentToolResult(id, ToolResultContent.Text("Orion Example datasets describe local impacts and uncertainty in the $url archive."), false)
+        }.copy(operationEffect = ToolOperationEffect.READ_ONLY)
+        suspend fun prepare() = withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Compare Orion Example datasets briefly.", platformType = null)),
+                listOf(search), trace(), "refresh", 9000, {}, policy,
+                pageReaders = if (recovering) listOf(open) else emptyList(), recovery = recovering, remainingCalls = { if (recovering) 2 else 0 }
+            )
+        }
+        prepare()
+        val first = state.preparedSources.associate { it.citationId to it.sourceId }
+        assertEquals(3, first.size)
+        recovering = true
+        state.followUpTopics = listOf("primary data methods")
+        prepare()
+        assertTrue(state.preparedEvidence, "https://later.example/data" in state.preparedEvidence)
+        assertEquals(2, state.preparedSources.count { it.kind == "PAGE_EXCERPT" })
+        assertTrue(state.preparedSources.all { first[it.citationId] == null || first[it.citationId] == it.sourceId })
+        assertEquals(3, state.preparedSources.map { it.citationId }.distinct().size)
+    }
+
+    fun ultraAdvisorsSeeComplementaryBoundedPassagesAndRejectStaleText() {
+        val state = AppSearchContext()
+        val task = "Compare Orion Example datasets"
+        val sources = (1..9).map { n ->
+            val passage = (1..15).joinToString(" ") { "Orion Example dataset $n describes the regional measurements for sample $it." }
+            val row = source("https://agency$n.example/results", if (n == 9) "Correction to dataset $n" else "Preview $n")
+            if (n == 9) row else JsonObject(row + ("pageText" to JsonPrimitive(passage)))
+        }
+        val packet = AppAssistedSearch.compactEvidencePacket(task, sources, 20_000, sourceLimit = 9)
+        state.acquiredSources = sources
+        state.preparedSources = packet.records
+        val approach = UltraSearchEvidence.advisorPacket(task, state, false, 2200)
+        val challenge = UltraSearchEvidence.advisorPacket(task, state, true, 2200)
+        assertTrue(approach.length in 1..2200 && challenge.length in 1..2200)
+        assertTrue(approach, "[S1]" in approach && "[S2]" in approach && "[S8]" !in approach)
+        assertTrue(challenge, "[S1]" in challenge && "[S9]" in challenge && "Search preview: Correction" in challenge)
+        assertTrue(challenge, "[S8]" in challenge && "[S2]" !in challenge)
+        state.acquiredSources = sources.map { row ->
+            val page = (row["pageText"] as? JsonPrimitive)?.content.orEmpty()
+            JsonObject(row + ("pageText" to JsonPrimitive(page.replace("Orion", "Other"))))
+        }
+        assertFalse("Other" in UltraSearchEvidence.advisorPacket(task, state, false, 3000))
+    }
+
+    fun ultraRecoveryRequiresDeliveredEvidenceAndLiveBudget() {
+        val policy = AdaptiveWebSearch(IntelligenceEffort.ULTRA, 1, 1, 6, 5000)
+        val state = AppSearchContext()
+        val task = "Compare Orion Example datasets"
+        val initial = listOf(source("https://first.example/", "Orion Example datasets cover regional costs."))
+        val next = initial + source("https://other.example/", "Orion Example methods exclude offshore construction.")
+        val contract = dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract.resolve(task, policy, initial)
+        val oldRecords = AppAssistedSearch.compactEvidencePacket(task, initial, 4000).records
+        val newRecords = AppAssistedSearch.compactEvidencePacket(task, next, 4000).records
+        val before = contract.assess(initial)
+        val after = contract.assess(next)
+        assertTrue(UltraSearchEvidence.usefulRecovery(before, after, oldRecords, newRecords))
+        assertFalse(UltraSearchEvidence.usefulRecovery(before, after, oldRecords, oldRecords))
+        state.evidenceReceipt = after.copy(unresolvedReasons = listOf("RECONCILIATION_REQUIRED"))
+        assertFalse(state.canRecover(policy, 3))
+        state.evidenceReceipt = after
+        state.settledReadOnlyAnswer = true
+        assertFalse(state.canRecover(policy, 3))
+        state.settledReadOnlyAnswer = false
+        assertFalse(state.canRecover(policy, 0))
+        assertTrue(state.canRecover(policy, 3))
+        assertTrue(policy.reserveSearch())
+        assertFalse(state.canRecover(policy, 3))
+    }
+
     private data class Pace(val millis: Long, val topics: Int, val pages: Int, val publishers: Int, val engineCalls: Int, val busiestEngine: Int, val packet: Int)
 
     /** Four healthy engines and pages with one fixed delay. Only the level differs. */

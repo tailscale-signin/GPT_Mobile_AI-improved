@@ -136,7 +136,7 @@ internal fun ResponsePage(
     }
     if (editing) {
         key(state, pageKey, block) {
-            SelectionEditor(state, annotated, style, pageKey, previous, legacy, marks)
+            SelectionEditor(state, annotated, style, pageKey, previous, legacy, page.startsWith("prose:"))
         }
         return
     }
@@ -274,9 +274,13 @@ private fun SelectionEditor(
     pageKey: String,
     previous: String,
     legacy: String,
-    marks: List<ResponseMark>
+    prose: Boolean
 ) {
     val block = LocalHighlightBlock.current
+    val document = LocalHighlightViewport.current
+    val field = remember(document, pageKey, legacy, previous, block) {
+        HighlightField(HighlightSelection(pageKey, legacy, marked.text, 0, marked.length, block, previous), prose)
+    }
     var selection by remember(pageKey) { mutableStateOf(TextRange.Zero) }
     // Each non-empty selection owns its palette and any save still in flight.
     var owner by remember(pageKey) { mutableStateOf(Any()) }
@@ -287,47 +291,65 @@ private fun SelectionEditor(
     var layout by remember(pageKey) { mutableStateOf<TextLayoutResult?>(null) }
     var viewport by remember(pageKey) { mutableStateOf<Rect?>(null) }
     fun select(value: TextRange) {
-        if (!value.collapsed && value != selection) owner = Any()
+        if (!value.collapsed) {
+            if (value != selection || state.selectionOwner !== owner) owner = Any()
+            lastRange = value
+        }
         selection = value
         state.selectionOwner = owner
     }
-    DisposableEffect(state, pageKey) {
-        onDispose { if (state.selectionOwner === owner) state.selectionOwner = null }
+    DisposableEffect(state, field) {
+        document?.fields?.add(field)
+        onDispose {
+            document?.fields?.remove(field)
+            val stroke = state.selectionOwner as? HighlightStroke
+            if (state.selectionOwner === owner || stroke?.ranges?.containsKey(field) == true) state.selectionOwner = null
+        }
     }
+    val stroke = state.selectionOwner as? HighlightStroke
+    val preview = stroke?.selection(field)
     Box {
         BasicTextField(
-            value = TextFieldValue(marked, selection),
+            value = TextFieldValue(marked, preview ?: if (stroke != null) TextRange.Zero else selection),
             onValueChange = {
-                if (it.text == marked.text) {
+                if (it.text == marked.text && (state.selectionOwner as? HighlightStroke)?.moving != true) {
                     if (focused) select(it.selection) else selection = it.selection
                 }
             },
             readOnly = true,
             textStyle = style.copy(color = foreground),
-            onTextLayout = { layout = it },
+            onTextLayout = {
+                layout = it
+                field.layout = it.takeIf { result -> result.layoutInput.text.text == marked.text }
+            },
             modifier = Modifier.fillMaxWidth().testTag("response_highlight_editor")
                 .onFocusChanged {
                     focused = it.isFocused
-                    if (focused) state.selectionOwner = owner
+                    if (focused && (state.selectionOwner as? HighlightStroke)?.moving != true) state.selectionOwner = owner
                 }
-                .selectHighlightWord({ layout }, ::select)
+                .selectHighlightText(state, document, field, ::select)
                 .onGloballyPositioned { coordinates ->
-                    viewport = coordinates.boundsInRoot().translate(-coordinates.positionInRoot())
+                    val placement = HighlightPlacement(coordinates.positionInRoot(), coordinates.boundsInRoot())
+                    field.placement = placement
+                    viewport = placement.clip.translate(-placement.origin)
                 }
         )
         // Moving focus to an action can collapse the field selection on pointer
         // down. Keep its range through the click, until another page owns selection.
-        val active = if (focused) selection else lastRange
-        if (state.selectionOwner == null && !active.collapsed) {
+        val active = preview ?: if (focused) selection else lastRange
+        if (state.selectionOwner !== owner && (!selection.collapsed || !lastRange.collapsed)) {
             SideEffect {
                 selection = TextRange.Zero
                 lastRange = TextRange.Zero
             }
-        } else if (focused) {
+        } else if (focused && stroke == null) {
             SideEffect { lastRange = active }
         }
+        // A single palette belongs to the moving end. No popup is built under the finger.
+        if (stroke != null && (stroke.moving || stroke.target !== field)) return@Box
+        val actionOwner = stroke ?: owner
         val measured = layout
-        if (state.selectionOwner === owner && !active.collapsed && state.sheet == null && measured != null) {
+        if (state.selectionOwner === actionOwner && !active.collapsed && state.sheet == null && measured != null) {
             val clip = viewport ?: return@Box
             // A selection can arrive before its layout, or between the two UTF-16
             // units of a character. Only offer actions on a range we can save.
@@ -346,8 +368,16 @@ private fun SelectionEditor(
             val start = maxOf(active.min, measured.getLineStart(measured.getLineForVerticalPosition(clip.top)))
             val end = minOf(active.max, measured.getLineEnd(measured.getLineForVerticalPosition(clip.bottom)))
             if ((start until end).none { measured.highlightGlyph(it)?.overlaps(clip) == true }) return@Box
-            val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)
-            HighlightQuickActions(top, bottom, range, marks, state, owner) {
+            val ranges = stroke?.ranges?.values?.toList() ?: listOf(field.page.copy(start = active.min, end = active.max))
+            val expand = {
+                if (stroke != null) {
+                    state.selectionOwner = stroke.copy(ranges = stroke.ranges.mapValues { it.value.sentences() })
+                } else {
+                    val expanded = ranges.single().sentences()
+                    select(if (active.reversed) TextRange(expanded.end, expanded.start) else TextRange(expanded.start, expanded.end))
+                }
+            }
+            HighlightQuickActions(top, bottom, ranges, expand, state, actionOwner) {
                 if (focused) focus.clearFocus()
             }
         }

@@ -5,7 +5,11 @@ import android.content.ContextWrapper
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -23,6 +29,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -124,10 +131,230 @@ class HighlightEditorInstrumentedTest {
             }
         }
         val field = compose.onNodeWithTag("response_highlight_editor")
-        val layouts = mutableListOf<TextLayoutResult>()
-        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
-        val glyph = layouts.single().getBoundingBox(0)
+        val glyph = field.editorLayout().getBoundingBox(0)
         field.performTouchInput { click(Offset(glyph.left + glyph.width * .75f, glyph.center.y)) }
+    }
+
+    private fun SemanticsNodeInteraction.editorLayout(): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
+        return layouts.single()
+    }
+
+    private fun mountScrollableReply(vararg passages: String, scroll: ScrollState = ScrollState(0)): ResponseHighlights {
+        lateinit var reply: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.testTag("reply_scroll").height(320.dp).verticalScroll(scroll)) {
+                    ResponseActionHost("drag", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                        reply = checkNotNull(LocalResponseHighlights.current)
+                        ResponseDocument("drag") {
+                            Column(Modifier.width(184.dp)) {
+                                passages.forEachIndexed { index, text ->
+                                    val style = MaterialTheme.typography.bodyMedium
+                                    ResponsePage("prose:$index:0", AnnotatedString(text), style) { value, ink, report ->
+                                        Text(value, ink, style = style, onTextLayout = report)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(480.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+        return reply
+    }
+
+    private fun assertYellowMarks(reply: ResponseHighlights, vararg expected: ResponseMark) {
+        compose.onNodeWithTag("highlight_quick_FFD600").assertIsDisplayed().performTouchInput { click() }
+        compose.runOnIdle { assertEquals(expected.toList(), reply.marks) }
+    }
+
+    private fun dragAcrossSentences(separator: String, reverse: Boolean) {
+        val text = "First. Orange trees bloom.${separator}Bees return in spring! Last."
+        val scroll = ScrollState(0)
+        val reply = mountScrollableReply(text, scroll = scroll)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layout = field.editorLayout()
+        val start = text.indexOf("Orange")
+        val end = if (reverse) text.indexOf('!') else text.indexOf('!') + 1
+        assertTrue(layout.getLineForOffset(start) < layout.getLineForOffset(end - 1))
+        // Start inside a word, move horizontally past touch slop, then change lines.
+        val anchor = if (reverse) end - 2 else start + 1
+        val across = if (reverse) text.indexOf("spring") else start + "Orange".lastIndex
+        val target = if (reverse) start + 1 else end - 1
+        field.performTouchInput {
+            down(layout.getBoundingBox(anchor).center)
+            moveTo(layout.getBoundingBox(across).center)
+            moveTo(layout.getBoundingBox(target).center)
+            up()
+        }
+        val selected = field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+        assertEquals(TextRange(start, end), TextRange(selected.min, selected.max))
+        compose.runOnIdle { assertEquals(0, scroll.value) }
+        assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), start, end))
+    }
+
+    @Test fun forwardDragSelectsWrappedSentencesThroughPunctuation() = dragAcrossSentences(" ", reverse = false)
+
+    @Test fun reverseDragSelectsAcrossBlankLines() = dragAcrossSentences("\n\n", reverse = true)
+
+    @Test fun briefHoldThenVerticalDragShowsPaletteOnlyAfterRelease() {
+        val text = "First.\nOrange trees\nBees hum\nSpring flowers."
+        val scroll = ScrollState(0)
+        val reply = mountScrollableReply(text, scroll = scroll)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layout = field.editorLayout()
+        val start = text.indexOf("Orange")
+        val end = text.indexOf("Spring") + "Spring".length
+        val middle = text.indexOf("Bees")
+        field.performTouchInput {
+            down(layout.getBoundingBox(start + 1).center)
+            advanceEventTime(200)
+            moveTo(layout.getBoundingBox(middle + 1).center)
+            moveTo(layout.getBoundingBox(middle + 2).center)
+            moveTo(layout.getBoundingBox(end - 2).center)
+        }
+        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        assertEquals(TextRange(start, end), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        field.performTouchInput { up() }
+        compose.runOnIdle { assertEquals(0, scroll.value) }
+        assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), start, end))
+    }
+
+    @Test fun edgeHoldContinuesSelectionWhileScrolling() {
+        val text = "Skip.\n" + List(22) { "Orange" }.joinToString("\n")
+        val scroll = ScrollState(0)
+        val reply = mountScrollableReply(text, scroll = scroll)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layout = field.editorLayout()
+        val start = text.indexOf("Orange")
+        val anchor = layout.getBoundingBox(start + 1).center
+        val viewport = compose.onNodeWithTag("reply_scroll").fetchSemanticsNode().boundsInRoot
+        val bottom = viewport.bottom - field.fetchSemanticsNode().boundsInRoot.top
+        val initialEnd = layout.getLineEnd(layout.getLineForVerticalPosition(bottom - 1f), visibleEnd = true)
+        assertTrue(initialEnd < text.length)
+        compose.mainClock.autoAdvance = false
+        try {
+            field.performTouchInput {
+                down(anchor)
+                moveTo(layout.getBoundingBox(start + "Orange".lastIndex).center)
+                moveTo(anchor.copy(y = bottom - 10.dp.toPx()))
+            }
+            // Allow layout to catch up while the finger stays still at the edge.
+            repeat(10) {
+                compose.mainClock.advanceTimeBy(96)
+                compose.waitForIdle()
+            }
+            val held = field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+            field.performTouchInput { up() }
+            // The parent scrollable applies the last queued frame after UP. Once delivered,
+            // the held edge must not schedule another step or extend the selection.
+            compose.mainClock.advanceTimeByFrame()
+            val released = field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+            val atRelease = compose.runOnIdle { scroll.value }
+            assertTrue(atRelease > 0)
+            assertEquals(start, held.start)
+            assertTrue(held.end > initialEnd)
+            compose.mainClock.advanceTimeBy(400)
+            compose.runOnIdle { assertEquals(atRelease, scroll.value) }
+            assertEquals(released, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        val selected = field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+        assertTrue(selected.end > initialEnd)
+        assertEquals(layout.getLineEnd(layout.getLineForOffset(selected.end - 1), visibleEnd = true), selected.end)
+        assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), start, selected.end))
+    }
+
+    @Test fun cancelledDragDiscardsThePartialSelection() {
+        val text = "Orange trees\nSpring flowers."
+        val reply = mountScrollableReply(text)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layout = field.editorLayout()
+        val next = text.indexOf("Spring")
+        val target = layout.getBoundingBox(next + 1).center
+        field.performTouchInput {
+            down(layout.getBoundingBox(1).center)
+            moveTo(layout.getBoundingBox("Orange".lastIndex).center)
+            moveTo(target)
+        }
+        assertEquals(TextRange(0, next + "Spring".length), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        field.performTouchInput { cancel() }
+        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        assertTrue(field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed)
+        compose.runOnIdle { assertTrue(reply.marks.isEmpty()) }
+        field.performTouchInput { click(target) }
+        assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), next, next + "Spring".length))
+    }
+
+    @Test fun verticalSwipeOnTextScrollsWithoutSelecting() {
+        val text = "First\nSecond\nThird\nFourth"
+        val scroll = ScrollState(0)
+        val reply = mountScrollableReply(text, scroll = scroll)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layout = field.editorLayout()
+        val start = layout.getBoundingBox(text.indexOf("Fourth")).center
+        field.performTouchInput {
+            down(start)
+            moveTo(start.copy(y = layout.getBoundingBox(text.indexOf("Third")).center.y))
+            moveTo(start.copy(y = layout.getBoundingBox(0).center.y))
+            up()
+        }
+        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        assertTrue(field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed)
+        compose.runOnIdle {
+            assertTrue(scroll.value > 0)
+            assertTrue(reply.marks.isEmpty())
+        }
+    }
+
+    @Test fun dragBetweenParagraphsSavesOnlyTheSpannedText() {
+        val first = "Skip. Orange trees."
+        val middle = "Bees gather."
+        val last = "Spring flowers. Stop."
+        val reply = mountScrollableReply(first, middle, last)
+        val fields = compose.onAllNodesWithTag("response_highlight_editor")
+        val viewport = compose.onNodeWithTag("reply_scroll")
+        val origin = viewport.fetchSemanticsNode().boundsInRoot.topLeft
+        fun glyph(page: Int, offset: Int): Offset {
+            val field = fields[page]
+            val position = field.fetchSemanticsNode().boundsInRoot.topLeft - origin
+            return position + field.editorLayout().getBoundingBox(offset).center
+        }
+        val start = first.indexOf("Orange")
+        val anchor = glyph(0, start + 1)
+        val across = glyph(0, start + "Orange".lastIndex)
+        val between = glyph(1, 1)
+        val target = glyph(2, last.indexOf("flowers") + 2)
+        viewport.performTouchInput {
+            down(anchor)
+            moveTo(across)
+            moveTo(between)
+            moveTo(target)
+            up()
+        }
+        assertYellowMarks(
+            reply,
+            ResponseMark(sharedHighlightPageKey("prose:0:0", first), start, first.length),
+            ResponseMark(sharedHighlightPageKey("prose:1:0", middle), 0, middle.length),
+            ResponseMark(sharedHighlightPageKey("prose:2:0", last), 0, last.indexOf('.'))
+        )
+    }
+
+    @Test fun sentenceActionIncludesPunctuationWithoutSurroundingSpaces() {
+        val sentence = "Orange trees bloom in spring!"
+        val text = "First.  $sentence  Last."
+        val reply = mountScrollableReply(text)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val word = field.editorLayout().getBoundingBox(text.indexOf("bloom") + 1).center
+        field.performTouchInput { click(word) }
+        compose.onNodeWithTag("highlight_sentence").assertIsDisplayed().performTouchInput { click() }
+        val start = text.indexOf(sentence)
+        assertYellowMarks(reply, ResponseMark(sharedHighlightPageKey("prose:0:0", text), start, start + sentence.length))
     }
 
     @Test fun tapSelectsWholeSupplementaryCharacter() {

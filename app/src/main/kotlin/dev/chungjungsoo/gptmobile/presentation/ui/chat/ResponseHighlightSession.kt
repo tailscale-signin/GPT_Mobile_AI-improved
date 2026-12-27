@@ -46,14 +46,15 @@ internal data class HighlightSelection(
     val block: Int = -1,
     val previousKey: String? = null
 ) {
+    fun overlaps(mark: ResponseMark): Boolean =
+        (mark.block == -1 || mark.block == block) &&
+            (mark.page == key || mark.page == legacyKey || mark.page == previousKey) &&
+            mark.start < end &&
+            mark.end > start &&
+            mark.matches(mark.page, text)
+
     fun coveringMark(marks: List<ResponseMark>): ResponseMark? =
-        marks.singleOrNull {
-            (it.block == -1 || it.block == block) &&
-                (it.page == key || it.page == legacyKey || it.page == previousKey) &&
-                it.start < end &&
-                it.end > start &&
-                it.matches(it.page, text)
-        }?.takeIf { it.start <= start && it.end >= end }
+        marks.singleOrNull(::overlaps)?.takeIf { it.start <= start && it.end >= end }
 
     fun replace(current: List<ResponseMark>, ink: ResponseMark?): List<ResponseMark> {
         // Reapplying unchanged ink to one word must not split a passage or migrate its key.
@@ -71,15 +72,19 @@ internal data class HighlightSelection(
     }
 }
 
+/** Transform the complete gesture before a single save so undo also covers every paragraph. */
+internal fun List<HighlightSelection>.replacePassage(current: List<ResponseMark>, ink: ResponseMark?): List<ResponseMark> =
+    fold(current) { marks, range -> range.replace(marks, ink) }
+
 internal data class HighlightRequest(
     val entries: List<HighlightEntry>,
     val before: List<ResponseMark>,
     val index: Int,
     val list: Boolean,
-    val selection: HighlightSelection? = null
+    val selection: List<HighlightSelection> = emptyList()
 ) {
     fun saved(result: List<ResponseMark>, erased: List<ResponseMark> = emptyList()): List<ResponseMark> {
-        if (selection != null) return selection.replace(before, result.single())
+        if (selection.isNotEmpty()) return selection.replacePassage(before, result.single())
         // Match removals against the original marks. A staged colour can now match
         // the erased group without belonging to it. Keep file order and unloaded pages.
         val removed = erased.toSet()
@@ -211,16 +216,17 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
         } ?: false
     }
 
-    fun create(selection: HighlightSelection) {
-        if (saving || readOnly) return
-        val mark = selection.coveringMark(marks)?.copy(
-            page = selection.key,
-            start = selection.start,
-            end = selection.end,
-            block = selection.block
-        ) ?: ResponseMark(selection.key, selection.start, selection.end, block = selection.block)
-        if (!mark.matches(selection.key, selection.text)) return
-        val entry = HighlightEntry(mark, selection.text.substring(mark.start, mark.end))
+    fun create(selection: List<HighlightSelection>) {
+        if (saving || readOnly || selection.isEmpty()) return
+        val first = selection.first()
+        if (selection.any { !ResponseMark(it.key, it.start, it.end).matches(it.key, it.text) }) return
+        val mark = selection.singleOrNull()?.coveringMark(marks)?.copy(
+            page = first.key,
+            start = first.start,
+            end = first.end,
+            block = first.block
+        ) ?: ResponseMark(first.key, first.start, first.end, block = first.block)
+        val entry = HighlightEntry(mark, selection.joinToString("\n") { it.text.substring(it.start, it.end) })
         sheet = HighlightRequest(listOf(entry), marks, 0, list = false, selection = selection)
     }
 }
@@ -384,7 +390,7 @@ internal fun HighlightSheetForReply(state: ResponseHighlights) {
         retainPalette = state.store != null,
         entries = request.entries,
         initialIndex = request.index,
-        isNew = request.selection != null,
+        isNew = request.selection.isNotEmpty(),
         showList = request.list,
         onDismiss = { state.dismiss(request) },
         onSave = { edits, erased ->

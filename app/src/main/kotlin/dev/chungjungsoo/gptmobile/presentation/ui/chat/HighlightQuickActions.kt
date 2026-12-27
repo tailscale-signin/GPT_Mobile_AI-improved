@@ -2,8 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,11 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,8 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -61,49 +53,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
-import java.text.BreakIterator
 import kotlin.math.roundToInt
-
-// Read-only fields normally place a collapsed caret on a short tap. In highlighter
-// mode select the touched word instead. Native long press, handles and scrolling
-// keep their normal gesture ownership.
-internal fun Modifier.selectHighlightWord(layout: () -> TextLayoutResult?, select: (TextRange) -> Unit): Modifier =
-    pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            while (true) {
-                val change = awaitPointerEvent(PointerEventPass.Final).changes.singleOrNull() ?: break
-                if (change.id != down.id ||
-                    change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis ||
-                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-                ) {
-                    break
-                }
-                if (!change.pressed) {
-                    layout()?.wordAt(down.position)?.let(select)
-                    break
-                }
-            }
-        }
-    }
-
-private fun TextLayoutResult.wordAt(position: Offset): TextRange? {
-    val text = layoutInput.text.text
-    val end = highlightLayoutEnd()
-    if (end == 0 || !position.isFinite) return null
-    val caret = getOffsetForPosition(position)
-    if (caret !in 0..end) return null
-    // A trailing-edge tap returns the next caret. Step back a whole character,
-    // since the last UTF-16 unit of an emoji may have no bounds of its own.
-    val characters = BreakIterator.getCharacterInstance().apply { setText(text) }
-    val offset = listOf(caret, characters.preceding(caret)).firstOrNull {
-        it in 0 until end && !text[it].isWhitespace() && position in getBoundingBox(it)
-    } ?: return null
-    val word = getWordBoundary(offset)
-    if (offset in word) return word.takeIf { it.max <= end }
-    val next = characters.following(offset)
-    return if (next > offset && next <= end) TextRange(offset, next) else null
-}
 
 private data class HighlightMenuPosition(val top: Int, val bottom: Int, val handleGap: Int, val edge: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
@@ -130,8 +80,8 @@ private data class HighlightMenuPosition(val top: Int, val bottom: Int, val hand
 internal fun HighlightQuickActions(
     top: Float,
     bottom: Float,
-    range: HighlightSelection,
-    marks: List<ResponseMark>,
+    ranges: List<HighlightSelection>,
+    expand: () -> Unit,
     state: ResponseHighlights,
     owner: Any,
     clearFocus: () -> Unit
@@ -146,21 +96,22 @@ internal fun HighlightQuickActions(
         )
     }
     Popup(popupPositionProvider = position) {
-        // Keep the window while dragging, but detach the previous buttons and their gestures.
-        HighlightPalette(range, marks, state, owner, clearFocus)
+        HighlightPalette(ranges, expand, state, owner, clearFocus)
     }
 }
 
 @Composable
 private fun HighlightPalette(
-    range: HighlightSelection,
-    marks: List<ResponseMark>,
+    ranges: List<HighlightSelection>,
+    expand: () -> Unit,
     state: ResponseHighlights,
     owner: Any,
     clearFocus: () -> Unit
 ) {
-    val overlaps = marks.filter { it.start < range.end && it.end > range.start }
-    val current = range.coveringMark(marks)
+    val overlaps = state.marks.filter { mark ->
+        ranges.any { range -> range.overlaps(mark) }
+    }
+    val current = ranges.singleOrNull()?.coveringMark(overlaps)
     // Keep the selected custom colour in reach even on a narrow screen.
     val selectedCustom = current?.takeIf { mark -> highlightPens.none { it.argb == mark.color } }
     val recent = state.marks.lastOrNull { mark ->
@@ -185,10 +136,11 @@ private fun HighlightPalette(
         if (allowed) run()
         allowed
     }
+    val sentence = action(expand)
     val pin = action { state.keepOpen = !state.keepOpen }
     val close = action { state.editing = false }
     val options = action {
-        state.create(range)
+        state.create(ranges)
         if (state.sheet != null) clearFocus()
     }
     key(owner) {
@@ -209,8 +161,9 @@ private fun HighlightPalette(
                             val applyInk = action {
                                 val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: overlaps.firstOrNull()?.opacity ?: 48
                                 val name = current?.takeIf { chosen }?.label ?: pen.name
-                                val ink = ResponseMark(range.key, range.start, range.end, pen.argb, name, opacity, range.block)
-                                state.commit(range.replace(state.marks, ink), 0)
+                                val first = ranges.first()
+                                val ink = ResponseMark(first.key, first.start, first.end, pen.argb, name, opacity, first.block)
+                                state.commit(ranges.replacePassage(state.marks, ink), 0)
                                 clearFocus()
                             }
                             IconButton(
@@ -258,9 +211,16 @@ private fun HighlightPalette(
                         Icon(Icons.Rounded.Tune, stringResource(R.string.highlighter_options), Modifier.size(18.dp))
                         Text(stringResource(R.string.response_highlight), Modifier.padding(start = 6.dp), maxLines = 1)
                     }
+                    TextButton(
+                        enabled = active,
+                        modifier = Modifier.testTag("highlight_sentence").semantics { onClick(action = sentence) },
+                        onClick = { sentence() }
+                    ) {
+                        Text(stringResource(R.string.highlighter_sentence), maxLines = 1)
+                    }
                     if (overlaps.isNotEmpty()) {
                         val erase = action {
-                            state.commit(range.replace(state.marks, null), overlaps.size)
+                            state.commit(ranges.replacePassage(state.marks, null), overlaps.size)
                             clearFocus()
                         }
                         TextButton(

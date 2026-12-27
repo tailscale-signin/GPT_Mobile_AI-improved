@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextRange
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import kotlinx.coroutines.async
@@ -39,13 +40,58 @@ class HighlightEditingTest {
     private val blue = first.copy(start = 6, end = 12, color = 0xFF64B5F6.toInt(), label = "Blue")
     private val original = listOf(first, blue, second)
 
+    private fun field(key: String, text: String) =
+        HighlightField(HighlightSelection(key, "old-$key", text, 0, text.length), prose = true)
+
+    @Test fun draggingBackOverTheFirstWordShrinksBeforeReversingAndKeepsWholeWords() {
+        val field = field("one", "One  two\nthree")
+        fun drag(to: TextRange) = highlightStroke(listOf(field), field, TextRange(5, 8), field, to, true).selection(field)
+        assertEquals(TextRange(5, 14), drag(TextRange(9, 14)))
+        assertEquals(TextRange(5, 8), drag(TextRange(9)))
+        assertEquals(TextRange(5, 8), drag(TextRange(6)))
+        assertEquals(TextRange(8, 5), drag(TextRange(3)))
+        assertEquals(TextRange(8, 0), drag(TextRange(0, 3)))
+    }
+
+    @Test fun reverseParagraphStrokePreviewsInReadingOrderAndSavesAndErasesOnlySelectedText() {
+        val top = field("top", "Skip. Here!")
+        val middle = field("middle", "Full paragraph.")
+        val bottom = field("bottom", "End here. Skip.")
+        val stroke = highlightStroke(listOf(top, middle, bottom), bottom, TextRange(4, 8), top, TextRange(6, 10), false)
+        assertEquals(TextRange(11, 6), stroke.selection(top))
+        assertEquals(TextRange(8, 0), stroke.selection(bottom))
+        val before = listOf(ResponseMark("top", 0, 11), ResponseMark("bottom", 0, 15), second)
+        val state = ResponseHighlights(false).apply { marks = before }
+        val selection = stroke.ranges.values.toList()
+        state.create(selection)
+        val request = checkNotNull(state.sheet)
+        assertEquals("Here!\nFull paragraph.\nEnd here", request.entries.single().text)
+        val expected = listOf(second, ResponseMark("top", 0, 6), ResponseMark("bottom", 8, 15))
+        val painted = request.saved(listOf(blue))
+        assertEquals(
+            (expected + listOf(blue.copy(page = "top", end = 11), blue.copy(page = "middle", start = 0, end = 15), blue.copy(page = "bottom", start = 0, end = 8))).toSet(),
+            painted.toSet()
+        )
+        assertEquals(expected.toSet(), selection.replacePassage(painted, null).toSet())
+    }
+
+    @Test fun expandingTheSelectionKeepsInternalBreaksAndStopsAtTheLastTouchedSentence() {
+        val text = "Before.  Exactly 3.5!\n\nNext 💝 sentence?  After."
+        val page = field("body", text).page
+        val start = text.indexOf("Exactly")
+        val end = text.indexOf('?') + 1
+        assertEquals(page.copy(start = start, end = end), page.copy(start = start + 3, end = text.indexOf("💝") + 2).sentences())
+        assertEquals(page.copy(start = start, end = end), page.copy(start = start, end = end).sentences())
+        assertEquals(page.copy(start = text.indexOf("After")), page.copy(start = text.length - 1).sentences())
+    }
+
     @Test fun adjustingPartOfASavedHighlightStartsWithItsInkAndAvoidsUnnecessarySplits() {
         val mint = first.copy(page = "older", color = 0xFF138C78.toInt(), label = "Mint", opacity = 83, block = 3)
         val other = first.copy(block = 4)
         val state = ResponseHighlights(false)
         state.marks = listOf(other, mint)
         val range = HighlightSelection("prose", "legacy", "Hello world", 1, 4, block = 3, previousKey = "older")
-        state.create(range)
+        state.create(listOf(range))
         val request = checkNotNull(state.sheet)
         val draft = request.entries.single().mark
         assertEquals(mint.copy(page = "prose", start = 1, end = 4), draft)
@@ -54,7 +100,7 @@ class HighlightEditingTest {
             listOf(other, mint.copy(page = "prose", end = 1), mint.copy(page = "prose", start = 4), draft.copy(opacity = 55)),
             request.saved(listOf(draft.copy(opacity = 55)))
         )
-        state.create(range.copy(end = 8))
+        state.create(listOf(range.copy(end = 8)))
         assertEquals(first.copy(start = 1, end = 8, block = 3), checkNotNull(state.sheet).entries.single().mark)
     }
 
@@ -80,7 +126,7 @@ class HighlightEditingTest {
     @Test fun selectionReplacesOnlyItsOwnRangeAndKeepsUnrenderedPages() {
         val range = HighlightSelection("prose", "legacy", "Hello world!", 1, 4)
         val provisional = HighlightEntry(first.copy(start = 1, end = 4), "ell")
-        val editor = HighlightRequest(listOf(provisional), original, 0, false, range)
+        val editor = HighlightRequest(listOf(provisional), original, 0, false, listOf(range))
         val custom = provisional.mark.copy(color = 0xFF8EE8DD.toInt(), opacity = 68, label = "Mint")
         val result = editor.saved(listOf(custom))
         assertTrue(result.containsAll(listOf(first.copy(end = 1), first.copy(start = 4), blue, second, custom)))

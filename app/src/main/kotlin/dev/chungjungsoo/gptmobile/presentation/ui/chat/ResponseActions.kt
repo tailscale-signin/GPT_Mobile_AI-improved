@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -355,7 +357,14 @@ internal fun ResponseDocument(identity: Any, content: @Composable () -> Unit) {
         content()
         return
     }
-    CompositionLocalProvider(LocalResponseDocument provides identity.toString()) {
-        SelectionContainer(content = content)
+    val viewport = if (highlights.editing) remember(highlights, identity) { HighlightViewport() } else null
+    val modifier = if (viewport == null) {
+        Modifier
+    } else {
+        Modifier.bringIntoViewRequester(viewport.requester)
+            .onGloballyPositioned { viewport.coordinates = it }
+    }
+    CompositionLocalProvider(LocalResponseDocument provides identity.toString(), LocalHighlightViewport provides viewport) {
+        SelectionContainer(modifier = modifier, content = content)
     }
 }

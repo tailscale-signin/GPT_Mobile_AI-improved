@@ -67,6 +67,9 @@ def native_request(root, args, request):
     check(set(args) <= fields)
     if 'id' in fields:
         check(isinstance(args.get('id'), str) and re.fullmatch(UUID, args['id']))
+    if action == 'submit' and args.get('operation') == 'smoke':
+        check(set(args) == {'action', 'operation', 'id'})
+        return request(root, 'gateway-3d-studio', payload=dict(args))['result']
     payload = dict(args)
     transfer = uuid.uuid4().hex
     staged = _handoff(root, transfer)
@@ -113,7 +116,10 @@ def manager_request(supervisor, payload):
     if action not in ('models', 'jobs'):
         uid = payload.get('id')
         check(isinstance(uid, str) and re.fullmatch(UUID, uid))
-        if action == 'submit':
+        if action == 'submit' and payload.get('operation') == 'smoke':
+            check(set(payload) == {'action', 'operation', 'id'})
+            body = dict(id=uid, operation='smoke')
+        elif action == 'submit':
             staged = _handoff(supervisor.root, payload.get('transfer'))
             check(not staged.is_symlink() and staged.stat().st_nlink == 1)
             source = _verified(_read(staged, MAX_INPUT), payload)

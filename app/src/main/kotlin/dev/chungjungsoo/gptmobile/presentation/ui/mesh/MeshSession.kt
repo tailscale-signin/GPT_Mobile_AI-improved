@@ -64,6 +64,10 @@ internal class MeshSession @Inject constructor(
         private set
     var engines by mutableStateOf(emptyList<MeshEngine>())
     var engine by mutableStateOf<MeshEngine?>(null)
+    var cloudEnabled by mutableStateOf(false)
+        private set
+    var testId by mutableStateOf<String?>(null)
+        private set
     val store: MeshLibrary? get() = if (privateMode) local else manager.library
 
     private fun release() {
@@ -105,6 +109,8 @@ internal class MeshSession @Inject constructor(
     fun show(form: MeshDraft? = null, id: String? = null) {
         if (busy) return
         visible = true
+        cloudEnabled = false
+        testId = null
         draft = form?.takeUnless { privateMode }
         detail = id
         engines = emptyList()
@@ -115,6 +121,8 @@ internal class MeshSession @Inject constructor(
     fun dismiss() {
         if (busy) return
         visible = false
+        cloudEnabled = false
+        testId = null
         detail = null
         draft = null
         error = null
@@ -139,22 +147,53 @@ internal class MeshSession @Inject constructor(
         }
     }
 
-    fun discover(cloud: Boolean) = action {
-        require(!privateMode)
+    // Paid generation is opt-in for this form. Changing routes or closing it clears the flag.
+    fun toggleCloud() {
+        if (busy || privateMode) return
+        if (!cloudEnabled) {
+            cloudEnabled = true
+            discover(true)
+        } else {
+            cloudEnabled = false
+            engine = null
+            engines = emptyList()
+            error = null
+        }
+    }
+
+    fun discover(cloud: Boolean, preferred: String? = null) = action {
+        require(!privateMode && (!cloud || cloudEnabled))
+        if (!cloud) cloudEnabled = false
+        val prior = preferred ?: engine?.uid
         engines = emptyList()
         engine = null
         val found = manager.discover(cloud)
         engines = found
-        engine = found.firstOrNull { draft?.operation in it.operations } ?: found.firstOrNull()
-        if (found.none { draft?.operation in it.operations }) {
-            error = if (draft?.operation == "generate") "Install the TRELLIS.2 workflow on your Gateway and check ComfyUI." else "Install Blender on your Gateway, then refresh."
+        engine = found.firstOrNull { it.uid == prior }
+            ?: found.firstOrNull { draft?.operation in it.operations }
+            ?: found.firstOrNull { "smoke" in it.operations }
+            ?: found.firstOrNull()
+    }
+
+    fun testGateway() = action {
+        val selected = requireNotNull(engine)
+        require(!privateMode && !selected.cloud && "smoke" in selected.operations)
+        val row = MeshRecord(title = "Local GPU test", operation = "smoke", engine = selected)
+        manager.start(row, emptyList())
+        testId = row.id
+    }
+
+    fun testComplete(id: String, uid: String) {
+        if (id == testId && !busy && engine?.uid == uid && !cloudEnabled) {
+            testId = null
+            discover(false, uid)
         }
     }
 
     fun submit(owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) = action {
         val form = requireNotNull(draft)
         val selected = requireNotNull(engine)
-        require(!privateMode && form.operation in selected.operations)
+        require(!privateMode && (!selected.cloud || cloudEnabled) && form.operation != "smoke" && form.operation in selected.operations)
         val room = owner?.invoke()
         require(room?.privateStudio != true)
         val inputs = if (form.source != null) listOf(MeshInput()) else form.photos

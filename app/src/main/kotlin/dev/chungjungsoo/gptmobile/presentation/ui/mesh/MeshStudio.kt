@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -212,7 +213,15 @@ private fun MeshForm(
                 session.discover(false)
             }
         }, enabled = !session.busy, modifier = Modifier.testTag("mesh.gateway")) { Text("Check Gateway") }
-        if (generate) OutlinedButton(onClick = { session.discover(true) }, enabled = !session.busy, modifier = Modifier.testTag("mesh.cloud")) { Text("OpenRouter") }
+        if (generate) {
+            FilterChip(
+                selected = session.cloudEnabled,
+                onClick = session::toggleCloud,
+                enabled = !session.busy,
+                modifier = Modifier.testTag("mesh.cloud"),
+                label = { Text(if (session.cloudEnabled) "OpenRouter on" else "OpenRouter") }
+            )
+        }
     }
     if (session.engines.size > 1) Choices("Connection", session.engines, engine, { session.engine = it }) { it.name }
     if (engine == null) {
@@ -233,7 +242,12 @@ private fun MeshForm(
             },
             color = MaterialTheme.colorScheme.primary
         )
-        if (!possible) Text("This engine is not ready for this operation. Check the 3D Studio setup on your PC.")
+        if (!possible) {
+            Text(if (generate) engine.setup.ifBlank { "Check ComfyUI and the TRELLIS.2 weights on this PC." } else "Install Blender on the selected PC and refresh.")
+        }
+        if (generate && !engine.cloud && "smoke" in engine.operations) {
+            MeshGpuTest(session, engine.uid, possible)
+        }
         if (generate || form.operation in setOf("lod", "remesh")) {
             Choices("Target faces", listOf(3000, 10000, 20000, 50000, 100000, 200000).filter { it in engine.minFaces..engine.maxFaces }, settings.faces, {
                 session.draft = form.copy(options = settings.copy(faces = it))
@@ -275,6 +289,26 @@ private fun MeshForm(
 }
 
 @Composable
+private fun MeshGpuTest(session: MeshSession, uid: String, ready: Boolean) {
+    val records by session.records.collectAsStateWithLifecycle()
+    val test = records.firstOrNull { it.engine?.uid == uid && it.operation == "smoke" && (it.id == session.testId || it.active) }
+    LaunchedEffect(test?.id, test?.phase, session.busy) {
+        if (test != null && test.phase == "done") session.testComplete(test.id, uid)
+    }
+    if (!ready) Text("The first test runs TRELLIS.2 on a sample included with Gateway. It may take several minutes. Your photos stay on this phone during the test.")
+    if (test != null) {
+        MeshCard(test, session)
+        if (test.active) TextButton(onClick = { session.stop(test) }, enabled = !session.busy) { Text("Cancel test") }
+        if (test.canResume) TextButton(onClick = { session.resume(test) }, enabled = !session.busy) { Text("Resume tracking") }
+    }
+    if (test?.active != true && test?.canResume != true) {
+        OutlinedButton(onClick = session::testGateway, enabled = !session.busy, modifier = Modifier.testTag("mesh.test")) {
+            Text(if (ready) "Retest local GPU" else "Run local GPU test")
+        }
+    }
+}
+
+@Composable
 private fun MeshDetail(session: MeshSession, row: MeshRecord) {
     val store = session.store ?: return
     var name by remember { mutableStateOf(row.title) }
@@ -297,7 +331,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         MeshExport(file, session, row)
         if (row.extension == "glb" && !session.privateMode) {
             Text("Local Gateway tools · originals are preserved", style = MaterialTheme.typography.labelLarge)
-            meshOps.keys.drop(1).chunked(3).forEach { chunk ->
+            meshOps.keys.filter { it != "generate" && it != "smoke" }.chunked(3).forEach { chunk ->
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     chunk.forEach { operation ->
                         OutlinedButton(onClick = { session.show(MeshDraft(source = row, operation = operation)) }) { Text(meshOps.getValue(operation)) }

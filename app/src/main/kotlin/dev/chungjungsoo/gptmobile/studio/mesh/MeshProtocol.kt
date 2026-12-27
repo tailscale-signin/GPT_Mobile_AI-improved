@@ -17,13 +17,13 @@ internal const val INPUT_LIMIT = 32 * 1024 * 1024
 internal const val GLB_LIMIT = 64 * 1024 * 1024
 internal val meshViews = listOf("Front", "Back", "Left", "Right")
 internal val meshOps = linkedMapOf(
-    "generate" to "Generate model", "render" to "Render PNG", "turntable" to "Turntable frames",
+    "generate" to "Generate model", "smoke" to "Local GPU test", "render" to "Render PNG", "turntable" to "Turntable frames",
     "lod" to "Reduce triangles", "remesh" to "Retopologize", "bake" to "UV unwrap & bake",
     "obj" to "OBJ + materials", "fbx" to "FBX", "blend" to "Blender project", "stl" to "STL",
     "3mf" to "3MF", "usdz" to "USDZ"
 )
 internal val meshExtensions = mapOf(
-    "render" to "png", "turntable" to "zip", "obj" to "zip", "generate" to "glb",
+    "render" to "png", "turntable" to "zip", "obj" to "zip", "generate" to "glb", "smoke" to "glb",
     "lod" to "glb", "remesh" to "glb", "bake" to "glb", "fbx" to "fbx", "blend" to "blend",
     "stl" to "stl", "3mf" to "3mf", "usdz" to "usdz"
 )
@@ -56,7 +56,8 @@ internal data class MeshEngine(
     val multi: Boolean = false,
     val minFaces: Int = 3000,
     val maxFaces: Int = 200000,
-    val limit: Int = INPUT_LIMIT
+    val limit: Int = INPUT_LIMIT,
+    val setup: String = ""
 ) {
     fun price(photos: Int) = if (photos > 0) imagePrice else textPrice
 }
@@ -110,7 +111,8 @@ internal fun safeRemote(id: String, cloud: Boolean): String {
 internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean): MeshEngine {
     if (!cloud) {
         val ops = doc.arr("operations").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter { it in meshOps }
-        return MeshEngine(uid, authority, name, false, ops, minFaces = 100, limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT))
+        val setup = doc.arr("models").filterIsInstance<JsonObject>().firstOrNull { it.str("id") != "blender" }?.str("message").orEmpty().take(200)
+        return MeshEngine(uid, authority, name, false, ops, minFaces = 100, limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT), setup = setup)
     }
     val model = doc.arr("data").filterIsInstance<JsonObject>().single { it.str("id") == HY_MODEL }
     val params = model.obj("supported_parameters")
@@ -162,6 +164,10 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
     } else {
         put("id", safeRemote(id, false))
         put("operation", operation)
+        if (operation == "smoke") {
+            require(data.isEmpty())
+            return@buildJsonObject
+        }
         put("input", data.single())
         if (operation == "generate") {
             put("faces", options.faces)

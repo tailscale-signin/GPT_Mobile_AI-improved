@@ -27,7 +27,7 @@ from v14.config import Config
 from v14.identity import Admission
 from v14.image_comfy import ImageError, MIB, PNG
 from v14.inference_scheduler import FairInferenceScheduler
-from v14.mesh_comfy import ENCODERS, MASK, SHAPE, TEXTURE, WEIGHTS, MeshComfy, local_port, mesh_progress
+from v14.mesh_comfy import SMOKE_PNG, ENCODERS, MASK, SHAPE, TEXTURE, WEIGHTS, MeshComfy, local_port, mesh_progress
 from v14.mesh_jobs import MeshJobs
 from v14.mesh_routes import install_mesh_routes
 from v14.service import LoadGuard, ServiceState
@@ -67,6 +67,9 @@ REQUEST = dict(id=UID, operation='generate', input=base64.b64encode(png()).decod
 
 class Backend:
     def __init__(self):
+        self.gpu = 'Test GPU'
+        self.version = 'test'
+        self.uploads = []
         self.posts = []
         self.cancelled = []
         self.started = threading.Event()
@@ -76,13 +79,14 @@ class Backend:
     def dispatch(self, request):
         path = request.url.path
         if path == '/system_stats':
-            response = dict(devices=[dict(name='Test GPU', type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
+            response = dict(system=dict(comfyui_version=self.version), devices=[dict(name=self.gpu, type='cuda', vram_free=9000 * MIB, vram_total=16000 * MIB)])
         elif path.startswith('/models/'):
             response = dict(diffusion_models=[] if self.missing else [WEIGHTS],
                             vae=[SHAPE, TEXTURE], background_removal=[MASK], clip_vision=[ENCODERS[0]])[path.split('/')[-1]]
         elif path.startswith('/object_info/'):
             response = {path.split('/')[-1]: {}}
         elif path == '/upload/image':
+            self.uploads.append(request.read())
             name = request.read().split(b'filename="')[1].split(b'"')[0].decode()
             response = dict(type='input', subfolder='', name=name)
         elif path == '/prompt':
@@ -156,9 +160,96 @@ class StudioTest(unittest.TestCase):
             time.sleep(.03)
         self.fail(str(info))
 
+    def qualify(self, client):
+        test = dict(id=str(uuid.uuid4()), operation='smoke')
+        self.assertEqual(client.post(JOBS, json=test).status_code, 200)
+        path = JOBS + '/' + test['id']
+        self.wait(client, path=path)
+        self.assertIn(SMOKE_PNG, self.backend.uploads[-1])
+        self.assertEqual(self.backend.posts[-1]['prompt']['reduce']['inputs']['target_face_count'], 3000)
+        self.assertEqual(self.backend.posts[-1]['prompt']['bake']['inputs']['texture_size'], 512)
+        self.assertTrue(client.get(ROOT + '/models').json()['qualified'])
+        self.assertEqual(client.post(path + '/forget').status_code, 200)
+        self.backend.posts.clear()
+        self.backend.uploads.clear()
+        self.backend.started.clear()
+
+    def test_gpu_test_required_before_upload_and_bound_to_setup(self):
+        test = dict(id=UID, operation='smoke')
+        with self.client() as client:
+            models = client.get(ROOT + '/models').json()
+            self.assertIn('smoke', models['operations'])
+            self.assertNotIn('generate', models['operations'])
+            self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 409)
+            for bad in (dict(test, input=REQUEST['input']), dict(test, seed=2), dict(test, options={'faces': 8})):
+                self.assertEqual(client.post(JOBS, json=bad).status_code, 400)
+            self.assertFalse(self.backend.uploads)
+            self.qualify(client)
+        with self.client() as client:
+            self.assertIn('generate', client.get(ROOT + '/models').json()['operations'])
+            self.backend.gpu = 'New GPU'
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+            self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 409)
+            self.backend.gpu = 'Test GPU'
+            self.backend.version = 'changed'
+            self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 409)
+            self.assertFalse(self.backend.uploads)
+            self.backend.version = 'test'
+            self.backend.output = b'bad GLB'
+            self.assertEqual(client.post(JOBS, json=test).status_code, 200)
+            self.wait(client, 'failed')
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+            self.assertEqual(client.post(JOBS, json=test).json()['status'], 'failed')
+            self.assertEqual(len(self.backend.posts), 1)
+
+    def test_gpu_retest_cancellation_closes_gate_without_affecting_blender(self):
+        with self.client() as client:
+            self.qualify(client)
+            self.backend.hold = True
+            test = dict(id=UID, operation='smoke')
+            self.assertEqual(client.post(JOBS, json=test).status_code, 200)
+            self.assertTrue(self.backend.started.wait(5))
+            self.assertEqual(client.post(JOBS, json=dict(test, id=str(uuid.uuid4()))).status_code, 409)
+            self.assertEqual(client.post(JOB + '/cancel').status_code, 200)
+            self.wait(client, 'cancelled')
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+            self.assertEqual(client.post(JOBS, json=dict(REQUEST, id=str(uuid.uuid4()))).status_code, 409)
+            self.assertEqual(len(self.backend.uploads), 1)
+            self.assertEqual(len(self.backend.cancelled), 1)
+            render = dict(id=str(uuid.uuid4()), operation='render', input=base64.b64encode(model()).decode())
+            self.assertEqual(client.post(JOBS, json=render).status_code, 200)
+            self.wait(client, path=JOBS + '/' + render['id'])
+
+    def test_gpu_change_while_waiting_does_not_upload_user_image(self):
+        with self.client() as client:
+            self.qualify(client)
+            original = MeshComfy.generate
+            def switch_gpu(adapter, *args):
+                self.backend.gpu = 'Changed after admission'
+                return original(adapter, *args)
+            with patch.object(MeshComfy, 'generate', switch_gpu):
+                self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 200)
+                self.wait(client, 'failed')
+            self.assertEqual(self.backend.uploads, [])
+
+    def test_gpu_test_resumes_without_resubmitting(self):
+        self.backend.hold = True
+        test = dict(id=UID, operation='smoke')
+        with self.client() as client:
+            self.assertEqual(client.post(JOBS, json=test).status_code, 200)
+            self.assertTrue(self.backend.started.wait(5))
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
+        self.backend.hold = False
+        with self.client() as client:
+            self.wait(client)
+            self.assertTrue(client.get(ROOT + '/models').json()['qualified'])
+            self.assertEqual(client.get(FILE).content, model())
+            self.assertEqual(len(self.backend.posts), 1)
+
     def test_owned_generation_and_duplicate_receipt_after_restart(self):
         self.backend.lost = True
         with self.client() as client:
+            self.qualify(client)
             self.assertTrue(client.get('/v1' + ROOT + '/models').json()['comfyui'])
             self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 200)
             status = self.wait(client)
@@ -190,8 +281,9 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(len(self.backend.posts), 1)
 
     def test_reconnect_to_running_id_then_cancel_by_prompt(self):
-        self.backend.hold = True
         with self.client() as client:
+            self.qualify(client)
+            self.backend.hold = True
             self.assertEqual(client.post(JOBS, json=REQUEST).status_code, 200)
             self.assertTrue(self.backend.started.wait(5))
         self.assertEqual(self.backend.cancelled, [])
@@ -204,8 +296,9 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(self.backend.cancelled, ['/api/jobs/' + self.backend.posts[0]['prompt_id'] + '/cancel'])
 
     def test_blender_job_and_queue_cancellation(self):
-        self.backend.hold = True
         with self.client() as client:
+            self.qualify(client)
+            self.backend.hold = True
             body = dict(id=UID, operation='render', input=base64.b64encode(model()).decode(), options=dict(size=128))
             self.assertEqual(client.post(JOBS, json=body).status_code, 200)
             self.wait(client)
@@ -231,6 +324,7 @@ class StudioTest(unittest.TestCase):
                              'X-Gateway-Principal-Id': 'tailnet:owner'}).status_code, 409)
             self.assertEqual(self.backend.posts, [])
             self.backend.missing = False
+            self.qualify(client)
             self.backend.wrong_output = True
             client.post(JOBS, json=REQUEST)
             self.wait(client, 'failed')
@@ -287,6 +381,15 @@ class StudioTest(unittest.TestCase):
 
             with patch('desktop.native_bridge.request', transport), patch.object(Path, 'home', return_value=self.root):
                 self.assertTrue(run('models')['comfyui'])
+                test_id = str(uuid.uuid4())
+                with self.assertRaises(ValueError):
+                    run('submit', id=test_id, operation='smoke', path=str(source))
+                run('submit', id=test_id, operation='smoke')
+                for _ in range(150):
+                    if run('read', id=test_id)['status'] == 'completed':
+                        break
+                    time.sleep(.05)
+                self.assertTrue(run('models')['qualified'])
                 with self.assertRaises(ValueError):
                     run('submit', id=UID, operation='generate', path='relative.png')
                 run('submit', id=UID, operation='generate', path=str(source), options={}, faces=10000)

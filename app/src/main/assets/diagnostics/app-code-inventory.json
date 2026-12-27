@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4e6f062ffcdc566579ba626e378d4889e7ae6f0ec23abed2460f806ba83ec41a",
+  "source_digest": "b3c0bd10d1908a78b2baa13af408bf0f5cce0ac716bc9a0654a474eb81c47026",
   "file_count": 4472,
-  "indexed_line_count": 788935,
+  "indexed_line_count": 789131,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 858,
-      "indexed_line_count": 156895
+      "indexed_line_count": 156968
     },
     {
       "id": "accessibility_and_localization",
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 439,
-      "indexed_line_count": 131204
+      "indexed_line_count": 131319
     },
     {
       "id": "authentication_service",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 98,
-      "indexed_line_count": 9205
+      "indexed_line_count": 9213
     }
   ],
   "files": [
@@ -22858,15 +22858,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshSession.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ef9da1babda1f78b840cc89725707401c2498e98d119f0b54e8e0834153683c1",
-      "indexed_lines": 226
+      "sha256": "6f687aed1a5e0dd46b6aa2b9fab254efeb1dde77f98c8ffa749b67a3b1048c8e",
+      "indexed_lines": 265
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshStudio.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "3226718eb44dfd391e6f7c05ebae55d734de098f7938e4eb337016510ef84db8",
-      "indexed_lines": 368
+      "sha256": "b3efb884af7127b19754bfb67ad100d82d4559c170e78fea5ddb09b78d0342e3",
+      "indexed_lines": 402
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshViewer.kt",
@@ -25798,15 +25798,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshManager.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "31a81c932597fbd45e8c28d258b5b278c8d15d33e622762a941eb247ebdeb173",
-      "indexed_lines": 349
+      "sha256": "489bcafaa5a3efcd9b39b3e7fb2ad9c28cc21ecc7d648e174623bfe4f8cf49c0",
+      "indexed_lines": 351
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshProtocol.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "9a451b98495d89ebbbfb79a55ba1875ea3747b3f77d66bc8db0b7520de178c9b",
-      "indexed_lines": 215
+      "sha256": "5f863e4b42ab4bc0b008e8717abacd754db0003c9a09078ff6d71ad58f33e788",
+      "indexed_lines": 221
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/ui/component/SandboxedArtifactView.kt",
@@ -28346,8 +28346,8 @@
       "path": "gateway/desktop/mesh_studio.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "95dde9b08981256184b16f2d8e50039024b451c8d4acbaa8db743c15ab412a34",
-      "indexed_lines": 144
+      "sha256": "b9fcb01a9fcf0cf4449c131e0e5bfd03700c8198a7ab6c50bfe77c0c53ca96db",
+      "indexed_lines": 150
     },
     {
       "path": "gateway/desktop/metrics.py",
@@ -28584,8 +28584,8 @@
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f44f73277c9b0e0ede505a9efb84ca87f76da80a84384d71b1a725720daa7a75",
-      "indexed_lines": 141
+      "sha256": "08032c695f805517f5310001bee93bddbbab1fd789b7f7e33bc522d1e5864c04",
+      "indexed_lines": 159
     },
     {
       "path": "gateway/desktop/native/MainWindow.NativeGitWorkspace.cs",
@@ -30075,15 +30075,15 @@
       "path": "gateway/v14/mesh_comfy.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "c0c46c0d1868a1dcae04b5f097f590de3c38460fa5e97486490b02599a6a1c1c",
-      "indexed_lines": 222
+      "sha256": "34ce3f68e9d3a71dbbf77ea9b4680b4372e6a4b12d6aeaef75d7baaa6fdcf237",
+      "indexed_lines": 272
     },
     {
       "path": "gateway/v14/mesh_jobs.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "e216a5f2a9daf146100cd39584d50b3cf9bf6cf271cf1991bb41b01fc5ac4ede",
-      "indexed_lines": 292
+      "sha256": "baf64f42a7270c85e8df87455fa26f18661c89aefa2191b53768b77688ec8477",
+      "indexed_lines": 333
     },
     {
       "path": "gateway/v14/mesh_routes.py",

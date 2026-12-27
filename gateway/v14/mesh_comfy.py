@@ -1,4 +1,5 @@
 """Local, server-owned TRELLIS.2 graph for the Windows 3D Studio worker."""
+import base64
 import json
 import os
 import re
@@ -7,6 +8,7 @@ from contextlib import closing, suppress
 
 import httpx
 
+from v14.image_jobs import fingerprint
 from v14.image_comfy import Comfy, ImageError, MIB, require
 
 MAX_INPUT = 32 * MIB
@@ -21,6 +23,44 @@ TEXTURE = 'trellis_2_texture_vae_bf16.safetensors'
 ENCODERS = ('dino_v3_vit_l.safetensors', 'dino_v3_L_naf_fp32.safetensors')
 MASK = 'birefnet.safetensors'
 OFFLINE = 'Start the local ComfyUI server on this PC and install the TRELLIS.2 weights.'
+
+
+SMOKE_OPTIONS = dict(faces=3000, texture_size=512, seed=42)
+TEST_REQUIRED = 'Run the local GPU test with the sample mug before using your own PNG.'
+# Original blue mug drawn in Pillow. Embed the PNG so packaged Gateway needs no imaging dependency.
+SMOKE_PNG = base64.b64decode(
+    b'iVBORw0KGgoAAAANSUhEUgAAAUAAAAFACAIAAABC8jL9AAAIuklEQVR42u3dP4hURxzA8XdyjQiiYEDJWURQSxvLSCC2KUICVmKb'
+    b'BIVUIUVAMWAhqQQlsZVUQiRFWtOYMs2ViaCFBxEiKELWzqRY2Bx6t/f29s28+c18PqTY+Gc5377v/mbe7d6uTCaTDohpj0MAAgYE'
+    b'DAgYBAwIGBAwIGAQMCBgQMAgYEDAgIABAYOAAQEDAgYEDAIGBAwIGAQMCBgQMCBgEDAgYEDAgIBBwICAAQGDgAEBAwIGBAwCBgQM'
+    b'CBgEDAgYEDAgYBAwULZVhyCP6+srSe//61P/OsgNWplMJo5C+X0qHAE3EaqwBUy1uUpawIrVMwJurNgfvvoi6f1//t33ehawaEuM'
+    b's9jIxSzgSN1GCTV/2EoWcHHd1ppr0qSVLODRum252MF7VrKAc3Qr2tQxK1nAA3cr2lFiVrKAd5+uaAuJWcYCXiBd3ZZZsoybDnjH'
+    b'dHUbomQZNxfw/HR1G7FkGTcRsHRlTNSA59Qr3Woy1nCFAUtXxkQNeLt6pVt3xhquIeA66t135ESKu/3nrz81TKEBB0o3UZ+tFS7j'
+    b'egIutt5iW62jag3XEHA59VaQa7ikNRw74NHrbSTakmPWcG0Bp6638WgLjHnLhgVcesCZ69VtySVrOFjA2erVbZSSNdxToR9uNni9'
+    b'+46cUG+gA+i1Oj2N/+FmSX8ys2gTHc9RltbX11cM4QATeJBnXyM3+kA2hAMEnGj8SjfzQK5jvSbgRs8qDdPuHtjJVMdhr+b9FSaw'
+    b'eo1iBOzs8SjQ4B4YBDymRT+8wxN/lUM42yceCxgYx/ivhV7+XYQmcFEGuRy93fj95bct7vzBxeMCLi7g/g0LuLKA5yyetwy45Z7H'
+    b'D/jYuSufffPtMg0LuKaA59R7+9rldz84v9C9VR9z6XvgPlcyvISghXp358yth9P/BJzQ7WuXcz6oRHyynn+S9CxZwIU2bAhHH79J'
+    b'6614IIf5NpKGm603hWoyLuIi1uz2nKtZMzte1nJNq7J0N4/fRS9i9RH6QldZE7jPSskobrbedNN47ewlE3iACdx/Du84is3hkuvt'
+    b'uWZ+u94UE3jm8b0bG/dvCnjZgLuu23v01IULn8pYujkDjthwuQF3XdezYRvjahbMOy6bUwccLuMSA57WO9W/YRlXkO6Om948AQdq'
+    b'uPSA9+w/2HXd+Y8/XOg+lRyu267f9apsAU8b7rqu8IyLC/jteqcWbVjJUbrtX2/mgEOM4jABL5Nx500RiaPtlngxxkLfKMofcOEN'
+    b'Bwt4yYzFXEi0u0h3xIBLXk6HDHiQjPvHXE3SSd9qnzrdcQMutuHAAQ+Y8aIxl1/1sC9HG/C1ynfu/NR13asn6+ECLrPh8AF3XXfg'
+    b'0NpH7w8f0lAf0VR+n0mLfSPdqaABF9hwJQHPbqcoedikC5T0zUCbu10+4Ed3r27+31HeUVRUw7UFnKfkoGHnfNfelt0OHvBYMZfT'
+    b'cFWfjbTZ079fTm8cfmd/CWGkjryQn1syv9ukZu8KzFby2tlLozdc7QQ+ffLwG7+SoeRmLdptigmceSBPh/Doc3i1nZMs50zW7eim'
+    b'Azldxu998uW04XHn8GqDp93mny2cc6ss2soynjVsAhcRs54rKDZzxtOGRxzCq05QPb/hx59/nd54/fJ5Tf+uBxePp1tRj9WwgBfo'
+    b'ucqkZ7m2IEXD426GBbxs0lHCbirUsRo2gWsLO1vhb38BL55teFwyr6XzD2EBl1I4oRseayHtA75pt+EK/hUCRsODDeHZQlrAEHgO'
+    b'Z2tYwGh4sIZnQ9gEhthzOM8QFjAM2XDmISxgSCXDEBYwBB7CAobAQ1jAEHgICxiSNJxnCAsYAhMwJBnCeVbRAobk0q2iBQyW0GAV'
+    b'LWCoyeZtcKJVtIAh8BAWMNgDAztJsYoWMGTaBpvAYBssYLAHBkbfBgsYTGBAwFCa5a9jJb0QLWAwgQEBQ/WGvRAtYDCBAQEDAgYB'
+    b'AwIGBAwIGAQMCBgQMKR05tZDAQMChoAe37shYEDAIGBoROFXsAQMJjDQ28b9mwKGGJJeghYwBN4ACxjsgcH4FTDYAAsYyjXsJWgB'
+    b'Q+D1s4AhNgFDkvGbYQMsYMi3eB58AyxgsIQG43eM9bOAIZMU62cBQ+DxK2AYuF57YAhc75bjN9H6WcCo92Hor1/AqDft+BUwBJ69'
+    b'6dbPAka9gcevgFFv4PErYNQbePwKGPUGHr8CRr2Bx2/XdaseV6Sbot4M41fASDc2ASPdqONXwEg3cL0CRrcD12sJDaVvcefUm3P8'
+    b'ChjFDilzvZ3vA0PQxbOAIfDiWcAQu14BQ+B6BQzx9r0ChsHqHXH8ChgC19v5PjDsetk8er0mMASuV8AQuF5LaFgs3aLqNYEhcL0m'
+    b'MPRNt8B6BQwhB6+AIfDgFTDS7aLXK2B0GzVdASPd2PUKGN1GTVfAiDZ2vQKm9WLjpitgGm21jnQFTNNCdytgpNsJGHQrYBCtgKH6'
+    b'YgWMPuvhDf0gYEDAgIBBwICAAQEDAgYBAwIGBAwCBgQMCBgQMAgYEDDQQsCvnqzPbr9++bzPX3nxbMMDOfgx6Xnwl3yIMYFBwIaw'
+    b'8Wv8ChhoK+BHd68awsbvrk8VARdKw+olRsDbPbMu0/Dvfzzd8g9s9+vqLbxe43dLK5PJpJAv5di5K9v91t6jp/5/ytl/sM+9HTi0'
+    b'dvrk4UYCrn7wqjdAwPMbXj5j6QZdM6s3TMA7Nkxr1BtgD+wBw8lQScAeNpwGsQP24OEEiLoHtiWWroMQfgJ7ONVLDRPYKJYuNQQs'
+    b'Y+kSPmAZS5fwActYuoQPWMm6pYaAlaxbAVdFyboVsJLRrYDFLFoELGbRImA9K1bAelYsApa0XBGwtlUqYOJHLk4BA5H4bCQQMCBg'
+    b'QMAgYEDAgIABAYOAAQEDAgYBAwIGBAwIGAQMCBgQMCBgEDAgYEDAIGBAwICAAQGDgAEBAwIGBAwCBgQMCBgEDAgYEDAgYBAwIGBA'
+    b'wCBgQMCAgAEBg4ABAQMCBgQMNfkPKT8JUiozvMsAAAAASUVORK5CYII='
+)
 
 
 def mesh_path(path, method):
@@ -112,6 +152,14 @@ class MeshComfy(Comfy):
         # Ask for individual core schemas to avoid pulling the entire custom node registry.
         for name in ('Trellis2Conditioning', 'RemeshMesh', 'BakeTextureFromVoxel', 'SaveGLB'):
             require(name in self.call('/object_info/' + name), f'Update ComfyUI to include the {name} node.', 409)
+        # Stable fields only. Free memory fluctuates even when nothing has changed.
+        system = self.call('/system_stats')
+        gpu = system['devices'][0]
+        require(gpu.get('name', gpu.get('type')) == stats['device'], 'GPU changed during discovery.', 409)
+        self.setup = fingerprint([self.port, {k: gpu.get(k) for k in ('name', 'type', 'index', 'vram_total')},
+                                  {k: system.get('system', {}).get(k) for k in
+                                   ('comfyui_version', 'pytorch_version', 'python_version', 'argv')},
+                                  workflow('sample', encoder, **SMOKE_OPTIONS), SMOKE_PNG.hex()])
         return encoder, stats
 
     def result(self, uid, record):
@@ -141,6 +189,7 @@ class MeshComfy(Comfy):
         with self.observe(client_id) as read:
             if not submitted:
                 encoder, stats = self.discover()
+                require(job.get('setup') == self.setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
                 require(stats['freeVramMiB'] >= 2048, 'Free GPU memory is low. Unload idle models before generating.', 409)
                 verify()
                 self.upload(source, f'nexus_{uid}.png')
@@ -201,22 +250,23 @@ def mesh_progress(frame, uid):
     return None
 
 
-def capabilities(adapter=MeshComfy):
+def capabilities(adapter=MeshComfy, qualified_setup=None):
     from v14.mesh_blender import BLENDER_OPERATIONS, blender_available
     blender = blender_available()
-    device, ready, message = {}, False, OFFLINE
+    device, ready, qualified, message = {}, False, False, OFFLINE
     try:
         with closing(adapter(local_port())) as client:
             _, device = client.discover()
             ready = True
-            message = 'TRELLIS.2 is installed on this PC.'
+            qualified = client.setup == qualified_setup
+            message = 'Local GPU test passed. TRELLIS.2 is ready.' if qualified else TEST_REQUIRED
     except ImageError as exc:
         message = str(exc)
     except (httpx.HTTPError, KeyError, TypeError, AttributeError, OSError, ValueError):
         pass
-    operations = (['generate'] if ready else []) + (list(BLENDER_OPERATIONS) if blender else [])
-    return dict(schemaVersion=1, blender=blender, comfyui=ready, operations=operations,
-                models=[dict(id=MODEL, ready=ready, message=message),
+    operations = (['generate'] if qualified else []) + (['smoke'] if ready else []) + (list(BLENDER_OPERATIONS) if blender else [])
+    return dict(schemaVersion=1, blender=blender, comfyui=ready, qualified=qualified, operations=operations,
+                models=[dict(id=MODEL, ready=qualified, message=message),
                         dict(id='blender', ready=blender, message='Blender is installed.' if blender else
                              'Install Blender or set NEXUS_BLENDER to its executable.')],
                 max_input_bytes=MAX_INPUT, max_output_bytes=MAX_OUTPUT, **device)

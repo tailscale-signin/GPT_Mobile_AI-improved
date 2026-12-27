@@ -19,6 +19,7 @@ from v14.image_jobs import TERMINAL, fingerprint
 from v14.inference_scheduler import install_scheduler
 from v14.mesh_blender import BlenderError, process_glb, validate_glb, validate_options
 from v14.mesh_comfy import FILENAME, MAX_INPUT, MAX_OUTPUT, OFFLINE, UUID, MeshComfy, capabilities, local_port
+from v14.mesh_comfy import SMOKE_OPTIONS, SMOKE_PNG, TEST_REQUIRED
 from v14.state_lock import PhysicalStateCall
 
 RETAIN = 24 * 3600
@@ -31,6 +32,10 @@ def parse_job(body):
     require(isinstance(body, dict) and isinstance(body.get('id'), str) and re.fullmatch(UUID, body['id']),
             'Supply a canonical lowercase UUID for this 3D job.')
     operation = body.get('operation')
+    if operation == 'smoke':
+        require(set(body) <= {'id', 'operation', 'input', 'options'} and body.get('input', '') == ''
+                and body.get('options', {}) == {}, 'The GPU test uses only its built-in reference image.')
+        return operation, dict(SMOKE_OPTIONS), SMOKE_PNG
     fields = {'id', 'operation', 'input', 'options'}
     if operation == 'generate':
         fields.update({'texture_size', 'seed', 'faces'})
@@ -75,8 +80,11 @@ class MeshJobs:
             self.db.execute('PRAGMA secure_delete=ON')
             self.db.execute('CREATE TABLE IF NOT EXISTS meshes (key TEXT PRIMARY KEY, state TEXT NOT NULL)')
             self.db.execute('CREATE TABLE IF NOT EXISTS files (key TEXT, part INTEGER, data TEXT, PRIMARY KEY(key,part))')
+            self.db.execute('CREATE TABLE IF NOT EXISTS mesh_setup (verified TEXT)')
             empty = not self.db.execute('SELECT 1 FROM meshes LIMIT 1').fetchone()
             self.cipher = EngineeringCipher.records(self.db, create=empty)
+            verified = self.db.execute('SELECT verified FROM mesh_setup').fetchone()
+            self.qualified = self.cipher.decrypt('mesh-setup', verified[0]) if verified else None
             for key, value in self.db.execute('SELECT key,state FROM meshes ORDER BY rowid'):
                 self.jobs[key] = json.loads(self.cipher.decrypt('mesh-state:' + key, value))
             worker = PhysicalStateCall(getattr(runtime, 'gateway_service', None), self._worker)
@@ -95,7 +103,7 @@ class MeshJobs:
         return Path(runtime.GATEWAY_JOB_DB_PATH).with_name('gateway-3d.sqlite')
 
     def models(self):
-        return capabilities(self.adapter)
+        return capabilities(self.adapter, self.qualified)
 
     def stop(self):
         with self.lock:
@@ -108,7 +116,13 @@ class MeshJobs:
         """Inputs are replaced by the result or deleted atomically with terminal state."""
         key = job['key']
         encrypted = self.cipher.encrypt('mesh-state:' + key, json.dumps(job, allow_nan=False))
+        smoke = job['operation'] == 'smoke'
+        verified = job['setup'] if smoke and job['status'] == 'completed' else None
         with self.db:
+            if smoke:
+                self.db.execute('DELETE FROM mesh_setup')
+                if verified:
+                    self.db.execute('INSERT INTO mesh_setup VALUES (?)', (self.cipher.encrypt('mesh-setup', verified),))
             self.db.execute('INSERT INTO meshes VALUES (?,?) ON CONFLICT(key) DO UPDATE SET state=excluded.state',
                             (key, encrypted))
             if job['status'] in TERMINAL:
@@ -119,6 +133,9 @@ class MeshJobs:
                     chunk = base64.b64encode(data[offset:offset + MIB]).decode('ascii')
                     payload = self.cipher.encrypt(f'mesh-{kind}:{key}:{offset}', chunk)
                     self.db.execute('INSERT INTO files VALUES (?,?,?)', (key, offset, payload))
+
+        if smoke:
+            self.qualified = verified
 
     def _file(self, job, kind, receipt):
         key = job['key']
@@ -150,6 +167,21 @@ class MeshJobs:
         key = fingerprint([owner, body['id']])
         receipt = dict(bytes=len(source), sha256=hashlib.sha256(source).hexdigest())
         digest = fingerprint([op, options, receipt])
+        setup = None
+        if op in ('generate', 'smoke'):
+            with self.lock:
+                self._purge()
+                previous = self.jobs.get(key)
+                if previous:
+                    require(previous['digest'] == digest, 'This ID belongs to a different 3D request.', 409, 'MESH_JOB_CONFLICT')
+                    return self._report(previous)
+            port = local_port()
+            try:
+                with closing(self.adapter(port)) as client:
+                    client.discover()
+                    setup = client.setup
+            except httpx.HTTPError:
+                raise ImageError(OFFLINE, 503) from None
         with self.lock:
             self._purge()
             previous = self.jobs.get(key)
@@ -166,8 +198,12 @@ class MeshJobs:
             job = dict(id=body['id'], operation=op, key=key, owner=owner, digest=digest, source=receipt,
                        options=options, status='queued', progress=0, created=time.time(), cancelled=False,
                        message='Waiting for a local rendering slot', artifacts=[], metadata={})
+            if op == 'smoke':
+                require(not any(j['operation'] == 'smoke' for j in active), 'A local GPU test is already running.', 409)
             if op == 'generate':
-                job.update(promptId=str(uuid.uuid4()), port=local_port())
+                require(self.qualified == setup, TEST_REQUIRED, 409, 'MESH_TEST_REQUIRED')
+            if setup:
+                job.update(promptId=str(uuid.uuid4()), port=port, setup=setup)
             self._save(job, source)
             self.jobs[key] = job
             self.lock.notify_all()
@@ -239,7 +275,7 @@ class MeshJobs:
             except Exception:
                 message = 'Could not complete this 3D job. Check local memory, software and storage.'
             state = 'failed'
-            if job['status'] == 'running' and job['operation'] == 'generate':
+            if job['status'] == 'running' and job['operation'] in ('generate', 'smoke'):
                 try:
                     require(local_port() == job['port'], '3D server changed.', 409)
                     with closing(self.adapter(job['port'])) as client:
@@ -250,7 +286,7 @@ class MeshJobs:
             self._finish(job, state, message)
 
     def _process(self, job):
-        generate = job['operation'] == 'generate'
+        generate = job['operation'] in ('generate', 'smoke')
 
         def cancelled():
             return self.closing or job['cancelled']
@@ -280,6 +316,8 @@ class MeshJobs:
             with self.lock:
                 source = self._file(job, 'source', job['source']) if job['status'] == 'queued' else None
             if generate:
+                if job['operation'] == 'generate' and job['status'] == 'queued':
+                    require(self.qualified and job.get('setup') == self.qualified, TEST_REQUIRED, 409)
                 with closing(self.adapter(job['port'])) as client:
                     result = client.generate(job, base64.b64encode(source).decode('ascii') if source else None, verify, publish)
             else:
@@ -287,6 +325,9 @@ class MeshJobs:
                 result = self.renderer(source, job['operation'], job['options'],
                                        lambda: cancelled() or not self.authorized(job['owner']))
             verify()
-            self._finish(job, 'completed', '3D job completed on this PC', result)
+            message = '3D job completed on this PC'
+            if job['operation'] == 'smoke':
+                message = 'Local GPU test passed. Refresh engines to enable generation.'
+            self._finish(job, 'completed', message, result)
         finally:
             self.scheduler.release(ticket)

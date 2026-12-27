@@ -24,7 +24,7 @@ Private and temporary chats allow local viewing only. Their session library is s
 
 ## 2. Create with OpenRouter on Android
 
-Use a normal chat. Select **Create → OpenRouter** and choose an enabled Global profile. Model discovery checks the current account for `tencent/hy-3d-3.6`, GLB support, face range, optional PBR and available pricing. It sends no asset for generation.
+Use a normal chat. Select **Create → OpenRouter** to opt in for this form and choose an enabled Global profile. Tap **OpenRouter on** to switch it off. Closing the form or choosing Gateway clears the choice. Model discovery checks the current account for `tencent/hy-3d-3.6`, GLB support, face range, optional PBR and available pricing. It sends no asset for generation.
 
 - **Text** — Describe a single object in up to 1,024 characters. For example, “A glazed blue ceramic mug with a wide handle and a plain cream interior.”
 - **Images** — Add front, back, left and right references in that order, keeping the subject and proportions consistent. With pictures attached, the text field names the asset locally. To use only a description, remove the photos. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
@@ -55,6 +55,16 @@ Use matching Android and Windows Gateway builds containing 3D Studio. Start Gate
 The [alternative vision encoder](https://huggingface.co/Comfy-Org/Pixal3D/tree/main/clip_vision) is `dino_v3_L_naf_fp32.safetensors`. Install one encoder. Gateway submits its own fixed TRELLIS.2 graph, so the Pixal3D diffusion checkpoint in [ComfyUI’s combined tutorial](https://docs.comfy.org/tutorials/3d/trellis2) is unnecessary here. Review each model's terms, including the [DINOv3 licence](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md), before redistribution.
 
 For a different port, set the Windows user environment variable `NEXUS_COMFYUI_URL` to the full loopback address, for example `http://127.0.0.1:8190`. The running server must use the same port. Restart the Gateway supervisor after environment changes. Remote endpoints, authentication details in URLs and extra URL paths are rejected.
+
+### Run the local GPU test
+
+Discovery checks for a GPU, the named model files and essential nodes. Generation from your own PNG stays disabled until an authorized user explicitly runs a test on that Gateway. Blender tools work independently.
+
+1. On Android open **Create**, choose **Check Gateway**, select the PC if prompted, then choose **Run local GPU test**. On Windows choose **GPU test · sample mug** under **Tool**, press **Run local GPU test** and confirm. Run the test once on either device.
+2. Gateway sends its built-in drawing of a blue mug to local ComfyUI. This test uses no personal photo and no OpenRouter credits. It runs the actual shape, texture and export stages with a 3,000-face target, 512 px textures and seed 42. Allow several minutes and keep the PC awake.
+3. On Windows choose **Refresh engines and jobs** to check progress. On Android wait for the test to finish or resume tracking. The sample GLB is available like any other result. Gateway checks the exported mesh and embedded textures before enabling **PNG → textured GLB**. Refresh the other device to see the change.
+
+The encrypted test result is shared by the Gateway installation and survives restarts and normal job expiry. Personal job lists stay separate. The check covers the reported GPU and VRAM capacity, local port, reported software versions and startup arguments, selected encoder and generation workflow. Gateway cannot detect a weight replacement that keeps the same filename. Run the test again after changing files or drivers. A new test suspends photo generation until it passes. If it fails or is cancelled, inspect the job message, free GPU memory, check the model folders and rerun. A successful small test cannot guarantee enough memory for every photo or texture size.
 
 ### Run the first generation
 

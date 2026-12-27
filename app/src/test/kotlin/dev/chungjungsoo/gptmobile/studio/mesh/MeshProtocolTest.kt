@@ -86,7 +86,7 @@ class MeshProtocolTest {
     fun everyLocalOperationHasAnArtifactAndOnlySendsItsOwnOptions() {
         assertEquals(meshOps.keys, meshExtensions.keys)
         val opts = MeshOptions(texture = 2048, device = "gpu", frames = 8, samples = 4)
-        meshOps.keys.forEach { operation ->
+        meshOps.keys.filterNot { it == "smoke" }.forEach { operation ->
             val request = row.copy(engine = local, operation = operation, refs = 1, options = opts).payload(listOf("bytes"))
             assertEquals(row.id, request.str("id"))
             assertEquals(operation, request.str("operation"))
@@ -102,6 +102,17 @@ class MeshProtocolTest {
                 else -> assertTrue(options.isEmpty())
             }
         }
+    }
+
+    @Test
+    fun gpuQualificationNeverSendsTheUserInput() {
+        val caps = discoverMesh(doc("""{"operations":["smoke","render"],"models":[{"id":"trellis","message":"Test GPU"}]}"""), "pc", "pair", "Gateway", false)
+        assertEquals("Test GPU", caps.setup)
+        val sample = row.copy(engine = caps, operation = "smoke")
+        assertEquals(setOf("id", "operation"), sample.payload(emptyList()).keys)
+        assertThrows(IllegalArgumentException::class.java) { sample.copy(refs = 1).payload(listOf("user input")) }
+        assertThrows(IllegalArgumentException::class.java) { row.copy(engine = caps, refs = 1).payload(listOf("user input")) }
+        assertThrows(IllegalArgumentException::class.java) { sample.copy(engine = global).payload(emptyList()) }
     }
 
     @Test

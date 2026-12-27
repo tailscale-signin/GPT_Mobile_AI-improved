@@ -57,6 +57,7 @@ internal fun meshError(e: Exception): String = when (e) {
         401, 403 -> "Access denied. Check pairing, key, policy and region."
         402 -> "Insufficient OpenRouter credits."
         404, 405 -> "3D service or job unavailable. Check the selected Gateway version."
+        409 -> "Check the Gateway setup, available VRAM and local GPU test, then refresh."
         410 -> "Download expired."
         413 -> "Use a smaller input."
         429 -> "Rate limit reached. Try later."
@@ -188,6 +189,7 @@ class MeshManager @Inject constructor(
     internal suspend fun start(row: MeshRecord, inputs: List<MeshInput>) = withContext(Dispatchers.IO) {
         val engine = requireNotNull(row.engine)
         check(inputs.size == row.refs && row.refs <= 4)
+        if (row.operation == "smoke") require(!engine.cloud && inputs.isEmpty() && "smoke" in engine.operations)
         owner(row)
         val dir = library.directory(row.id)
         check(dir.mkdirs())
@@ -282,7 +284,7 @@ class MeshManager @Inject constructor(
                         require(name.matches(Regex("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,100}")))
                         client.exchange("$path/artifacts/$name") { streamArtifact(it, tmp, artifact) }
                         val meta = doc.obj("metadata")
-                        listOf("Windows Gateway", if (row.operation == "generate") "TRELLIS.2" else "Blender", meta.str("device").take(72), meta.str("renderer").take(64)).filter { it.isNotBlank() }.joinToString(" · ")
+                        listOf("Windows Gateway", if (row.operation in setOf("generate", "smoke")) "TRELLIS.2" else "Blender", meta.str("device").take(72), meta.str("renderer").take(64)).filter { it.isNotBlank() }.joinToString(" · ")
                     }
                     val facts = if (ext == "glb") inspectGlb(tmp).let { " · ${it.triangles} triangles · ${it.materials} materials" } else ""
                     owner(row)

@@ -23,7 +23,8 @@ public partial class MainWindow
         page.Children.Add(Ui.Card(tools, true));
         var settings = new StackPanel();
         var labels = new Dictionary<string, string> {
-            ["generate"] = "PNG → textured GLB", ["render"] = "Render a PNG", ["turntable"] = "Turntable · PNG frames in ZIP",
+            ["generate"] = "PNG → textured GLB", ["smoke"] = "GPU test · sample mug",
+            ["render"] = "Render a PNG", ["turntable"] = "Turntable · PNG frames in ZIP",
             ["lod"] = "Reduce triangles", ["remesh"] = "Retopologize", ["bake"] = "UV unwrap and bake",
             ["obj"] = "OBJ + materials in ZIP", ["fbx"] = "FBX", ["blend"] = "Blender project", ["stl"] = "STL",
             ["3mf"] = "3MF", ["usdz"] = "USDZ"
@@ -45,6 +46,9 @@ public partial class MainWindow
             size.IsEnabled = op is "generate" or "render" or "turntable" or "bake";
             device.IsEnabled = op is "render" or "turntable";
             frames.IsEnabled = op == "turntable";
+            var label = op == "smoke" ? "Run local GPU test" : "Choose file and run locally";
+            submit.Content = label;
+            AutomationProperties.SetName(submit, label);
             submit.IsEnabled = !busy && supported.Contains(op);
         }
         operation.SelectionChanged += (_, _) => Enable();
@@ -100,6 +104,20 @@ public partial class MainWindow
         Task Submit() => Execute(async () => {
             var op = Operation();
             if (!supported.Contains(op)) return;
+            if (op == "smoke")
+            {
+                var approved = MessageBox.Show(this,
+                    "Generate a textured sample mug on this PC using ComfyUI? This may take several minutes and uses GPU memory. No personal file is needed. A new test resets the previous result until it passes.",
+                    "Run local GPU test", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel);
+                if (approved != MessageBoxResult.OK || !Active()) return;
+                var testId = Guid.NewGuid().ToString("D");
+                await Call("gateway-3d-studio", new JsonObject { ["action"] = "submit", ["id"] = testId, ["operation"] = op });
+                if (!Active()) return;
+                supported.Remove("generate");
+                statusLine.Text = "GPU test queued. Refresh engines and jobs to check progress and enable generation when it passes.";
+                await LoadJobs(testId);
+                return;
+            }
             var picker = new OpenFileDialog { CheckFileExists = true, Multiselect = false,
                 Filter = op == "generate" ? "Reference PNG|*.png" : "Binary glTF|*.glb" };
             if (picker.ShowDialog(this) != true || !Active()) return;

@@ -41,6 +41,37 @@ class GatewayWebFiltersTest {
     }
 
     @Test
+    fun gatewayRoutesUseLegacyMetadataOnlyWhenTheTopLevelKeyIsAbsent() {
+        val json = Json {
+            coerceInputValues = true
+            isLenient = true
+        }
+        val filter = GatewayWebFilters(safeSearch = "STRICT", language = "fr-CA")
+        val routes = features.getValue("web_filter_routes_v1")
+        fun negotiate(document: String) = filter.negotiated(json.decodeFromString<GatewayCapabilities>(document).webFilterCapabilities)
+        val legacy = requireNotNull(negotiate("""{"features":$features}"""))
+        assertEquals(JsonPrimitive(true), legacy["allowSearch"])
+        assertEquals(legacy, negotiate("""{"features":{"web_filters_v1":true,"web_filter_routes_v1":[]},"web_filter_routes_v1":$routes}"""))
+        for (invalid in listOf(
+            "null",
+            "false",
+            "{}",
+            "[]",
+            """[{"safeSearch":["MODERATE"]}]""",
+            """[{"safeSearch":["STRICT"],"language":true,"languageValues":"fr-CA"}]"""
+        )) {
+            assertThrows(GatewayCapabilityDiscoveryException::class.java) {
+                negotiate("""{"features":$features,"web_filter_routes_v1":$invalid}""")
+            }
+        }
+        for (flag in listOf("{}", """{"web_filters_v1":false}""", """{"web_filters_v1":"true"}""")) {
+            assertThrows(GatewayCapabilityDiscoveryException::class.java) {
+                negotiate("""{"features":$flag,"web_filter_routes_v1":$routes}""")
+            }
+        }
+    }
+
+    @Test
     fun oldHostsKeepPlainSearchButNeverReceiveRestrictedSearches() {
         assertNull(GatewayWebFilters().negotiated(emptyMap()))
         for (filter in listOf(

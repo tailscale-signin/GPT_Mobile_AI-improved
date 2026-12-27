@@ -36,8 +36,10 @@ internal data class GatewayWebFilters(
         val route = value as? JsonObject ?: return false
         val price = (route["maxCostMicrousd"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
         fun accepts(key: String, option: String?): Boolean {
-            val choices = route[key + "Values"] as? JsonArray
-            return option == null || route[key] == JsonPrimitive(true) && (choices == null || JsonPrimitive(option) in choices)
+            val choices = route[key + "Values"]
+            return option == null ||
+                route[key] == JsonPrimitive(true) &&
+                (choices == null || choices is JsonArray && JsonPrimitive(option) in choices)
         }
         return JsonPrimitive(safeSearch) in (route["safeSearch"] as? JsonArray).orEmpty() &&
             accepts("language", language) &&

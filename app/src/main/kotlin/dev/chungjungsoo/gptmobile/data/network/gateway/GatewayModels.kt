@@ -91,11 +91,15 @@ data class GatewayCapabilities(
     val build: kotlinx.serialization.json.JsonObject? = null,
     @SerialName("gateway_id") val gatewayId: String? = null,
     @SerialName("principal_id") val principalId: String? = null,
-    @SerialName("web_filter_routes_v1") val webFilterRoutes: kotlinx.serialization.json.JsonElement? = null
+    @SerialName("web_filter_routes_v1") val webFilterRoutes: kotlinx.serialization.json.JsonElement? = features["web_filter_routes_v1"]
 ) {
-    // Read legacy mixed responses too. Route metadata never grants a feature.
+    // Only an absent key may inherit legacy routes. Explicit null revokes any stale nested copy.
     internal val webFilterCapabilities: Map<String, kotlinx.serialization.json.JsonElement>
-        get() = webFilterRoutes?.let { features + ("web_filter_routes_v1" to it) } ?: features
+        get() = when {
+            webFilterRoutes === features["web_filter_routes_v1"] -> features
+            webFilterRoutes == null -> features - "web_filter_routes_v1"
+            else -> features + ("web_filter_routes_v1" to webFilterRoutes)
+        }
 
     val supportsKeyFreeConnection: Boolean
         get() = contractVersion == 1 &&

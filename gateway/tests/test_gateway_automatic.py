@@ -36,6 +36,22 @@ class AutomaticTests(unittest.TestCase):
                      'GATEWAY_EXCLUSIVE_READ_TOOLS', 'WEB_INTELLIGENCE_SEARXNG'):
             os.environ.pop(name, None)
 
+    def test_web_routes_are_separate_from_flags_and_only_discovered_for_eligible_callers(self):
+        base = dict(gateway_id='pc', contracts={}, features={'conversation_sync_v1': True})
+        routes = [{'safeSearch': ['STRICT']}]
+        runtime = object()
+        with patch('v14.web_discovery.filter_routes', return_value=routes) as discover:
+            owner = scoped_capabilities(base, OWNER, runtime)
+            self.assertTrue(owner['features']['web_filters_v1'])
+            self.assertNotIn('web_filter_routes_v1', owner['features'])
+            self.assertEqual(routes, owner['web_filter_routes_v1'])
+            self.assertEqual([], scoped_capabilities(base, SHARED, runtime)['web_filter_routes_v1'])
+            os.environ['GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE'] = '0'
+            self.assertEqual([], scoped_capabilities(base, OWNER, runtime)['web_filter_routes_v1'])
+            discover.assert_called_once_with(runtime)
+        self.assertNotIn('web_filter_routes_v1', base)
+        self.assertEqual({'conversation_sync_v1': True}, base['features'])
+
     def test_no_caller_state_leaks_into_shared_readiness(self):
         base = dict(gateway_id='pc', identityScope='shared-network', contracts={},
                     features={'conversation_sync_v1': True}, controlSettings={'pairing_required': True})

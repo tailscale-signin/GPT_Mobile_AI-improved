@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0e0de5a207f564aa1441c88f78e500d8bb7770ca4153de036dad59c50ed1b0d8",
+  "source_digest": "b5bff95317fa3aad9c517b18c9c4b22a0c4d487d7a93440497949091ac66af7d",
   "file_count": 4578,
-  "indexed_line_count": 814638,
+  "indexed_line_count": 814644,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -115,7 +115,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 60,
-      "indexed_line_count": 11031
+      "indexed_line_count": 11037
     },
     {
       "id": "network",
@@ -15291,8 +15291,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModels.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "8a97e0a0a0042e149a1591e692c118fd572195d39fb6fad67c2a900ed5b6c7db",
-      "indexed_lines": 196
+      "sha256": "0cc6156b90358beea9cd4b93a256c80aaa9cec6e979dc8854bd90fbcc191007a",
+      "indexed_lines": 200
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayNetworkRecoveryMonitor.kt",
@@ -15410,8 +15410,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayWebFilters.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "e93693b52755c42bf0dc2dacbf47904a2618e4af51048d23bf413614d80efe29",
-      "indexed_lines": 97
+      "sha256": "6e08f7a3a8ea14d42741e5726458613347725e5fafb7bd890241736ac9b7b97e",
+      "indexed_lines": 99
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/PairedMarketplaceSync.kt",

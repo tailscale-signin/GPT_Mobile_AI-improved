@@ -764,6 +764,11 @@ if [ "$EMULATOR_TEST_FAILURE" = research-windows ]; then
     *ResearchWindowsInstrumentedTest*) exit 67 ;;
   esac
 fi
+case "$EMULATOR_TEST_FAILURE:$*" in
+  research-chart:*ResearchReportInstrumentedTest*) exit 71 ;;
+  composer-controls:*ComposerControlsInstrumentedTest*) exit 72 ;;
+  chat-reply-interaction:*ChatReplyInteractionInstrumentedTest*) exit 73 ;;
+esac
 if [ "$EMULATOR_TEST_FAILURE" = composer-prediction ]; then
   case "$*" in
     *ComposerPredictionInstrumentedTest*) exit 70 ;;
@@ -928,6 +933,9 @@ esac
         for phase, test_class, status in (
             ('research-options', 'ResearchRunOptionsInstrumentedTest', 66),
             ('research-windows', 'ResearchWindowsInstrumentedTest', 67),
+            ('research-chart', 'ResearchReportInstrumentedTest', 71),
+            ('composer-controls', 'ComposerControlsInstrumentedTest', 72),
+            ('chat-reply-interaction', 'ChatReplyInteractionInstrumentedTest', 73),
             ('composer-prediction', 'ComposerPredictionInstrumentedTest', 70),
             ('reply-suggestions', 'ReplySuggestionsInstrumentedTest', 68),
             ('inference-origin', 'InferenceOriginInstrumentedTest', 69),

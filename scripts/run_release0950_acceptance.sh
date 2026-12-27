@@ -128,7 +128,7 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 research_options_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchWindowsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-windows-instrumentation.txt"
 research_windows_status=${PIPESTATUS[0]}
-timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#nativeChartKeepsAllViewsAndRespectsDisabledDownloads,dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#longPdfContainsMultipleRenderablePages dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-chart-instrumentation.txt"
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-chart-instrumentation.txt"
 research_chart_status=${PIPESTATUS[0]}
 # Require device receipts for suggestion lifecycle and inference diagnostics.
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerPredictionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-prediction-instrumentation.txt"
@@ -490,6 +490,7 @@ for test in ('privacyOffAndEveryVerificationStatusAllowSelectionAndDeselection',
 for test in ('dialogBlurSwitchActuallyFiltersTheBackground', 'stackedDialogSamplesItsVisibleParentInsteadOfOnlyTheActivity', 'settingsBackdropAndTypographyChangesKeepNavigationContentComposed', 'openingSettingsWhileHomeBlurStillDrawsDoesNotReplayLiveHomeLayers'):
     check_instrumentation(folder / 'glass-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest', test)
 for test in (
+    'composerAnchorRetainsMeasuredSizeWhenAnAncestorClipsIt',
     'explicitOverlayMatchesTheComposerAndOnlyOutsideTapCommits',
     'openingAndClosingWithoutAdjustmentKeepsInheritedModeAndNoSettingsDialog',
     'deselectionMovesBothControlsForOneSecondWithoutChangingTheDraft',
@@ -648,7 +649,13 @@ for test in (
     'researchTracksLiveThemeColoursTypographyAndButtonContrast',
 ):
     check_instrumentation(folder / 'research-windows-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchWindowsInstrumentedTest', test)
-for test in ('nativeChartKeepsAllViewsAndRespectsDisabledDownloads', 'longPdfContainsMultipleRenderablePages'):
+for test in (
+    'nativeChartKeepsAllViewsAndRespectsDisabledDownloads',
+    'diagramTableSourcesAndContinueWorkWithoutPrivateDownloads',
+    'recheckAndSeparateQuestionDoNotDispatchWhileChoosing',
+    'restoredVersionRequiresTheExactLinkedPublicationAndCurrentAccess',
+    'longPdfContainsMultipleRenderablePages',
+):
     check_instrumentation(folder / 'research-chart-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest', test)
 for test in (
     'physicalSpaceInsertsOnceAndSendStaysExplicit',

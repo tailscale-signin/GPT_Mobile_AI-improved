@@ -219,6 +219,10 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'interactive-response-instrumentation.txt': 'presentation/ui/chat/InteractiveResponseInstrumentedTest',
         'research-options-instrumentation.txt': 'presentation/ui/chat/ResearchRunOptionsInstrumentedTest',
         'research-windows-instrumentation.txt': 'presentation/ui/chat/ResearchWindowsInstrumentedTest',
+        'chat-reply-interaction-instrumentation.txt': 'presentation/ui/chat/ChatReplyInteractionInstrumentedTest',
+        'composer-controls-instrumentation.txt': 'presentation/ui/chat/ComposerControlsInstrumentedTest',
+        'memory-durability-instrumentation.txt': 'data/memory/MemoryDurabilityInstrumentedTest',
+        'startup-content-instrumentation.txt': 'presentation/ui/chat/ChatStartupContentInstrumentedTest',
         'research-chart-instrumentation.txt': 'presentation/ui/research/ResearchReportInstrumentedTest',
         'composer-prediction-instrumentation.txt': 'presentation/ui/chat/ComposerPredictionInstrumentedTest',
         'reply-suggestions-instrumentation.txt': 'presentation/ui/chat/ReplySuggestionsInstrumentedTest',
@@ -269,15 +273,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                 self.assertEqual('dev.chungjungsoo.gptmobile.' + source.replace('/', '.'), test_class)
                 self.assertTrue(declared)
                 self.assertEqual(len(required), len(set(required)), 'Duplicate required receipt')
-                if name == 'research-chart-instrumentation.txt':
-                    # This is the chart/PDF selection from the larger report suite.
-                    selected = ('nativeChartKeepsAllViewsAndRespectsDisabledDownloads', 'longPdfContainsMultipleRenderablePages')
-                    self.assertTrue(set(selected).issubset(declared))
-                    self.assertCountEqual(selected, required)
-                    selector = f"-e class {','.join(f'{test_class}#{method}' for method in selected)} "
-                    self.assertIn(selector, (self.root / 'scripts/run_release0950_acceptance.sh').read_text())
-                else:
-                    self.assertCountEqual(declared, required)
+                self.assertCountEqual(declared, required)
 
     @staticmethod
     def packets(test_class, methods, omitted=None, skipped=None):

@@ -4,6 +4,7 @@ import android.content.Context
 import dev.chungjungsoo.gptmobile.data.memory.v2.AndroidMemoryCipher
 import dev.chungjungsoo.gptmobile.data.memory.v2.MemoryCipher
 import dev.chungjungsoo.gptmobile.data.memory.v2.MemoryCipherContext
+import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -45,7 +46,8 @@ data class SavedResearchReport(
     val complete: Boolean = false,
     val parentId: String? = null,
     val unread: Boolean = false,
-    val effortPreset: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val effortPreset: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val sourceScope: ResearchContentScope? = null
 ) {
     val id: String get() = savedResearchReportId(chatId, rootWorkId, runId, messageId, receipt.revisionId)
 }
@@ -83,7 +85,8 @@ internal data class ResearchReportSummary(
     val complete: Boolean,
     val parentId: String?,
     val unread: Boolean,
-    val effortPreset: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val effortPreset: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val sourceScope: ResearchContentScope? = null
 )
 
 @Serializable
@@ -178,7 +181,8 @@ class ResearchReportLibrary internal constructor(private val directory: File, pr
             revision = maxOf(report.revision, (previous?.revision ?: 0L) + 1L),
             savedAtMillis = report.savedAtMillis, readable = readable, target = report.snapshot.targetSources,
             complete = report.complete && report.receipt.accepted && readable > 0,
-            parentId = previous?.id, unread = report.unread, effortPreset = report.effortPreset
+            parentId = previous?.id, unread = report.unread, effortPreset = report.effortPreset,
+            sourceScope = report.sourceScope
         )
         // A captured passage is self-contained. Drop transient provider and cache paths.
         val evidence = report.snapshot.copy(
@@ -228,7 +232,7 @@ class ResearchReportLibrary internal constructor(private val directory: File, pr
         val snapshot = requireNotNull(ResearchSnapshot.parse(body.snapshot))
         return SavedResearchReport(
             body.question, row.rootWorkId, row.chatId, row.runId, row.revision, snapshot, body.text, body.receipt,
-            row.savedAtMillis, body.messageId, row.topic, row.complete, row.parentId, row.unread, row.effortPreset
+            row.savedAtMillis, body.messageId, row.topic, row.complete, row.parentId, row.unread, row.effortPreset, row.sourceScope
         ).also { check(it.id == row.id) }
     }
 
@@ -340,6 +344,7 @@ internal fun settledResearchReport(
         snapshot = snapshot.copy(rootWorkId = task.rootWorkId, taskChatId = task.chatId, targetSources = task.targetSources),
         text = text, receipt = display, savedAtMillis = attempt.updatedAt, messageId = messageId,
         // The settlement assessment already checks fixed goals and adaptive coverage.
-        complete = accepted && display.accepted && snapshot.sources.any { it.readable }, unread = unread, effortPreset = task.effortPreset
+        complete = accepted && display.accepted && snapshot.sources.any { it.readable }, unread = unread, effortPreset = task.effortPreset,
+        sourceScope = ResearchContentScope.entries.singleOrNull { it.name == task.sourceScope }
     )
 }

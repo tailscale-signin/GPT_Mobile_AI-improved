@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.research
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.memory.v2.AesGcmMemoryCipher
+import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity
 import java.io.File
@@ -62,6 +63,27 @@ class ResearchReportLibraryTest {
         assertEquals(IntelligenceEffort.ULTRA, reopened.open(ultra.id)?.effortPreset)
         assertEquals(ultra.effortPreset, reopened.index().reports.single { it.id == ultra.id }.effortPreset)
         assertEquals(3L, reopened.open(ultra.id)?.revision)
+    }
+
+    @Test fun eachRevisionKeepsItsAcceptedScopeAcrossChatsWithoutInferringLegacyPermissions() = exercise { directory, library ->
+        val legacy = report("legacy")
+        assertTrue(library.retain(legacy, null) { true })
+        var parent = legacy.id
+        val revisions = ResearchContentScope.entries.mapIndexed { index, scope ->
+            val item = report(root = "scope-$index", chatId = 9 + index).copy(sourceScope = scope)
+            assertTrue(library.retain(item, parent) { true })
+            val expected = item.copy(parentId = parent)
+            parent = item.id
+            expected
+        }
+        val reopened = ResearchReportLibrary(directory, cipher)
+        assertNull(requireNotNull(reopened.open(legacy.id)).sourceScope)
+        for (expected in revisions) {
+            val actual = requireNotNull(reopened.open(expected.id))
+            assertEquals(expected.parentId, actual.parentId)
+            assertEquals(expected.sourceScope, actual.sourceScope)
+            assertEquals(expected.sourceScope, reopened.index().reports.single { it.id == expected.id }.sourceScope)
+        }
     }
 
     @Test fun linkedContinuationInheritsTopicAndDeletingOneRevisionDoesNotDamageTheOther() = exercise { directory, library ->
@@ -229,6 +251,14 @@ class ResearchReportLibraryTest {
         assertNull(save(terminal, text = "Other report"))
         assertNull(save(terminal.copy(attempt = terminal.attempt.copy(generation = 2L))))
         assertEquals(report.id, save(terminal)?.id)
+        assertNull(requireNotNull(save(terminal)).sourceScope)
+        fun withScope(value: String) = requireNotNull(save(terminal.copy(accepted = terminal.accepted.copy(sourceScope = value))))
+        assertNull(withScope("future-unknown").sourceScope)
+        for (scope in ResearchContentScope.entries) {
+            val saved = withScope(scope.name)
+            assertEquals(scope, saved.sourceScope)
+            assertEquals(report.id, saved.id)
+        }
         assertTrue(save(terminal)?.unread == true)
         assertFalse(requireNotNull(save(terminal)).complete)
     }

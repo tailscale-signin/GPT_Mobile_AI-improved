@@ -70,8 +70,6 @@ import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.minimumResearchMinutes
 import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.research.ResearchOutputFormat
-import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
-import dev.chungjungsoo.gptmobile.data.research.suggestResearchQuestions
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
@@ -177,26 +175,6 @@ internal fun ResearchEffortPicker(model: ChatViewModel) {
     )
 }
 
-/** Keep unchecked rows in the draft. Only selected questions cross the acceptance boundary. */
-internal data class ResearchReviewDraft(
-    val prompt: String,
-    val rows: List<String> = suggestResearchQuestions(prompt).map { it.text },
-    val excluded: Set<Int> = emptySet(),
-    val format: ResearchOutputFormat = ResearchOutputFormat.FULL_REPORT,
-    val open: Boolean = true
-) {
-    fun matchesQuestion(value: String): Boolean = value.trim() == prompt
-
-    val selected: List<ResearchQuestion> get() = rows.mapIndexedNotNull { i, text ->
-        if (i in excluded) null else ResearchQuestion("Q${i + 1}", text.trim())
-    }
-    val valid: Boolean get() = selected.let { questions ->
-        questions.isNotEmpty() &&
-            questions.all { it.text.length in 1..500 } &&
-            questions.distinctBy { it.text.lowercase() }.size == questions.size
-    }
-}
-
 /** Resolve the offered stop only for a new draft. An accepted run keeps its original effort. */
 internal fun MultiSearchResearchSelection.availableForReview(ultraEnabled: Boolean): MultiSearchResearchSelection {
     val current = effortPreset ?: return this
@@ -209,22 +187,8 @@ internal fun rememberResearchReview(chatId: Int, sensitive: Boolean) = rememberS
     chatId,
     sensitive,
     stateSaver = listSaver<ResearchReviewDraft?, String>(
-        save = { draft ->
-            if (sensitive || draft == null || draft.prompt.length > 12000) {
-                emptyList()
-            } else {
-                listOf(draft.prompt, draft.format.name, draft.open.toString(), draft.excluded.joinToString(",")) + draft.rows
-            }
-        },
-        restore = { values ->
-            ResearchReviewDraft(
-                prompt = values[0],
-                rows = values.drop(4),
-                format = ResearchOutputFormat.valueOf(values[1]),
-                open = values[2].toBoolean(),
-                excluded = values[3].split(",").mapNotNull { it.toIntOrNull() }.toSet()
-            )
-        }
+        save = { draft -> draft?.save(chatId, sensitive).orEmpty() },
+        restore = { values -> ResearchReviewDraft.restore(values, chatId, sensitive) }
     )
 ) { mutableStateOf<ResearchReviewDraft?>(null) }
 
@@ -259,6 +223,9 @@ private fun QuestionRows(draft: ResearchReviewDraft, change: (ResearchReviewDraf
             )
             IconButton({ focus.requestFocus() }, enabled = active) { Icon(Icons.Rounded.Edit, "Edit question ${index + 1}", Modifier.size(17.dp)) }
         }
+        draft.problem(index)?.let { reason ->
+            Text(reason, Modifier.padding(start = 12.dp, bottom = 8.dp).testTag("research_question_issue_$index"), style = MaterialTheme.typography.bodySmall, color = colors.error)
+        }
         HorizontalDivider(color = colors.outlineVariant)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -272,7 +239,7 @@ private fun QuestionRows(draft: ResearchReviewDraft, change: (ResearchReviewDraf
         }
         Text("${draft.selected.size} selected", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
-    if (!draft.valid) Text("Include at least one question. Each selected question must be filled in and distinct.", color = colors.error)
+    if (draft.selected.isEmpty()) Text("Select at least one question to start.", color = colors.error)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -353,7 +320,7 @@ internal fun ResearchPlanReview(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(shape = RoundedCornerShape(10.dp), color = colors.primaryContainer) {
-                        Text("Draft · No searches yet", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = colors.primary, style = type.labelMedium)
+                        Text(draft.sourceRevision?.let { "Recheck of version $it · No searches yet" } ?: "Draft · No searches yet", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = colors.primary, style = type.labelMedium)
                     }
                     Text("Questions to answer", Modifier.semantics { heading() }, style = type.headlineMedium)
                     Text("Edit the plan or remove a question before starting.", style = type.bodyMedium, color = colors.onSurfaceVariant)

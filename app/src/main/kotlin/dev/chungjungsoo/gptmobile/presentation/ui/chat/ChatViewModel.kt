@@ -475,6 +475,7 @@ class ChatViewModel @Inject constructor(
     )
 
     private val routeChatRoomId: Int = checkNotNull(savedStateHandle["chatRoomId"])
+    internal val researchReviewOwnerId: Int get() = routeChatRoomId
     val startupDestination: Boolean = routeChatRoomId == 0 && savedStateHandle.get<Boolean>("startup") == true
     private val chatRoomId: Int = if (startupDestination) savedStateHandle.get<Int>("startupChatRoomId")?.takeIf { it > 0 } ?: 0 else routeChatRoomId
 
@@ -1719,6 +1720,9 @@ class ChatViewModel @Inject constructor(
                     savedStateHandle["startupChatRoomId"] = created.id
                     updateDiagnosticPrivacy(created)
                     _chatRoom.value = created
+                    // Promote only the destination. The report still belongs to its original chat.
+                    pendingResearchContinuation = pendingResearchContinuation?.takeUnless { restrictedRecheck() }
+                        ?.allocated(current.id, created.id)
                 }
             }
         }
@@ -2034,6 +2038,7 @@ class ChatViewModel @Inject constructor(
         val next = nextMessageProfileUid.value
         val tools = _chatToolConfig.value
         val plan = approvedResearchPlan
+        val recheck = pendingResearchContinuation
         val web = _composerWebSearch.value
         val settings = featureSettings.value
         return {
@@ -2054,6 +2059,7 @@ class ChatViewModel @Inject constructor(
                 nextMessageProfileUid.value == next &&
                 _chatToolConfig.value == tools &&
                 plan == approvedResearchPlan &&
+                recheck == pendingResearchContinuation &&
                 web == _composerWebSearch.value &&
                 live.llamaReasoningModes == settings.llamaReasoningModes &&
                 live.profileReasoningPreferences == settings.profileReasoningPreferences &&
@@ -3602,6 +3608,61 @@ class ChatViewModel @Inject constructor(
             try {
                 val responses = _groupedMessages.value.assistantMessages.getOrNull(turn).orEmpty()
                 val deliveryRetry = record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RETRY_DELIVERY || (needsReview && responses.any { it.isCombinedSynthesis() })
+                val delivery = if (deliveryRetry) {
+                    val failed = record.receipts.lastOrNull {
+                        it.attemptId == record.attempt.attemptId &&
+                            it.generation == record.attempt.generation &&
+                            it.state == record.attempt.state
+                    }
+                    val runs = _agentRunsById.value
+                    val owners = responses.mapIndexedNotNull { index, message ->
+                        val run = message.currentRunId?.let(runs::get) ?: return@mapIndexedNotNull null
+                        if (run.chatId != record.accepted.chatId ||
+                            run.userMessageId != record.accepted.originatingUserMessageId ||
+                            run.assistantMessageId != message.id ||
+                            run.synthesisKey != null ||
+                            message.isCombinedSynthesis() ||
+                            run.profileUid != message.platformType ||
+                            run.profileUid !in record.accepted.participantUids ||
+                            run.status in setOf(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING)
+                        ) {
+                            return@mapIndexedNotNull null
+                        }
+                        ResearchWriter(index, run.runId, run.profileUid)
+                    }
+                    researchDeliveryRetry(
+                        synthesisPresent = responses.any { it.isCombinedSynthesis() },
+                        hasSynthesisOwner = responses.any { message ->
+                            val run = message.currentRunId?.let(runs::get)
+                            message.isCombinedSynthesis() &&
+                                run?.synthesisKey != null &&
+                                run.assistantMessageId == message.id &&
+                                run.chatId == record.accepted.chatId &&
+                                run.userMessageId == record.accepted.originatingUserMessageId
+                        },
+                        acceptedCombined = acceptedCombinedTurn(record.accepted.originatingUserMessageId) != null,
+                        combinedRoom = _chatRoom.value.conversationMode == ConversationMode.COMBINED,
+                        failedRunId = failed?.runId,
+                        failedProfileUid = failed?.profileUid,
+                        writers = owners
+                    )
+                } else {
+                    null
+                }
+                if (delivery == ResearchDeliveryRetry.Unavailable) {
+                    _attachmentNotice.value = "The original writer is unavailable. Reopen this conversation or restore the profile to retry. Saved evidence is retained."
+                    return@launch
+                }
+                if (delivery is ResearchDeliveryRetry.Direct) {
+                    // Advance only after the normal writer, provider, Gateway and ownership checks succeed.
+                    retryChat(
+                        turn,
+                        delivery.writer.index,
+                        dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING,
+                        expectedResearch = record
+                    )
+                    return@launch
+                }
                 val targets = responses.indices.filter { index ->
                     val response = responses[index]
                     response.platformType in record.accepted.participantUids && !response.isCombinedSynthesis() && response.currentRunId?.let { _agentRunsById.value[it]?.status } in setOf(AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.CANCELED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED)
@@ -3620,8 +3681,8 @@ class ChatViewModel @Inject constructor(
                 ) ?: return@launch
                 if (resumed.attempt.generation != record.attempt.generation + 1 || resumed.attempt.state.terminal) return@launch
                 when {
-                    deliveryRetry && responses.any { it.isCombinedSynthesis() } -> retryCombinedMerge(turn)
-                    deliveryRetry -> combineAvailableResults(record.accepted.originatingUserMessageId)
+                    delivery == ResearchDeliveryRetry.RetrySynthesis -> retryCombinedMerge(turn)
+                    delivery == ResearchDeliveryRetry.Combine -> combineAvailableResults(record.accepted.originatingUserMessageId)
                     targets.isEmpty() || record.attempt.state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED -> regenerateWithSelectedPrimary(turn)
                     else -> targets.forEach { retryChat(turn, it, dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE) }
                 }
@@ -4019,23 +4080,32 @@ class ChatViewModel @Inject constructor(
         if (report.receipt.matchesRevision(report.text)) startNewResearchQuestion()
     }
 
-    private var pendingResearchContinuation: dev.chungjungsoo.gptmobile.data.model.ResearchContinuation? =
-        savedStateHandle.get<String>("pendingResearchContinuation")?.let { saved ->
-            runCatching { kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.ResearchContinuation>(saved) }.getOrNull()
-        }
+    private fun restrictedRecheck() = _chatRoom.value.isTemporary ||
+        localExtractionOnly() ||
+        dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+
+    private var pendingResearchContinuation: PendingResearchRecheck? =
+        savedStateHandle.get<String>("pendingResearchContinuation")?.let(PendingResearchRecheck::restore)
         set(value) {
             field = value
-            val room = _chatRoom.value
-            if (value == null || room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled || dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()) {
+            if (value == null || restrictedRecheck()) {
                 savedStateHandle.remove<String>("pendingResearchContinuation")
             } else {
                 savedStateHandle["pendingResearchContinuation"] = kotlinx.serialization.json.Json.encodeToString(value)
             }
         }
 
-    // A saved continuation only applies to its original brief, even after process restoration.
-    private fun continuationFor(text: String) = pendingResearchContinuation?.takeIf {
-        it.chatId == _chatRoom.value.id && it.questionDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(text.trim())
+    private fun recheckFor(text: String) = pendingResearchContinuation?.takeIf {
+        it.matches(_chatRoom.value.id, text, restrictedRecheck())
+    }
+
+    private fun continuationFor(text: String) = recheckFor(text)?.origin
+
+    internal fun reviewResearchDraft(prompt: String, existing: ResearchReviewDraft?): ResearchReviewDraft {
+        val recheck = recheckFor(prompt)
+        if (recheck == null) pendingResearchContinuation = null
+        return existing?.takeIf { it.matchesQuestion(prompt) && it.sourceReportId == recheck?.origin?.reportId }?.copy(open = true)
+            ?: recheck?.draft(prompt) ?: ResearchReviewDraft(prompt)
     }
 
     internal suspend fun loadResearchReport(rootWorkId: String): dev.chungjungsoo.gptmobile.data.research.SavedResearchReport? {
@@ -4058,6 +4128,7 @@ class ChatViewModel @Inject constructor(
         val draft = question.text.toString()
         val reason = when {
             prompt.isBlank() || report != null && !report.receipt.matchesRevision(report.text) -> "This saved report is unavailable."
+            report != null && restrictedRecheck() -> "Open a regular Research chat to recheck a saved report."
             isGenerationBusy() || _sendPreparation.value.isNotEmpty() -> "Finish the current task before continuing a report."
             draft.isNotBlank() && draft.trim() != prompt.trim() || _selectedAttachments.value.isNotEmpty() -> "Save or clear your draft before continuing a report."
             current.github != null || room.conversationMode == ConversationMode.GATEWAY -> "Open Research to continue this report."
@@ -4082,14 +4153,22 @@ class ChatViewModel @Inject constructor(
         cancelResearchEffort()
         approvedResearchPlan = null
         val level = (restored ?: base.effortPreset ?: IntelligenceEffort.BALANCED).availableWhen(ultraEnabled)
-        val selection = base.withEffortPreset(level).copy(continuation = null)
+        val selection = base.withEffortPreset(level).copy(scope = report?.sourceScope ?: base.scope, continuation = null)
         setConversationResearch(selection)
-        pendingResearchContinuation = report?.let {
-            dev.chungjungsoo.gptmobile.data.model.ResearchContinuation(
-                it.id,
-                it.chatId,
-                it.rootWorkId,
-                dev.chungjungsoo.gptmobile.data.research.researchHash(prompt.trim())
+        pendingResearchContinuation = report?.let { saved ->
+            val original = saved.snapshot.reviewedFormat?.let { format ->
+                runCatching { ReviewedResearchPlan.approve(prompt, saved.snapshot.questionPlan, format.label) }.getOrNull()
+            }
+            PendingResearchRecheck(
+                origin = dev.chungjungsoo.gptmobile.data.model.ResearchContinuation(
+                    saved.id,
+                    saved.chatId,
+                    saved.rootWorkId,
+                    dev.chungjungsoo.gptmobile.data.research.researchHash(prompt.trim())
+                ),
+                destinationChatId = room.id,
+                revision = saved.revision,
+                reviewed = original
             )
         }
         question.edit { replace(0, length, prompt) }
@@ -5278,7 +5357,13 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun retryChat(turnIndex: Int, platformIndex: Int, requestedRecovery: dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction?, answeredDecision: Boolean = false) {
+    private fun retryChat(
+        turnIndex: Int,
+        platformIndex: Int,
+        requestedRecovery: dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction?,
+        answeredDecision: Boolean = false,
+        expectedResearch: dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord? = null
+    ) {
         val currentAssistantMessage = _groupedMessages.value.assistantMessages
             .getOrNull(turnIndex)
             ?.getOrNull(platformIndex)
@@ -5355,7 +5440,7 @@ class ChatViewModel @Inject constructor(
             _attachmentNotice.value = "The original AI profile is unavailable. Restore it in profile settings to resume this task."
             return
         }
-        val restoreOriginalModel = interruptedResponse || answeredDecision
+        val restoreOriginalModel = interruptedResponse || answeredDecision || expectedResearch != null
         if (restoreOriginalModel && previousRun != null && platform.compatibleType.name != previousRun.providerSnapshot) {
             _attachmentNotice.value = "The original profile now uses a different provider. Restore the saved provider before resuming this task."
             return
@@ -5451,9 +5536,34 @@ class ChatViewModel @Inject constructor(
                         ) {
                             "Use Jobs to confirm the original gateway request, or send a follow-up in its saved conversation. Retry cannot replace that accepted command."
                         }
-                        recovery?.let { saved ->
-                            researchSessionStore?.execution(saved.rootWorkId, !_chatRoom.value.isTemporary)?.takeIf { it.accepted.targetSources > 0 && it.attempt.state.terminal }?.let {
-                                researchSessionStore.resumeExecution(saved.rootWorkId, "profile-retry:${it.attempt.attemptId}", !_chatRoom.value.isTemporary)
+                        if (expectedResearch != null) {
+                            val original = expectedResearch.accepted
+                            val persistent = !_chatRoom.value.isTemporary
+                            val previous = expectedResearch.attempt
+                            val liveResponse = _groupedMessages.value.assistantMessages.getOrNull(turnIndex)?.getOrNull(platformIndex)
+                            check(
+                                original.chatId == _chatRoom.value.id &&
+                                    original.originatingUserMessageId == userMessage.id &&
+                                    recovery?.rootWorkId == original.rootWorkId &&
+                                    previousRun != null &&
+                                    liveResponse?.currentRunId == previousRun.runId &&
+                                    liveResponse.id == currentAssistantMessage.id &&
+                                    researchSessionStore?.execution(original.rootWorkId, persistent)?.attempt == previous
+                            ) { "This research attempt changed. Reopen the latest attempt to retry writing." }
+                            val resumed = researchSessionStore?.resumeExecution(
+                                original.rootWorkId,
+                                "profile-retry:${previous.attemptId}",
+                                persistent,
+                                expectedAttempt = previous
+                            )
+                            check(resumed != null && resumed.attempt.generation == previous.generation + 1 && !resumed.attempt.state.terminal) {
+                                "This research attempt could not resume. Your evidence is retained."
+                            }
+                        } else {
+                            recovery?.let { saved ->
+                                researchSessionStore?.execution(saved.rootWorkId, !_chatRoom.value.isTemporary)?.takeIf { it.accepted.targetSources > 0 && it.attempt.state.terminal }?.let {
+                                    researchSessionStore.resumeExecution(saved.rootWorkId, "profile-retry:${it.attempt.attemptId}", !_chatRoom.value.isTemporary)
+                                }
                             }
                         }
                         if (accepted?.context?.requested?.singlePass == true && previousRun != null) {

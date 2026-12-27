@@ -186,6 +186,12 @@
     "Maps companion qualification"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptDao.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchDeliveryRetry.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReviewState.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/DurableExecutionIntegrationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/PendingPromptContinuationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchDeliveryRetryTest.kt",
     ".github/workflows/document-companion.yml",
     ".github/workflows/image-companion.yml",
     ".github/workflows/maps-companion.yml",

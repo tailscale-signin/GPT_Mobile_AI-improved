@@ -13,7 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -26,6 +28,8 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchNextAction
 import dev.chungjungsoo.gptmobile.data.research.ResearchSession
 import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Renders the durable attempt before a source session or a provider request exists. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -60,16 +64,11 @@ internal fun ResearchAttemptProgressCard(
     val sessions = remember(sourceSessions, execution.accepted) {
         sourceSessions.filter(execution.accepted::ownsSession)
     }
-    val collected = remember(sessions) {
-        sessions.maxByOrNull { it.snapshot.updatedAt }?.snapshot?.copy(
-            sources = sessions.flatMap { it.snapshot.sources },
-            claims = sessions.flatMap { it.snapshot.claims }
-        )
-    }
+    val sources = remember(sessions) { sessions.flatMap { it.snapshot.sources } }
     // The durable count applies the accepted eligibility policy across all contributors.
     // Before its first receipt, restored sessions may already contain readable captures.
-    val readable = remember(collected, attempt.evidenceRevision, attempt.readableSources) {
-        if (attempt.evidenceRevision != null || collected == null) attempt.readableSources else collected.sources.readableWorkCount()
+    val readable = remember(sessions, attempt.evidenceRevision, attempt.readableSources) {
+        if (attempt.evidenceRevision != null || sessions.isEmpty()) attempt.readableSources else sources.readableWorkCount()
     }
     val acceptedPolicy = remember(execution.accepted.researchIntelligencePolicyJson) {
         execution.accepted.researchIntelligencePolicyJson?.let { runCatching { ResearchIntelligencePolicy.decode(it) }.getOrNull() }
@@ -133,19 +132,29 @@ internal fun ResearchAttemptProgressCard(
                 target = execution.accepted.targetSources,
                 active = live,
                 paused = paused,
-                sources = collected?.sources.orEmpty(),
+                sources = sources,
                 policy = acceptedPolicy,
                 adaptive = acceptedPolicy?.takeIf { it.enabled }?.automaticEffortFor(execution.accepted.taskText) != null
             )
             if (paused && live) Text("Current requests can finish. The time limit still applies.", style = MaterialTheme.typography.bodySmall)
-            if (collected != null) {
-                val counts = remember(collected) { researchProgressCounts(collected) }
-                if (counts.reviewedClaims > 0) {
-                    val label = if (counts.reviewedClaims == 1) "claim" else "claims"
-                    Text("${counts.reviewedClaims} $label checked · ${counts.independentClaims} independently reviewed", style = MaterialTheme.typography.bodySmall)
+            if (sessions.isNotEmpty()) {
+                // Drop the previous finding immediately on a scope, policy or capture change.
+                key(execution.accepted, sessions, acceptedPolicy) {
+                    val compact by produceState<CompactResearchEvidence?>(null) {
+                        value = withContext(Dispatchers.Default) {
+                            compactResearchEvidence(execution.accepted, sessions, acceptedPolicy?.takeIf { it.enabled })
+                        }
+                    }
+                    compact?.let { evidence ->
+                        val counts = evidence.counts
+                        if (counts.reviewedClaims > 0) {
+                            val label = if (counts.reviewedClaims == 1) "claim" else "claims"
+                            Text("${counts.reviewedClaims} $label checked · ${counts.independentClaims} independently reviewed", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (live) evidence.finding?.let { ResearchFindingPreview(it) }
+                        if (debugMode) Text(counts.summary, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                if (live) ResearchFindingPreview(collected)
-                if (debugMode) Text(counts.summary, style = MaterialTheme.typography.bodySmall)
             }
             acceptedPolicy?.takeIf { it.enabled }?.let { policy ->
                 policy.automaticEffortFor(execution.accepted.taskText)?.let { effort ->
@@ -223,6 +232,11 @@ internal fun ResearchAttemptProgressCard(
 @Composable
 internal fun ResearchFindingPreview(snapshot: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot) {
     val finding = remember(snapshot.sources, snapshot.claims, snapshot.questionPlan) { latestResearchFinding(snapshot) } ?: return
+    ResearchFindingPreview(finding)
+}
+
+@Composable
+private fun ResearchFindingPreview(finding: String) {
     PublicActivitySummary(
         text = "Supported finding: $finding",
         animateEntry = true,

@@ -88,8 +88,16 @@ internal fun projectResearchRunEvidence(
     policy: ResearchIntelligencePolicy?
 ): ResearchRunEvidence {
     val snapshots = sessions.filter(accepted::ownsSession).map { it.snapshot }.sortedByDescending { it.updatedAt }
-    val plan = snapshots.filter { it.questionPlan.isNotEmpty() }.maxByOrNull { it.questionScopeRevision }
-    val questions = plan?.questionPlan ?: accepted.reviewedPlan?.questions.orEmpty().map { ResearchQuestion(it.id, it.text) }
+    val reviewed = accepted.reviewedPlan?.questions?.associate { it.id to it.text }
+    // A newer contributor cannot replace the approved questions by reusing their IDs.
+    // Only an explicit saved scope revision can narrow the original plan.
+    val plan = snapshots.filter { snapshot ->
+        val rows = snapshot.questionPlan
+        rows.isNotEmpty() &&
+            rows.distinctBy { it.id }.size == rows.size &&
+            (reviewed == null || rows.all { reviewed[it.id] == it.text } && (snapshot.questionScopeRevision > 0 || rows.size == reviewed.size))
+    }.maxByOrNull { it.questionScopeRevision }
+    val questions = plan?.questionPlan ?: reviewed.orEmpty().map { ResearchQuestion(it.key, it.value) }
     val covered = mutableSetOf<String>()
     val awaitingReview = mutableSetOf<String>()
     val metadata = mutableSetOf<String>()
@@ -121,4 +129,31 @@ internal fun projectResearchRunEvidence(
         finding,
         snapshots.flatMap { it.sources }.sortedByDescending { it.retrievedAt }
     )
+}
+
+internal data class CompactResearchEvidence(val counts: ResearchProgressCounts, val finding: String?)
+
+/** Resolve the same finding as the monitor. Bind every claim locally before combining counters. */
+internal fun compactResearchEvidence(
+    accepted: AcceptedResearchTask,
+    sessions: List<ResearchSession>,
+    policy: ResearchIntelligencePolicy?
+): CompactResearchEvidence? {
+    val owned = sessions.filter(accepted::ownsSession)
+    val first = owned.firstOrNull()?.snapshot ?: return null
+    val evidence = projectResearchRunEvidence(accepted, owned, policy)
+    val questions = evidence.questions.associate { it.id to it.text }
+    val bound = owned.flatMap { session ->
+        val local = session.snapshot
+        val localQuestions = local.questionPlan.associate { it.id to it.text }
+        val captures = local.sources.groupBy { it.id }
+        local.claims.filter { claim ->
+            val question = questions[claim.questionId]
+            question != null &&
+                localQuestions[claim.questionId] == question &&
+                captures[claim.sourceId].orEmpty().any { it.readable && researchClaimMatchesCapture(claim, it) }
+        }
+    }
+    val counts = researchProgressCounts(first.copy(sources = evidence.sources, claims = bound))
+    return CompactResearchEvidence(counts, evidence.finding?.first?.text?.take(400))
 }

@@ -873,6 +873,9 @@ class DurablePromptQueue @Inject constructor(
 
     suspend fun edit(expected: PendingPrompt, text: String) = withContext(Dispatchers.Default) {
         val payload = expected.details()
+        require(!QueueManagementPolicy.hasBoundResearch(payload)) {
+            "Remove the queued request and review the revised question in Research before sending it again."
+        }
         require(text.isNotBlank() || payload.attachments.isNotEmpty()) { "Add a message or keep an attachment before saving." }
         require(payload.gatewayHandoff == null || dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(text) == null) {
             "Use the original task’s recovery controls to resume a Gateway job."

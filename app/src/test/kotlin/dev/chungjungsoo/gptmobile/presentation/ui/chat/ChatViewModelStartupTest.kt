@@ -67,7 +67,11 @@ import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
 import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
+import dev.chungjungsoo.gptmobile.data.research.ResearchOutputFormat
+import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
+import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
+import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
 import io.mockk.clearMocks
@@ -450,18 +454,7 @@ class ChatViewModelStartupTest {
             model.startupSelection.first { it.ready }
         }
         model.chooseStartupMode(dev.chungjungsoo.gptmobile.data.model.NewChatType.RESEARCH)
-        val report = dev.chungjungsoo.gptmobile.data.research.SavedResearchReport(
-            "Compare the memory cost", "8:42", 8, "reader", 2,
-            dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot("Compare the memory cost", targetSources = 30),
-            "Earlier answer",
-            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt(
-                dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.INCOMPLETE,
-                true,
-                "packet",
-                researchHash("Earlier answer")
-            ),
-            123L
-        )
+        val report = savedResearchRevision()
         model.continueSavedResearch(report.copy(text = "Different revision"))
         assertTrue(model.question.text.isBlank())
         model.continueSavedResearch(report)
@@ -472,6 +465,96 @@ class ChatViewModelStartupTest {
         model.continueSavedResearch(report)
         assertEquals(report.question + " plus mipmaps", model.question.text.toString())
         verify(exactly = 0) { coordinator.start(any()) }
+    }
+
+    private fun savedResearchRevision() = SavedResearchReport(
+        "Compare the memory cost", "8:42", 8, "reader", 2,
+        ResearchSnapshot("Compare the memory cost", targetSources = 30),
+        "Earlier answer",
+        dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt(
+            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.INCOMPLETE,
+            true,
+            "packet",
+            researchHash("Earlier answer")
+        ),
+        123L
+    )
+
+    @Test fun startupRecheckKeepsTheSourceRevisionAndReviewedPlanWhenAllocatingTheDestination() = runTest(dispatcher) {
+        verifyStartupResearchRecheck(backgroundScope, editBrief = false)
+    }
+
+    @Test fun changingTheRecheckBriefDropsOnlyTheSourceRevisionBeforeDispatch() = runTest(dispatcher) {
+        verifyStartupResearchRecheck(backgroundScope, editBrief = true)
+    }
+
+    private suspend fun verifyStartupResearchRecheck(scope: CoroutineScope, editBrief: Boolean) {
+        StartupRecoveryGate.start(scope) {}
+        profiles = profiles.take(1)
+        val plugin = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH
+        val enabled = features.copy(ultraIntelligenceEnabled = true)
+            .withToolPluginEnabled(plugin, true)
+            .withProfileToolPluginEnabled(profiles.single().uid, plugin, true)
+        val dispatched = CompletableDeferred<AgentRunRequest>()
+        coEvery { repository.fetchMessageReferencesV2(7) } returns emptyList()
+        coEvery { repository.persistAgentTurn(any()) } answers {
+            val request = firstArg<PersistAgentTurnRequest>()
+            val chatId = request.chatRoom.id
+            val draft = request.runs.single()
+            val user = request.userMessage.copy(id = 1, chatId = chatId)
+            val assistant = MessageV2(id = 2, chatId = chatId, content = "", platformType = draft.profileUid, linkedMessageId = user.id, currentRunId = draft.runId)
+            val run = AgentRun(draft.runId, chatId, user.id, assistant.id, draft.profileUid, draft.providerSnapshot, draft.modelSnapshot, AgentRunStatus.QUEUED)
+            PersistAgentTurnResult(request.chatRoom, user, listOf(assistant), listOf(run))
+        }
+        every { coordinator.start(any()) } answers {
+            dispatched.complete(firstArg<List<AgentRunRequest>>().single())
+            Unit
+        }
+        val model = createViewModel(chatId = 0, combined = false, startup = true, testFeatures = enabled)
+        withTimeout(5_000) {
+            model.isLoaded.first { it }
+            model.startupSelection.first { it.ready }
+            model.featureSettings.first { it.ultraIntelligenceEnabled }
+        }
+        model.chooseStartupMode(NewChatType.RESEARCH)
+        val original = savedResearchRevision()
+        val report = original.copy(snapshot = original.snapshot.copy(targetSources = 100), effortPreset = IntelligenceEffort.ULTRA)
+        assertEquals(0, model.chatRoom.value.id)
+        model.continueSavedResearch(report)
+        assertEquals(report.question, model.question.text.toString())
+        if (editBrief) model.question.edit { append(" including mipmaps") }
+        val prompt = model.question.text.toString()
+        val objective = ResearchQuestion("Q3", "How much GPU memory is required at 4K?")
+        val format = ResearchOutputFormat.DECISION_BRIEF
+        assertTrue(model.approveResearchPlan(prompt, listOf(objective), format.label))
+        assertNull(model.chatToolConfig.value.research?.continuation)
+        verify(exactly = 0) { coordinator.start(any()) }
+
+        model.requestComposerSend(voice = false)
+        val request = withTimeout(5_000) { dispatched.await() }
+        assertEquals(7, request.chatId)
+        assertEquals(prompt, request.userMessages.last().content)
+        val tools = requireNotNull(request.chatToolConfig)
+        val selection = requireNotNull(tools.research)
+        assertEquals(IntelligenceEffort.ULTRA, selection.effortPreset)
+        assertEquals(IntelligenceEffort.ULTRA, tools.intelligenceEffort)
+        assertEquals(100, selection.presetSourceTarget)
+        val plan = requireNotNull(tools.reviewedResearchPlan)
+        assertTrue(plan.matches(prompt))
+        assertEquals(format, plan.format)
+        assertEquals(objective.id, plan.questions.single().id)
+        assertEquals(objective.text, plan.questions.single().text)
+        if (editBrief) {
+            assertNull(selection.continuation)
+        } else {
+            val link = requireNotNull(selection.continuation)
+            assertEquals(8, link.chatId)
+            assertEquals(report.rootWorkId, link.rootWorkId)
+            assertEquals(report.id, link.reportId)
+            assertEquals(researchHash(report.question), link.questionDigest)
+        }
+        assertNull(model.chatToolConfig.value.research?.continuation)
+        verify(exactly = 1) { coordinator.start(any()) }
     }
 
     @Test fun startupRejectsSingleParticipantMultiWithoutOptimisticAcceptance() = runTest(dispatcher) {

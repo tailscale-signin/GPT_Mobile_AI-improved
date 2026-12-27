@@ -824,11 +824,12 @@ private fun ChatScreenContent(
     val composerSendEnabled = conflictingModel == null &&
         selectedAttachments.none { it.status != ChatAttachmentDraft.Status.Ready } &&
         (!startup.visible || (canUseChat && startup.canSubmit))
-    var review by rememberResearchReview(chatRoom.id, !allowResearchArchive || startup.selection.privacySelected)
+    val privateReview = !allowResearchArchive || privateImages || LocalPrivateChat.current
+    var review by rememberResearchReview(chatViewModel.researchReviewOwnerId, privateReview)
     fun reviewOrSend() {
         val prompt = chatViewModel.question.text.toString().trim()
         if (showResearchPanels && prompt.isNotEmpty() && !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(prompt)) {
-            review = review?.takeIf { it.matchesQuestion(prompt) }?.copy(open = true) ?: ResearchReviewDraft(prompt)
+            review = chatViewModel.reviewResearchDraft(prompt, review)
         } else if (!showResearchPanels || canUseChat && composerSendEnabled) {
             submitWithPermissions()
         }
@@ -843,7 +844,7 @@ private fun ChatScreenContent(
         reviewOrSend()
     }
     val plan = review
-    if (plan != null && showResearchPanels && chatToolConfig.research != null) {
+    if (plan != null && isLoaded && showResearchPanels && chatToolConfig.research != null) {
         // OS consent and attachment review may be cancelled. A successful send clears the composer.
         LaunchedEffect(plan.prompt, chatViewModel) {
             snapshotFlow { chatViewModel.question.text.toString() }.first { !plan.matchesQuestion(it) }

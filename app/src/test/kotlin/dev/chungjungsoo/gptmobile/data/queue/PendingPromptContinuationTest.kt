@@ -1,8 +1,13 @@
 package dev.chungjungsoo.gptmobile.data.queue
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.ResearchContinuation
+import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
+import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -151,6 +156,44 @@ class PendingPromptContinuationTest {
         assertFalse(QueueManagementPolicy.adjacent(listOf(prompt), "a", "missing"))
     }
 
+    @Test fun reviewedOrLinkedResearchCanMovePauseAndCancelButCannotChangeItsBrief() = runBlocking {
+        val brief = "Compare battery lifetimes"
+        val plan = ReviewedResearchPlan.approve(brief, listOf(ResearchQuestion("Q1", brief)), "Full report")
+        val link = ResearchContinuation("report", 8, "8:42", plan.questionDigest)
+        for (effort in IntelligenceEffort.entries) {
+            val selection = MultiSearchResearchSelection().withEffortPreset(effort)
+            val plain = ChatMcpToolConfig(research = selection)
+            val linked = plain.copy(research = selection.copy(continuation = link))
+            val dao = MemoryDao(linkedMapOf())
+            fun row(id: String, tools: ChatMcpToolConfig) =
+                PendingPrompt(id, 7, brief, Json.encodeToString(PendingPromptPayload(tools = tools)), 0)
+
+            dao.enqueue(row("plain", plain))
+            val editable = requireNotNull(dao.get("plain"))
+            assertTrue(QueueManagementPolicy.canEdit(editable))
+            dao.edit("plain", "Revised")
+            assertEquals(editable.copy(text = "Revised"), dao.get("plain"))
+
+            for (tools in listOf(plain.copy(reviewedResearchPlan = plan), linked, linked.copy(reviewedResearchPlan = plan))) {
+                dao.enqueue(row("bound", tools))
+                val original = requireNotNull(dao.get("bound"))
+                assertFalse(QueueManagementPolicy.canEdit(original))
+                assertTrue(QueueManagementPolicy.canMove(original))
+                assertFalse(dao.saveEdit(original, "Changed", editable.payload))
+                dao.edit(original.id, "Changed")
+                assertEquals(original, dao.get(original.id))
+                dao.moveToEdge(original.id, first = true)
+                assertEquals(original.id, dao.firstPending(7)?.id)
+                dao.pause(original.id, true)
+                assertTrue(requireNotNull(dao.get(original.id)).paused)
+                dao.pause(original.id, false)
+                val removed = requireNotNull(dao.delete(original.id))
+                assertEquals(original.copy(position = removed.position), removed)
+                assertEquals("plain", dao.firstPending(7)?.id)
+            }
+        }
+    }
+
     @Test fun failedDispatchCannotPauseAnEditedReorderedOrRemovedQuestion() = runBlocking {
         val rows = linkedMapOf<String, PendingPrompt>()
         val dao = MemoryDao(rows)
@@ -259,9 +302,6 @@ class PendingPromptContinuationTest {
             if (rows[id]?.userMessageId == null) rows.remove(id)
         }
         override suspend fun deleteRecipePrompts(prefix: String) {
-            error("Not used")
-        }
-        override suspend fun editUnconsumed(id: String, text: String) {
             error("Not used")
         }
         override suspend fun replaceUnconsumed(id: String, expectedText: String, expectedPayload: String, text: String, payload: String): Int {

@@ -1,11 +1,15 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
+import dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement
 import dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
 import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
 import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
+import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
 import dev.chungjungsoo.gptmobile.data.research.ResearchOutputFormat
 import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.data.research.ResearchSession
@@ -50,6 +54,7 @@ class ResearchRunProjectionTest {
             val result = projectResearchRunEvidence(accepted, listOf(ResearchSession("1", 1, snapshot)), null)
             assertEquals(setOf("Q1"), result.covered)
             assertEquals(claim to source, result.finding)
+            assertEquals(claim.text, compactResearchEvidence(accepted, listOf(ResearchSession("1", 1, snapshot)), null)?.finding)
         }
     }
 
@@ -71,6 +76,55 @@ class ResearchRunProjectionTest {
         assertEquals(questions.drop(1), result.questions)
         assertTrue(result.covered.isEmpty())
         assertNull(result.finding)
+    }
+
+    @Test fun compactPreviewAndCountersNeverBorrowAnotherProfilesCapture() {
+        val reviewed = claim.copy(reviewInvocationId = "review", reviewedSourceVersion = "v1")
+        val claimant = ResearchSession("one", 1, snapshot.copy(sources = listOf(source.copy(versionId = "v2")), claims = listOf(reviewed)))
+        val reader = ResearchSession("two", 1, snapshot.copy(claims = emptyList()))
+        val unrelated = ResearchSession("other", 2, snapshot.copy(claims = listOf(reviewed)))
+        val compact = requireNotNull(compactResearchEvidence(task, listOf(claimant, reader, unrelated), null))
+        assertNull(compact.finding)
+        assertEquals(0, compact.counts.reviewedClaims)
+        assertEquals(0, compact.counts.relevantSources)
+    }
+
+    @Test fun approvedQuestionTextWinsOverAReusedIdAndRemovedQuestionsStayHidden() {
+        val replaced = snapshot.copy(questionPlan = listOf(ResearchQuestion("Q1", "A different topic"), questions.last()), updatedAt = 30L)
+        val sessions = listOf(ResearchSession("one", 1, replaced))
+        val projected = projectResearchRunEvidence(task, sessions, null)
+        assertEquals(questions, projected.questions)
+        assertTrue(projected.covered.isEmpty())
+        assertNull(compactResearchEvidence(task, sessions, null)?.finding)
+        val narrowed = ResearchSession("two", 1, snapshot.copy(questionScopeRevision = 1, questionPlan = questions.drop(1), updatedAt = 5L))
+        assertNull(compactResearchEvidence(task, listOf(narrowed, ResearchSession("one", 1, snapshot)), null)?.finding)
+    }
+
+    @Test fun compactPreviewWaitsForTheSameIndependentReviewAsTheMonitor() {
+        val profile = PlatformV2(uid = "fixture", name = "Fixture", model = "fixture", apiUrl = "https://example.org/v1")
+        val policy = ResearchIntelligencePolicy.freeze(
+            ResearchIntelligenceSettings(reviewRequirement = ResearchReviewRequirement.REQUIRED_INDEPENDENT),
+            profile,
+            listOf(profile),
+            emptySet(),
+            1000
+        )
+        val reviewed = claim.copy(
+            independentReview = true,
+            extractedBy = "openai/gpt-4.1",
+            extractionInvocationId = "extract",
+            reviewedBy = "anthropic/claude-sonnet-4",
+            reviewInvocationId = "review",
+            reviewedSourceVersion = "v1"
+        )
+        for (candidate in listOf(claim, reviewed.copy(reviewedBy = reviewed.extractedBy), reviewed.copy(reviewedSourceVersion = "stale"), reviewed)) {
+            val sessions = listOf(ResearchSession("one", 1, snapshot.copy(claims = listOf(candidate))))
+            val evidence = projectResearchRunEvidence(task, sessions, policy)
+            val compact = requireNotNull(compactResearchEvidence(task, sessions, policy))
+            assertEquals(evidence.finding?.first?.text, compact.finding)
+            assertEquals(if (candidate == reviewed) claim.text else null, compact.finding)
+            assertEquals(if (candidate == reviewed) 1 else 0, compact.counts.independentClaims)
+        }
     }
 
     @Test fun receiptStatesControlTheStageAndRecoveryMessage() {

@@ -76,9 +76,11 @@ import dev.chungjungsoo.gptmobile.data.research.ReportBlock
 import dev.chungjungsoo.gptmobile.data.research.ReportCheck
 import dev.chungjungsoo.gptmobile.data.research.ReportReadingItem
 import dev.chungjungsoo.gptmobile.data.research.ReportReference
+import dev.chungjungsoo.gptmobile.data.research.ResearchFamilies
 import dev.chungjungsoo.gptmobile.data.research.ResearchReading
 import dev.chungjungsoo.gptmobile.data.research.ResearchReferences
 import dev.chungjungsoo.gptmobile.data.research.ResearchReportDocument
+import dev.chungjungsoo.gptmobile.data.research.ResearchReportLibrary
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.checkSummary
 import dev.chungjungsoo.gptmobile.data.research.comparison
@@ -96,6 +98,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Save only the selected publication identity. Reopen the exact linked capture after recreation. */
+@Composable
+internal fun rememberResearchVersionId(report: SavedResearchReport) = rememberSaveable(report.id) { mutableStateOf<String?>(null) }
+
+internal suspend fun ResearchReportLibrary.openLinkedRevision(
+    original: SavedResearchReport,
+    id: String,
+    allowFiles: Boolean
+): SavedResearchReport? {
+    if (!allowFiles || PrivacyModeStore.active() || !original.receipt.matchesRevision(original.text)) return null
+    val selected = withContext(Dispatchers.Default) {
+        ResearchFamilies(index().reports)[original.id].singleOrNull { it.id == id }
+    } ?: return null
+    if (PrivacyModeStore.active()) return null
+    return open(id, expectedChatId = selected.chatId)?.takeIf {
+        !PrivacyModeStore.active() && it.id == id && it.question == original.question && it.receipt.matchesRevision(it.text)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ResearchReportDialog(
@@ -107,17 +128,26 @@ internal fun ResearchReportDialog(
     onNewQuestion: ((SavedResearchReport) -> Unit)? = null,
     onLibrary: (() -> Unit)? = null
 ) = key(report.id) {
-    var revision by remember { mutableStateOf(report) }
+    var selectedId by rememberResearchVersionId(report)
+    val id = selectedId ?: report.id
+    val allowFiles = allowDownloads && !PrivacyModeStore.active()
+    val context = LocalContext.current.applicationContext
     ResearchTheme {
-        key(revision.id) {
-            var reader by remember { mutableStateOf<ResearchReading?>(null) }
+        key(id, allowFiles) {
+            var loaded by remember { mutableStateOf<Pair<SavedResearchReport, ResearchReading>?>(null) }
             var failed by remember { mutableStateOf(false) }
             var versions by rememberSaveable { mutableStateOf(false) }
             var follow by rememberSaveable { mutableStateOf(false) }
-            val allowFiles = allowDownloads && !PrivacyModeStore.active()
-            LaunchedEffect(revision.id) {
+            LaunchedEffect(id, allowFiles) {
                 try {
-                    reader = withContext(Dispatchers.Default) { revision.reading() }
+                    val revision = if (id == report.id) {
+                        report
+                    } else {
+                        requireNotNull(ResearchReportLibrary(context).openLinkedRevision(report, id, allowFiles))
+                    }
+                    val reading = withContext(Dispatchers.Default) { revision.reading() }
+                    check(id == report.id || !PrivacyModeStore.active())
+                    loaded = revision to reading
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
@@ -125,16 +155,17 @@ internal fun ResearchReportDialog(
                 }
             }
             FadingDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                val current = reader
+                val revision = loaded?.first
+                val current = loaded?.second
                 Scaffold(
                     modifier = Modifier.fillMaxSize().testTag("research_report"),
                     topBar = {
                         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                             Text("Research report", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            if (current != null && allowFiles) {
+                            if (current != null && revision != null && allowFiles) {
                                 IconButton(onClick = { versions = true }) { Icon(Icons.Rounded.History, "Report versions") }
-                                ReportDownloads(current.document)
+                                ReportDownloads(current.document, revision.id)
                             }
                         }
                     }
@@ -142,7 +173,7 @@ internal fun ResearchReportDialog(
                     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                         when {
                             failed -> Text("This report could not be verified. Reopen it from the original conversation.")
-                            current == null -> CircularProgressIndicator()
+                            current == null || revision == null -> CircularProgressIndicator()
                             else -> ReportBody(current, revision, allowFiles) {
                                 if (onRecheck != null || onContinue != null && revision.id == report.id) {
                                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -160,13 +191,13 @@ internal fun ResearchReportDialog(
                         }
                     }
                 }
-                if (versions && allowFiles) {
+                if (versions && allowFiles && revision != null) {
                     ResearchVersionSheet(revision, { versions = false }) {
                         versions = false
-                        revision = it
+                        selectedId = it.id
                     }
                 }
-                if (follow && onRecheck != null && onNewQuestion != null) {
+                if (follow && revision != null && onRecheck != null && onNewQuestion != null) {
                     FadingModalBottomSheet(onDismissRequest = { follow = false }) {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Continue research", style = MaterialTheme.typography.headlineSmall)
@@ -502,16 +533,18 @@ private fun ComparisonCard(table: ReportBlock.Table, references: ResearchReferen
 }
 
 @Composable
-private fun ReportDownloads(document: ResearchReportDocument) {
+private fun ReportDownloads(document: ResearchReportDocument, reportId: String) {
     var expanded by remember { mutableStateOf(false) }
-    var pending by rememberSaveable(document.revisionId) { mutableStateOf<String?>(null) }
+    // Two reports may have identical prose and different captures. The text digest alone is insufficient.
+    var pending by rememberSaveable(reportId) { mutableStateOf<String?>(null) }
+    var writing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     fun save(uri: android.net.Uri?, format: String) {
-        if (pending != format) return
-        if (uri == null || PrivacyModeStore.active()) {
-            pending = null
-        } else {
+        if (pending != "$reportId:$format") return
+        pending = null
+        if (uri != null && !PrivacyModeStore.active()) {
+            writing = true
             scope.launch {
                 val result = try {
                     withContext(Dispatchers.IO) {
@@ -526,7 +559,7 @@ private fun ReportDownloads(document: ResearchReportDocument) {
                 } catch (_: Exception) {
                     "Could not save report. Try another location."
                 }
-                pending = null
+                writing = false
                 Toast.makeText(context, result, Toast.LENGTH_LONG).show()
             }
         }
@@ -534,12 +567,12 @@ private fun ReportDownloads(document: ResearchReportDocument) {
     val pdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { save(it, "pdf") }
     val word = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { save(it, "docx") }
     Box {
-        IconButton(onClick = { expanded = true }, enabled = pending == null, modifier = Modifier.testTag("research_report_download")) { Icon(Icons.Rounded.Download, "Download") }
+        IconButton(onClick = { expanded = true }, enabled = pending == null && !writing, modifier = Modifier.testTag("research_report_download")) { Icon(Icons.Rounded.Download, "Download") }
         androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((label, format) in listOf("PDF" to "pdf", "Word (.docx)" to "docx")) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = {
                     expanded = false
-                    pending = format
+                    pending = "$reportId:$format"
                     try {
                         (if (format == "pdf") pdf else word).launch("Research-${document.revisionId.take(10)}.$format")
                     } catch (_: android.content.ActivityNotFoundException) {

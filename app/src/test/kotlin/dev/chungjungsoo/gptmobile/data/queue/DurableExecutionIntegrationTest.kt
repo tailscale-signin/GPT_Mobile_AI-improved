@@ -12,8 +12,11 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubApprovalBinding
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubNativeContinuation
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryDocumentRepository
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.permissions.ToolApprovalManager
 import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
+import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
+import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.mockk.justRun
 import io.mockk.mockk
@@ -243,6 +246,20 @@ class DurableExecutionIntegrationTest {
         assertEquals(null, dao.consumeFollowUp(1, first.userMessage.id, "r", "p", "model", 8000, dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(allToolsDisabled = true)))
         assertEquals(1, dao.observePending().first().size)
         assertEquals("First question", database.messageDao().loadMessages(1).first { it.id == first.userMessage.id }.content)
+    }
+
+    @Test fun queuedResearchEditRequiresReviewAndKeepsTheOriginalPayload() = runBlocking {
+        val queue = DurablePromptQueue(database, mockk(), mockk(), mockk(), RuntimeEnvironment.getApplication(), mockk(), mockk(), mockk(), mockk(), dagger.Lazy { mockk() })
+        val dao = database.pendingPromptDao()
+        val question = prompt("Compare battery lifetimes")
+        val plan = ReviewedResearchPlan.approve(question.text, listOf(ResearchQuestion("Q1", question.text)), "Full report")
+        val payload = question.details().copy(tools = ChatMcpToolConfig(reviewedResearchPlan = plan))
+        dao.enqueue(question.copy(payload = Json.encodeToString(payload)))
+        val original = requireNotNull(dao.get(question.id))
+        val failure = runCatching { queue.edit(original, "Compare prices") }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException && failure.message.orEmpty().contains("review"))
+        dao.edit(original.id, "Compare prices")
+        assertEquals(original, dao.get(question.id))
     }
 
     @Test fun editingAndMovingDuringDispatchKeepsOnlyTheReviewedQuestionAndItsSavedPayload() = runBlocking {

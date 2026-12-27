@@ -88,9 +88,6 @@ interface PendingPromptDao {
     @Query("DELETE FROM pending_prompts WHERE id LIKE :prefix AND userMessageId IS NULL")
     suspend fun deleteRecipePrompts(prefix: String)
 
-    @Query("UPDATE pending_prompts SET text = :text WHERE id = :id AND userMessageId IS NULL")
-    suspend fun editUnconsumed(id: String, text: String)
-
     @Query("UPDATE pending_prompts SET text = :text, payload = :payload WHERE id = :id AND text = :expectedText AND payload = :expectedPayload AND userMessageId IS NULL")
     suspend fun replaceUnconsumed(id: String, expectedText: String, expectedPayload: String, text: String, payload: String): Int
 
@@ -114,7 +111,8 @@ interface PendingPromptDao {
 
     @Transaction
     suspend fun edit(id: String, text: String) {
-        if (FollowUpProgressStore.canChange(id)) editUnconsumed(id, text)
+        val row = get(id) ?: return
+        saveEdit(row, text, row.payload)
     }
 
     @Transaction
@@ -244,13 +242,21 @@ interface PendingPromptDao {
 internal object QueueManagementPolicy {
     data class Actions(val payload: PendingPromptPayload?, val canEdit: Boolean, val canMove: Boolean)
 
+    // Reviewed questions and source revisions both belong to the exact accepted brief.
+    fun hasBoundResearch(payload: PendingPromptPayload): Boolean =
+        payload.tools.reviewedResearchPlan != null || payload.tools.research?.continuation != null
+
     fun actions(prompt: PendingPrompt): Actions {
         val payload = runCatching { prompt.details() }.getOrNull() ?: return Actions(null, false, false)
-        val editable = prompt.userMessageId == null &&
+        val manageable = prompt.userMessageId == null &&
             payload.recovery == null &&
             payload.githubCiWatch == null &&
             FollowUpProgressStore.canChange(prompt.id)
-        return Actions(payload, editable, editable && payload.gatewayHandoff == null)
+        return Actions(
+            payload,
+            canEdit = manageable && !hasBoundResearch(payload),
+            canMove = manageable && payload.gatewayHandoff == null
+        )
     }
 
     fun canEdit(prompt: PendingPrompt): Boolean = actions(prompt).canEdit

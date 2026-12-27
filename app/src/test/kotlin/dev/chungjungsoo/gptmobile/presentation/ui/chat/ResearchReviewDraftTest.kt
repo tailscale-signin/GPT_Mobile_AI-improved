@@ -3,11 +3,16 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
+import dev.chungjungsoo.gptmobile.data.model.ResearchContinuation
 import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.research.ResearchOutputFormat
 import dev.chungjungsoo.gptmobile.data.research.ReviewedResearchPlan
+import dev.chungjungsoo.gptmobile.data.research.researchHash
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,5 +69,66 @@ class ResearchReviewDraftTest {
         assertFalse(draft.copy(rows = listOf("First", " FIRST ")).valid)
         assertFalse(draft.copy(excluded = draft.rows.indices.toSet()).valid)
         assertTrue(draft.copy(rows = listOf("First", ""), excluded = setOf(1)).valid)
+    }
+
+    private val origin = ResearchContinuation("report-1", 8, "root", researchHash(question))
+
+    @Test fun recheckMigratesOnlyItsDraftAndNeverTheSourceChat() {
+        val pending = PendingResearchRecheck(origin, 0)
+        assertTrue(pending.matches(0, question, false))
+        val allocated = requireNotNull(pending.allocated(0, 7))
+        val restored = requireNotNull(PendingResearchRecheck.restore(Json.encodeToString(allocated)))
+        assertEquals(origin, restored.origin)
+        assertTrue(restored.matches(7, " $question ", false))
+        assertFalse(restored.matches(8, question, false))
+        assertFalse(restored.matches(7, "Changed", false))
+        assertFalse(restored.matches(7, question, true))
+        assertNull(restored.allocated(0, 10))
+        assertNull(pending.allocated(7, 10))
+        assertNull(pending.allocated(0, 0))
+    }
+
+    @Test fun oldPointersAreUsableOnlyInTheirOriginalChat() {
+        val legacy = requireNotNull(PendingResearchRecheck.restore(Json.encodeToString(origin)))
+        assertTrue(legacy.matches(8, question, false))
+        assertFalse(legacy.matches(7, question, false))
+        assertNull(PendingResearchRecheck.restore("{"))
+    }
+
+    @Test fun narrowedReviewSurvivesRotationAndNewRowsCannotReuseIds() {
+        val selected = draft.copy(rows = draft.rows + "A new objective", excluded = setOf(1)).selected
+        for (format in ResearchOutputFormat.entries) {
+            val approved = ReviewedResearchPlan.approve(question, selected, format.label)
+            val source = PendingResearchRecheck(origin, 7, 4L, approved)
+            val recheck = requireNotNull(PendingResearchRecheck.restore(Json.encodeToString(source))).draft(question)
+            val edited = recheck.copy(rows = recheck.rows + "Compare the remaining scenes", open = false)
+            val restored = requireNotNull(ResearchReviewDraft.restore(edited.save(7, false), 7, false))
+            assertEquals(edited, restored)
+            assertEquals(format, restored.format)
+            assertEquals(4L, restored.sourceRevision)
+            assertEquals(origin.reportId, restored.sourceReportId)
+            assertEquals(listOf("Q1", "Q3", "Q4", "Q5"), restored.selected.map { it.id })
+            assertEquals(selected.map { it.text }, restored.rows.take(3))
+            assertTrue(restored.valid)
+        }
+    }
+
+    @Test fun draftRestorationRejectsWrongOwnersPrivateStateAndMalformedRows() {
+        val saved = draft.save(7, false)
+        assertTrue(draft.save(7, true).isEmpty())
+        assertNull(ResearchReviewDraft.restore(saved, 7, true))
+        assertNull(ResearchReviewDraft.restore(saved, 8, false))
+        assertNull(ResearchReviewDraft.restore(saved.take(3), 7, false))
+        assertNull(ResearchReviewDraft.restore(saved.toMutableList().apply { set(3, "obsolete") }, 7, false))
+        assertNull(ResearchReviewDraft.restore(saved.toMutableList().apply { set(5, "-1") }, 7, false))
+    }
+
+    @Test fun validationNamesOnlyTheOffendingIncludedRow() {
+        val edited = draft.copy(rows = listOf("Sun", "SUN ", "  "))
+        assertNull(edited.problem(0))
+        assertTrue(edited.problem(1).orEmpty().contains("question 1"))
+        assertTrue(edited.problem(2).orEmpty().contains("uncheck"))
+        assertTrue(edited.copy(excluded = setOf(0, 2)).valid)
+        assertFalse(draft.copy(rows = List(13) { "Question $it" }).valid)
     }
 }

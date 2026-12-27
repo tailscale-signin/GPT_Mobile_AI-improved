@@ -555,6 +555,7 @@
     "scripts/prepare_kokoro_native_host.py",
     "scripts/run_release0950_acceptance.sh",
     "scripts/tests/test_kokoro_native_host_inputs.py",
+    "scripts/tests/test_native_memory_smoke.py",
     "scripts/tests/test_published_release.py",
     "scripts/tests/test_release_signing_inputs.py",
     "scripts/tests/test_streaming_asr_inputs.py",

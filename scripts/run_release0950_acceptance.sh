@@ -65,6 +65,12 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 bubble_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-actions-instrumentation.txt"
 response_actions_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightEditorInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/highlight-editor-instrumentation.txt"
+highlight_editor_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceHighlightInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/voice-highlight-instrumentation.txt"
+voice_highlight_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-workspace-isolation-instrumentation.txt"
+github_workspace_isolation_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveResponseInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/interactive-response-instrumentation.txt"
 interactive_response_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/ultra-profile-instrumentation.txt"
@@ -125,12 +131,15 @@ for navigation_scale in animator_duration_scale window_animation_scale transitio
 done
 navigation_motion_status=125
 github_prompt_motion_status=125
+highlight_isolation_status=125
 chat_bottom_scroll_status=125
 if [ "$navigation_setup_status" -eq 0 ]; then
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.navigation.NavigationMotionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/navigation-motion-instrumentation.txt"
   navigation_motion_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-prompt-motion-instrumentation.txt"
   github_prompt_motion_status=${PIPESTATUS[0]}
+  timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/highlight-isolation-instrumentation.txt"
+  highlight_isolation_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScrollerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-bottom-scroll-instrumentation.txt"
   chat_bottom_scroll_status=${PIPESTATUS[0]}
 fi
@@ -223,6 +232,10 @@ if [ "$startup_transition_status" -ne 0 ]; then exit "$startup_transition_status
 if [ "$glass_status" -ne 0 ]; then exit "$glass_status"; fi
 if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
 if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; fi
+if [ "$highlight_editor_status" -ne 0 ]; then exit "$highlight_editor_status"; fi
+if [ "$highlight_isolation_status" -ne 0 ]; then exit "$highlight_isolation_status"; fi
+if [ "$voice_highlight_status" -ne 0 ]; then exit "$voice_highlight_status"; fi
+if [ "$github_workspace_isolation_status" -ne 0 ]; then exit "$github_workspace_isolation_status"; fi
 if [ "$interactive_response_status" -ne 0 ]; then exit "$interactive_response_status"; fi
 if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
 if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
@@ -465,6 +478,26 @@ for test in (
     'movingBetweenParagraphsKeepsOnlyTheLatestSelectionAction',
 ):
     check_instrumentation(folder / 'response-actions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest', test)
+for test in (
+    'penAndOpacityOnlyAffectMatchingColourWhenScopeIsEnabled',
+    'validateNamedCustomColourAndSaveItForReuse',
+    'temporaryReplyCanUseACustomColourWithoutRetainingItsName',
+    'navigationWrapsAndGroupEraseRequiresConfirmation',
+    'browseThenJumpToOriginalPassage',
+    'browseAndEditPreservesOtherMarks',
+    'clearAllRequiresConfirmation',
+):
+    check_instrumentation(folder / 'highlight-editor-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightEditorInstrumentedTest', test)
+for test in (
+    'tapIsolatesOnlyMatchingGlyphsAcrossLinesAndPagesAndConsumesTheExitTap',
+    'draggingScrollsWithoutLeavingIsolation',
+    'holdEditsOnlyTheTouchedPassageAndWhitespaceDoesNotHitAMark',
+):
+    check_instrumentation(folder / 'highlight-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest', test)
+for test in ('spokenSelectionKeepsItsOffsetsWhenReopenedInSavedText',):
+    check_instrumentation(folder / 'voice-highlight-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.VoiceHighlightInstrumentedTest', test)
+for test in ('isolationBelongsToTheDialogAndResetsWhenSwitchingTabsOrChats',):
+    check_instrumentation(folder / 'github-workspace-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest', test)
 for test in (
     'mixedProjectionFencesBecomeTwoPlotsAndATableWithSortableValues',
     'chartTapAndLegendUpdateValuesAndQuestionsRequireExplicitDraftConfirmation',

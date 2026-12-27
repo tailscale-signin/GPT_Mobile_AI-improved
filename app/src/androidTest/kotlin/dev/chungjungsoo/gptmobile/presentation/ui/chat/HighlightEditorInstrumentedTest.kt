@@ -7,12 +7,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
@@ -78,11 +82,19 @@ class HighlightEditorInstrumentedTest {
 
     private fun control(id: String) = compose.onNodeWithTag("highlighter_$id")
 
+    private fun field(id: String) = control(id).performScrollTo().assertIsDisplayed()
+
+    private fun tapPassageControl(action: String, index: Int) {
+        // At large font scales the list may not have composed this passage yet.
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+        control("${action}_$index").assertIsDisplayed().performClick()
+    }
+
     @Test fun penAndOpacityOnlyAffectMatchingColourWhenScopeIsEnabled() {
         mount()
-        control("pen_B29AFF").performClick().assertIsSelected()
-        control("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(83f) }
-        control("bulk").performClick()
+        field("pen_B29AFF").performClick().assertIsSelected()
+        field("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(83f) }
+        field("bulk").performClick()
         control("done").performClick()
         compose.runOnIdle {
             assertEquals(marks.map { if (it.color == blue) it else it.copy(color = 0xFFB29AFF.toInt(), label = "Lavender", opacity = 83) }, saved)
@@ -91,11 +103,11 @@ class HighlightEditorInstrumentedTest {
 
     @Test fun validateNamedCustomColourAndSaveItForReuse() {
         mount(retainPalette = true)
-        control("custom").performClick()
-        control("custom_hex").performTextReplacement("#12")
+        field("custom").performClick()
+        field("custom_hex").performTextReplacement("#12")
         control("use_colour").assertIsNotEnabled()
-        control("custom_hex").performTextReplacement("ABC123")
-        control("custom_name").performTextReplacement("Lime")
+        field("custom_hex").performTextReplacement("ABC123")
+        field("custom_name").performTextReplacement("Lime")
         control("use_colour").performClick()
         val palette = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         compose.waitUntil(timeoutMillis = 5_000) { palette.contains("Lime") }
@@ -109,9 +121,9 @@ class HighlightEditorInstrumentedTest {
 
     @Test fun temporaryReplyCanUseACustomColourWithoutRetainingItsName() {
         mount(retainPalette = false)
-        control("custom").performClick()
-        control("custom_hex").performTextReplacement("#ABC123")
-        control("custom_name").performTextReplacement("Private note")
+        field("custom").performClick()
+        field("custom_hex").performTextReplacement("#ABC123")
+        field("custom_name").performTextReplacement("Private note")
         control("use_colour").performClick()
         control("done").performClick()
         compose.runOnIdle { assertEquals("Private note", saved.first().label) }
@@ -120,11 +132,11 @@ class HighlightEditorInstrumentedTest {
 
     @Test fun navigationWrapsAndGroupEraseRequiresConfirmation() {
         mount()
-        control("previous").performClick()
+        field("previous").performClick()
         compose.onNodeWithText("Passage 5").assertExists()
-        control("next").performClick()
+        field("next").performClick()
         compose.onNodeWithText("Passage 0").assertExists()
-        control("bulk").performClick()
+        field("bulk").performClick()
         control("erase").performClick()
         compose.runOnIdle { assertTrue(erased.isEmpty()) }
         control("confirm_erase").performClick()
@@ -133,15 +145,15 @@ class HighlightEditorInstrumentedTest {
 
     @Test fun browseThenJumpToOriginalPassage() {
         mount(list = true)
-        control("jump_2").performClick()
+        tapPassageControl("jump", 2)
         compose.runOnIdle { assertEquals(marks[2], target) }
     }
 
     @Test fun browseAndEditPreservesOtherMarks() {
         mount(list = true)
-        control("edit_2").performClick()
-        control("pen_64B5F6").assertIsSelected()
-        control("pen_66BB6A").performClick()
+        tapPassageControl("edit", 2)
+        field("pen_64B5F6").assertIsSelected()
+        field("pen_66BB6A").performClick()
         control("done").performClick()
         compose.runOnIdle {
             assertEquals(marks.map { if (it.color == blue) it.copy(color = 0xFF66BB6A.toInt(), label = "Green") else it }, saved)

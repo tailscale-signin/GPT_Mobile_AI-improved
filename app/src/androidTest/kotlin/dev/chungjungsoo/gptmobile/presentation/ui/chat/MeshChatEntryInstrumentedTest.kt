@@ -217,7 +217,9 @@ class MeshChatEntryInstrumentedTest {
         input.performTextReplacement(hint)
         val shortcut = compose.onNodeWithTag("mesh.open")
         if (landing) {
-            shortcut.performScrollTo().assertWidthIsAtLeast(44.dp)
+            // Reveal the whole row in the IME viewport, including the larger options button.
+            compose.onNodeWithTag("research_composer_actions").performScrollTo().assertIsDisplayed()
+            shortcut.assertIsDisplayed().assertWidthIsAtLeast(44.dp)
             compose.onNodeWithTag("research_templates").assertIsDisplayed()
             compose.onNodeWithTag("research_options").assertIsDisplayed().assertWidthIsAtLeast(44.dp)
         }

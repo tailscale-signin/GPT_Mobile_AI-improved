@@ -349,7 +349,7 @@ internal fun ResearchLauncher(
                             }
                         }
                     )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().testTag("research_composer_actions"), verticalAlignment = Alignment.CenterVertically) {
                         ResearchAttachButton(model, enabled, openMesh)
                         // Measure the cube and options first so large type cannot push either out of the row.
                         Box(Modifier.weight(1f)) {

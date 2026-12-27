@@ -754,6 +754,26 @@ if [ "$EMULATOR_TEST_FAILURE" = mesh-chat ]; then
     *MeshChatEntryInstrumentedTest#github*) exit 65 ;;
   esac
 fi
+if [ "$EMULATOR_TEST_FAILURE" = research-options ]; then
+  case "$*" in
+    *ResearchRunOptionsInstrumentedTest*) exit 66 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = research-windows ]; then
+  case "$*" in
+    *ResearchWindowsInstrumentedTest*) exit 67 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = reply-suggestions ]; then
+  case "$*" in
+    *ReplySuggestionsInstrumentedTest*) exit 68 ;;
+  esac
+fi
+if [ "$EMULATOR_TEST_FAILURE" = inference-origin ]; then
+  case "$*" in
+    *InferenceOriginInstrumentedTest*) exit 69 ;;
+  esac
+fi
 if [ "$EMULATOR_TEST_FAILURE" = startup-transition ]; then
   case "$*" in
     *ChatStartupTransitionInstrumentedTest*) exit 63 ;;
@@ -896,6 +916,22 @@ esac
                 invocations = [command for command in commands if 'am instrument' in command and test_class in command]
                 self.assertEqual(1, len(invocations))
                 self.assertNotIn('#', invocations[0], 'The full database class must execute')
+                for name in (f'{phase}-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
+                    self.assertIn('retained emulator evidence', (artifacts / name).read_text())
+
+    def test_research_suggestions_and_inference_suites_execute_and_fail_closed(self):
+        for phase, test_class, status in (
+            ('research-options', 'ResearchRunOptionsInstrumentedTest', 66),
+            ('research-windows', 'ResearchWindowsInstrumentedTest', 67),
+            ('reply-suggestions', 'ReplySuggestionsInstrumentedTest', 68),
+            ('inference-origin', 'InferenceOriginInstrumentedTest', 69),
+        ):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as directory:
+                result, commands, artifacts = self.run_fixture(directory, phase)
+                self.assertEqual(status, result.returncode, result.stderr)
+                invocations = [command for command in commands if 'am instrument' in command and test_class in command]
+                self.assertEqual(1, len(invocations))
+                self.assertNotIn('#', invocations[0], 'The full class must execute')
                 for name in (f'{phase}-instrumentation.txt', 'logcat.txt', 'exit-logcat.txt', 'window-state.txt', 'process-state.txt', 'last-anr.txt'):
                     self.assertIn('retained emulator evidence', (artifacts / name).read_text())
 

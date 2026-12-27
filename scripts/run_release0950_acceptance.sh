@@ -130,6 +130,11 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 research_windows_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#nativeChartKeepsAllViewsAndRespectsDisabledDownloads,dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest#longPdfContainsMultipleRenderablePages dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/research-chart-instrumentation.txt"
 research_chart_status=${PIPESTATUS[0]}
+# Require device receipts for suggestion lifecycle and inference diagnostics.
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ReplySuggestionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/reply-suggestions-instrumentation.txt"
+reply_suggestions_status=${PIPESTATUS[0]}
+timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.InferenceOriginInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/inference-origin-instrumentation.txt"
+inference_origin_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/ultra-profile-instrumentation.txt"
 ultra_profile_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/glass-instrumentation.txt"
@@ -303,6 +308,8 @@ if [ "$offline_photo_ocr_status" -ne 0 ]; then exit "$offline_photo_ocr_status";
 if [ "$research_options_status" -ne 0 ]; then exit "$research_options_status"; fi
 if [ "$research_windows_status" -ne 0 ]; then exit "$research_windows_status"; fi
 if [ "$research_chart_status" -ne 0 ]; then exit "$research_chart_status"; fi
+if [ "$reply_suggestions_status" -ne 0 ]; then exit "$reply_suggestions_status"; fi
+if [ "$inference_origin_status" -ne 0 ]; then exit "$inference_origin_status"; fi
 if [ "$ultra_profile_status" -ne 0 ]; then exit "$ultra_profile_status"; fi
 if [ "$picker_status" -ne 0 ]; then exit "$picker_status"; fi
 if [ "$gateway_profile_card_status" -ne 0 ]; then exit "$gateway_profile_card_status"; fi
@@ -626,6 +633,23 @@ for test in (
     check_instrumentation(folder / 'research-windows-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchWindowsInstrumentedTest', test)
 for test in ('nativeChartKeepsAllViewsAndRespectsDisabledDownloads', 'longPdfContainsMultipleRenderablePages'):
     check_instrumentation(folder / 'research-chart-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportInstrumentedTest', test)
+for test in (
+    'finishedTurnSendsTheFullQuestionOnlyOnce',
+    'changingTheReplyDropsOldQuestionsAndLeavesOneContinuation',
+    'changingEffortReranksTheSameAnswerWithoutSubmittingOrRevivingDismissedChips',
+    'previewRequiresExplicitSendAndCancelLeavesTheQuestionAvailable',
+    'askAllPreviewShowsBothQuestionsBeforeSendingOneBatch',
+    'changingEffortWhilePreviewingCannotSendTheRetiredQuestion',
+    'pendingClicksAreInvalidatedWhenTheEffortChangesOrTheRowLeavesComposition',
+    'reviewRecoveryIsDistinctFromTheNextPartOfAnAnswer',
+    'voicePreviewIsBoundToTheAnswerAndSlider',
+    'allSixStopsChangeTheLeadingButtonOnOneCompletedAnswer',
+):
+    check_instrumentation(folder / 'reply-suggestions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ReplySuggestionsInstrumentedTest', test)
+for test in (
+    'turningDebugOffRemovesPreparationDetailsAndSpacingWithoutRestartingTheRun',
+):
+    check_instrumentation(folder / 'inference-origin-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.InferenceOriginInstrumentedTest', test)
 for test in ('profileAssignmentsReachTheSamePlanUsedByOrdinaryChat',):
     check_instrumentation(folder / 'ultra-profile-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.UltraProfileInstrumentedTest', test)
 for name in ('picker-light-200-percent.png', 'picker-dark-rtl-200-percent.png', 'glass-off.png', 'glass-40dp.png', 'glass-stacked.png', 'chat-glass-controls.png'):

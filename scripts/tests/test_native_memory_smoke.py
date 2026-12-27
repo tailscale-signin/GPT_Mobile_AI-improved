@@ -220,6 +220,8 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'research-options-instrumentation.txt': 'presentation/ui/chat/ResearchRunOptionsInstrumentedTest',
         'research-windows-instrumentation.txt': 'presentation/ui/chat/ResearchWindowsInstrumentedTest',
         'research-chart-instrumentation.txt': 'presentation/ui/research/ResearchReportInstrumentedTest',
+        'reply-suggestions-instrumentation.txt': 'presentation/ui/chat/ReplySuggestionsInstrumentedTest',
+        'inference-origin-instrumentation.txt': 'presentation/ui/chat/InferenceOriginInstrumentedTest',
         'ultra-profile-instrumentation.txt': 'presentation/ui/setting/UltraProfileInstrumentedTest',
         'voice-entry-instrumentation.txt': 'presentation/ui/voice/VoiceEntryInstrumentedTest',
         'voice-conversation-instrumentation.txt': 'presentation/ui/voice/VoiceConversationInstrumentedTest',

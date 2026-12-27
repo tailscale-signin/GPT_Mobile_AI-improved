@@ -80,6 +80,7 @@ import com.mikepenz.markdown.model.State as MarkdownParseState
 import com.mikepenz.markdown.model.markdownAnimations
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
+import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
@@ -892,7 +893,8 @@ private fun ChatMarkdownContent(
                                 },
                                 style = answerBodyStyle(),
                                 color = normalTextColor,
-                                modifier = modifier.then(drawn.bounds).then(ghost.modifier).drawWithContent {
+                                // Match the prepared renderer's leading block spacer and paragraph gap.
+                                modifier = modifier.padding(top = markdownPadding().block, bottom = readingParagraphGap()).then(drawn.bounds).then(ghost.modifier).drawWithContent {
                                     drawContent()
                                     if (size.width > 0 && size.height > 0 && visible.isNotBlank()) drawn()
                                 }
@@ -1280,6 +1282,9 @@ private fun MeasuredMarkdownHeading(
 }
 
 @Composable
+private fun readingParagraphGap(): Dp = LocalReadingComfort.current.paragraphGapDp.coerceIn(0, 16).dp
+
+@Composable
 private fun DefaultParagraph(
     content: String,
     node: org.intellij.markdown.ast.ASTNode,
@@ -1331,7 +1336,7 @@ private fun DefaultParagraph(
         if (containsImage) listOf(0 until protectedAnnotated.length) else paragraphPageRanges(protectedAnnotated)
     }
     var visiblePages by remember(node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) pages.size else 1) }
-    val paragraphGap = LocalReadingComfort.current.paragraphGapDp.coerceIn(0, 16).dp
+    val paragraphGap = readingParagraphGap()
     Column(Modifier.padding(bottom = paragraphGap)) {
         pages.take(if (completeContent) pages.size else visiblePages).forEachIndexed { index, range ->
             key(index) {

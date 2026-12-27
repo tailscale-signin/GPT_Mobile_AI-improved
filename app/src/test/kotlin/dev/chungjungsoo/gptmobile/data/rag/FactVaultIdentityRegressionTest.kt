@@ -185,6 +185,73 @@ class FactVaultIdentityRegressionTest {
         assertEquals(listOf(active.id), restored.visibleFacts(1, isLocal = true).map { it.id })
     }
 
+    @Test
+    fun editsStayScopedAndMovesKeepPhoneOnlyWithOptimisticRevision() = runBlocking {
+        val storage = MemoryVault()
+        val repo = FactVaultRepository(storage, KnowledgeGraphEngine())
+        val deadline = System.currentTimeMillis() + 86_400_000L
+        repo.saveManual("Demo takes 20 minutes", scope = "project:materials", localOnly = true, validUntilMillis = deadline)
+        val before = repo.state.value.facts.single()
+        repo.saveManual("Demo takes 10 minutes", before.id, expectedRevision = before.revision)
+        val edited = repo.state.value.facts.single()
+        assertEquals(before.scope, edited.scope)
+        assertEquals(deadline, edited.validUntilMillis)
+        assertTrue(runCatching { repo.moveFact(edited.id, before.revision, "personal") }.isFailure)
+        repo.moveFact(edited.id, edited.revision, "project:lighting")
+        val restored = FactVaultRepository(storage, KnowledgeGraphEngine())
+        restored.load()
+        val moved = restored.state.value.facts.single()
+        assertEquals("project:lighting", moved.scope)
+        assertTrue(moved.localOnly)
+        restored.saveManual("Keep demo short", moved.id, clearExpiry = true)
+        assertEquals(null, restored.state.value.facts.single().validUntilMillis)
+        restored.saveManual("Private note", scope = "private:chat:4")
+        val protectedNote = restored.state.value.facts.single { it.scope.startsWith("private:") }
+        assertTrue(runCatching { restored.moveFact(protectedNote.id, protectedNote.revision, "personal") }.isFailure)
+    }
+
+    @Test
+    fun scheduledChangeUsesOneBoundaryAndCanBeCancelled() = runBlocking {
+        val storage = MemoryVault()
+        val repo = FactVaultRepository(storage, KnowledgeGraphEngine())
+        repo.setEnabled(true)
+        repo.prepareTurn("My name is Alex", 1, 1, isLocal = true)
+        repo.prepareTurn("My name is Sam", 1, 2, isLocal = true)
+        val proposal = repo.state.value.facts.single { it.pendingReplacements.isNotEmpty() }
+        val at = System.currentTimeMillis() + 86_400_000L
+        assertTrue(runCatching { repo.scheduleChange(proposal.id, proposal.revision + 1, at) }.isFailure)
+        repo.scheduleChange(proposal.id, proposal.revision, at)
+        val restored = FactVaultRepository(storage, KnowledgeGraphEngine())
+        restored.load()
+        val entries = restored.state.value.facts
+        val previous = entries.single { it.id in proposal.pendingReplacements }
+        val replacement = entries.single { it.id == proposal.id }
+        assertEquals(at, previous.validUntilMillis)
+        assertEquals(at, replacement.validFromMillis)
+        assertEquals(LibrarySection.SCHEDULED, replacement.librarySection(at - 1))
+        assertEquals(LibrarySection.HISTORY, previous.librarySection(at))
+        assertEquals(listOf(previous), entries.filter { it.inPeriod(at - 1) })
+        assertEquals(listOf(replacement), entries.filter { it.inPeriod(at) })
+        restored.deleteFact(replacement.id, eraseHistory = true)
+        assertTrue(restored.state.value.facts.single().inPeriod(at))
+        restored.prepareTurn("My name is Sam", 1, 2, isLocal = true)
+        assertEquals(previous.id, restored.state.value.facts.single().id)
+    }
+
+    @Test
+    fun independentLearningPoliciesAndLegacyChoicesArePreserved() {
+        val controls = FactVaultSettings().copy(learnRelationships = false, learnFailures = false)
+        assertTrue(controls.acceptsCapture("DISCUSSES", null))
+        assertTrue(controls.acceptsCapture("CONSTRAINT", null))
+        assertTrue(controls.acceptsCapture("MEMORY_EPISODE", "DECISION"))
+        assertFalse(controls.acceptsCapture("MEMORY_EPISODE", "FAILURE"))
+        assertFalse(controls.acceptsCapture("WORKS_WITH", null))
+        val legacy = Json.decodeFromString(FactVaultSettings.serializer(), """{"learnRelationships":false}""")
+        assertFalse(legacy.learnProfileFacts)
+        assertFalse(legacy.learnFailures)
+        assertFalse(legacy.learnDecisions)
+    }
+
     private class MemoryVault : SecretVault {
         private val values = mutableMapOf<String, ByteArray>()
         var failWrites = false

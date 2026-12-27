@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,11 +50,46 @@ import kotlin.random.Random
 @Composable
 internal fun AssistGreetingPreview(preferences: AssistPreferences, now: LocalDateTime = LocalDateTime.now()) {
     if (preferences.stackedHome) {
-        AssistWelcomeGreeting(AssistCalendar.welcome(preferences, now), Modifier.heightIn(min = 124.dp))
+        AssistHomeSkyline(preferences, now)
         return
     }
     GreetingScene(preferences, now, Modifier.clip(RoundedCornerShape(24.dp))) {
         GreetingText(preferences, now, Modifier.heightIn(min = 124.dp))
+    }
+}
+
+/** Keep the skyline on Home and in the settings preview. The new-chat greeting stays compact. */
+@Composable
+internal fun AssistHomeSkyline(preferences: AssistPreferences, now: LocalDateTime, modifier: Modifier = Modifier) {
+    val title = AssistCalendar.welcome(preferences, now).title.substringBeforeLast(" ")
+    GreetingScene(preferences, now, modifier.clip(RoundedCornerShape(26.dp)).testTag("assist_welcome_greeting")) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 178.dp).padding(start = 20.dp, end = 18.dp, top = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                now.format(DateTimeFormatter.ofPattern("EEEE  ·  h:mm a")),
+                color = Color(0xFFE2E6FF),
+                style = MaterialTheme.typography.labelLarge
+            )
+            Text(
+                title,
+                Modifier.fillMaxWidth(.75f).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                color = Color.White
+            )
+            Row(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x66172145)).padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = Color(0xFFFFE4B3))
+                Text("Today’s brief", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }
 
@@ -115,9 +154,15 @@ private fun GreetingScene(preferences: AssistPreferences, now: LocalDateTime, mo
     Box(modifier.fillMaxWidth()) {
         Canvas(Modifier.matchParentSize()) {
             val day = now.hour in 5..16
-            val horizon = if (day) Color(0xFFFFB982) else Color(0xFFD98583)
-            val middle = lerp(if (day) Color(0xFF5895C7) else Color(0xFF354681), accent, 0.17f)
-            drawRect(Brush.verticalGradient(0f to Color(0xFF111A39), 0.5f to middle, 0.9f to horizon, 1f to middle))
+            if (size.minDimension <= 0f) return@Canvas
+            val morning = now.hour in 5..11
+            val horizon = when {
+                morning -> Color(0xFFFFB880)
+                day -> Color(0xFFEFAD99)
+                else -> Color(0xFFAC6A96)
+            }
+            val middle = lerp(if (day) Color(0xFF776CB4) else Color(0xFF393678), accent, 0.13f)
+            drawRect(Brush.verticalGradient(0f to Color(0xFF111636), 0.42f to middle, 0.74f to horizon, 1f to middle))
             val random = Random(34)
             val w = size.width
             val h = size.height
@@ -126,9 +171,9 @@ private fun GreetingScene(preferences: AssistPreferences, now: LocalDateTime, mo
                     drawCircle(Color.White.copy(alpha = 0.65f), 0.6.dp.toPx(), Offset(random.nextFloat() * w, random.nextFloat() * h * 0.68f))
                 }
             }
-            val sun = Offset(w * 0.69f, h * 0.41f)
-            val radius = h * 0.067f
-            drawCircle(Brush.radialGradient(listOf(Color(0x7AFFF1B7), Color.Transparent), sun, radius * 3.6f), radius * 3.6f, sun)
+            val sun = Offset(w * 0.69f, h * if (morning) 0.56f else 0.39f)
+            val radius = minOf(h * 0.082f, w * 0.06f)
+            drawCircle(Brush.radialGradient(listOf(Color(0xC9FFDE9E), Color(0x44FFA98C), Color.Transparent), sun, radius * 4f), radius * 4f, sun)
             drawCircle(Color(0xFFFFE5BA), radius, sun)
             if (!day) drawCircle(middle, radius * 0.94f, sun + Offset(radius * 0.49f, -radius * 0.42f))
             buildings(random)
@@ -145,7 +190,7 @@ private fun GreetingScene(preferences: AssistPreferences, now: LocalDateTime, mo
                     }
                 }
             }
-            drawRect(Brush.horizontalGradient(0f to Color(0xDC0D1530), 0.56f to Color(0x900D1530), 1f to Color.Transparent))
+            drawRect(Brush.horizontalGradient(0f to Color(0xDC0D1530), 0.57f to Color(0xAB141637), 1f to Color.Transparent))
         }
         content()
     }
@@ -178,6 +223,12 @@ private fun DrawScope.buildings(random: Random) {
     drawOval(ink, Offset(x - 9 * scale, height * 0.44f), Size(18 * scale, 8 * scale))
     drawLine(Color(0xFFFFC18B), Offset(x - 7 * scale, height * 0.44f + 3 * scale), Offset(x + 7 * scale, height * 0.44f + 3 * scale), scale)
     drawRect(Color(0xFF1C2644), Offset(0f, shoreline), Size(width, height - shoreline))
+    repeat(18) { row ->
+        val y = shoreline + (row + 1) * (height - shoreline) / 20f
+        val half = scale * (3 + random.nextFloat() * 19)
+        val center = width * 0.69f + (random.nextFloat() - .5f) * scale * 12
+        drawLine(Color(0x6FFFC28F), Offset(center - half, y), Offset(center + half, y), scale * 0.7f)
+    }
     repeat(48) {
         val offset = Offset(width * random.nextFloat(), shoreline + height * 0.1f * random.nextFloat())
         drawLine(Color(0x53F6C3BA), offset, offset + Offset(9 * scale, 0f), scale * 0.62f)

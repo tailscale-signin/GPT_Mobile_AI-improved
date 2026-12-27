@@ -308,7 +308,8 @@ class ChatRepositoryImpl @Inject constructor(
     conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null,
     private val retrievalRuntimeFactory: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRuntimeFactory? = null,
     private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
-    private val searchEvidenceStore: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null
+    private val searchEvidenceStore: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null,
+    private val assistantFeed: dagger.Lazy<dev.chungjungsoo.gptmobile.data.workspace.AssistFeedStore>? = null
 ) : ChatRepository {
     private val transientAcceptedIntelligence = java.util.concurrent.ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
     private val transientIntelligenceWork = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.ConcurrentHashMap<String, JsonObject>>()
@@ -6343,6 +6344,27 @@ class ChatRepositoryImpl @Inject constructor(
         val recalled: FactRecall
     )
 
+    private suspend fun assistantAllowsMemory(
+        preferences: dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences?,
+        platform: PlatformV2,
+        features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+    ): Boolean {
+        if (preferences == null || !dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.permitsMemory(platform, preferences, features)) return false
+        val snapshot = factVault?.recallConsent() ?: return false
+        return snapshot.enabled &&
+            snapshot.settings.useInAssistant &&
+            snapshot.settings.recallEnabled &&
+            (platform.compatibleType == ClientType.LITERT_LM || snapshot.settings.allowCloudRecall)
+    }
+
+    private suspend fun validateLiveRecall(recalled: FactRecall, chatId: Int, platform: PlatformV2) {
+        if (recalled.facts.isNotEmpty() && workspace?.database?.messageDao()?.isAssistantChat(chatId) == true) {
+            val preferences = assistantFeed?.get()?.recallPreferences()
+            check(assistantAllowsMemory(preferences, platform, settingRepository.getFeatureSettings())) { "Assistant memory access changed. Retry without shared context." }
+        }
+        factVault?.validateRecall(recalled, chatId, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM)
+    }
+
     private suspend fun preparePrimaryRecall(
         input: PrimaryPreparationInput,
         admission: PrimaryRunAdmission,
@@ -6379,7 +6401,10 @@ class ChatRepositoryImpl @Inject constructor(
             )
         }
         val previousMemoryContext = effectiveUserMessages.dropLast(1).takeLast(2).joinToString("\n") { it.content.takeLast(1000) }
+        val effort = (tools.assistantEffort ?: input.chatToolConfig?.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED)
+            .availableWhen(admission.runFeatures.ultraIntelligenceEnabled)
         val recalled = measurePreparation(runId, PreparationPhase.MEMORY_RECALL) {
+            if (tools.privateConversation) return@measurePreparation FactRecall()
             if (!admission.runFeatures.isToolPluginEnabledForProfile(platform.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY) ||
                 input.chatToolConfig?.voiceResponsePolicy?.translationOnly == true
             ) {
@@ -6393,25 +6418,25 @@ class ChatRepositoryImpl @Inject constructor(
                 input.chatToolConfig.github == null &&
                 !platform.excludesMemory()
             ) {
-                memoryPreview?.voiceRecall(latestUser.chatId, platform.uid, latestUser.content, latestUser.id, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM, previousMemoryContext, requireSemantic = preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK)
+                memoryPreview?.voiceRecall(latestUser.chatId, platform.uid, latestUser.content, latestUser.id, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM, previousMemoryContext, requireSemantic = preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK, effort = effort)
             } else {
                 null
             }
             if (voiceRecall != null && latestUser != null && preparationPlan.kind != dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK) {
-                memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext)
+                memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext, effort = effort)
                 voiceRecall.copy(facts = voiceRecall.facts.filterNot { it.id in exclusions.facts })
             } else if (input.verificationOnlyRequested || input.chatToolConfig?.github != null) {
                 FactRecall()
             } else if (preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.REQUIRED_WORK) {
-                recallPrimaryTurnMemory(latestUser, platform, synthesisRun, taskRecovery, effectiveUserMessages, exclusions.facts, voiceRecall, emit)
+                recallPrimaryTurnMemory(latestUser, platform, synthesisRun, taskRecovery, effectiveUserMessages, exclusions.facts, voiceRecall, effort, emit)
             } else {
                 if (latestUser != null && !synthesisRun && taskRecovery == null && !platform.excludesMemory()) {
-                    memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext)
+                    memoryPreview?.captureAccepted(latestUser.content, latestUser.chatId, latestUser.id, platform.isPrivateDestination(), previousMemoryContext, effort = effort)
                 }
                 if (latestUser == null || platform.excludesMemory() || synthesisRun || taskRecovery != null) {
                     FactRecall()
                 } else {
-                    memoryPreview?.submitted(latestUser.chatId, platform.uid, latestUser.content, latestUser.id, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM, previousMemoryContext, preparationPlan.remainingMillis(preparationStarted).coerceAtLeast(120L))
+                    memoryPreview?.submitted(latestUser.chatId, platform.uid, latestUser.content, latestUser.id, platform.isPrivateDestination(), platform.compatibleType == ClientType.LITERT_LM, previousMemoryContext, minOf(preparationPlan.remainingMillis(preparationStarted).coerceAtLeast(1L), dev.chungjungsoo.gptmobile.data.rag.MemoryDepth.forEffort(effort).lookupMillis), effort = effort)
                         ?.let { result -> result.copy(facts = result.facts.filterNot { it.id in exclusions.facts }) } ?: FactRecall()
                 }
             }
@@ -6632,7 +6657,7 @@ class ChatRepositoryImpl @Inject constructor(
             validateFreeRequest(platform, effectiveUserMessages, assistantMessages)
             emit(ApiState.Notice("Free provider · Memory off. Use public prompts only.", persistent = true))
         }
-        val exclusions = workspace?.exclusions(effectiveUserMessages.lastOrNull()?.chatId ?: 0) ?: dev.chungjungsoo.gptmobile.data.workspace.ContextExclusions()
+        val exclusions = workspace?.exclusions(effectiveUserMessages.lastOrNull()?.chatId ?: 0, effectiveUserMessages.lastOrNull()?.id ?: 0) ?: dev.chungjungsoo.gptmobile.data.workspace.ContextExclusions()
         var contextTurns = measurePreparation(runId, PreparationPhase.NORMALIZATION) {
             val turns = if (translationOnly) {
                 val source = effectiveUserMessages.single()
@@ -6918,7 +6943,8 @@ class ChatRepositoryImpl @Inject constructor(
         val supportsTools: Boolean,
         val privateConversation: Boolean,
         val resolvedTools: List<ResolvedAgentTool>,
-        val unavailableConnections: List<String>
+        val unavailableConnections: List<String>,
+        val assistantEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?
     )
 
     private suspend fun preparePrimaryToolContext(
@@ -6982,7 +7008,9 @@ class ChatRepositoryImpl @Inject constructor(
             else -> true
         }
         val memoryBoundary = effectiveUserMessages.lastOrNull()?.let { factVault?.scopeForChat(it.chatId) }
-        val privateConversation = memoryBoundary?.isTemporary == true
+        val assistantChat = effectiveUserMessages.lastOrNull()?.let { workspace?.database?.messageDao()?.isAssistantChat(it.chatId) } == true
+        val preferences = if (assistantChat) assistantFeed?.get()?.recallPreferences() else null
+        val privateConversation = memoryBoundary?.isTemporary == true || (assistantChat && !assistantAllowsMemory(preferences, platform, runFeatures))
         val resolvedTools = preparePrimaryTools(
             platform, chatToolConfig, effectiveUserMessages, taskRecovery, preparationPlan, preparationStarted, sourceAcquisitionRequested, supportsTools, privateConversation, contextTurns, runId, unavailableConnections,
             readReference = input.readReference,
@@ -7004,8 +7032,14 @@ class ChatRepositoryImpl @Inject constructor(
             prepareRecovery = prepareRecovery,
             onRecovery = onRecovery
         )
-        val admittedTools = if (chatToolConfig?.github != null && !admittedPolicy.enabled) resolvedTools.filterNot { it.realToolName == "delegate_to_model" } else resolvedTools
-        return PrimaryToolPreparation(preparationPlan, synthesisRun, supportsTools, privateConversation, admittedTools, unavailableConnections)
+        // Assistant and excluded turns have one filtered recall plan. An unrestricted graph lookup
+        // could reintroduce a skipped record or use a different destination after preparation.
+        val boundRecall = assistantChat || admission.exclusions.facts.isNotEmpty()
+        val admittedTools = resolvedTools.filterNot {
+            (chatToolConfig?.github != null && !admittedPolicy.enabled && it.realToolName == "delegate_to_model") ||
+                (boundRecall && it.connectionUid == null && it.realToolName == "memory")
+        }
+        return PrimaryToolPreparation(preparationPlan, synthesisRun, supportsTools, privateConversation, admittedTools, unavailableConnections, preferences?.intelligence)
     }
 
     /** Delivery, correction and continuation have distinct funded work identities. */
@@ -7127,6 +7161,7 @@ class ChatRepositoryImpl @Inject constructor(
         effectiveUserMessages: List<MessageV2>,
         excludedFacts: Set<String>,
         listeningRecall: FactRecall?,
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort,
         notice: suspend (ApiState) -> Unit
     ): FactRecall = try {
         if (latestUser == null || synthesisRun || platform.excludesMemory()) {
@@ -7140,11 +7175,11 @@ class ChatRepositoryImpl @Inject constructor(
             val local = platform.isPrivateDestination()
             val localOnly = platform.compatibleType == ClientType.LITERT_LM
             val history = effectiveUserMessages.dropLast(1).takeLast(2).joinToString("\n") { it.content.takeLast(1000) }
-            val captured = factVault?.prepareTurn(query, latestUser.chatId, messageId, isLocal = local, capture = taskRecovery == null, includeLocalOnly = localOnly, previousContext = history, recall = listeningRecall == null)
+            val captured = factVault?.prepareTurn(query, latestUser.chatId, messageId, isLocal = local, capture = taskRecovery == null, includeLocalOnly = localOnly, previousContext = history, recall = listeningRecall == null, effort = effort)
             // Learning can revise the vault during capture. Revalidate the speculative result against the new state.
             val recall = if (listeningRecall != null) {
-                memoryPreview?.voiceRecall(latestUser.chatId, platform.uid, query, messageId, local, localOnly, history)
-                    ?: factVault?.prepareTurn(query, latestUser.chatId, messageId, isLocal = local, capture = false, includeLocalOnly = localOnly, previousContext = history)
+                memoryPreview?.voiceRecall(latestUser.chatId, platform.uid, query, messageId, local, localOnly, history, effort = effort)
+                    ?: factVault?.prepareTurn(query, latestUser.chatId, messageId, isLocal = local, capture = false, includeLocalOnly = localOnly, previousContext = history, effort = effort)
             } else {
                 captured
             }
@@ -8628,15 +8663,33 @@ class ChatRepositoryImpl @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.requireSelected(platform, invocationPlatform, github.mainProfileUid)
             }
             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.CombinedWriterDispatchGuard]?.validatePreparedRequest(invocationPlatform, turns)
-            factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+            validateLiveRecall(recalled, latestUser?.chatId ?: 0, invocationPlatform)
             require(
                 localOnlyDispatchAllowed(
-                    privateDestination = platform.isPrivateDestination(),
+                    privateDestination = invocationPlatform.compatibleType == ClientType.LITERT_LM,
                     recalledLocalOnly = recalled.facts.any { it.localOnly },
                     historyLocalOnly = sourceHistoryLocalOnly || turns.any { turn -> turn.assistantMessage?.containsLocalOnlyMemory() == true }
                 )
             ) { "This history contains local-only memory. Continue with a local AI profile or start a conversation without that history." }
-            if (recalled.facts.isNotEmpty()) send(ApiState.MemoryRecalled(recalled.references))
+            val receipt = if (recalled.facts.isEmpty()) {
+                emptyList()
+            } else {
+                val destination = dev.chungjungsoo.gptmobile.data.workspace.AssistProfileResolver.destination(invocationPlatform, settingRepository.getFeatureSettings())
+                recalled.references.zip(recalled.facts) { ref, fact ->
+                    ref.copy(
+                        destination = destination.title,
+                        reason = when {
+                            fact.memoryType == "QUESTION_STYLE" -> "Matching question style"
+                            fact.pinned -> "Relevant pinned detail"
+                            fact.sourceChatId == latestUser?.chatId -> "From this chat"
+                            fact.supersededBy != null -> "Requested history"
+                            else -> "Related context"
+                        }
+                    )
+                }
+            }
+            if (receipt.isNotEmpty()) send(ApiState.MemoryRecalled(receipt))
+            val receiptSent = java.util.concurrent.atomic.AtomicBoolean(false)
             val passCombined = prepareCombinedDeliveryWork(combinedOverride ?: chatToolConfig?.combined, kind, runId, platform.uid, turns, invocationPlatform.systemPrompt.orEmpty(), listOfNotNull(passOutputTokens, requestConstraints.maxOutputTokens).minOrNull())
             val objectiveScope = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]
                 ?.takeIf { it.lineage.rootId == acceptedObjective.rootId } ?: acceptedObjectiveScope
@@ -8700,6 +8753,17 @@ class ChatRepositoryImpl @Inject constructor(
                 override val hasPreparedSearchEvidence: Boolean = preparedSearch
                 override fun streamRound(tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, exchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>): Flow<ProviderEvent> =
                     raw.streamRound(tools, exchanges).map { event ->
+                        if (receipt.isNotEmpty() &&
+                            (
+                                event is ProviderEvent.TextDelta ||
+                                    event is ProviderEvent.ThinkingDelta ||
+                                    event is ProviderEvent.ToolCall ||
+                                    event is ProviderEvent.CombinedAnswer
+                                ) &&
+                            receiptSent.compareAndSet(false, true)
+                        ) {
+                            send(ApiState.MemoryRecalled(receipt.map { it.copy(sent = true) }))
+                        }
                         if (ordinaryIntelligenceAccounting && event is ProviderEvent.RequestConfigured && kind == "primary") {
                             val receipt = event.reasoningControlReceipt
                             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.apply {
@@ -8749,7 +8813,7 @@ class ChatRepositoryImpl @Inject constructor(
                 dispatchAuthority.validate()
                 if (kind.startsWith("ultra-advisor-")) check(settingRepository.getFeatureSettings().ultraIntelligenceEnabled)
                 if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+                validateLiveRecall(recalled, latestUser?.chatId ?: 0, invocationPlatform)
                 // Saved recovery and recall are validated above; individual tool grants are checked only when that tool runs.
             }
             val guarded = if (platform.compatibleType == ClientType.LLAMA) authorized.withProgressWatchdog(settings = progressSettings) else authorized
@@ -8937,7 +9001,7 @@ class ChatRepositoryImpl @Inject constructor(
                 validateAccess = {
                     dispatchAuthority.validate()
                     if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                    factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+                    validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
                 }
             )
         } ?: openPrimarySession(currentRequestTurns)
@@ -8968,7 +9032,7 @@ class ChatRepositoryImpl @Inject constructor(
                 validateAccess = {
                     dispatchAuthority.validate()
                     if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                    factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+                    validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
                 },
                 save = store::save,
                 observeAttempt = { reasoning, passages -> dev.chungjungsoo.gptmobile.data.agent.CombinedWriterObservations.record(observationKey, reasoning, passages, resolvedOutputCap) },
@@ -9337,7 +9401,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 validateAccess = {
                                     dispatchAuthority.validate()
                                     if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                                    factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+                                    validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
                                 },
                                 open = { turns, kind, cap, execution -> openPrimarySession(turns, "combined_repair_$kind", textOnly = true, passOutputTokens = cap, combinedOverride = execution) }
                             )
@@ -9406,7 +9470,7 @@ class ChatRepositoryImpl @Inject constructor(
                         evidence = combinedRecoveryEvidence(frozen, runId) {
                             dispatchAuthority.validate()
                             if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                            factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+                            validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
                         },
                         turnContext = frozen.turnContext,
                         structured = frozen.deliveryProtocol in setOf("PASSAGES_V2", "PASSAGES_V3") && restoredDraft.isEmpty(),
@@ -9447,7 +9511,7 @@ class ChatRepositoryImpl @Inject constructor(
                             val control = researchSessions?.rootRuntime(turnKey, researchPersistentForDelivery)?.control
                             if (control in setOf(dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.STOPPED, dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.REVOKED)) throw dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected("RESEARCH_PUBLICATION_CANCELLED")
                             if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                            factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+                            validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
                         },
                         onCoverage = { result, repaired ->
                             AppLogRecorder.record("Combined", "CONTENT_COVERAGE · runId=$runId · units=${result.total} · missing=${result.missing.size} · repaired=$repaired · semanticCoverageVerified=false")
@@ -9730,7 +9794,7 @@ class ChatRepositoryImpl @Inject constructor(
                             validateAccess = {
                                 dispatchAuthority.validate()
                                 if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
-                                factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
+                                validateLiveRecall(recalled, latestUser?.chatId ?: 0, platform)
                             },
                             prepareInitial = { initial, instruction ->
                                 if (followUps != null && latestUser != null) {
@@ -10318,7 +10382,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 validatePublication = {
                                     dispatchAuthority.validate()
                                     check(validateSavedEvidence()) { "Saved evidence permission changed during review." }
-                                    factVault?.validateRecall(recalled, reviewUser.chatId, platform.isPrivateDestination())
+                                    validateLiveRecall(recalled, reviewUser.chatId, platform)
                                 }
                             )
                         } else {
@@ -10490,7 +10554,7 @@ class ChatRepositoryImpl @Inject constructor(
                                     validatePublication = {
                                         dispatchAuthority.validate()
                                         check(validateSavedEvidence()) { "Saved evidence permission changed during verification" }
-                                        factVault?.validateRecall(recalled, user.chatId, platform.isPrivateDestination())
+                                        validateLiveRecall(recalled, user.chatId, platform)
                                     },
                                     progress = { send(ApiState.ProgressCheckpoint(it)) },
                                     privateReviewCandidate = { reviewEvidence?.privateCandidate() },
@@ -11304,7 +11368,7 @@ class ChatRepositoryImpl @Inject constructor(
         writer: PlatformV2
     ): dev.chungjungsoo.gptmobile.data.agent.CombinedWriterContext = withContext(Dispatchers.IO) {
         val authority = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.capture(settingRepository, writer, user.chatId)
-        val exclusions = workspace?.exclusions(user.chatId) ?: dev.chungjungsoo.gptmobile.data.workspace.ContextExclusions()
+        val exclusions = workspace?.exclusions(user.chatId, user.id) ?: dev.chungjungsoo.gptmobile.data.workspace.ContextExclusions()
         val users = withoutExcludedAttachments(history.map { it.withoutHistoricalPhotos() } + user, exclusions.attachments)
         val assistants = (replies + listOf(emptyList())).map { turn -> withoutExcludedAttachments(turn.map { it.withoutHistoricalPhotos() }, exclusions.attachments) }
         val turns = buildContextTurns(users, assistants, writer.copy(disableAllTools = true, disableLocalTools = true), preserveAttachments = true)
@@ -12098,6 +12162,13 @@ class ChatRepositoryImpl @Inject constructor(
         previous: dev.chungjungsoo.gptmobile.data.model.CombinedChatSettingsDraft,
         next: dev.chungjungsoo.gptmobile.data.model.CombinedChatSettingsDraft
     ): ChatRoomV2 = agentPersistenceDao.applyCombinedSettings(previous, next)
+
+    internal suspend fun composeAssistBrief(
+        profile: PlatformV2,
+        item: dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight,
+        preferences: dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences,
+        authorized: suspend () -> Boolean
+    ): String? = dev.chungjungsoo.gptmobile.data.workspace.AssistPublicBriefing.compose(providerSessions, settingRepository, profile, item, preferences, authorized)
 
     override suspend fun generateAiTitle(
         userMessage: String,

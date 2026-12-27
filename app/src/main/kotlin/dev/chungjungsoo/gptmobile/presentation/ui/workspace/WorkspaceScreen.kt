@@ -164,10 +164,12 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
                             item {
                                 TextButton(onClick = {
                                     selectedChat?.let { id ->
-                                        model.action { model.workspace.exclude(id, ContextExclusions()) }
-                                        model.notice.value = "Exclusions cleared for future requests."
+                                        model.action {
+                                            model.workspace.exclude(id, ContextExclusions())
+                                            model.notice.value = "Conversation mutes and pending skips cleared."
+                                        }
                                     }
-                                }) { Text("Clear next-request exclusions") }
+                                }) { Text("Clear mutes and pending skips") }
                             }
                             items(if (initialRun.isNotBlank()) requestReceipts else records.filter { it.kind == "context" && it.chatId == selectedChat }, key = { it.id }) { entry ->
                                 WorkspaceCard(entry.title) {
@@ -300,8 +302,14 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
     }
     selectedContext?.let { entry ->
         var receipt by remember(entry.payload) { mutableStateOf(model.workspace.json.decodeFromString<ContextReceipt>(entry.payload)) }
+        var muted by remember(entry.id) { mutableStateOf<Set<String>?>(null) }
+        var skipped by remember(entry.id) { mutableStateOf(emptySet<String>()) }
         LaunchedEffect(entry.id) {
             try {
+                entry.chatId?.let { chatId ->
+                    skipped = model.workspace.pendingMemorySkips(chatId)
+                    muted = model.workspace.exclusions(chatId).facts
+                }
                 receipt = model.workspace.readReceipt(entry)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -313,18 +321,38 @@ fun WorkspaceScreen(onBack: () -> Unit, onChat: (Int) -> Unit, initialChat: Int 
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Text("${receipt.model}\n${receipt.notice}\nHistory message IDs: ${receipt.messageIds.joinToString()}\nOutput cap: ${receipt.outputLimit ?: "provider default"}\nReasoning override: ${receipt.reasoning ?: "profile default"}\nDelegated preparation: ${receipt.delegation}") }
                 item { Text("Tools: ${receipt.tools.joinToString().ifEmpty { "None" }}") }
+                if (receipt.facts.isNotEmpty()) {
+                    item {
+                        Text("Memory", style = MaterialTheme.typography.titleMedium)
+                        Text("Skip applies to your next message and its retries. Mute applies to this conversation until you undo it.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 items(receipt.facts.toList()) { (id, fact) ->
+                    val isMuted = id in muted.orEmpty()
                     Text(fact)
-                    TextButton(onClick = { model.exclude(entry, fact = id) }) { Text("Exclude this memory next time") }
+                    Row {
+                        TextButton(
+                            enabled = muted != null && !isMuted && id !in skipped,
+                            onClick = { model.skipMemoryOnce(entry, id) { skipped = skipped + id } }
+                        ) { Text(if (id in skipped) "Skip queued" else "Skip once") }
+                        TextButton(
+                            enabled = muted != null,
+                            onClick = {
+                                model.muteMemory(entry, id, !isMuted) {
+                                    muted = if (isMuted) muted.orEmpty() - id else muted.orEmpty() + id
+                                }
+                            }
+                        ) { Text(if (isMuted) "Unmute" else "Mute here") }
+                    }
                 }
                 items(receipt.attachments) { path ->
                     Text(java.io.File(path).name)
-                    TextButton(onClick = { model.exclude(entry, attachment = path) }) { Text("Exclude attachment next time") }
+                    TextButton(onClick = { model.exclude(entry, attachment = path) }) { Text("Mute attachment here") }
                 }
                 if (receipt.documents.isNotBlank()) {
                     item {
                         SelectionContainer { Text(receipt.documents) }
-                        TextButton(onClick = { model.exclude(entry, documents = true) }) { Text("Exclude document recall next time") }
+                        TextButton(onClick = { model.exclude(entry, documents = true) }) { Text("Mute document recall here") }
                     }
                 }
                 item { Text("System SHA-256: ${receipt.systemDigest}\nRequest SHA-256: ${receipt.requestDigest}", style = MaterialTheme.typography.labelSmall) }

@@ -32,7 +32,13 @@ private fun relevance(age: Long): Int = when (age) {
 internal fun AssistFollow.priority(now: Long): Int {
     if (paused || expired(now)) return 0
     return interest.sumOf { event ->
-        val weight = if (event.chat == 0 || event.visited) 2 else 1
+        val weight = if (event.chat == 0) {
+            1
+        } else if (event.visited) {
+            3
+        } else {
+            2
+        }
         weight * relevance(now - event.at)
     }
 }
@@ -66,7 +72,7 @@ internal fun AssistFeedState.openHighlight(item: AssistHighlight, now: Long, mem
 
 /** Re-evaluate the live Memory evidence when a source is removed or a review decision changes. */
 internal fun FactVaultSnapshot.personalInterests(now: Long, source: String? = null): List<MemoryTopicEvidence> {
-    if (!permitsAssist()) return emptyList()
+    if (!permitsAssist() || !settings.learnInterests) return emptyList()
     val labels = facts.asSequence().filter { fact ->
         fact.scope == "personal" &&
             fact.source == "recurring_topic" &&
@@ -100,4 +106,34 @@ internal fun AssistFeedState.suggestedTopics(memory: FactVaultSnapshot, now: Lon
             frequency * if (settings.rankByRecency) relevance(now - it.lastSeenMillis) else 1
         }.thenByDescending { if (settings.rankByRecency) it.lastSeenMillis else 0L }
     ).map { it.label }.distinct().take(4).toList()
+}
+
+internal enum class AssistFeedback { MORE, KNOWN, SNOOZE, STOP, RESET }
+
+/** Explicit reactions only. Reading a story never extends a follow, starts a search, or implies consent. */
+internal fun AssistFeedState.tuneStory(item: AssistHighlight, action: AssistFeedback, now: Long = System.currentTimeMillis()): AssistFeedState {
+    val follow = follows.firstOrNull { it.id == item.followId } ?: return this
+    if (highlights.none { it.id == item.id && it.deliveryKey == item.deliveryKey && it.followId == follow.id && it.expires > now }) return this
+    return when (action) {
+        AssistFeedback.KNOWN -> copy(dismissed = (dismissed + item.id).distinct().takeLast(80))
+        AssistFeedback.STOP -> copy(
+            follows = follows.filterNot { it.id == follow.id },
+            highlights = highlights.filterNot { it.followId == follow.id },
+            muted = (muted + follow.name).distinct(),
+            preferredInterest = preferredInterest.takeUnless { it.equals(follow.name, true) }.orEmpty()
+        )
+        AssistFeedback.MORE, AssistFeedback.SNOOZE, AssistFeedback.RESET -> copy(
+            follows = follows.map { record ->
+                if (record.id != follow.id) {
+                    record
+                } else {
+                    when (action) {
+                        AssistFeedback.MORE -> record.copy(boosted = true)
+                        AssistFeedback.SNOOZE -> record.copy(snoozedUntil = now + ASSIST_DAY)
+                        else -> record.copy(snoozedUntil = 0L, boosted = false)
+                    }
+                }
+            }
+        )
+    }
 }

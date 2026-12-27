@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Choose an AI profile and model in Virtual Assistant. Review what Memory recalls, tailor replies to different questions, resume projects, approve routines and control public updates.
 - Choose web search or link reading per message, review keywords and filters, and compare, pin or export sources. Search and crawling adapt to all six intelligence levels on Android and compatible Windows Gateways.
 - Review and adjust a Research plan, follow its progress, then read, compare or export saved report revisions.
 - Read text from photos and chart images with a bundled offline reader. The download also stores Vulkan shaders more compactly and checks every shader against its original.

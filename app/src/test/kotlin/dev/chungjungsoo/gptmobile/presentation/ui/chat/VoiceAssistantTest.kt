@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistInterest
 import dev.chungjungsoo.gptmobile.data.workspace.AssistOptions
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 import dev.chungjungsoo.gptmobile.data.workspace.AssistStore
+import dev.chungjungsoo.gptmobile.data.workspace.VoiceReminders
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -45,6 +46,35 @@ class VoiceAssistantTest {
         assertNull(VoiceAssistantCommand.detect("Remind me what I said about the oven"))
         assertNull(VoiceAssistantCommand.detect("Translate ‘remind me in 30 minutes to turn off the oven’"))
         assertNull(VoiceAssistantCommand.detect("What am I following up on tomorrow?"))
+    }
+
+    @Test fun aSuggestedReminderIsBoundToThisChatAndOneExplicitConfirmation() = runBlocking {
+        val tasks = mockk<AssistStore>()
+        val privacy = mockk<PrivacyModeStore>()
+        val protection = MutableStateFlow(PrivacyModeState())
+        every { tasks.options } returns MutableStateFlow(AssistOptions(enabled = true))
+        every { privacy.state } returns protection
+        every { privacy.snapshot() } answers { protection.value }
+        val reminders = mockk<VoiceReminders>()
+        coEvery { reminders.confirmHome("open the material file", any(), "voice", any()) } returns "Saved on Home"
+        val assistant = VoiceAssistant(tasks, mockk(), privacy, mockk(), reminders)
+        suspend fun speak(text: String, chat: Int = 4) =
+            assistant.respond(requireNotNull(VoiceAssistantCommand.detect(text)), text, "voice", chat, { false }, { true })
+        val phrase = "Remind me to open the material file before class."
+        assertTrue(speak(phrase).contains("8:45 AM"))
+        assertNull(VoiceAssistantCommand.detect("Yes"))
+        assertFalse(speak("Confirm reminder", 5).contains("Saved"))
+        speak(phrase)
+        speak("Cancel reminder")
+        assertFalse(speak("Confirm reminder").contains("Saved"))
+        speak(phrase)
+        protection.value = PrivacyModeState(revision = 2L)
+        assertFalse(speak("Confirm reminder").contains("Saved"))
+        coVerify(exactly = 0) { reminders.confirmHome(any(), any(), any(), any()) }
+        speak(phrase)
+        assertEquals("Saved on Home", speak("Confirm reminder."))
+        assertFalse(speak("Confirm reminder").contains("Saved"))
+        coVerify(exactly = 1) { reminders.confirmHome(any(), any(), any(), any()) }
     }
 
     @Test fun dictatedAndTypedSearchesCountUniqueAcceptedSources() {

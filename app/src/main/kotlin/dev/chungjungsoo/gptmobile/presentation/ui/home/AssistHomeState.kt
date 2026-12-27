@@ -56,7 +56,7 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
     if (!preferences.showHighlights) return emptyList()
     val epoch = now.toInstant().toEpochMilli()
     val follows = state.follows.associateBy { it.id }
-    val reminders = tasks.filter { it.task.unread && it.task.chat != null }.map { item ->
+    val reminders = tasks.filter { it.task.unread && it.task.routineMemoryId.isBlank() && (it.task.chat != null || it.task.homeOnly || it.task.routineDay > 0) }.map { item ->
         val briefing = item.task.search
         AssistHomeCard(
             AssistHighlight(
@@ -74,7 +74,14 @@ internal fun assistHomeCards(state: AssistFeedState, tasks: List<AssistItem>, no
         )
     }
     val updates = state.highlights.filter { it.expires > epoch && it.id !in state.dismissed }
-        .sortedWith(compareByDescending<AssistHighlight> { follows[it.followId]?.priority(epoch) ?: 0 }.thenByDescending { it.at })
+        .sortedWith(
+            compareByDescending<AssistHighlight> {
+                follows[it.followId]?.let { follow ->
+                    follow.priority(epoch) + (if (follow.boosted) 100 else 0) +
+                        (if (preferences.learning && follow.name.equals(state.preferredInterest, true)) 200 else 0)
+                } ?: 0
+            }.thenByDescending { it.at }
+        )
         .mapNotNull { item ->
             val follow = follows[item.followId]
             if (item.followId.isNotBlank() && (follow == null || follow.paused)) return@mapNotNull null
@@ -131,6 +138,7 @@ internal fun rememberAssistHome(): AssistHomeState? {
     val tasks by vm.items.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     var now by rememberAssistClock()
+    val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
     var settings by rememberSaveable { mutableStateOf(false) }
     val cards = remember(feed, tasks, now) { assistHomeCards(feed, tasks, now) }
     val expiry = cards.minOfOrNull { it.item.expires }
@@ -147,7 +155,9 @@ internal fun rememberAssistHome(): AssistHomeState? {
             VirtualAssistPanel(onBack = { settings = false }, vm = vm)
         }
     }
-    return AssistHomeState(vm, feed.preferences, now, cards, assistBubble(cards, feed.preferences, feed.opened, now.toInstant().toEpochMilli())) { settings = true }
+    return AssistHomeState(vm, feed.preferences, now, cards, assistBubble(cards, feed.preferences, feed.opened, now.toInstant().toEpochMilli())) {
+        if (navigation.available) navigation.assistant() else settings = true
+    }
 }
 
 @Composable

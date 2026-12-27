@@ -16,7 +16,7 @@ import java.util.UUID
 internal const val ASSIST_DAY = 86_400_000L
 
 internal fun FactVaultSnapshot.permitsAssist() =
-    enabled && settings.learningEnabled && settings.learnRecurringTopics && !settings.sameChatOnly
+    enabled && settings.useInAssistant && settings.learningEnabled && settings.learnRecurringTopics && !settings.sameChatOnly
 
 internal fun AssistFollow.expired(now: Long) = !pinned && now - maxOf(lastGame, started) >= 30 * ASSIST_DAY
 
@@ -29,12 +29,23 @@ internal fun AssistFollow.learningAllowed(p: AssistPreferences) = p.learning &&
 
 internal fun AssistFollow.eligible(p: AssistPreferences, now: Long): Boolean =
     !paused &&
+        snoozedUntil <= now &&
         !finished &&
         (!learned || learningAllowed(p)) &&
         !expired(now)
 
 internal fun AssistFeedState.withPreferences(value: AssistPreferences): AssistFeedState {
+    val retainBriefing = value.profile.isNotBlank() &&
+        value.profileModel.isNotBlank() &&
+        value.profileRevision.isNotBlank() &&
+        value.aiBriefingRoute == value.profileRevision &&
+        value.aiBriefingProfile == value.profile &&
+        value.aiBriefingModel == value.profileModel &&
+        value.publicChecks
     val p = value.copy(
+        aiBriefingProfile = if (retainBriefing) value.aiBriefingProfile else "",
+        aiBriefingModel = if (retainBriefing) value.aiBriefingModel else "",
+        aiBriefingRoute = if (retainBriefing) value.aiBriefingRoute else "",
         games = value.games.takeIf { it in setOf(1, 3, 5) } ?: 3,
         name = value.name.take(64),
         region = value.region.take(2).uppercase(Locale.ROOT),
@@ -85,17 +96,19 @@ internal fun AssistFeedState.visible(now: Long, memory: FactVaultSnapshot): Assi
         emptySet()
     }
     val permitted = current.follows.filter { f ->
-        !f.paused && (!f.learned || (learning && f.learningAllowed(preferences) && (f.team || f.name in topics)))
+        !f.paused && f.snoozedUntil <= now && (!f.learned || (learning && f.learningAllowed(preferences) && (f.team || f.name in topics)))
     }.map { it.id }.toSet()
     val ranked = current.follows.map {
         if (learning && it.id in permitted) it else it.copy(interest = emptyList())
     }.sortedByDescending { it.priority(now) }
-    val scores = ranked.associate { it.id to it.priority(now) }
+    val scores = ranked.associate { follow ->
+        follow.id to (follow.priority(now) + (if (follow.boosted) 100 else 0) + (if (learning && follow.name.equals(current.preferredInterest, true)) 200 else 0))
+    }
     return current.copy(
         follows = ranked,
-        highlights = current.highlights.filter {
+        highlights = current.highlights.mapNotNull(AssistStories::cleanCached).filter {
             it.expires > now && it.id !in dismissed && (it.followId.isEmpty() || it.followId in permitted)
-        }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at })
+        }.sortedWith(compareBy<AssistHighlight> { it.kind == "deal" }.thenByDescending { scores[it.followId] ?: 0 }.thenByDescending { it.at }).let(AssistStories::distinct)
     )
 }
 
@@ -126,11 +139,11 @@ internal fun AssistHighlight.prepareForDelivery(profile: String): AssistHighligh
 }
 
 internal fun AssistHighlight.chatBriefing(): String = buildString {
-    appendLine("**Virtual Assist · Public update**")
+    appendLine(if (aiWritten) "**Virtual Assist · AI summary of a public update**" else "**Virtual Assist · Public update**")
     appendLine()
     appendLine("> " + AssistBriefing.plain(title))
     val excerpt = if (deliveryId.isBlank()) AssistBriefing.plain(detail) else AssistBriefing.plain(briefing)
-    if (excerpt.isNotBlank()) appendLine("> $excerpt")
+    if (excerpt.isNotBlank()) appendLine(if (aiWritten) excerpt else "> $excerpt")
     if (url.isNotBlank()) appendLine("[${AssistBriefing.plain(source)}]($url)")
     if (news.isNotBlank()) appendLine("> " + AssistBriefing.plain(news))
     if (newsUrl.isNotBlank()) appendLine("[Team news]($newsUrl)")
@@ -206,20 +219,8 @@ internal object AssistFeedRules {
         else -> "You chose to follow ${f.name}."
     }
 
-    fun story(f: AssistFollow, sources: List<AssistSource>, now: Long): AssistHighlight? {
-        val key = f.name.substringAfterLast(' ').takeIf { it.length > 3 } ?: f.name.substringBefore(' ')
-        return sources.firstNotNullOfOrNull { item ->
-            val words = item.title + " " + item.summary
-            if (item.summary.isBlank() || !words.contains(key, ignoreCase = true)) return@firstNotNullOfOrNull null
-            val id = "story-" + researchHash(f.id + item.identity).take(24)
-            // A repeated lead is not a new story. Do not rotate older results back into Home.
-            if (id == f.lastNews) return null
-            AssistHighlight(
-                id, if (f.team) "news" else "topic", item.title, item.summary,
-                URI(item.url).host, item.url, now, now + if (f.team) 2 * ASSIST_DAY else 7 * ASSIST_DAY, why(f), f.id
-            )
-        }
-    }
+    fun story(f: AssistFollow, sources: List<AssistSource>, now: Long): AssistHighlight? =
+        AssistStories.select(f, sources, now)
 }
 
 /** Accept explicit, dated announcements only. Never turn an undated map result into an opening. */

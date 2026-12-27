@@ -118,7 +118,7 @@ class FactVaultViewModel @Inject constructor(
                 learnRelationships = true,
                 localModelLearning = true,
                 rotateAutomaticFacts = true,
-                captureSensitivity = 75,
+                captureSensitivity = 65,
                 maxCapturePerMessage = 12,
                 maxRecall = 12,
                 maxFacts = 4096,
@@ -137,8 +137,33 @@ class FactVaultViewModel @Inject constructor(
     fun restructure(ids: Set<String>, replacements: List<String>) = perform { repository.restructure(ids, replacements) }
     fun reviewFacts(ids: Set<String>, enabled: Boolean) = perform { repository.reviewFacts(ids, enabled) }
     fun delete(id: String) = perform { repository.deleteFact(id) }
-    fun saveFact(text: String, id: String? = null, expectedRevision: Int? = null, localOnly: Boolean? = null, memoryType: String? = null, onSaved: () -> Unit = {}) = perform {
-        repository.saveManual(text, id, expectedRevision = expectedRevision, localOnly = localOnly, memoryType = memoryType)
+    fun forget(id: String, revision: Int, eraseHistory: Boolean) = perform {
+        repository.deleteFact(id, eraseHistory, revision)
+        _status.value = if (eraseHistory) "Forgotten. Saved versions and search copies cleared." else "Forgotten. Future replies will skip this memory."
+    }
+
+    fun move(id: String, revision: Int, destination: String, onSaved: () -> Unit) = perform {
+        checkProject(destination)
+        repository.moveFact(id, revision, destination)
+        _status.value = "Memory moved."
+        onSaved()
+    }
+
+    private suspend fun checkProject(destination: String?) {
+        if (destination != null && destination.startsWith("project:")) {
+            require(documentsRepository.dao.project(destination.removePrefix("project:")) != null) { "This project no longer exists." }
+        }
+    }
+
+    fun scheduleChange(id: String, revision: Int, startsAt: Long, onSaved: () -> Unit) = perform {
+        repository.scheduleChange(id, revision, startsAt)
+        _status.value = "Change scheduled."
+        onSaved()
+    }
+
+    fun saveFact(text: String, id: String? = null, expectedRevision: Int? = null, localOnly: Boolean? = null, memoryType: String? = null, scope: String? = null, expires: Long? = null, onSaved: () -> Unit = {}) = perform {
+        if (id == null) checkProject(scope)
+        repository.saveManual(text, id, scope = scope.takeIf { id == null }, expectedRevision = expectedRevision, localOnly = localOnly, memoryType = memoryType, validUntilMillis = expires, clearExpiry = expires == null)
         _status.value = "Saved. Search updates in the background."
         onSaved()
     }
@@ -158,6 +183,7 @@ class FactVaultViewModel @Inject constructor(
             try {
                 operationMutex.withLock {
                     try {
+                        _status.value = null
                         action()
                         _error.value = null
                     } catch (cancellation: CancellationException) {

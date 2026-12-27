@@ -57,8 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.rag.LibrarySection
 import dev.chungjungsoo.gptmobile.data.rag.VaultFact
+import dev.chungjungsoo.gptmobile.data.rag.librarySection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
+import dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation
 import dev.chungjungsoo.gptmobile.presentation.common.LocalSettingSearchFocus
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -72,7 +75,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenConversation: (Int, Int?) -> Unit = { _, _ -> }, initialTab: String = "Memories") {
+fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenConversation: ((Int, Int?) -> Unit)? = null, initialTab: String = "Memories") {
     val vault by viewModel.vault.collectAsStateWithLifecycle()
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val documents by viewModel.documents.collectAsStateWithLifecycle(emptyList())
@@ -85,24 +88,50 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
     val indexWarning by viewModel.indexWarning.collectAsStateWithLifecycle()
     val semanticStatus by viewModel.semanticStatus.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(initialTab.substringBefore(':').takeIf { it in listOf("Memories", "Topics", "Documents", "Controls", "Review", "Overview") } ?: "Memories") }
-    var filter by rememberSaveable { mutableStateOf("All") }
+    var filter by rememberSaveable { mutableStateOf(if (tab == "Review") "Review" else "Saved") }
+    val navigation = LocalMemoryNavigation.current
+    val workspaces by viewModel.projects.collectAsStateWithLifecycle(emptyList())
+    val projects = remember(workspaces) { workspaces.associate { "project:${it.id}" to it.name } }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(vault.facts) {
+        while (true) {
+            now = System.currentTimeMillis()
+            val next = vault.facts.asSequence().flatMap { sequenceOf(it.validFromMillis, it.validUntilMillis) }.filterNotNull().filter { it > now }.minOrNull()
+            kotlinx.coroutines.delay(((next ?: Long.MAX_VALUE) - now).coerceIn(250, 60_000))
+        }
+    }
+    val groups = remember(vault.facts, now) { vault.facts.groupBy { it.librarySection(now) } }
+    val savedCount = groups[LibrarySection.SAVED].orEmpty().size
+    val reviewCount = groups[LibrarySection.REVIEW].orEmpty().size
     var query by rememberSaveable { mutableStateOf("") }
     androidx.compose.runtime.LaunchedEffect(query) { viewModel.searchAttachments(query) }
     var inspecting by remember { mutableStateOf<VaultFact?>(null) }
     var editing by remember { mutableStateOf<VaultFact?>(null) }
     var adding by remember { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
-    var draftLocalOnly by rememberSaveable { mutableStateOf(false) }
+    var draftLocalOnly by rememberSaveable { mutableStateOf(true) }
+    var draftScope by remember { mutableStateOf("personal") }
+    var expires by remember { mutableStateOf<Long?>(null) }
+    var moving by remember { mutableStateOf<VaultFact?>(null) }
+    var proposal by remember { mutableStateOf<VaultFact?>(null) }
     var draftType by rememberSaveable { mutableStateOf("NOTE") }
     var selectedMemories by remember { mutableStateOf<Set<String>>(emptySet()) }
     var restructuring by remember { mutableStateOf(false) }
     var replacementText by remember { mutableStateOf("") }
-    var deleting by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<VaultFact?>(null) }
     var clearing by remember { mutableStateOf(false) }
     var memoryCategory by rememberSaveable { mutableStateOf(memoryCategoryForFocus(initialTab.substringAfter(':', ""))) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    moving?.let { entry ->
+        MoveMemoryDialog(entry, projects, busy, error, viewModel) { moving = null }
+    }
+    proposal?.let { entry ->
+        MemoryChangeDialog(entry, vault.facts.filter { it.id in entry.pendingReplacements }, memoryScopeLabel(entry.scope, projects), busy, error, viewModel) { proposal = null }
+    }
     inspecting?.let { entry ->
+        val section = entry.librarySection(now)
+        val scheduled = vault.facts.firstOrNull { (it.validFromMillis ?: 0L) > now && (entry.id in it.scheduledReplacements || entry.id == it.id && it.scheduledReplacements.isNotEmpty()) }
         AlertDialog(
             onDismissRequest = { inspecting = null },
             title = { Text(stringResource(R.string.ui_v2_memory_provenance)) },
@@ -111,51 +140,86 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                     Text(entry.fact.target.name)
                     Text(if (entry.localOnly) "Available only to local AI" else "Remote sharing follows your settings")
                     Text("Source: ${entry.source.replace('_', ' ')}")
-                    Text("Scope: ${entry.scope}")
+                    Text(memoryScopeLabel(entry.scope, projects), color = MaterialTheme.colorScheme.primary)
+                    entry.validFromMillis?.let { Text("Effective ${memoryDay(it)}") }
+                    entry.validUntilMillis?.let { Text("Expires at the start of ${memoryDay(it)}") }
+                    entry.meaning?.evidenceQuote?.takeIf { it.isNotBlank() && it != entry.fact.target.name }?.let { Text("“$it”") }
                     Text(if (entry.source == "manual") "Added or corrected by you" else "Source-bound extraction · verify against the original message")
                     Text("Revision: ${entry.revision}")
                     Text("Saved: ${entry.savedAtMillis.takeIf { it > 0 }?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "Not recorded"}")
                     Text("Last supported: ${entry.lastSeenMillis.takeIf { it > 0 }?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "Not recorded"}")
-                    Text(
-                        "Status: ${if (entry.pendingReplacements.isNotEmpty()) {
-                            "Needs conflict review"
-                        } else if (entry.enabled) {
-                            "Enabled fact; recall still follows your memory and profile controls"
-                        } else {
-                            "Disabled or awaiting review"
-                        }}"
-                    )
+                    Text(section.name.lowercase().replaceFirstChar { it.titlecase() })
                     Text("${entry.occurrences} supporting messages · ${entry.previousValues.size} recorded edits")
                     if (entry.previousValues.isNotEmpty()) {
                         Text("History", style = MaterialTheme.typography.titleSmall)
                         entry.previousValues.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     }
-                    if (entry.sourceChatId > 0) TextButton(onClick = { onOpenConversation(entry.sourceChatId, entry.sourceMessageId.takeIf { it > 0 }) }) { Text("Open original message") }
+                    if (entry.sourceChatId > 0 && (onOpenConversation != null || navigation.available)) {
+                        TextButton(onClick = {
+                            inspecting = null
+                            val target = entry.sourceMessageId.takeIf { it > 0 }
+                            if (onOpenConversation != null) onOpenConversation(entry.sourceChatId, target) else navigation.source(entry.sourceChatId, target)
+                        }) { Text("Open original message") }
+                    }
+                    if (scheduled != null) {
+                        Text("Switches to “${scheduled.fact.target.name}” on ${memoryDay(requireNotNull(scheduled.validFromMillis))}.")
+                        TextButton(onClick = {
+                            deleting = scheduled
+                            inspecting = null
+                        }) { Text("Cancel scheduled change") }
+                    }
+                    if (entry.pendingReplacements.isNotEmpty()) {
+                        Button(onClick = {
+                            proposal = entry
+                            inspecting = null
+                        }) { Text("Review proposed change") }
+                    }
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        if (entry.assistantManaged) {
+                            TextButton(onClick = {
+                                inspecting = null
+                                navigation.assistant()
+                            }) { Text("Manage in Virtual Assistant") }
+                        } else if (entry.pendingReplacements.isEmpty() && entry.supersededBy == null && scheduled == null) {
+                            TextButton(onClick = {
+                                editing = entry
+                                draft = entry.fact.target.name
+                                draftLocalOnly = entry.localOnly
+                                draftType = entry.memoryType
+                                draftScope = entry.scope
+                                expires = entry.validUntilMillis
+                                inspecting = null
+                            }) { Text("Edit") }
+                        }
+                        if (section == LibrarySection.SAVED || section == LibrarySection.ARCHIVED) {
+                            TextButton(onClick = {
+                                viewModel.pin(entry.id, !entry.pinned)
+                                inspecting = null
+                            }) { Text(if (entry.pinned) "Unpin" else "Pin") }
+                            if (scheduled == null) {
+                                TextButton(onClick = {
+                                    viewModel.setFactEnabled(entry.id, !entry.enabled)
+                                    inspecting = null
+                                }) { Text(if (entry.enabled) "Archive" else "Restore") }
+                            }
+                        }
+                    }
+                    if (section == LibrarySection.SAVED && scheduled == null && !entry.assistantManaged) {
+                        if (projects.isNotEmpty() && !entry.scope.startsWith("private:") && ":branch:" !in entry.scope) {
+                            TextButton(onClick = {
+                                moving = entry
+                                inspecting = null
+                            }) { Text("Move to another scope") }
+                        }
                         TextButton(onClick = {
-                            editing = entry
-                            draft = entry.fact.target.name
-                            draftLocalOnly = entry.localOnly
-                            draftType = entry.memoryType
+                            selectedMemories = selectedMemories + entry.id
                             inspecting = null
-                        }) { Text("Edit") }
-                        TextButton(onClick = {
-                            viewModel.pin(entry.id, !entry.pinned)
-                            inspecting = null
-                        }) { Text(if (entry.pinned) "Unpin" else "Pin") }
-                        TextButton(onClick = {
-                            viewModel.setFactEnabled(entry.id, !entry.enabled)
-                            inspecting = null
-                        }) { Text(if (entry.enabled) "Archive" else "Restore") }
-                        TextButton(onClick = {
-                            deleting = entry.id
-                            inspecting = null
-                        }) { Text("Delete") }
+                        }) { Text("Select for merge or split") }
                     }
                     TextButton(onClick = {
-                        selectedMemories = selectedMemories + entry.id
+                        deleting = entry
                         inspecting = null
-                    }) { Text("Select for merge or split") }
+                    }) { Text("Forget this memory", color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = { TextButton(onClick = { inspecting = null }) { Text(stringResource(R.string.local_tools_settings_panel_label_12)) } }
@@ -167,7 +231,19 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_memory)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
-                actions = { SettingsHelpIcon("Saving happens on this phone. Selected memory may be sent to remote AI only when your sharing settings allow it. Temporary chats do not save or recall memory.") }
+                actions = {
+                    if (tab == "Memories" || tab == "Review") {
+                        IconButton(onClick = {
+                            adding = true
+                            draft = ""
+                            draftLocalOnly = true
+                            draftType = "NOTE"
+                            draftScope = "personal"
+                            expires = null
+                        }) { Icon(Icons.Rounded.Add, "Add memory") }
+                    }
+                    SettingsHelpIcon("Saving happens on this phone. Temporary chats never save or recall memory. Only approved, relevant details can reach an allowed profile.")
+                }
             )
         }) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -192,28 +268,26 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                                 }
                                 Switch(vault.enabled, viewModel::setEnabled, enabled = !busy, modifier = Modifier.semantics { contentDescription = "Enable Local Memory" })
                             }
-                            Text("${vault.facts.count { it.enabled && !it.awaitingReview && it.supersededBy == null }} saved · ${vault.facts.count { it.awaitingReview || it.pendingReplacements.isNotEmpty() }} to review · ${documents.size} sources", style = MaterialTheme.typography.labelMedium)
+                            Text("$savedCount saved · $reviewCount to review · ${documents.size} sources", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
-                if (vault.enabled && tab == "Memories") {
+                if (tab == "Memories" || tab == "Review") {
                     item {
-                        SettingsPanel("Where to use Memory") {
-                            VaultToggle("Recall across conversations", settings.recallEnabled && !settings.sameChatOnly, !busy, "Temporary chats are excluded. Project and private boundaries still apply.") {
-                                viewModel.updateSettings(settings.copy(recallEnabled = settings.recallEnabled || it, sameChatOnly = !it))
+                        Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                VaultToggle("Use in Virtual Assistant", vault.enabled && settings.useInAssistant, !busy && vault.enabled, "Allow eligible personal details. Background checks need separate permission.") {
+                                    viewModel.updateSettings(settings.copy(useInAssistant = it))
+                                }
+                                Text(if (vault.enabled && settings.useInAssistant) "Only approved memories are eligible." else "Disconnected · saved items stay here.", style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                    TextButton(onClick = {
+                                        memoryCategory = "Learning"
+                                        tab = "Controls"
+                                    }) { Text("How learning works") }
+                                    TextButton(onClick = { navigation.assistant() }, enabled = navigation.available) { Text("Virtual Assistant") }
+                                }
                             }
-                            VaultToggle("Share with cloud profiles", settings.allowCloudRecall, !busy && settings.recallEnabled, "Only relevant details reach allowed profiles. Local-only memories never leave the phone.") {
-                                viewModel.updateSettings(settings.copy(allowCloudRecall = it))
-                            }
-                            Text(
-                                when {
-                                    !settings.recallEnabled -> "Turn on recall in Settings to use saved details."
-                                    !settings.allowCloudRecall -> "Cloud sharing is off. Recall is available on your phone and private network."
-                                    else -> "Cloud sharing is on. Free models and excluded profiles cannot use saved details."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
@@ -227,9 +301,6 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                         listOf("Memories", "Sources", "Settings").forEachIndexed { index, title ->
                             Tab(selected = selectedTab == index, onClick = { tab = listOf("Memories", "Documents", "Controls")[index] }, text = { Text(title) })
                         }
-                    }
-                    if (selectedTab == 0) {
-                        SettingsTabs(listOf("Saved", "Needs review"), if (tab == "Review") 1 else 0) { tab = if (it == 1) "Review" else "Memories" }
                     }
                 }
                 if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -245,7 +316,7 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                     "Overview" -> {
                         item {
                             SettingsPanel("Current memory status") {
-                                Text("${vault.facts.count { it.enabled && it.supersededBy == null && !it.awaitingReview }} available facts · ${vault.facts.count { it.awaitingReview || it.pendingReplacements.isNotEmpty() }} need review")
+                                Text("$savedCount available facts · $reviewCount need review")
                                 Text("${documents.size} indexed documents · ${vault.topics.size} recurring topics")
                                 Text(semanticStatus.detail, style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { tab = "Review" }) { Text(stringResource(R.string.ui_v2_review_proposed_facts)) }
@@ -265,25 +336,20 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                         }
                     }
                     "Memories", "Review" -> {
-                        if (tab == "Memories") {
-                            item {
-                                Button(onClick = {
-                                    adding = true
-                                    draft = ""
-                                    draftLocalOnly = false
-                                    draftType = "NOTE"
-                                }) {
-                                    Icon(Icons.Rounded.Add, null)
-                                    Text("Add memory", Modifier.padding(start = 8.dp))
+                        item {
+                            OutlinedTextField(query, { query = it }, label = { Text("Search memories or projects") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val categories = listOf("Saved", "Review", "Pinned", "Archived", "History") + if (groups[LibrarySection.SCHEDULED].isNullOrEmpty() && filter != "Scheduled") emptyList() else listOf("Scheduled")
+                                categories.forEach { label ->
+                                    val picked = if (tab == "Review") label == "Review" else label == filter && filter != "Review" || filter == "Review" && label == "Saved"
+                                    FilterChip(picked, {
+                                        filter = label
+                                        tab = if (label == "Review") "Review" else "Memories"
+                                    }, label = { Text(if (label == "Review") "Review $reviewCount" else label) })
                                 }
                             }
                         }
-                        item {
-                            OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.ui_v2_find_a_memory)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("All", "Pinned", "Archived", "History").forEach { label -> FilterChip(filter == label, { filter = label }, label = { Text(label) }) }
-                            }
-                        }
+                        if (tab == "Review" && vault.enabled && settings.useInAssistant && query.isBlank()) item { AssistPatternReview() }
                         if (selectedMemories.isNotEmpty()) {
                             item {
                                 Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -303,29 +369,37 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                                 }
                             }
                         }
-                        val shown = vault.facts.filter {
-                            "${it.fact.entity.name} ${it.fact.target.name}".contains(query, true) &&
-                                (filter != "Pinned" || it.pinned) &&
-                                (
-                                    tab == "Review" ||
-                                        when (filter) {
-                                            "Archived" -> !it.enabled && !it.awaitingReview && it.pendingReplacements.isEmpty() && it.supersededBy == null
-                                            "History" -> it.supersededBy != null || it.validUntilMillis?.let { end -> end <= System.currentTimeMillis() } == true
-                                            else -> it.enabled && !it.awaitingReview && it.supersededBy == null && (it.validUntilMillis == null || it.validUntilMillis > System.currentTimeMillis())
-                                        }
-                                    ) &&
-                                (tab != "Review" || it.awaitingReview || it.pendingReplacements.isNotEmpty())
+                        val section = when {
+                            tab == "Review" -> LibrarySection.REVIEW
+                            filter == "Archived" -> LibrarySection.ARCHIVED
+                            filter == "History" -> LibrarySection.HISTORY
+                            filter == "Scheduled" -> LibrarySection.SCHEDULED
+                            else -> LibrarySection.SAVED
+                        }
+                        val shown = groups[section].orEmpty().filter {
+                            val label = memoryScopeLabel(it.scope, projects)
+                            (tab == "Review" || filter != "Pinned" || it.pinned) &&
+                                "${it.fact.entity.name} ${it.fact.target.name} $label ${it.typeLabel()}".contains(query.trim(), true)
                         }.sortedWith(compareByDescending<VaultFact> { it.pinned }.thenByDescending { it.savedAtMillis })
-                        if (shown.isEmpty()) item { Text(if (tab == "Review") "All caught up. New suggestions and conflicting changes appear here." else "No matching memories. Add a fact, preference, or useful note.", style = MaterialTheme.typography.bodyMedium) }
+                        if (shown.isEmpty()) item { Text(if (tab == "Review") "No changes to saved memories are waiting for review." else "No matching memories. Add a fact, preference, or useful note.", style = MaterialTheme.typography.bodyMedium) }
                         items(shown, key = { it.id }) { entry ->
                             Card(Modifier.fillMaxWidth().clickable { inspecting = entry }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MemoryCardHeader(entry)
                                     Text(if (entry.fact.relation.relationType == "REMEMBERS" || entry.source == "local_model_observation") entry.fact.target.name else "${entry.fact.entity.name} ${entry.fact.relation.relationType.lowercase().replace('_', ' ')} ${entry.fact.target.name}", style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text("${entry.memoryType.lowercase().replaceFirstChar { it.titlecase() }} · ${if (entry.source == "manual") "Confirmed by you" else "From a conversation"}${if (entry.localOnly) " · Local only" else ""}${if (entry.pinned) " · Pinned" else ""}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val state = when {
+                                        entry.localOnly -> "Phone only"
+                                        entry.awaitingReview -> "Needs review"
+                                        entry.source == "manual" && entry.revision > 1 -> "Edited by you"
+                                        entry.source == "manual" -> "Confirmed"
+                                        else -> "From a conversation"
+                                    }
+                                    val dates = entry.validUntilMillis?.let { " · Until ${memoryDay(it)}" } ?: entry.validFromMillis?.let { " · From ${memoryDay(it)}" }.orEmpty()
+                                    Text("${memoryScopeLabel(entry.scope, projects)} · $state$dates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (entry.awaitingReview && entry.pendingReplacements.isEmpty()) {
                                         Row {
                                             TextButton(onClick = { viewModel.setFactEnabled(entry.id, true) }, enabled = !busy) { Text("Accept") }
-                                            TextButton(onClick = { deleting = entry.id }, enabled = !busy) { Text("Reject") }
+                                            TextButton(onClick = { deleting = entry }, enabled = !busy) { Text("Reject") }
                                         }
                                     }
                                     if (entry.pendingReplacements.isNotEmpty()) {
@@ -335,11 +409,7 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                                                 Text("Existing: ${old.fact.target.name}", style = MaterialTheme.typography.bodyMedium)
                                             }
                                         }
-                                        Row {
-                                            TextButton(onClick = { viewModel.setFactEnabled(entry.id, true) }, enabled = !busy) { Text(stringResource(R.string.ui_v2_replace_existing)) }
-                                            TextButton(onClick = { viewModel.keepBoth(entry.id) }, enabled = !busy) { Text(stringResource(R.string.ui_v2_keep_both)) }
-                                            TextButton(onClick = { viewModel.delete(entry.id) }, enabled = !busy) { Text(stringResource(R.string.ui_v2_keep_existing)) }
-                                        }
+                                        Button(onClick = { proposal = entry }, enabled = !busy) { Text("Review change") }
                                     }
                                     if (entry.id in selectedMemories) Text("Selected", color = MaterialTheme.colorScheme.primary)
                                 }
@@ -426,6 +496,7 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                                         }
                                         Text("Manual saves only what you add. Review first asks before using new memories.", style = MaterialTheme.typography.bodySmall)
                                         VaultToggle("Use saved memories", settings.recallEnabled, !busy) { viewModel.updateSettings(settings.copy(recallEnabled = it)) }
+                                        VaultToggle("Recall across conversations", settings.recallEnabled && !settings.sameChatOnly, !busy && settings.recallEnabled, "Temporary chats are excluded. Project and private boundaries still apply.") { viewModel.updateSettings(settings.copy(sameChatOnly = !it)) }
                                         VaultToggle("Allow recall in cloud requests", settings.allowCloudRecall, !busy, "Only selected, eligible memories are shared. Memories marked local only stay on this phone.") { viewModel.updateSettings(settings.copy(allowCloudRecall = it)) }
                                         TextButton(onClick = viewModel::applyRecommendedControls, enabled = !busy) { Text("Use balanced defaults") }
                                     }
@@ -436,8 +507,14 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                                                 FilterChip(settings.captureSensitivity == value, { viewModel.updateSettings(settings.copy(captureSensitivity = value)) }, enabled = !busy, label = { Text(title) })
                                             }
                                         }
+                                        if (settings.captureSensitivity !in setOf(40, 65, 85)) Text("Custom detail · ${settings.captureSensitivity}%", style = MaterialTheme.typography.labelMedium)
                                         VaultToggle("Learn preferences", settings.learnPreferences, !busy) { viewModel.updateSettings(settings.copy(learnPreferences = it)) }
                                         VaultToggle("Learn relationships", settings.learnRelationships, !busy) { viewModel.updateSettings(settings.copy(learnRelationships = it)) }
+                                        VaultToggle("Learn personal facts", settings.learnProfileFacts, !busy) { viewModel.updateSettings(settings.copy(learnProfileFacts = it)) }
+                                        VaultToggle("Learn stated interests", settings.learnInterests, !busy) { viewModel.updateSettings(settings.copy(learnInterests = it)) }
+                                        VaultToggle("Learn decisions and goals", settings.learnDecisions, !busy) { viewModel.updateSettings(settings.copy(learnDecisions = it)) }
+                                        VaultToggle("Learn requirements and limits", settings.learnConstraints, !busy) { viewModel.updateSettings(settings.copy(learnConstraints = it)) }
+                                        VaultToggle("Learn reported failures", settings.learnFailures, !busy) { viewModel.updateSettings(settings.copy(learnFailures = it)) }
                                         VaultToggle("Learn recurring interests", settings.learnRecurringTopics, !busy) { viewModel.updateSettings(settings.copy(learnRecurringTopics = it)) }
                                         VaultToggle("Use an idle local AI for richer learning", settings.localModelLearning, !busy) { viewModel.updateSettings(settings.copy(localModelLearning = it)) }
                                         VaultLimit("Mentions before learning an interest", settings.topicRepetitions, 2..10, !busy) { viewModel.updateSettings(settings.copy(topicRepetitions = it)) }
@@ -505,9 +582,17 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                 },
                 title = { Text(stringResource(R.string.ui_v2_remember_something)) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(draft, { draft = it.take(1000) }, enabled = !busy, label = { Text(stringResource(R.string.ui_v2_fact_preference_or_note)) }, supportingText = { Text("${draft.length}/1000") })
-                        VaultToggle("Keep on this phone only", draftLocalOnly, !busy) { draftLocalOnly = it }
+                        if (editing == null) {
+                            MemoryScopeChooser(projects, draftScope) { draftScope = it }
+                        } else {
+                            Text("Scope · ${memoryScopeLabel(draftScope, projects)}", style = MaterialTheme.typography.labelLarge)
+                            Text("Editing keeps the original scope.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        MemoryDate("Expires on · optional", expires, !busy, optional = true) { expires = it }
+                        if (expires != null) Text("Stops at the start of that day in ${java.time.ZoneId.systemDefault()}.", style = MaterialTheme.typography.bodySmall)
+                        VaultToggle("Keep on this phone only", draftLocalOnly, !busy && !draftScope.startsWith("private:")) { draftLocalOnly = it }
                         Row(Modifier.horizontalScroll(rememberScrollState())) {
                             listOf("NOTE", "FACT", "PREFERENCE", "PROCEDURE", "CONTINUITY").forEach { type ->
                                 FilterChip(draftType == type, { draftType = type }, label = { Text(type.lowercase().replaceFirstChar { it.titlecase() }) })
@@ -519,7 +604,7 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
                 },
                 confirmButton = {
                     TextButton(enabled = draft.isNotBlank() && !busy, onClick = {
-                        viewModel.saveFact(draft, editing?.id, editing?.revision, draftLocalOnly, draftType) {
+                        viewModel.saveFact(draft, editing?.id, editing?.revision, draftLocalOnly, draftType, draftScope, expires) {
                             adding = false
                             editing = null
                             draft = ""
@@ -549,16 +634,46 @@ fun FactVaultScreen(viewModel: FactVaultViewModel, onBack: () -> Unit, onOpenCon
             }, dismissButton = { TextButton(onClick = { restructuring = false }) { Text(stringResource(R.string.fact_vault_screen_label_19)) } })
         }
         if (deleting != null || clearing) {
+            var erase by remember(deleting) { mutableStateOf(false) }
+            val cancelling = deleting?.let { it.scheduledReplacements.isNotEmpty() && (it.validFromMillis ?: 0L) > now } == true
             AlertDialog(
                 onDismissRequest = {
                     deleting = null
                     clearing = false
                 },
-                title = { Text(if (clearing) "Clear saved memories?" else "Forget this memory?") },
-                text = { Text(if (clearing) "Removes saved facts and turns memory off. Conversation attachments stay in their chats." else "Stops future recall. Retrying the source message will not restore it.") },
+                title = {
+                    Text(
+                        if (clearing) {
+                            "Clear saved memories?"
+                        } else if (cancelling) {
+                            "Cancel scheduled change?"
+                        } else {
+                            "Forget this memory?"
+                        }
+                    )
+                },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (clearing) {
+                            Text("Removes saved facts and retained versions, then turns memory off. Conversation attachments stay in their chats.")
+                        } else {
+                            Text(if (cancelling) "Discard the scheduled memory and keep the current value." else "Stops future recall and removes dependent proposals. Retrying the original message will not bring it back.")
+                            VaultToggle("Also erase saved versions", erase, !busy) { erase = it }
+                            Text(if (erase) "Clear saved versions and search copies. Future backups will exclude them." else "Encrypted edits may remain on this device and in protected backups.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Original chats, previously sent copies and existing backups are separate.", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (clearing) viewModel.clear() else deleting?.let(viewModel::delete)
+                        if (clearing) {
+                            viewModel.clear()
+                        } else {
+                            deleting?.let {
+                                viewModel.forget(it.id, it.revision, erase)
+                                selectedMemories = selectedMemories - it.id
+                            }
+                        }
                         deleting = null
                         clearing = false
                     }) { Text(stringResource(R.string.confirm)) }
@@ -597,7 +712,7 @@ private fun memorySettingTitle(value: String): String =
 
 private val memoryControlGroups = linkedMapOf(
     "Basics" to listOf("Choose how memory learns", "Use saved memories", "Allow recall in cloud requests"),
-    "Learning" to listOf("Learn preferences", "Learn relationships", "Learn recurring interests", "Use an idle local AI for richer learning", "Mentions before learning an interest", "New memories per message"),
+    "Learning" to listOf("Learn preferences", "Learn relationships", "Learn personal facts", "Learn stated interests", "Learn decisions and goals", "Learn requirements and limits", "Learn reported failures", "Learn recurring interests", "Use an idle local AI for richer learning", "Mentions before learning an interest", "New memories per message"),
     "Recall" to listOf("Match meaning on this device", "Prioritize relevant pinned memories", "Prioritize recent information", "Prioritize repeated information", "Recall only in the original chat", "Memories per response", "Recall context budget"),
     "Storage" to listOf("Memory capacity", "Retention days · 0 keeps memories", "Make room for new automatic memories", "Forget when the source conversation is deleted"),
     "Connections" to listOf("Automatically Recall From Selected MCPs")

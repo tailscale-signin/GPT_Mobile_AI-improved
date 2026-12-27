@@ -22,6 +22,8 @@ import java.text.Normalizer
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoField
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -41,6 +43,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.jsoup.nodes.Element
 
 enum class WebSearchProvider {
     FIRECRAWL,
@@ -695,7 +698,7 @@ class WebSearchTool(
             throw RouteFailure(SearchEvidenceOutcome.CHALLENGE, 200)
         }
         val results = mutableListOf<JsonObject>()
-        fun add(link: org.jsoup.nodes.Element, preview: org.jsoup.nodes.Element?) {
+        fun add(link: Element, preview: Element?, date: String?) {
             val title = link.text().trim()
             val url = extractActualUrl(link.attr("href"))
             if (title.isBlank() || SearchUrlIdentity.parse(url) == null) return
@@ -703,6 +706,7 @@ class WebSearchTool(
                 put("title", title)
                 put("url", url)
                 put("snippet", preview?.text().orEmpty().take(4000))
+                date?.let { put("publishedDate", it) }
             }
         }
 
@@ -714,7 +718,14 @@ class WebSearchTool(
             val preview = lite.getOrNull(index + 1)?.takeIf {
                 it.hasClass("result-snippet") && it.closest("table") === link.closest("table")
             }
-            add(link, preview)
+            // Lite can put the timestamp beside the title or on its URL row after the passage.
+            val row = link.closest("tr")
+            val next = row?.nextElementSibling()
+            val metadata: Element? = if (next != null && next === preview?.closest("tr")) next.nextElementSibling() else next
+            val date = row?.let(::duckDuckGoDate) ?: metadata?.takeUnless {
+                it.selectFirst("a.result-link, .result-snippet") != null
+            }?.let(::duckDuckGoDate)
+            add(link, preview, date)
             if (results.size >= maxResults) return results
         }
         if (results.isNotEmpty()) return results
@@ -723,10 +734,28 @@ class WebSearchTool(
         for (block in document.select(".web-result, .result, .result__body, [data-testid=result]")) {
             val link = block.selectFirst("a.result__a[href], a[data-testid=result-title-a][href], h2 a[href]") ?: continue
             if (results.any { it["url"] == JsonPrimitive(extractActualUrl(link.attr("href"))) }) continue
-            add(link, block.selectFirst(".result__snippet, .snippet, [data-testid=result-snippet]"))
+            add(link, block.selectFirst(".result__snippet, .snippet, [data-testid=result-snippet]"), duckDuckGoDate(block))
             if (results.size >= maxResults) break
         }
         return results
+    }
+
+    /** Preserve explicit publication metadata. A date in a headline or passage may describe an event. */
+    private fun duckDuckGoDate(block: Element): String? {
+        for (node in block.select("time[datetime], .result-timestamp, .result__timestamp, .timestamp, .result__extras__url > span, .link-text + span")) {
+            if (node.closest("a, h2, .result-snippet, .result__snippet, .snippet, [data-testid=result-snippet]") != null) continue
+            val value = node.attr("datetime").ifBlank { node.text() }.trim()
+            if (value.length !in 10..64) continue
+            try {
+                if (value.length == 10) return LocalDate.parse(value).toString()
+                val parsed = DateTimeFormatter.ISO_DATE_TIME.parse(value)
+                // A local clock time without an offset does not identify an instant.
+                return if (parsed.isSupported(ChronoField.OFFSET_SECONDS)) value else LocalDate.from(parsed).toString()
+            } catch (_: DateTimeParseException) {
+                // Skip malformed or non-date metadata.
+            }
+        }
+        return null
     }
 
     private fun extractActualUrl(rawUrl: String): String {

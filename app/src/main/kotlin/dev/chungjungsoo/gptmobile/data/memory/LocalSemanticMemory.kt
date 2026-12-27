@@ -147,7 +147,7 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
         }
     }
 
-    suspend fun search(query: String, scope: String, limit: Int = 80, includePersonal: Boolean = true, inheritedScopes: Set<String> = emptySet(), eligibleFacts: List<VaultFact>? = null): Map<String, Double> = withContext(ownerDispatcher) {
+    suspend fun search(query: String, scope: String, limit: Int = 80, includePersonal: Boolean = true, inheritedScopes: Set<String> = emptySet(), eligibleFacts: List<VaultFact>? = null, cachedOnly: Boolean = false): Map<String, Double> = withContext(ownerDispatcher) {
         mutex.withLock {
             if (retryDeferred()) return@withLock emptyMap()
             try {
@@ -160,6 +160,7 @@ class LocalSemanticMemory @Inject constructor(@ApplicationContext private val co
                     // Don't start a companion or encode a spoken draft when it cannot match anything.
                     if (factVectors.none { (id, record) -> eligibleRecord(id, record) }) return@withLock emptyMap()
                     val key = dev.chungjungsoo.gptmobile.data.research.researchHash(MemoryProtocol.boundedInput(query))
+                    if (cachedOnly && key !in queryVectors) return@withLock emptyMap()
                     val vector = queryVectors[key] ?: embed(query).also {
                         queryVectors[key] = it
                         while (queryVectors.size > 16) queryVectors.remove(queryVectors.keys.first())

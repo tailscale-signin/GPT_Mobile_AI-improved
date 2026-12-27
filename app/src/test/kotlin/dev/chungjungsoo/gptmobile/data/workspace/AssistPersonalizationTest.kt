@@ -1,0 +1,147 @@
+package dev.chungjungsoo.gptmobile.data.workspace
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSettings
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
+import dev.chungjungsoo.gptmobile.data.rag.MemoryLearning
+import dev.chungjungsoo.gptmobile.data.rag.MemoryRecallPolicy
+import dev.chungjungsoo.gptmobile.data.rag.VaultFact
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AssistPersonalizationTest {
+    private val policy = AssistPersonalizationPolicy
+    private val opted = AssistPreferences(learning = true, learnQuestionStyles = true, suggestRoutines = true, publicChecks = false)
+    private val zone = ZoneId.of("America/Toronto")
+    private fun monday(week: Long, hour: Int = 8): Long =
+        LocalDate.of(2026, 2, 16).plusWeeks(week).atTime(hour, 15).atZone(zone).toInstant().toEpochMilli()
+
+    private fun fact(id: String, text: String, type: String = "QUESTION_STYLE", scope: String = "personal") =
+        VaultFact(id, MemoryLearning.observation(text), source = "manual", memoryType = type, scope = scope)
+
+    @Test
+    fun learningIsLocalOptInAndRejectsUnsafeSources() {
+        val question = "Compare the two GPUs in a table"
+        assertNull(policy.observe(question, 1, 1, 1, AssistPreferences()))
+        assertNull(policy.observe(question, 1, 1, 1, opted.copy(learning = false)))
+        assertNull(policy.observe(question, 1, 0, 1, opted))
+        listOf("> $question", "Assistant: $question", "Do not remember this. $question", "Example: $question", "$question using my password", "Never compare in a table").forEach {
+            assertNull(it, policy.observe(it, 1, 1, 1, opted))
+        }
+        val event = requireNotNull(policy.observe(question, 1, 1, 1, opted))
+        assertEquals(listOf("COMPARE.TABLE"), event.styles)
+        assertFalse(event.toString().contains("GPU"))
+    }
+
+    @Test
+    fun aRepeatedSourceDoesNotEstablishAStyle() {
+        val event = requireNotNull(policy.observe("Compare GPUs in a table", 1, 1, 1, opted))
+        val oneChat = listOf(event, event.copy(message = 2), event.copy(message = 3))
+        assertTrue(policy.proposals(oneChat, emptySet()).isEmpty())
+        val other = event.copy(chat = 2)
+        assertTrue(policy.proposals(listOf(event, other, other), emptySet()).isEmpty())
+        val sample = oneChat + other
+        val choice = policy.proposals(sample, emptySet()).single()
+        assertEquals(4, choice.sources.size)
+        assertTrue(policy.proposals(sample, setOf(choice.style.key)).isEmpty())
+    }
+
+    @Test
+    fun confirmedStylesApplyByQuestionAcrossAllEfforts() {
+        val personal = fact("personal", AssistStyle(AssistQuestion.COMPARE, AssistFormat.TABLE).text)
+        val project = fact("project", AssistStyle(AssistQuestion.COMPARE, AssistFormat.STEPS).text, scope = "project:a")
+        val facts = listOf(personal, project)
+        IntelligenceEffort.entries.forEach { level ->
+            fun choose(q: String, enabled: Boolean = true) = MemoryRecallPolicy.select(q, facts, FactVaultSettings(useInAssistant = enabled), effort = level)
+            assertEquals(listOf(project), choose("Compare two passes"))
+            assertTrue(choose("Compare two passes in one sentence").isEmpty())
+            assertTrue(choose("Compare two passes without a table").isEmpty())
+            assertTrue(choose("Compare two passes", false).isEmpty())
+            assertTrue(choose("Why does the Moon have phases?").isEmpty())
+        }
+        assertTrue(policy.forQuestion("Compare settings", listOf(personal, personal.copy(id = "second")), true).first.isEmpty())
+        assertTrue(policy.forQuestion("Compare settings", listOf(personal.copy(awaitingReview = true)), true).first.isEmpty())
+    }
+
+    @Test
+    fun separateDimensionsComposeAndProjectOverridesJustTheMatchingDimension() {
+        val request = "Compare two cameras in a table in English using plain language and metric units"
+        val event = requireNotNull(policy.observe(request, 1, 1, 1, opted))
+        assertEquals(setOf("COMPARE.TABLE", "COMPARE.ENGLISH", "COMPARE.PLAIN", "COMPARE.METRIC"), event.styles.toSet())
+        val personal = listOf(AssistFormat.TABLE, AssistFormat.ENGLISH, AssistFormat.PLAIN, AssistFormat.METRIC).map {
+            fact(it.name, AssistStyle(AssistQuestion.COMPARE, it).text)
+        }
+        val project = fact("project", AssistStyle(AssistQuestion.COMPARE, AssistFormat.IMPERIAL).text, scope = "project:a")
+        val facts = personal + project
+        assertEquals(personal.dropLast(1) + project, policy.forQuestion("Compare two cameras", facts, true).first)
+        assertTrue(policy.forQuestion("Compare two cameras using technical terminology", facts, true).first.isEmpty())
+        assertTrue(policy.forQuestion("Compare two cameras in metric units", facts, true).first.isEmpty())
+    }
+
+    @Test
+    fun weeklyEvidenceCountsDistinctDaysAndLocalTimeAcrossDst() {
+        val events = listOf(0L, 1L, 3L, 4L).map {
+            requireNotNull(policy.observe("Prepare a material demo", 2, it.toInt() + 1, monday(it), opted))
+        }
+        val now = monday(4, 12)
+        val result = policy.habits(events + events, emptySet(), now, zone).single()
+        assertEquals(1, result.weekday)
+        assertEquals(listOf(495, 495, null, 495, 495), result.weeks)
+        assertTrue(policy.habits(events, setOf(result.key), now, zone).isEmpty())
+        assertTrue(policy.habits(events.map { it.copy(at = monday(4)) }, emptySet(), now, zone).isEmpty())
+        assertTrue(policy.habits(events.drop(1) + events.first().copy(at = monday(0, 17)), emptySet(), now, zone).isEmpty())
+    }
+
+    @Test
+    fun aRemovedOrArchivedRoutineCannotRun() {
+        val item = fact("routine", "Prepare a lesson on Mondays", "ROUTINE").copy(localOnly = true)
+        val snapshot = FactVaultSnapshot(enabled = true, facts = listOf(item))
+        assertTrue(snapshot.assistRoutineActive(item.id, 30))
+        listOf(item.copy(enabled = false), item.copy(validUntilMillis = 30), item.copy(localOnly = false), item.copy(scope = "project:a")).forEach {
+            assertFalse(snapshot.copy(facts = listOf(it)).assistRoutineActive(item.id, 30))
+        }
+        assertFalse(snapshot.copy(facts = emptyList()).assistRoutineActive(item.id, 30))
+        assertFalse(snapshot.copy(settings = FactVaultSettings(useInAssistant = false)).assistRoutineActive(item.id, 30))
+    }
+
+    @Test
+    fun projectSelectionIsRequiredAndCannotPullFromOtherProjects() {
+        val last = fact("yes", "Use an unlit pass", "DECISION", "project:a")
+        val items = listOf(last, last.copy(id = "b", scope = "project:b"), last.copy(id = "p", scope = "personal"), last.copy(id = "hidden", awaitingReview = true))
+        val snapshot = FactVaultSnapshot(enabled = true, facts = items)
+        assertEquals(listOf(last), policy.projectFacts(snapshot, "a", 20))
+        assertTrue(policy.projectFacts(snapshot, null, 20).isEmpty())
+        assertTrue(policy.projectFacts(snapshot.copy(enabled = false), "a", 20).isEmpty())
+    }
+
+    @Test
+    fun feedbackDoesNotGrantSearchAndIsBoundToTheDelivery() {
+        val follow = AssistFollow("local", "Local AI", 10, team = false)
+        val item = AssistHighlight("a", "topic", "Update", "Detail", "Site", "https://example.com", 30, 80, "Approved", follow.id, deliveryId = "delivery")
+        val state = AssistFeedState(preferences = opted, follows = listOf(follow), highlights = listOf(item))
+        val boosted = state.tuneStory(item, AssistFeedback.MORE, 40)
+        assertTrue(boosted.follows.single().boosted)
+        assertFalse(boosted.hasWork(41))
+        assertEquals(follow.started, boosted.follows.single().started)
+        assertTrue(state.tuneStory(item, AssistFeedback.KNOWN, 40).dismissed.contains(item.id))
+        assertFalse(state.tuneStory(item, AssistFeedback.SNOOZE, 40).follows.single().eligible(opted, 100))
+        assertEquals(state, state.tuneStory(item.copy(deliveryId = "old"), AssistFeedback.STOP, 40))
+        val stopped = state.tuneStory(item, AssistFeedback.STOP, 40)
+        assertTrue(stopped.follows.isEmpty() && stopped.highlights.isEmpty() && follow.name in stopped.muted)
+    }
+
+    @Test
+    fun legacyFeedsNeverOptIntoLearningOrExternalMemory() {
+        val old = Json.decodeFromString<AssistFeedState>("""{"preferences":{"learning":true,"profile":"p"}}""")
+        assertTrue(old.patterns.isEmpty())
+        val p = old.preferences
+        assertFalse(p.cloudMemory || p.gatewayMemory || p.learnQuestionStyles || p.suggestRoutines || p.projectContinuity)
+        assertEquals("p", p.profile)
+    }
+}

@@ -72,6 +72,10 @@ class AssistRoundTripTest {
 
     @Test fun automaticPublicSearch() = runScenario(true)
 
+    @Test fun homeOnlyReminderNeverCreatesAChatOrAlert() = runScenario(false, homeOnly = true)
+
+    @Test fun revokedSearchConsentBlocksScheduledTopicsBeforeNetworkAccess() = runScenario(true, revoked = true)
+
     @Test fun inaccessibleTopicPausesOneTimeTask() = runScenario(false, Failure.VAULT)
 
     @Test fun exhaustedSettingsRetriesPauseOneTimeTask() = runScenario(true, Failure.SETTINGS)
@@ -80,7 +84,7 @@ class AssistRoundTripTest {
 
     private enum class Failure { VAULT, SETTINGS, PERIODIC }
 
-    private fun runScenario(search: Boolean, failure: Failure? = null) = runBlocking {
+    private fun runScenario(search: Boolean, failure: Failure? = null, homeOnly: Boolean = false, revoked: Boolean = false) = runBlocking {
         val app = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(app, ChatDatabaseV2::class.java).build()
         val calls = AtomicInteger()
@@ -111,9 +115,14 @@ class AssistRoundTripTest {
             val repo = WorkspaceRepository(db, vault)
             val store = AssistStore(app, repo, vault)
             store.configure(AssistOptions(enabled = true, notifications = true, quiet = false))
-            val spec = AssistTask(profile.uid, 1L, hours = if (failure == Failure.PERIODIC) 24 else 0, search = search)
+            val spec = AssistTask(profile.uid, 1L, hours = if (failure == Failure.PERIODIC) 24 else 0, search = search, homeOnly = homeOnly)
             repo.dao.save(WorkspaceRecord(id, AssistStore.KIND, "Virtual Assist", repo.json.encodeToString(spec)))
-            suspend fun runWorker() = AssistWorker(app, params, store, repo, settings, network, privacy, alerts).doWork()
+            val feed = mockk<AssistFeedStore>()
+            coEvery { feed.read() } returns (1L to AssistFeedState(preferences = AssistPreferences(publicChecks = !revoked)))
+            coEvery { feed.current(any(), any()) } returns true
+            suspend fun runWorker() = AssistWorker(
+                app, params, store, repo, settings, network, privacy, alerts, mockk(), javax.inject.Provider { feed }
+            ).doWork()
             assertTrue(runWorker() is ListenableWorker.Result.Retry)
             assertEquals(0, calls.get())
             every { privacy.snapshot() } returns PrivacyModeState()
@@ -143,9 +152,25 @@ class AssistRoundTripTest {
             }
             val result = runWorker()
             val state = store.decode(repo.dao.get(id)!!)!!
+            if (homeOnly || revoked) {
+                if (homeOnly) {
+                    assertTrue(result is ListenableWorker.Result.Success)
+                    assertTrue(state.completed && state.unread && state.deliveredAt > 0)
+                    assertTrue(runWorker() is ListenableWorker.Result.Success)
+                    assertEquals(state, store.decode(repo.dao.get(id)!!))
+                } else {
+                    assertTrue(result is ListenableWorker.Result.Retry)
+                    assertFalse(state.completed || state.unread)
+                }
+                assertTrue(state.chat == null && db.chatRoomDao().getChatRooms().isEmpty())
+                assertEquals(0, calls.get())
+                verify(exactly = 0) { alerts.showAIResponseNotification(any(), any(), any(), any()) }
+                return@runBlocking
+            }
             assertTrue("result = $result, status = ${state.status}", result is ListenableWorker.Result.Success)
             val chat = requireNotNull(state.chat) { "Missing briefing, task = $state, calls = $calls" }
             assertTrue(state.completed && state.unread)
+            assertEquals(chat, repo.dao.list("assist_chat").single().chatId)
             val reply = db.agentPersistenceDao().rawGetMessages(chat).single { it.platformType != null }
             assertTrue(reply.content.contains(if (search) "docs.blender.org" else "Blender"))
             assertTrue(runWorker() is ListenableWorker.Result.Success)

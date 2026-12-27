@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistTask
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,6 +84,27 @@ class AssistHomeTest {
             assertEquals(result.title, card.display(false).title)
             assertEquals(hidden, card.display(true))
         }
+    }
+
+    @Test fun headlinesKeepTheirPublicationDayAndLabelUnknownDatesAsChecks() {
+        val checked = now.withHour(23).withMinute(35)
+        val day = now.toLocalDate()
+        for (kind in listOf("news", "topic")) {
+            val item = result.copy(
+                kind = kind,
+                source = "www.example.org",
+                at = checked.toInstant().toEpochMilli(),
+                publishedDate = day.toString()
+            )
+            val label = "example.org · " + day.format(DateTimeFormatter.ofPattern("MMM d"))
+            assertEquals(label, assistSourceLabel(item, checked))
+            assertEquals(label, assistSourceLabel(item, checked.withZoneSameInstant(ZoneId.of("Asia/Tokyo"))))
+            val undated = item.copy(publishedDate = "")
+            assertEquals("example.org · Checked 23:35", assistSourceLabel(undated, checked))
+            assertEquals("example.org · Checked " + day.format(DateTimeFormatter.ofPattern("MMM d")), assistSourceLabel(undated, checked.plusDays(1)))
+            assertEquals("example.org · Checked 23:35", assistSourceLabel(item.copy(publishedDate = "2026-02-31"), checked))
+        }
+        assertEquals("ESPN · 23:35", assistSourceLabel(result.copy(source = "ESPN", at = checked.toInstant().toEpochMilli()), checked))
     }
 
     @Test fun removeExpiredPausedOrStaleItemsAndCollapseStoriesPerTeam() {

@@ -218,7 +218,7 @@ class AssistFeedIntegrationTest {
             store.learn(query, chat, original.id, started)
             assertTrue(store.state.value.follows.single().learned)
             suspend fun refresh() {
-                val worker = AssistFeedWorker(app, params, reopen(), tasks, memory, settings, network, privacy, alerts)
+                val worker = AssistFeedWorker(app, params, reopen(), tasks, memory, settings, network, privacy, alerts, mockk())
                 assertTrue(worker.doWork() is ListenableWorker.Result.Success)
             }
             every { privacy.snapshot() } returns PrivacyModeState(enabled = true)

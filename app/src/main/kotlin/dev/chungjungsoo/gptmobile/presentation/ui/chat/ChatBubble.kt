@@ -590,6 +590,10 @@ fun OpponentChatBubble(
                                 showExecutionTrace = effectiveExecutionTrace,
                                 showHeader = false,
                                 beforeAnswer = {
+                                    if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !isLoading) {
+                                        val references = remember(timeline) { timeline.flatMap { it.recalledFacts } }
+                                        if (references.isNotEmpty()) MemoryReceipt(conversationId, references)
+                                    }
                                     githubChoicePreview()
                                     if (githubPresentation?.progressOnly == true) {
                                         Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

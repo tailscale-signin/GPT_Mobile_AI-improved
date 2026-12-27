@@ -105,7 +105,10 @@ fun SetupNavGraph(
             Column(if (benchmark) root.semantics { testTagsAsResourceId = true } else root) {
                 Box(Modifier.weight(1f)) {
                     SettingsTypographyScope(enabled = isSettingsDestination(currentEntry?.destination?.route)) {
-                        AppNavHost(navController, toolConnections, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination, launcherPending)
+                        val memoryNavigation = androidx.compose.runtime.remember(navController) { MemoryNavigation(navController) }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalMemoryNavigation provides memoryNavigation) {
+                            AppNavHost(navController, toolConnections, onLaunchOAuth, onReportIssue, onReportVoiceDownload, startDestination, launcherPending)
+                        }
                     }
                 }
                 BenchmarkExecutionBanner(

@@ -16,6 +16,8 @@ import dev.chungjungsoo.gptmobile.data.workspace.priority
 import dev.chungjungsoo.gptmobile.data.workspace.withoutForgottenSources
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 import java.time.LocalDateTime
+import java.time.ZonedDateTime
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +27,8 @@ internal data class VoiceAssistantReply(val requestId: String, val text: String)
 
 internal enum class VoiceAssistantCommand {
     REMINDER,
+    CONFIRM_REMINDER,
+    CANCEL_REMINDER,
     FOLLOWING;
 
     companion object {
@@ -35,6 +39,8 @@ internal enum class VoiceAssistantCommand {
 
         fun detect(text: String): VoiceAssistantCommand? = when {
             VoiceReminderParser.isCommand(text) -> REMINDER
+            text.trim().trimEnd('.', '!', '?').equals("confirm reminder", true) -> CONFIRM_REMINDER
+            text.trim().trimEnd('.', '!', '?').equals("cancel reminder", true) -> CANCEL_REMINDER
             text.length <= 100 && following.matches(text.trim()) -> FOLLOWING
             else -> null
         }
@@ -49,6 +55,17 @@ class VoiceAssistant @Inject constructor(
     private val memory: FactVaultRepository,
     private val reminders: VoiceReminders
 ) {
+    private data class Proposal(
+        val subject: String,
+        val profile: String,
+        val chat: Int,
+        val policyRevision: Long,
+        val proposedAt: Long,
+        val due: Long
+    )
+
+    // Tied to this voice session. Never put a transcript or an unconfirmed time in storage.
+    private val pending = AtomicReference<Proposal?>()
     internal val options = store.options
     internal val protection = privacy.state
 
@@ -68,11 +85,45 @@ class VoiceAssistant @Inject constructor(
         chatId: Int,
         canRecall: () -> Boolean,
         stillAllowed: () -> Boolean
-    ): String = when (command) {
-        VoiceAssistantCommand.REMINDER -> checkNotNull(reminders.handle(transcript, profileId, stillAllowed))
-        VoiceAssistantCommand.FOLLOWING -> withTimeoutOrNull(2500) {
-            withContext(Dispatchers.IO) { following(chatId) { stillAllowed() && canRecall() } }
-        } ?: "Open Virtual Assist to check your follows."
+    ): String {
+        val previous = pending.getAndSet(null)
+        return when (command) {
+            VoiceAssistantCommand.REMINDER -> {
+                val subject = VoiceReminderParser.beforeClass(transcript)
+                if (subject == null) return checkNotNull(reminders.handle(transcript, profileId, stillAllowed))
+                val policy = privacy.snapshot()
+                if (policy.enabled || !options.value.enabled || !stillAllowed()) return "Reminders are unavailable in this chat."
+                val now = ZonedDateTime.now()
+                val today = now.withHour(8).withMinute(45).withSecond(0).withNano(0)
+                val tomorrow = !today.isAfter(now.plusMinutes(1))
+                val due = if (tomorrow) today.plusDays(1) else today
+                pending.set(Proposal(subject, profileId, chatId, policy.revision, now.toInstant().toEpochMilli(), due.toInstant().toEpochMilli()))
+                val day = if (tomorrow) "tomorrow" else "today"
+                "Would 8:45 AM $day work? This reminder would appear on Home only. Say confirm reminder or cancel reminder."
+            }
+            VoiceAssistantCommand.CANCEL_REMINDER -> "No new reminder was set."
+            VoiceAssistantCommand.CONFIRM_REMINDER -> {
+                val now = System.currentTimeMillis()
+                val policy = privacy.snapshot()
+                if (previous == null ||
+                    previous.profile != profileId ||
+                    previous.chat != chatId ||
+                    previous.policyRevision != policy.revision ||
+                    policy.enabled ||
+                    !options.value.enabled ||
+                    now - previous.proposedAt !in 0L..60_000L ||
+                    previous.due <= now ||
+                    !stillAllowed()
+                ) {
+                    "There is no pending reminder to confirm. Ask again to propose a time."
+                } else {
+                    reminders.confirmHome(previous.subject, previous.due, profileId) { stillAllowed() && privacy.snapshot() == policy }
+                }
+            }
+            VoiceAssistantCommand.FOLLOWING -> withTimeoutOrNull(2500) {
+                withContext(Dispatchers.IO) { following(chatId) { stillAllowed() && canRecall() } }
+            } ?: "Open Virtual Assist to check your follows."
+        }
     }
 
     private suspend fun following(chatId: Int, allowed: () -> Boolean): String {

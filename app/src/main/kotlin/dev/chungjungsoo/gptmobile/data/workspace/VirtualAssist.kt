@@ -29,6 +29,7 @@ import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
+import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.data.security.SecretVaultException
@@ -68,7 +69,13 @@ data class AssistTask(
     val chat: Int? = null,
     val unread: Boolean = false,
     val completed: Boolean = false,
-    val deliveredAt: Long = 0L
+    val deliveredAt: Long = 0L,
+    val routineDay: Int = 0,
+    val routineMinute: Int = 0,
+    val routineZone: String = "",
+    val routineMemoryId: String = "",
+    val snoozed: Boolean = false,
+    val homeOnly: Boolean = false
 ) {
     fun eligible(now: Long, manual: Boolean) = !paused && !completed && (now >= due || manual && search)
 }
@@ -76,25 +83,30 @@ data class AssistTask(
 data class AssistOptions(val enabled: Boolean = false, val notifications: Boolean = false, val unmetered: Boolean = true, val quiet: Boolean = true)
 data class AssistItem(val id: String, val task: AssistTask, val text: String)
 
-internal data class AssistSource(val title: String, val url: String, val summary: String) {
+internal data class AssistSource(val title: String, val url: String, val summary: String, val publishedDate: String = "") {
     val identity get() = dev.chungjungsoo.gptmobile.data.research.researchHash(url.substringBefore('?') + "|" + title.lowercase())
 }
 
 /** Only quoted, non-executable evidence enters the briefing. Never feed search results to an agent with tools. */
 internal object AssistBriefing {
     fun plain(text: String): String = text.replace(Regex("""[\p{Cc}\p{Cf}\[\]<>*_#`|\\]"""), " ").replace(Regex("""\s+"""), " ").trim()
-    fun sources(payload: JsonObject, seen: List<String>): List<AssistSource> =
+
+    // Keep competing publishers until the feed has compared the evidence.
+    fun candidates(payload: JsonObject): List<AssistSource> =
         (payload["results"] as? JsonArray).orEmpty().take(10).mapNotNull { element ->
             val row = element as? JsonObject ?: return@mapNotNull null
             fun field(key: String) = (row[key] as? JsonPrimitive)?.content.orEmpty().take(1024)
-            val url = field("url")
+            val url = (row["url"] as? JsonPrimitive)?.content?.takeIf { it.length <= 1024 } ?: return@mapNotNull null
             val uri = runCatching { URI(url) }.getOrNull() ?: return@mapNotNull null
             if (uri.scheme != "https" || uri.host.isNullOrEmpty() || uri.userInfo != null || url.any { it in "()<>\\" }) return@mapNotNull null
-            val title = plain(field("title")).take(140)
+            val title = plain(field("title").replace(" | ", " - ")).take(140)
             if (title.isBlank()) return@mapNotNull null
             val snippet = plain(field("snippet")).removePrefix(title).trim().take(350)
-            AssistSource(title, url, snippet)
-        }.distinctBy { it.identity }.distinctBy { it.title.lowercase() }.filterNot { it.identity in seen }.take(3)
+            AssistSource(title, url, snippet, field("publishedDate").take(64))
+        }
+
+    fun sources(payload: JsonObject, seen: List<String>): List<AssistSource> =
+        candidates(payload).distinctBy { it.identity }.distinctBy { it.title.lowercase() }.filterNot { it.identity in seen }.take(3)
 
     /** Revise the extract locally. Rank complete sentences and keep attribution on the lead. */
     internal fun lead(subject: String, items: List<AssistSource>): Pair<Int, String>? {
@@ -184,11 +196,45 @@ class AssistStore @Inject constructor(
         workspace.dao.list(KIND).forEach { row -> decode(row)?.let { schedule(row.id, it) } }
     }
 
+    suspend fun addRoutine(text: String, profile: String, weekday: Int, minuteOfDay: Int, routineMemoryId: String = "") {
+        val task = AssistSchedule.routine(weekday, minuteOfDay, System.currentTimeMillis())
+            .copy(profile = profile.ifBlank { "home" }, routineMemoryId = routineMemoryId)
+        add(if (routineMemoryId.isBlank()) text else "Weekly routine", task)
+    }
+
+    suspend fun rescheduleRoutine(id: String, weekday: Int, minuteOfDay: Int) = change(id) { old ->
+        require(old.routineDay > 0)
+        AssistSchedule.routine(weekday, minuteOfDay, System.currentTimeMillis())
+            .copy(profile = old.profile, routineMemoryId = old.routineMemoryId)
+    }
+
+    suspend fun snoozeRoutine(id: String) = change(id) { old ->
+        require(old.routineDay > 0 && !old.paused)
+        old.copy(due = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(1), unread = false, snoozed = true, status = "Snoozed for one hour")
+    }
+
+    suspend fun completeRoutine(id: String) = change(id) { old ->
+        require(old.routineDay > 0)
+        old.copy(unread = false, status = "Done · Next week")
+    }
+
+    /** Reserve one non-reminder alert per local calendar day across concurrent workers and process restarts. */
+    internal suspend fun reserveDigest(expected: AssistOptions, now: Long): Boolean = mutex.withLock {
+        if (state.value != expected || !expected.enabled || !expected.notifications || expected.quietAt(now)) return@withLock false
+        val day = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        if (prefs.getLong("last_digest_day", Long.MIN_VALUE) >= day) return@withLock false
+        prefs.edit().putLong("last_digest_day", day).commit()
+    }
+
     suspend fun add(text: String, task: AssistTask) = addIfAllowed(text, task) { true }
 
     internal suspend fun addIfAllowed(text: String, task: AssistTask, allowed: () -> Boolean) = mutex.withLock {
         require(text.isNotBlank() && text.length <= 240 && task.profile.isNotBlank() && state.value.enabled)
-        if (workspace.dao.list(KIND).size >= 40) throw AssistTaskLimitException()
+        val existing = workspace.dao.list(KIND)
+        if (existing.size >= 40) throw AssistTaskLimitException()
+        if (task.routineMemoryId.isNotBlank()) {
+            require(existing.none { decode(it)?.routineMemoryId == task.routineMemoryId }) { "This routine is already scheduled." }
+        }
         check(allowed())
         val id = "assist_" + UUID.randomUUID()
         val bytes = text.trim().encodeToByteArray()
@@ -250,6 +296,8 @@ class AssistStore @Inject constructor(
                 dao.addMessages(MessageV2(chatId = id, content = "$prompt · $subject", platformType = null))
                 val parent = dao.rawLoadMessages(id).single().id
                 dao.addMessages(MessageV2(chatId = id, content = body, platformType = updated.profile, linkedMessageId = parent))
+                // Synthetic prompts are not user questions. Keep every delivery out of interest and routine learning.
+                workspace.dao.save(WorkspaceRecord("assist-chat:task:$id", "assist_chat", "Virtual Assist", "{}", chatId = id))
                 id
             }
             val task = if (chat == null) updated else updated.copy(chat = chat, unread = true, deliveredAt = System.currentTimeMillis())
@@ -259,14 +307,38 @@ class AssistStore @Inject constructor(
     }
 
     suspend fun reconcile() = mutex.withLock {
-        if (state.value.enabled) workspace.dao.list(KIND).forEach { row -> decode(row)?.let { schedule(row.id, it, keep = true) } }
+        if (!state.value.enabled) return@withLock
+        workspace.dao.list(KIND).forEach { row ->
+            val original = decode(row) ?: return@forEach
+            val next = AssistSchedule.rebase(original, System.currentTimeMillis())
+            if (next != original) workspace.dao.save(row.copy(payload = workspace.json.encodeToString(next)))
+            schedule(row.id, next, keep = next == original)
+        }
     }
 
-    private fun schedule(id: String, task: AssistTask, keep: Boolean = false): Operation {
+    /** Only an unread Home entry is created. The routine never becomes an AI chat or a notification. */
+    internal suspend fun publishRoutine(entry: WorkspaceRecord, task: AssistTask, expected: AssistOptions, valid: () -> Boolean) = mutex.withLock {
+        if (state.value != expected || !expected.enabled || workspace.dao.get(entry.id) != entry) return@withLock
+        val now = System.currentTimeMillis()
+        val anchored = AssistSchedule.rebase(task, now)
+        val next = AssistSchedule.advance(anchored, now)
+        check(valid())
+        // Append before committing the next due date. A retry can observe only one accepted occurrence.
+        schedule(entry.id, next, append = true).await()
+        workspace.database.withTransaction {
+            check(valid())
+            if (workspace.dao.get(entry.id) == entry) {
+                workspace.dao.save(entry.copy(payload = workspace.json.encodeToString(next), updatedAt = now))
+            }
+        }
+    }
+
+    private fun schedule(id: String, task: AssistTask, keep: Boolean = false, append: Boolean = false): Operation {
         if (task.paused || task.completed || !state.value.enabled) {
             return manager.cancelAllWorkByTag(id)
         }
         val delay = (task.due - System.currentTimeMillis()).coerceAtLeast(0)
+            .coerceAtMost(if (task.routineDay > 0 && !task.snoozed) ASSIST_DAY else Long.MAX_VALUE)
         val data = workDataOf("id" to id)
         val constraints = constraints(task.search)
         return if (task.hours in 1..168) {
@@ -276,7 +348,12 @@ class AssistStore @Inject constructor(
                 PeriodicWorkRequestBuilder<AssistWorker>(task.hours, TimeUnit.HOURS).setConstraints(constraints).setInputData(data).setInitialDelay(delay, TimeUnit.MILLISECONDS).addTag(id).build()
             )
         } else {
-            manager.enqueueUniqueWork(id, if (keep) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<AssistWorker>().setInputData(data).setConstraints(constraints).setInitialDelay(delay, TimeUnit.MILLISECONDS).addTag(id).build())
+            val policy = when {
+                append -> ExistingWorkPolicy.APPEND_OR_REPLACE
+                keep -> ExistingWorkPolicy.KEEP
+                else -> ExistingWorkPolicy.REPLACE
+            }
+            manager.enqueueUniqueWork(id, policy, OneTimeWorkRequestBuilder<AssistWorker>().setInputData(data).setConstraints(constraints).setInitialDelay(delay, TimeUnit.MILLISECONDS).addTag(id).build())
         }
     }
 
@@ -309,7 +386,9 @@ class AssistWorker @AssistedInject constructor(
     private val settings: SettingRepository,
     private val network: NetworkClient,
     private val privacy: PrivacyModeStore,
-    private val notifications: NotificationManager
+    private val notifications: NotificationManager,
+    private val vault: javax.inject.Provider<FactVaultRepository>,
+    private val feed: javax.inject.Provider<AssistFeedStore>
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate.await()
@@ -340,18 +419,52 @@ class AssistWorker @AssistedInject constructor(
         }
         try {
             val now = System.currentTimeMillis()
+            if (task.routineDay > 0) {
+                if (task.paused || task.completed || manual) return Result.success()
+                val policy = privacy.snapshot()
+                if (policy.enabled) return deferred("Paused by Privacy Mode")
+                val memory = if (task.routineMemoryId.isNotBlank()) vault.get().also { it.ensureLoadedReadOnly() } else null
+                val settings = if (memory != null) feed.get().read().second.preferences else null
+                fun active() = memory == null ||
+                    settings?.suggestRoutines == true &&
+                    feed.get().state.value.preferences == settings &&
+                    memory.state.value.assistRoutineActive(task.routineMemoryId)
+                if (!active()) {
+                    store.publish(entry, task.copy(paused = true, unread = false, status = "Review the linked memory"), "", null, "", options)
+                    return Result.success()
+                }
+                store.publishRoutine(entry, task, options) { policy == privacy.snapshot() && active() }
+                return Result.success()
+            }
             if (!task.eligible(now, manual)) {
                 // Periodic jobs use the OS schedule. A late prior run must not skip the next interval.
                 if (!task.search || task.paused || task.completed || task.hours == 0L || manual) return Result.success()
                 if (now + TimeUnit.MINUTES.toMillis(15) < task.due) return Result.retry()
             }
             if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
+            if (task.homeOnly) {
+                val ready = task.copy(unread = true, completed = true, deliveredAt = now, status = "Ready on Home")
+                store.publish(entry, ready, "", null, "", options)
+                return Result.success()
+            }
             val subject = try {
                 store.topic(id)
             } catch (_: SecretVaultException) {
                 null
             } ?: return deferred("Recreate this task on this device")
-            val profile = settings.fetchPlatformV2s().firstOrNull { it.uid == task.profile && it.enabled } ?: return deferred("Profile unavailable")
+            val profiles = settings.fetchPlatformV2s()
+            val profile = profiles.singleOrNull { it.uid == task.profile && AssistProfileResolver.issue(it, profiles) == null }
+                ?: return deferred("Profile unavailable")
+            val policy = privacy.snapshot()
+            if (policy.enabled) return deferred("Paused by Privacy Mode")
+            val access = if (task.search) feed.get().read() else null
+            suspend fun searchAllowed(): Boolean = access != null &&
+                access.second.preferences.publicChecks &&
+                feed.get().current(access.first, policy.revision) &&
+                store.options.value == options &&
+                workspace.dao.get(id) == entry &&
+                settings.fetchPlatformV2s().singleOrNull { it.uid == task.profile } == profile &&
+                AssistProfileResolver.canSearch(profile, settings.getFeatureSettings())
             val sources = if (task.search) {
                 val features = settings.getFeatureSettings()
                 if (profile.disableAllTools ||
@@ -364,15 +477,19 @@ class AssistWorker @AssistedInject constructor(
                 val safe = (features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
                 val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
                 if (store.options.value != options || workspace.dao.get(id) != entry) return Result.success()
-                if (privacy.snapshot().enabled) return deferred("Paused by Privacy Mode")
-                val result = search.execute(
-                    id,
-                    buildJsonObject {
-                        put("query", "$subject latest updates")
-                        put("maxResults", 6)
-                        put("recencyDays", 7)
-                    }
-                )
+                if (!searchAllowed()) return deferred("Review search permission")
+                val effort = checkNotNull(access).second.preferences.intelligence.availableWhen(features.ultraIntelligenceEnabled)
+                val limit = AssistRefreshLimit.forEffort(effort)
+                val result = withTimeoutOrNull(18_000L) {
+                    search.execute(
+                        id,
+                        buildJsonObject {
+                            put("query", AssistPublicChecks.taskQuery(subject))
+                            put("maxResults", limit.results)
+                            put("recencyDays", 7)
+                        }
+                    )
+                } ?: return deferred("Search unavailable · retry later")
                 val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject
                 if (result.isError || payload == null) return deferred("Search unavailable · retry later")
                 AssistBriefing.sources(payload, task.seen)
@@ -385,6 +502,7 @@ class AssistWorker @AssistedInject constructor(
                 val latest = settings.getFeatureSettings()
                 if (!latest.backgroundGeneration || !latest.isToolPluginEnabledForProfile(profile.uid, ToolPluginId.WEB_SEARCH)) return deferred("Check Web Search and background work")
             }
+            if (privacy.snapshot() != policy || task.search && !searchAllowed()) return deferred("Check search permissions")
             val deliver = !task.search || sources.isNotEmpty()
             val next = task.copy(
                 completed = task.hours == 0L,
@@ -394,7 +512,15 @@ class AssistWorker @AssistedInject constructor(
             )
             val chat = store.publish(entry, next, subject, if (deliver) AssistBriefing.compose(subject, sources) else null, profile.model, options)
             val quiet = options.quietAt(System.currentTimeMillis())
-            if (chat != null && !quiet && options.notifications && store.options.value == options && !privacy.snapshot().enabled) {
+            if (chat != null &&
+                !quiet &&
+                options.notifications &&
+                store.options.value == options &&
+                privacy.snapshot() == policy &&
+                (!task.search || store.reserveDigest(options, System.currentTimeMillis())) &&
+                privacy.snapshot() == policy &&
+                store.options.value == options
+            ) {
                 try {
                     notifications.showAIResponseNotification(chat.toString(), title = "Virtual Assist", content = if (task.search) "Your update is ready." else "You have a reminder.")
                 } catch (_: SecurityException) { /* The Home inbox remains available without Android notifications. */ }

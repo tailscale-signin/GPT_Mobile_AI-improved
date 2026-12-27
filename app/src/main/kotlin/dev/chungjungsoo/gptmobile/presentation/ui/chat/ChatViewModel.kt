@@ -3274,7 +3274,7 @@ class ChatViewModel @Inject constructor(
                 searchMemory = { text ->
                     if (owner != null && mayPreviewMemory() && VoiceAssistantCommand.detect(text) == null) {
                         withContext(Dispatchers.Default) {
-                            memory.previewVoice(owner, text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) })
+                            memory.previewVoice(owner, text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) }, effort = _chatToolConfig.value.intelligenceEffort)
                         }
                     }
                 }
@@ -7049,7 +7049,7 @@ class ChatViewModel @Inject constructor(
                 if (leavingConversation || !composerRestored || room.id <= 0 || room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled || input.composing || input.hasAttachments || !dev.chungjungsoo.gptmobile.presentation.AppForegroundTracker.visibility.value || !features.readiness.enabled || !features.readiness.predictMemory) return@collectLatest
                 val profile = input.profiles.firstOrNull { it.uid in room.activePlatform && it.enabled } ?: return@collectLatest
                 if (profile.excludesMemory()) return@collectLatest
-                memoryPreview?.draft(room.id, profile.uid, input.text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) })
+                memoryPreview?.draft(room.id, profile.uid, input.text, profile.isPrivateDestination(), profile.compatibleType == ClientType.LITERT_LM, _groupedMessages.value.userMessages.takeLast(2).joinToString("\n") { it.content.takeLast(1000) }, effort = _chatToolConfig.value.intelligenceEffort)
             }
         }
         viewModelScope.launch {

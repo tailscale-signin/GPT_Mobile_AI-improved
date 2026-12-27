@@ -393,8 +393,9 @@ class WebSearchToolTest {
             """<html><table>
                 <tr><td><a class="result-link" href="https://allowed.example/one">First</a></td></tr>
                 <tr><td class="result-snippet">First <b>passage</b> &amp; context.</td></tr>
+                <tr><td><span class="link-text">allowed.example/one</span> <span class="timestamp">2026-07-30T08:00:00.0000000</span></td></tr>
                 <tr><td><a href="https://allowed.example/two" class='result-link'>Title only</a></td></tr>
-                <tr><td><a href="https://allowed.example/three" class='result-link'>Third</a></td></tr>
+                <tr><td><a href="https://allowed.example/three" class='result-link'>Third</a><span class="result-timestamp">2026-07-31</span></td></tr>
                 <tr><td class='result-snippet'>Third passage.</td></tr>
             </table></html>"""
         )
@@ -413,7 +414,37 @@ class WebSearchToolTest {
             assertTrue(!result.isError)
             val items = (result.content as ToolResultContent.Json).value.jsonObject.getValue("results").jsonArray
             assertEquals(listOf("First passage & context.", "", "Third passage."), items.map { it.jsonObject.getValue("snippet").jsonPrimitive.content })
+            assertEquals(listOf("2026-07-30", null, "2026-07-31"), items.map { it.jsonObject["publishedDate"]?.jsonPrimitive?.content })
         }
+    }
+
+    @Test fun htmlDatesBelongToTheResultAndNeverComeFromPassageText() = runBlocking {
+        val html = server(
+            "/dates",
+            """<html>
+                <div class="web-result"><a class="result__a" href="https://allowed.example/one">First</a>
+                    <div class="result__extras__url"><span>2026-07-30</span></div></div>
+                <div class="result"><a class="result__a" href="https://allowed.example/two">Second</a>
+                    <span class="result__timestamp">2026-02-31</span>
+                    <div class="result__snippet">Opens <time datetime="2026-09-01">in September</time>.</div></div>
+                <div class="result"><a class="result__a" href="https://allowed.example/three">Third</a>
+                    <time datetime="2026-07-31T14:15:00-04:00">Yesterday</time></div>
+            </html>"""
+        )
+        val client = NetworkClient(CIO).also { networkClients += it }
+        val result = WebSearchTool(
+            WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""),
+            client,
+            clock,
+            autoSearchEndpointTemplates = listOf(html.url("/dates?q={query}")),
+            autoSearchBlockedUntilMs = AtomicLong(0)
+        ).owned().execute("dated", arguments())
+        assertTrue(!result.isError)
+        val payload = (result.content as ToolResultContent.Json).value.jsonObject
+        val items = payload.getValue("results").jsonArray
+        assertEquals(listOf("2026-07-30", null, "2026-07-31T14:15:00-04:00"), items.map { it.jsonObject["publishedDate"]?.jsonPrimitive?.content })
+        assertEquals("Opens in September.", items[1].jsonObject.getValue("snippet").jsonPrimitive.content)
+        assertTrue(JsonPrimitive("recencyDays") in payload.getValue("unsupportedFilters").jsonArray)
     }
 
     @Test fun challengeInSuccessfulHttpResponseStopsOtherFrontendsOfTheSameProvider() = runBlocking {

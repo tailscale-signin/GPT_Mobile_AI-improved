@@ -28,19 +28,27 @@ class VoiceReminders @Inject constructor(
         val request = VoiceReminderParser.parse(transcript)
             ?: return "I couldn't set that reminder. Say the time in minutes or hours and what to remind you to do."
         val due = System.currentTimeMillis() + request.minutes * 60_000L
-        return withContext(Dispatchers.IO) {
+        return save(request.subject, due, profileId, request, stillAllowed)
+    }
+
+    internal suspend fun confirmHome(subject: String, due: Long, profileId: String, stillAllowed: () -> Boolean): String =
+        save(subject, due, profileId, null, stillAllowed)
+
+    private suspend fun save(subject: String, due: Long, profileId: String?, request: VoiceReminder?, stillAllowed: () -> Boolean): String =
+        withContext(Dispatchers.IO) {
             try {
                 val protection = privacy.snapshot()
                 if (!store.options.value.enabled) return@withContext "Virtual Assist is off. No reminder was set."
                 if (protection.enabled || !stillAllowed()) return@withContext "Reminders are unavailable in this chat. No reminder was set."
                 val profile = settings.fetchPlatformV2s().firstOrNull { it.enabled && (profileId.isNullOrBlank() || it.uid == profileId) }
                     ?: return@withContext "Enable your reply profile in Settings, then ask again. No reminder was set."
-                val task = AssistTask(profile.uid, due)
-                store.addIfAllowed(request.subject, task) {
-                    privacy.snapshot() == protection && stillAllowed()
+                val task = AssistTask(profile.uid, due, homeOnly = request == null)
+                store.addIfAllowed(subject, task) {
+                    privacy.snapshot() == protection && stillAllowed() && due > System.currentTimeMillis()
                 }
                 val options = store.options.value
                 if (!options.enabled || privacy.snapshot().enabled) return@withContext "Your reminder was saved, but Virtual Assist is paused."
+                if (request == null) return@withContext "Reminder set for 8:45 AM on Home only. Android may delay delivery."
                 val alerts = options.notifications && notificationsAvailable()
                 request.confirmation(options, due, alerts)
             } catch (cancelled: CancellationException) {
@@ -51,7 +59,6 @@ class VoiceReminders @Inject constructor(
                 "I couldn't confirm this reminder. Check Virtual Assist before trying again."
             }
         }
-    }
 
     private fun notificationsAvailable(): Boolean {
         val system = context.getSystemService(AndroidNotifications::class.java) ?: return false
@@ -60,7 +67,7 @@ class VoiceReminders @Inject constructor(
     }
 }
 
-internal fun AssistOptions.quietAt(time: Long): Boolean = quiet && Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).hour !in 8..21
+internal fun AssistOptions.quietAt(time: Long): Boolean = quiet && Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).hour !in 8..20
 
 internal fun VoiceReminder.confirmation(options: AssistOptions, due: Long, alerts: Boolean): String {
     val (amount, unit) = when {

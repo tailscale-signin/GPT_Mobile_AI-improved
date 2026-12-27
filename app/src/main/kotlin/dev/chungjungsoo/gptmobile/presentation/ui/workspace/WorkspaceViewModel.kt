@@ -231,12 +231,23 @@ class WorkspaceViewModel @Inject constructor(
         mcp.refreshTask(resolver.mcpConfig(connection), entry, cancel, answer)
         notice.value = if (cancel) "Cancellation requested. The server may already have completed the task." else "Task status refreshed."
     }
-    fun exclude(entry: WorkspaceRecord, fact: String? = null, attachment: String? = null, documents: Boolean = false) = action {
-        val id = requireNotNull(entry.chatId)
-        val old = workspace.exclusions(id)
-        workspace.exclude(id, old.copy(facts = old.facts + listOfNotNull(fact), attachments = old.attachments + listOfNotNull(attachment), documents = old.documents || documents))
+    fun skipMemoryOnce(entry: WorkspaceRecord, fact: String, onSaved: () -> Unit) = action {
+        workspace.skipMemoryOnce(requireNotNull(entry.chatId), fact)
+        onSaved()
+        notice.value = "Skipped for your next message in this conversation."
+    }
+
+    fun muteMemory(entry: WorkspaceRecord, fact: String, muted: Boolean, onSaved: () -> Unit) = action {
+        workspace.muteMemory(requireNotNull(entry.chatId), fact, muted)
+        onSaved()
+        notice.value = if (muted) "Muted in this conversation." else "Unmuted in this conversation."
+    }
+
+    fun exclude(entry: WorkspaceRecord, attachment: String? = null, documents: Boolean = false) = action {
+        workspace.excludeSources(requireNotNull(entry.chatId), attachment, documents)
         notice.value = "Excluded from future requests in this conversation. The recorded request is unchanged."
     }
+
     fun pin(event: ToolEvent, url: String, excerpt: String, claim: String) = action {
         val id = requireNotNull(chatId.value)
         workspace.pin(id, ResearchPin(url, excerpt.take(16000), claim.take(2000), event.eventId, event.completedAt ?: event.startedAt ?: 0, if (event.toolName.contains("search", true)) "Search snippet" else "Tool evidence"))

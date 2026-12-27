@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.rag
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPersonalizationPolicy
 import java.util.Locale
 import kotlin.math.ln
 
@@ -41,8 +43,9 @@ internal object MemoryRecallPolicy {
     fun requestsHistory(query: String): Boolean = Regex("(?i)\\b(?:previous|earlier|history|used to|what changed|why did .+ change)\\b").containsMatchIn(query)
 
     /** One selection path for typing previews and dispatched requests. Privacy filtering stays upstream. */
-    fun select(query: String, facts: List<VaultFact>, settings: FactVaultSettings, previousContext: String = "", now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap()): List<VaultFact> {
-        val policy = settings.normalized()
+    fun select(query: String, facts: List<VaultFact>, settings: FactVaultSettings, previousContext: String = "", now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap(), effort: IntelligenceEffort? = null): List<VaultFact> {
+        val depth = effort?.let { MemoryDepth.forEffort(it) }
+        val policy = depth?.constrain(settings.normalized()) ?: settings.normalized()
         if (!policy.recallEnabled) return emptyList()
         val history = requestsHistory(query)
         val currentStyle = MemoryInstructionPrecedence.requestedStyle(query)
@@ -54,10 +57,29 @@ internal object MemoryRecallPolicy {
                 (it.validUntilMillis == null || it.validUntilMillis > now) &&
                 !MemoryInstructionPrecedence.conflicts(currentStyle, it)
         }
-        val scores = if (policy.semanticRecall) semanticScores else emptyMap()
-        val ranked = rank(query, eligible, previousContext, policy.rankByRecency, policy.rankByFrequency, now, scores)
-        val neighbors = if (policy.meaningAwareMemory) MemoryGraphRecall.expand(ranked.take(3), eligible).filterNot { neighbor -> ranked.any { it.id == neighbor.id } } else emptyList()
-        val prioritized = (if (policy.alwaysRecallPinned) ranked.sortedByDescending { it.pinned } else ranked) + neighbors
+        val scores = if (policy.semanticRecall && effort != IntelligenceEffort.INSTANT) semanticScores else emptyMap()
+        val (styles, remaining) = AssistPersonalizationPolicy.forQuestion(query, eligible, policy.useInAssistant)
+        val candidates = if (!history && effort?.isProOrUltra == true) {
+            // A newer, explicitly linked correction wins even if a stale index still has both versions.
+            val corrections = remaining.flatMap { fact -> fact.meaning?.correctsRecordIds.orEmpty().map { fact.scope to it } }.toSet()
+            remaining.filterNot { (it.scope to it.id) in corrections }
+        } else {
+            remaining
+        }
+        val ranked = rank(query, candidates, previousContext, policy.rankByRecency, policy.rankByFrequency, now, scores)
+        val limit = depth?.neighbors ?: 8
+        val anchors = if (effort == IntelligenceEffort.ULTRA) {
+            // Prefer distinct subjects for ambiguous follow-ups. Resolve only against this authorized set.
+            ranked.take(12).distinctBy { it.scope to (it.meaning?.subject ?: it.fact.entity.name) }.take(5)
+        } else {
+            ranked.take(3)
+        }
+        val neighbors = if (policy.meaningAwareMemory && limit > 0) {
+            MemoryGraphRecall.expand(anchors, candidates, limit).filterNot { neighbor -> ranked.any { it.id == neighbor.id } }
+        } else {
+            emptyList()
+        }
+        val prioritized = styles + (if (policy.alwaysRecallPinned) ranked.sortedByDescending { it.pinned } else ranked) + neighbors
         val selected = mutableListOf<VaultFact>()
         val seen = hashSetOf<List<String>>()
         fun canonical(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC)

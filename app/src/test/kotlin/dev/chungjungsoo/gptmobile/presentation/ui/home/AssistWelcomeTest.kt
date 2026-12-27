@@ -162,4 +162,29 @@ class AssistWelcomeTest {
         compose.onNodeWithText("4–2").assertDoesNotExist()
         verify(exactly = 0) { vm.ask(any(), any()) }
     }
+
+    @Test fun stackedStoriesGiveTheHeadlineTwoLinesAndKeepTheSourceBehindSpoilerProtection() {
+        val vm = mockk<VirtualAssistViewModel>(relaxed = true)
+        every { vm.error } returns ""
+        val team = AssistFollow("nhl-tor", "Toronto", 1)
+        val item = AssistHighlight(
+            "story", "news", "Toronto scores twice in the final period to force overtime", "",
+            "www.example.org", "https://www.example.org/recap", night.toInstant().toEpochMilli(),
+            Long.MAX_VALUE, "Following Toronto", followId = team.id, deliveryId = "delivery"
+        )
+        val card = AssistHomeCard(item, team)
+        fun state(hidden: Boolean) = AssistHomeState(vm, p.copy(hideScores = hidden), night, listOf(card), card) {}
+        val visible = assistStackCards(state(false), {}, {}).single()
+        assertEquals(2, visible.titleLines)
+        assertEquals("example.org · Checked 02:30", visible.subtitle)
+        val hidden = mutableStateOf(true)
+        compose.setContent { MaterialTheme { AssistHomeWelcome(state(hidden.value), {}) {} } }
+        compose.onNodeWithText("Toronto").assertIsDisplayed()
+        compose.onNodeWithText(item.title).assertDoesNotExist()
+        compose.onNodeWithText(visible.subtitle).assertDoesNotExist()
+        compose.runOnIdle { hidden.value = false }
+        compose.onNodeWithText(visible.subtitle).assertIsDisplayed()
+        compose.onNodeWithText(item.title).performClick()
+        verify(exactly = 1) { vm.ask(item, any()) }
+    }
 }

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.readiness
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.rag.FactRecall
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
@@ -20,7 +21,7 @@ class MemoryPreviewCoordinator @Inject constructor(
     private val vault: FactVaultRepository,
     @dev.chungjungsoo.gptmobile.di.ReadinessScope private val scope: CoroutineScope
 ) {
-    private data class Key(val chat: Int, val profile: String, val text: String, val local: Boolean, val localOnly: Boolean, val history: String)
+    private data class Key(val chat: Int, val profile: String, val text: String, val local: Boolean, val localOnly: Boolean, val history: String, val effort: IntelligenceEffort?)
     private data class Preview(val key: Key, val revision: Long, val snapshot: dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot, val boundary: dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope, val recall: FactRecall, val semanticAttempted: Boolean = false)
     internal class VoiceSearch(val chat: Int, val profile: String)
     private val voiceOwners = mutableMapOf<Pair<Int, String>, VoiceSearch>()
@@ -40,9 +41,9 @@ class MemoryPreviewCoordinator @Inject constructor(
         voicePreviews.remove(owner)
     }
 
-    internal suspend fun previewVoice(owner: VoiceSearch, text: String, local: Boolean, localOnly: Boolean, history: String) {
+    internal suspend fun previewVoice(owner: VoiceSearch, text: String, local: Boolean, localOnly: Boolean, history: String, effort: IntelligenceEffort? = null) {
         if (text.length !in 3..8000 || sensitiveDraft.containsMatchIn(text)) return
-        val key = Key(owner.chat, owner.profile, text, local, localOnly, history)
+        val key = Key(owner.chat, owner.profile, text, local, localOnly, history, effort)
         val epoch = ReadinessInvalidation.epoch
         vault.ensureLoadedReadOnly()
         val snapshot = vault.state.value
@@ -52,7 +53,7 @@ class MemoryPreviewCoordinator @Inject constructor(
         val done = synchronized(this) { voicePreviews[owner]?.get(key) }
         if (done?.snapshot == snapshot && done.boundary == boundary && done.revision == epoch && (done.semanticAttempted || !snapshot.settings.semanticRecall)) return
         suspend fun rank(semantic: Boolean) {
-            val result = vault.recallReadOnly(text, owner.chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history, useSemantic = semantic)
+            val result = vault.recallReadOnly(text, owner.chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history, useSemantic = semantic, effort = effort)
             if (vault.scopeForChat(owner.chat) != boundary) return
             synchronized(this) {
                 val entries = voicePreviews[owner] ?: return
@@ -64,11 +65,11 @@ class MemoryPreviewCoordinator @Inject constructor(
             }
         }
         rank(false)
-        if (snapshot.settings.semanticRecall && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy) rank(true)
+        if (effort != IntelligenceEffort.INSTANT && snapshot.settings.semanticRecall && !dev.chungjungsoo.gptmobile.data.localruntime.InferenceAdmission.isExclusiveBusy) rank(true)
     }
 
-    internal suspend fun voiceRecall(chat: Int, profile: String, text: String, messageId: Int, local: Boolean, localOnly: Boolean, history: String, requireSemantic: Boolean = false): FactRecall? {
-        val key = Key(chat, profile, text, local, localOnly, history)
+    internal suspend fun voiceRecall(chat: Int, profile: String, text: String, messageId: Int, local: Boolean, localOnly: Boolean, history: String, requireSemantic: Boolean = false, effort: IntelligenceEffort? = null): FactRecall? {
+        val key = Key(chat, profile, text, local, localOnly, history, effort)
         val (owner, ready) = synchronized(this) {
             val owner = voiceOwners[chat to profile] ?: return null
             owner to (voicePreviews[owner]?.get(key) ?: return null)
@@ -105,21 +106,22 @@ class MemoryPreviewCoordinator @Inject constructor(
     }
 
     @Synchronized
-    fun draft(chat: Int, profile: String, text: String, local: Boolean, localOnly: Boolean, history: String = "") {
+    fun draft(chat: Int, profile: String, text: String, local: Boolean, localOnly: Boolean, history: String = "", effort: IntelligenceEffort? = null) {
         clear()
         if (chat <= 0 || text.length !in 16..16_384 || sensitiveDraft.containsMatchIn(text)) return
         val expected = revision
-        val key = Key(chat, profile, text, local, localOnly, history)
+        val key = Key(chat, profile, text, local, localOnly, history, effort)
         val snapshot = vault.state.value
         job = scope.launch {
             try {
                 kotlinx.coroutines.delay(300)
                 val boundary = vault.scopeForChat(chat)
-                val lexical = vault.recallReadOnly(text, chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history)
+                val lexical = vault.recallReadOnly(text, chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history, effort = effort)
                 synchronized(this@MemoryPreviewCoordinator) {
                     if (revision == expected && vault.state.value == snapshot) preview = Preview(key, expected, snapshot, boundary, lexical)
                 }
-                val result = vault.recallReadOnly(text, chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history, useSemantic = true)
+                if (effort == IntelligenceEffort.INSTANT) return@launch
+                val result = vault.recallReadOnly(text, chat, isLocal = local, includeLocalOnly = localOnly, previousContext = history, useSemantic = true, effort = effort)
                 val currentBoundary = vault.scopeForChat(chat)
                 synchronized(this@MemoryPreviewCoordinator) {
                     if (revision == expected && vault.state.value == snapshot && boundary == currentBoundary) preview = Preview(key, expected, snapshot, boundary, result, semanticAttempted = true)
@@ -130,9 +132,9 @@ class MemoryPreviewCoordinator @Inject constructor(
         }
     }
 
-    internal suspend fun submitted(chat: Int, profile: String, text: String, messageId: Int, local: Boolean, localOnly: Boolean, history: String, budgetMillis: Long): FactRecall {
+    internal suspend fun submitted(chat: Int, profile: String, text: String, messageId: Int, local: Boolean, localOnly: Boolean, history: String, budgetMillis: Long, effort: IntelligenceEffort? = null): FactRecall {
         if (budgetMillis <= 0 || chat <= 0) return FactRecall()
-        val key = Key(chat, profile, text, local, localOnly, history)
+        val key = Key(chat, profile, text, local, localOnly, history, effort)
         val ready = synchronized(this) { preview?.takeIf { it.key == key && it.revision == revision } }
         // Capture of an accepted turn can finish during ranking. Bind the fallback to the
         // exact records/permissions it used and retry lexical retrieval once on a real change.
@@ -144,11 +146,11 @@ class MemoryPreviewCoordinator @Inject constructor(
                 val snapshot = vault.state.value
                 if (!snapshot.enabled || !snapshot.settings.recallEnabled || !local && !snapshot.settings.allowCloudRecall) return@async
                 val usable = ready?.takeIf { it.snapshot.sameRecallInputs(snapshot) && it.boundary == vault.scopeForChat(chat) }
-                val lexical = usable?.recall ?: vault.recallReadOnly(text, chat, messageId, local, localOnly, history)
+                val lexical = usable?.recall ?: vault.recallReadOnly(text, chat, messageId, local, localOnly, history, effort = effort)
                 if (!snapshot.sameRecallInputs(vault.state.value)) return@repeat
                 fallback.set(snapshot to lexical)
-                if (attempt > 0 || usable?.semanticAttempted == true || !snapshot.settings.semanticRecall) return@async
-                val ranked = vault.recallReadOnly(text, chat, messageId, local, localOnly, history, useSemantic = true)
+                if (effort == IntelligenceEffort.INSTANT || attempt > 0 || usable?.semanticAttempted == true || !snapshot.settings.semanticRecall) return@async
+                val ranked = vault.recallReadOnly(text, chat, messageId, local, localOnly, history, useSemantic = true, effort = effort)
                 if (snapshot.sameRecallInputs(vault.state.value)) {
                     fallback.set(snapshot to ranked)
                     return@async
@@ -176,7 +178,7 @@ class MemoryPreviewCoordinator @Inject constructor(
         return if (eligible.size == result.facts.size) result else result.copy(facts = eligible)
     }
 
-    fun captureAccepted(text: String, chatId: Int, messageId: Int, local: Boolean, history: String) {
+    fun captureAccepted(text: String, chatId: Int, messageId: Int, local: Boolean, history: String, effort: IntelligenceEffort? = null) {
         if (chatId <= 0 || messageId <= 0) return
         val key = "$chatId:$messageId:${dev.chungjungsoo.gptmobile.data.research.researchHash(text)}"
         synchronized(captured) {
@@ -185,7 +187,7 @@ class MemoryPreviewCoordinator @Inject constructor(
         }
         scope.launch {
             try {
-                vault.prepareTurn(text, chatId, messageId, isLocal = local, previousContext = history, recall = false)
+                vault.prepareTurn(text, chatId, messageId, isLocal = local, previousContext = history, recall = false, effort = effort)
             } catch (cancelled: CancellationException) {
                 synchronized(captured) { captured.remove(key) }
                 throw cancelled

@@ -30,7 +30,8 @@ data class VaultFact(
     val localOnly: Boolean = false,
     val validFromMillis: Long? = null,
     val validUntilMillis: Long? = null,
-    val meaning: MemoryMeaning? = null
+    val meaning: MemoryMeaning? = null,
+    val scheduledReplacements: Map<String, Long?> = emptyMap()
 )
 
 /** Source-grounded conversational intent. Null on legacy facts; safe to rebuild from source evidence. */
@@ -49,7 +50,7 @@ data class MemoryMeaning(
 
 /** References only: fact text stays encrypted in the vault, not copied into message metadata. */
 @Serializable
-data class RecalledFactRef(val id: String, val label: String, val revision: Int = 0, val localOnly: Boolean = false)
+data class RecalledFactRef(val id: String, val label: String, val revision: Int = 0, val localOnly: Boolean = false, val destination: String = "", val sent: Boolean = false, val reason: String = "")
 
 @Serializable
 data class FactVaultSettings(
@@ -78,7 +79,13 @@ data class FactVaultSettings(
     val forgetWithConversation: Boolean = false,
     val externalRecallEnabled: Boolean = false,
     val externalMemoryConnections: Set<String> = emptySet(),
-    val externalMemoryScopes: Map<String, String> = emptyMap()
+    val externalMemoryScopes: Map<String, String> = emptyMap(),
+    val useInAssistant: Boolean = true,
+    val learnProfileFacts: Boolean = learnRelationships,
+    val learnDecisions: Boolean = learnRelationships,
+    val learnConstraints: Boolean = learnRelationships,
+    val learnFailures: Boolean = learnRelationships,
+    val learnInterests: Boolean = learnRecurringTopics && learnRelationships
 ) {
     fun normalized() = copy(maxFacts = maxFacts.coerceIn(16, 16384), maxRecall = maxRecall.coerceIn(1, 40), retentionDays = retentionDays.coerceIn(0, 365), captureSensitivity = captureSensitivity.coerceIn(0, 100), maxCapturePerMessage = maxCapturePerMessage.coerceIn(1, 16), recallTokens = recallTokens.coerceIn(128, 8192), topicRepetitions = topicRepetitions.coerceIn(2, 10))
 }

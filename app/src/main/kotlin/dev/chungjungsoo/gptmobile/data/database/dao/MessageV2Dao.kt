@@ -13,6 +13,12 @@ import kotlinx.coroutines.flow.map
 
 @Dao
 interface MessageV2Dao : CombinedDocumentDao {
+    @Query("SELECT COALESCE(MAX(message_id), 0) FROM messages_v2 WHERE chat_id=:chatId AND platform_type IS NULL")
+    suspend fun latestUserId(chatId: Int): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM workspace_records WHERE chatId=:chatId AND kind='assist_chat')")
+    suspend fun isAssistantChat(chatId: Int): Boolean
+
     @Query("SELECT m.message_id FROM messages_v2 m LEFT JOIN agent_runs r ON r.run_id=m.current_run_id WHERE m.chat_id=:chatId AND m.platform_type IS NOT NULL AND LENGTH(TRIM(m.content)) > 0 AND (m.current_run_id IS NULL OR r.status='COMPLETED') ORDER BY m.created_at DESC, LENGTH(m.combined_sources) DESC, m.message_id DESC LIMIT 1")
     suspend fun newestAssistantMessageId(chatId: Int): Int?
 

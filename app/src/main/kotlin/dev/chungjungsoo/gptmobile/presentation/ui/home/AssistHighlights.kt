@@ -76,10 +76,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
+import dev.chungjungsoo.gptmobile.data.workspace.AssistHighlight
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import java.net.URI
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 @Composable
 internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, newChat: () -> Unit) {
@@ -90,8 +94,9 @@ internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, newC
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (preferences.greeting) {
-            AssistWelcomeGreeting(
-                AssistCalendar.welcome(preferences, state.now.toLocalDateTime()),
+            AssistHomeSkyline(
+                preferences,
+                state.now.toLocalDateTime(),
                 Modifier.clickable(onClickLabel = "Personalize Virtual Assist", onClick = state.settings)
             )
         }
@@ -100,12 +105,38 @@ internal fun AssistHomeWelcome(state: AssistHomeState, open: (Int) -> Unit, newC
         } else if (preferences.showHighlights && !preferences.compact) {
             AssistWelcomeStack(
                 listOf(
-                    AssistWelcomeCard("start", Icons.Rounded.ChatBubbleOutline, "Start a conversation", "Try a new question or explore an idea", "New chat", newChat),
-                    AssistWelcomeCard("settings", Icons.Rounded.Tune, "Personalize your updates", "Choose topics, teams and reminders", "Virtual Assist settings", state.settings)
+                    AssistWelcomeCard("start", Icons.Rounded.ChatBubbleOutline, "Start a conversation", "Try a new question or explore an idea", "New chat", open = newChat),
+                    AssistWelcomeCard("settings", Icons.Rounded.Tune, "Personalize your updates", "Choose topics, teams and reminders", "Virtual Assist settings", open = state.settings)
                 )
             )
         }
     }
+}
+
+private val AssistHighlight.isHeadline: Boolean get() = kind == "news" || kind == "topic"
+
+internal fun assistSourceLabel(item: AssistHighlight, now: ZonedDateTime): String {
+    val source = item.source.removePrefix("www.")
+    val stamp = assistSourceStamp(item, now) ?: return source
+    return "$source · $stamp"
+}
+
+private fun assistSourceStamp(item: AssistHighlight, now: ZonedDateTime): String? {
+    if (item.kind == "calendar") return null
+    // A source's calendar day has no time zone. Midnight conversion could show the day before.
+    if (item.isHeadline && item.publishedDate.isNotBlank()) {
+        val day = try {
+            LocalDate.parse(item.publishedDate)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+        if (day != null) return day.format(DateTimeFormatter.ofPattern("MMM d"))
+    }
+    if (item.at <= 0) return null
+    val stamp = Instant.ofEpochMilli(item.at).atZone(now.zone)
+    val format = if (stamp.toLocalDate() == now.toLocalDate()) "HH:mm" else "MMM d"
+    val time = stamp.format(DateTimeFormatter.ofPattern(format))
+    return if (item.isHeadline) "Checked $time" else time
 }
 
 internal fun assistStackCards(state: AssistHomeState, open: (Int) -> Unit, details: (String) -> Unit): List<AssistWelcomeCard> {
@@ -114,18 +145,31 @@ internal fun assistStackCards(state: AssistHomeState, open: (Int) -> Unit, detai
     return assistShelfCards(ordered).map { card ->
         val item = card.display(state.preferences.hideScores)
         val hidden = item !== card.item
+        val headline = !hidden && item.isHeadline
         val direct = !hidden && card == latest
         val reminder = card.reminder
         AssistWelcomeCard(
             key = card.key,
             icon = if (hidden) Icons.Rounded.VisibilityOff else style(card).icon,
             title = if (reminder == null) item.title else item.detail,
-            subtitle = if (reminder == null) item.detail.ifBlank { item.source } else item.title,
-            action = if (direct) "Open in chat" else "View highlight"
+            subtitle = when {
+                reminder != null -> item.title
+                headline -> assistSourceLabel(item, state.now)
+                else -> item.detail.ifBlank { item.source }
+            },
+            action = if (reminder != null && reminder.task.chat == null) {
+                "Mark done"
+            } else if (direct) {
+                "Open in chat"
+            } else {
+                "View highlight"
+            },
+            titleLines = if (headline) 2 else 1
         ) {
             when {
                 !direct -> details(item.id)
                 reminder == null -> state.vm.ask(item, open)
+                reminder.task.chat == null -> state.vm.dismiss(reminder)
                 else -> reminder.task.chat?.let { id ->
                     state.vm.dismiss(reminder)
                     open(id)
@@ -223,6 +267,7 @@ private fun AssistUpdateBubble(card: AssistHomeCard, state: AssistHomeState, ope
                 when {
                     item !== card.item -> reveal()
                     reminder == null -> state.vm.ask(card.item, open)
+                    reminder.task.chat == null -> state.vm.dismiss(reminder)
                     else -> reminder.task.chat?.let { id ->
                         state.vm.dismiss(reminder)
                         open(id)
@@ -239,7 +284,8 @@ private fun AssistUpdateBubble(card: AssistHomeCard, state: AssistHomeState, ope
             ) {
                 Icon(style(card).icon, null, Modifier.size(22.dp))
                 Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text("Virtual Assist · " + style(card).caption, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val caption = if (item === card.item && item.isHeadline) assistSourceLabel(item, state.now) else "Virtual Assist · " + style(card).caption
+                    Text(caption, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (reminder == null) item.title else item.detail,
                         style = MaterialTheme.typography.titleSmall,
@@ -281,13 +327,7 @@ private fun HighlightCard(card: AssistHomeCard, state: AssistHomeState, modifier
     val item = card.display(state.preferences.hideScores)
     val style = style(card)
     val color = lerp(style.color, MaterialTheme.colorScheme.primary, 0.11f)
-    val source = if (item.kind != "calendar" && item.at > 0) {
-        val stamp = Instant.ofEpochMilli(item.at).atZone(state.now.zone)
-        val format = if (stamp.toLocalDate() == state.now.toLocalDate()) "HH:mm" else "MMM d"
-        "${item.source} · ${stamp.format(DateTimeFormatter.ofPattern(format))}"
-    } else {
-        item.source
-    }
+    val source = if (item === card.item) assistSourceLabel(item, state.now) else item.source
     Surface(modifier = modifier, shape = RoundedCornerShape(22.dp), contentColor = Color.White, onClick = onClick) {
         Box(Modifier.background(Brush.linearGradient(listOf(lerp(Color(0xFF10192D), color, 0.33f), color)))) {
             Canvas(Modifier.matchParentSize()) {
@@ -301,7 +341,7 @@ private fun HighlightCard(card: AssistHomeCard, state: AssistHomeState, modifier
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 90.dp, top = 13.dp, bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(style.caption, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = Color.White.copy(alpha = 0.88f))
                 Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(item.detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(source, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.87f))
             }
         }
@@ -335,8 +375,13 @@ private fun HighlightDetails(
             Button(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth()) { Text("Reveal update") }
         } else {
             Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(item.detail, style = MaterialTheme.typography.bodyLarge)
-            if (item.url.isNotBlank()) ViewSource(item.url)
+            if (item.isHeadline) Text("What changed", style = MaterialTheme.typography.titleMedium)
+            if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodyLarge)
+            if (item.isHeadline && item.checkedAt > 0L) {
+                val checked = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(item.checkedAt))
+                Text((if (item.aiWritten) "AI summary" else "Source excerpt") + " · Checked $checked", style = MaterialTheme.typography.labelMedium)
+            }
+            if (item.url.isNotBlank()) ViewSource(item.url, if (item.isHeadline) assistSourceStamp(item, state.now) else null)
             if (item.news.isNotBlank() && state.preferences.news) {
                 Text("Team news", style = MaterialTheme.typography.titleMedium)
                 Text(item.news)
@@ -363,9 +408,20 @@ private fun HighlightDetails(
                         vm.dismiss(reminder)
                     }
                 }
-            ) { Text(if (reminder == null) "Ask in chat" else "Open in chat") }
+            ) {
+                Text(
+                    if (reminder == null) {
+                        "Ask in chat"
+                    } else if (reminder.task.chat == null) {
+                        "Mark done"
+                    } else {
+                        "Open in chat"
+                    }
+                )
+            }
         }
         if (follow != null) {
+            if (!hidden && item.isHeadline) dev.chungjungsoo.gptmobile.presentation.ui.setting.AssistStoryFeedback(vm, item, onClose)
             OutlinedButton(onClick = { managing = !managing }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (managing) "Hide controls" else "Manage follow")
             }
@@ -419,7 +475,7 @@ private fun FollowProgress(follow: AssistFollow) {
 }
 
 @Composable
-private fun ViewSource(url: String) {
+private fun ViewSource(url: String, stamp: String? = null) {
     val uri = remember(url) { runCatching { URI(url) }.getOrNull() } ?: return
     if (uri.scheme != "https" || uri.host.isNullOrEmpty() || uri.userInfo != null) return
     val context = LocalContext.current
@@ -434,7 +490,8 @@ private fun ViewSource(url: String) {
         }
     }) {
         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
-        Text("View source · ${uri.host}", Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val label = if (stamp == null) uri.host else "${uri.host.removePrefix("www.")} · $stamp"
+        Text("View source · $label", Modifier.padding(start = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

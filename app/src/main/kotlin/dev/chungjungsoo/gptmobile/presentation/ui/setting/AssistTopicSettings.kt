@@ -23,17 +23,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.workspace.ASSIST_DAY
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedRules
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFollow
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistPublicChecks
+import dev.chungjungsoo.gptmobile.data.workspace.AssistSports
 import dev.chungjungsoo.gptmobile.data.workspace.expired
 import dev.chungjungsoo.gptmobile.data.workspace.learningAllowed
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
-import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
+import dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation
 
 internal const val ASSIST_MEMORY_HINT = "In Memory, enable learning and recurring topics, then allow suggestions across chats."
 
@@ -57,7 +59,10 @@ internal fun AssistFollow.statusLabel(settings: AssistPreferences, memoryReady: 
     finished -> "Finished · ${finals.size} of $limit results"
     expired(now) -> "Ended after 30 days without a result"
     paused -> "Paused"
+    snoozedUntil > now -> "Snoozed until ${AssistPublicChecks.date(snoozedUntil)}"
+    !settings.publicChecks -> "Public checks are off"
     learned && (!learningAllowed(settings) || !memoryReady) -> "Automatic updates paused"
+    retryAt > now -> "Missed check · Retry after ${AssistPublicChecks.date(retryAt)}"
     learned && !team -> "Weekly · Followed from Memory for 30 days"
     !team -> "Weekly public updates"
     pinned -> "Following until you stop"
@@ -66,13 +71,8 @@ internal fun AssistFollow.statusLabel(settings: AssistPreferences, memoryReady: 
 
 @Composable
 internal fun AssistMemoryLink() {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text("Open Memory controls") }
-    if (open) {
-        FadingDialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false), fullScreenScene = true) {
-            FactVaultScreen(viewModel = hiltViewModel(), onBack = { open = false }, initialTab = "Controls:Learn recurring interests")
-        }
-    }
+    val navigation = LocalMemoryNavigation.current
+    TextButton(onClick = { navigation.library("Controls:Learn recurring interests") }) { Text("Open Memory controls") }
 }
 
 @Composable
@@ -124,8 +124,10 @@ internal fun RecurringInterestSwitch(p: AssistPreferences, memoryReady: Boolean,
 internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     val memoryReady by vm.memoryReady.collectAsStateWithLifecycle()
     val p = feed.preferences
+    val now = System.currentTimeMillis()
     val suggestions by vm.topics.collectAsStateWithLifecycle(emptyList())
     var askTeams by rememberSaveable { mutableStateOf(false) }
+    if (!p.publicChecks) AssistNote("Public checks are off. Turn them on in Virtual Assistant to start or resume searches.")
     AssistGroup("Interest settings") {
         LearningSwitch(vm, p)
         RecurringInterestSwitch(p, memoryReady) { enabled ->
@@ -154,7 +156,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
         AlertDialog(
             onDismissRequest = { askTeams = false },
             title = { Text("Allow automatic team updates?") },
-            text = { Text("When you ask about a specific team, Nexus can check its name and league with public sources for the next ${p.games} games. Your conversation stays private.") },
+            text = { Text("When you ask about a team, check the league scoreboard on ESPN about every 3 hours for up to ${p.games} games or 30 inactive days. With team news on, Web Search receives the team name, league and “latest updates after” with a date two days ago. Your conversation stays private.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.preferences { it.copy(autoTeams = it.learning) }
@@ -178,10 +180,22 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
                 label = { Text(if (team) "Team name" else "Public topic") },
                 singleLine = true
             )
-            AssistNote(if (team) "Use the full team name. Only its public identity is sent. For other teams, use a weekly topic." else "Public search will use the words above once a week.")
+            val label = term.trim()
+            val namedTeam = if (team && label.isNotEmpty()) AssistSports.byName(label) ?: AssistSports.detect(label) else null
+            val preview = when {
+                label.isEmpty() -> null
+                !team -> AssistFollow("preview", label, now, pinned = true, team = false)
+                namedTeam != null -> AssistFollow(namedTeam.id, namedTeam.name, now, limit = p.games)
+                else -> null
+            }
+            if (preview != null) {
+                AssistNote(AssistPublicChecks.preview(preview, p, now))
+            } else {
+                AssistNote(if (team) "Enter a supported team name to review what will be shared." else "Enter a topic to preview the weekly public query.")
+            }
             Button(
                 onClick = { if (team) vm.startTeam(term.trim()) else vm.followTopic(term.trim()) },
-                enabled = term.isNotBlank()
+                enabled = preview != null && p.publicChecks
             ) {
                 Text(
                     if (!team) {
@@ -200,8 +214,9 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
             suggestions.forEach { name ->
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(name, style = MaterialTheme.typography.titleMedium)
+                    AssistNote(AssistPublicChecks.preview(AssistFollow("preview", name, now, pinned = true, team = false), p, now))
                     FlowRow {
-                        TextButton(onClick = { vm.followTopic(name) }) { Text("Allow weekly public search") }
+                        TextButton(onClick = { vm.followTopic(name) }, enabled = p.publicChecks) { Text("Allow weekly public search") }
                         TextButton(onClick = { vm.muteTopic(name) }) { Text("Not interested") }
                     }
                 }
@@ -215,10 +230,20 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(follow.name, style = MaterialTheme.typography.titleMedium)
-                        Text(follow.statusLabel(p, memoryReady), style = MaterialTheme.typography.bodySmall)
+                        Text(follow.statusLabel(p, memoryReady, now), style = MaterialTheme.typography.bodySmall)
+                        if (!follow.finished && !follow.expired(now)) {
+                            AssistNote(AssistPublicChecks.preview(follow, p, now))
+                            if (follow.lastCheck > 0) AssistNote("Last checked ${AssistPublicChecks.date(follow.lastCheck)}")
+                        }
                         FlowRow {
                             if (!follow.finished && !follow.expired(System.currentTimeMillis())) {
                                 TextButton(onClick = { vm.pauseFollow(follow.id) }) { Text(if (follow.paused) "Resume" else "Pause") }
+                                if (!follow.paused) {
+                                    val snoozed = follow.snoozedUntil > now
+                                    TextButton(onClick = { vm.snoozeFollow(follow.id, if (snoozed) 0L else System.currentTimeMillis() + ASSIST_DAY) }) {
+                                        Text(if (snoozed) "End snooze" else "Snooze 24h")
+                                    }
+                                }
                             }
                             if (!follow.pinned) TextButton(onClick = { vm.keepFollowing(follow.id) }) { Text("Keep following") }
                             TextButton(onClick = { vm.removeFollow(follow.id) }) { Text("Remove") }
@@ -232,7 +257,7 @@ internal fun AssistTopics(vm: VirtualAssistViewModel, feed: AssistFeedState) {
     }
     if (feed.status.isNotBlank()) AssistNote(feed.status)
     if (feed.follows.isNotEmpty() || p.nearby) {
-        OutlinedButton(onClick = { vm.refreshFeed() }, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
+        OutlinedButton(onClick = { vm.refreshFeed() }, enabled = p.publicChecks, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
     }
 }
 

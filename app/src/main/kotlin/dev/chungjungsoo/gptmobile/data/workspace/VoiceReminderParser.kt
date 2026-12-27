@@ -21,6 +21,16 @@ internal object VoiceReminderParser {
 
     fun isCommand(transcript: String): Boolean = command.containsMatchIn(transcript.trimStart().take(160))
 
+    /** This phrase permits a suggestion only. The caller must ask before writing any reminder. */
+    fun beforeClass(transcript: String): String? {
+        if (transcript.length > 512) return null
+        val text = transcript.trim().replace(whitespace, " ")
+        val prefix = command.find(text) ?: return null
+        val body = text.substring(prefix.value.length).trim(' ', ',', '.', '!', '?')
+        val match = Regex("""(?:to|about) (.+) before (?:my )?class""", RegexOption.IGNORE_CASE).matchEntire(body)
+        return match?.groupValues?.get(1)?.trim()?.takeIf { it.length in 1..240 && it.any(Char::isLetterOrDigit) }
+    }
+
     fun parse(transcript: String): VoiceReminder? {
         if (transcript.length > 512) return null
         val text = transcript.trim().replace(whitespace, " ")

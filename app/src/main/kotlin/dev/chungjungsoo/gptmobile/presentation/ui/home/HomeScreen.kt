@@ -499,13 +499,19 @@ fun HomeScreen(
                             }
                             if (stacked && (assist.preferences.greeting || hasHighlights)) {
                                 item(key = "assist-welcome", contentType = "assist") {
-                                    val center = chatListState.chats.isEmpty() && archivedChats.isEmpty() && unassignedResearchRecovery.isEmpty()
+                                    val center = !assist.preferences.projectContinuity && !assist.preferences.suggestRoutines && chatListState.chats.isEmpty() && archivedChats.isEmpty() && unassignedResearchRecovery.isEmpty()
                                     Box(
                                         if (center) Modifier.fillParentMaxHeight().fillMaxWidth() else Modifier.fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         AssistHomeWelcome(assist, openAssistChat) { navigateToNewChat(Offset.Unspecified) }
                                     }
+                                }
+                            }
+                            if (assist != null && !chatListState.isSearchMode && !chatListState.isSelectionMode && assist.preferences.showHighlights && (assist.preferences.projectContinuity || assist.preferences.suggestRoutines)) {
+                                item(key = "assist-today", contentType = "assist-today") {
+                                    val feed by assist.vm.feed.collectAsStateWithLifecycle()
+                                    dev.chungjungsoo.gptmobile.presentation.ui.setting.AssistPersonalizedToday(assist.vm, feed, openAssistChat)
                                 }
                             }
                             if (chatListState.isSearchMode && chatListState.chats.isEmpty() && searchQuery.isNotEmpty() && !searchState.loading) {

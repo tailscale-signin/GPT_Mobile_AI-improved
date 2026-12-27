@@ -77,7 +77,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 
 private enum class AssistPage(val title: String) {
-    MAIN("Virtual Assist"),
+    MAIN("Virtual Assistant"),
     TOPICS("Topics you follow"),
     DATES("Greetings & dates"),
     NEARBY("Around you"),
@@ -114,7 +114,12 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
         modifier = Modifier.fillMaxSize().testTag("virtual_assist"),
         topBar = {
             TopAppBar(
-                title = { Text(if (setup) "Set up Virtual Assist" else active.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                title = { Text(if (setup) "Set up Virtual Assistant" else active.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                actions = {
+                    if (accessible && active == AssistPage.MAIN) {
+                        Switch(options.enabled, { vm.configure(options.copy(enabled = it)) }, Modifier.padding(end = 18.dp).testTag("assistant_enabled"))
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 }
@@ -152,7 +157,7 @@ internal fun VirtualAssistPanel(onBack: () -> Unit, vm: VirtualAssistViewModel =
                         AssistPage.NEARBY -> AssistNearby(vm, feed.preferences)
                         AssistPage.HOME -> AssistHomeOptions(vm, feed)
                         AssistPage.TASKS -> AssistTasks(vm, feed.preferences.profile)
-                        AssistPage.DELIVERY -> AssistDelivery(vm, options, feed.preferences)
+                        AssistPage.DELIVERY -> AssistDelivery(vm, options)
                         AssistPage.PRIVACY -> AssistMemory(vm, feed)
                     }
                 }
@@ -206,8 +211,13 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
     val activeCount = feed.follows.count {
         it.eligible(p, System.currentTimeMillis()) && (!it.learned || memoryReady)
     }
-    AssistBanner("Assist is on", if (p.showHighlights) "Highlights on Home" else "Highlights hidden", true) { vm.configure(options.copy(enabled = it)) }
-    AssistGroup("Personalisation") {
+    val navigation = dev.chungjungsoo.gptmobile.presentation.common.LocalMemoryNavigation.current
+    AssistMemoryHeader(vm)
+    AssistProfileDropdown(vm, p)
+    AssistPersonalization(vm, feed) { navigation.source(it, null) }
+    AssistIntelligence(vm, p)
+    AssistGroup("Headlines & sources") {
+        AssistBriefingControls(vm, p)
         val recent = feed.recentQuestion(System.currentTimeMillis())?.first
         val interests = when {
             recent != null -> "Recently discussed · ${recent.name}"
@@ -226,7 +236,7 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
         ) { navigate(AssistPage.DATES) }
         AssistLink(Icons.Rounded.LocationOn, AssistPage.NEARBY.title, if (p.nearby) p.area else "Neighbourhood off") { navigate(AssistPage.NEARBY) }
     }
-    AssistGroup("Activity") {
+    AssistGroup("Delivery & privacy") {
         AssistLink(
             Icons.Rounded.Tune,
             AssistPage.HOME.title,

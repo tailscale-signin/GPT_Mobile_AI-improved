@@ -88,6 +88,18 @@ configurations.matching { it.name in setOf("releaseRuntimeClasspath", "kspReleas
     resolutionStrategy.activateDependencyLocking()
 }
 
+// Host unit tests need OkHttp's JVM public-suffix resource. The Android
+// variant uses AssetManager, which requires a running application context.
+val hostOkHttpVersion = libs.okhttp.get().versionConstraint.requiredVersion
+configurations.matching {
+    it.name.endsWith("UnitTestCompileClasspath") || it.name.endsWith("UnitTestRuntimeClasspath")
+}.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.squareup.okhttp3:okhttp-android"))
+            .using(module("com.squareup.okhttp3:okhttp-jvm:$hostOkHttpVersion"))
+    }
+}
+
 val geniexSeparateSigning = providers.gradleProperty("geniexSeparateSigning").orNull == "true"
 require(!geniexSeparateSigning || geniexRuntime) {
     "Separate preview signing requires a GenieX build."

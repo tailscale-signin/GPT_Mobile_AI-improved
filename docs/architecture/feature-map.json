@@ -10,7 +10,7 @@
 ".github/workflows/release-0950-acceptance.yml":"6a0a44c64af10fd8d0293018ddb38aa4e8abd3c5",
 ".github/workflows/release-build.yml":"77c4541e66aeda022a3fa4c12da2537cb95780bc",
 ".github/workflows/unsigned-release-build.yml":"d5ed188c333955efbab85210aa65c6c72c63c98f",
-"app/build.gradle.kts":"1f0e9ae46243f3b136535af5d271f921c538dbf9",
+"app/build.gradle.kts":"f0949728b7116fc2baeb23aba9438e1dd2f44de5",
 "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolRegistryTest.kt":"8911e70e8fe9e81fb02866b7fb81cc52e4512c58",
 "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/voice/MediaPipeSpeechNativeSmokeTest.kt":"76ddd7e2df6871664fccb32672cdbaf2b29af6aa",
 "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt":"e4387a51cf7f3ad69042a258ef84fa037ee3785d",

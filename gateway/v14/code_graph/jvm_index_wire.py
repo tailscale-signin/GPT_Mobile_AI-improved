@@ -12,11 +12,11 @@ import re
 from .jvm_hierarchy import MAX_CLASSES, MAX_INVOCATIONS, MAX_PARENTS, method_key, numbered, type_name
 from .jvm_index_limits import JSON_LIMIT
 
-# PR 2651 produced 383,969 methods and 685,497 invocations. Compact indexes
+# PR 4296 produced 453,356 methods and 817,408 invocations. Compact indexes
 # may use spare invocation capacity for methods. Keep the original combined
 # row, symbol, decoded byte and archive budgets, including during repacking.
 LEGACY_MAX_METHODS = 350_000
-MAX_METHODS = 450_000
+MAX_METHODS = 500_000
 MAX_SOURCE_ROWS = LEGACY_MAX_METHODS + MAX_INVOCATIONS
 MAX_SYMBOLS = MAX_SOURCE_ROWS
 FINGERPRINT_ENCODING = 'method_fingerprint_encoding'

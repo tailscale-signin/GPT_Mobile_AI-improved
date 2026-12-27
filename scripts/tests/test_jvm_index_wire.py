@@ -77,13 +77,18 @@ class CompactIndexTest(unittest.TestCase):
             decode_index(packed)
 
     def test_recorded_pr_shape_fits_without_increasing_the_total_row_budget(self):
-        # The diagnostic for run 49194773417 contains counts only. Check them
-        # before key allocation, without manufacturing a compiler receipt.
-        rows = dict(methods=[None] * 383969, invocations=[None] * 685497, classes=[None] * 52163)
-        jvm_index_wire._table_bounds(rows, 'SOURCE_ROWS')
+        # Counts from runs 49194773417 and 52068441873, plus the exact
+        # combined ceiling. Do not manufacture compiler identities or evidence.
+        for methods, invocations, classes in ((383969, 685497, 52163), (453356, 817408, 60986),
+                                              (500000, 1050000, 100000)):
+            with self.subTest(methods=methods, invocations=invocations):
+                rows = dict(methods=[None] * methods, invocations=[None] * invocations, classes=[None] * classes)
+                jvm_index_wire._table_bounds(rows, 'SOURCE_ROWS')
+                rows.update(symbols=[], symbol_owners=[], symbol_signatures=[])
+                jvm_index_wire._table_bounds(rows, 'COMPACT_TABLES')
         self.assertEqual(1550000, jvm_index_wire.MAX_SOURCE_ROWS)
         self.assertEqual(1550000, jvm_index_wire.MAX_SYMBOLS)
-        for methods, invocations, limit in ((450001, 0, 450000), (350001, 1200000, 350000)):
+        for methods, invocations, limit in ((500001, 0, 500000), (500000, 1050001, 499999), (350001, 1200000, 350000)):
             with self.subTest(methods=methods), self.assertRaises(IndexBoundsError) as rejected:
                 encode_index(dict(schema=2, methods=[None] * methods, invocations=[None] * invocations, classes=[]))
             self.assertEqual(['methods'], rejected.exception.failing_tables)

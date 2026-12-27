@@ -535,6 +535,10 @@
     "maps": "1.0.1"
   },
   "featurePaths": {
+    ".github/workflows": [
+      "README.md",
+      "free-photo-live.yml"
+    ],
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat": [
       "ChatReplyInteractionInstrumentedTest.kt",
       "ChatStartupContentInstrumentedTest.kt",
@@ -556,11 +560,19 @@
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio": [
       "StudioInteractionInstrumentedTest.kt"
     ],
+    "app/src/main": [
+      "AndroidManifest.xml"
+    ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile": [
       "RuntimePlugin.kt"
     ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting": [
+      "InvocationRoundAccounting.kt"
+    ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent": [
+      "AcceptedIntelligenceSettings.kt",
       "AdaptiveIntelligenceController.kt",
+      "AgentContracts.kt",
       "AgentRunCoordinator.kt",
       "AgentRunner.kt",
       "AnswerBlockRepair.kt",
@@ -580,12 +592,16 @@
       "CombinedWriterRetrySnapshot.kt",
       "CompiledToolContract.kt",
       "EffectiveSourcePolicy.kt",
+      "GatewayChatSubmission.kt",
       "GitHubActionSchema.kt",
       "GitHubCiInvestigationRecovery.kt",
+      "GitHubContinuationMemory.kt",
       "GitHubDeliveredPage.kt",
       "GitHubOutputContinuationSession.kt",
       "GitHubRemotePageRecovery.kt",
       "GitHubReplayRecovery.kt",
+      "GitHubRequirementToolFocus.kt",
+      "GitHubRoundPolicy.kt",
       "GitHubSavedQuerySelection.kt",
       "GitHubTaskRecovery.kt",
       "InstantAnswerBudget.kt",
@@ -596,9 +612,11 @@
       "IntelligenceTurnExecution.kt",
       "IntelligenceTurnRoute.kt",
       "IntelligenceWorkflowSession.kt",
+      "IntelligentToolBatch.kt",
       "LiveToolContext.kt",
       "OutputLimitRecoverySession.kt",
       "PhotoIntelligence.kt",
+      "PlatformAgentRunner.kt",
       "ProfileFailureRecord.kt",
       "ProgressiveToolCatalog.kt",
       "ProviderWaitReview.kt",
@@ -613,8 +631,10 @@
       "SubjectContext.kt",
       "TaskObjectiveLineage.kt",
       "ToolArgumentValidator.kt",
+      "ToolCatalogAdmission.kt",
       "ToolExecutionBudget.kt",
       "ToolProgressTracker.kt",
+      "ToolReplayPreparation.kt",
       "UiDemoGeneration.kt",
       "UltraAdvisoryTeam.kt"
     ],
@@ -625,8 +645,10 @@
       "OpenRouterTurnRouting.kt",
       "ProviderAdapters.kt",
       "ProviderAttachmentEncoder.kt",
+      "ProviderRouteCapacity.kt",
       "ProviderSessionDispatcher.kt",
-      "ReasoningRepairPolicy.kt"
+      "ReasoningRepairPolicy.kt",
+      "RequestConstraints.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool": [
       "AdaptiveWebSearch.kt",
@@ -641,6 +663,8 @@
       "GitHubOperationTool.kt",
       "GitHubPaginationBoundary.kt",
       "GitHubResultViews.kt",
+      "GitHubSavedEvidenceQuery.kt",
+      "GitHubTool.kt",
       "LocalDelegationCoordinator.kt",
       "LocalMemoryGraphTool.kt",
       "LocalMemoryTool.kt",
@@ -681,7 +705,10 @@
       "CompleteBackupPreferences.kt",
       "CompleteBackupSelection.kt",
       "ConversationCombinedPortable.kt",
+      "GatewayBackupPins.kt",
+      "GitHubBackupPreferences.kt",
       "LegacyBackupConverter.kt",
+      "PluginBackupPreferences.kt",
       "PortableStudioFiles.kt",
       "RestoreDocument.kt",
       "RestoreProgress.kt",
@@ -699,6 +726,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context": [
       "CapturedProviderAuthority.kt",
       "ConfiguredDispatchAuthority.kt",
+      "EngineeringWorkingWindow.kt",
       "ProfileReasoningPreference.kt",
       "ProviderImageParts.kt",
       "ProviderMessageValidator.kt",
@@ -744,13 +772,20 @@
       "SendAttemptTrace.kt",
       "ToolReportDiagnostics.kt"
     ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto": [
+      "ApiState.kt"
+    ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github": [
       "GatewayEngineeringClient.kt",
       "GitHubAcceptanceReportDiagnostics.kt",
       "GitHubAcceptanceWork.kt",
       "GitHubAdaptiveReview.kt",
+      "GitHubApiContract.kt",
       "GitHubCapabilityConformance.kt",
+      "GitHubChatPolicy.kt",
       "GitHubComparisonPage.kt",
+      "GitHubConversationContext.kt",
+      "GitHubCredentialScope.kt",
       "GitHubDesignChecklist.kt",
       "GitHubEffectiveRecovery.kt",
       "GitHubExecutionContinuation.kt",
@@ -759,10 +794,15 @@
       "GitHubIntegrationReport.kt",
       "GitHubIntelligenceLevel.kt",
       "GitHubIntelligencePlan.kt",
+      "GitHubIssueIntent.kt",
+      "GitHubIssueQueue.kt",
+      "GitHubOwnerSteps.kt",
       "GitHubPaginationConformance.kt",
       "GitHubReportFreshness.kt",
+      "GitHubReportingProfile.kt",
       "GitHubRepositorySession.kt",
       "GitHubRepresentativeScope.kt",
+      "GitHubReviewComparison.kt",
       "GitHubReviewSourceHints.kt",
       "GitHubReviewSourceQueue.kt",
       "GitHubReviewedSession.kt",
@@ -772,6 +812,7 @@
       "GitHubTestChecklist.kt",
       "GitHubVerificationCheckpoint.kt",
       "GitHubVerifiedSession.kt",
+      "GitHubWorkspaceClient.kt",
       "PhoneRepositoryGraph.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace": [
@@ -845,7 +886,20 @@
       "OpenRouterBatchClient.kt",
       "OpenRouterCatalogLimits.kt",
       "OpenRouterCatalogSnapshotStore.kt",
-      "OpenRouterPolicy.kt"
+      "OpenRouterPolicy.kt",
+      "OpenRouterProfileOverrides.kt",
+      "OpenRouterRouteWindow.kt"
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos": [
+      "FreePhotoPlan.kt",
+      "FreePhotoRoute.kt",
+      "FreePhotoSearch.kt",
+      "FreePhotoSources.kt",
+      "FreePhotoTransport.kt",
+      "PhotoGroup.kt"
+    ],
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview": [
+      "PreviewSummaryNarrator.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue": [
       "DurablePromptQueue.kt",
@@ -874,6 +928,7 @@
       "AttachmentUploadCoordinator.kt",
       "ChatRepository.kt",
       "ChatRepositoryImpl.kt",
+      "FreePhotoTurn.kt",
       "LocalPhotoDescription.kt",
       "OpenRouterModelRepository.kt",
       "ResearchProviderSessions.kt",
@@ -882,6 +937,7 @@
       "SearchTaskRecovery.kt",
       "SettingRepository.kt",
       "SettingRepositoryImpl.kt",
+      "ToolConnectionRepository.kt",
       "UltraSearchEvidence.kt",
       "WebTurnBindings.kt"
     ],
@@ -1018,6 +1074,7 @@
       "DesignClarification.kt",
       "DraftClarification.kt",
       "FinancialAnswerChart.kt",
+      "FreePhotoGallery.kt",
       "GhostReveal.kt",
       "GhostWriter.kt",
       "GitHubChatStarters.kt",
@@ -1043,6 +1100,7 @@
       "MeasuredMarkdownTableRow.kt",
       "MemoryReceipt.kt",
       "MeshComposerControl.kt",
+      "PhotoReplyPresentation.kt",
       "PreviewTaskFeedView.kt",
       "PreviewTaskMotion.kt",
       "PreviewTaskRow.kt",
@@ -1191,6 +1249,7 @@
       "DelegateModelDropdown.kt",
       "DelegationPlanEditor.kt",
       "DelegationTemplatePanel.kt",
+      "EffectiveProfileSettingsPresentation.kt",
       "EffectiveSearchInventoryPanel.kt",
       "FactVaultScreen.kt",
       "FactVaultViewModel.kt",
@@ -1213,6 +1272,7 @@
       "ModelDelegationSettingsPanel.kt",
       "NearbyGatewayPicker.kt",
       "OpenRouterSettingsScreen.kt",
+      "PlatformSettingDialogs.kt",
       "PlatformSettingScreen.kt",
       "PlatformSettingViewModel.kt",
       "PluginConfigurationDialog.kt",
@@ -1304,6 +1364,7 @@
       "VoiceLiveCaptions.kt",
       "VoiceMessageControls.kt",
       "VoiceOrTextChatScreen.kt",
+      "VoicePhotoReply.kt",
       "VoiceQuickReplyBar.kt",
       "VoiceRoomIdentity.kt",
       "VoiceRoomPresentationStore.kt",
@@ -1359,6 +1420,7 @@
       "NexusLinkProtocol.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/util": [
+      "ApiStateFlowExtensions.kt",
       "ChatPhotoFiles.kt",
       "FileUtils.kt",
       "GatewayPhotoBudget.kt",
@@ -1367,6 +1429,9 @@
       "OnDevicePhotoText.kt",
       "VoiceHighlightOverlay.kt",
       "VoiceHighlightTap.kt"
+    ],
+    "app/src/main/res/drawable-nodpi": [
+      "voice_highlight_willow.png"
     ],
     "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile": [
       "PlayPluginDelivery.kt"
@@ -1384,10 +1449,13 @@
       "CombinedReplyContextTest.kt",
       "CombinedWriterPresentationTest.kt",
       "GitHubExecutionRecoveryTest.kt",
+      "GitHubIncompletePathRecoveryTest.kt",
       "GitHubLogicalContinuationRunnerTest.kt",
       "GitHubReadContractRecoveryTest.kt",
+      "GitHubRoundPolicyTest.kt",
       "GitHubSavedPageResizeTest.kt",
       "GitHubSavedQuerySelectionTest.kt",
+      "GitHubStableRoundTest.kt",
       "IntelligenceEffortIntegrationTest.kt",
       "IntelligenceHelperMessagesTest.kt",
       "IntelligenceTurnExecutionTest.kt",
@@ -1417,6 +1485,8 @@
       "AndroidResearchWorkflowTest.kt",
       "ChartImageReaderTest.kt",
       "ConnectedMemoryRecallTest.kt",
+      "GitHubOperationToolTest.kt",
+      "GitHubResultViewsQueryTest.kt",
       "GitHubResultViewsStressTest.kt",
       "LocalDelegationCoordinatorTest.kt",
       "McpAgentToolAvailabilityTest.kt",
@@ -1445,6 +1515,9 @@
       "CompleteBackupManagerTest.kt",
       "CompleteBackupSelectionTest.kt",
       "ConversationCombinedPortableTest.kt",
+      "GatewayBackupPinsTest.kt",
+      "GitHubBackupPreferencesTest.kt",
+      "IntelligenceAnswerPreferenceTest.kt",
       "LegacyBackupConverterTest.kt",
       "LegacyBackupDatabaseTest.kt",
       "PortableStudioFilesTest.kt",
@@ -1454,6 +1527,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context": [
       "ConfiguredDispatchAuthorityCompositionTest.kt",
       "ConfiguredDispatchAuthorityTest.kt",
+      "EngineeringWorkingWindowTest.kt",
       "ProfileReasoningPreferenceTest.kt",
       "ProviderImagePartsTest.kt"
     ],
@@ -1476,6 +1550,7 @@
       "GatewayEngineeringClientTest.kt",
       "GitHubAcceptanceWorkTest.kt",
       "GitHubComparisonRecoveryTest.kt",
+      "GitHubCredentialScopeTest.kt",
       "GitHubDesignChecklistTest.kt",
       "GitHubDiagnosticScopeTest.kt",
       "GitHubExactSourceLocationsTest.kt",
@@ -1485,11 +1560,16 @@
       "GitHubInspectionPlanTest.kt",
       "GitHubIntegrationStopReasonTest.kt",
       "GitHubIntelligencePlanTest.kt",
+      "GitHubIssueQueueTest.kt",
       "GitHubPinnedTreeComparisonTest.kt",
       "GitHubReadOnlyAcceptanceTest.kt",
       "GitHubReportFreshnessTest.kt",
+      "GitHubReportingProfileTest.kt",
+      "GitHubReviewProgressTest.kt",
+      "GitHubSearchTraversalTest.kt",
       "GitHubSelectedProfileIdentityTest.kt",
       "GitHubSelfTestGraphTest.kt",
+      "GitHubVerifiedSessionTest.kt",
       "PhoneRepositoryGraphSessionTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model": [
@@ -1527,7 +1607,15 @@
       "BatchModeTest.kt",
       "BatchPlanTest.kt",
       "OpenRouterBatchClientTest.kt",
-      "OpenRouterCatalogSnapshotStoreTest.kt"
+      "OpenRouterCatalogSnapshotStoreTest.kt",
+      "OpenRouterProfileOverridesTest.kt",
+      "OpenRouterRouteWindowTest.kt"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/photos": [
+      "FreePhotoPlanTest.kt",
+      "FreePhotoSearchTest.kt",
+      "FreePhotoSourcesTest.kt",
+      "FreePhotoTransportTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue": [
       "DurableExecutionIntegrationTest.kt",
@@ -1552,6 +1640,7 @@
       "AppSearchAcquisitionCases.kt",
       "AttachmentUploadCoordinatorTest.kt",
       "ChatRepositoryImplTest.kt",
+      "FreePhotoDeliveryTest.kt",
       "SearchEvidenceScopeTest.kt",
       "SearchTaskRecoveryTest.kt",
       "SettingRepositoryConfigBackupTest.kt",
@@ -1637,6 +1726,7 @@
       "ComposerWebSelectionTest.kt",
       "ConversationRoutingTest.kt",
       "DesignClarificationTest.kt",
+      "FreePhotoGalleryTest.kt",
       "GenerationWorkedTimeTest.kt",
       "GhostRevealTest.kt",
       "GhostScrollTest.kt",
@@ -1649,6 +1739,7 @@
       "IntelligenceSliderTest.kt",
       "LegacyImageProjectionTest.kt",
       "LegacySvgRasterTest.kt",
+      "PhotoReplyPresentationTest.kt",
       "PreviewTaskFeedViewTest.kt",
       "PreviewTaskMotionTest.kt",
       "PromptDeliveryPolicyTest.kt",
@@ -1789,6 +1880,10 @@
       "NexusLinkClientTest.kt",
       "NexusLinkProtocolTest.kt"
     ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util": [
+      "FreePhotoTimelineTest.kt",
+      "VoiceHighlightTapTest.kt"
+    ],
     "gateway/desktop": [
       "README.md",
       "chat_panel.py",
@@ -1916,6 +2011,14 @@
       "unreal_mcp.py",
       "unreal_routes.py"
     ],
+    "scripts/tests": [
+      "test_github_issue_metrics.py",
+      "test_photo_live.py"
+    ],
+    "scripts/validation": [
+      "check_photo_live.py",
+      "github_issue_metrics.py"
+    ],
     "unreal/NexusLink": [
       "NexusLink.uplugin",
       "README.md"
@@ -1950,15 +2053,6 @@
       "NexusHandoff.cpp",
       "NexusRecipe.cpp",
       "NexusGeometry.cpp"
-    ],
-    "app/src/main": [
-      "AndroidManifest.xml"
-    ],
-    "app/src/main/res/drawable-nodpi": [
-      "voice_highlight_willow.png"
-    ],
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util": [
-      "VoiceHighlightTapTest.kt"
     ]
   }
 }

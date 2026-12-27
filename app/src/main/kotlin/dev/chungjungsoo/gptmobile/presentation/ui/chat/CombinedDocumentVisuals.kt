@@ -4,6 +4,8 @@ import androidx.compose.runtime.compositionLocalOf
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
 import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
+import dev.chungjungsoo.gptmobile.data.model.UiDemoSpec
 import dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +14,13 @@ import kotlinx.coroutines.withContext
 internal val LocalCombinedDocumentVisuals = compositionLocalOf { CombinedDocumentVisuals() }
 
 /** Keep the Markdown tree and its source offsets intact for highlights, citations and search. */
-internal data class CombinedDocumentVisuals(val skipLeading: Boolean = false, val trailingPayload: String? = null) {
+internal data class CombinedDocumentVisuals(
+    val skipLeading: Boolean = false,
+    val trailingPayload: String? = null,
+    val trailingDemo: UiDemoSpec? = null,
+    val syntheticOpening: Boolean = false,
+    val syntheticClosing: Boolean = false
+) {
     fun codeFor(fragment: String, start: Int, end: Int, length: Int): String? = when {
         start == 0 && skipLeading -> null
         end == length && trailingPayload != null -> trailingPayload
@@ -32,7 +40,7 @@ private fun String.visualFenceLanguage(): String? {
     if (marker != '`' && marker != '~') return null
     val size = line.takeWhile { it == marker }.length
     if (size < 3) return null
-    return line.drop(size).trim().takeIf { it.isEmpty() || it.equals("json", true) || AnswerDataset.isVisualFence(it) }
+    return line.drop(size).trim().takeIf { it.isEmpty() || it.equals("json", true) || it.equals(UiDemoProjection.LANGUAGE, true) || AnswerDataset.isVisualFence(it) }
 }
 
 private fun CombinedDocumentBlock.mayContinueVisual(): Boolean =
@@ -92,6 +100,22 @@ internal suspend fun combinedDocumentVisuals(
             if (leading) skipLeading = true
             if (trailing) trailingPayload = payload
         }
-        CombinedDocumentVisuals(skipLeading, trailingPayload)
+        var demo: UiDemoSpec? = null
+        UiDemoProjection.single(source)?.let { fence ->
+            if (fence.start >= prefix.length) {
+                val leading = fence.start < from && fence.end > from
+                val trailing = fence.start in from until to && fence.end > to
+                if (leading || trailing) {
+                    fence.decode(source)?.let { valid ->
+                        if (leading) skipLeading = true
+                        if (trailing) {
+                            trailingPayload = valid.json
+                            demo = valid
+                        }
+                    }
+                }
+            }
+        }
+        CombinedDocumentVisuals(skipLeading, trailingPayload, demo)
     }
 }

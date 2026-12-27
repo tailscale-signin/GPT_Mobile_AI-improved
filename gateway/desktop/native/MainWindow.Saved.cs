@@ -33,7 +33,7 @@ public partial class MainWindow
                 var result=await Call(bookmarks?"saved":"conversations",args);if(request!=version)return;
                 if(!append){records.Clear();detail.Children.Clear();}
                 foreach(var row in (result["items"] as JsonArray??result.Array("conversations")).OfType<JsonObject>())
-                    records.Add(new Choice(bookmarks?row.Text("excerpt",row.Text("content","Saved message")):row.Text("title","Conversation"),row));
+                    records.Add(new Choice(bookmarks?AnswerVisual.Preview(row.Text("excerpt",row.Text("content","Saved message")), "Interactive preview"):row.Text("title","Conversation"),row));
                 cursor=result.Flag("has_more")||result["has_more"]==null?result["next_cursor"]?.ToString():null;more.IsEnabled=cursor!=null;
                 if(!append && records.Count>0)list.SelectedItem=records.FirstOrDefault(r=>CID(r.Value)==previous)??records[0];
                 if(records.Count==0)detail.Children.Add(Ui.Text("No saved items match this collection.",15,"MutedBrush"));
@@ -58,7 +58,14 @@ public partial class MainWindow
             actions.Children.Add(Ui.Button(conv.Flag("archived")?"Restore":"Archive",()=>Run(()=>Change("archived"))));
             var messages=receipt.Array("messages").OfType<JsonObject>();
             if(filter.SelectedIndex==3)messages=messages.Where(m=>m.Text("message_id")==r.Value.Text("message_id"));
-            foreach(var msg in messages.TakeLast(12)){detail.Children.Add(Ui.Text(msg.Text("role"),12,"PrimaryBrush",true));detail.Children.Add(ConversationReading.Message(msg.Text("content",""),OpenWeb, msg.Text("role") != "user"));}
+            foreach(var msg in messages.TakeLast(12))
+            {
+                var demo = UiDemo.Read(msg);
+                string content = msg.Text("content","");
+                if (demo == null && msg["ui_demo"] is JsonObject) content = AnswerVisual.Preview(content, "Interactive preview unavailable.");
+                detail.Children.Add(Ui.Text(msg.Text("role"),12,"PrimaryBrush",true));
+                detail.Children.Add(ConversationReading.Message(content, OpenWeb, msg.Text("role") != "user", demo));
+            }
             if(!conv.Flag("history_complete"))detail.Children.Add(Ui.Text(conv.Text("history_limitation","Retained history is partial."),14,"MutedBrush"));
         }
         list.SelectionChanged+=(_,_)=>Run(Preview);list.MouseDoubleClick+=(_,_)=>Run(Open);

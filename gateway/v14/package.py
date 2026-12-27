@@ -22,6 +22,8 @@ REQUIRED.update('crawler_worker/' + name for name in (
     'Dockerfile', 'article.cjs', 'worker.py', 'core.in', 'browser.in', 'documents.in', 'package.json', 'NOTICE.md',
     'core.lock', 'browser.lock', 'documents.lock', 'package-lock.json', 'build_pillow.py', 'pillow-build.lock'))
 REQUIRED.add('desktop/Update-GatewayService.ps1')
+REQUIRED.update({'desktop/interactive_reply.py', 'desktop/native/ConversationDemo.cs',
+                 'desktop/native/Core/UiDemo.cs', 'desktop/native/Core/UiDemoExport.cs'})
 REQUIRED.add('v14/queue_observation.py')
 REQUIRED.add('v14/github_origins.py')
 REQUIRED.add('v14/windows_resources.py')

@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
 import dev.chungjungsoo.gptmobile.data.model.TimelinePanels
+import dev.chungjungsoo.gptmobile.data.model.UiDemoIntent
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.data.network.NetworkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.networkFailureKind
 import dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails
@@ -31,6 +33,7 @@ internal class AnswerValidationSession(
     private val validationPrefix: String = "",
     private val observeStructured: suspend (JsonObject) -> Unit = {},
     private val reviewedRevision: ReviewedAnswerRevision? = null,
+    private val previewRequested: Boolean = UiDemoIntent.requested(request),
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession by initial {
     private var visibleDraft = ""
@@ -281,7 +284,12 @@ internal class AnswerValidationSession(
                 correctionNotice = ProviderEvent.Notice("Adjusted presentation locally. ${panels.detail}.", panels.omitted)
             }
             val structuredFailures = if (nativeCorrection == null) structured?.failures.orEmpty() else StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema).failures
-            val defects = (AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract) + structuredFailures).distinct()
+            val checkPreview = previewRequested && finalOutputContract.kind == "FREE_FORM" && validationPrefix.isEmpty() && control == null
+            val invalidDemo = checkPreview && UiDemoProjection.single(candidate)?.let { it.decode(candidate) == null } == true
+            val defects = (
+                AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract) + structuredFailures +
+                    if (invalidDemo) listOf(AnswerBlockRepair.INVALID_DEMO) else emptyList()
+                ).distinct()
             // A replacement remains private until both its terminal receipt and
             // answer checks succeed. Any rejected rewrite preserves the original.
             if (candidate.isNotBlank() && (attempt == 0 || failure == null && completed && defects.isEmpty())) {
@@ -309,7 +317,11 @@ internal class AnswerValidationSession(
             // Provider/access/queue failures are not writing defects and must not enqueue a replacement.
             // A native tool round may validate its final answer, but does not
             // acquire a replacement writer or turn malformed JSON into public text.
-            if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound || instantBudget?.acquire() == false) {
+            // An oversized, truncated or blocked UI block cannot justify replaying
+            // the entire answer. Keep its readable explanation and expose a fallback.
+            val demoRepair = if (invalidDemo) AnswerBlockRepair.plan(candidate, defects) else null
+            val skipDemoRetry = invalidDemo && (finish?.lowercase() in setOf("content_filter", "refusal", "safety", "blocked") || demoRepair == null)
+            if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound || skipDemoRetry || instantBudget?.acquire() == false) {
                 if ((attempt > 0 || !streamInitialDraft) && (!internalStructuredToolRound || finalOutputContract.failure(retained) == null) && !publishOrReport(retained, retainedLineage)) return@flow
                 save(retained, false)
                 // A rejected private rewrite can have entirely different defects. Attribute
@@ -335,7 +347,7 @@ internal class AnswerValidationSession(
             save(candidate, false)
             emit(ProviderEvent.Notice("Checking the draft against your request. Preparing one correction.", false))
             active = try {
-                blockRepair = AnswerBlockRepair.plan(candidate, defects)
+                blockRepair = demoRepair ?: AnswerBlockRepair.plan(candidate, defects)
                 rewrite(blockRepair?.block ?: candidate, defects, exchanges)
             } catch (cancelled: CancellationException) {
                 throw cancelled

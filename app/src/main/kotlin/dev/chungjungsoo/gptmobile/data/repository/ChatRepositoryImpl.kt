@@ -3274,7 +3274,7 @@ class ChatRepositoryImpl @Inject constructor(
                         dispatchPreparation.compactPrompt ?: assemblePrimaryPrompt(
                             platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
                             latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-                            taskRecovery, reviewedPreparationUnavailable, minimalGitHub
+                            taskRecovery, reviewedPreparationUnavailable, minimalGitHub, dispatchPreparation.demoGuidance
                         )
                         ) + dispatchPreparation.questionGuidance
                     val memorySettings = dispatchPreparation.memory.memorySettings
@@ -3342,18 +3342,19 @@ class ChatRepositoryImpl @Inject constructor(
                         } else {
                             null
                         }
-                        val instantWriter = instantContract?.let { contract ->
-                            val answer = contract.answerPolicy
-                            latestUser?.content.orEmpty().length <= 320 &&
-                                latestUser?.attachments.isNullOrEmpty() &&
-                                !dev.chungjungsoo.gptmobile.data.model.AnswerDataset.requiresGraph(latestUser?.content.orEmpty()) &&
-                                chatToolConfig?.voiceResponsePolicy == null &&
-                                chatToolConfig?.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED &&
-                                answer.responseDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED &&
-                                (answer.minimumWords ?: 0) <= 230 &&
-                                (answer.targetWords ?: 0) <= 230 &&
-                                (answer.requestedItems ?: 0) <= 8
-                        } == true
+                        val instantWriter = dispatchPreparation.demoGuidance.isEmpty() &&
+                            instantContract?.let { contract ->
+                                val answer = contract.answerPolicy
+                                latestUser?.content.orEmpty().length <= 320 &&
+                                    latestUser?.attachments.isNullOrEmpty() &&
+                                    !dev.chungjungsoo.gptmobile.data.model.AnswerDataset.requiresGraph(latestUser?.content.orEmpty()) &&
+                                    chatToolConfig?.voiceResponsePolicy == null &&
+                                    chatToolConfig?.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED &&
+                                    answer.responseDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED &&
+                                    (answer.minimumWords ?: 0) <= 230 &&
+                                    (answer.targetWords ?: 0) <= 230 &&
+                                    (answer.requestedItems ?: 0) <= 8
+                            } == true
                         if (ordinaryTurn && safetyQuestion) {
                             requestPlatform = requestPlatform.withSystemPrompt(
                                 requestPlatform.systemPrompt.orEmpty() +
@@ -4959,6 +4960,7 @@ class ChatRepositoryImpl @Inject constructor(
         val quickRepliesEnabled: Boolean,
         val promptContextTokens: Int,
         val compactPrompt: String?,
+        val demoGuidance: String,
         val questionGuidance: String,
         val memory: PrimaryDispatchMemory,
         val requestPlatform: PlatformV2,
@@ -5065,13 +5067,19 @@ class ChatRepositoryImpl @Inject constructor(
         var compactGitHub = repositoryTask && promptContextTokens <= 8192
         var minimalGitHub = false
         val responseFeatures = settingRepository.getFeatureSettings()
-        val quickRepliesEnabled = responseFeatures.smartSuggestions
-        val questionGuidance = if (synthesisRun || chatToolConfig?.voiceResponsePolicy != null) {
+        val demoGuidance = if (input.stage != null || synthesisRun || chatToolConfig?.combined != null || chatToolConfig?.voiceResponsePolicy?.translationOnly == true) {
+            ""
+        } else {
+            dev.chungjungsoo.gptmobile.data.agent.UiDemoGeneration.instruction(requestedTask, promptContextTokens, initialContextTurns)
+        }
+        val quickRepliesEnabled = responseFeatures.smartSuggestions && demoGuidance.isEmpty()
+        val questionGuidance = if (demoGuidance.isNotEmpty() || synthesisRun || chatToolConfig?.voiceResponsePolicy != null) {
             ""
         } else {
             responseFeatures.questionFrequency.instruction(promptContextTokens)
         }
-        val simpleWriter = chatToolConfig?.intelligenceEffort != null &&
+        val simpleWriter = demoGuidance.isEmpty() &&
+            chatToolConfig?.intelligenceEffort != null &&
             !repositoryTask &&
             chatToolConfig.github == null &&
             chatToolConfig.combined == null &&
@@ -5150,7 +5158,7 @@ class ChatRepositoryImpl @Inject constructor(
             compactPrompt ?: assemblePrimaryPrompt(
                 platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
                 latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-                taskRecovery, reviewedPreparationUnavailable, minimalGitHub
+                taskRecovery, reviewedPreparationUnavailable, minimalGitHub, demoGuidance
             )
             ) + questionGuidance
         val memoryPreparation = preparePrimaryDispatchMemory(input, admission, toolPreparation, recallPreparation, taskRoutedTools)
@@ -5364,7 +5372,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
         preparePrimaryDispatchToolAdmission()
         val budgets = preparePrimaryDispatchBudgets(input, admission, toolPreparation, recallPreparation, initialDelegationSettings, localResearch, contextPlan, emit)
-        return PrimaryDispatchPreparation(processingOwnership, localResearch, reviewedPreparationUnavailable, exposedTools, projectInstructions, repositoryEvidence, repositoryTask, compactGitHub, minimalGitHub, quickRepliesEnabled, promptContextTokens, compactPrompt, questionGuidance, memoryPreparation, requestPlatform, contextPlan, budgets, limits)
+        return PrimaryDispatchPreparation(processingOwnership, localResearch, reviewedPreparationUnavailable, exposedTools, projectInstructions, repositoryEvidence, repositoryTask, compactGitHub, minimalGitHub, quickRepliesEnabled, promptContextTokens, compactPrompt, demoGuidance, questionGuidance, memoryPreparation, requestPlatform, contextPlan, budgets, limits)
     }
 
     private suspend fun preparePrimaryDispatchMemory(
@@ -7046,7 +7054,8 @@ class ChatRepositoryImpl @Inject constructor(
         compactGitHub: Boolean,
         recovery: dev.chungjungsoo.gptmobile.data.agent.ResolvedTaskRecovery?,
         reviewUnavailable: Boolean,
-        minimalGitHub: Boolean = false
+        minimalGitHub: Boolean = false,
+        demoGuidance: String = ""
     ): String {
         val task = recovery?.originalRequest ?: user?.content.orEmpty()
         val workspace = config?.github?.takeIf { dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(task, selectedRepository = true).repository }
@@ -7056,7 +7065,11 @@ class ChatRepositoryImpl @Inject constructor(
             !synthesisRun &&
             config?.combined == null &&
             config?.research?.researchToggle != true
-        val datasetInstruction = if (config?.voiceResponsePolicy == null) {
+        val datasetInstruction = if (demoGuidance.isNotEmpty()) {
+            demoGuidance
+        } else if (config?.combined?.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR && dev.chungjungsoo.gptmobile.data.model.UiDemoIntent.requested(task)) {
+            "\nDescribe the requested visual design and local interactions in plain language. Leave the single interactive preview to the final writer. Do not perform the simulated actions.\n"
+        } else if (config?.voiceResponsePolicy == null) {
             dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens, config?.intelligenceEffort?.isProOrUltra == true, high = (config?.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED) >= dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED)
         } else {
             ""
@@ -8461,7 +8474,8 @@ class ChatRepositoryImpl @Inject constructor(
             preparedContext: dev.chungjungsoo.gptmobile.data.context.ContextPlan = contextPlan,
             preparedProtocol: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange> = emptyList(),
             preparedPlatform: PlatformV2? = null,
-            sourceHistoryLocalOnly: Boolean = false
+            sourceHistoryLocalOnly: Boolean = false,
+            lockCorrectionRoute: Boolean = false
         ): AgentProviderSession {
             val invocationPlatform = preparedPlatform ?: invocationProfile(kind, textOnly, extraInstruction)
             chatToolConfig?.github?.let { github ->
@@ -8491,7 +8505,7 @@ class ChatRepositoryImpl @Inject constructor(
                     structuredOutputCompatibilityKey = requestConstraints.structuredOutputCompatibilityKey.takeUnless { privateJson },
                     structuredOutputCompatibilityResolver = requestConstraints.structuredOutputCompatibilityResolver.takeUnless { privateJson },
                     structuredOutputProbe = requestConstraints.structuredOutputProbe && !privateJson,
-                    lockSelectedRoute = requestConstraints.lockSelectedRoute || kind.startsWith("ultra-advisor-"),
+                    lockSelectedRoute = requestConstraints.lockSelectedRoute || lockCorrectionRoute || kind.startsWith("ultra-advisor-"),
                     restoredGatewayJob = if (gatewayHandoff != null) gatewayHandoff.waiting else requestConstraints.restoredGatewayJob,
                     gatewayNewStageAfterTerminal = gatewayHandoff?.verifiedTerminal ?: requestConstraints.gatewayNewStageAfterTerminal
                 )
@@ -9311,6 +9325,7 @@ class ChatRepositoryImpl @Inject constructor(
                         intelligenceInitialSession,
                         latestUser?.content.orEmpty(),
                         maximumCharacters = budgetSettings.responseCharacterLimit,
+                        previewRequested = chatToolConfig?.voiceResponsePolicy?.translationOnly != true && dev.chungjungsoo.gptmobile.data.agent.UiDemoGeneration.requested(latestUser?.content.orEmpty(), contextPlan.turns),
                         finalOutputContract = checkpoint?.acceptedFinalOutput() ?: dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(latestUser?.content.orEmpty()),
                         bufferInitialDraft = bufferIntelligenceAnswer && (chatToolConfig?.github != null || !dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(acceptanceRequest)),
                         save = { draft, satisfied -> checkpoint?.save(draft, 0, resolvedOutputCap, if (satisfied) "COMPLETED" else "PARTIAL") },
@@ -9352,7 +9367,9 @@ class ChatRepositoryImpl @Inject constructor(
                         dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.ANSWER_REWRITE)
                         val tailRepair = dev.chungjungsoo.gptmobile.data.agent.AnswerTailRepair.plan(draft, failures)
                         val visualRepair = dev.chungjungsoo.gptmobile.data.agent.AnswerBlockRepair.plan(draft, failures)
-                        val instruction = if (visualRepair?.block == draft) {
+                        val instruction = if (visualRepair?.isDemo == true) {
+                            "Repair only the supplied nexus-ui block using the allowed catalog. Return exactly one complete nexus-ui fenced JSON block without surrounding prose. Keep supported controls and their stable IDs. No tools or actions."
+                        } else if (visualRepair?.block == draft) {
                             dev.chungjungsoo.gptmobile.data.agent.AnswerBlockRepair.instruction(draft)
                         } else if (tailRepair == null) {
                             "Rewrite the complete answer to satisfy the current request. Replace the draft in full; do not append a continuation. Correct these checks: ${failures.joinToString()}. Preserve supported facts and completed evidence, remove repetition, and finish the answer. Do not repeat any tool action."
@@ -9369,7 +9386,14 @@ class ChatRepositoryImpl @Inject constructor(
                             replaceAnswer = true
                         )
                         val admitted = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.plan(turns, requestPlatform.systemPrompt.orEmpty(), emptyList(), limits)
-                        val repairSession = openPrimarySession(admitted.turns, "answer_contract_rewrite", textOnly = true, passOutputTokens = instantBudget?.recoveryTokens(resolvedOutputCap), extraInstruction = "Write the answer directly. Do not spend the output allowance on analysis.")
+                        val repairSession = openPrimarySession(
+                            admitted.turns,
+                            "answer_contract_rewrite",
+                            textOnly = true,
+                            passOutputTokens = instantBudget?.recoveryTokens(resolvedOutputCap),
+                            extraInstruction = "Write the answer directly. Do not spend the output allowance on analysis.",
+                            lockCorrectionRoute = visualRepair?.isDemo == true
+                        )
                         tailRepair?.session(repairSession) ?: repairSession
                     }
                 } else {

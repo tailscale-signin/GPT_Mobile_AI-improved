@@ -535,6 +535,57 @@ CheckDeclarativeVisuals();
 Check(AnswerVisual.Preview("Intro\n~~~chart\n{") == "Intro\nPreparing visual…", "Pending visual hides incomplete JSON");
 Check(AnswerVisual.Preview("Intro\n~~~chart\n{}\n~~~\nText") == "Intro\nPreparing visual…\nText", "Streaming shows prose after visual");
 Check(AnswerVisual.Preview("~~~csharp\ncode\n~~~") == "~~~csharp\ncode\n~~~", "Streaming leaves normal code unchanged");
+Check(AnswerVisual.Preview("~~~chart\n{}\n~~~\n~~~nexus-ui\n{}\n~~~", "Demo") == "~~~chart\n{}\n~~~\nDemo", "Saved previews preserve ordinary charts");
+void CheckInteractivePreviews()
+{
+    var examples = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "demo-fixtures.json")))!.AsArray();
+    int seen = 0;
+    foreach (var example in examples)
+    foreach (var spec in example.Array("v").OfType<JsonObject>())
+    {
+        string content = "Intro\n~~~nexus-ui\n" + spec.ToJsonString() + "\n~~~\nAfter";
+        var message = new JsonObject { ["role"] = "assistant", ["status"] = "completed", ["content"] = content };
+        Check(UiDemo.Read(message) == null, "An unrequested block cannot activate itself");
+        message["ui_demo"] = new JsonObject { ["number"] = 1, ["line"] = 1, ["parent"] = 0, ["summary"] = spec.Text("summary") };
+        var demo = UiDemo.Read(message);
+        Check(demo != null && demo.Last == 3 && !demo.Summary(content).Contains("nexus-ui"), "Demo with copyable summary");
+        Check(AnswerVisual.Preview(content) == "Intro\nPreparing preview…\nAfter" && !AnswerVisual.Named("nexus-ui"), "Independent pending UI card");
+        Check(AnswerVisual.Preview(content[..^12]) == "Intro\nPreparing preview…", "Incomplete preview remains hidden");
+        message["role"] = "user";
+        Check(UiDemo.Read(message) == null, "User examples are inert");
+        message["role"] = "assistant";
+        message["status"] = "cancelled";
+        Check(UiDemo.Read(message) == null, "Cancelled design rejected");
+        message["status"] = "completed";
+        message["content"] = content[..^12];
+        Check(UiDemo.Read(message) == null, "Incomplete preview rejected");
+        message["content"] = content.Replace("nexus-ui\n{", "nexus-ui\n{\"version\":1,");
+        Check(UiDemo.Read(message) == null, "Duplicate keys rejected");
+        var state = new UiDemoState();
+        var nodes = spec.Array("elements").OfType<JsonObject>().ToDictionary(x => x.Text("id"));
+        foreach (var e in nodes.Values.Where(v => v["initial"] != null))
+        {
+            string before = state.Value(e);
+            state.Set(e, "sample");
+            Check(state.Value(e) == "sample" && new UiDemoState().Value(e) == before, "Per-card isolation");
+            state.Reset();
+            Check(state.Value(e) == before, "Reset to design defaults");
+        }
+        if (nodes.TryGetValue("page", out var page))
+        {
+            Check(state.Visible(nodes["work"], nodes) && !state.Visible(nodes["story"], nodes), "Initial route");
+            state.Set(page, "Studio");
+            Check(!state.Visible(nodes["work"], nodes) && state.Visible(nodes["story"], nodes), "Tab updates route");
+        }
+        spec["title"] = "</script><script>unsafe</script>";
+        var html = UiDemoExport.Html(spec);
+        Check(html.Contains("script-src 'sha256-") && !html.Contains("unsafe</script>") && !html.Contains("eval("),
+            "Offline export contains only trusted script");
+        seen++;
+    }
+    Check(seen == 6, "All example revisions");
+}
+CheckInteractivePreviews();
 Console.WriteLine($"{count} native bridge contract assertions passed.");
 
 sealed class RepeatedReader(int count) : TextReader

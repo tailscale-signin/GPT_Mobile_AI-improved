@@ -23,9 +23,9 @@ internal sealed record AnswerVisual(string Kind, string Title, string[] Columns,
             (sample.Contains("\"labels\"") || sample.Contains("\"columns\""));
     }
 
-    public static string Preview(string text)
+    public static string Preview(string text, string? demoLabel = null)
     {
-        if (text.Length <= 32768 && ChartPrefix(text, 0)) return "Preparing visual…";
+        if (demoLabel == null && text.Length <= 32768 && ChartPrefix(text, 0)) return "Preparing visual…";
         if (!text.Contains("```") && !text.Contains("~~~")) return text;
         int start = 0, copy = 0;
         string marker = "";
@@ -40,8 +40,9 @@ internal sealed record AnswerVisual(string Kind, string Title, string[] Columns,
             {
                 marker = new string(line.TakeWhile(c => c == line[0]).ToArray());
                 string language = line[marker.Length..].Trim().ToLowerInvariant();
-                visual = Named(language) || (language is "json" or "") && ChartPrefix(text, end + 1);
-                if (visual) projected.Append(text, copy, start - copy).Append("Preparing visual…");
+                visual = language == "nexus-ui" || demoLabel == null &&
+                    (Named(language) || (language is "json" or "") && ChartPrefix(text, end + 1));
+                if (visual) projected.Append(text, copy, start - copy).Append(language == "nexus-ui" ? demoLabel ?? "Preparing preview…" : "Preparing visual…");
             }
             else if (marker.Length >= 3 && line.Length >= marker.Length && line.All(c => c == marker[0]))
             {

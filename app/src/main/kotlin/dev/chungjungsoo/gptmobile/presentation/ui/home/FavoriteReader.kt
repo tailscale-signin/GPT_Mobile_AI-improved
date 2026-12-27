@@ -43,11 +43,14 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantChronologicalContent
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedWordingPresentation
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUiDemoHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionHost
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.UiDemoHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatRenderCacheRetentionAllowed
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.friendlyToolActivity
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.SavedSpokenHighlights
@@ -78,7 +81,7 @@ internal fun FavoriteCopyButton(onCopy: (markdown: Boolean) -> Unit) {
 
 internal suspend fun copyFavorite(context: android.content.Context, message: MessageV2, markdown: Boolean) {
     val text = withContext(Dispatchers.Default) {
-        val source = message.effectiveContent()
+        val source = UiDemoProjection.readable(message.effectiveContent())
         if (markdown) source else favoritePlainText(source)
     }
     SafeClipboard.copy(context, text, if (markdown) "Markdown" else "Plain text")
@@ -148,7 +151,11 @@ internal fun FavoriteReplyContent(
                     }
                 }
             }
-            FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalUiDemoHost provides UiDemoHost(eligible = false, complete = message.isFavorite && message.platformType != null, privateMode = !persistent, saved = true)
+            ) {
+                FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks)
+            }
         }
     }
 }
@@ -162,9 +169,9 @@ internal fun FavoriteCardPreview(
     load: suspend (MessageV2) -> FavoritePreview?
 ) {
     val preview = (highlights ?: rememberFavoriteHighlights(listOf(message), load)[message.id])?.preview
-    var snippet by remember(message) { mutableStateOf(message.content.take(240)) }
+    var snippet by remember(message) { mutableStateOf(UiDemoProjection.readable(message.content.take(240))) }
     LaunchedEffect(message) {
-        snippet = withContext(Dispatchers.Default) { favoritePlainText(message.content.take(240)) }
+        snippet = withContext(Dispatchers.Default) { favoritePlainText(UiDemoProjection.readable(message.content.take(18000)).take(240)) }
     }
     if (preview == null) {
         Text(snippet.ifBlank { "Open saved reply" }, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)

@@ -208,12 +208,15 @@ private fun DocumentViewport(
         val owner = remember(version) {
             if (version is InlineDocumentPageKey) version.copy(frame = version.frame.copy(end = version.frame.start)) else version
         }
+        val demoHost = LocalUiDemoHost.current
+        val resolveInline = inline && !streaming && demoHost?.complete == true && (demoHost.eligible || demoHost.saved)
         val loaded by key(identity, index, owner) {
-            produceState(DocumentPageState(), version) {
+            produceState(DocumentPageState(), version, resolveInline) {
                 value = try {
                     val read = latestPage
                     val block = read(index)
-                    if (inline) DocumentPageState(block) else DocumentPageState(block, combinedDocumentVisuals(block, count, read))
+                    val visuals = if (inline && !resolveInline) CombinedDocumentVisuals() else combinedDocumentVisuals(block, count, read)
+                    DocumentPageState(block, visuals.copy(syntheticOpening = block.openingFence.isNotEmpty(), syntheticClosing = block.closingFence.isNotEmpty()))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

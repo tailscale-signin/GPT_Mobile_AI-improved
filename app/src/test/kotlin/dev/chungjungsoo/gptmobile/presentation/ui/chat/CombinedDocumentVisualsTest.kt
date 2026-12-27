@@ -26,6 +26,21 @@ class CombinedDocumentVisualsTest {
             CombinedDocumentBlock(index, frame.start, part, researchHash(part), emptyList(), frame.openingFence, frame.closingFence, frame.tableHeader)
         }.toList()
 
+    @Test fun aPagedDemoMountsOnceAndAnInterruptedDemoNeverMounts() = runBlocking {
+        val json = """{"version":1,"type":"nexus-ui","title":"Sound","summary":"Try this.","theme":"mint","elements":[
+            {"type":"switch","id":"music","label":"Music","initial":false}],"dialogs":[]}"""
+        val text = "```nexus-ui\n$json\n```\n"
+        val blocks = pages(text, 100)
+        assertTrue(blocks.size > 1)
+        val views = blocks.map { combinedDocumentVisuals(it, blocks.size) { index -> blocks[index] } }
+        assertEquals("Sound", views.mapNotNull { it.trailingDemo }.single().title)
+        assertTrue(views.drop(1).all { it.skipLeading })
+        val partial = pages(text.dropLast(4), 100)
+        partial.forEach {
+            assertEquals(CombinedDocumentVisuals(), combinedDocumentVisuals(it, partial.size) { index -> partial[index] })
+        }
+    }
+
     @Test fun realStorageBoundariesProduceOneChartEvenWhenTheLastBlockOpensFirst() = runBlocking {
         val text = "Before\n\n$chart\nAfter"
         val blocks = pages(text)

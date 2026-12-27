@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Ask for a working menu, popup, settings panel or website mockup in chat. Try the controls, request a revision and export the design as HTML, Compose or JSON.
 - Tap a highlight to isolate its colour, then tap again to return. Favourites shows every saved colour and opens the matching passage.
 - Open 3D Studio Alpha to inspect and save GLB files in chat. Use OpenRouter for text or photo generation, or run TRELLIS.2 and Blender through the paired Windows Gateway.
 - Keep GitHub checks on the selected revision, resume large comparisons and preserve verified work when a connection drops or an answer reaches its length limit.
@@ -25,6 +26,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 
 ## What still needs testing
 
+- Interactive replies simulate controls locally. They cannot change device settings, submit forms or publish a site. Results depend on model support. Live providers, physical phones and the Windows interface still need hands-on testing.
 - 3D Studio is experimental. Local generation requires ComfyUI and TRELLIS.2 weights. Local renders and conversions require Blender. Check meshes and scale before production or printing.
 - Unified Reliability v2 is not complete. Seven of the 18 Gateway end-to-end scenarios still lack passing evidence.
 - Location, microphone, memory, online image generation and remote tools depend on your permissions and provider setup. External providers may charge for requests.

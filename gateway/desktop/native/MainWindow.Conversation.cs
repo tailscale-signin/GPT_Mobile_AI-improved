@@ -151,18 +151,37 @@ public partial class MainWindow
                 }
             }
         }
+        var designs = new Dictionary<int, UiDemo>();
+        var composer=Editor("Your message","",48);composer.MaxHeight=118;composer.MaxLength=32000;
         foreach(var m in transcript.OfType<JsonObject>()){
             bool user=m.Text("role")=="user";string turn=m.Text("turn_id",m.Text("command_id",""));
             if(!user)Slot(turn);
-            string content=m.Text("content","");var block=Ui.Column(Ui.Text(user?"You":"Assistant",12,user?"MutedBrush":"PrimaryBrush",true),ConversationReading.Message(content,OpenWeb, !user));
-            var actions=new WrapPanel();actions.Children.Add(Ui.Button("Copy",()=>Clipboard.SetText(content)));
+            string content=m.Text("content","");
+            var design = UiDemo.Read(m);
+            if (design != null) designs[design.Number] = design;
+            var prior = design != null ? designs.GetValueOrDefault(design.Parent) : null;
+            string readable = design?.Summary(content) ?? content;
+            if (design == null && !user && m["ui_demo"] is JsonObject)
+                readable = AnswerVisual.Preview(content, "Interactive preview unavailable. Ask for a revised design.");
+            var block=Ui.Column(Ui.Text(user?"You":"Assistant",12,user?"MutedBrush":"PrimaryBrush",true),
+                ConversationReading.Message(design == null ? readable : content, OpenWeb, !user, design, prior));
+            var actions=new WrapPanel();actions.Children.Add(Ui.Button("Copy",()=>Clipboard.SetText(readable)));
+            if (design != null)
+            {
+                actions.Children.Add(Ui.Button("Revise", () =>
+                {
+                    if (composer.IsReadOnly || sending || preparingSend) return;
+                    composer.Text = $"Revise design {design.Number}: " + composer.Text;
+                    composer.CaretIndex = composer.Text.Length;
+                    composer.Focus();
+                }));
+            }
             actions.Children.Add(Ui.Button("Save message",()=>Run(async()=>{await Call("bookmark",WithIdentity(new JsonObject{["conversation_id"]=cid,["message_id"]=m.Text("message_id"),["saved"]=true}));status.Text="Message bookmarked.";})));
-            if(!user)actions.Children.Add(Ui.Button("Use in Analysis",()=>{selectedAssistant=content;Navigate("Tools/Analysis");}));block.Children.Add(actions);
+            if(!user)actions.Children.Add(Ui.Button("Use in Analysis",()=>{selectedAssistant=readable;Navigate("Tools/Analysis");}));block.Children.Add(actions);
             messages.Children.Add(block);rendered[m.Text("message_id")]=block;
         }
         if(engineering && activeEngineeringTurn.Length>0){string turn=openedConversation!.Text("active_command_id",activeEngineeringTurn);
             Slot(turn);activeEngineeringTurn=turn;}
-        var composer=Editor("Your message","",48);composer.MaxHeight=118;composer.MaxLength=32000;
         composer.AcceptsTab=false;
         var sendBar=new WrapPanel();var hint=Ui.Text("",12,"MutedBrush");
         var bottom=Ui.Card(Ui.Column(composer,sendBar,hint));bottom.Padding=new Thickness(12);bottom.Margin=new Thickness(0);Grid.SetRow(bottom,2);center.Children.Add(bottom);

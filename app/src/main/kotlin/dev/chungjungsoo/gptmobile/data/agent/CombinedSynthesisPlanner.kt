@@ -273,7 +273,8 @@ class CombinedSynthesisPlanner @Inject constructor(
 
     private suspend fun prepareWriterInput(input: WriterInputContext, profile: PlatformV2, localReason: String? = input.handoff.localAssemblyReason): PreparedWriterInput {
         val turn = input.handoff
-        val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy).withCombinedCollectionScope(turn.quorum)
+        val previousDesign = UiDemoGeneration.combinedRevision(turn.userMessage.content, input.history, input.replies, profile.uid)
+        val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy, previousDesign).withCombinedCollectionScope(turn.quorum)
         val execution = turn.combined.forRole(CombinedRunRole.SYNTHESIS, writer.uid)
         val context = if (execution.requested.singlePass) {
             if ((input.history + input.replies.flatten() + turn.userMessage).any { it.attachments.isNotEmpty() }) {
@@ -364,7 +365,16 @@ class CombinedSynthesisPlanner @Inject constructor(
         val fullHistory = messages
         require(fullHistory.any { it.id == userMessage.id && it.platformType == null }) { "The Combined user turn is no longer available." }
         val priorUsers = fullHistory.filter { it.platformType == null }.takeWhile { it.id != userMessage.id }
-        val historicalUsers = dev.chungjungsoo.gptmobile.data.agent.CombinedTaskContract.relevantHistoryIndices(userMessage.content, priorUsers.map { it.content }).map { priorUsers[it] }
+        val historicalUsers = CombinedTaskContract.relevantHistoryIndices(userMessage.content, priorUsers.map { it.content }).map { priorUsers[it] }.ifEmpty {
+            // An edit such as "Add a slider" has no pronoun. Include only the last selected design, never unrelated older turns.
+            val previous = priorUsers.lastOrNull()
+            if (previous != null && dev.chungjungsoo.gptmobile.data.model.UiDemoIntent.revision(userMessage.content)) {
+                val replies = fullHistory.filter { it.linkedMessageId == previous.id && it.platformType != null }
+                listOf(previous).filter { UiDemoGeneration.combinedRevision(userMessage.content, listOf(previous), listOf(replies), leadUid) }
+            } else {
+                emptyList()
+            }
+        }
         val historicalReplies = historicalUsers.map { prior -> fullHistory.filter { it.linkedMessageId == prior.id && it.platformType != null } }
         val answerContract = dev.chungjungsoo.gptmobile.data.agent.CombinedAnswerPolicy.from(userMessage.content, historicalUsers.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.content })
         val permitsLocalAssembly = sources.isNotEmpty() && answerContract.maximumWords == null && answerContract.minimumWords == null && answerContract.targetWords == null && !answerContract.singleExample && answerContract.requiredFormat == null && answerContract.requestedItems == null

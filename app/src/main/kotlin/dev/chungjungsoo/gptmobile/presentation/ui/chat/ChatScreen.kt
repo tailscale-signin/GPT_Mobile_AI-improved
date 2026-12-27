@@ -167,6 +167,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticExportScope
 import dev.chungjungsoo.gptmobile.data.diagnostics.ForensicExportConsent
 import dev.chungjungsoo.gptmobile.data.diagnostics.UiOperationContext
 import dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
@@ -1367,6 +1368,8 @@ private fun ChatScreenContent(
                         ) {
                             GitHubLineScope(renderedLines.takeIf { index == lastMessageIndex }, pairKey) {
                                 ChatMessagePair(
+                                    previousDemoRow = groupedMessages.assistantMessages.getOrNull(index - 1).orEmpty(),
+                                    privateDemo = privateImages || chatRoom.isTemporary,
                                     awaitingGitHubTurn = index == lastMessageIndex && awaitingGitHubTurn,
                                     reservedTurnHeight = if (githubPromptMode && index == lastMessageIndex) (with(density) { transcriptViewportHeight.toDp() } - composerHeight - 16.dp - innerPadding.calculateTopPadding()).coerceAtLeast(0.dp) else 0.dp,
                                     replyRevision = rowReplies.hashCode().toLong(),
@@ -1433,8 +1436,11 @@ private fun ChatScreenContent(
                                     },
                                     onCopyResponse = { copiedText, response ->
                                         scope.launch {
-                                            val provenance = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { assistantOutputProvenance(response, copiedText) }
-                                            dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(context, copiedText, provenance.label, provenance.clipboardMetadata())
+                                            val (projected, provenance) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                val visible = UiDemoProjection.readable(copiedText)
+                                                visible to assistantOutputProvenance(response, visible)
+                                            }
+                                            dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(context, projected, provenance.label, provenance.clipboardMetadata())
                                         }
                                     },
                                     onPlatformClick = { turn, platform ->
@@ -2870,6 +2876,8 @@ private fun ChatEditingOverlays(
 
 @Composable
 internal fun ChatMessagePair(
+    previousDemoRow: List<MessageV2> = emptyList(),
+    privateDemo: Boolean = false,
     reservedTurnHeight: Dp = 0.dp,
     awaitingGitHubTurn: Boolean = false,
     replyRevision: Long,
@@ -3430,6 +3438,17 @@ internal fun ChatMessagePair(
                     FeaturedSourceIndex()
                 }
                 androidx.compose.runtime.CompositionLocalProvider(
+                    LocalUiDemoHost provides rememberUiDemoHost(
+                        message.content,
+                        selectedAssistantMessage,
+                        previousDemoRow,
+                        complete = !isResponseLoading &&
+                            !isSourceResponse &&
+                            !awaitingGitHubDelivery &&
+                            (agentRun == null || agentRun.status == AgentRunStatus.COMPLETED) &&
+                            (!isCombinedConversation || combinedStatus == CombinedResponseStatus.COMPLETED),
+                        privateMode = privateDemo || LocalPrivateChat.current
+                    ),
                     LocalDrawProfile provides selectedPlatformUid,
                     LocalStructureProgress provides sourceProgress,
                     LocalFeaturedSources provides featured,

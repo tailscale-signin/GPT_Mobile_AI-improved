@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedSources
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
 
 enum class ChatExportFormat(val extension: String, val mimeType: String) {
@@ -23,11 +24,11 @@ internal fun assistantExportText(message: MessageV2, format: ChatExportFormat, d
     val visible = dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(
         if (message.effectiveRunId()?.startsWith("combined-synthesis:") == true || message.effectiveCombinedSources().isNotEmpty()) combinedVisibleAnswer(response, debugMode = false) else response
     )
-    if (format == ChatExportFormat.MARKDOWN) return visible
+    if (format == ChatExportFormat.MARKDOWN) return UiDemoProjection.readable(visible)
     return plainChatExportText(visible)
 }
 
-internal fun plainChatExportText(text: String): String = dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(text)
+internal fun plainChatExportText(text: String): String = dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection.markdown(UiDemoProjection.readable(text))
     .replace(Regex("(?m)^\\s*```[^\\n]*$"), "")
     .replace(Regex("(?m)^\\s*#{1,6}\\s+"), "")
     .replace(Regex("!?\\[([^\\]]+)]\\(([^)]+)\\)")) { "${it.groupValues[1]} (${it.groupValues[2]})" }

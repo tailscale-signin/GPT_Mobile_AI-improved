@@ -86,6 +86,7 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace
 import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
+import dev.chungjungsoo.gptmobile.data.model.UiDemoProjection
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import dev.chungjungsoo.gptmobile.ui.component.SandboxedArtifactView
@@ -160,7 +161,8 @@ private data class PreparedChatMarkdown(
     val renderer: SettledMarkdownRenderer? = null,
     val featured: List<FeaturedReference> = emptyList(),
     val live: Boolean = false,
-    val rendererMayBeShared: Boolean = false
+    val rendererMayBeShared: Boolean = false,
+    val demo: PreparedUiDemo? = null
 )
 
 internal val LocalResearchReportRevisions = androidx.compose.runtime.compositionLocalOf { emptyMap<Int, String?>() }
@@ -258,7 +260,7 @@ private fun ChatMarkdownContent(
     var lastTraceAt by remember(contentIdentity) { mutableLongStateOf(0L) }
     val privatePresentation = LocalPrivacyProtectedValues.current.isNotEmpty()
     val privateSession by dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents.privateSession.collectAsStateWithLifecycle()
-    val sharedCacheAllowed = !privatePresentation && !privateSession && !dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.privateSessionActive
+    val sharedCacheAllowed = LocalUiDemoHost.current?.privateMode != true && !privatePresentation && !privateSession && !dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.privateSessionActive
     val latestRequest = rememberUpdatedState(
         MarkdownRenderRequest(content, streaming, memoryValues, provenance, wording, outputTrace, LocalGitHubAssistantReferences.current, sharedCacheAllowed, structure != null)
     )
@@ -333,7 +335,8 @@ private fun ChatMarkdownContent(
                             renderer = renderer,
                             live = request.streaming,
                             featured = if (request.combinedResponse && !request.streaming) featuredReferences(combined, request.content, mapped?.second, request.wording) else emptyList(),
-                            rendererMayBeShared = !request.streaming && request.sharedCacheAllowed
+                            rendererMayBeShared = !request.streaming && request.sharedCacheAllowed,
+                            demo = if (request.streaming) null else PreparedUiDemo.prepare(combined)
                         )
                     }
                 }
@@ -613,7 +616,9 @@ private fun ChatMarkdownContent(
                     MarkdownCodeBlock(it.content, it.node, it.typography.code) { code, language, style ->
                         val cleanLang = language?.trim()?.lowercase()
                         val isHtmlOrSvg = cleanLang == "html" || cleanLang == "htm" || cleanLang == "svg"
-                        if (isHtmlOrSvg) {
+                        if (isHtmlOrSvg && (streaming || rendered.live)) {
+                            Text(UiDemoProjection.PENDING)
+                        } else if (isHtmlOrSvg) {
                             SandboxedArtifactView(
                                 title = cleanLang.uppercase(),
                                 content = code,
@@ -647,7 +652,7 @@ private fun ChatMarkdownContent(
                         val isHtmlOrSvg = cleanLang == "html" || cleanLang == "htm" || cleanLang == "svg"
                         val visualFence = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.isVisualFence(cleanLang)
                         val candidate = visualFence || cleanLang.isNullOrEmpty() || cleanLang in setOf("json", "mermaid")
-                        val unfinished = candidate && it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
+                        val unfinished = it.node.children.none { child -> child.type == MarkdownTokenTypes.CODE_FENCE_END && child.endOffset > child.startOffset }
                         val dataset = remember(cleanLang, code, unfinished) {
                             if (candidate && !unfinished) {
                                 dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.parse(cleanLang, code)
@@ -655,7 +660,23 @@ private fun ChatMarkdownContent(
                                 null
                             }
                         }
-                        if (unfinished && streaming && (visualFence || dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.looksVisual(code))) {
+                        if (cleanLang == UiDemoProjection.LANGUAGE && LocalUiDemoHost.current != null) {
+                            val page = LocalCombinedDocumentVisuals.current
+                            val spec = when {
+                                it.node.startOffset == 0 && page.syntheticOpening -> null
+                                it.node.endOffset == it.content.length && page.syntheticClosing -> page.trailingDemo
+                                unfinished -> null
+                                else -> rendered.demo?.at(it.node.startOffset)
+                            }
+                            UiDemoAnswer(
+                                spec,
+                                contentIdentity.toString() + ":" + it.node.startOffset,
+                                pending = streaming || rendered.live,
+                                protectedText = privatePresentation
+                            )
+                        } else if (isHtmlOrSvg && (unfinished || streaming || rendered.live)) {
+                            Text(if (streaming || rendered.live) UiDemoProjection.PENDING else "Incomplete HTML or SVG preview.")
+                        } else if (unfinished && candidate && streaming && (visualFence || dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.looksVisual(code))) {
                             Text(VISUAL_PENDING, style = MaterialTheme.typography.bodySmall)
                         } else if (dataset != null) {
                             Column {
@@ -828,7 +849,7 @@ private fun ChatMarkdownContent(
                 if (formattingFailed || parserTimedOut || parserFailed) {
                     val fallbackContent = remember(content, streaming) {
                         val source = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
-                        if (streaming) AnswerDatasetProjection.streamingPreview(source, VISUAL_PENDING) else AnswerDatasetProjection.markdown(source)
+                        if (streaming) AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING) else AnswerDatasetProjection.markdown(UiDemoProjection.readable(source))
                     }
                     val fallbackSource = rememberPrivacyProtectedText(remember(fallbackContent) { AnnotatedString(fallbackContent) }, sourceText = fallbackContent)
                     val fallbackPages = remember(fallbackContent) { paragraphPageRanges(fallbackContent) }
@@ -872,7 +893,7 @@ private fun ChatMarkdownContent(
                             // the same snapshot. Never display provider reasoning here.
                             val visible = remember(content) {
                                 val source = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
-                                AnswerDatasetProjection.streamingPreview(source, VISUAL_PENDING)
+                                AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING)
                             }
                             val plain = rememberPrivacyProtectedText(
                                 remember(visible) { AnnotatedString(visible) },

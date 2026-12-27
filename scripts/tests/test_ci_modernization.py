@@ -639,7 +639,7 @@ class WorkflowPolicyTest(unittest.TestCase):
         self.assertLess(positions[-1], package)
         self.assertLess(package, artifact_check)
         self.assertLess(artifact_check, emulator)
-        self.assertIn('    timeout-minutes: 60\n', workflow)
+        self.assertRegex(workflow, r'(?m)^    timeout-minutes: 80$')
         self.assertIn('          - api: 34\n', workflow)
         self.assertIn('          - api: 36\n', workflow)
         self.assertIn(':app:assembleDebug :app:assembleDebugAndroidTest', steps[package])

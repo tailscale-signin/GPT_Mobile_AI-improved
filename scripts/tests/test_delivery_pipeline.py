@@ -460,7 +460,7 @@ class PipelineTest(unittest.TestCase):
              ('kaptGenerateStubsDebugAndroidTestKotlin', 'kaptDebugAndroidTestKotlin'),
              ('compileDebugAndroidTestKotlin', 'compileDebugAndroidTestJavaWithJavac'),
              ('assembleDebug', 'assembleDebugAndroidTest')],
-            job_timeout=60, device_abi=True, heap_by_stage=[4096, 6144, 8192, 4096, 4096, 4096, 4096],
+            job_timeout=80, device_abi=True, heap_by_stage=[4096, 6144, 8192, 4096, 4096, 4096, 4096],
         )
         self.assertIn('timeout-minutes: 25', steps[package_index])
         kapt = next(step for step in steps if step.startswith('name: Generate device regression KAPT sources\n'))

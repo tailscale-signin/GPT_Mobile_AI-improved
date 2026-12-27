@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "8b93c65799977c4bcca8b9c3dfde9b45e4d498d27676a4a93ebd868f1b36d7af",
+  "source_digest": "60dfb7bf41a26b099928405ea379c3663c4bdf8e5b96a147e3d1d9bbc93d16cf",
   "file_count": 4547,
-  "indexed_line_count": 806891,
+  "indexed_line_count": 806945,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 897,
-      "indexed_line_count": 167553
+      "indexed_line_count": 167607
     },
     {
       "id": "accessibility_and_localization",
@@ -21087,8 +21087,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9b879bd0f2673a262780e8d25420b37e625a6535990abe2c50f932f82356e4b5",
-      "indexed_lines": 4776
+      "sha256": "7c414a033aea08d971807148abada30f7e354bf04b24497d7097378455fff135",
+      "indexed_lines": 4782
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",
@@ -22333,8 +22333,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReview.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "d40059141311eaf2d9a78127171c69bfed897e054bd1fe5877132fb90ee9df8d",
-      "indexed_lines": 428
+      "sha256": "6c19d450ca21dc99387ef9f6fbbaa118339ddf4abfc5eae03d11ce9e1cd9c189",
+      "indexed_lines": 476
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchRunMonitor.kt",

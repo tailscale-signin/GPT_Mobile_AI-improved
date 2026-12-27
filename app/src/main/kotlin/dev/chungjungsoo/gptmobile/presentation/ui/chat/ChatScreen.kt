@@ -825,15 +825,22 @@ private fun ChatScreenContent(
     fun reviewOrSend() {
         val prompt = chatViewModel.question.text.toString().trim()
         if (showResearchPanels && prompt.isNotEmpty() && !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(prompt)) {
-            review = review?.takeIf { it.prompt == prompt }?.copy(open = true) ?: ResearchReviewDraft(prompt)
+            review = review?.takeIf { it.matchesQuestion(prompt) }?.copy(open = true) ?: ResearchReviewDraft(prompt)
         } else if (!showResearchPanels || canUseChat && composerSendEnabled) {
             submitWithPermissions()
         }
     }
     val plan = review
     if (plan != null && showResearchPanels && chatToolConfig.research != null) {
-        val options = requireNotNull(chatToolConfig.research).forResearchEditor(chatToolConfig.intelligenceEffort)
-        if (plan.open && chatViewModel.question.text.toString().trim() == plan.prompt) {
+        // OS consent and attachment review may be cancelled. A successful send clears the composer.
+        LaunchedEffect(plan.prompt, chatViewModel) {
+            snapshotFlow { chatViewModel.question.text.toString() }.first { !plan.matchesQuestion(it) }
+            if (review?.prompt == plan.prompt) review = null
+        }
+        val options = requireNotNull(chatToolConfig.research).forResearchEditor(
+            chatToolConfig.intelligenceEffort?.availableWhen(LocalUltraEnabled.current)
+        ).availableForReview(LocalUltraEnabled.current)
+        if (plan.open && plan.matchesQuestion(chatViewModel.question.text.toString())) {
             ResearchPlanReview(
                 draft = plan,
                 change = { review = it },
@@ -849,8 +856,7 @@ private fun ChatScreenContent(
                 gatewayBlocker = gatewayWriteBlocker,
                 onProfileSettings = onProfileSettings,
                 onSubmit = {
-                    if (chatToolConfig.research?.effortPreset == null) chatViewModel.setConversationResearch(options)
-                    review = null
+                    if (chatToolConfig.research?.effortPreset != options.effortPreset) chatViewModel.setConversationResearch(options)
                     submitWithPermissions()
                 }
             )

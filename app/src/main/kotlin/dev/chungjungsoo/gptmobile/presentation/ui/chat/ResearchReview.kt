@@ -1,5 +1,12 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,12 +51,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
@@ -71,6 +82,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ResearchIntelligenceSettingsPanel
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.retrievalProfileLabel
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
+import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,6 +185,8 @@ internal data class ResearchReviewDraft(
     val format: ResearchOutputFormat = ResearchOutputFormat.FULL_REPORT,
     val open: Boolean = true
 ) {
+    fun matchesQuestion(value: String): Boolean = value.trim() == prompt
+
     val selected: List<ResearchQuestion> get() = rows.mapIndexedNotNull { i, text ->
         if (i in excluded) null else ResearchQuestion("Q${i + 1}", text.trim())
     }
@@ -181,6 +195,13 @@ internal data class ResearchReviewDraft(
             questions.all { it.text.length in 1..500 } &&
             questions.distinctBy { it.text.lowercase() }.size == questions.size
     }
+}
+
+/** Resolve the offered stop only for a new draft. An accepted run keeps its original effort. */
+internal fun MultiSearchResearchSelection.availableForReview(ultraEnabled: Boolean): MultiSearchResearchSelection {
+    val current = effortPreset ?: return this
+    val offered = current.availableWhen(ultraEnabled)
+    return if (current == offered) this else withEffortPreset(offered).copy(researchToggle = researchToggle)
 }
 
 @Composable
@@ -284,13 +305,30 @@ internal fun ResearchPlanReview(
     val routeProblem = policy?.researchRouteIssue(profiles)
     val route = policy?.let { retrievalProfileLabel(it.defaultProfile, choices) } ?: "Existing chat"
     val usesGateway = policy?.enabled == true && policy.defaultProfile.mode == RetrievalProfileMode.GATEWAY
-    val checkGateway = usesGateway && reasons.isEmpty() && active.isNotEmpty() && gatewayBlocker == null && routeProblem == null
+    val context = LocalContext.current
+    fun needsPermission() = usesGateway &&
+        Build.VERSION.SDK_INT >= 37 &&
+        ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+    var permissionMissing by remember(usesGateway, context) { mutableStateOf(needsPermission()) }
+    var denied by rememberSaveable { mutableStateOf(false) }
+    // The review may probe capabilities after a grant, but only Start research can submit.
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionMissing = !granted
+        denied = !granted
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { permissionMissing = needsPermission() }
+    val checkGateway = usesGateway && !permissionMissing && reasons.isEmpty() && active.isNotEmpty() && gatewayBlocker == null && routeProblem == null
     var retry by remember { mutableIntStateOf(0) }
     var gatewayReady by remember(checkGateway, policy, active, retry) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(checkGateway, policy, active, retry) {
         if (checkGateway) gatewayReady = model.checkResearchGateway()
     }
-    val gatewayIssue = gatewayBlocker ?: if (checkGateway && gatewayReady == false) "Windows Gateway could not be verified. Reconnect it or choose another processing route." else null
+    val gatewayIssue = when {
+        permissionMissing -> "Allow local network access to check Windows Gateway. Your question stays on this device."
+        gatewayBlocker != null -> gatewayBlocker
+        checkGateway && gatewayReady == false -> "Windows Gateway could not be verified. Reconnect it or choose another processing route."
+        else -> null
+    }
     val checking = checkGateway && gatewayReady == null
     val unavailable = !canSend || !selection.researchToggle || participants.isEmpty()
     val issueCount = reasons.size + listOfNotNull(gatewayIssue, routeProblem).size
@@ -405,7 +443,17 @@ internal fun ResearchPlanReview(
                     if (active.isEmpty() || active.size != participants.size) TextButton(onClick = close) { Text("Select available profiles") }
                     gatewayIssue?.let {
                         Text(it)
-                        if (gatewayBlocker == null) {
+                        if (permissionMissing) {
+                            TextButton(
+                                onClick = { permission.launch(PERMISSION_ACCESS_LOCAL_NETWORK) },
+                                modifier = Modifier.testTag("research_gateway_permission")
+                            ) { Text("Allow local network access") }
+                            if (denied) {
+                                TextButton(onClick = {
+                                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                                }) { Text("Open app settings") }
+                            }
+                        } else if (gatewayBlocker == null) {
                             TextButton(onClick = { retry++ }) { Text("Recheck Windows Gateway") }
                         } else {
                             TextButton(onClick = model::checkGatewayQueue) { Text("Check Gateway queue") }

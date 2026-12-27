@@ -40,6 +40,24 @@ class ResearchReviewDraftTest {
         }
     }
 
+    @Test fun cancelledConsentRetainsPlanOnlyForTheSameQuestion() {
+        val closed = draft.copy(open = false, rows = listOf("Edited"), format = ResearchOutputFormat.DECISION_BRIEF)
+        assertTrue(closed.matchesQuestion("  $question  "))
+        assertEquals("Edited", closed.copy(open = true).selected.single().text)
+        assertEquals(ResearchOutputFormat.DECISION_BRIEF, closed.copy(open = true).format)
+        assertFalse(closed.matchesQuestion(""))
+        assertFalse(closed.matchesQuestion("A different question"))
+    }
+
+    @Test fun disablingUltraAffectsOnlyNewDrafts() {
+        IntelligenceEffort.entries.forEach { level ->
+            val original = MultiSearchResearchSelection().withEffortPreset(level)
+            assertEquals(level, original.availableForReview(true).effortPreset)
+            assertEquals(if (level == IntelligenceEffort.ULTRA) IntelligenceEffort.PRO else level, original.availableForReview(false).effortPreset)
+            assertEquals(level, original.effortPreset)
+        }
+    }
+
     @Test fun draftRejectsBlankDuplicateAndEmptySelections() {
         assertFalse(draft.copy(rows = emptyList()).valid)
         assertFalse(draft.copy(rows = listOf("  ")).valid)

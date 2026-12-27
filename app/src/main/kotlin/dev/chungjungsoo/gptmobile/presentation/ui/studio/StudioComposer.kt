@@ -331,3 +331,93 @@ private fun ModelPicker(models: List<StudioModel>, active: StudioModel?, operati
         }
     }
 }
+
+/** A single, explicit review is the cloud consent step. Advanced keeps the same editable draft. */
+@Composable
+internal fun StudioReview(
+    form: StudioForm,
+    models: List<StudioModel>,
+    privateMode: Boolean,
+    loading: Boolean,
+    error: String?,
+    onClose: () -> Unit,
+    onAdvanced: () -> Unit,
+    onSubmit: (StudioRequest) -> Unit,
+    onSendAsText: ((String) -> Unit)?
+) {
+    val model = form.select(form.available(models, privateMode))
+    val problem = form.problem(model)
+    val title = if (form.operation == StudioOperation.EDIT) "Review edit" else form.operation.title + " image"
+    val colours = MaterialTheme.colorScheme
+    StudioPanel(title, onClose, privateMode) {
+        if (form.references.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(form.references) { index, source ->
+                    StudioPreview(source, "Selected photo ${index + 1}", Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)), edge = 180, scale = ContentScale.Crop)
+                }
+            }
+        }
+        if (form.prompt.isNotEmpty()) Text(form.prompt, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+        Surface(
+            onClick = onAdvanced,
+            color = colours.surfaceContainerHigh,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("studio.review.advanced")
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (model == null) "Choose a model" else "${model.route.title} · ${model.label}",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    val res = if (form.custom) "${form.width} × ${form.height}" else form.resolution
+                    val settings = listOf(
+                        form.ratio.takeUnless { form.custom }.orEmpty(),
+                        res,
+                        form.style.ifEmpty { "Original" },
+                        form.quality.name.lowercase().replaceFirstChar { it.uppercase() },
+                        if (form.count > 1) "${form.count} images" else ""
+                    )
+                    Text(settings.filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    Text("Advanced settings", color = colours.primary, style = MaterialTheme.typography.labelMedium)
+                }
+                Icon(Icons.Rounded.ExpandMore, null)
+            }
+        }
+        if (model?.cloud == true) {
+            val content = if (form.references.isEmpty()) "your prompt" else "your prompt and the selected photos"
+            val charge = if (model.route == StudioRoute.HORDE) {
+                "Public community workers can read this prompt. Avoid sensitive information."
+            } else {
+                "Charges may apply even if you stop waiting. ${model.price}"
+            }
+            Text("${model.route.title} will receive $content. $charge", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium)
+        } else if (privateMode) {
+            Text("Private session · Device only", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        val warning = error ?: problem.takeUnless { loading }
+        if (!warning.isNullOrBlank()) Text(warning, Modifier.padding(top = 12.dp), color = colours.error, style = MaterialTheme.typography.bodyMedium)
+        Button(
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 50.dp).testTag("studio.submit"),
+            enabled = !loading && model != null && problem == null && (!privateMode || !model.cloud),
+            onClick = {
+                if (model != null && problem == null && !loading && (!privateMode || !model.cloud)) onSubmit(form.request(model))
+            }
+        ) {
+            Text(
+                if (loading) {
+                    "Working…"
+                } else if (model?.cloud == true) {
+                    "Send and render"
+                } else {
+                    title.removePrefix("Review ").replaceFirstChar { it.uppercase() }
+                }
+            )
+        }
+        if (onSendAsText != null) {
+            TextButton(onClick = { onSendAsText(form.prompt) }, enabled = !loading && form.prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("Send as text")
+            }
+        }
+    }
+}

@@ -80,12 +80,16 @@ internal fun StudioDialog(
     onUseInChat: ((File) -> Unit)? = null,
     onSendAsText: ((String) -> Unit)? = null,
     jobsContent: @Composable () -> Unit = {},
-    onAutoLoad: (() -> Unit)? = null
+    onAutoLoad: (() -> Unit)? = null,
+    initialForm: StudioForm? = null,
+    session: StudioSession? = null,
+    reviewFirst: Boolean = false
 ) {
     var library by rememberSaveable { mutableStateOf(startInLibrary) }
     var detailId by rememberSaveable { mutableStateOf(initialImageId.takeIf { startInLibrary }) }
     var lastDetail by rememberSaveable { mutableStateOf<String?>(null) }
     val initial = remember {
+        if (initialForm != null) return@remember initialForm
         val source = images.find { it.id == initialImageId && !startInLibrary }
         source?.draft(if (initialOperation == StudioOperation.CREATE) StudioOperation.EDIT else initialOperation)
             ?.copy(prompt = initialPrompt, quality = initialQuality)
@@ -114,10 +118,24 @@ internal fun StudioDialog(
     }
     val detail = images.firstOrNull { it.id == detailId }
     val holder = rememberSaveableStateHolder()
-    val nested = detail != null || library != startInLibrary || lastDetail != null
+    var editor by rememberSaveable {
+        mutableStateOf(
+            draft.operation == StudioOperation.EDIT &&
+                draft.references.size == 1 &&
+                (!reviewFirst || draft.prompt.isBlank())
+        )
+    }
+    var review by rememberSaveable { mutableStateOf(reviewFirst && !editor && draft.prompt.isNotBlank()) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    val nested = detail != null || library != startInLibrary || lastDetail != null || advanced
     val back: () -> Unit = {
         when {
-            detail != null -> detailId = null
+            detail != null -> if (startInLibrary && initialImageId != null) onDismiss() else detailId = null
+            advanced -> {
+                advanced = false
+                editor = editor && draft.operation == StudioOperation.EDIT && draft.references.size == 1
+                review = !editor && draft.prompt.isNotBlank()
+            }
             !library && lastDetail != null -> {
                 detailId = lastDetail
                 lastDetail = null
@@ -126,6 +144,35 @@ internal fun StudioDialog(
             library != startInLibrary -> library = startInLibrary
             else -> onDismiss()
         }
+    }
+    val load: (StudioRoute?) -> Unit = { route ->
+        when {
+            privateMode -> onLoad(StudioRoute.DEVICE)
+            route == null && onAutoLoad != null -> onAutoLoad()
+            else -> onLoad(route ?: StudioRoute.DEVICE)
+        }
+    }
+    if (!library) {
+        LaunchedEffect(draft.route, privateMode) {
+            if (draft.route == null || models.none { it.route == draft.route }) load(draft.route)
+        }
+    }
+    if (!library && !advanced && review) {
+        StudioReview(
+            draft,
+            models,
+            privateMode,
+            loading,
+            error,
+            onClose = { if (editor) review = false else back() },
+            onAdvanced = {
+                review = false
+                advanced = true
+            },
+            onSubmit = onSubmit,
+            onSendAsText = onSendAsText
+        )
+        return
     }
     FadingDialog(
         onDismissRequest = onDismiss,
@@ -137,19 +184,46 @@ internal fun StudioDialog(
         BackHandler(enabled = nested || loading, onBack = back)
         Surface(Modifier.fillMaxSize().testTag("studio.dialog")) {
             Column(Modifier.systemBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().weight(1f)) {
+                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().weight(1f)) content@{
+                    if (!library && !advanced && editor) {
+                        StudioFocusedEditor(
+                            draft,
+                            session,
+                            privateMode,
+                            onChange = { draft = it },
+                            onClose = back,
+                            onAdvanced = { advanced = true },
+                            onReview = { review = true },
+                            onLoad = load
+                        )
+                        return@content
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = back) {
-                            if (nested) Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Go back") else Icon(Icons.Rounded.Close, "Close Image Studio")
+                        if (detail == null || initialImageId == null) {
+                            IconButton(onClick = back) {
+                                if (nested) Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Go back") else Icon(Icons.Rounded.Close, "Close Image Studio")
+                            }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(if (library) "Images" else "Image Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Column(Modifier.weight(1f).padding(start = if (detail != null && initialImageId != null) 8.dp else 0.dp)) {
+                            Text(
+                                if (detail != null) {
+                                    "Image"
+                                } else if (library) {
+                                    "Images"
+                                } else {
+                                    "Image Studio"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             if (privateMode) Text("Private session · Device only", style = MaterialTheme.typography.labelSmall)
                         }
-                        if (detail == null) {
+                        if (advanced && !library) {
+                            TextButton(onClick = back) { Text("Done") }
+                        } else if (detail == null) {
                             TextButton(onClick = {
                                 lastDetail = null
                                 detailId = null
@@ -182,6 +256,9 @@ internal fun StudioDialog(
                                 lastDetail = detail.id
                                 detailId = null
                                 draft = form
+                                editor = form.operation == StudioOperation.EDIT && form.references.size == 1
+                                review = !editor && form.prompt.isNotBlank()
+                                advanced = false
                                 library = false
                             }
                         )
@@ -190,17 +267,7 @@ internal fun StudioDialog(
                             StudioLibrary(images, privateMode, onUpdate, onOpen = { detailId = it.id }, onCreate = { library = false })
                         }
                         else -> {
-                            val refresh: () -> Unit = {
-                                val route = draft.route
-                                when {
-                                    privateMode -> onLoad(StudioRoute.DEVICE)
-                                    route == null && onAutoLoad != null -> onAutoLoad()
-                                    else -> onLoad(route ?: StudioRoute.DEVICE)
-                                }
-                            }
-                            LaunchedEffect(draft.route, privateMode) {
-                                if (draft.route == null || models.none { it.route == draft.route }) refresh()
-                            }
+                            val refresh: () -> Unit = { load(draft.route) }
                             StudioComposer(draft, models, privateMode, loading, { draft = it }, refresh, onSubmit, onSendAsText)
                         }
                     }

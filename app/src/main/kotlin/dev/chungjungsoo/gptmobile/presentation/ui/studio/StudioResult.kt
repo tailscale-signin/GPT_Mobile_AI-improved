@@ -1,0 +1,379 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.studio
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.PersistableBundle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.SecureFlagPolicy
+import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
+import kotlin.math.roundToLong
+import kotlinx.coroutines.delay
+
+internal fun createdLabel(durationMs: Long?): String = when {
+    durationMs == null || durationMs < 0 -> "Image created"
+    durationMs < 1000 -> "Created in <1s"
+    else -> "Created in ${(durationMs / 1000.0).roundToLong()}s"
+}
+
+@Composable
+internal fun StudioResult(
+    job: StudioJob,
+    compact: Boolean,
+    onStop: () -> Unit,
+    onDismiss: () -> Unit,
+    onEditPrompt: (StudioRequest) -> Unit,
+    onOpen: (StudioImage) -> Unit,
+    onUpdate: (StudioImage) -> Unit,
+    onDraft: (StudioForm) -> Unit,
+    privateMode: Boolean = false,
+    versions: (StudioImage) -> List<StudioImage> = { listOf(it) }
+) {
+    val colours = MaterialTheme.colorScheme
+    val motion = quickMotionEnabled()
+    var dismissed by remember(job.id) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("studio.render"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (dismissed) {
+            // Keep references available while Undo is visible. Scrolling away cancels the delete.
+            LaunchedEffect(job.id) {
+                delay(5500)
+                onDismiss()
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Request dismissed", Modifier.weight(1f))
+                TextButton(onClick = { dismissed = false }) { Text("Undo") }
+            }
+            return@Column
+        }
+        Surface(
+            modifier = Modifier.align(Alignment.End).fillMaxWidth(if (compact) 1f else 0.9f),
+            color = Color.Transparent,
+            contentColor = colours.onSurface
+        ) {
+            Row(horizontalArrangement = Arrangement.End) {
+                Text(
+                    job.request.prompt,
+                    Modifier.clip(RoundedCornerShape(19.dp)).background(colours.primary.copy(alpha = 0.135f)).padding(horizontal = 15.dp, vertical = 11.dp),
+                    style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                    maxLines = if (compact) 1 else 6,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        when {
+            job.active -> {
+                val loading = if (motion) rememberInfiniteTransition(label = "Rendering image") else null
+                val turn = loading?.animateFloat(0f, 360f, infiniteRepeatable(tween(820, easing = LinearEasing)), label = "Render spinner")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.padding(end = 10.dp).size(17.dp)) {
+                        val stroke = Stroke(2.dp.toPx())
+                        drawCircle(colours.primary.copy(alpha = 0.25f), style = stroke)
+                        drawArc(colours.primary, turn?.value ?: -90f, 90f, false, style = stroke)
+                    }
+                    Text(
+                        listOfNotNull(job.status, job.percent?.let { "$it%" }, job.eta?.let { "About $it s" }).joinToString(" · "),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    TextButton(onClick = onStop) { Text(if (job.request.model.cloud) "Stop waiting" else "Cancel") }
+                }
+                if (!compact) {
+                    val preview = job.preview
+                    val frame = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant)
+                    if (preview != null) {
+                        StudioPreview(preview, "Rendering preview", frame.heightIn(min = 140.dp, max = 220.dp))
+                    } else {
+                        val sweep = loading?.animateFloat(-1f, 1f, infiniteRepeatable(tween(2000)), label = "Render shimmer")
+                        Canvas(frame.height(132.dp).testTag("studio.pending")) {
+                            val start = (sweep?.value ?: 0f) * size.width
+                            drawRect(
+                                Brush.linearGradient(
+                                    listOf(Color.Transparent, colours.primary.copy(alpha = 0.13f), Color.Transparent),
+                                    start = Offset(start, 0f),
+                                    end = Offset(start + size.width, size.height * 0.75f)
+                                )
+                            )
+                        }
+                    }
+                }
+                val pct = job.percent
+                if (pct != null) {
+                    val progress by animateFloatAsState(pct.coerceIn(0, 100) / 100f, tween(if (motion) 220 else 0), label = "Image progress")
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            job.images.isEmpty() -> {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Icon(Icons.Rounded.ErrorOutline, null, Modifier.padding(top = 13.dp).size(20.dp), tint = colours.error)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(
+                            if (job.status.startsWith("Image provider declined the request.")) "The provider declined this request." else job.status,
+                            Modifier.padding(top = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        TextButton(onClick = { onEditPrompt(job.request) }) { Text("Edit prompt") }
+                    }
+                    IconButton(onClick = { dismissed = true }) { Icon(Icons.Rounded.Close, "Dismiss request") }
+                }
+            }
+        }
+        job.images.forEach { image ->
+            key(image.id) {
+                var receipt by remember { mutableStateOf(false) }
+                var history by remember { mutableStateOf(false) }
+                var visible by remember { mutableStateOf(!motion) }
+                LaunchedEffect(Unit) { visible = true }
+                AnimatedVisibility(
+                    visible,
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 28 },
+                    exit = fadeOut()
+                ) {
+                    Column(Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
+                        Row(
+                            Modifier.clip(CircleShape).clickable(onClickLabel = "Render details") { receipt = true }
+                                .heightIn(min = 46.dp).padding(horizontal = 2.dp).testTag("studio.receipt"),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = colours.primary)
+                            Text(createdLabel(image.receipt.durationMs), style = MaterialTheme.typography.bodyMedium, color = colours.onSurfaceVariant)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp), tint = colours.onSurfaceVariant)
+                        }
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio((image.width.coerceAtLeast(1).toFloat() / image.height.coerceAtLeast(1)).coerceIn(0.55f, 4f))
+                                .clip(RoundedCornerShape(18.dp)).background(colours.surfaceVariant)
+                                .clickable(onClickLabel = "Open image") { onOpen(image) }.testTag("studio.image")
+                        ) {
+                            StudioPreview(image.path, image.request.prompt, Modifier.matchParentSize(), edge = 1200)
+                            Icon(
+                                Icons.Rounded.OpenInFull,
+                                null,
+                                Modifier.align(Alignment.BottomEnd).padding(12.dp).background(Color.Black.copy(alpha = 0.7f), CircleShape).padding(9.dp).size(18.dp),
+                                tint = Color.White
+                            )
+                        }
+                        StudioImageActions(
+                            image,
+                            onDraft,
+                            onUpdate,
+                            onEditPrompt = { onEditPrompt(image.request) },
+                            onDetails = { receipt = true },
+                            onHistory = { history = true },
+                            privateMode = privateMode
+                        )
+                    }
+                }
+                if (receipt) StudioReceipt(image, privateMode) { receipt = false }
+                if (history) {
+                    val related = remember(image.id) { versions(image) }
+                    StudioVersions(image, related, privateMode, onOpen) { history = false }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StudioFavourite(image: StudioImage, modifier: Modifier = Modifier, onUpdate: (StudioImage) -> Unit) {
+    val motion = quickMotionEnabled()
+    val pulse by animateFloatAsState(
+        if (image.favourite) 1f else 0f,
+        animationSpec = keyframes {
+            durationMillis = if (motion) 290 else 0
+            if (image.favourite && motion) 1.24f at 145
+        },
+        label = "Image favourite"
+    )
+    IconButton(onClick = { onUpdate(image.copy(favourite = !image.favourite)) }, modifier = modifier) {
+        Icon(
+            if (image.favourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            if (image.favourite) "Remove from favourites" else "Add to favourites",
+            Modifier.graphicsLayer {
+                scaleX = maxOf(1f, pulse)
+                scaleY = scaleX
+            },
+            tint = if (image.favourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+internal fun StudioImageActions(
+    image: StudioImage,
+    onDraft: (StudioForm) -> Unit,
+    onUpdate: (StudioImage) -> Unit,
+    onEditPrompt: () -> Unit,
+    onDetails: () -> Unit,
+    onHistory: () -> Unit,
+    privateMode: Boolean,
+    additionalActions: @Composable ColumnScope.(close: () -> Unit) -> Unit = {}
+) {
+    var more by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val colours = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(top = 5.dp).testTag("studio.actions"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Surface(
+            onClick = { onDraft(image.draft(StudioOperation.EDIT)) },
+            color = colours.primary.copy(alpha = 0.13f),
+            contentColor = colours.primary,
+            shape = CircleShape
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
+                Text("Edit", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        StudioExport(image)
+        StudioFavourite(image, onUpdate = onUpdate)
+        IconButton(onClick = { onDraft(image.draft(null)) }) { Icon(Icons.Rounded.Refresh, "Regenerate", tint = colours.onSurfaceVariant) }
+        IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreHoriz, "More image actions", tint = colours.onSurfaceVariant) }
+    }
+    if (more) {
+        val close = { more = false }
+        StudioPanel("Image options", close, privateMode) {
+            StudioAction(Icons.Rounded.Edit, "Edit prompt") {
+                close()
+                onEditPrompt()
+            }
+            StudioAction(Icons.Rounded.ContentCopy, "Copy prompt") {
+                val clip = ClipData.newPlainText("Image prompt", image.request.prompt)
+                if (privateMode) {
+                    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                }
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+                close()
+            }
+            StudioAction(Icons.Rounded.AutoAwesome, "Create a variation") {
+                close()
+                onDraft(image.draft(StudioOperation.VARIATION))
+            }
+            StudioAction(Icons.Rounded.History, "Version history") {
+                close()
+                onHistory()
+            }
+            StudioAction(Icons.Rounded.Info, "Render details") {
+                close()
+                onDetails()
+            }
+            additionalActions(close)
+        }
+    }
+}
+
+@Composable
+internal fun StudioAction(icon: ImageVector, title: String, enabled: Boolean = true, action: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = action, enabled = enabled).heightIn(min = 50.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(22.dp))
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StudioPanel(title: String, onDismiss: () -> Unit, privateMode: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        properties = ModalBottomSheetProperties(securePolicy = if (privateMode) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close $title") }
+            }
+            content()
+        }
+    }
+}

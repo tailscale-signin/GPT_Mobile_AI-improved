@@ -3,16 +3,18 @@ package dev.chungjungsoo.gptmobile.presentation.ui.studio
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -21,18 +23,18 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,11 +50,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -100,7 +109,7 @@ internal fun StudioLibrary(
                 }, { Text("All · ${images.size}") }, shape = CircleShape)
             }
             item {
-                FilterChip(stars, { stars = !stars }, { Text("Favourites") }, leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) }, shape = CircleShape)
+                FilterChip(stars, { stars = !stars }, { Text("Favourites") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(16.dp)) }, shape = CircleShape)
             }
             itemsIndexed(folders) { _, folder ->
                 FilterChip(selected == folder, { collection = if (selected == folder) null else folder }, { Text(folder) }, shape = CircleShape)
@@ -136,7 +145,7 @@ internal fun StudioLibrary(
                     Column(Modifier.clip(RoundedCornerShape(18.dp)).clickable { onOpen(image) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                             StudioPreview(image.path, image.request.prompt, Modifier.matchParentSize(), edge = 460, scale = ContentScale.Crop)
-                            FavouriteButton(image, Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape), onUpdate)
+                            StudioFavourite(image, Modifier.align(Alignment.TopEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), CircleShape), onUpdate)
                         }
                         Text(image.request.prompt, Modifier.padding(top = 8.dp, start = 6.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("${image.width} × ${image.height} · ${image.request.model.route.title}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -144,13 +153,6 @@ internal fun StudioLibrary(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FavouriteButton(image: StudioImage, modifier: Modifier, onUpdate: (StudioImage) -> Unit) {
-    IconButton(onClick = { onUpdate(image.copy(favourite = !image.favourite)) }, modifier = modifier) {
-        if (image.favourite) Icon(Icons.Rounded.Star, "Remove favourite") else Icon(Icons.Rounded.StarBorder, "Add to favourites")
     }
 }
 
@@ -167,62 +169,81 @@ internal fun StudioDetail(
 ) = key(image.id) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var move by rememberSaveable { mutableStateOf(false) }
-    val versions = remember(image.id, images) { images.versionsOf(image) }
     val colours = MaterialTheme.colorScheme
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.testTag("studio.detail")
-    ) {
-        item {
+    var receipt by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().testTag("studio.detail")) {
+        var zoom by remember { mutableFloatStateOf(1f) }
+        var pan by remember { mutableStateOf(Offset.Zero) }
+        var size by remember { mutableStateOf(IntSize.Zero) }
+        val transform = rememberTransformableState { centroid, scale, delta, _ ->
+            val nextZoom = (zoom * scale).coerceIn(1f, 4f)
+            val centre = Offset(size.width / 2f, size.height / 2f)
+            val anchor = if (centroid.isSpecified) centroid - centre else Offset.Zero
+            val movement = (pan - anchor) * (nextZoom / zoom) + anchor + delta
+            val fit = minOf(size.width.toFloat() / image.width.coerceAtLeast(1), size.height.toFloat() / image.height.coerceAtLeast(1))
+            val x = ((image.width * fit * nextZoom - size.width) / 2f).coerceAtLeast(0f)
+            val y = ((image.height * fit * nextZoom - size.height) / 2f).coerceAtLeast(0f)
+            pan = Offset(movement.x.coerceIn(-x, x), movement.y.coerceIn(-y, y))
+            zoom = nextZoom
+        }
+        Box(
+            Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged { size = it }
+                .transformable(transform).clickable(onClickLabel = if (zoom == 1f) "Zoom in" else "Reset zoom") {
+                    zoom = if (zoom == 1f) 2f else 1f
+                    pan = Offset.Zero
+                }
+        ) {
             StudioPreview(
                 image.path,
                 image.request.prompt,
-                Modifier.fillMaxWidth().aspectRatio((image.width.toFloat() / image.height).coerceIn(0.72f, 2.1f))
-                    .clip(RoundedCornerShape(24.dp)).background(colours.surfaceVariant),
-                edge = 1600
+                Modifier.matchParentSize().graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = pan.x
+                    translationY = pan.y
+                },
+                edge = 2048
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                FavouriteButton(image, Modifier, onUpdate)
-                StudioExport(image)
-                IconButton(onClick = { move = true }) { Icon(Icons.Rounded.Folder, "Move to collection") }
-                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.DeleteOutline, "Delete image") }
-            }
+        }
+        Column(Modifier.padding(16.dp)) {
             if (image.collection.isNotBlank()) Text(image.collection, color = colours.primary, style = MaterialTheme.typography.labelLarge)
-            Text(image.request.prompt, style = MaterialTheme.typography.bodyLarge)
-        }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Button(onClick = { onDraft(image.draft(StudioOperation.EDIT)) }) { Text("Edit") } }
-                item { OutlinedButton(onClick = { onDraft(image.draft(null)) }) { Text("Regenerate") } }
-                item { OutlinedButton(onClick = { onDraft(image.draft(StudioOperation.VARIATION)) }) { Text("Variations") } }
-                item { OutlinedButton(onClick = { onDraft(image.draft(StudioOperation.UPSCALE).changeModel(StudioRoute.DEVICE)) }) { Text("Upscale") } }
-                if (onUseInChat != null) {
-                    item { OutlinedButton(onClick = { onUseInChat(File(image.path)) }) { Text("Use in chat") } }
+            Text(image.request.prompt, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            StudioImageActions(
+                image,
+                onDraft,
+                onUpdate,
+                onEditPrompt = { onDraft(image.draft(null)) },
+                onDetails = { receipt = true },
+                onHistory = { history = true },
+                privateMode = privateMode
+            ) { close ->
+                StudioAction(Icons.Rounded.AspectRatio, "Upscale") {
+                    close()
+                    onDraft(image.draft(StudioOperation.UPSCALE).changeModel(StudioRoute.DEVICE))
                 }
-            }
-        }
-        if (versions.size > 1) {
-            item {
-                Text("Versions", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(versions, key = { _, version -> version.id }) { index, version ->
-                        val active = version.id == image.id
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Surface(
-                                onClick = { onOpen(version) },
-                                shape = RoundedCornerShape(14.dp),
-                                border = if (active) BorderStroke(2.dp, colours.primary) else null
-                            ) {
-                                StudioPreview(version.path, "Open version ${index + 1}", Modifier.size(76.dp), edge = 200, scale = ContentScale.Crop)
-                            }
-                            Text("v${index + 1}", style = MaterialTheme.typography.labelSmall, color = if (active) colours.primary else colours.onSurface)
-                        }
+                if (onUseInChat != null) {
+                    StudioAction(Icons.AutoMirrored.Rounded.Send, "Use in chat") {
+                        close()
+                        onUseInChat(File(image.path))
                     }
                 }
+                StudioAction(Icons.Rounded.Folder, "Move to collection") {
+                    close()
+                    move = true
+                }
+                StudioExport(image, shareOnly = true)
+                StudioAction(Icons.Rounded.DeleteOutline, "Delete image") {
+                    close()
+                    confirmDelete = true
+                }
             }
         }
-        item { StudioReceiptView(image) }
+    }
+    if (receipt) StudioReceipt(image, privateMode) { receipt = false }
+    if (history) {
+        val versions = remember(image.id, images) { images.versionsOf(image) }
+        StudioVersions(image, versions, privateMode, onOpen) { history = false }
     }
     if (confirmDelete) {
         FadingAlertDialog(
@@ -261,32 +282,58 @@ internal fun StudioDetail(
 }
 
 @Composable
-private fun StudioReceiptView(image: StudioImage) {
+internal fun StudioReceipt(image: StudioImage, privateMode: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val receipt = image.receipt
     val request = image.request
     val details = remember(image) {
         buildList {
             add("Rendered on" to request.model.route.title)
-            add("Provider" to receipt.provider)
+            if (receipt.provider.isNotBlank()) add("Provider" to receipt.provider)
             add("Model" to receipt.model)
             if (receipt.hardware.isNotBlank()) add("Hardware" to receipt.hardware)
             receipt.memoryMiB?.let { add("GPU memory" to "$it MiB") }
             add("Size" to "${image.width} × ${image.height} · ${android.text.format.Formatter.formatFileSize(context, image.sizeBytes)}")
             if (request.style.isNotBlank()) add("Style" to request.style)
             receipt.seed?.let { add("Seed" to it.toString()) }
-            receipt.durationMs?.let { add("Duration" to String.format(Locale.getDefault(), "%.1f s", it / 1000.0)) }
+            receipt.durationMs?.let { add("Duration" to String.format(Locale.getDefault(), "%.3f s", it / 1000.0)) }
             add((if (request.count > 1) "Job cost" else "Cost") to (receipt.costUsd?.takeIf { it.isFinite() }?.let { "USD ${it.toBigDecimal().stripTrailingZeros().toPlainString()}" } ?: "Not reported"))
             add("Created" to DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(image.createdAt)))
         }
     }
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Render details", style = MaterialTheme.typography.titleMedium)
-            for ((label, value) in details) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(label, Modifier.weight(0.38f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value, Modifier.weight(0.62f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+    StudioPanel("Render details", onDismiss, privateMode) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            StudioPreview(image.path, image.request.prompt, Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)), edge = 180, scale = ContentScale.Crop)
+            Text(image.request.prompt, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            StudioExport(image)
+        }
+        for ((label, value) in details) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(label, Modifier.weight(0.38f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, Modifier.weight(0.62f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StudioVersions(image: StudioImage, versions: List<StudioImage>, privateMode: Boolean, onOpen: (StudioImage) -> Unit, onClose: () -> Unit) {
+    StudioPanel("Version history", onClose, privateMode) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(versions, key = { _, version -> version.id }) { index, version ->
+                val active = version.id == image.id
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(
+                        onClick = {
+                            onClose()
+                            onOpen(version)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = if (active) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+                    ) {
+                        StudioPreview(version.path, "Open version ${index + 1}", Modifier.size(92.dp), edge = 240, scale = ContentScale.Crop)
+                    }
+                    Text("v${index + 1}", style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

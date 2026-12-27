@@ -4,12 +4,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -17,18 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -38,7 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioJob
-import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 
 @Composable
@@ -95,6 +87,9 @@ internal fun StudioHost(
             onUpdate = session::update,
             onDelete = { session.delete(it.jobId, it.id) },
             startInLibrary = launch.library,
+            initialForm = launch.initialForm,
+            session = session,
+            reviewFirst = launch.reviewFirst || launch.composer && launch.initialForm?.prompt?.isNotBlank() == true,
             initialPrompt = launch.prompt,
             initialImageId = launch.imageId,
             initialReferences = launch.references,
@@ -114,7 +109,7 @@ internal fun StudioHost(
                 val recent = jobs.filter { it.active || it.images.isEmpty() }
                 if (recent.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
-                        recent.forEach { StudioCard(it, session, compact = true) }
+                        recent.forEach { StudioCard(it, session, compact = true, privateMode = privateMode) }
                     }
                 }
             }
@@ -123,58 +118,25 @@ internal fun StudioHost(
 }
 
 @Composable
-internal fun StudioCard(job: StudioJob, session: StudioSession, compact: Boolean = false) {
-    val model = job.request.model
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("studio.render"),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(job.request.prompt, style = MaterialTheme.typography.bodyMedium, maxLines = if (compact) 1 else 5)
-            Text("${model.route.title} · ${model.label}", color = colors.primary, style = MaterialTheme.typography.labelMedium, maxLines = 2)
-            if (job.active) {
-                job.preview?.takeUnless { compact }?.let { StudioPreview(it, "Rendering preview", Modifier.fillMaxWidth().height(180.dp)) }
-                val pct = job.percent
-                if (pct != null) LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            if (job.images.isEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        listOfNotNull(job.status, job.percent?.takeIf { job.active }?.let { "$it%" }, job.eta?.takeIf { job.active }?.let { "About $it s" }).joinToString(" · "),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    if (job.active) {
-                        TextButton(onClick = { session.stop(job.id) }) { Text(if (model.cloud) "Stop waiting" else "Cancel") }
-                    } else {
-                        TextButton(onClick = { session.delete(job.id) }) { Text("Dismiss") }
-                    }
-                }
-            }
-            job.images.forEach { image ->
-                key(image.id) {
-                    val detail = { session.show(StudioLaunch(library = true, imageId = image.id)) }
-                    StudioPreview(
-                        image.path,
-                        image.request.prompt,
-                        Modifier.fillMaxWidth().height((304f * image.height / image.width.coerceAtLeast(1)).coerceIn(170f, 388f).dp).clickable(onClickLabel = "Open image", onClick = detail),
-                        edge = 1024
-                    )
-                    val receipt = image.receipt
-                    Text(
-                        listOfNotNull("${image.width} × ${image.height}", receipt.hardware.ifBlank { null }, receipt.durationMs?.let { "${it / 1000.0} s" }).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant
-                    )
-                    Row {
-                        TextButton(onClick = { session.show(StudioLaunch(imageId = image.id, operation = StudioOperation.EDIT, quality = job.request.quality)) }) { Text("Edit") }
-                        TextButton(onClick = detail) { Text("View & save") }
-                        TextButton(onClick = { session.update(image.copy(favourite = !image.favourite)) }) { Text(if (image.favourite) "Unfavourite" else "Favourite") }
-                    }
-                }
-            }
-        }
-    }
+internal fun StudioCard(
+    job: StudioJob,
+    session: StudioSession,
+    compact: Boolean = false,
+    onEditPrompt: ((StudioRequest) -> Unit)? = null,
+    privateMode: Boolean = false
+) {
+    StudioResult(
+        job = job,
+        compact = compact,
+        privateMode = privateMode,
+        versions = { image -> session.jobs.value.flatMap { it.images }.versionsOf(image) },
+        onStop = { session.stop(job.id) },
+        onDismiss = { session.delete(job.id) },
+        onEditPrompt = onEditPrompt ?: { request ->
+            session.show(StudioLaunch(initialForm = request.retryForm()))
+        },
+        onOpen = { image -> session.show(StudioLaunch(library = true, imageId = image.id)) },
+        onUpdate = session::update,
+        onDraft = { form -> session.show(StudioLaunch(initialForm = form, reviewFirst = true)) }
+    )
 }

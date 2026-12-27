@@ -44,7 +44,9 @@ internal data class StudioLaunch(
     val quality: StudioQuality = StudioQuality.BALANCED,
     val composer: Boolean = false,
     val draft: String = "",
-    val originalFiles: List<String> = emptyList()
+    val originalFiles: List<String> = emptyList(),
+    val initialForm: StudioForm? = null,
+    val reviewFirst: Boolean = false
 )
 
 @HiltViewModel
@@ -52,6 +54,7 @@ internal class StudioSession @Inject constructor(
     @ApplicationContext private val context: Context,
     private val manager: StudioManager
 ) : ViewModel() {
+    val composer = StudioChatDraft()
     private val renders = mutableMapOf<String, Job>()
     private var session: StudioJournal? = null
     private var fetch: Job? = null
@@ -76,6 +79,7 @@ internal class StudioSession @Inject constructor(
         fetch?.cancel()
         fetching = false
         if (privateMode != this.privateMode) {
+            composer.clear()
             sheet = null
             jobs.value = emptyList()
             models = emptyList()
@@ -141,7 +145,7 @@ internal class StudioSession @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                models = models.filterNot { it.route == route }
+                models = models.filterNot { if (route == null) !it.cloud else it.route == route }
                 error = studioFailure(e)
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) fetching = false

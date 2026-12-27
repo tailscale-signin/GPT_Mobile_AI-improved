@@ -1,29 +1,71 @@
 package dev.chungjungsoo.gptmobile.studio
 
-/** Text and photo analysis stay in chat. An explicit image intent opens a review sheet. */
+import java.text.Normalizer
+
 internal object StudioPolicy {
-    private val create = Regex(
-        """^(?:(?:please|can you|could you|would you)\s+)*(?:(?:generate|create|draw|render|make|paint|design)\s+(?:me\s+)?(?:(?:a|an|the|some|one|\d+)\s+)?(?:[\p{L}\d-]+\s+){0,4}(?:photos?|photographs?|images?|illustrations?|portraits?|pictures?|wallpapers?|renders?|artwork|paintings?)\b(?!\s+(?:generator|editor|viewer|app|model|plugin|library|pipeline|tool|api|prompts?)\b)|/image\b)""",
-        RegexOption.IGNORE_CASE
+    private val words = Regex("""[\p{L}\p{M}\p{N}_]+""")
+    private val visualTerms = """
+        image images imagery picture pictures pics pic photograph photographs photography photographic photo photos
+        selfie selfies portrait portraits headshot headshots landscape landscapes concept concepts artwork artworks art
+        illustration illustrations illustrate illustrated illustrating illustrator drawing drawings draw draws redraw
+        sketch sketches sketched doodle doodles paint painting paintings painted watercolour watercolor charcoal poster
+        posters logo logos logotype icon icons avatar avatars wallpaper wallpapers thumbnail thumbnails banner banners
+        flyer flyers coverart mockup mockups storyboard storyboards infographic infographics diagram diagrams graphic
+        graphics visual visuals visualise visualize visualization visualisation render renders rendering rendered 3d
+        sculpt sculpture wireframe wireframes sprite sprites texture textures mattepainting posterize caricature
+        caricatures anime manga pixelart photoreal photorealistic realistic photomontage collage collages vector vectors
+        silhouette silhouettes mural murals cinematic isometric stylize stylise restyle retouch retouching recolour
+        recolor colourise colorize upscale upscaling outpaint inpaint inpainting outpainting crop uncrop sharpen denoise
+        airbrush comic comics moodboard moodboards blueprint blueprints sticker stickers
+    """.trim().split(Regex("""\s+""")).toSet()
+    private val visualPhrase = Regex(
+        """\b(?:(?:book|album)\s+cover|cover\s+art|character\s+design|mood\s+board|mock[-\s]up|matte\s+painting|pixel\s+art|product\s+shot|t[-\s]shirt\s+design|design\s+(?:me\s+)?(?:an?\s+)?(?:mascot|character|game\s+environment)|remove\s+(?:the\s+)?background|change\s+(?:the\s+)?(?:background|lighting))\b"""
+    )
+
+    /** A passive composer hint. Never use the presence of a keyword to submit a render. */
+    fun showImageSettings(text: String): Boolean {
+        if (text.isBlank()) return false
+        val draft = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
+        return words.findAll(draft).any { it.value in visualTerms } || visualPhrase.containsMatchIn(draft)
+    }
+
+    private val command = Regex("""^/image(?:\s|$)""")
+    private val courtesy = Regex("""^(?:(?:please|can you|could you|would you)\s+)+""")
+    private val textTask = Regex(
+        """\b(?:generators?|editors?|viewers?|apps?|plugins?|libraries|library|pipelines?|tools?|apis?|prompts?|tutorials?|instructions?|definitions?|code|logging|essays?|guides?|metadata|file size|history of|tests?|quizzes|quiz|plans?|lists?|conclusions?|examples?|descriptions?|captions?|explanations?|settings|image models?)\b"""
+    )
+    private val draw = Regex("""^(?:draw|redraw|sketch|paint|illustrate|visuali[sz]e|render|doodle)\s+""")
+    private val request = Regex("""^(?:create|craft|make|generate|design|give me|show me)\s+""")
+    private val output = Regex(
+        """\b(?:photos?|photographs?|images?|illustrations?|portraits?|pictures?|pics?|wallpapers?|renders?|artworks?|art|paintings?|selfies?|headshots?|landscapes?|drawings?|sketch(?:es)?|doodles?|posters?|logos?|icons?|avatars?|thumbnails?|banners?|flyers?|mockups?|storyboards?|infographics?|diagrams?|graphics?|visuals?|sprites?|textures?|caricatures?|collages?|comics?|moodboards?|stickers?)\b"""
+    )
+    private val description = Regex(
+        """^(?:an? |the )?(?:(?:cinematic|photorealistic|realistic|digital|styli[sz]ed|anime|3d|watercolou?r|concept) )*(?:portrait|landscape|photo|photograph|concept art|picture|sketch|logo|drawing|image|painting|illustration|wallpaper|poster|headshot|icon|render|avatar|thumbnail|storyboard|mockup)\b"""
     )
     private val change = Regex(
-        """^(?:(?:please|can you|could you|would you)\s+)*(?:edit|replace|change|add|remove|turn|make|recolou?r|adjust|brighten|darken|restore|upscale|enhance|extend|expand|crop|colou?ri[sz]e|keep|try another|give me a variation)\b""",
-        RegexOption.IGNORE_CASE
+        """^(?:edit|replace|change|add|remove|turn|make (?:it|this|that|the|these|my)|recolou?r|adjust|brighten|darken|restore|upscale|enhance|extend|expand|crop|uncrop|retouch|restyle|sharpen|denoise|colou?ri[sz]e|keep|try another|give me a variation)\b"""
     )
 
     fun lastImage(jobs: List<StudioJob>, turn: Int): StudioImage? =
         jobs.firstOrNull { it.afterTurn == turn && it.stage == StudioStage.COMPLETE && it.images.isNotEmpty() }?.images?.first()
 
     fun intent(text: String, hasReference: Boolean): StudioOperation? {
-        val prompt = text.trim().take(300)
-        if (create.containsMatchIn(prompt)) return if (hasReference && !prompt.startsWith("/image")) StudioOperation.EDIT else StudioOperation.CREATE
+        val original = text.trim()
+        val start = original.take(300).lowercase()
+        if (command.containsMatchIn(start)) return StudioOperation.CREATE
+        val prompt = start.replaceFirst(courtesy, "")
+        if (textTask.containsMatchIn(prompt)) return null
+        val create = draw.containsMatchIn(prompt) ||
+            (request.containsMatchIn(prompt) && (output.containsMatchIn(prompt) || visualPhrase.containsMatchIn(prompt))) ||
+            (!original.endsWith('?') && description.containsMatchIn(prompt))
+        if (create) return if (hasReference) StudioOperation.EDIT else StudioOperation.CREATE
         if (!hasReference || !change.containsMatchIn(prompt)) return null
         return when {
-            prompt.contains("remove the background", true) || prompt.contains("remove background", true) -> StudioOperation.REMOVE_BACKGROUND
-            prompt.contains("upscale", true) -> StudioOperation.UPSCALE
-            prompt.contains("enhance", true) -> StudioOperation.ENHANCE
-            prompt.contains("restore", true) -> StudioOperation.RESTORE
-            prompt.startsWith("expand", true) || prompt.startsWith("extend", true) -> StudioOperation.EXPAND
+            prompt.contains("remove the background") || prompt.contains("remove background") -> StudioOperation.REMOVE_BACKGROUND
+            prompt.startsWith("upscale") -> StudioOperation.UPSCALE
+            prompt.startsWith("enhance") -> StudioOperation.ENHANCE
+            prompt.startsWith("restore") -> StudioOperation.RESTORE
+            prompt.startsWith("expand") || prompt.startsWith("extend") -> StudioOperation.EXPAND
             else -> StudioOperation.EDIT
         }
     }

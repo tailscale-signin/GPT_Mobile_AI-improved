@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun StudioExport(image: StudioImage) {
+internal fun StudioExport(image: StudioImage, shareOnly: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val source = File(image.path)
@@ -66,37 +66,37 @@ internal fun StudioExport(image: StudioImage) {
             }
         }
     }
-    IconButton(onClick = { save.launch("Nexus-${image.createdAt}.${source.extension}") }, enabled = !busy) {
-        Icon(Icons.Rounded.Download, "Save original image")
-    }
-    IconButton(
-        enabled = !busy,
-        onClick = {
-            perform {
-                val uri = withContext(Dispatchers.IO) {
-                    val directory = File(context.cacheDir, "chat-exports/studio")
-                    check(directory.isDirectory || directory.mkdirs())
-                    val cutoff = System.currentTimeMillis() - 86_400_000L
-                    directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-                    val copy = File.createTempFile("Nexus-", ".${source.extension}", directory)
-                    try {
-                        source.inputStream().use { input ->
-                            copy.outputStream().use { output -> check(input.copyTo(output) == image.sizeBytes) }
-                        }
-                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
-                    } catch (failure: Exception) {
-                        copy.delete()
-                        throw failure
-                    }
-                }
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = mime
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    clipData = ClipData.newUri(context.contentResolver, "Image", uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(share, "Share image"))
-            }
+    if (!shareOnly) {
+        IconButton(onClick = { save.launch("Nexus-${image.createdAt}.${source.extension}") }, enabled = !busy) {
+            Icon(Icons.Rounded.Download, "Save original image")
         }
-    ) { Icon(Icons.Rounded.Share, "Share image") }
+        return
+    }
+    StudioAction(Icons.Rounded.Share, "Share image", enabled = !busy) {
+        perform {
+            val uri = withContext(Dispatchers.IO) {
+                val directory = File(context.cacheDir, "chat-exports/studio")
+                check(directory.isDirectory || directory.mkdirs())
+                val cutoff = System.currentTimeMillis() - 86_400_000L
+                directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+                val copy = File.createTempFile("Nexus-", ".${source.extension}", directory)
+                try {
+                    source.inputStream().use { input ->
+                        copy.outputStream().use { output -> check(input.copyTo(output) == image.sizeBytes) }
+                    }
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
+                } catch (failure: Exception) {
+                    copy.delete()
+                    throw failure
+                }
+            }
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(context.contentResolver, "Image", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(share, "Share image"))
+        }
+    }
 }

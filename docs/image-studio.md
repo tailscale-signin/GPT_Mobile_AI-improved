@@ -2,6 +2,10 @@
 
 In a normal Android chat, tap **+ → Create or edit image**, type `/image` followed by a description, or ask to generate a photo. Review the proposed operation, rendering destination, model and references before submitting. **Send as text** keeps a request such as “create an image editor” with the chat model. The chat model remains selected after a render.
 
+The image icon appears beside **Send** for visual words and phrases such as “image”, “picture”, “photo”, “concept”, “portrait”, “3D render”, “pixel art” and “remove the background”. Deleting the last matching term hides it. Tap it to open **Image settings** above the input. Select a rendering model, style, quality from Instant to Pro, aspect ratio and resolution. **Done** or a tap outside keeps those choices for this draft. The icon alone never submits a request. A question about a picture can still go to the chat model. Use **+ → Create or edit image** to open the full controls manually.
+
+Sending an image request opens a review of the destination and selected photos. Open the settings row for additional operations and model controls. In chat, tap the creation time for the receipt or the picture to zoom. **Edit** opens a focused editor with quick adjustments and an original comparison. Use the controls below the image to save, favourite, regenerate or open more actions. If a request fails, **Edit prompt** restores its settings for another review. If the composer is occupied or the request includes photos, it opens separately to protect the current draft.
+
 Open **Images** from Home to browse or create outside a conversation. The plugin marketplace also opens the studio and manages the optional on-device engine. Tap a result to save the original, share a copy, favourite it, group it into a collection or see its rendering receipt. **Regenerate** reuses the original inputs. **Variations** and **Edit** start with the finished picture. Version history links related outputs. **Use in chat** makes an independent attachment.
 
 ## Rendering choices

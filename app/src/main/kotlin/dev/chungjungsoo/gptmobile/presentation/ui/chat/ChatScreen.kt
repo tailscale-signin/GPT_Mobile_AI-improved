@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -180,12 +181,15 @@ import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioHost
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSession
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.retryForm
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
@@ -793,30 +797,58 @@ private fun ChatScreenContent(
         voiceControls == null &&
         gatewayWriteBlocker == null &&
         (!startup.visible || startup.canSubmit)
+    val imageFiles = remember(selectedAttachments) {
+        selectedAttachments.filter {
+            it.status == ChatAttachmentDraft.Status.Ready && (it.attachment?.mimeType ?: it.mimeType).startsWith("image/")
+        }.map { it.sourceFilePath }
+    }
+    val canReviewImages = imageAllowed && imageFiles.size == selectedAttachments.size && imageFiles.size <= 8
+    fun imageForm(explicit: Boolean): StudioForm? = studio.composer.resolve(
+        text = chatViewModel.question.text.toString(),
+        references = imageFiles.take(8),
+        latest = StudioPolicy.lastImage(chatImages, imageTurn),
+        inheritedQuality = StudioQuality.entries[(chatToolConfig.intelligenceEffort?.ordinal ?: StudioQuality.BALANCED.ordinal).coerceAtMost(StudioQuality.PRO.ordinal)],
+        privateMode = privateImages,
+        explicit = explicit
+    )
     fun openImages(explicit: Boolean): Boolean {
-        if (!imageAllowed) return false
-        val text = chatViewModel.question.text.toString()
-        val refs = selectedAttachments.filter { it.status == ChatAttachmentDraft.Status.Ready && (it.attachment?.mimeType ?: it.mimeType).startsWith("image/") }
-        if (!explicit && (refs.size != selectedAttachments.size || refs.size > 8)) return false
-        val latest = StudioPolicy.lastImage(chatImages, imageTurn)
-        val detected = StudioPolicy.intent(text, refs.isNotEmpty())
-            ?: if (latest != null) StudioPolicy.intent(text, true) else null
-        if (!explicit && detected == null) return false
-        val operation = detected ?: if (refs.isEmpty()) StudioOperation.CREATE else StudioOperation.EDIT
-        val parent = latest?.id?.takeIf { refs.isEmpty() && operation != StudioOperation.CREATE }
+        if (!imageAllowed || (!explicit && !canReviewImages)) return false
+        val form = imageForm(explicit) ?: return false
         studio.show(
             StudioLaunch(
-                prompt = text.removePrefix("/image").trim().take(4000),
-                references = refs.take(8).map { it.sourceFilePath },
-                imageId = parent,
-                operation = operation,
-                quality = StudioQuality.entries[(chatToolConfig.intelligenceEffort?.ordinal ?: StudioQuality.BALANCED.ordinal).coerceAtMost(4)],
+                initialForm = form,
                 composer = true,
-                draft = text,
-                originalFiles = refs.take(8).map { it.sourceFilePath }
+                draft = chatViewModel.question.text.toString(),
+                originalFiles = imageFiles.take(8)
             )
         )
         return true
+    }
+
+    val editImagePrompt: ((StudioRequest) -> Unit)? = if (!imageAllowed) {
+        null
+    } else {
+        { request ->
+            // Preserve an unrelated draft. Reference-bearing retries need a visible review of those files.
+            if (request.operation == StudioOperation.CREATE &&
+                request.references.isEmpty() &&
+                chatViewModel.question.text.isEmpty() &&
+                selectedAttachments.isEmpty()
+            ) {
+                studio.composer.beginRetry(request)
+                chatViewModel.question.edit {
+                    replace(0, length, request.prompt)
+                    selection = androidx.compose.ui.text.TextRange(length)
+                }
+            } else {
+                studio.show(StudioLaunch(initialForm = request.retryForm()))
+            }
+        }
+    }
+    LaunchedEffect(studio, chatViewModel.question) {
+        snapshotFlow { chatViewModel.question.text.isBlank() }.collect { empty ->
+            if (empty) studio.composer.clear()
+        }
     }
 
     fun followChatBottom() {
@@ -836,6 +868,7 @@ private fun ChatScreenContent(
         owner = chatViewModel::prepareStudioRoom,
         onAttach = chatViewModel::addSelectedFile,
         onText = { text ->
+            studio.composer.clear()
             chatViewModel.question.edit { replace(0, length, text) }
             submitWithPermissions()
         }
@@ -843,6 +876,7 @@ private fun ChatScreenContent(
         chatViewModel.studioAccepted(job.roomId, job.request.prompt)
         if (launch.composer && chatViewModel.question.text.toString() == launch.draft) {
             chatViewModel.question.edit { replace(0, length, "") }
+            studio.composer.clear()
             launch.originalFiles.forEach(chatViewModel::removeSelectedFile)
         }
         followChatBottom()
@@ -1074,6 +1108,11 @@ private fun ChatScreenContent(
                     onDisablePlatformClick = {
                         showProfileManagement = true
                     },
+                    onImageLibrary = if (imageAllowed && chatImages.isNotEmpty()) {
+                        { studio.show(StudioLaunch(library = true)) }
+                    } else {
+                        null
+                    },
                     onOutlineClick = { showOutline = true },
                     onStatisticsClick = { showStatistics = true },
                     expanded = chatHeaderExpanded,
@@ -1207,7 +1246,7 @@ private fun ChatScreenContent(
                 }
                 if (visibleUserMessages.isEmpty() && !hasOlderHistory) {
                     chatImages.asReversed().forEach { job ->
-                        item(key = "image-" + job.id) { StudioCard(job, studio) }
+                        item(key = "image-" + job.id) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) }
                     }
                 }
                 itemsIndexed(
@@ -1220,7 +1259,7 @@ private fun ChatScreenContent(
                     val index = firstVisibleTurn + visibleIndex
                     if (index == 0 && !hasOlderHistory) {
                         chatImages.asReversed().filter { it.afterTurn == 0 }.forEach { job ->
-                            key(job.id) { StudioCard(job, studio) }
+                            key(job.id) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) }
                         }
                     }
                     val pairKey = chatMessagePairKey(message, index)
@@ -1474,7 +1513,7 @@ private fun ChatScreenContent(
                         )
                     }
                     chatImages.asReversed().filter { it.afterTurn == message.id }.forEach { job ->
-                        key(job.id) { StudioCard(job, studio) }
+                        key(job.id) { StudioCard(job, studio, onEditPrompt = editImagePrompt, privateMode = privateImages) }
                     }
                 }
                 if (hasNewerHistory) {
@@ -1844,6 +1883,16 @@ private fun ChatScreenContent(
                                 null
                             },
                             onLibrary = { studio.show(StudioLaunch(library = true)) },
+                            imageSettings = if (canReviewImages) {
+                                { StudioComposerControl(chatViewModel.question, studio, privateImages) { checkNotNull(imageForm(true)) } }
+                            } else {
+                                null
+                            },
+                            editingImagePrompt = studio.composer.editingPrompt?.takeIf { imageAllowed },
+                            onCancelImagePrompt = {
+                                studio.composer.clear()
+                                chatViewModel.question.edit { replace(0, length, "") }
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             inputState = chatViewModel.question,
                             diagnostics = composerDiagnostics,
@@ -3711,6 +3760,7 @@ internal fun ChatTopBar(
     onDeepenLastAnswer: (() -> Unit)? = null,
     startupWorkspace: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null,
     onOpenWorkspace: () -> Unit = {},
+    onImageLibrary: (() -> Unit)? = null,
     progress: @Composable () -> Unit
 ) {
     var isDropDownMenuExpanded by remember { mutableStateOf(false) }
@@ -3773,6 +3823,11 @@ internal fun ChatTopBar(
                             if (expanded) "Collapse chat header" else "Expand chat header",
                             tint = MaterialTheme.colorScheme.primary
                         )
+                    }
+                    if (onImageLibrary != null) {
+                        IconButton(onClick = onImageLibrary, enabled = revealProgress >= 1f, modifier = Modifier.testTag("studio.chat.library")) {
+                            Icon(Icons.Rounded.PhotoLibrary, "Image library", tint = MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                     IconButton(onClick = {
                         if (!isDropDownMenuExpanded) onExpandedChange(false)
@@ -4102,6 +4157,9 @@ fun ChatInputBox(
     onPickScanPage: (() -> Unit)? = null,
     onImages: (() -> Unit)? = null,
     onLibrary: (() -> Unit)? = null,
+    imageSettings: (@Composable () -> Unit)? = null,
+    editingImagePrompt: String? = null,
+    onCancelImagePrompt: () -> Unit = {},
     composerActions: (@Composable (leadingActions: @Composable () -> Unit, trailingActions: @Composable () -> Unit) -> Unit)? = null,
     outsideAction: (@Composable () -> Unit)? = null,
     privacyAction: (@Composable () -> Unit)? = null,
@@ -4129,6 +4187,10 @@ fun ChatInputBox(
     )
     val inputShape = RoundedCornerShape((28f - 6f * expansion).dp)
     val overlayAnchor = remember(inputState) { ComposerOverlayAnchor() }
+    var imageActionWidth by remember(inputState) { mutableIntStateOf(0) }
+    LaunchedEffect(editingImagePrompt, chatEnabled) {
+        if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
+    }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
     val inputOutline by androidx.compose.animation.animateColorAsState(
         if (composerSelected) composerColors.focusedOutline else composerColors.outline,
@@ -4276,6 +4338,7 @@ fun ChatInputBox(
     ) {
         Column(Modifier.fillMaxWidth()) {
             ChatMemoryStatus()
+            if (editingImagePrompt != null) StudioPromptStatus(editingImagePrompt, onCancelImagePrompt)
             if (selectedAttachments.isNotEmpty()) {
                 FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry)
             }
@@ -4346,6 +4409,9 @@ fun ChatInputBox(
                         }
                     }
                     val sendControl: @Composable () -> Unit = {
+                        if (imageSettings != null && chatEnabled && !isPreparingSend) {
+                            Box(Modifier.onSizeChanged { imageActionWidth = it.width }) { imageSettings() }
+                        }
                         FilledIconButton(
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = composerColors.button,
@@ -4401,6 +4467,7 @@ fun ChatInputBox(
                             text = inputState.text.toString(),
                             textStyle = mergedStyle,
                             maxHeight = availableHeight * 0.40f,
+                            extraTrailingWidth = if (imageSettings != null && chatEnabled && !isPreparingSend && !isRunning) imageActionWidth else 0,
                             attachmentsEnabled = attachmentsEnabled,
                             editor = {
                                 androidx.compose.runtime.CompositionLocalProvider(

@@ -154,30 +154,42 @@ internal data class StudioForm(
     }
 }
 
-internal fun StudioImage.draft(action: StudioOperation?): StudioForm {
-    val previous = request
-    val repeat = action == null
-    val custom = previous.model.supportsSize && previous.resolution.matches(Regex("[0-9]+x[0-9]+"))
-    val compatible = action == null || action in previous.model.operations && previous.model.maxReferences > 0
+/** Restore precisely the inputs accepted for the job. The next submission still needs approval. */
+internal fun StudioRequest.retryForm(): StudioForm {
+    val custom = model.supportsSize && resolution.matches(Regex("[0-9]+x[0-9]+"))
     return StudioForm(
-        route = previous.model.route,
-        key = previous.model.key.takeIf { compatible },
-        operation = action ?: previous.operation,
-        prompt = if (repeat) previous.prompt else "",
-        quality = previous.quality,
-        references = if (repeat) previous.references else listOf(path),
-        parent = id,
-        mask = previous.mask.takeIf { repeat },
-        style = if (repeat) previous.style else "",
-        ratio = if (repeat) previous.ratio else "",
-        resolution = if (repeat) previous.resolution else "",
-        count = if (repeat) previous.count else 1,
-        custom = repeat && custom,
-        width = previous.resolution.substringBefore("x").takeIf { custom }.orEmpty(),
-        height = previous.resolution.substringAfter("x").takeIf { custom }.orEmpty(),
-        negative = if (repeat) previous.negative else "",
-        steps = previous.steps?.toString().takeIf { repeat }.orEmpty(),
-        guidance = previous.guidance?.toString().takeIf { repeat }.orEmpty()
+        route = model.route,
+        key = model.key,
+        operation = operation,
+        prompt = prompt,
+        quality = quality,
+        references = references,
+        parent = parentId,
+        mask = mask,
+        style = style,
+        ratio = ratio,
+        resolution = resolution,
+        count = count,
+        custom = custom,
+        width = if (custom) resolution.substringBefore("x") else "",
+        height = if (custom) resolution.substringAfter("x") else "",
+        negative = negative,
+        seed = seed?.toString().orEmpty(),
+        steps = steps?.toString().orEmpty(),
+        guidance = guidance?.toString().orEmpty()
+    )
+}
+
+internal fun StudioImage.draft(action: StudioOperation?): StudioForm {
+    if (action == null) return request.retryForm().copy(parent = id)
+    val model = request.model
+    return StudioForm(
+        route = model.route,
+        key = model.key.takeIf { action in model.operations && model.maxReferences > 0 },
+        operation = action,
+        quality = request.quality,
+        references = listOf(path),
+        parent = id
     )
 }
 

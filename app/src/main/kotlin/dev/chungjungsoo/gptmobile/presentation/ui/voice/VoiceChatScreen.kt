@@ -135,7 +135,7 @@ internal fun VoiceChatScreen(
     onEnd: () -> Unit,
     model: ChatViewModel = hiltViewModel(),
     voiceSettings: VoicePreferencesViewModel = hiltViewModel(),
-    initialChatView: Boolean = false,
+    entry: VoiceChatEntry = VoiceChatEntry.NEW,
     onNavigateToLocalModels: () -> Unit = {},
     onReviewEvidenceAccess: () -> Unit = {},
     onProfileSettings: (String) -> Unit = {},
@@ -146,7 +146,7 @@ internal fun VoiceChatScreen(
     val room by model.chatRoom.collectAsStateWithLifecycle()
     dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(room.id, room.privacyModeLocked || room.privacyModeEnabled)
     LaunchedEffect(room.id, room.createdAt, room.isTemporary) {
-        presentation.rememberVoiceRoom(VoiceRoomIdentity.persistent(room.id, room.createdAt, room.isTemporary))
+        presentation.rememberVoiceRoom(room.voiceIdentity())
     }
     val roomError by model.roomLoadError.collectAsStateWithLifecycle()
     if (roomError != null) {
@@ -176,7 +176,7 @@ internal fun VoiceChatScreen(
         model,
         voiceSettings,
         stores,
-        initialChatView,
+        entry,
         VoiceChatDestinations(onNavigateToLocalModels, onReviewEvidenceAccess, onProfileSettings, onOpenConversation),
         bottomInteractionContent,
         runtimeOwner,
@@ -361,7 +361,7 @@ private fun VoiceChatSessionScreen(
     model: ChatViewModel,
     voiceSettings: VoicePreferencesViewModel,
     stores: VoiceModelStores,
-    initialChatView: Boolean,
+    entry: VoiceChatEntry,
     destinations: VoiceChatDestinations,
     bottomInteractionContent: (@Composable () -> Unit)?,
     runtimeOwner: VoiceRuntimeViewModel,
@@ -390,7 +390,7 @@ private fun VoiceChatSessionScreen(
     val activeProfiles by observations.activeProfiles
     val room by observations.room
     val chatModels by observations.chatModels
-    val savedState = rememberVoiceChatSessionState(initialChatView, stores)
+    val savedState = rememberVoiceChatSessionState(entry == VoiceChatEntry.TRANSCRIPT, stores)
     val listeningEntry = savedState.listeningEntry
     var retainedMessageId by savedState.retainedMessageId
     var retainedRunId by savedState.retainedRunId
@@ -924,9 +924,7 @@ private fun VoiceChatSessionScreen(
     BackHandler {
         if (settingsOpen) {
             closeSettings()
-        } else if (chatView) {
-            leaveTranscript()
-        } else if (runtimeOwner.background.owns(runtime)) {
+        } else if (chatView || entry != VoiceChatEntry.NEW || runtimeOwner.background.owns(runtime)) {
             leaveTranscript()
         } else {
             end()
@@ -948,7 +946,7 @@ private fun VoiceChatSessionScreen(
         voiceReady = voiceReady,
         recognitionReady = recognitionReady,
         benchmarkRunning = benchmarkRunning,
-        initialChatView = initialChatView,
+        entry = entry,
         automaticListeningReady = automaticListeningReady,
         listen = ::listen,
         cancelListeningIntent = ::cancelListeningIntent

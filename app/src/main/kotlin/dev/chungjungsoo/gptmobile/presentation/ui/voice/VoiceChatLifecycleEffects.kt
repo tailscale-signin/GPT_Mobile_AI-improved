@@ -46,7 +46,7 @@ internal fun VoiceChatForegroundEffects(
     voiceReady: Boolean,
     recognitionReady: Boolean,
     benchmarkRunning: Boolean,
-    initialChatView: Boolean,
+    entry: VoiceChatEntry,
     automaticListeningReady: Boolean,
     listen: () -> Unit,
     cancelListeningIntent: () -> Unit
@@ -140,15 +140,15 @@ internal fun VoiceChatForegroundEffects(
         savedState.retainedRunId.value = ASSISTANT_SPEECH_PREFIX
         savedState.retainedRevision.intValue = -1
     }
-    LaunchedEffect(session, room.id, loaded, roomReady, initialChatView, automaticListeningReady, chatView, messages, state.phase, state.followUpsReady, speakingNotification?.token, assistantAllowed) {
+    LaunchedEffect(session, room.id, loaded, roomReady, entry, automaticListeningReady, chatView, messages, state.phase, state.followUpsReady, speakingNotification?.token, assistantAllowed) {
         if (!assistantAllowed && session.playingAssistant) {
             listeningEntry.cancel()
             session.stopTurn()
         }
-        if (!loaded || !roomReady || room.id <= 0 || initialChatView || chatView || !automaticListeningReady || runtimeOwner.background.playingElsewhere(runtime)) return@LaunchedEffect
+        if (!loaded || !roomReady || room.id <= 0 || entry == VoiceChatEntry.TRANSCRIPT || chatView || !automaticListeningReady || runtimeOwner.background.playingElsewhere(runtime)) return@LaunchedEffect
         // Read the loaded room's live history, not a possibly older Compose collector snapshot.
         val currentMessages = model.groupedMessages.value
-        val newConversation = currentMessages.userMessages.isEmpty() && currentMessages.assistantMessages.all { it.isEmpty() }
+        val newConversation = entry == VoiceChatEntry.NEW && currentMessages.userMessages.isEmpty() && currentMessages.assistantMessages.all { it.isEmpty() }
         if (listeningEntry.consumed) {
             if (listeningEntry.takeAfterGreeting(session) && assistantAllowed && model.allowsVoiceAssistant(room.id) && newConversation && !anotherTurnOwnsAudio()) listen()
             return@LaunchedEffect

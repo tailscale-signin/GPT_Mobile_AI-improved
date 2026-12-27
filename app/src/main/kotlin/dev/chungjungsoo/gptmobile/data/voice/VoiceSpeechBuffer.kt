@@ -108,6 +108,11 @@ internal class VoiceSpeechBuffer(
                 }
                 val naturalClause = clause?.takeIf { it <= 96 && (startedSpeech || !adaptive || completeWord.findAll(tail.substring(0, it)).take(wordLimit + 4).count() <= wordLimit + 3) }
                 val settledSentence = if (openingPunctuationDelayMs() == 0L) speechEnd - consumed else null
+                // Speech projection withholds the last unseparated word. Give it up to two
+                // words of lookahead within the current deadline, never at low reserve.
+                val nearWordTarget = wordEnd != null && words.size < wordLimit + 2
+                val canWait = adaptive && !final && delayMs > (if (startedSpeech) 200L else 0L)
+                if (nearWordTarget && canWait && clause == null && settledSentence == null && bounded == null) break
                 val boundary = naturalClause ?: settledSentence ?: listOfNotNull(clause, wordEnd, bounded, arrivalBoundary).minOrNull()?.takeIf { it <= characterLimit } ?: break
                 val chunk = tail.substring(0, boundary)
                 chunks += chunk
@@ -165,7 +170,14 @@ internal class VoiceSpeechBuffer(
             return minOf(600L - age, 200L - (time - lastTextChange)).coerceAtLeast(0)
         }
         val productionLead = maxOf(300L, feedback?.predictedNextSynthesisMs ?: 0L, feedback?.bufferMs?.toLong() ?: 0L)
-        val budget = ((feedback?.bufferedAudioMs ?: 0L) - productionLead).coerceIn(200L, 1000L)
+        // A fixed 200 ms minimum can outlast the remaining audio. Keep a short
+        // coalescing window for bursty tokens even when the player has drained.
+        val minimum = if (feedback?.bufferState == "playing" || feedback?.bufferState == "refilling") {
+            (feedback.bufferedAudioMs / 2).coerceIn(40L, 200L)
+        } else {
+            200L
+        }
+        val budget = ((feedback?.bufferedAudioMs ?: 0L) - productionLead).coerceIn(minimum, 1000L)
         return (budget - age).coerceAtLeast(0)
     }
 

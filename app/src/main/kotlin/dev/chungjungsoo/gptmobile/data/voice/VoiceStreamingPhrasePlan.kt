@@ -65,7 +65,7 @@ internal class VoiceStreamingPhrasePlan(
                 // A nearby ending is already available. Keep it with this thought instead
                 // of sending one or two words to the synthesizer as a separate utterance.
                 if (end == consumed || words <= limit || sentenceEnd && words <= sentenceLimit) end = candidate
-                if (preferCompleteClauses && words >= limit / 2 && words <= limit && text[last] in ",;:—") clauseEnd = candidate
+                if (words >= limit / 2 && words <= limit && text[last] in ",;:—") clauseEnd = candidate
                 if (sentenceEnd) {
                     completeSentence = end == candidate
                     break
@@ -73,7 +73,9 @@ internal class VoiceStreamingPhrasePlan(
             }
             if (words >= sentenceLimit && end > consumed) break
         }
-        if (preferCompleteClauses && !completeSentence && end < text.length && clauseEnd > consumed) {
+        // Prefer existing punctuation on every engine. Only Portuguese adds a
+        // continuation comma when no natural clause fits.
+        if (!completeSentence && end < text.length && clauseEnd > consumed) {
             end = clauseEnd
         }
         if (end == consumed) {

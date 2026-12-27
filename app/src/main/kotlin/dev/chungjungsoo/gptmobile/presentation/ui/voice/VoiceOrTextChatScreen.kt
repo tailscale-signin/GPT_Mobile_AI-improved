@@ -30,23 +30,26 @@ internal fun VoiceOrTextChatScreen(
 ) {
     // A newly created text destination has no previous voice identity. Keep the decision
     // stable when autosave assigns its first room ID, so typing never remounts the composer.
-    val showVoice = if (chatViewModel.freshStartupDestination) {
-        false
+    val voiceEntry = if (chatViewModel.freshStartupDestination) {
+        null
     } else {
         val presentation: VoiceRoomPresentationViewModel = hiltViewModel()
         val rooms by presentation.rooms.collectAsStateWithLifecycle()
         val room by chatViewModel.chatRoom.collectAsStateWithLifecycle()
-        if (rooms == null) {
+        val roomError by chatViewModel.roomLoadError.collectAsStateWithLifecycle()
+        // The placeholder has no identity. Mounting text chat now can consume the opening
+        // event before the saved room is available. Let failed loads render their error.
+        if (roomError == null && (rooms == null || room.id < 0)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return
         }
-        VoiceRoomIdentity.persistent(room.id, room.createdAt, room.isTemporary) in rooms.orEmpty()
+        room.savedVoiceEntry(rooms.orEmpty(), chatViewModel.targetMessageId)
     }
-    if (showVoice) {
+    if (voiceEntry != null) {
         VoiceChatScreen(
             onEnd = onBackAction,
             model = chatViewModel,
-            initialChatView = true,
+            entry = voiceEntry,
             onNavigateToLocalModels = onNavigateToLocalModels,
             onReviewEvidenceAccess = onReviewEvidenceAccess,
             onProfileSettings = onProfileSettings,

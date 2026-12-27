@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceRea
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedInspectionLoader
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRoomIdentity
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRoomPresentationStore
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.isVoiceRoom
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -157,7 +158,8 @@ class HomeViewModel @Inject constructor(
         val isSelectionMode: Boolean = false,
         val isSearchMode: Boolean = false,
         val selectedPlatformUids: Set<String> = emptySet(),
-        val selectedChatIds: Set<Int> = emptySet()
+        val selectedChatIds: Set<Int> = emptySet(),
+        val voiceRooms: Set<VoiceRoomIdentity> = emptySet()
     ) {
         val selectedChats: List<Boolean> get() = chats.map { it.id in selectedChatIds }
     }
@@ -453,6 +455,9 @@ class HomeViewModel @Inject constructor(
                 gatewayModelSelection.update(profiles, modes)
             }.launchIn(viewModelScope)
         }
+        voiceRooms?.rooms?.filterNotNull()?.onEach { rooms ->
+            _chatListState.update { it.copy(voiceRooms = rooms) }
+        }?.launchIn(viewModelScope)
         pinnedOrderStore.order.onEach { order ->
             pinnedOrder = order
             _chatListState.update { it.copy(chats = sortChats(it.chats)) }
@@ -728,7 +733,11 @@ class HomeViewModel @Inject constructor(
                 if (targetRoom != null) onOpen(targetRoom, pending.assistantMessageId)
                 return@launch
             }
-            val target = pending?.assistantMessageId
+            // An unread reply is an implicit scroll hint. Only explicit message links
+            // (search, favourites and completion shortcuts) should open the transcript.
+            val target = pending?.assistantMessageId?.takeUnless {
+                room.isVoiceRoom(voiceRooms?.rooms?.filterNotNull()?.first().orEmpty())
+            }
             onOpen(room, target)
         }
     }

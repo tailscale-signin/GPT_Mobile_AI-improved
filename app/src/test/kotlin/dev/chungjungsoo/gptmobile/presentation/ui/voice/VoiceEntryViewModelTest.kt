@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -104,19 +105,23 @@ class VoiceEntryViewModelTest {
             val chats = mockk<ChatRepository>(relaxed = true)
             coEvery { settings.getFeatureSettings() } returns AppFeatureSettings().withToolPluginEnabled(ToolPluginId.VOICE_CHAT, false)
             coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "chosen", name = "Chosen", enabled = true, model = "model"))
-            coEvery { chats.createDraftChat(any(), any(), any(), any()) } returns ChatRoomV2(id = 42, title = "Voice chat", enabledPlatform = listOf("chosen"), activePlatform = listOf("chosen"))
-            val model = VoiceEntryViewModel(SavedStateHandle(), settings, chats)
+            val draft = ChatRoomV2(id = 42, title = "Voice chat", enabledPlatform = listOf("chosen"), activePlatform = listOf("chosen"))
+            coEvery { chats.createDraftChat(any(), any(), any(), any()) } returns draft
+            val rooms = mockk<VoiceRoomPresentationStore>(relaxed = true)
+            val model = VoiceEntryViewModel(SavedStateHandle(), settings, chats, voiceRooms = rooms)
             views.put("entry", model)
             model.start()
             assertNull(model.state.value.route)
             coVerify(exactly = 0) { chats.createDraftChat(any(), any(), any(), any()) }
             model.start(enable = true)
             assertNull(model.state.value.route)
+            verify(exactly = 0) { rooms.rememberVoiceRoom(any()) }
             model.select("chosen")
             model.start(enable = true)
             assertNotNull(model.state.value.route)
             model.start(enable = true)
             coVerify(exactly = 1) { chats.createDraftChat(listOf("chosen"), any(), any(), "chosen") }
+            verify(exactly = 1) { rooms.rememberVoiceRoom(VoiceRoomIdentity(draft.id, draft.createdAt)) }
         } finally {
             views.clear()
             Dispatchers.resetMain()

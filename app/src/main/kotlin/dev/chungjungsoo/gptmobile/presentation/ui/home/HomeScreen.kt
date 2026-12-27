@@ -140,6 +140,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdropSource
 import dev.chungjungsoo.gptmobile.presentation.ui.archive.ArchivedConversationsBar
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.isVoiceRoom
 import dev.chungjungsoo.gptmobile.util.getPlatformName
 
 enum class PlatformSortOrder {
@@ -744,6 +745,7 @@ fun HomeScreen(
                                 item(key = "archived-conversations", contentType = "archive-button") {
                                     ArchivedConversationsBar(
                                         archivedChats = archivedChats,
+                                        voiceRooms = chatListState.voiceRooms,
                                         platformState = platformState,
                                         onUnarchiveChat = { room -> homeViewModel.unarchiveChat(room) },
                                         onDeleteChat = { room -> homeViewModel.deleteArchivedChat(room) },
@@ -1282,18 +1284,16 @@ internal fun ChatListItem(
                                 CircularProgressIndicator(progress = { 1f }, modifier = Modifier.size(40.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        if (isGateway) {
-                            GatewayConversationIcon(
-                                isGenerating,
-                                hasUnreadResponse,
-                                animate = motionEnabled,
-                                conversationType = conversationType(chatRoom, isResearch, isGitHub),
-                                privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
-                                privacyLocked = chatRoom.privacyModeLocked
-                            )
-                        } else {
-                            ConversationModeSymbol(chatRoom, isResearch, hasUnreadResponse, isGitHub)
-                        }
+                        ConversationIcon(
+                            conversationType = conversationType(chatRoom, isResearch, isGitHub),
+                            gateway = isGateway,
+                            working = isGenerating,
+                            unread = hasUnreadResponse,
+                            animate = motionEnabled,
+                            privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
+                            privacyLocked = chatRoom.privacyModeLocked,
+                            voice = chatRoom.isVoiceRoom(chatListState.voiceRooms)
+                        )
                     }
                 }
             },
@@ -1349,23 +1349,6 @@ internal fun ConversationSubject(title: String, unread: Boolean, pinned: Boolean
             Icon(Icons.Rounded.PushPin, stringResource(R.string.pinned_chat), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
-}
-
-@Composable
-private fun ConversationModeSymbol(
-    chatRoom: ChatRoomV2,
-    isResearch: Boolean,
-    hasUnreadResponse: Boolean,
-    isGitHub: Boolean
-) {
-    ConversationIcon(
-        conversationType(chatRoom, isResearch, isGitHub),
-        gateway = false,
-        working = false,
-        unread = hasUnreadResponse,
-        privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
-        privacyLocked = chatRoom.privacyModeLocked
-    )
 }
 
 @Composable

@@ -70,6 +70,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayTranscriptDialog
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRoomPresentationViewModel
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -129,7 +130,9 @@ internal fun GatewayConversationsScreen(
             }.orEmpty()
         }
     }
-    val listState = HomeViewModel.ChatListState(chats = localChats, isSearchMode = searching)
+    val presentation: VoiceRoomPresentationViewModel = hiltViewModel()
+    val voiceRooms by presentation.rooms.collectAsStateWithLifecycle()
+    val listState = HomeViewModel.ChatListState(chats = localChats, isSearchMode = searching, voiceRooms = voiceRooms.orEmpty())
     LaunchedEffect(connections.map { it.profileUid to it.navigationIdentity }) {
         viewModel.updateConnections(connections)
     }

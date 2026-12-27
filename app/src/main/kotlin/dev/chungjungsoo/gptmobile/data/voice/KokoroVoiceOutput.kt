@@ -1270,7 +1270,7 @@ internal class KokoroVoiceOutput(
                     val firstPhrase = !playback.firstPcm
                     val phrase = tokenRetries.removeFirstOrNull() ?: plan.next(
                         if (firstPhrase) 4 else playback.adaptive.phraseWords(bufferedAudioMs(playback)),
-                        finishSlack = if (firstPhrase) 0 else 3
+                        finishSlack = if (firstPhrase) 2 else 3
                     ) ?: break
                     if (model.engine.supportsStreaming) {
                         val ranges = phrase.wordRanges.takeIf { playback.onRange != null || playback.onTimedRange != null }
@@ -1904,12 +1904,12 @@ internal class KokoroVoiceOutput(
                     drainedAt = SystemClock.elapsedRealtime()
                     drainedFrame = framesWritten
                     measuredSynthesis.update { it.copy(bufferState = "refilling") }
-                    playback.adaptive.underrun()
+                    playback.adaptive.underrun(producerPending = speechProducerPending(playback))
                     publishFeedback(playback)
                 }
                 continue
             }
-            if (!playing) awaitReserve(playback, track, sampleRate)
+            if (!playing) awaitReserve(playback, track, sampleRate, drainedAt)
             // Software reserves cover synthesis latency; hardware buffering remains small
             // enough for prompt interruption and cannot exceed this track's capacity.
             val requestedFrames = (sampleRate * playback.performance.bufferMs / 1_000).coerceAtLeast(1)
@@ -1994,16 +1994,17 @@ internal class KokoroVoiceOutput(
     }
 
     /** Wait with the bounded queue intact. Moving it into a second list would double its limit. */
-    private fun awaitReserve(playback: Playback, track: AudioTrack, sampleRate: Int) {
+    private fun awaitReserve(playback: Playback, track: AudioTrack, sampleRate: Int, drainedAt: Long?) {
         val startup = !playback.firstFrame
         val phase = if (startup) "startup" else "refill"
         measuredSynthesis.update { it.copy(bufferState = if (startup) "preparing" else "refilling") }
         val started = SystemClock.elapsedRealtime()
+        val starvedMs = drainedAt?.let { started - it } ?: 0L
         var proposedWait = 0L
         var waitMs = 0L
         var target = 0L
         fun refreshTarget(): Long {
-            proposedWait = playback.adaptive.primeWaitMs(startup)
+            proposedWait = playback.adaptive.primeWaitMs(startup, starvedMs, bufferedAudioMs(playback))
             // A slower SDK delivery can arrive while this reserve is waiting. Use
             // the new measured cadence, but never restart the elapsed wait or its
             // absolute first-audio budget after model preparation.

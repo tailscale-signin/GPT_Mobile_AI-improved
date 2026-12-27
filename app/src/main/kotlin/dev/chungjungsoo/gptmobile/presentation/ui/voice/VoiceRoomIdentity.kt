@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+
 /** Room IDs can be reused after clearing or restoring the database; creation time fences reuse. */
 data class VoiceRoomIdentity(val id: Int, val createdAt: Long) {
     val preferenceKey: String get() = "voice_room_${id}_$createdAt"
@@ -15,4 +17,21 @@ data class VoiceRoomIdentity(val id: Int, val createdAt: Long) {
             return persistent(parts[0].toIntOrNull() ?: return null, parts[1].toLongOrNull() ?: return null, temporary = false)
         }
     }
+}
+
+internal fun ChatRoomV2.voiceIdentity() = VoiceRoomIdentity.persistent(id, createdAt, isTemporary)
+
+internal fun ChatRoomV2.isVoiceRoom(rooms: Set<VoiceRoomIdentity>) = voiceIdentity() in rooms
+
+/** A saved room may open on a specific message, but is never a new microphone session. */
+internal enum class VoiceChatEntry {
+    NEW,
+    RESUME,
+    TRANSCRIPT
+}
+
+internal fun ChatRoomV2.savedVoiceEntry(rooms: Set<VoiceRoomIdentity>, targetMessageId: Int): VoiceChatEntry? = when {
+    !isVoiceRoom(rooms) -> null
+    targetMessageId > 0 -> VoiceChatEntry.TRANSCRIPT
+    else -> VoiceChatEntry.RESUME
 }

@@ -1352,6 +1352,36 @@ class KokoroStreamingOutputTest {
 
     @Test
     @Config(shadows = [PausePcmTrack::class])
+    fun aNearbySentenceEndingStaysInTheFirstKokoroRequest() {
+        val inputs = CopyOnWriteArrayList<String>()
+        val failures = CopyOnWriteArrayList<VoicePlaybackFailure>()
+        val finished = CountDownLatch(1)
+        val engine = object : VoicePhraseEngine {
+            override val supportsStreaming = true
+            override fun stream(text: String, speaker: Int, speed: Float, emit: (VoicePcmChunk) -> Boolean) {
+                inputs += text
+                emit(VoicePcmChunk(FloatArray(4_800) { .1f }))
+            }
+            override fun resetCancellation() = Unit
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        withStreamingOutput(true, VoicePauseDuration.NATURAL, engine) { output ->
+            val sentence = "here you read the voice answer."
+            output.speakWithFailure(sentence, KokoroVoice.HEART, { finished.countDown() }, { failure, _ ->
+                failures += failure
+                finished.countDown()
+            })
+            awaitMain(finished, advancePlaybackClock = true)
+            assertEquals(0L, finished.count)
+            assertTrue(failures.isEmpty())
+            assertEquals(listOf(sentence), inputs)
+            assertEquals(4_800, PausePcmTrack.writes.sumOf { it.size })
+        }
+    }
+
+    @Test
+    @Config(shadows = [PausePcmTrack::class])
     fun gatewayRefillsLearnDeliveryCadenceBeforeTheFirstStreamCompletes() {
         assertLiveDeliveryReserve(requiresKokoroAssets = true)
     }

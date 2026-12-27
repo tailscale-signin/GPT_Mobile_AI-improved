@@ -33,6 +33,15 @@ internal object MemoryRecallPolicy {
         setOf("repeat", "repeating", "duplicate", "duplicated", "redundant", "repetition"),
         setOf("model", "models", "multi-model", "ai", "assistant", "profile")
     )
+
+    // A category may identify a decision whose evidence only names the selected product.
+    // Never expand a named product into another product in the same category.
+    private val decisionSubjects = mapOf(
+        "database" to setOf("sqlite", "sqlcipher", "postgresql", "postgres", "mysql", "mariadb", "mongodb", "redis", "duckdb"),
+        "browser" to setOf("firefox", "chromium", "chrome", "safari", "brave", "vivaldi"),
+        "renderer" to setOf("cycles", "eevee", "arnold", "redshift", "renderman"),
+        "language" to setOf("kotlin", "python", "typescript", "javascript", "java", "rust", "swift")
+    )
     private val tokenPattern = Regex("""[\p{L}\p{N}]+""")
     private fun tokens(text: String): Set<String> = tokenPattern.findAll(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).lowercase(Locale.ROOT))
         .map { it.value }.filter { (it.length > 2 || it == "ai") && it !in stop }.map { if (it.endsWith("s") && it.length > 4) it.dropLast(1) else it }.toSet()
@@ -136,7 +145,12 @@ internal object MemoryRecallPolicy {
 
     fun rank(query: String, facts: List<VaultFact>, previousContext: String = "", useRecency: Boolean = true, useFrequency: Boolean = true, now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap()): List<VaultFact> {
         val queryTerms = tokens(query)
-        val asksWhy = queryTerms.any { it in setOf("why", "reason", "rationale", "motivation", "because") }
+        val asksWhy = queryTerms.any { it in setOf("why", "reason", "rationale", "motivation", "motivated", "because", "porquê", "motivo") }
+        val decisionTerms = if (asksWhy || queryTerms.any { it in setOf("choice", "chose", "choose", "selected", "decision", "decided") }) {
+            decisionSubjects.filterKeys { it in queryTerms }.values.filter { products -> products.none { it in queryTerms } }.flatten().toSet()
+        } else {
+            emptySet()
+        }
         val asksExpected = queryTerms.any { it in setOf("expect", "expected", "requirement", "supposed", "should") }
         val asksFailure = queryTerms.any { it in setOf("fail", "failed", "failure", "broken", "bug", "issue", "problem", "wrong") }
         val asksCorrection = queryTerms.any { it in setOf("correction", "corrected", "changed", "change", "updated", "instead") }
@@ -199,12 +213,14 @@ internal object MemoryRecallPolicy {
             // Callers may restore or supply scores without passing through the optional vector adapter.
             val similarity = semanticScores[fact.id]?.takeIf { it.isFinite() && it in 0.0..1.0 } ?: 0.0
             val semantic = if (similarity >= 0.55) (similarity - 0.45) * 10.0 else 0.0
-            val meaningAnchor = exact > 0.0 || specificSynonym || followUp > 0.0 || semantic > 0.0
+            val categoryDecision = meaning?.kind == "DECISION" && decisionTerms.any { it in terms }
+            val meaningAnchor = exact > 0.0 || specificSynonym || followUp > 0.0 || semantic > 0.0 || categoryDecision
             val meaningIntent = if (!meaningAnchor || meaning == null) {
                 0.0
             } else {
                 when {
                     asksWhy && !meaning.rationale.isNullOrBlank() -> 3.5
+                    categoryDecision -> 2.0
                     asksExpected && meaning.kind == "REQUIREMENT" -> 3.0
                     asksFailure && meaning.kind in setOf("FAILURE", "REQUIREMENT", "CORRECTION") -> 2.5
                     asksCorrection && meaning.kind == "CORRECTION" -> 3.0

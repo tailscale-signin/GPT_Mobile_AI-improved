@@ -99,4 +99,24 @@ class MemoryDepthTest {
         assertEquals(listOf(a, c), compare(c))
         assertFalse(compare(c.copy(awaitingReview = true)).any { it.id == c.id })
     }
+
+    @Test
+    fun everyLevelFindsTheExpectedEvidenceOrAbstainsWithoutAnEncoder() = kotlinx.coroutines.runBlocking {
+        val cases = MemoryGoldenEvaluation.cases()
+        for (level in IntelligenceEffort.entries) {
+            for (case in cases) {
+                val eligible = case.facts.filter {
+                    it.scope == case.scope && MemoryEligibility.accepts(it, settings, 1, 0, false, false, 1000)
+                }
+                val selected = MemoryRecallPolicy.selectTurn(case.query, eligible, settings, "", 1000, emptyMap(), level)
+                assertEquals("${level.title} · ${case.query}", case.expected, selected.map { it.id }.toSet())
+            }
+            val text = "I decided to use PostgreSQL because the team needs concurrent writers"
+            val decision = VaultFact("writers", MemoryLearning.observation(text), meaning = MemoryLearning.meaning(text))
+            fun matches(query: String) = MemoryRecallPolicy.select(query, listOf(decision), settings, effort = level)
+            assertEquals(listOf(decision), matches("Why was that database selected?"))
+            assertTrue(matches("Why SQLite for the database?").isEmpty())
+            assertTrue(matches("How do I export a database?").isEmpty())
+        }
+    }
 }

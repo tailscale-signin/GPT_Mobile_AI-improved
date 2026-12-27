@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6959a56bae99b222da5b2ebd4b7954b0e3b01575f30278872989bcb2b91aeb7a",
+  "source_digest": "36992c0e47bd4dfa913574e62e00acdef96df54477be477247776cd2fd7af146",
   "file_count": 4578,
-  "indexed_line_count": 813844,
+  "indexed_line_count": 813860,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -139,7 +139,7 @@
       "id": "memory_and_rag",
       "label": "Memory, retrieval and indexing",
       "file_count": 54,
-      "indexed_line_count": 5731
+      "indexed_line_count": 5747
     },
     {
       "id": "persistence",
@@ -16390,8 +16390,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt",
       "area_id": "memory_and_rag",
       "kind": "source",
-      "sha256": "9c3b6ffd3d0eef58052c832c0fa630b97f0302362cd3c9e1890d14c2e90c60d7",
-      "indexed_lines": 232
+      "sha256": "7b3c50e7f32f4efeb18e6b22124da0bd2aec9a771d145c5ae413ee9e2259c72d",
+      "indexed_lines": 248
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt",

@@ -72,10 +72,12 @@ class CompleteBackupManager @Inject constructor(
 
     /** Startup calls this before workers, credentials, memory or chat repositories are used. */
     suspend fun recoverAtStartup() = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation { recoverInterruptedRestore() }
-            preferences.normalizeAssist()
-            dev.chungjungsoo.gptmobile.data.chat.LegacyReplyInboxMigration.migrate(context, database)
+        dev.chungjungsoo.gptmobile.data.diagnostics.traceBackupStep(dev.chungjungsoo.gptmobile.data.diagnostics.BackupAction.RECOVERY) {
+            mutex.withLock {
+                dev.chungjungsoo.gptmobile.data.repository.CombinedSettingsSaveJournal.withExclusiveMutation { recoverInterruptedRestore() }
+                preferences.normalizeAssist()
+                dev.chungjungsoo.gptmobile.data.chat.LegacyReplyInboxMigration.migrate(context, database)
+            }
         }
     }
     private val json = Json {
@@ -1613,9 +1615,9 @@ class CompleteBackupManager @Inject constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (_: AEADBadTagException) {
-            BackupRestoreResult(false, "The encrypted backup could not be authenticated. It may be damaged, from another installation, or use a different legacy password.")
+            BackupRestoreResult(false, "The encrypted backup could not be authenticated. It may be damaged, from another installation, or use a different legacy password.", failure = BackupFailure.AUTHENTICATION)
         } catch (error: Exception) {
-            BackupRestoreResult(false, backupFailureMessage(error))
+            BackupRestoreResult(false, backupFailureMessage(error), failure = backupFailureKind(error))
         } finally {
             work.deleteRecursively()
         }

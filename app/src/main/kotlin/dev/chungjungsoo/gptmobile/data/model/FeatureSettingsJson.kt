@@ -15,7 +15,10 @@ object FeatureSettingsJson {
         encodeDefaults = true
     }
 
-    fun normalize(raw: String): String {
+    fun normalize(raw: String): String = JsonObject(normalizedFields(raw)).toString()
+
+    /** Restore can patch device-local fields before materializing a large settings document. */
+    internal fun normalizedFields(raw: String): MutableMap<String, JsonElement> {
         val root = json.parseToJsonElement(LocalAssistSettingsMigration.normalize(raw)) as? JsonObject
             ?: error("Feature settings must be a JSON object")
         val normalized = root.toMutableMap()
@@ -92,7 +95,7 @@ object FeatureSettingsJson {
                 json.encodeToJsonElement(SettingsHomeConfiguration.serializer(), current.normalized())
             )
         }
-        return JsonObject(normalized).toString()
+        return normalized
     }
 
     fun decode(raw: String): AppFeatureSettings = json.decodeFromString<AppFeatureSettings>(normalize(raw))

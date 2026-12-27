@@ -19,6 +19,8 @@ import kotlinx.serialization.json.put
 
 /** Typed local events and legacy text cross the same allowlist; neither sends free-form messages. */
 internal fun gatewayAppDiagnosticProjection(entry: AppLogEntry): JsonObject? {
+    // Restore progress and failures stay on this device, including fallback warning/error records.
+    if (entry.tag == "BackupRestore") return null
     val message = diagnosticEventMessage(entry.message)
     val eventName = message.substringBefore(" · ")
     if (entry.tag == "Gateway" && eventName == "CLIENT_EXCHANGE") return null

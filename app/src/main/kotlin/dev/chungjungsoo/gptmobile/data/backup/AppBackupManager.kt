@@ -27,7 +27,8 @@ import kotlinx.serialization.json.Json
 data class BackupRestoreResult(
     val success: Boolean,
     val message: String,
-    val count: Int = 0
+    val count: Int = 0,
+    val failure: BackupFailure? = null
 )
 
 data class BackupStatus(

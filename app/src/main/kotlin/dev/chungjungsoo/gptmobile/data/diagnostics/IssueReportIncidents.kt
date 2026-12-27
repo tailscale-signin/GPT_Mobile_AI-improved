@@ -139,6 +139,7 @@ internal object IssueReportIncidents {
     }
 
     private fun clearDiagnosticSnapshots() {
+        DebugSession.clear()
         ReportDiagnosticSnapshots.clear()
         VoiceDiagnosticTrace.clearAll()
     }
@@ -201,6 +202,7 @@ internal object IssueReportIncidents {
             "Tools", "Tool", "Agent", "ToolCatalog", "MCP", "Research", "ResearchExamine" -> ReportFeature.TOOLS
             else -> return
         }
+        if (LocalDiagnosticsPolicy.enabled) DebugSession.count(feature, severity)
         if (severity == 'E' && LocalDiagnosticsPolicy.enabled && feature != ReportFeature.CHAT && feature != ReportFeature.VOICE) {
             val evidence = if (tag == "MCP") fields + ("operation" to "mcp") else fields
             val reportSource = source?.takeIf { it in IssueReportContext.sources } ?: "STRUCTURED_EVENT".takeIf { evidence.isNotEmpty() }

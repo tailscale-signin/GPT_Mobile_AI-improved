@@ -237,14 +237,15 @@ class SettingRepositoryImpl @Inject constructor(
     override fun observeLocalRuntimeBackend(): Flow<LocalRuntimeBackend> =
         settingDataSource.observeLocalRuntimeBackend()
 
-    override suspend fun getDebugMode(): Boolean = settingDataSource.getDebugMode().also(dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy::setEnabled)
+    override suspend fun getDebugMode(): Boolean = settingDataSource.getDebugMode()
 
     override suspend fun updateDebugMode(enabled: Boolean) {
-        settingDataSource.updateDebugMode(enabled)
-        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.setEnabled(enabled)
+        dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.update(enabled) {
+            settingDataSource.updateDebugMode(enabled)
+        }
     }
 
-    override fun observeDebugMode(): Flow<Boolean> = settingDataSource.observeDebugMode().map { it.also(dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy::setEnabled) }
+    override fun observeDebugMode(): Flow<Boolean> = settingDataSource.observeDebugMode()
 
     override suspend fun getFeatureSettings(): AppFeatureSettings = migrateAssistPermissions(settingDataSource.getFeatureSettings()).also { dev.chungjungsoo.gptmobile.data.network.NetworkClient.configureDiagnostics(it.diagnosticsCollection, it.diagnosticNetworkHeaders) }
 

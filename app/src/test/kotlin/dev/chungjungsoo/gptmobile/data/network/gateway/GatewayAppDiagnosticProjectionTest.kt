@@ -13,6 +13,15 @@ class GatewayAppDiagnosticProjectionTest {
     private val run = "11111111-1111-1111-1111-111111111111"
     private val invocation = "22222222-2222-2222-2222-222222222222"
 
+    @Test fun backupDiagnosticsNeverReachTheGatewayEvenThroughUnknownErrorFallback() {
+        val message = structuredDiagnosticEventMessage("RESTORE_FAILED", mapOf("operation_id" to invocation, "outcome" to "FAILED"))
+        for (level in listOf("D", "I", "W", "E", "F")) {
+            assertNull(gatewayAppDiagnosticProjection(AppLogEntry(1000, level, "BackupRestore", message)))
+        }
+        assertNull(gatewayAppDiagnosticProjection(AppLogEntry(1000, "E", "BackupRestore", "RESTORE_FAILED")))
+        assertEquals(JsonPrimitive("UNKNOWN_CAUSE"), gatewayAppDiagnosticProjection(AppLogEntry(1000, "E", "Other", message))?.get("error_code"))
+    }
+
     @Test fun privacyPolicyRemainsSpecificWhileEarlierUnknownOutcomeKeepsItsPriority() {
         for (unknown in listOf(false, true)) {
             val message = structuredDiagnosticEventMessage(

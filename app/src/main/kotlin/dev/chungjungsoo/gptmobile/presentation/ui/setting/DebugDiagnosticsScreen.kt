@@ -47,6 +47,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
 import dev.chungjungsoo.gptmobile.data.localruntime.QnnEnvironment
+import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.DebugMetric
 import dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor
@@ -123,7 +124,7 @@ fun DebugDiagnosticsScreen(
                             item {
                                 DebugPanel(if (frozen == null) "Live session" else "Paused snapshot") {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Debug In Conversations", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                        Text("Debug Mode", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                                         SettingsHelpIcon("Open response Details to inspect diagnostics, delegation, reviewer, memory recall, and token comparisons.")
                                         Switch(debugEnabled, settingViewModel::updateDebugMode)
                                     }
@@ -218,8 +219,17 @@ fun DebugDiagnosticsScreen(
                             }
                         }
                         2 -> {
+                            item { DebugCoveragePanel(settingViewModel::updateDebugMode) }
                             item {
                                 SettingsPanel("Network capture") {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Network diagnostics", Modifier.weight(1f))
+                                        Switch(
+                                            checked = settings.diagnosticsCollection,
+                                            onCheckedChange = { settingViewModel.updateFeature(AppFeature.DIAGNOSTICS, it) },
+                                            modifier = Modifier.testTag("network_diagnostics").semantics { contentDescription = "Network diagnostics" }
+                                        )
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("Detailed network headers", Modifier.weight(1f))
                                         Switch(
@@ -228,7 +238,7 @@ fun DebugDiagnosticsScreen(
                                             modifier = Modifier.testTag("network_header_diagnostics").semantics { contentDescription = "Detailed network headers" }
                                         )
                                     }
-                                    Text("Compact request timing and response status are recorded while tracking is on. Enable headers for a targeted investigation; credentials remain redacted and message bodies are excluded.", style = MaterialTheme.typography.bodySmall)
+                                    Text("Track app logs includes compact timing and response status. Network diagnostics can also send these details to the Android log when tracking is off. Headers require a separate choice.", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             item { AppLogPanel() }

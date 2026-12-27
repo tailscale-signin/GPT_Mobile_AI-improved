@@ -22,6 +22,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,14 +41,15 @@ class BackupDebugModeTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val debug = booleanPreferencesKey("debug_mode")
     private val theme = intPreferencesKey("theme_mode")
+    private val features = stringPreferencesKey(ConversationCombinedPortable.FEATURE_KEY)
 
-    private fun fixture(block: suspend (CompleteBackupPreferences, SettingDataSourceImpl) -> Unit) = runBlocking {
+    private fun fixture(block: suspend DataStore<Preferences>.(CompleteBackupPreferences, SettingDataSourceImpl) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val file = File(context.cacheDir, "${UUID.randomUUID()}.preferences_pb")
         val data = PreferenceDataStoreFactory.create(scope = scope) { file }
         try {
             withTimeout(30_000L) {
-                block(CompleteBackupPreferences(context, data), SettingDataSourceImpl(data))
+                data.block(CompleteBackupPreferences(context, data), SettingDataSourceImpl(data))
                 assertEquals(2, data.data.first()[theme])
             }
         } finally {
@@ -84,6 +89,51 @@ class BackupDebugModeTest {
             backup.replace(incoming, emptyMap())
             assertTrue(settings.getDebugMode())
         }
+    }
+
+    @Test
+    fun restoredFeaturesKeepBothNetworkChoicesLocalWithoutDroppingFutureSettings() = fixture { backup, _ ->
+        for (collection in listOf(false, true)) {
+            for (headers in listOf(false, true)) {
+                edit { it[features] = """{"diagnosticsCollection":$collection,"diagnosticNetworkHeaders":$headers}""" }
+                for (flags in listOf(
+                    """"diagnosticsCollection":${!collection},"diagnosticNetworkHeaders":${!headers},""",
+                    """"diagnosticsCollection":"invalid","diagnosticNetworkHeaders":{"enabled":true},""",
+                    ""
+                )) {
+                    val incoming = """{$flags"compactChatList":true,"future":{"diagnosticsCollection":"nested"}}"""
+                    backup.replace(mapOf(features.name to BackupValue("string", incoming), theme.name to BackupValue("int", "2")), emptyMap())
+                    val result = Json.parseToJsonElement(requireNotNull(data.first()[features])).jsonObject
+                    assertEquals(JsonPrimitive(collection), result["diagnosticsCollection"])
+                    assertEquals(JsonPrimitive(headers), result["diagnosticNetworkHeaders"])
+                    assertEquals(JsonPrimitive(true), result["compactChatList"])
+                    assertEquals(JsonObject(mapOf("diagnosticsCollection" to JsonPrimitive("nested"))), result["future"])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun missingAndMistypedLocalChoicesFailClosedAndRollbackHonoursLaterToggles() = fixture { backup, _ ->
+        val enabled = """{"diagnosticNetworkHeaders":true,"diagnosticsCollection":true}"""
+        val incoming = mapOf(features.name to BackupValue("string", enabled), theme.name to BackupValue("int", "2"))
+        backup.replace(incoming, emptyMap())
+        val old = backup.read()
+        val stored = Json.parseToJsonElement(old.getValue(features.name).value).jsonObject
+        assertEquals(JsonPrimitive(false), stored["diagnosticNetworkHeaders"])
+        assertEquals(JsonPrimitive(false), stored["diagnosticsCollection"])
+
+        edit { it[features] = """{"diagnosticNetworkHeaders":"true","diagnosticsCollection":true}""" }
+        backup.replace(incoming - features.name, emptyMap())
+        val partial = Json.parseToJsonElement(requireNotNull(data.first()[features])).jsonObject
+        assertEquals(JsonPrimitive(false), partial["diagnosticNetworkHeaders"])
+        assertEquals(JsonPrimitive(true), partial["diagnosticsCollection"])
+
+        edit { it[features] = enabled }
+        backup.replace(old, emptyMap())
+        val rolledBack = Json.parseToJsonElement(requireNotNull(data.first()[features])).jsonObject
+        assertEquals(JsonPrimitive(true), rolledBack["diagnosticNetworkHeaders"])
+        assertEquals(JsonPrimitive(true), rolledBack["diagnosticsCollection"])
     }
 
     @Test

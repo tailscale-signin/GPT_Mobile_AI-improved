@@ -45,5 +45,34 @@ internal suspend fun restoreStep(message: String, timeoutMs: Long = 90_000L, blo
         block()
         true
     }
-    if (completed == null) error(message)
+    if (completed == null) throw RestoreStepTimeout(message)
 }
+
+/** Portable error category for diagnostics. Exception messages can contain paths or record fragments. */
+enum class BackupFailure {
+    ACCESS,
+    ARCHIVE,
+    AUTHENTICATION,
+    STORAGE,
+    DATABASE,
+    FORMAT,
+    IO,
+    TIMEOUT,
+    VALIDATION,
+    OTHER
+}
+
+internal fun backupFailureKind(error: Exception): BackupFailure = when (error) {
+    is java.io.FileNotFoundException, is SecurityException -> BackupFailure.ACCESS
+    is java.io.EOFException, is java.util.zip.ZipException -> BackupFailure.ARCHIVE
+    is javax.crypto.AEADBadTagException -> BackupFailure.AUTHENTICATION
+    is android.database.sqlite.SQLiteFullException -> BackupFailure.STORAGE
+    is android.database.sqlite.SQLiteException -> BackupFailure.DATABASE
+    is kotlinx.serialization.SerializationException -> BackupFailure.FORMAT
+    is java.net.SocketTimeoutException, is RestoreStepTimeout -> BackupFailure.TIMEOUT
+    is java.io.IOException -> BackupFailure.IO
+    is IllegalStateException, is IllegalArgumentException -> BackupFailure.VALIDATION
+    else -> BackupFailure.OTHER
+}
+
+private class RestoreStepTimeout(message: String) : IllegalStateException(message)

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chungjungsoo.gptmobile.data.backup.BackupFailure
 import dev.chungjungsoo.gptmobile.data.backup.BackupProtection
 import dev.chungjungsoo.gptmobile.data.backup.BackupRestorePreview
 import dev.chungjungsoo.gptmobile.data.backup.BackupRestoreResult
@@ -14,9 +15,13 @@ import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
 import dev.chungjungsoo.gptmobile.data.backup.RestorePhase
 import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
 import dev.chungjungsoo.gptmobile.data.backup.RestoreRequirement
+import dev.chungjungsoo.gptmobile.data.backup.backupFailureKind
 import dev.chungjungsoo.gptmobile.data.backup.backupFailureMessage
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
+import dev.chungjungsoo.gptmobile.data.diagnostics.BackupAction
+import dev.chungjungsoo.gptmobile.data.diagnostics.BackupSignal
+import dev.chungjungsoo.gptmobile.data.diagnostics.BackupTrace
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.DebugMetric
@@ -29,6 +34,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +83,9 @@ class SettingViewModelV2 @Inject constructor(
 
     private val backupProtectionMutex = Mutex()
     private var backupOpenJob: Job? = null
+    private var openTrace: BackupTrace? = null
+    private var inspectionTrace: BackupTrace? = null
+    private var operationTrace: BackupTrace? = null
     private val backupSelectionMutex = Mutex()
     private var exportSelection: CompleteBackupSelection? = null
 
@@ -136,8 +145,14 @@ class SettingViewModelV2 @Inject constructor(
 
     fun updateDebugMode(enabled: Boolean) {
         viewModelScope.launch {
-            settingRepository.updateDebugMode(enabled)
-            _uiEvent.emit(UiEvent.ShowToast(if (enabled) "Debug diagnostics HUD enabled" else "Debug diagnostics HUD disabled"))
+            try {
+                settingRepository.updateDebugMode(enabled)
+                _uiEvent.emit(UiEvent.ShowToast(if (enabled) "Debug Mode enabled" else "Debug Mode disabled"))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiEvent.emit(UiEvent.ShowToast("Could not save Debug Mode. Try again."))
+            }
         }
     }
 
@@ -435,15 +450,22 @@ class SettingViewModelV2 @Inject constructor(
         refreshBackupStatus()
         _dialogState.update { it.copy(isBackupRestoreDialogOpen = true) }
         _backupUi.update { it.copy(isBusy = true, isLoadingProtection = true) }
+        val trace = BackupTrace.begin(BackupAction.OPEN)
+        openTrace = trace
         val loading = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val protection = backupProtectionMutex.withLock { completeBackupManager.savedProtection() }
-                if (isActive) _backupUi.update { it.copy(passwordProtectionEnabled = protection.enabled, backupPassword = protection.password) }
+                if (isActive) {
+                    trace?.finish(BackupSignal.SUCCEEDED)
+                    _backupUi.update { it.copy(passwordProtectionEnabled = protection.enabled, backupPassword = protection.password) }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                trace?.finish(BackupSignal.FAILED, backupFailureKind(error))
                 if (isActive) _backupUi.update { it.copy(passwordProtectionEnabled = true, backupPassword = "", message = "Could not load saved backup password. Enter it again.", isError = true) }
             } finally {
+                trace?.finish(BackupSignal.CANCELLED)
                 if (isActive) _backupUi.update { it.copy(isBusy = false, isLoadingProtection = false) }
             }
         }
@@ -453,6 +475,7 @@ class SettingViewModelV2 @Inject constructor(
             viewModelScope.launch {
                 delay(15_000L)
                 if (backupOpenJob === loading && _backupUi.value.isLoadingProtection) {
+                    trace?.finish(BackupSignal.TIMED_OUT, BackupFailure.TIMEOUT)
                     loading.cancel()
                     _backupUi.update {
                         it.copy(
@@ -492,6 +515,7 @@ class SettingViewModelV2 @Inject constructor(
             return
         }
         if (_backupUi.value.isLoadingProtection) {
+            openTrace?.finish(BackupSignal.CANCELLED)
             backupOpenJob?.cancel()
             backupOpenJob = null
         } else if (_backupUi.value.isBusy) {
@@ -519,6 +543,8 @@ class SettingViewModelV2 @Inject constructor(
     }
 
     private fun invalidateRestoreInspection() {
+        inspectionTrace?.finish(BackupSignal.CANCELLED)
+        inspectionTrace = null
         restoreInspectionGeneration++
         restoreInspectionJob?.cancel()
         restoreInspectionJob = null
@@ -665,7 +691,7 @@ class SettingViewModelV2 @Inject constructor(
             return
         }
         if (state.isWorking) return
-        runBackupOperation { generation ->
+        runBackupOperation { generation, trace ->
             backupProtectionMutex.withLock { saveBackupProtection() }
             completeBackupManager.backup(
                 uri,
@@ -677,6 +703,7 @@ class SettingViewModelV2 @Inject constructor(
                     if (!ui.isWorking || ui.isRestoring || generation != backupOperationGeneration) throw CancellationException()
                     ui.copy(bytesWritten = written, workingMessage = "Saving backup…")
                 }
+                trace?.written(written)
             }
         }
     }
@@ -719,7 +746,7 @@ class SettingViewModelV2 @Inject constructor(
                 isError = false
             )
         }
-        inspectWithDeadline(30_000L, readingHeader = true) { generation ->
+        inspectWithDeadline(30_000L, readingHeader = true) { generation, trace ->
             val requirement = completeBackupManager.restoreRequirement(uri)
             if (generation != restoreInspectionGeneration) return@inspectWithDeadline
             _backupUi.update {
@@ -732,6 +759,7 @@ class SettingViewModelV2 @Inject constructor(
                     requiresRecoveryKey = requirement == RestoreRequirement.RECOVERY_KEY
                 )
             }
+            trace?.finish(BackupSignal.SUCCEEDED)
             // Never auto-unlock a password archive using the saved export preference.
             if (requirement == RestoreRequirement.NONE) inspectRestore()
         }
@@ -739,17 +767,28 @@ class SettingViewModelV2 @Inject constructor(
 
     // The UI owns the idle timer. A blocked provider may ignore coroutine cancellation.
     // Real phase or byte changes reset the timer, so slow transfers can keep making progress.
-    private fun watchRestoreProgress(timeoutMs: Long, stalled: () -> Unit): Job = viewModelScope.launch {
+    private fun watchRestoreProgress(timeoutMs: Long, trace: BackupTrace?, stalled: () -> Unit): Job = viewModelScope.launch {
         _backupUi.map { it.restoreProgress }.distinctUntilChanged().collectLatest {
-            delay(timeoutMs)
-            stalled()
+            coroutineScope {
+                if (trace != null) {
+                    launch {
+                        delay(15_000L)
+                        trace.quiet()
+                    }
+                }
+                delay(timeoutMs)
+                stalled()
+            }
         }
     }
 
-    private fun inspectWithDeadline(timeoutMs: Long, readingHeader: Boolean, block: suspend (Long) -> Unit) {
+    private fun inspectWithDeadline(timeoutMs: Long, readingHeader: Boolean, block: suspend (Long, BackupTrace?) -> Unit) {
         val generation = ++restoreInspectionGeneration
-        val deadline = watchRestoreProgress(timeoutMs) {
+        val trace = BackupTrace.begin(if (readingHeader) BackupAction.HEADER else BackupAction.PREVIEW)
+        inspectionTrace = trace
+        val deadline = watchRestoreProgress(timeoutMs, trace) {
             if (generation == restoreInspectionGeneration && _backupUi.value.isInspectingRestore) {
+                trace?.finish(BackupSignal.TIMED_OUT, BackupFailure.TIMEOUT)
                 cancelBackupPicker()
                 _backupUi.update {
                     it.copy(message = "The backup stopped responding. Save a local copy and try again.", isError = true)
@@ -761,8 +800,10 @@ class SettingViewModelV2 @Inject constructor(
         // Publish the job first so an older header cannot overwrite that preview's handle.
         val inspection = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                block(generation)
+                block(generation, trace)
+                trace?.finish(BackupSignal.SUCCEEDED)
             } catch (cancelled: CancellationException) {
+                trace?.finish(BackupSignal.CANCELLED)
                 // A provider or child job can cancel itself. We still own the busy state
                 // unless cancellation came from a user action or a newer inspection.
                 if (generation == restoreInspectionGeneration) {
@@ -771,6 +812,7 @@ class SettingViewModelV2 @Inject constructor(
                 }
                 throw cancelled
             } catch (error: Exception) {
+                trace?.finish(BackupSignal.FAILED, backupFailureKind(error))
                 if (generation == restoreInspectionGeneration) {
                     if (readingHeader) resetBackupPicker()
                     _backupUi.update {
@@ -806,12 +848,13 @@ class SettingViewModelV2 @Inject constructor(
         _backupUi.update {
             it.copy(isBusy = true, isInspectingRestore = true, restoreProgress = RestoreProgress(RestorePhase.READING), restorePreview = null, message = null, isError = false)
         }
-        inspectWithDeadline(180_000L, readingHeader = false) { generation ->
+        inspectWithDeadline(180_000L, readingHeader = false) { generation, trace ->
             val preview = completeBackupManager.previewRestore(uri, state.legacyPassword.takeIf(String::isNotEmpty), state.recoveryKeyUri) { progress ->
                 _backupUi.update { ui ->
                     if (!ui.isInspectingRestore || generation != restoreInspectionGeneration) throw CancellationException()
                     ui.copy(restoreProgress = progress)
                 }
+                trace?.progress(progress)
             }
             if (generation == restoreInspectionGeneration) {
                 _backupUi.update {
@@ -844,7 +887,7 @@ class SettingViewModelV2 @Inject constructor(
             return
         }
         _backupUi.update { it.copy(restoreUri = null, legacyPassword = "", isBusy = true) }
-        runBackupOperation(restoring = true) { generation ->
+        runBackupOperation(restoring = true) { generation, trace ->
             val password = state.legacyPassword.takeIf(String::isNotEmpty)
             // Drain earlier preference writes, but never hold the preference lock while a
             // document provider may be blocked. The manager serializes the restore itself.
@@ -862,6 +905,7 @@ class SettingViewModelV2 @Inject constructor(
                     if (!ui.isWorking || !ui.isRestoring || generation != backupOperationGeneration) throw CancellationException()
                     ui.copy(restoreProgress = progress)
                 }
+                trace?.progress(progress)
             }
         }
     }
@@ -888,6 +932,7 @@ class SettingViewModelV2 @Inject constructor(
                 else -> "The backup stopped responding. Save a local copy and try again."
             }
             if (_backupUi.compareAndSet(state, state.copy(isWorking = false, message = message, isError = stalled))) {
+                operationTrace?.finish(if (stalled) BackupSignal.TIMED_OUT else BackupSignal.CANCELLED, if (stalled) BackupFailure.TIMEOUT else null)
                 backupOperationGeneration++
                 backupOperationJob?.cancel()
                 resetBackupPicker()
@@ -896,9 +941,11 @@ class SettingViewModelV2 @Inject constructor(
         }
     }
 
-    private fun runBackupOperation(restoring: Boolean = false, operation: suspend (Long) -> BackupRestoreResult) {
+    private fun runBackupOperation(restoring: Boolean = false, operation: suspend (Long, BackupTrace?) -> BackupRestoreResult) {
         if (_backupUi.value.isWorking) return
         val generation = ++backupOperationGeneration
+        val trace = BackupTrace.begin(if (restoring) BackupAction.RESTORE else BackupAction.EXPORT)
+        operationTrace = trace
         _backupUi.update {
             it.copy(
                 isBusy = true,
@@ -911,7 +958,7 @@ class SettingViewModelV2 @Inject constructor(
             )
         }
         val deadline = if (restoring) {
-            watchRestoreProgress(180_000L) {
+            watchRestoreProgress(180_000L, trace) {
                 if (generation == backupOperationGeneration) stopRestorePreparation(stalled = true)
             }
         } else {
@@ -919,9 +966,17 @@ class SettingViewModelV2 @Inject constructor(
             // when the destination is opened, then reset it on actual completed writes.
             viewModelScope.launch {
                 _backupUi.map { it.bytesWritten }.distinctUntilChanged().collectLatest { bytes ->
-                    if (bytes != null) {
-                        delay(180_000L)
-                        if (generation == backupOperationGeneration) stopExport(stalled = true)
+                    coroutineScope {
+                        if (trace != null) {
+                            launch {
+                                delay(15_000L)
+                                trace.quiet()
+                            }
+                        }
+                        if (bytes != null) {
+                            delay(180_000L)
+                            if (generation == backupOperationGeneration) stopExport(stalled = true)
+                        }
                     }
                 }
             }
@@ -929,8 +984,9 @@ class SettingViewModelV2 @Inject constructor(
         restoreWatchdog = deadline
         val operationJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val result = operation(generation)
+                val result = operation(generation, trace)
                 if (generation != backupOperationGeneration) return@launch
+                trace?.finish(if (result.success) BackupSignal.SUCCEEDED else BackupSignal.FAILED, result.failure)
                 _backupUi.update {
                     it.copy(
                         message = result.message,
@@ -953,10 +1009,12 @@ class SettingViewModelV2 @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                trace?.finish(BackupSignal.FAILED, backupFailureKind(error))
                 if (generation == backupOperationGeneration) {
                     _backupUi.update { it.copy(message = backupFailureMessage(error), isError = true) }
                 }
             } finally {
+                trace?.finish(BackupSignal.CANCELLED)
                 deadline.cancel()
                 if (generation == backupOperationGeneration) resetBackupPicker()
             }
@@ -970,6 +1028,7 @@ class SettingViewModelV2 @Inject constructor(
     private fun stopExport(stalled: Boolean) {
         val state = _backupUi.value
         if (!state.isWorking || state.isRestoring) return
+        operationTrace?.finish(if (stalled) BackupSignal.TIMED_OUT else BackupSignal.CANCELLED, if (stalled) BackupFailure.TIMEOUT else null)
         backupOperationGeneration++
         backupOperationJob?.cancel()
         resetBackupPicker()

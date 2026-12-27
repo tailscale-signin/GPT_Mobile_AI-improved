@@ -22,6 +22,7 @@ import dev.chungjungsoo.gptmobile.data.backup.SanitizedChatBackup
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao
 import dev.chungjungsoo.gptmobile.data.database.dao.AgentRunDao
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents
+import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import dev.chungjungsoo.gptmobile.data.localmodel.PendingLocalPlatformActivator
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayNetworkRecoveryMonitor
@@ -105,8 +106,10 @@ class GPTMobileApp :
         IssueReportIncidents.initialize(this)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.initialize(this)
         applicationScope.launch {
-            startupDependencies().settingRepository().observeDebugMode().distinctUntilChanged().collect { enabled ->
-                runCatching { IssueReportIncidents.debugPreferenceChanged(enabled) }
+            val settings = startupDependencies().settingRepository()
+            LocalDiagnosticsPolicy.initialize { settings.getDebugMode() }
+            LocalDiagnosticsPolicy.choices.collect { enabled ->
+                if (enabled != null) runCatching { IssueReportIncidents.debugPreferenceChanged(enabled) }
             }
         }
         dev.chungjungsoo.gptmobile.data.network.FreeAiRequestLimiter.shared.initialize({ java.io.File(noBackupFilesDir, "free-provider-cooldowns.json") }, requireExplicitLoad = true)

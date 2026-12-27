@@ -16,6 +16,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -68,6 +71,22 @@ class FreePhotoTransportTest {
         assertNull(transport.search(PhotoRequest("https://api.tavily.com/search", body = "{}")))
         assertNull(transport.search(PhotoRequest("https://www.loc.gov/photos/", headers = mapOf("Authorization" to "unexpected"))))
         assertEquals(accepted, checks)
+    }
+
+    @Test
+    fun pacedRequestsCountFailedAttemptsAndRespectElapsedTime() = runBlocking {
+        var now = 5L
+        val starts = mutableListOf<Long>()
+        val gate = PhotoRequestGate(3_100L, { now }, { now += it })
+        repeat(3) {
+            val delivered = gate.run {
+                starts.add(now)
+                now += if (it == 0) 1_000L else 4_000L
+                false
+            }
+            assertFalse(delivered)
+        }
+        assertEquals(listOf(5L, 3_105L, 7_105L), starts)
     }
 
     @Test
@@ -145,7 +164,17 @@ class FreePhotoLiveTest {
             // Observe this client's real exchanges without recording URLs, headers, payloads or messages.
             client.plugin(HttpSend).intercept { request ->
                 try {
-                    execute(request).also { events.add("HTTP ${it.response.status.value}") }
+                    execute(request).also {
+                        val response = it.response
+                        val category = when {
+                            response.headers["MediaWiki-API-Error"] != null -> " mediawiki-error"
+                            response.headers["cf-mitigated"] == "challenge" -> " challenge"
+                            response.headers["Retry-After"] != null -> " retry-after"
+                            response.status.value in 300..399 -> " redirect"
+                            else -> ""
+                        }
+                        events.add("HTTP ${response.status.value}$category")
+                    }
                 } catch (failure: Exception) {
                     events.add(failure.javaClass.simpleName)
                     throw failure
@@ -174,6 +203,24 @@ class FreePhotoLiveTest {
         }
     }
 
+    /** Only report counts of known fields. No API payloads, URLs or response messages. */
+    private fun shape(source: FreePhotoSource, text: String): String {
+        val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return "no object"
+        if ("error" in root || "errors" in root) return "API error"
+        if (source == FreePhotoSource.COMMONS) {
+            val pages = when (val value = (root["query"] as? JsonObject)?.get("pages")) {
+                is JsonArray -> value.toList()
+                is JsonObject -> value.values.toList()
+                else -> emptyList()
+            }
+            val info = pages.mapNotNull { ((it as? JsonObject)?.get("imageinfo") as? JsonArray)?.firstOrNull() as? JsonObject }
+            val meta = info.mapNotNull { it["extmetadata"] as? JsonObject }
+            return "pages=${pages.size} info=${info.size} thumbs=${info.count { "thumburl" in it }} licenses=${meta.count { "LicenseShortName" in it }} artists=${meta.count { "Artist" in it }}"
+        }
+        val rows = (root["results"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        return "rows=${rows.size} maturity=${rows.count { "mature" in it }} images=${rows.count { "images" in it }}"
+    }
+
     private suspend fun probe(source: FreePhotoSource, transport: FreePhotoTransport, events: ConcurrentLinkedQueue<String>): String {
         val subject = when (source) {
             FreePhotoSource.OPENVERSE -> "Paris"
@@ -187,7 +234,7 @@ class FreePhotoLiveTest {
         val text = transport.search(FreePhotoSources.request(source, subject))
             ?: return if (events.isEmpty()) "FAIL search skipped before dispatch (check host cooldown or budget)" else "FAIL search"
         val candidates = FreePhotoSources.parse(source, text)
-        if (candidates.isEmpty()) return "FAIL no eligible results"
+        if (candidates.isEmpty()) return "FAIL no eligible results (${shape(source, text)})"
         for (hit in candidates.take(2)) {
             val saved = transport.preview(hit) ?: continue
             val bitmap = loadPhotoPreview(saved) ?: continue

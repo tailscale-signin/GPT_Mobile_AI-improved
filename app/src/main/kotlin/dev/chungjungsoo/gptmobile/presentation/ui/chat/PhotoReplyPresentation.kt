@@ -32,6 +32,8 @@ internal fun primaryPhotoReplyIndex(prompt: MessageV2, replies: List<MessageV2>)
 internal fun photoFailureMessage(category: String?): String? = when (category) {
     "PHOTO_SEARCH_UNAVAILABLE" -> "Check Web access, Free photo search and your search filters before trying again."
     "PHOTO_SUBJECT_REQUIRED" -> "Enter a short public photo subject without private details or links."
+    "PHOTO_PREVIEW_DENIED" -> "The source declined access to its previews. Try another collection."
+    "PHOTO_SOURCE_LIMITED" -> "A source is limiting requests. Try another collection or wait before retrying."
     "PHOTO_RESULTS_EMPTY" -> "No photos were available. Try a shorter subject or search again later."
     "PHOTO_SEARCH_MODE_UNSUPPORTED" -> "Photo search is unavailable in this mode. Open a regular chat to search for photos."
     else -> null

@@ -39,10 +39,20 @@ class FreePhotoSourcesTest {
         }
         assertTrue(FreePhotoSources.request(FreePhotoSource.WORDPRESS, subject).url.contains("source=wordpress&license=cc0"))
         assertTrue(FreePhotoSources.request(FreePhotoSource.COMMONS, subject).url.contains("iiurlwidth=500"))
-        for (source in listOf(FreePhotoSource.WORDPRESS, FreePhotoSource.OPENVERSE)) {
-            val request = FreePhotoSources.request(source, subject)
-            assertTrue(request.url.contains("mature=false"))
-            assertTrue(request.url.contains("unstable__include_sensitive_results=false"))
+    }
+
+    @Test
+    fun openverseAndWordpressSendExactlyOneSensitivityParameterAndCheckBothResponseFields() {
+        for (source in listOf(FreePhotoSource.OPENVERSE, FreePhotoSource.WORDPRESS)) {
+            val request = FreePhotoSources.request(source, "Paris")
+            val controls = URI(request.url).rawQuery.split('&').filter {
+                it.substringBefore('=') in setOf("mature", "unstable__include_sensitive_results")
+            }
+            assertEquals(listOf("unstable__include_sensitive_results=false"), controls)
+            val safe = openverse.replace("false", "false,\"unstable__sensitivity\":[]")
+            assertEquals(1, FreePhotoSources.parse(source, safe).size)
+            assertTrue(FreePhotoSources.parse(source, safe.replace("false", "true")).isEmpty())
+            assertTrue(FreePhotoSources.parse(source, safe.replace("[]", "[\"sensitive_text\"]")).isEmpty())
         }
     }
 
@@ -80,6 +90,20 @@ class FreePhotoSourcesTest {
             openverse.replace("cc0", "by").replace("publicdomain/zero", "licenses/by")
         )
         invalid.forEach { assertTrue(FreePhotoSources.parse(FreePhotoSource.WORDPRESS, it).isEmpty()) }
+    }
+
+    @Test
+    fun commonsSupportsPageMapsAndPinsTheFileLandingPage() {
+        val response = """
+            {"query":{"pages":{"123":{"title":"File:Paris.jpg","imageinfo":[{
+                "thumburl":"https://thumb.wikimedia.org/Paris.jpg","mime":"image/jpeg",
+                "descriptionurl":"//commons.wikimedia.org/wiki/File:Paris.jpg",
+                "extmetadata":{"LicenseShortName":{"value":"Public domain"}}
+            }]}}}}
+        """
+        val hit = FreePhotoSources.parse(FreePhotoSource.COMMONS, response).single()
+        assertEquals("https://commons.wikimedia.org/wiki/File:Paris.jpg", hit.page)
+        assertTrue(FreePhotoSources.parse(FreePhotoSource.COMMONS, response.replace("commons.wikimedia.org", "example.com")).isEmpty())
     }
 
     @Test
@@ -135,7 +159,7 @@ class FreePhotoSourcesTest {
             {"title":"Paris","image_id":"$id","id":123,"artist_title":"Artist","is_public_domain":true}]}
         """.trimIndent()
         val hit = FreePhotoSources.parse(FreePhotoSource.ART_INSTITUTE, response).single()
-        assertEquals("https://www.artic.edu/iiif/2/$id/full/843,/0/default.jpg", hit.thumbnail)
+        assertEquals("https://www.artic.edu/iiif/2/$id/full/600,/0/default.jpg", hit.thumbnail)
         val display = response.replace("artist_title", "artist_display").replace("Artist", "Artist\\nFrance, 1820-1897")
         assertEquals("Artist", FreePhotoSources.parse(FreePhotoSource.ART_INSTITUTE, display).single().creator)
         assertTrue(FreePhotoSources.parse(FreePhotoSource.ART_INSTITUTE, response.replace("true", "false")).isEmpty())

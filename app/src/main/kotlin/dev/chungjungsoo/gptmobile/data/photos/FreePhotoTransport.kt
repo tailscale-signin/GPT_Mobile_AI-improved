@@ -23,7 +23,10 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val MAX_METADATA = 768 * 1024
@@ -40,6 +43,11 @@ internal class FreePhotoTransport(
 ) {
     private val budget = PhotoByteBudget()
     private val previews = PhotoPreviewSession()
+    private val refusedHosts = ConcurrentHashMap.newKeySet<String>()
+    val accessDenied: Boolean get() = refusedHosts.isNotEmpty()
+
+    @Volatile var rateLimitEncountered = false
+        private set
 
     suspend fun search(request: PhotoRequest): String? = fetch(request, false)?.decodeToString()
 
@@ -50,7 +58,27 @@ internal class FreePhotoTransport(
 
     private suspend fun fetch(request: PhotoRequest, image: Boolean): ByteArray? {
         val host = request.approvedHost(image) ?: return null
-        if (rateLimited(host) || !budget.available()) return null
+        val gate = when {
+            host in libraryHosts -> if (image) libraryImages else librarySearch
+            host == "api.tavily.com" -> keylessSearch
+            host == "commons.wikimedia.org" -> commonsSearch
+            host == "www.artic.edu" -> artworkImages
+            else -> null
+        }
+        return if (gate == null) {
+            exchange(request, image, host)
+        } else {
+            gate.run { exchange(request, image, host) }
+        }
+    }
+
+    private suspend fun exchange(request: PhotoRequest, image: Boolean, host: String): ByteArray? {
+        if (host in refusedHosts) return null
+        if (rateLimited(host)) {
+            rateLimitEncountered = true
+            return null
+        }
+        if (!budget.available()) return null
         val limit = if (image) MAX_PREVIEW else MAX_METADATA
         currentCoroutineContext().ensureActive()
         if (!permitted()) return null
@@ -60,16 +88,27 @@ internal class FreePhotoTransport(
                 method = if (request.body == null) HttpMethod.Get else HttpMethod.Post
                 header(HttpHeaders.Accept, if (image) "image/jpeg,image/png,image/webp" else "application/json")
                 if (HttpHeaders.UserAgent !in request.headers) header(HttpHeaders.UserAgent, FreePhotoSources.AGENT)
+                if (image && host == "www.artic.edu") header("AIC-User-Agent", FreePhotoSources.AGENT)
                 request.headers.forEach { (name, value) -> header(name, value) }
                 request.body?.let { setBody(it) }
                 timeout {
                     requestTimeoutMillis = if (image) 6_000L else 9_000L
                     connectTimeoutMillis = 4_000L
-                    socketTimeoutMillis = 5_000L
+                    socketTimeoutMillis = if (host in libraryHosts) 8_000L else 5_000L
                 }
             }.execute { response ->
                 val code = response.status.value
-                if (code == 429 || code == 503) defer(host, response.headers[HttpHeaders.RetryAfter])
+                if (code == 403 || response.headers["cf-mitigated"] == "challenge") {
+                    refusedHosts.add(host)
+                    return@execute null
+                }
+                val overloaded = host == "commons.wikimedia.org" &&
+                    response.headers["MediaWiki-API-Error"]?.split(',')?.any { it.trim() == "cirrussearch-too-busy-error" } == true
+                if (code == 429 || code == 503 || overloaded) {
+                    rateLimitEncountered = true
+                    defer(host, response.headers[HttpHeaders.RetryAfter], code == 429)
+                    return@execute null
+                }
                 if (code != 200) return@execute null
                 val length = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
                 if (length != null && length !in 1..limit.toLong()) return@execute null
@@ -107,16 +146,43 @@ internal class FreePhotoTransport(
 
     private companion object {
         // Keys are restricted to the fixed endpoint and thumbnail sets, never a user query.
+        // The Library of Congress allows 20 metadata and 150 image requests per minute.
+        private val libraryHosts = setOf("www.loc.gov", "tile.loc.gov", "cdn.loc.gov")
+        private val librarySearch = PhotoRequestGate(3_100L)
+        private val libraryImages = PhotoRequestGate(410L)
+        private val keylessSearch = PhotoRequestGate(1_000L)
+        private val commonsSearch = PhotoRequestGate(500L)
+        private val artworkImages = PhotoRequestGate(250L)
         private val blockedUntil = ConcurrentHashMap<String, Long>()
         private fun rateLimited(host: String): Boolean = (blockedUntil[host] ?: 0L) > System.currentTimeMillis()
 
-        private fun defer(host: String, header: String?) {
+        private fun defer(host: String, header: String?, limited: Boolean) {
             val now = System.currentTimeMillis()
             val seconds = header?.toLongOrNull() ?: header?.let {
                 runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() - now / 1000 }.getOrNull()
             } ?: 60L
-            blockedUntil.merge(host, now + seconds.coerceIn(1, 86_400) * 1000L, ::maxOf)
+            val library = limited && host in libraryHosts
+            val until = now + seconds.coerceIn(if (library) 3_600L else 1L, 86_400L) * 1_000L
+            for (target in if (library) libraryHosts else setOf(host)) blockedUntil.merge(target, until, ::maxOf)
         }
+    }
+}
+
+/** Share pacing between chats. Caller timeouts and revocation still apply after waiting. */
+internal class PhotoRequestGate(
+    private val intervalMillis: Long,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val waitFor: suspend (Long) -> Unit = { delay(it) }
+) {
+    private val mutex = Mutex()
+    private var nextStart: Long? = null
+
+    suspend fun <T> run(operation: suspend () -> T): T = mutex.withLock {
+        val remaining = (nextStart ?: clock()) - clock()
+        if (remaining > 0L) waitFor(remaining)
+        currentCoroutineContext().ensureActive()
+        nextStart = clock() + intervalMillis
+        operation()
     }
 }
 

@@ -49,12 +49,13 @@ internal object FreePhotoSources {
         return when (source) {
             FreePhotoSource.OPENVERSE, FreePhotoSource.WORDPRESS -> {
                 val filters = if (source == FreePhotoSource.WORDPRESS) "source=wordpress&license=cc0" else "license=cc0,pdm,by,by-sa"
-                PhotoRequest("$OPENVERSE?q=$q&category=photograph&mature=false&unstable__include_sensitive_results=false&filter_dead=true&page_size=12&$filters")
+                // Openverse rejects requests that also supply the legacy mature flag, even when both are false.
+                PhotoRequest("$OPENVERSE?q=$q&category=photograph&unstable__include_sensitive_results=false&filter_dead=true&page_size=12&$filters")
             }
             FreePhotoSource.COMMONS -> PhotoRequest(
                 "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6" +
-                    "&gsrsearch=$q%20filetype%3Abitmap&gsrlimit=12&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=500" +
-                    "&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CAttribution",
+                    "&gsrsearch=$q&gsrlimit=12&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=500" +
+                    "&iiextmetadatalanguage=en&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl%7CAttribution",
                 headers = mapOf("User-Agent" to AGENT)
             )
             FreePhotoSource.NASA -> PhotoRequest("https://images-api.nasa.gov/search?q=$q&media_type=image&page_size=12")
@@ -63,7 +64,7 @@ internal object FreePhotoSources {
                     "&fields=id,title,image_id,is_public_domain,artist_title,artist_display&limit=12",
                 headers = mapOf("AIC-User-Agent" to AGENT)
             )
-            FreePhotoSource.LIBRARY_OF_CONGRESS -> PhotoRequest("https://www.loc.gov/photos/?fo=json&at=results&c=12&q=$q")
+            FreePhotoSource.LIBRARY_OF_CONGRESS -> PhotoRequest("https://www.loc.gov/photos/?fo=json&at=results&c=6&fa=online-format%3Aimage%7Caccess-restricted%3Afalse&q=$q")
             FreePhotoSource.TAVILY -> PhotoRequest(
                 "https://api.tavily.com/search",
                 body = buildJsonObject {
@@ -88,7 +89,7 @@ internal object FreePhotoSources {
         } ?: return emptyList()
         val hits = when (source) {
             FreePhotoSource.OPENVERSE, FreePhotoSource.WORDPRESS -> root.rows("results").mapNotNull { openverse(it, source) }
-            FreePhotoSource.COMMONS -> root.obj("query")?.rows("pages").orEmpty().sortedBy { it.field("index").toIntOrNull() ?: Int.MAX_VALUE }.mapNotNull(::commons)
+            FreePhotoSource.COMMONS -> commonsPages(root).sortedBy { it.field("index").toIntOrNull() ?: Int.MAX_VALUE }.mapNotNull(::commons)
             FreePhotoSource.NASA -> root.obj("collection")?.rows("items").orEmpty().mapNotNull(::nasa)
             FreePhotoSource.ART_INSTITUTE -> {
                 val base = root.obj("config")?.field("iiif_url")?.trimEnd('/') ?: return emptyList()
@@ -146,11 +147,17 @@ internal object FreePhotoSources {
         )
     }
 
+    // Some MediaWiki installations return a page-id map instead of the formatversion=2 array.
+    private fun commonsPages(root: JsonObject): List<JsonObject> {
+        val query = root.obj("query") ?: return emptyList()
+        return query.obj("pages")?.values?.take(24)?.filterIsInstance<JsonObject>() ?: query.rows("pages")
+    }
+
     private fun commons(row: JsonObject): PhotoHit? {
         val info = row.rows("imageinfo").firstOrNull() ?: return null
         if (info.field("mime") !in setOf("image/jpeg", "image/png", "image/webp")) return null
         val thumb = pinned(info.field("thumburl"), commonsImages) ?: return null
-        val page = https(info.field("descriptionurl"), setOf("commons.wikimedia.org")) ?: return null
+        val page = pinned(info.field("descriptionurl"), setOf("commons.wikimedia.org")) ?: return null
         val meta = info.obj("extmetadata") ?: return null
         fun field(name: String) = meta.obj(name)?.field("value").orEmpty()
         val label = clean(field("LicenseShortName")).ifBlank { return null }
@@ -179,7 +186,7 @@ internal object FreePhotoSources {
         val source = FreePhotoSource.ART_INSTITUTE.label
         val page = "https://www.artic.edu/artworks/$id"
         val creator = clean(row.field("artist_title")).ifEmpty { clean(row.field("artist_display").substringBefore('\n')) }
-        return PhotoHit(clean(row.field("title")), "$base/$image/full/843,/0/default.jpg", page, creator.ifEmpty { source }, "Public domain", page, source)
+        return PhotoHit(clean(row.field("title")), "$base/$image/full/600,/0/default.jpg", page, creator.ifEmpty { source }, "Public domain", page, source)
     }
 
     private fun library(row: JsonObject): PhotoHit? {

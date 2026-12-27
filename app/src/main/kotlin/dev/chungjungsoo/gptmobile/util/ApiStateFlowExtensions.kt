@@ -800,7 +800,7 @@ private class StreamingMessageBuffer(
 
     fun appendFailure(message: String, attachToTypedFailure: Boolean, errorCode: String? = null, details: kotlinx.serialization.json.JsonObject? = null) {
         flushTimelineText()
-        val failure = if (errorCode != null && errorCode in setOf("PHOTO_SEARCH_UNAVAILABLE", "PHOTO_SUBJECT_REQUIRED", "PHOTO_RESULTS_EMPTY", "PHOTO_SEARCH_MODE_UNSUPPORTED")) {
+        val failure = if (errorCode != null && errorCode in setOf("PHOTO_PREVIEW_DENIED", "PHOTO_SOURCE_LIMITED", "PHOTO_SEARCH_UNAVAILABLE", "PHOTO_SUBJECT_REQUIRED", "PHOTO_RESULTS_EMPTY", "PHOTO_SEARCH_MODE_UNSUPPORTED")) {
             dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord(errorCode, retryAllowed = errorCode == "PHOTO_RESULTS_EMPTY")
         } else {
             dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.fromProvider(message, errorCode, details)

@@ -131,6 +131,8 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     val transport = resolver.freePhotoTransport(::permitted)
     if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, transport::search, transport::preview, tools?.voiceResponsePolicy?.let { it.targetLanguageTag ?: "en" })) {
         if (!permitted()) return stop(denied)
+        if (transport.accessDenied) return stop("The source declined access to these previews. Try a different photo source.", "PHOTO_PREVIEW_DENIED")
+        if (transport.rateLimitEncountered) return stop("A photo source is temporarily limiting requests. Wait before trying again or choose another source.", "PHOTO_SOURCE_LIMITED")
         return stop("No pictures were available from the allowed free sources. Try a shorter subject or retry later.", "PHOTO_RESULTS_EMPTY")
     }
     return true

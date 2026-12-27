@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1a852cd967e0f33bf4a7328262cc00f4e501a96b74763762a6362f563592eed1",
+  "source_digest": "b74dda99b37090af4e5e270b79f083dfd2bc2b447a37462cec45bc1671d4d2bc",
   "file_count": 4630,
-  "indexed_line_count": 827578,
+  "indexed_line_count": 827587,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 946,
-      "indexed_line_count": 180047
+      "indexed_line_count": 180053
     },
     {
       "id": "accessibility_and_localization",
@@ -97,7 +97,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 89,
-      "indexed_line_count": 12614
+      "indexed_line_count": 12617
     },
     {
       "id": "models_and_profiles",
@@ -15501,8 +15501,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchPlan.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "fd2554df137cd87164de9d1a27f31674a6be7f1564432863f82af22b5bc3299e",
-      "indexed_lines": 45
+      "sha256": "6dc209c01efa084d287e8ed0e52cc466b4349051d1a51f3010b9b3f7cf39f548",
+      "indexed_lines": 48
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterAdvancedOptions.kt",
@@ -23873,8 +23873,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchModeComposer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2f28510104eeed44bf909d61a88a6b9edf375881d76110a32e5d451386cc7985",
-      "indexed_lines": 464
+      "sha256": "1033c0b902541b871c4c90ef0060190172cf190129b5997786bdc2fe3bc78e9f",
+      "indexed_lines": 470
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchOutput.kt",

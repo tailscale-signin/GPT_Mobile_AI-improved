@@ -68,6 +68,27 @@ class BatchPlanTest {
     }
 
     @Test
+    fun duplicateReceiptStopsBeforeOverwritingOriginalsOrSendingMoreParts() {
+        val attempted = mutableListOf<String>()
+        val accepted = mutableListOf<String>()
+        var pending = draft
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                dispatchBatchPlan(review.copy(jobs = 3), draft, 1, send = { part ->
+                    attempted += part
+                    BatchMeta("same-id", "validating")
+                }, accepted = { _, part, remaining ->
+                    accepted += part
+                    pending = remaining
+                })
+            }
+        }
+        assertEquals(listOf(" alpha ", "beta"), attempted)
+        assertEquals(listOf(" alpha "), accepted)
+        assertEquals("beta\nthird", pending)
+    }
+
+    @Test
     fun changedPlanAndOverflowCannotDispatch() {
         var calls = 0
         for (invalid in listOf(review.copy(jobs = 1), review.copy(level = 6), review.copy(level = -1))) {

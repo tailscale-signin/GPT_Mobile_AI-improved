@@ -30,9 +30,12 @@ internal suspend fun dispatchBatchPlan(
 ) {
     val parts = batchParts(text, limit)
     require(parts.isNotEmpty() && parts.size == review.jobs && review.level in 0..5)
+    val acceptedIds = hashSetOf<String>()
     for ((index, part) in parts.withIndex()) {
         val receipt = send(part)
         check(receipt.id.isNotBlank() && receipt.status !in setOf("", "unknown"))
+        // A repeated receipt cannot establish that a second billable job was accepted.
+        check(acceptedIds.add(receipt.id)) { "Duplicate batch receipt." }
         accepted(receipt, part, parts.drop(index + 1).joinToString("\n"))
     }
 }

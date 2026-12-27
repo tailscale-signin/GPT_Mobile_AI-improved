@@ -222,7 +222,13 @@ internal fun BatchModeComposer(state: OpenRouterWorkspaceState, vm: OpenRouterSe
                 item {
                     if (!state.batchLoading) {
                         BatchAssist(
-                            prompts, effectiveLevel, { level = it }, models, selected, stage, { selectedId = it.id },
+                            prompts,
+                            effectiveLevel,
+                            { level = it },
+                            models,
+                            selected,
+                            stage,
+                            { selectedId = it.id },
                             ultraEnabled = features?.ultraIntelligenceEnabled == true,
                             restore = { value, model, effort -> propose(PendingBatchDraft(value, model, effort)) }
                         )

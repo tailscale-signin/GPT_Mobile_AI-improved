@@ -1,32 +1,24 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
@@ -36,7 +28,6 @@ import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioStage
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
-import dev.chungjungsoo.gptmobile.studio.mesh.meshViews
 
 /** Only completed outputs from the active public Image Studio journal are eligible. */
 internal fun tripoImages(jobs: List<StudioJob>): List<StudioImage> = jobs.asSequence()
@@ -92,39 +83,6 @@ internal fun TripoSelectionBar(selected: List<StudioImage>, review: () -> Unit, 
                 Text("Review in Tripo · ${selected.size}/4")
             }
             TextButton(onClick = cancel) { Text("Cancel") }
-        }
-    }
-}
-
-@Composable
-internal fun TripoReferenceStrip(session: MeshSession, form: MeshDraft, images: List<StudioImage>) {
-    val paths = form.photos.map { it.path }
-    val choices = remember(images, paths) { images.filterNot { it.path in paths } }
-    if (choices.isEmpty() || paths.size >= meshViews.size) return
-    var expanded by remember { mutableStateOf(false) }
-    val label = form.viewOrder[paths.size]
-    OutlinedButton(
-        onClick = { expanded = !expanded },
-        modifier = Modifier.fillMaxWidth().testTag("tripo.studio"),
-        enabled = !session.busy
-    ) {
-        Text(if (expanded) "Hide Image Studio" else "Choose from Image Studio")
-    }
-    if (expanded) {
-        Text("Add a ${label.lowercase()} view. You can change the angle below.", style = MaterialTheme.typography.bodySmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(choices, key = { it.id }) { image ->
-                Box(
-                    Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).testTag("tripo.add." + image.id)
-                        .clickable(enabled = !session.busy, onClickLabel = "Add $label view") {
-                            if (session.tripoAvailable && session.tripoSelected && session.draft == form && !session.busy) {
-                                session.draft = form.copy(photos = form.photos + MeshInput(path = image.path))
-                            }
-                        }
-                ) {
-                    StudioPreview(image.path, image.request.prompt, Modifier.matchParentSize(), edge = 300, scale = ContentScale.Crop)
-                }
-            }
         }
     }
 }

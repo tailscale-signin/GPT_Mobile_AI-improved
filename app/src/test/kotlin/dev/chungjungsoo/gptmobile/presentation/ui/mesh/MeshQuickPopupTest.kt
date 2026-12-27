@@ -70,6 +70,7 @@ class MeshQuickPopupTest {
     private val probes = mutableListOf<Boolean>()
     private var paused = 0
     private var jobs = 0
+    private var submitted: List<MeshInput>? = null
     private var tripoRevision: String? = null
     private var tripoReads = 0
     private var resumeError: String? = null
@@ -90,7 +91,10 @@ class MeshQuickPopupTest {
                 if (blocked && cloud) throw MeshCloudBlocked(setOf(MeshCloudRestriction.ZERO_RETENTION))
                 listOf(MeshEngine("profile", "example.invalid", "Example", cloud, listOf("generate"), "1.4", "1.3", pbr = true))
             },
-            { _, _ -> jobs++ },
+            { _, inputs ->
+                submitted = inputs
+                jobs++
+            },
             {},
             { resumeError?.let { error(it) } },
             {
@@ -206,7 +210,7 @@ class MeshQuickPopupTest {
         compose.onNodeWithText("Create").performClick()
         compose.runOnIdle { assertEquals(reviewed, session.draft) }
         compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
-        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("mesh.close").performClick()
         compose.runOnIdle { session.show() }
         compose.onNodeWithText("Create").performClick()
         compose.runOnIdle { assertEquals("", session.draft?.text) }
@@ -325,6 +329,7 @@ class MeshQuickPopupTest {
         tap("review")
         assertFalse(session.cloudEnabled)
         compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.review").performClick()
         compose.onNodeWithTag("mesh.tripo").performScrollTo().performClick()
         compose.onNodeWithTag("mesh.tripo.replace").performScrollTo().performClick()
         compose.onNodeWithTag("mesh.submit").assertIsNotEnabled()
@@ -411,5 +416,65 @@ class MeshQuickPopupTest {
         compose.runOnIdle { assertEquals("A brass camera", session.draft?.text) }
         assertTrue(probes.isEmpty())
         assertEquals(0, jobs)
+    }
+
+    @Test
+    fun viewportKeepsSourceSelectionSeparateFromConsent() {
+        mount()
+        tap("review")
+        compose.onNodeWithTag("mesh.create.viewport").assertExists()
+        compose.onNodeWithTag("mesh.mode.IMAGE").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.review").assertIsNotEnabled()
+        compose.onNodeWithTag("mesh.prompt").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.view.Front").assertExists()
+        compose.onNodeWithTag("mesh.mode.MULTI").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.step.0").assertIsSelected()
+        compose.onNodeWithTag("mesh.next").performClick()
+        compose.onNodeWithTag("mesh.step.2").assertIsNotEnabled()
+        compose.onNodeWithTag("mesh.next").performClick()
+        compose.onNodeWithTag("mesh.guided.mode").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.mode.TEXT").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.mode.TEXT").assertIsSelected()
+        compose.runOnIdle { assertEquals("A brass camera", session.draft?.text) }
+        compose.onNodeWithTag("mesh.idea").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.providers").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.cloud").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.review").performClick()
+        compose.onNodeWithTag("mesh.submit").assertIsEnabled()
+        assertEquals(0, jobs)
+        compose.onNodeWithTag("mesh.submit").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, jobs)
+            assertEquals(emptyList<MeshInput>(), submitted)
+        }
+    }
+
+    @Test
+    fun incomingMultiViewShowsSettingsAndReviewBeforeTripoReceivesOnlyTheApprovedViews() {
+        mount()
+        tap("review")
+        val views = listOf(MeshInput(path = "front.png"), MeshInput(path = "back.png"))
+        compose.runOnIdle {
+            session.dismiss()
+            tripoRevision = "fixture"
+            session.review(MeshDraft(photos = views), MeshReview.TRIPO)
+        }
+        compose.onNodeWithTag("mesh.step.0").assertIsSelected()
+        compose.onNodeWithTag("mesh.next").performClick()
+        compose.onNodeWithTag("mesh.preset.BALANCED").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.review").performClick()
+        compose.onNodeWithTag("mesh.step.2").assertIsSelected()
+        compose.onNodeWithTag("mesh.tripo.terms").assertExists()
+        compose.runOnIdle {
+            assertEquals(0, jobs)
+            assertEquals(20000, session.draft?.options?.faces)
+        }
+        compose.onNodeWithTag("mesh.submit").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, jobs)
+            assertEquals(views, submitted)
+        }
     }
 }

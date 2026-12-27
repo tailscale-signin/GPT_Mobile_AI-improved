@@ -1,21 +1,18 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -26,69 +23,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
-import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
-import dev.chungjungsoo.gptmobile.studio.mesh.TRIPO_CREDITS
 import dev.chungjungsoo.gptmobile.studio.mesh.selectedTripoViews
-
-@Composable
-internal fun TripoPlan(form: MeshDraft, editable: Boolean, update: (MeshOptions) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val count = form.photos.size
-    val mode = when (count) {
-        0 -> "Text to 3D"
-        1 -> "Image to 3D"
-        else -> "Multi-view to 3D"
-    }
-    Column(
-        Modifier.fillMaxWidth().background(
-            Brush.linearGradient(listOf(colors.secondaryContainer, colors.surfaceContainerLow)),
-            RoundedCornerShape(22.dp)
-        ).padding(16.dp).testTag("tripo.plan"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("GLB   /   $TRIPO_CREDITS CREDITS", color = colors.primary, style = MaterialTheme.typography.labelMedium)
-                Text(mode, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
-            }
-            val level = when {
-                form.options.faces >= 100000 -> 3
-                form.options.faces >= 20000 -> 2
-                form.options.faces >= 10000 -> 1
-                else -> 0
-            }
-            MeshDetailGlyph(level, Modifier.size(64.dp))
-        }
-        Text(
-            when (count) {
-                0 -> "Describe one object or add a front view."
-                1 -> "Add another angle for a multi-view model."
-                else -> "Use the same object in every view. Check each camera angle before sending."
-            },
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (preset in MeshPreset.entries) {
-                FilterChip(
-                    selected = form.options.faces == preset.faces,
-                    onClick = { update(form.options.copy(faces = preset.faces)) },
-                    label = { Text("${preset.label} · ${preset.faces / 1000}k") },
-                    enabled = editable,
-                    modifier = Modifier.testTag("mesh.preset." + preset.name)
-                )
-            }
-        }
-    }
-}
 
 /** This card displays the durable job. Composing or expanding it never submits a request. */
 @Composable

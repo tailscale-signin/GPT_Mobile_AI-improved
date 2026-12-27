@@ -199,6 +199,12 @@ internal class MeshStageScenario(
 
     fun run(rule: ComposeTestRule, privateChat: Boolean) = with(rule) {
         fun click(tag: String) = onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
+        fun review() {
+            // Navigation is pinned below the scrollable controls. Opening it must not submit a job.
+            onNodeWithTag("mesh.submit").assertDoesNotExist()
+            onNodeWithTag("mesh.review").assertIsDisplayed().assertIsEnabled().performClick()
+            onNodeWithTag("mesh.submit").assertDoesNotExist()
+        }
         fun choosePreset(tag: String) {
             val preset = onNodeWithTag("mesh.preset.$tag")
             preset.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
@@ -250,6 +256,9 @@ internal class MeshStageScenario(
             return@with
         }
         requireNotNull(draft)
+        review()
+        assertEquals(0, probes)
+        assertEquals(0, tripoChecks)
         click("mesh.cloud")
         settled()
         onNodeWithTag("mesh.privacy").assertExists()
@@ -273,9 +282,32 @@ internal class MeshStageScenario(
         val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(0xff44aacc.toInt())
         photo.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        val second = File(root, "camera-back.png")
+        bitmap.eraseColor(0xff442233.toInt())
+        second.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         bitmap.recycle()
         val reference = draft.copy(photos = listOf(MeshInput(path = photo.path)))
+        val multi = reference.copy(photos = reference.photos + MeshInput(path = second.path))
+        val previousProbes = probes
+        runOnIdle { session.show(multi) }
+        onNodeWithTag("mesh.step.0").assertIsSelected()
+        onNodeWithTag("mesh.view.Front").assertExists()
+        onNodeWithTag("mesh.view.Back").assertExists()
+        onNodeWithTag("mesh.next").assertIsDisplayed().assertIsEnabled().performClick()
+        onNodeWithTag("mesh.step.1").assertIsSelected()
+        onNodeWithTag("mesh.plan").assertExists()
+        review()
+        onNodeWithTag("mesh.step.2").assertIsSelected()
+        onNodeWithTag("mesh.tripo").assertExists()
+        onNodeWithTag("mesh.cloud").assertExists()
+        assertEquals(multi, session.draft)
+        assertEquals(previousProbes, probes)
+        assertEquals(0, tripoChecks)
+        assertEquals(listOf("cloud"), operations)
+        onNodeWithTag("mesh.close").assertIsEnabled().performClick()
+        onNodeWithTag("mesh.studio").assertDoesNotExist()
         runOnIdle { session.show(reference) }
+        review()
         click("mesh.cloud")
         settled()
         // Tightening privacy after reviewing a price must leave the reference in the draft.
@@ -321,6 +353,7 @@ internal class MeshStageScenario(
         assertEquals(0, tripoChecks)
 
         runOnIdle { session.show(draft) }
+        review()
         click("mesh.tripo")
         settled()
         onNodeWithTag("mesh.tripo.terms").assertExists()

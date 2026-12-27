@@ -553,7 +553,7 @@ private fun BoxScope.MeshDivider(position: MutableFloatState) {
 // Project the positive X, Y and Z axes with the model's X-tilt × Y-yaw transform.
 // Android screen coordinates increase downwards, unlike the GL viewport.
 @Composable
-private fun MeshAxes(yaw: Float, tilt: Float) {
+internal fun MeshAxes(yaw: Float, tilt: Float) {
     Canvas(Modifier.size(48.dp)) {
         drawCircle(Color.Black.copy(alpha = .62f))
         val y = Math.toRadians(yaw.toDouble())

@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal enum class MeshPage { SOURCE, SETTINGS, REVIEW }
+
 internal enum class MeshReview { STUDIO, GATEWAY, OPENROUTER, TRIPO }
 
 /** A queued cloud record uses its full title as the approved prompt. Edit metadata only. */
@@ -120,6 +122,7 @@ internal class MeshSession(
     }
     var pendingGatewayCheck by mutableStateOf(false)
         private set
+    var page by mutableStateOf(MeshPage.SOURCE)
     var draft by mutableStateOf<MeshDraft?>(null)
 
     // Only while this dialog is open. Keep no authorization, engine or ready-to-send request.
@@ -252,7 +255,10 @@ internal class MeshSession(
             if (!privateMode) error = "Enable Tripo 3D in Plugins & Tools to review this request."
             return
         }
-        show(form?.copy(options = composerOptions))
+        show((form ?: MeshDraft()).copy(options = composerOptions))
+        if (target != MeshReview.STUDIO && draft?.mode != MeshSource.MULTI && draft?.sourceReady == true) {
+            page = MeshPage.REVIEW
+        }
         reviewConnection(target)
     }
 
@@ -297,6 +303,7 @@ internal class MeshSession(
         cloudNotice = null
         remote = null
         testId = null
+        page = MeshPage.SOURCE
         draft = form?.takeUnless { privateMode || !generationEnabled }
         detail = id
         engines = emptyList()

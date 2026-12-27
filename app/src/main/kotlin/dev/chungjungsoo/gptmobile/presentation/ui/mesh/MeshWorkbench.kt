@@ -1,10 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,32 +14,29 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.meshExtensions
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
-
-private val seaGlass = Color(0xFF90EBDD)
-private val slate = Color(0xFFBDD2DF)
 
 internal fun MeshOptions.outputSummary(operation: String, cloud: Boolean): String {
     val count = if (faces % 1000 == 0) "${faces / 1000}K" else faces.toString()
@@ -56,88 +51,67 @@ internal fun MeshOptions.outputSummary(operation: String, cloud: Boolean): Strin
 }
 
 @Composable
-internal fun MeshPlan(form: MeshDraft, engine: MeshEngine?, enabled: Boolean, onChange: (MeshOptions) -> Unit) {
+internal fun MeshPlan(
+    form: MeshDraft,
+    engine: MeshEngine?,
+    enabled: Boolean,
+    onSettings: (() -> Unit)? = null,
+    onChange: (MeshOptions) -> Unit
+) {
     val op = form.operation
-    val cloud = engine?.cloud == true
+    val colors = MaterialTheme.colorScheme
     val presets = MeshPreset.entries.mapNotNull { preset -> preset.applyTo(form, engine)?.let { preset to it } }
-    val output = meshExtensions.getValue(op).uppercase()
-    val source = when {
-        op != "generate" -> "GLB"
-        form.photos.isEmpty() -> "TEXT"
-        form.photos.size == 1 -> "1 PHOTO"
-        else -> "${form.photos.size} PHOTOS"
-    }
-    val panel = RoundedCornerShape(22.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(panel)
-            .background(Brush.linearGradient(listOf(Color(0xFF123A40), Color(0xFF0A1827), Color(0xFF131D36))))
-            .border(1.dp, seaGlass.copy(alpha = .24f), panel).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("$source  →  $output", color = seaGlass, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
-                Text(meshOps.getValue(op), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                val caption = if (op == "generate") {
-                    if (cloud) "Target face count" else "Target faces and PC texture size"
-                } else {
-                    form.source?.title.orEmpty()
-                }
-                Text(caption, color = slate, style = MaterialTheme.typography.bodySmall)
-            }
-            Box(Modifier.size(70.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.matchParentSize()) {
-                    val tint = seaGlass.copy(alpha = .16f)
-                    for (index in 0..6) {
-                        val p = size.width * index / 6
-                        drawLine(tint, Offset(p, 0f), Offset(p, size.height))
-                        drawLine(tint, Offset(0f, p), Offset(size.width, p))
-                    }
-                }
-                when (op) {
-                    "generate", "lod", "remesh" -> MeshDetailGlyph(
+    val generate = op == "generate"
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (generate) "Mesh detail" else meshOps.getValue(op),
+                Modifier.weight(1f),
+                style = if (generate) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            if (onSettings != null) {
+                TextButton(onClick = onSettings, enabled = enabled, modifier = Modifier.testTag("mesh.output.settings")) {
+                    Text(
                         when {
-                            form.options.faces < 10000 -> 0
-                            form.options.faces < 50000 -> 1
-                            form.options.faces < 100000 -> 2
-                            else -> 3
-                        },
-                        Modifier.matchParentSize()
+                            engine?.cloud == false -> "${form.options.texture} px"
+                            engine == null || engine.pbr -> if (form.options.pbr) "PBR on" else "PBR off"
+                            else -> "Settings"
+                        }
                     )
-                    "render", "turntable" -> Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(42.dp), tint = seaGlass)
-                    else -> Icon(Icons.Rounded.Layers, null, Modifier.size(42.dp), tint = seaGlass)
+                    Icon(Icons.Rounded.Tune, "Output settings", Modifier.padding(start = 6.dp).size(18.dp))
                 }
             }
         }
+        if (!generate) Text(form.source?.title.orEmpty(), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         if (presets.isNotEmpty()) {
             BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-                // Keep one scroll axis. A narrow row of chips can hide the selected quality.
-                val stacked = maxWidth / LocalDensity.current.fontScale < 290.dp
+                val stacked = maxWidth / LocalDensity.current.fontScale < 302.dp
+                val showGlyph = stacked || maxWidth / LocalDensity.current.fontScale >= 348.dp
 
                 @Composable
                 fun quality(preset: MeshPreset, target: MeshOptions, modifier: Modifier) {
-                    val selected = target == form.options
-                    val ink = if (selected) Color(0xFF052328) else Color.White
-                    val option = modifier.clip(RoundedCornerShape(14.dp))
-                        .background(if (selected) seaGlass else Color.White.copy(alpha = .10f))
-                        .testTag("mesh.preset." + preset.name)
-                        .selectable(selected, enabled, Role.RadioButton) { onChange(target) }
-                        .heightIn(min = 52.dp).padding(8.dp)
+                    val selected = if (generate) target.faces == form.options.faces else target == form.options
+                    val ink = if (selected) colors.primary else colors.onSurface
+                    val shape = RoundedCornerShape(14.dp)
                     val size = when (op) {
                         "generate", "lod", "remesh" -> "${target.faces / 1000}K"
                         "turntable" -> "${target.frames} frames"
                         else -> "${target.texture} px"
                     }
-                    if (stacked) {
-                        Row(option, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(15.dp), tint = ink)
-                            Text(preset.label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text(size, color = ink, style = MaterialTheme.typography.labelSmall)
-                        }
-                    } else {
-                        Column(option, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(preset.label, color = ink, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text(size, color = ink, style = MaterialTheme.typography.labelSmall)
+                    Row(
+                        modifier.clip(shape).background(if (selected) colors.primary.copy(alpha = .12f) else colors.surfaceContainer)
+                            .border(1.dp, if (selected) ink else colors.outlineVariant, shape)
+                            .testTag("mesh.preset." + preset.name)
+                            .selectable(selected, enabled, Role.RadioButton) { onChange(target) }
+                            .heightIn(min = 58.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (generate && showGlyph) MeshDetailGlyph(preset.ordinal, Modifier.size(27.dp))
+                        Column(horizontalAlignment = if (showGlyph && generate) Alignment.Start else Alignment.CenterHorizontally) {
+                            Text(preset.label, color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(size, color = if (selected) ink else colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -151,9 +125,48 @@ internal fun MeshPlan(form: MeshDraft, engine: MeshEngine?, enabled: Boolean, on
                     }
                 }
             }
-            Text(form.options.outputSummary(op, cloud), Modifier.testTag("mesh.plan"), color = seaGlass, style = MaterialTheme.typography.labelLarge)
-        } else if (op == "generate") {
-            Text(form.options.outputSummary(op, cloud), Modifier.testTag("mesh.plan"), color = seaGlass)
+        }
+        if (onSettings == null || presets.none { it.second.faces == form.options.faces }) {
+            Text(form.options.outputSummary(op, engine?.cloud == true), Modifier.testTag("mesh.plan"), color = colors.primary, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+internal fun MeshProviderRow(session: MeshSession, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val engine = session.engine
+    val paid = session.cloudEnabled || session.tripoSelected
+    val label = when {
+        session.checking -> "Checking…"
+        session.tripoSelected -> "Tripo · H3.5"
+        engine?.cloud == true -> "OpenRouter"
+        engine != null -> engine.name
+        else -> "Choose provider"
+    }
+    Surface(
+        onClick = onClick,
+        enabled = !session.busy,
+        modifier = Modifier.fillMaxWidth().testTag("mesh.providers"),
+        color = colors.surfaceContainer,
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            Modifier.heightIn(min = 54.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(if (paid || engine == null) Icons.Rounded.Cloud else Icons.Rounded.Computer, null, Modifier.size(20.dp), tint = colors.primary)
+            Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            if (engine != null || paid) {
+                Text(
+                    if (paid) "Paid" else "Local",
+                    Modifier.background(colors.primary.copy(alpha = .12f), RoundedCornerShape(10.dp)).padding(8.dp, 3.dp),
+                    color = colors.primary,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            Icon(Icons.Rounded.ExpandMore, "Choose processing provider")
         }
     }
 }

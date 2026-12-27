@@ -7,6 +7,7 @@ import android.opengl.GLES30 as GL
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import androidx.compose.ui.graphics.Color
 import dev.chungjungsoo.gptmobile.studio.mesh.GLB_VERTEX_FLOATS
 import dev.chungjungsoo.gptmobile.studio.mesh.GlbPreviewLayout
 import dev.chungjungsoo.gptmobile.studio.mesh.GlbScene
@@ -90,6 +91,9 @@ internal suspend fun prepareMeshPreview(file: File): MeshPreview {
 internal class MeshViewerRenderer(private val preview: MeshPreview, private val failed: () -> Unit) : GLSurfaceView.Renderer {
     @Volatile
     var camera = MeshCamera()
+
+    var wireColor = Color(.43f, .93f, .86f)
+    var hideOccludedEdges = false
 
     private val scene = preview.scene
     private val transform = FloatArray(16)
@@ -202,6 +206,15 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
         if (view.split != null) GL.glEnable(GL.GL_SCISSOR_TEST)
         view.forEachPass(viewportWidth) { shading, left, width ->
             if (view.split != null) GL.glScissor(left, 0, width, viewportHeight)
+            if (hideOccludedEdges && shading == MeshShading.Wireframe) {
+                // Only the solid sample opts in. Keep hidden edges visible for imported model inspection.
+                GL.glColorMask(false, false, false, false)
+                GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
+                GL.glPolygonOffset(1f, 1f)
+                drawScene(MeshShading.Clay)
+                GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
+                GL.glColorMask(true, true, true, true)
+            }
             drawScene(shading)
         }
         if (view.split != null) GL.glDisable(GL.GL_SCISSOR_TEST)
@@ -214,6 +227,7 @@ internal class MeshViewerRenderer(private val preview: MeshPreview, private val 
     private fun drawScene(shading: MeshShading) {
         GL.glUniform1i(location("mode"), shading.code)
         val wire = shading == MeshShading.Wireframe
+        if (wire) GL.glUniform3f(location("wireColor"), wireColor.red, wireColor.green, wireColor.blue)
         val materials = !wire && shading != MeshShading.Clay
         for (i in preview.layout.drawOrder(transform, materials)) {
             val part = parts[i]
@@ -287,7 +301,7 @@ private const val MESH_FRAGMENT = """#version 300 es
 precision highp float;
 uniform sampler2D baseMap, mrMap, normalMap, aoMap, emissiveMap;
 uniform vec4 baseFactor, pbr;
-uniform vec3 emissiveFactor, key;
+uniform vec3 emissiveFactor, key, wireColor;
 uniform float threshold;
 uniform bool hasNormals, unlit, hasUv;
 uniform int mode;
@@ -312,7 +326,7 @@ vec3 normalAt(vec3 dx, vec3 dy, vec3 n) {
 
 void main() {
     if (mode == 2) {
-        result = vec4(.43, .93, .86, 1.);
+        result = vec4(wireColor, 1.);
         return;
     }
     vec3 dx = dFdx(point);

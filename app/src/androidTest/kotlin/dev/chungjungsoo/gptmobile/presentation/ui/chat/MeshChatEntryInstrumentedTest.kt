@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -43,6 +44,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.presentation.StartupDependencies
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceChatDestinations
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageControls
@@ -222,13 +224,29 @@ class MeshChatEntryInstrumentedTest {
         attach.assertIsEnabled().performClick()
         compose.onNodeWithText("3D Studio Alpha").performClick()
         checkWorkspace()
-        compose.onNodeWithTag("mesh.import").performScrollTo().assertIsDisplayed()
+        // The private library pins import at the bottom. Create keeps it in a scrollable tab row.
+        val importAction = compose.onNodeWithTag("mesh.import")
+        if (!privateChat) importAction.performScrollTo()
+        importAction.assertIsDisplayed().assertIsEnabled()
+        if (privateChat) {
+            compose.onNodeWithTag("mesh.review").assertDoesNotExist()
+            compose.onNodeWithTag("mesh.gallery").assertIsDisplayed()
+        } else {
+            compose.onNodeWithTag("mesh.prompt").assertExists()
+            compose.onNodeWithTag("mesh.review").assertIsNotEnabled()
+        }
         compose.runOnIdle {
             assertEquals(mode, model.chatRoom.value.conversationMode)
             assertEquals(profiles.map { it.uid }, model.activePlatformUids.value)
             assertEquals(type == NewChatType.GITHUB, model.chatToolConfig.value.github != null)
             assertEquals(type == NewChatType.RESEARCH, model.chatToolConfig.value.research?.researchToggle == true)
-            assertNull(mesh.draft)
+            if (privateChat) {
+                assertNull(mesh.draft)
+            } else {
+                assertEquals(MeshDraft(options = mesh.composerOptions), mesh.draft)
+                assertNull(mesh.engine)
+                assertFalse(mesh.cloudEnabled)
+            }
         }
         checkpoint("Studio opened")
         inspectImportedModel(model, mesh, privateChat)
@@ -404,7 +422,7 @@ class MeshChatEntryInstrumentedTest {
     private fun withinStudio(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag("mesh.studio")))
 
     private fun closeStudio() {
-        withinStudio("Close").performClick()
+        compose.onNodeWithTag("mesh.close").assertIsDisplayed().assertIsEnabled().performClick()
         compose.onNodeWithTag("mesh.studio").assertDoesNotExist()
     }
 
@@ -417,6 +435,8 @@ class MeshChatEntryInstrumentedTest {
             compose.onNodeWithText("On-device viewing only", substring = true).assertExists()
         } else {
             withinStudio(prompt).assertExists()
+            compose.onNodeWithTag("mesh.review").assertIsDisplayed().assertIsEnabled().performClick()
+            compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
             compose.onNodeWithTag("mesh.gateway").assertExists()
             compose.onNodeWithTag("mesh.cloud").assertExists()
             compose.onNodeWithTag("mesh.tripo").assertExists()

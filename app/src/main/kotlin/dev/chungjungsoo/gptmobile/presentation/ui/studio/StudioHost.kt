@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.studio.StudioJob
@@ -48,19 +49,22 @@ internal fun StudioEntry(home: Boolean) {
     LaunchedEffect(mesh) { mesh.bind(false) }
     LaunchedEffect(mesh, defaults) { mesh.applyDefaults(defaults) }
     val models by mesh.records.collectAsStateWithLifecycle()
+    fun openStudio() {
+        if (defaults.meshEnabled) mesh.review(null, MeshReview.STUDIO) else mesh.show()
+    }
     if (home && (defaults.meshEnabled || models.isNotEmpty())) {
-        IconButton(onClick = { mesh.show() }, modifier = Modifier.testTag("mesh.open")) {
+        IconButton(onClick = ::openStudio, modifier = Modifier.testTag("mesh.open")) {
             Icon(Icons.Rounded.ViewInAr, if (defaults.meshEnabled) "3D Studio" else "Saved models", tint = MaterialTheme.colorScheme.primary)
         }
     } else if (!home && defaults.meshEnabled) {
-        OutlinedButton(onClick = { mesh.show() }, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio") }
+        OutlinedButton(onClick = ::openStudio, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio") }
     }
     val session = hiltViewModel<StudioSession>(key = if (home) "studio-home" else "studio-market")
     val jobs by session.jobs.collectAsStateWithLifecycle()
-    if (session.sheet != null || mesh.tripoSelected) {
+    if (session.sheet != null || mesh.draft != null) {
         LaunchedEffect(session) { session.bind(false) }
     }
-    val tripo = rememberTripoImages(session, mesh, jobs, defaults.meshEnabled && (session.sheet != null || mesh.tripoSelected))
+    val tripo = rememberTripoImages(session, mesh, jobs, defaults.meshEnabled && (session.sheet != null || mesh.draft != null))
     val concept: ((String) -> Unit)? = if (defaults.imageEnabled) {
         { description ->
             session.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))

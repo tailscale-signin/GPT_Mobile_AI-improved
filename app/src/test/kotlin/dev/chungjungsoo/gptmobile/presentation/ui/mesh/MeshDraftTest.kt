@@ -151,4 +151,27 @@ class MeshDraftTest {
         assertEquals(listOf(export), rows.filter(MeshShelf.EXPORTS::includes))
         assertEquals(listOf(pending, paused, failed), rows.filter(MeshShelf.JOBS::includes))
     }
+
+    @Test
+    fun switchingSourcesNeverIncludesHiddenViewsOrSubmitsAnEmptySelection() {
+        val front = MeshInput(path = "front.png")
+        val back = MeshInput(path = "back.png")
+        val draft = MeshDraft(text = "Camera", photos = listOf(front, back), photoName = "Local name").assignView(1, "Right")
+        assertEquals(MeshSource.MULTI, draft.mode)
+        val single = draft.switchSource(MeshSource.IMAGE)
+        assertEquals(listOf(front), single.photos)
+        assertTrue(single.canSubmit(pc))
+        assertEquals(1, single.proposal(pc, 0).refs)
+        val text = single.switchSource(MeshSource.TEXT)
+        assertTrue(text.photos.isEmpty())
+        assertEquals("Camera", text.proposal(paid, 0).title)
+        assertEquals(0, text.proposal(paid, 0).refs)
+        val restored = text.switchSource(MeshSource.MULTI)
+        assertEquals(draft.photos, restored.photos)
+        assertEquals(draft.viewOrder, restored.viewOrder)
+        assertEquals("Local name", restored.displayName)
+        assertFalse(restored.canSubmit(pc))
+        assertFalse(restored.removePhoto(1).canSubmit(paid))
+        assertFalse(MeshDraft("Never send").switchSource(MeshSource.IMAGE).canSubmit(paid))
+    }
 }

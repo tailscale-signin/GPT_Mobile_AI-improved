@@ -13,24 +13,33 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -40,9 +49,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -54,43 +64,75 @@ import kotlinx.coroutines.withContext
 private val panel = RoundedCornerShape(22.dp)
 
 @Composable
-internal fun MeshHeader(session: MeshSession, onImport: () -> Unit) {
+internal fun MeshHeader(session: MeshSession, onImport: () -> Unit, onSearch: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(38.dp).background(colors.primary.copy(alpha = .12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+    val creation = session.draft?.operation == "generate"
+    val guided = creation && session.draft?.mode == MeshSource.MULTI
+    val library = session.draft == null && session.detail == null
+    val editable = !session.busy
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).background(colors.primary.copy(alpha = .12f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.ViewInAr, null, tint = colors.primary)
         }
-        Column(Modifier.weight(1f)) {
-            Text(if (session.tripoSelected) "Tripo 3D" else "3D Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (session.tripoSelected) "H3.5  ·  PAID CLOUD" else "ALPHA", color = colors.primary, fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("3D Studio", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        when {
+            library -> IconButton(onClick = onSearch, modifier = Modifier.testTag("mesh.search"), enabled = editable) {
+                Icon(Icons.Rounded.Search, "Search library")
+            }
+            guided -> {
+                IconButton(onClick = onImport, enabled = editable, modifier = Modifier.testTag("mesh.import")) {
+                    Icon(Icons.Rounded.Upload, "Import GLB")
+                }
+                IconButton(onClick = { session.show() }, enabled = editable, modifier = Modifier.testTag("mesh.library")) {
+                    Icon(Icons.Rounded.GridView, "Library")
+                }
+            }
+            creation -> IconButton(
+                onClick = { session.page = if (session.page == MeshPage.SETTINGS) MeshPage.SOURCE else MeshPage.SETTINGS },
+                enabled = editable,
+                modifier = Modifier.testTag("mesh.settings")
+            ) {
+                Icon(
+                    Icons.Rounded.Tune,
+                    if (session.page == MeshPage.SETTINGS) "Back to source" else "Generation settings",
+                    tint = if (session.page == MeshPage.SETTINGS) colors.primary else colors.onSurface
+                )
+            }
         }
-        TextButton(onClick = session::dismiss, enabled = !session.busy || session.checking) { Text("Close") }
+        IconButton(onClick = session::dismiss, enabled = editable || session.checking, modifier = Modifier.testTag("mesh.close")) {
+            Icon(Icons.Rounded.Close, "Close")
+        }
     }
-    val creation = session.draft?.operation == "generate"
-    val library = session.draft == null && session.detail == null
+    if (library || guided) return
     Row(
-        Modifier.fillMaxWidth().background(colors.surfaceContainer, RoundedCornerShape(18.dp))
-            .wrapContentWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        fun color(selected: Boolean) = if (selected) colors.primary else colors.surfaceContainer
-
         @Composable
-        fun Tab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-            Button(
-                onClick,
-                modifier = modifier,
-                enabled = !session.busy,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = color(selected), contentColor = if (selected) colors.onPrimary else colors.onSurface)
-            ) { Text(label, fontWeight = FontWeight.SemiBold) }
+        fun Tab(label: String, glyph: ImageVector, selected: Boolean, tag: String, action: () -> Unit) {
+            val color = if (selected) colors.primary else colors.onSurfaceVariant
+            Column(Modifier.width(IntrinsicSize.Max).testTag(tag).selectable(selected, editable, Role.Tab, onClick = action)) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp).height(46.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(glyph, null, Modifier.size(18.dp), tint = color)
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = color, fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider(thickness = 2.dp, color = if (selected) colors.primary else Color.Transparent)
+            }
         }
-        if (session.generationEnabled && !session.privateMode) Tab("Create", creation, Modifier.testTag("mesh.create"), session::openCreation)
-        if (session.generationEnabled) Tab("Import GLB", false, Modifier.testTag("mesh.import"), onImport)
-        Tab("Library", library, Modifier.testTag("mesh.library")) { if (!library) session.show() }
+        if (session.generationEnabled && !session.privateMode) {
+            Tab("Create", Icons.Rounded.AutoAwesome, creation, "mesh.create") {
+                if (creation) session.page = MeshPage.SOURCE else session.openCreation()
+            }
+        }
+        if (session.generationEnabled) Tab("Import GLB", Icons.Rounded.Upload, false, "mesh.import", onImport)
+        Tab("Library", Icons.Rounded.GridView, false, "mesh.library") { session.show() }
     }
+    HorizontalDivider(color = colors.outlineVariant)
 }
 
 @Composable
@@ -153,19 +195,20 @@ private fun sampleImage(): Bitmap {
 @Composable
 internal fun MeshSampleCard(enabled: Boolean, onOpen: () -> Unit) {
     val art by produceState<Bitmap?>(null) { value = withContext(Dispatchers.Default) { sampleImage() } }
-    val mint = Color(0xFF90EBDD)
+    val colors = MaterialTheme.colorScheme
+    val accent = colors.primary
     Column(
         Modifier.fillMaxWidth().background(
-            Brush.linearGradient(listOf(Color(0xFF122E37), Color(0xFF091623), Color(0xFF101B31))),
+            Brush.linearGradient(listOf(colors.surfaceContainerHigh, colors.surfaceContainerLow)),
             panel
-        ).border(1.dp, mint.copy(alpha = .19f), panel).padding(18.dp)
+        ).border(1.dp, accent.copy(alpha = .19f), panel).padding(18.dp)
     ) {
-        Text("ON DEVICE  /  GLB", color = mint, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+        Text("ON DEVICE  /  GLB", color = accent, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
         Box(Modifier.fillMaxWidth().height(204.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
-                drawRect(Brush.radialGradient(listOf(mint.copy(alpha = .14f), Color.Transparent), radius = size.minDimension * .65f))
+                drawRect(Brush.radialGradient(listOf(accent.copy(alpha = .14f), Color.Transparent), radius = size.minDimension * .65f))
                 val step = 20.dp.toPx()
-                val tint = mint.copy(alpha = .10f)
+                val tint = accent.copy(alpha = .10f)
                 val floor = size.height * .83f
                 for (i in -9..9) {
                     val x = center.x + i * step
@@ -178,12 +221,12 @@ internal fun MeshSampleCard(enabled: Boolean, onOpen: () -> Unit) {
             }
             art?.let { Image(it.asImageBitmap(), "Faceted teal trefoil knot", Modifier.matchParentSize()) }
         }
-        Text("Orbit knot", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("2,016 triangles  ·  1 material", color = Color(0xFFB0C7D3), style = MaterialTheme.typography.bodyMedium)
+        Text("Orbit knot", color = colors.onSurface, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("2,016 triangles  ·  1 material", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         Button(
             onClick = onOpen,
             enabled = enabled,
-            colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = Color(0xFF052328)),
+            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onPrimary),
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp).testTag("mesh.sample"),
             shape = RoundedCornerShape(14.dp)
         ) { Text("Open sample", fontWeight = FontWeight.SemiBold) }

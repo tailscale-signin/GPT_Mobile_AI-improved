@@ -10,6 +10,8 @@ import dev.chungjungsoo.gptmobile.studio.mesh.validFor
 
 internal const val MESH_PROMPT_LIMIT = 1024
 
+internal enum class MeshSource(val label: String) { TEXT("Text"), IMAGE("Image"), MULTI("Multi-view") }
+
 internal data class MeshDraft(
     val text: String = "",
     val photos: List<MeshInput> = emptyList(),
@@ -20,9 +22,37 @@ internal data class MeshDraft(
     val original: String = "",
     // A name typed in image mode must never turn into a prompt when the last photo is removed.
     val photoName: String? = null,
-    val viewOrder: List<String> = meshViews
+    val viewOrder: List<String> = meshViews,
+    private val selectedSource: MeshSource? = null,
+    // Unused angles stay local while changing tabs. Only photos may be staged or reviewed.
+    private val parked: List<MeshInput> = emptyList()
 ) {
     val displayName: String get() = photoName ?: text.take(180)
+
+    val mode: MeshSource
+        get() = selectedSource ?: when (photos.size) {
+            0 -> MeshSource.TEXT
+            1 -> MeshSource.IMAGE
+            else -> MeshSource.MULTI
+        }
+
+    val sourceReady: Boolean
+        get() = when (mode) {
+            MeshSource.TEXT -> photos.isEmpty() && text.isNotBlank() && text.length <= MESH_PROMPT_LIMIT
+            MeshSource.IMAGE -> photos.size == 1
+            MeshSource.MULTI -> photos.size in 2..4
+        }
+
+    fun switchSource(next: MeshSource): MeshDraft {
+        if (next == mode || operation != "generate") return this
+        val inputs = photos + parked
+        val count = when (next) {
+            MeshSource.TEXT -> 0
+            MeshSource.IMAGE -> 1
+            MeshSource.MULTI -> inputs.size
+        }
+        return copy(selectedSource = next, photos = inputs.take(count), parked = inputs.drop(count))
+    }
 
     fun movePhoto(index: Int, to: Int): MeshDraft {
         if (index !in photos.indices || to !in photos.indices || index == to) return this
@@ -45,10 +75,10 @@ internal data class MeshDraft(
         if (index !in photos.indices) return this
         val next = photos.filterIndexed { i, _ -> i != index }
         // Removing the front promotes the next image. Preserve all other assignments.
-        if (next.isEmpty()) return copy(photos = next, viewOrder = meshViews)
+        if (next.isEmpty()) return copy(photos = next, viewOrder = meshViews, selectedSource = if (parked.isEmpty()) null else MeshSource.IMAGE)
         val order = viewOrder.toMutableList()
         order.add(order.removeAt(maxOf(1, index)))
-        return copy(photos = next, viewOrder = order)
+        return copy(photos = next, viewOrder = order, selectedSource = mode)
     }
 
     /** Shared by the button and the last check before creating a chat or staging a file. */
@@ -57,12 +87,12 @@ internal data class MeshDraft(
         if (operation != "generate") {
             return !target.cloud && source?.phase == "done" && source.extension == "glb" && photos.isEmpty()
         }
-        if (source != null) return false
+        if (source != null || !sourceReady) return false
         if (!target.cloud) return photos.size == 1
         if (target.price(photos.size).isBlank()) return false
         if (target.tripo && (viewOrder.size != meshViews.size || viewOrder.toSet() != meshViews.toSet() || viewOrder.first() != meshViews.first())) return false
         if (target.tripo && photos.distinct().size != photos.size) return false
-        return if (photos.isEmpty()) text.isNotBlank() && text.length <= MESH_PROMPT_LIMIT else photos.size in 1..(if (target.multi) 4 else 1)
+        return photos.size <= 1 || target.multi
     }
 
     fun proposal(target: MeshEngine, afterTurn: Int): MeshRecord {

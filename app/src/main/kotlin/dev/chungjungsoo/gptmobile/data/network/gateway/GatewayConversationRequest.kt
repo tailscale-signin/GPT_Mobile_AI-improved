@@ -206,7 +206,7 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     val payload = Json.parseToJsonElement(serialized) as? JsonObject
     check(payload != null || !config.requireGatewayConversation) { "GATEWAY_QUEUE_DURABILITY_REQUIRED: The queued request could not retain its command identity." }
     if (payload == null) return GatewayConversationRequest(serialized)
-    if (config.gatewayExclusiveLevel != null) validateGatewayPhotos(payload, config)
+    if (config.gatewayPhotoCount != 0) validateGatewayPhotos(payload, config)
     val key = config.gatewayConversationKey
     val persistent = gatewayStoresVisibleTurn(config)
     if (persistent && "model" in payload) {
@@ -270,28 +270,43 @@ private fun gatewayTextMessages(payload: JsonObject): JsonObject {
 /** Never send an image from a previous turn or quietly downgrade the current turn to text. */
 private fun validateGatewayPhotos(payload: JsonObject, config: ProviderRequestConfig) {
     fun reject(): Nothing = throw GatewayTurnRejected(GatewayTurnRejected.Reason.PHOTO)
-    val messages = (payload["messages"] as? JsonArray).orEmpty()
+    if (config.gatewayPhotoCount !in 1..10 || config.gatewayMarketplace != null || config.gatewayMarketplaceCallLimit != null) reject()
+    val messages = payload["messages"] as? JsonArray ?: reject()
     var count = 0
     var bytes = 0L
     for ((index, item) in messages.withIndex()) {
-        val message = item as? JsonObject ?: continue
-        val parts = message["content"] as? JsonArray ?: continue
-        for (part in parts.filterIsInstance<JsonObject>()) {
-            if (part["type"] != JsonPrimitive("image_url")) continue
-            if (index != messages.lastIndex || message["role"] != JsonPrimitive("user")) reject()
-            val url = ((part["image_url"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content ?: reject()
+        val message = item as? JsonObject ?: reject()
+        val content = message["content"]
+        if (content is JsonPrimitive && content.isString) continue
+        val parts = content as? JsonArray ?: reject()
+        if (parts.isEmpty()) reject()
+        for (entry in parts) {
+            val part = entry as? JsonObject ?: reject()
+            // v4 accepts only a text block or an inline image. Never forward an
+            // uncounted media part from another provider or a historical turn.
+            if (part.size != 2) reject()
+            if (part["type"] == JsonPrimitive("text") && (part["text"] as? JsonPrimitive)?.isString == true) continue
+            if (part["type"] != JsonPrimitive("image_url") || index != messages.lastIndex || message["role"] != JsonPrimitive("user")) reject()
+            val image = part["image_url"] as? JsonObject ?: reject()
+            if (image.keys.any { it != "url" && it != "detail" }) reject()
+            when (image["detail"]) {
+                null, kotlinx.serialization.json.JsonNull, JsonPrimitive("auto"), JsonPrimitive("low"), JsonPrimitive("high") -> Unit
+                else -> reject()
+            }
+            val url = (image["url"] as? JsonPrimitive)?.content ?: reject()
             if (!url.startsWith("data:image/jpeg;base64,") && !url.startsWith("data:image/png;base64,")) reject()
-            if (url.endsWith(',') || ++count > 10) reject()
+            val encodedLength = url.length - url.indexOf(',') - 1
+            if (encodedLength <= 0 || encodedLength % 4 != 0 || ++count > config.gatewayPhotoCount) reject()
             val padding = when {
                 url.endsWith("==") -> 2
                 url.endsWith('=') -> 1
                 else -> 0
             }
-            bytes += (url.length - url.indexOf(',') - 1) / 4L * 3L - padding
+            bytes += encodedLength / 4L * 3L - padding
             if (bytes > 8L * 1024 * 1024) throw GatewayTurnRejected(GatewayTurnRejected.Reason.SIZE)
         }
     }
-    if (count != config.gatewayPhotoCount || count > 0 && (config.gatewayMarketplace != null || config.gatewayMarketplaceCallLimit != null)) reject()
+    if (count != config.gatewayPhotoCount) reject()
 }
 
 /** Header negotiation and the serialized command must apply the same privacy policy. */

@@ -215,6 +215,39 @@ internal object GitHubAcceptanceWork {
                 "COMPARISON_REQUIRED"
             )
 
+    /** Select a proof for an already read-only continuation. This does not authorize a call. */
+    fun readOnlyGap(row: JsonObject): Boolean {
+        if (deferred(row) || row.text("evaluation_state") == "INVALIDATED" || row.text("invalidation_reason").isNotBlank()) return false
+        // A completed extraction can leave an untested criterion with no mismatch
+        // classification. Keep that criterion visible to the next authorized reader.
+        val untested = row.text("state").ifBlank { row.text("acceptance_state") } == "NOT_TESTED" &&
+            row.text("blocker_code") in setOf("", "MATCHING_EVIDENCE_MISSING") &&
+            row.text("acceptance_mismatch") in setOf("", "NO_MATCHING_CLAIMS", "ACCEPTANCE_EVIDENCE_MISSING")
+        if (!untested && !recoverableProofGap(row)) return false
+        val proof = nextProof(row)
+        if (proof != null && deferred(proof)) return false
+        val producer = (proof ?: (row["criterion_contract"] as? JsonObject))?.text("evidence_producer")
+        return when (producer) {
+            "SOURCE_OBSERVATION", "DEFECT_ANALYSIS", "COMPARISON_OBSERVATION", "DIFF_REVIEW", "VALIDATION_JOBS", "EVIDENCE_REPORT", "REQUEST_SPECIFIC" -> true
+            null, "" -> row["acceptance_evaluator_branch"] == JsonPrimitive("INFORMATIONAL_CLAIMS")
+            else -> false
+        }
+    }
+
+    /** A zero tool count describes just the last draft round. */
+    fun readerGuidance(report: JsonObject, missing: JsonObject?, needsRefresh: () -> Boolean): String? {
+        if (report.text("verification_failure") !in setOf("GITHUB_TASK_INCOMPLETE", "GITHUB_EVIDENCE_REQUIRED") ||
+            GitHubAcceptancePublicationEvidence.fields(report)["acceptance_advertised_tool_count"] != JsonPrimitive(0)
+        ) {
+            return null
+        }
+        return when {
+            needsRefresh() -> "Some GitHub observations are out of date. The last answer request listed no tools. Resume with an authorized reader to refresh those observations and keep completed work."
+            missing != null && readOnlyGap(missing) -> "The last answer request listed no tools. Resume with an authorized reader to check saved evidence first and collect only the missing proof."
+            else -> null
+        }
+    }
+
     fun step(row: JsonObject): Step? {
         if (gated(row)) return Step("Wait for the recorded decision or permission.")
         if (deferred(row)) return Step("Verify the listed prerequisite criteria first.")

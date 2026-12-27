@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -77,7 +81,7 @@ internal class ChatPhotoActions(
     val destination: StateFlow<ChatPhotoDestination>,
     val reuse: (ChatAttachment) -> Unit,
     val analyze: suspend (ChatAttachment, Boolean) -> String,
-    val insert: (ChatAttachment, String) -> Unit,
+    val insert: (List<ChatAttachmentDraft>, String) -> Boolean,
     val setup: () -> Unit
 )
 
@@ -110,7 +114,7 @@ internal fun confirmPhotoRecipients(drafts: List<ChatAttachmentDraft>, send: () 
                 dismissButton = { TextButton(onClick = close) { Text("Cancel") } }
             )
         } else {
-            ChatPhotoOptions(photos.first(), destination, actions, close)
+            ChatPhotoOptions(drafts, photos, photos.first(), destination, actions, close)
         }
     }
     return {
@@ -130,7 +134,10 @@ internal fun DraftPhotoRow(
     val actions = LocalChatPhotoActions.current?.takeIf { offerTools }
     val photos = remember(drafts) { drafts.readyPhotos() }
     var opened by remember(photos) { mutableIntStateOf(-1) }
-    var options by remember(photos) { mutableStateOf<ChatAttachment?>(null) }
+    var options by remember { mutableStateOf<ChatAttachment?>(null) }
+    LaunchedEffect(photos) {
+        if (options?.let { it !in photos } == true) options = null
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -200,7 +207,11 @@ internal fun DraftPhotoRow(
                 }
             }
             options?.let { photo ->
-                ChatPhotoOptions(photo, dest, actions) { options = null }
+                // Capture the whole draft when the sheet opens. A late import must not
+                // be discarded with the photos the user reviewed.
+                val original = remember(photo) { drafts }
+                val originalPhotos = remember(original) { original.readyPhotos() }
+                if (photo in photos) ChatPhotoOptions(original, originalPhotos, photo, dest, actions) { options = null }
             }
         }
     }
@@ -257,14 +268,19 @@ private fun PhotoChoice(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChatPhotoOptions(
-    photo: ChatAttachment,
+private fun ChatPhotoOptions(
+    drafts: List<ChatAttachmentDraft>,
+    photos: List<ChatAttachment>,
+    initial: ChatAttachment,
     destination: ChatPhotoDestination,
     actions: ChatPhotoActions,
     close: () -> Unit
 ) {
     // Local results and user edits must never be serialized into the saved-state bundle.
-    var selected by remember(photo, destination) { mutableStateOf(if (destination.allowPhoto) PhotoAction.ROUTE else PhotoAction.READ) }
+    val ready = drafts.all { it.status == ChatAttachmentDraft.Status.Ready }
+    var current by remember(photos, initial) { mutableIntStateOf(photos.indexOf(initial).coerceAtLeast(0)) }
+    val photo = photos.getOrNull(current) ?: return
+    var selected by remember(destination) { mutableStateOf(if (destination.allowPhoto) PhotoAction.ROUTE else PhotoAction.READ) }
     var running by remember(photo) { mutableStateOf(false) }
     var result by remember(photo) { mutableStateOf<String?>(null) }
     var described by remember(photo) { mutableStateOf(false) }
@@ -273,26 +289,59 @@ internal fun ChatPhotoOptions(
     var copied by remember(photo) { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    fun analyze() {
+    var progress by remember(photo) { mutableIntStateOf(0) }
+    var batch by remember(photo) { mutableStateOf(false) }
+    var skipped by remember(photo) { mutableStateOf<List<Int>>(emptyList()) }
+    var insertFailed by remember(photo) { mutableStateOf(false) }
+    fun analyze(all: Boolean = false) {
         if (running) return
         if (selected == PhotoAction.ROUTE) {
             close()
             return
         }
         described = selected == PhotoAction.DESCRIBE
+        batch = all && selected == PhotoAction.READ && photos.size in 2..10
+        progress = 1
+        skipped = emptyList()
         error = null
         setup = false
         running = true
         scope.launch {
             try {
-                val text = actions.analyze(photo, described)
+                // Decode one image at a time. A failed page must never make another page
+                // look like its text, and closing this sheet stops subsequent scans.
+                val text = if (batch) {
+                    val parts = mutableListOf<String>()
+                    val unreadable = mutableListOf<Int>()
+                    photos.forEachIndexed { index, item ->
+                        ensureActive()
+                        progress = index + 1
+                        val words = try {
+                            actions.analyze(item, false).trim()
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        if (words.isEmpty()) unreadable += progress else parts += "Photo $progress\n$words"
+                    }
+                    skipped = unreadable
+                    parts.joinToString("\n\n")
+                } else {
+                    actions.analyze(photo, described)
+                }
+                ensureActive()
                 if (text.isNotBlank()) {
                     result = text
                 } else if (described) {
                     error = "No description was returned. Try another photo."
                 } else {
-                    error = "No text found. Try Describe photo to identify the scene."
-                    selected = PhotoAction.DESCRIBE
+                    if (batch) {
+                        error = "Couldn’t read text from these photos. Try one photo at a time."
+                    } else {
+                        error = "No text found. Try Describe photo to identify the scene."
+                        selected = PhotoAction.DESCRIBE
+                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -312,20 +361,35 @@ internal fun ChatPhotoOptions(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ChatPhotoPreview(photo, "Selected photo", Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)))
+                if (photos.size == 1 || result != null || running) {
+                    val preview = if (batch) photos.getOrNull(progress - 1) ?: photo else photo
+                    ChatPhotoPreview(preview, "Selected photo", Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)))
+                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (result == null) {
                             "Photo options"
                         } else if (described) {
                             "Photo description"
+                        } else if (batch) {
+                            "Text from photos"
                         } else {
                             "Text from photo"
                         },
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() }
                     )
-                    Text(if (result != null || running) "On this phone" else "Choose how to use this photo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        when {
+                            result != null || running -> "On this phone"
+                            photos.size > 1 -> "Photo ${current + 1} of ${photos.size} · ${photo.resolvedDisplayName}"
+                            else -> photo.resolvedDisplayName
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 IconButton(onClick = close) { Icon(Icons.Rounded.Close, "Close photo options") }
             }
@@ -343,13 +407,22 @@ internal fun ChatPhotoOptions(
                     maxLines = 8,
                     shape = RoundedCornerShape(16.dp)
                 )
-                Text("Insert this text and remove all attachments from the draft. Review it before sending.", style = MaterialTheme.typography.bodyMedium)
+                if (skipped.isNotEmpty()) {
+                    Text("No readable text from ${if (skipped.size == 1) "photo" else "photos"} ${skipped.joinToString()}.", color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                if (insertFailed) {
+                    Text("The draft changed. Copy your edits or reopen the photo.", color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                val removal = if (drafts.size == 1) "the photo" else "all ${drafts.size} attachments"
+                Text(
+                    if (ready) "Inserting text removes $removal from the draft. Review it before sending." else "Copy the result or reopen the photo when every attachment is ready.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 Button(
                     onClick = {
-                        actions.insert(photo, text)
-                        close()
+                        if (actions.insert(drafts, text)) close() else insertFailed = true
                     },
-                    enabled = text.isNotBlank(),
+                    enabled = ready && text.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) { Text("Insert text only") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -364,11 +437,37 @@ internal fun ChatPhotoOptions(
             } else if (running) {
                 Row(Modifier.padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    Text(if (described) "Describing photo on your phone…" else "Reading text on your phone…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Text(
+                        when {
+                            described -> "Describing photo on your phone…"
+                            batch -> "Reading photo $progress of ${photos.size}…"
+                            else -> "Reading text on your phone…"
+                        },
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
                 }
                 TextButton(onClick = close) { Text("Cancel") }
             } else {
-                Text(if (destination.title == "On this phone") "Ask a question" else "Send photo", style = MaterialTheme.typography.labelLarge)
+                if (photos.size > 1) {
+                    val strip = rememberLazyListState(initialFirstVisibleItemIndex = current)
+                    LaunchedEffect(current) {
+                        if (strip.layoutInfo.visibleItemsInfo.none { it.index == current }) strip.scrollToItem(current)
+                    }
+                    LazyRow(state = strip, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        itemsIndexed(photos) { index, item ->
+                            val shape = RoundedCornerShape(14.dp)
+                            val frame = if (index == current) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier
+                            ChatPhotoPreview(
+                                item,
+                                "Select photo ${index + 1} of ${photos.size}",
+                                Modifier.size(68.dp).then(frame).clip(shape)
+                                    .selectable(index == current, role = Role.RadioButton) { current = index }
+                                    .padding(4.dp).clip(RoundedCornerShape(10.dp))
+                            )
+                        }
+                    }
+                }
+                Text(if (photos.size == 1) "Who sees this photo?" else "Who sees these photos?", style = MaterialTheme.typography.titleSmall)
                 PhotoChoice(
                     when (destination.title) {
                         "Gateway" -> Icons.Rounded.Computer
@@ -380,7 +479,7 @@ internal fun ChatPhotoOptions(
                     selected == PhotoAction.ROUTE,
                     destination.allowPhoto
                 ) { selected = PhotoAction.ROUTE }
-                Text("Keep photo on phone", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                Text(if (photos.size == 1) "Keep photo on phone" else "On this phone · Photo ${current + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
                 PhotoChoice(Icons.AutoMirrored.Rounded.TextSnippet, "Read text only", "Extract words with OCR", selected == PhotoAction.READ) { selected = PhotoAction.READ }
                 PhotoChoice(Icons.Rounded.Visibility, "Describe photo", "Identify objects and scenes", selected == PhotoAction.DESCRIBE) { selected = PhotoAction.DESCRIBE }
                 error?.let { message ->
@@ -397,14 +496,19 @@ internal fun ChatPhotoOptions(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(onClick = ::analyze, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Button(onClick = { analyze() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(
                         when (selected) {
                             PhotoAction.ROUTE -> "Done"
-                            PhotoAction.READ -> "Read text on phone"
+                            PhotoAction.READ -> if (photos.size > 1) "Read photo ${current + 1}" else "Read text on phone"
                             PhotoAction.DESCRIBE -> "Describe on phone"
                         }
                     )
+                }
+                if (selected == PhotoAction.READ && photos.size in 2..10 && ready) {
+                    TextButton(onClick = { analyze(all = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Read all ${photos.size} photos in order")
+                    }
                 }
             }
         }

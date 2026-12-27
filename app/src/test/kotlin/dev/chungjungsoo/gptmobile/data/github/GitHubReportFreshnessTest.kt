@@ -40,6 +40,45 @@ class GitHubReportFreshnessTest {
         assertNull(GitHubReportFreshness.retainedHistorical(JsonObject(stale + ("reason" to JsonPrimitive("OBSERVATION_TIME_UNKNOWN"))), historical, 200_000))
     }
 
+    private val oldRead = json(
+        """{"binding":"task","repository":"owner/repo","branch":"feature","tool":"github_issue","trusted":true,"success":true,"verification_eligible":true,"immutable":false,"remote_mutation":false,"observed_at_ms":1000,"epoch":1,"arguments":{"action":"get","issue_number":42},"result":{"state":"open"}}"""
+    )
+    private val refreshedRead = JsonObject(
+        oldRead + json(
+            """{"call_id":"freshness-0123456789abcdef01234567","observed_at_ms":199000,"epoch":2,"arguments":{"action":"get","issue_number":42,"verify_live":true},"shared_result":false,"dispatched":true,"evidence_origin":"LIVE","result":{"state":"closed"}}"""
+        )
+    )
+
+    @Test fun successfulLiveReadInvalidatesOnlyExpiredCitationsForItsExactRequest() {
+        val other = JsonObject(oldRead + json("""{"arguments":{"action":"get","issue_number":43}}"""))
+        val records = mapOf("expired" to oldRead, "different" to other, "refreshed" to refreshedRead)
+        assertEquals(setOf("expired"), GitHubReportFreshness.refreshedCitations(records, 2, 200_000))
+        assertTrue(GitHubReportFreshness.refreshedCitations(records, 3, 200_000).isEmpty())
+        assertTrue(GitHubReportFreshness.refreshedCitations(records, 2, 400_000).isEmpty())
+        assertTrue(GitHubReportFreshness.refreshedCitations(records, 2, 198_999).isEmpty())
+        val sameEpoch = JsonObject(oldRead + ("epoch" to JsonPrimitive(2)))
+        assertEquals(setOf("expired"), GitHubReportFreshness.refreshedCitations(records + ("expired" to sameEpoch), 2, 200_000))
+        val newer = JsonObject(sameEpoch + ("observed_at_ms" to JsonPrimitive(198_000)))
+        assertTrue(GitHubReportFreshness.refreshedCitations(records + ("expired" to newer), 2, 200_000).isEmpty())
+        val previousEpoch = JsonObject(newer + ("epoch" to JsonPrimitive(1)))
+        assertEquals(setOf("expired"), GitHubReportFreshness.refreshedCitations(records + ("expired" to previousEpoch), 2, 200_000))
+        assertEquals(JsonPrimitive("open"), (records.getValue("expired")["result"] as JsonObject)["state"])
+        assertEquals(JsonPrimitive("closed"), (records.getValue("refreshed")["result"] as JsonObject)["state"])
+    }
+
+    @Test fun localCachedUntrustedFailedOrDifferentlyScopedReadsCannotInvalidateSavedWork() {
+        val variants = listOf(
+            """{"dispatched":false}""", """{"success":false}""", """{"shared_result":true}""", """{"evidence_origin":"CACHED"}""",
+            """{"trusted":false}""", """{"verification_eligible":false}""", """{"immutable":true}""", """{"remote_mutation":true}""",
+            """{"branch":"other"}""", """{"tool":"github_issue__other"}""", """{"repository":"owner/other"}""", """{"binding":"changed"}""",
+            """{"authorization_revision_sha256":"changed"}""", """{"call_id":"ordinary"}""", """{"arguments":{"action":"get","issue_number":42}}"""
+        )
+        for (variant in variants) {
+            val records = mapOf("old" to oldRead, "new" to JsonObject(refreshedRead + json(variant)))
+            assertTrue(variant, GitHubReportFreshness.refreshedCitations(records, 2, 200_000).isEmpty())
+        }
+    }
+
     @Test fun completeRequirementMappingRefreshesOnlyItsStaleFactsAndInferenceSources() {
         val required = JsonObject(stale + ("receipt_id" to JsonPrimitive("required")))
         val optional = JsonObject(stale + ("receipt_id" to JsonPrimitive("optional")))

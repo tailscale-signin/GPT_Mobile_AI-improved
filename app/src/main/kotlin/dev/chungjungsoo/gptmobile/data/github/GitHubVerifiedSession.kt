@@ -3447,10 +3447,17 @@ internal class GitHubVerifiedSession(
         }
         val samePlan = saved != null && saved["context"] == JsonPrimitive(context) && saved["plan"] == JsonPrimitive(plan)
         val savedIndexes = if (samePlan) emptyMap() else GitHubClaimWindows.uniqueRequirementIndexes(savedRequirementIds)
-        val superseded = if (savedBatches.isNotEmpty() && GitHubRequestCompletion.interactionReview(task)) {
+        val reviewSuperseded = if (savedBatches.isNotEmpty() && GitHubRequestCompletion.interactionReview(task)) {
             receipts.keys - GitHubVerificationCatalog.currentReviewReceipts(receipts, now()).keys
         } else {
             emptySet()
+        }
+        // A targeted refresh can finish outside a PR review. Do not keep reusing
+        // the batch that cites the expired observation after that live read.
+        val superseded = if (savedBatches.isNotEmpty() && saved?.get("context") != JsonPrimitive(context)) {
+            reviewSuperseded + GitHubReportFreshness.refreshedCitations(receipts, epoch, now())
+        } else {
+            reviewSuperseded
         }
         val completed = MutableList<JsonObject?>(requests.size) { null }
         requests.forEachIndexed { index, request ->

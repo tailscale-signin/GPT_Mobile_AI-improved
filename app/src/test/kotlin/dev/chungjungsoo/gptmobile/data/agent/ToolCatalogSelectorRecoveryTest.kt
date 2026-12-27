@@ -351,6 +351,35 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(1, acquisitions)
     }
 
+    @Test fun mistypedActionSuggestsOnlyAnExactLocalContractAndDoesNotDispatch() = runTest {
+        val pr = GitHubOperationTool.definition("github_pr", "github_pr__selected")
+        val simple = reader("plain_reader")
+        val catalog = ProgressiveToolCatalog(listOf(pr, simple), "Read a pull request", githubMode = true, acquireCold = { _, _ ->
+            error("A spelling correction cannot acquire another connection")
+        })
+        for ((tool, action) in listOf(pr to " LIST ", pr to "lis", simple to "apply")) {
+            val names = JsonArray(listOf(JsonPrimitive(tool.name)))
+            val request = buildJsonObject {
+                put("names", names)
+                put("action", action)
+            }
+            val rejected = catalog.execute("typo", request)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+            assertEquals(JsonPrimitive("ACTION_UNAVAILABLE"), body["selector_failure"])
+            val recipe = body.getValue("correction_call").jsonObject
+            assertEquals(JsonPrimitive(ProgressiveToolCatalog.NAME), recipe["tool"])
+            val local = recipe.getValue("arguments").jsonObject
+            assertEquals(names, local["names"])
+            assertEquals(JsonPrimitive(true), local["catalog_only"])
+            assertEquals(if (action == " LIST ") JsonPrimitive("list") else null, local["action"])
+            val inspect = catalog.execute("lookup", local)
+            assertFalse(inspect.isError)
+            assertFalse(inspect.dispatched)
+        }
+    }
+
     @Test fun missingLocalActionSelectorKeepsTheExactNameInsteadOfRestartingInventory() = runTest {
         val catalog = ProgressiveToolCatalog(listOf(reader("available_reader"), reader("private_reader", false)), "Read source", acquireCold = { _, _ ->
             error("Local discovery cannot acquire a connection")

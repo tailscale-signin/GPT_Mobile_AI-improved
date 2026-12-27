@@ -25,6 +25,64 @@ internal object GitHubReportFreshness {
         return JsonObject(historical + mapOf("presentation_scope" to JsonPrimitive("TIME_QUALIFIED_OBSERVATION"), "current_state_verified" to JsonPrimitive(false)))
     }
 
+    /**
+     * A matching live refresh changes which extraction batches can be reused.
+     * Keep both receipts. The extractor must cite the new observation itself,
+     * even when the value changed. This never substitutes a claim or grants a read.
+     */
+    fun refreshedCitations(receipts: Map<String, JsonObject>, epoch: Long, now: Long): Set<String> {
+        val live = mutableMapOf<JsonObject, Long>()
+        val scope = setOf(
+            "binding",
+            "repository",
+            "tool",
+            "branch",
+            "workspace_branch",
+            "repository_role",
+            GitHubPolicyReadRecovery.AUTHORITY,
+            GitHubIntegrationRunContext.AUTHORIZATION_IDENTITY
+        )
+        fun key(row: JsonObject): JsonObject? {
+            if (row["trusted"] != JsonPrimitive(true) ||
+                row["success"] != JsonPrimitive(true) ||
+                row["verification_eligible"] != JsonPrimitive(true) ||
+                row["immutable"] != JsonPrimitive(false) ||
+                row["remote_mutation"] != JsonPrimitive(false)
+            ) {
+                return null
+            }
+            for (field in listOf("binding", "repository", "tool", "branch")) {
+                val value = row[field] as? JsonPrimitive ?: return null
+                if (!value.isString || value.content.isBlank()) return null
+            }
+            val args = row["arguments"] as? JsonObject ?: return null
+            if ("view_cursor" in args || args["verify_live"] !in setOf(null, JsonPrimitive(true), JsonPrimitive(false))) return null
+            return JsonObject(row.filterKeys { it in scope } + ("arguments" to JsonObject(args - "verify_live")))
+        }
+        for (fresh in receipts.values) {
+            if ((fresh["call_id"] as? JsonPrimitive)?.content?.startsWith("freshness-") != true ||
+                (fresh["arguments"] as? JsonObject)?.get("verify_live") != JsonPrimitive(true) ||
+                fresh["epoch"] != JsonPrimitive(epoch) ||
+                fresh["evidence_origin"] != JsonPrimitive("LIVE") ||
+                fresh["dispatched"] != JsonPrimitive(true) ||
+                fresh["shared_result"] != JsonPrimitive(false) ||
+                !GitHubCollectionWindow.current(fresh, now)
+            ) {
+                continue
+            }
+            val id = key(fresh) ?: continue
+            val timestamp = GitHubCollectionWindow.observed(fresh) ?: continue
+            live[id] = maxOf(live[id] ?: 0L, timestamp)
+        }
+        if (live.isEmpty()) return emptySet()
+        return receipts.filterValues { old ->
+            if (old["epoch"] == JsonPrimitive(epoch) && GitHubCollectionWindow.current(old, now)) return@filterValues false
+            val timestamp = GitHubCollectionWindow.observed(old) ?: return@filterValues false
+            val refreshed = key(old)?.let(live::get) ?: return@filterValues false
+            timestamp < refreshed
+        }.keys
+    }
+
     /** Missing or malformed maps retain the conservative refresh-all behavior. */
     fun requiredRefresh(checked: List<JsonObject>, required: List<String>, mapping: JsonObject?): JsonObject? {
         if (required.isEmpty() || mapping == null) return null

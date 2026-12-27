@@ -58,7 +58,13 @@ class GatewayControlNegotiationTest {
         assertEquals(Json.parseToJsonElement("""{"version":4,"level":"medium"}"""), output["gateway"]?.jsonObject?.get("exclusive_execution"))
         val missing = """{"model":"selected","messages":[{"role":"user","content":"describe"}]}"""
         val stale = body.dropLast(2) + """,{"role":"user","content":"next"}]}"""
-        for (invalid in listOf(missing, stale, body.replace("data:image/jpeg;base64,/9j/2Q==", "https://example.org/photo"))) {
+        val text = """{"type":"text","text":"describe"}"""
+        val hiddenImage = body.replace(text, """{"type":"input_image","image_url":"https://example.org/old.jpg"}""")
+        val hiddenField = body.replace(text, """{"type":"text","text":"describe","image_url":"https://example.org/old.jpg"}""")
+        val foreignDetail = body.replace("{\"url\":", """{"detail":{"url":"https://example.org/old.jpg"},"url":""")
+        val truncated = body.replace("/9j/2Q==", "/9j/2Q=")
+        val remote = body.replace("data:image/jpeg;base64,/9j/2Q==", "https://example.org/photo")
+        for (invalid in listOf(missing, stale, remote, hiddenImage, hiddenField, foreignDetail, truncated)) {
             assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(invalid, selected) }
         }
         assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(body, selected.copy(gatewayPhotoCount = 2)) }
@@ -69,7 +75,9 @@ class GatewayControlNegotiationTest {
         assertEquals(Json.parseToJsonElement("""[{"role":"user","content":"Read this text"}]"""), messages)
         api.capability = old
         assertTrue(runCatching { prepare() }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
-        assertTrue(api.configurations.all { it.gatewayPhotoCount == 0 && it.gatewayMarketplace == null })
+        val staleRequest = selected.copy(gatewayMarketplace = grant, gatewayMarketplaceCallLimit = 2)
+        assertTrue(runCatching { kotlinx.coroutines.withContext(turn) { negotiation.prepare(staleRequest) } }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
+        assertTrue(api.configurations.all { it.gatewayPhotoCount == 0 && it.gatewayMarketplace == null && it.gatewayMarketplaceCallLimit == null })
     }
 
     @Test

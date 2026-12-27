@@ -543,7 +543,15 @@ class Conversations:
             exclusive = metadata.get('exclusive_execution')
             if exclusive is not None:
                 binding['execution_mode'] = 'GATEWAY_EXCLUSIVE'
-            visible = self.runtime.get_effective_user_text(request.get('messages', []))
+            if isinstance(exclusive, dict) and exclusive.get('version') == 4:
+                # The verified v4 turn always ends with the user's current photos.
+                # A continuation heuristic would copy an unrelated earlier prompt
+                # for photo-only submissions or captions such as "continue".
+                caption = text_content(request['messages'][-1]['content'])
+                count = exclusive['photos']['image_count']
+                visible = caption if caption.strip() else ('1 photo' if count == 1 else f'{count} photos')
+            else:
+                visible = self.runtime.get_effective_user_text(request.get('messages', []))
             receipt = self.admission(db, context['principal'], command, 'generation', public['job_id'],
                                      generation_command_request(request), binding, visible,
                                      now=public.get('created_at') or self.now())

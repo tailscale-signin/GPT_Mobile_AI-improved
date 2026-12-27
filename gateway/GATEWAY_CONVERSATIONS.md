@@ -67,7 +67,7 @@ A verified caller with durable conversation sync can negotiate `exclusiveVision`
 
 After queued model preparation, the Gateway checks the selected loopback model. For llama.cpp, load the model and its compatible vision projector and confirm that the model-specific `/props` reports `modalities.vision`. For Ollama, use a locally installed model reporting `vision` in `/api/show`. The Gateway checks the route, model and ordered image bytes again at physical dispatch. Photo turns disable tools and provider substitution. If verification fails, choose a compatible model on the same Gateway or use **Read text only** on the phone.
 
-The saved queue holds the request including inline bytes while it owns the unfinished job. The ordinary transcript retains the caption. The receipt binds the photo count and digest, and terminal cleanup clears the queued payload. The separate Privacy Mode text endpoint does not accept photos.
+The saved queue holds the request including inline bytes while it owns the unfinished job. The ordinary transcript retains the current caption, including short prompts such as “continue”. An uncaptioned turn displays the number of photos. The transcript contains no embedded photo data. The receipt binds the photo count and digest, and terminal cleanup clears the queued payload. The separate Privacy Mode text endpoint does not accept photos.
 
 ## Privacy Mode and local inference
 

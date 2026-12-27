@@ -5529,7 +5529,8 @@ class ChatViewModel @Inject constructor(
             }
             PhotoIntelligence.Recipient(profile.uid, profile.name, route, vision)
         }
-        val plan = PhotoIntelligence.plan(recipients, localExtractionOnly())
+        val privateDraft = _selectedAttachments.value.any { it.id in privatePhotoPaths }
+        val plan = PhotoIntelligence.plan(recipients, localExtractionOnly() || privateDraft)
         return ChatPhotoDestination(
             plan.route?.title ?: "Photo options",
             plan.detail,
@@ -5542,7 +5543,7 @@ class ChatViewModel @Inject constructor(
     val photoDestination: StateFlow<ChatPhotoDestination> by lazy {
         val participants = combine(_platformsInApp, _activePlatformUids, _disabledPlatformUids, _chatPlatformModels, nextMessageProfileUid) { _, _, _, _, _ -> Unit }
         val mode = combine(_chatRoom, _startupSelection, _startupFirstTurnAccepted, _chatToolConfig, featureSettings) { _, _, _, _, _ -> Unit }
-        combine(participants, mode, catalogEntries) { _, _, _ -> currentPhotoDestination() }
+        combine(participants, mode, catalogEntries, _selectedAttachments) { _, _, _, _ -> currentPhotoDestination() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), currentPhotoDestination())
     }
 
@@ -5551,13 +5552,17 @@ class ChatViewModel @Inject constructor(
         if (leavingConversation) return
         val id = "import-" + java.util.UUID.randomUUID() + ".jpg"
         photoImportRequests[id] = uri
+        if (localExtractionOnly()) privatePhotoPaths.add(id)
         _selectedAttachments.update { it + ChatAttachmentDraft(id, cleanupOnDiscard = false) }
         finishImport(id, uri)
     }
 
     private fun finishImport(id: String, uri: android.net.Uri) {
         val room = _chatRoom.value.id
-        val restricted = localExtractionOnly()
+        // A retry after leaving privacy mode cannot expand the original grant.
+        val initialPrivacy = localExtractionOnly()
+        if (initialPrivacy) privatePhotoPaths.add(id)
+        val restricted = id in privatePhotoPaths
         viewModelScope.launch {
             var pending: String? = null
             try {
@@ -5565,7 +5570,7 @@ class ChatViewModel @Inject constructor(
                     copyFileToAppDirectory(context, uri, restricted).also { pending = it }
                 }
                 if (leavingConversation || _selectedAttachments.value.none { it.id == id }) return@launch
-                val changed = room > 0 && room != _chatRoom.value.id || restricted != localExtractionOnly()
+                val changed = room > 0 && room != _chatRoom.value.id || initialPrivacy != localExtractionOnly()
                 if (path == null || changed) {
                     _selectedAttachments.update { drafts ->
                         drafts.map {
@@ -5583,7 +5588,10 @@ class ChatViewModel @Inject constructor(
                 }
                 pending = null
                 photoImportRequests.remove(id)
-                if (restricted) privatePhotoPaths.add(path)
+                if (restricted) {
+                    privatePhotoPaths.add(path)
+                    privatePhotoPaths.remove(id)
+                }
                 _selectedAttachments.update { drafts -> drafts.map { if (it.id == id) ChatAttachmentDraft(path) else it } }
                 prepareSelectedPhoto(path)
             } finally {
@@ -5603,6 +5611,7 @@ class ChatViewModel @Inject constructor(
 
     fun reuseChatPhoto(attachment: ChatAttachment) {
         if (leavingConversation || !attachment.isChatPhoto() || _selectedAttachments.value.any { it.id == attachment.localFilePath }) return
+        if (localExtractionOnly()) privatePhotoPaths.add(attachment.localFilePath)
         val draft = ChatAttachmentDraft.fromAttachment(attachment.copy(providerRefs = emptyList()))
         _selectedAttachments.update { it + draft.copy(status = ChatAttachmentDraft.Status.Preparing) }
         viewModelScope.launch {
@@ -5629,26 +5638,28 @@ class ChatViewModel @Inject constructor(
         return chatRepository.describePhotoLocally(attachment, preferred) ?: throw ChatPhotoSetupRequired()
     }
 
-    fun insertChatPhotoText(attachment: ChatAttachment, text: String) {
-        val drafts = _selectedAttachments.value
+    fun insertChatPhotoText(drafts: List<ChatAttachmentDraft>, text: String): Boolean {
         if (leavingConversation ||
             text.isBlank() ||
-            drafts.none { it.attachment == attachment } ||
+            drafts != _selectedAttachments.value ||
+            drafts.none { it.attachment?.isChatPhoto() == true } ||
             drafts.any { it.status != ChatAttachmentDraft.Status.Ready } ||
             _sendPreparation.value.isNotEmpty() ||
             queueSubmissionPending
         ) {
-            _attachmentNotice.value = "The draft changed. Reopen the photo to insert text."
-            return
+            return false
         }
         val insertion = listOf(question.text.toString().trimEnd(), text.trim()).filter(String::isNotBlank).joinToString("\n\n")
         question.edit { replace(0, length, insertion) }
         savedStateHandle["photoTextOnly"] = true
         drafts.forEach { removeSelectedFile(it.sourceFilePath) }
         _attachmentNotice.value = "Text only. Review the draft before sending."
+        return true
     }
 
     fun addSelectedFile(filePath: String) {
+        // A scan or a reply-image import bypasses the platform photo picker.
+        if (localExtractionOnly()) privatePhotoPaths.add(filePath)
         addDraftFile(
             currentAttachments = { _selectedAttachments.value },
             updateAttachments = { attachments -> _selectedAttachments.update { attachments } },
@@ -5704,7 +5715,10 @@ class ChatViewModel @Inject constructor(
     fun clearSelectedFiles() {
         _selectedAttachments.value.forEach { attachment ->
             attachment.preparedFilePath?.let { AttachmentPayloadCache.remove(it) }
+            if (attachment.id in privatePhotoPaths) deleteDraftFiles(attachment)
         }
+        photoImportRequests.clear()
+        privatePhotoPaths.clear()
         _selectedAttachments.update { emptyList() }
     }
 

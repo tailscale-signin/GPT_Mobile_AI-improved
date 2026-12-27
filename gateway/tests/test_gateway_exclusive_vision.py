@@ -118,6 +118,49 @@ class GatewayPhotoTests(unittest.TestCase):
         finally:
             physical_observer.reset(token)
 
+    def test_transcript_uses_current_caption_or_count_and_plain_followup_has_no_media(self):
+        with running_capability_gateway(backend_type=PhotoBackend) as (base, backend):
+            chat = base + '/v1/chat/completions'
+            history = [{'role': 'user', 'content': 'Discuss the old topic'},
+                       {'role': 'assistant', 'content': 'Previous answer.'}]
+            conversation = None
+            expected = [history[0]['content']]
+            for index, (count, caption, label) in enumerate((
+                    (1, '', '1 photo'), (2, '', '2 photos'), (1, 'continue', 'continue'),
+                    (1, 'Interpret this.\nKeep it brief.', 'Interpret this.\nKeep it brief.'))):
+                request = photo(count)
+                request['gateway']['command_id'] = f'photo{index}'
+                if conversation:
+                    request['gateway']['conversation_id'] = conversation
+                parts = request['messages'][0]['content']
+                if caption:
+                    parts[0]['text'] = caption
+                else:
+                    parts.pop(0)
+                request['messages'][:0] = history
+                sent = requests.post(chat, json=request, timeout=20)
+                self.assertEqual(200, sent.status_code, sent.text[:400])
+                self.assertEqual(parts, backend.last_payload['messages'][-1]['content'])
+                if conversation:
+                    self.assertEqual(conversation, sent.headers['X-Gateway-Conversation-ID'])
+                conversation = sent.headers['X-Gateway-Conversation-ID']
+                expected.append(label)
+                replay = requests.post(chat, json=request, timeout=15)
+                self.assertEqual(sent.headers['X-Gateway-Job-ID'], replay.headers['X-Gateway-Job-ID'])
+            followup = payload()
+            followup['model'] = 'fixture'
+            followup['gateway'].update(conversation_id=conversation, command_id='text')
+            followup['gateway']['exclusive_execution']['version'] = 3
+            sent = requests.post(chat, json=followup, timeout=20)
+            self.assertEqual(200, sent.status_code, sent.text[:400])
+            self.assertNotIn('image_url', json.dumps(backend.last_payload))
+            self.assertEqual(5, backend.model_requests)
+            page = requests.get(base + '/gateway/conversations/' + conversation + '/messages', timeout=10)
+            self.assertEqual(200, page.status_code)
+            self.assertNotIn('base64,', page.text)
+            self.assertEqual(expected + ['Explain the result'],
+                             [m['content'] for m in page.json()['messages'] if m['role'] == 'user'])
+
     def test_durable_photo_to_simulated_vision_server_and_text_only_rejection(self):
         with running_capability_gateway(backend_type=PhotoBackend) as (base, backend):
             caps = requests.get(base + '/gateway/capabilities', timeout=10).json()

@@ -51,15 +51,22 @@ class ChatPhotoWorkflowTest {
     private var openSetup = false
     private var missingVision = false
     private var ocr = "Gallery ticket"
+    private var acceptInsert = true
+    private val scanned = mutableListOf<String>()
+    private var perPhoto: Map<String, String> = emptyMap()
     private val actions = ChatPhotoActions(
         destination,
         { reused = it },
-        { _, describe ->
+        { attachment, describe ->
+            scanned += attachment.displayName
             requested += describe
             if (describe && missingVision) throw ChatPhotoSetupRequired()
-            if (describe) "Blue Earth" else ocr
+            if (describe) "Blue Earth" else perPhoto[attachment.displayName] ?: ocr
         },
-        { _, value -> inserted = value },
+        { _, value ->
+            if (acceptInsert) inserted = value
+            acceptInsert
+        },
         { openSetup = true }
     )
 
@@ -73,8 +80,8 @@ class ChatPhotoWorkflowTest {
         return ChatAttachment(file.path, File(context.cacheDir, "chat-upload-missing.png").path, file.name, "image/png", file.length(), 400, 320)
     }
 
-    private fun showDraft() {
-        val drafts = listOf(ChatAttachmentDraft.fromAttachment(photo()))
+    private fun showDraft(count: Int = 1) {
+        val drafts = (1..count).map { ChatAttachmentDraft.fromAttachment(photo(it)) }
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalChatPhotoActions provides actions) {
@@ -167,6 +174,55 @@ class ChatPhotoWorkflowTest {
         compose.onNodeWithTag("draft_photo_0").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(listOf(true), requested)
+            assertNull(inserted)
+            assertEquals(0, sent)
+        }
+    }
+
+    @Test fun photoStripChangesTheActualLocalInputAndKeepsRemoteRouteSeparate() {
+        destination.value = ChatPhotoDestination("Gateway", "Desk", true)
+        showDraft(3)
+        compose.onNodeWithTag("chat_photo_options").performClick()
+        compose.onNodeWithText("Who sees these photos?").assertExists()
+        compose.onNodeWithText("AI profile").assertDoesNotExist()
+        compose.onNodeWithText("Gateway").assertExists()
+        compose.onNodeWithContentDescription("Select photo 2 of 3").performClick()
+        compose.onNodeWithText("Read text only").performScrollTo().performClick()
+        compose.onNodeWithText("Read photo 2").performScrollTo().performClick()
+        compose.onNodeWithText("Gallery ticket").assertExists()
+        compose.runOnIdle {
+            assertEquals(listOf("sample-2.png"), scanned)
+            assertEquals(0, sent)
+        }
+    }
+
+    @Test fun readAllPreservesOrderFlagsMissingPagesAndNeverSendsPhotos() {
+        perPhoto = mapOf("sample-1.png" to "First", "sample-2.png" to " ", "sample-3.png" to "Third")
+        showDraft(3)
+        compose.onNodeWithTag("chat_photo_options").performClick()
+        compose.onNodeWithText("Read text only").performScrollTo().performClick()
+        compose.onNodeWithText("Read all 3 photos in order").performScrollTo().performClick()
+        compose.onNodeWithText("No readable text from photo 2.").assertExists()
+        compose.onNodeWithText("Insert text only").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("sample-1.png", "sample-2.png", "sample-3.png"), scanned)
+            assertEquals("Photo 1\nFirst\n\nPhoto 3\nThird", inserted)
+            assertEquals(listOf(false, false, false), requested)
+            assertEquals(0, sent)
+        }
+    }
+
+    @Test fun changedDraftRetainsLocalEditsWithoutReplacingNewAttachments() {
+        acceptInsert = false
+        showDraft()
+        compose.onNodeWithTag("chat_photo_options").performClick()
+        compose.onNodeWithText("Read text only").performScrollTo().performClick()
+        compose.onNodeWithText("Read text on phone").performScrollTo().performClick()
+        compose.onNodeWithTag("photo_local_result").performTextReplacement("Edited")
+        compose.onNodeWithText("Insert text only").performScrollTo().performClick()
+        compose.onNodeWithText("The draft changed", substring = true).assertExists()
+        compose.onNodeWithText("Edited").assertExists()
+        compose.runOnIdle {
             assertNull(inserted)
             assertEquals(0, sent)
         }

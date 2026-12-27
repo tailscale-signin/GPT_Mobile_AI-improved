@@ -32,9 +32,9 @@ internal object GitHubExecutionContinuation {
         val decision = GitHubNextActionPolicy.activeDecision(verdict)
         val readOnlyTarget = when {
             !readOnlyRefresh || targetedRefresh || reservedProof -> null
-            decision == null -> remaining.firstOrNull(::readOnlyGap)
+            decision == null -> remaining.firstOrNull(GitHubAcceptanceWork::readOnlyGap)
             decision["action"] in setOf(JsonPrimitive("ACQUIRE"), JsonPrimitive("REUSE_EVIDENCE")) ->
-                GitHubNextActionPolicy.selectedCriterion(remaining, decision)?.takeIf(::readOnlyGap)
+                GitHubNextActionPolicy.selectedCriterion(remaining, decision)?.takeIf(GitHubAcceptanceWork::readOnlyGap)
             else -> null
         }
         val readOnlyProof = if (readOnlyTarget == null) {
@@ -482,19 +482,6 @@ internal object GitHubExecutionContinuation {
         GitHubEvidenceBook.digest(JsonObject(receipt.filterKeys { it in setOf("tool", "arguments", "source_head_sha", "remote_mutation") }).toString())
     }
 
-    private fun readOnlyGap(row: JsonObject): Boolean {
-        if (!GitHubAcceptanceWork.recoverableProofGap(row)) return false
-        val contract = row["criterion_contract"] as? JsonObject
-        val proof = (row["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-            .firstOrNull { it["acceptance_state"] != JsonPrimitive("PASS") }
-        val producer = ((proof ?: contract)?.get("evidence_producer") as? JsonPrimitive)?.content
-        return when (producer) {
-            "SOURCE_OBSERVATION", "DEFECT_ANALYSIS", "COMPARISON_OBSERVATION", "DIFF_REVIEW", "VALIDATION_JOBS", "EVIDENCE_REPORT", "REQUEST_SPECIFIC" -> true
-            null -> row["acceptance_evaluator_branch"] == JsonPrimitive("INFORMATIONAL_CLAIMS")
-            else -> false
-        }
-    }
-
     fun staleReceiptIds(report: JsonObject?): List<String> {
         val all = buildSet<String> {
             fun include(observation: JsonObject, depth: Int) {
@@ -832,7 +819,7 @@ internal object GitHubExecutionContinuation {
         val outstanding = GitHubAcceptanceWork.outstanding(report)
         val missing = outstanding.firstOrNull { row ->
             !GitHubAcceptanceWork.deferred(row) && GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
-        } ?: outstanding.firstOrNull(::readOnlyGap) ?: outstanding.firstOrNull { row ->
+        } ?: outstanding.firstOrNull(GitHubAcceptanceWork::readOnlyGap) ?: outstanding.firstOrNull { row ->
             row["blocker_code"] == JsonPrimitive("MATCHING_EVIDENCE_MISSING") || row["state"] == JsonPrimitive("NOT_TESTED")
         }
         // Earlier reports can describe a gap without a schedulable criterion ID. This display
@@ -850,7 +837,7 @@ internal object GitHubExecutionContinuation {
         val prerequisite = missing?.takeIf { row ->
             GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
         }?.let { GitHubAcceptanceWork.step(it)?.action }
-            ?: missing?.takeIf(::readOnlyGap)?.let { GitHubAcceptanceWork.step(it)?.action }
+            ?: missing?.takeIf(GitHubAcceptanceWork::readOnlyGap)?.let { GitHubAcceptanceWork.step(it)?.action }
         val criterion = listOf("criterion", "requirement", "id").firstNotNullOfOrNull { key ->
             (displayRow?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
         }
@@ -865,7 +852,12 @@ internal object GitHubExecutionContinuation {
             else -> "Some required checks still need evidence. Review the remaining requirements before continuing; completed actions are saved."
         }
         val gap = criterion?.takeUnless { it in reason }?.let { "Missing evidence for “$it”." }
-        return prefix + listOfNotNull(reason.takeIf { it.isNotBlank() }, gap).joinToString(" ")
+        val refresh = if (recovery.continueWork) {
+            GitHubAcceptanceWork.readerGuidance(report, missing) { staleReceiptIds(report).isNotEmpty() }
+        } else {
+            null
+        }
+        return prefix + listOfNotNull(reason.takeIf { it.isNotBlank() }, gap, refresh).joinToString(" ")
     }
 
     private val selectorKeys = setOf("action", "owner", "repo", "branch", "ref", "path", "issue_number", "pull_number", "run_id", "job_id", "workflow_id", "expected_head_sha", "commit_sha", "stage_id", "inventory_cursor", "inventory_version", "query", "mode", "search_id", "index_cursor", "path_prefix", "file_extension", "path_suffix", "case_sensitive", "fuzzy_match", "fuzzy_threshold", "min_lines", "max_lines", "context_lines", "batch_size", "max_new_blobs")

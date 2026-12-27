@@ -56,3 +56,17 @@ Report [#4306](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues
 | [#4309](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4309) | A one-name action selector failed validation on the name field | Distinguish an unavailable name from an unsupported action. Preserve the exact local inspection proposal. Offer up to three visible names for inspection without selecting a substitute or executing the action. |
 
 The reports omit raw URLs and selector names. These changes address the failure paths. They cannot restore a missing external page or confirm which tool a user intended. Replay on the reporting build and device remains a separate check.
+
+### Follow-up verification on PR #4296
+
+In a multi-photo draft, choose a thumbnail to change the input for local reading or description. **Read all photos in order** processes one image at a time on the phone. Text from each readable image retains its original photo number. Unreadable pages appear in a separate notice. Only the reviewed text goes into the composer, and inserting it still requires the same attachment list. If a file arrives while the result is being edited, keep the edits available to copy. Reuse, scanned pages, media replies and picker retries retain a local-only restriction when added in privacy mode.
+
+Reused provider file IDs must match the selected profile, file type, image MIME type and prepared content digest. Check the entire group before looking up the first remote file. Recompute the inline budget conservatively if a cached file is truncated. Preserve the original caption through Gateway delivery, including an empty caption or a literal “continue”. A text follow-up cannot replay the previous photo. Reject malformed and mixed image envelopes and clear older Marketplace grants during a new Gateway negotiation.
+
+| Report | Recovery change | Limits of the evidence |
+| --- | --- | --- |
+| [#4312](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4312) | After a trusted live refresh of the same scoped read, re-evaluate extraction batches that still cite the expired observation. Keep both receipts. | The report recorded stale observations. It cannot establish whether a refresh occurred on the reporting device. |
+| [#4313](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4313) | Identify an eligible read-only check for an untested requirement missing matching proof. Explain when the last draft request listed no tools. | The count describes that request alone. Missing evidence still blocks a completion claim. |
+| [#4314](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/4314) | Distinguish an unsupported action from a missing tool. For a unique case or whitespace difference, propose a local inspection using the declared spelling. Otherwise inspect without guessing the action. The two verification reports use the same evidence checks above. | The report omits the action string and the fourth incident gives no cause beyond a tool admission failure before dispatch. No permission or validation check has been bypassed. |
+
+For regression testing, include several images with a blank page in the middle, a late draft change while editing OCR output, a missing original with an unbound provider reference, and a Gateway photo following an unrelated text request. Keep real photos and recognized text out of incident logs.

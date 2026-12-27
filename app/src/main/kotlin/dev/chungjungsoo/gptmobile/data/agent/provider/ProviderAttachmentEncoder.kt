@@ -25,6 +25,7 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseContentPart
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputContent
 import dev.chungjungsoo.gptmobile.data.dto.openai.request.ResponseInputMessage
+import dev.chungjungsoo.gptmobile.data.model.AttachmentProviderRef
 import dev.chungjungsoo.gptmobile.data.model.AttachmentRemoteType
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.data.repository.sendableAssistantContent
@@ -169,9 +170,9 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val parts = buildList {
             if (text.isNotBlank()) add(ResponseContentPart.text(text))
             message.attachments.forEach { attachment ->
-                val providerRef = attachment.providerRefFor(platformUid)?.takeIf { it.remoteId.isNotBlank() }
                 val mimeType = attachment.uploadMimeType()
-                if (providerRef?.remoteType == AttachmentRemoteType.OPENAI_FILE) {
+                val providerRef = attachment.boundReference(platformUid, AttachmentRemoteType.OPENAI_FILE, mimeType)
+                if (providerRef != null) {
                     if (FileUtils.isImage(mimeType)) {
                         add(ResponseContentPart.imageFile(providerRef.remoteId))
                     } else {
@@ -202,9 +203,9 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val text = message.modelVisibleText(role == MessageRole.USER)
         if (text.isNotBlank()) content += AnthropicTextContent(text)
         message.attachments.forEach { attachment ->
-            val providerRef = attachment.providerRefFor(platformUid)?.takeIf { it.remoteId.isNotBlank() }
             val mimeType = attachment.uploadMimeType()
-            if (providerRef?.remoteType == AttachmentRemoteType.ANTHROPIC_FILE) {
+            val providerRef = attachment.boundReference(platformUid, AttachmentRemoteType.ANTHROPIC_FILE, mimeType)
+            if (providerRef != null) {
                 when {
                     FileUtils.isImage(mimeType) ->
                         content += AnthropicImageContent(ImageSource.file(providerRef.remoteId))
@@ -243,17 +244,27 @@ open class ProviderAttachmentEncoder @Inject constructor(
         val text = message.modelVisibleText(role == GoogleRole.USER)
         if (text.isNotBlank()) parts += Part.text(text)
         message.attachments.forEach { attachment ->
-            val providerRef = attachment.providerRefFor(platformUid)?.takeIf { it.remoteId.isNotBlank() }
-            if (providerRef?.remoteType == AttachmentRemoteType.GOOGLE_FILE) {
+            val mimeType = attachment.uploadMimeType()
+            val providerRef = attachment.boundReference(platformUid, AttachmentRemoteType.GOOGLE_FILE, mimeType)
+            if (providerRef != null) {
                 parts += Part.fileData(providerRef.mimeType, providerRef.remoteId)
             } else {
-                val mimeType = attachment.uploadMimeType()
                 encodedAttachment(attachment, mimeType).let { encoded ->
                     parts += Part.inlineData(encoded.mimeType, encoded.base64Data)
                 }
             }
         }
         return Content(role, parts)
+    }
+
+    // Replayed provider inputs can arrive without a new upload pass. A remote photo must
+    // still identify this exact normalized attachment. Rebuild from local storage otherwise.
+    private fun ChatAttachment.boundReference(platformUid: String, type: AttachmentRemoteType, mime: String): AttachmentProviderRef? {
+        val ref = providerRefFor(platformUid)?.takeIf { it.remoteType == type && it.remoteId.isNotBlank() } ?: return null
+        if (!FileUtils.isImage(mime) && !FileUtils.isImage(ref.mimeType)) return ref
+        return ref.takeIf {
+            mime == it.mimeType && !preparedImageDigest.isNullOrBlank() && it.contentSha256 == preparedImageDigest
+        }
     }
 
     private fun ChatAttachment.uploadMimeType(): String = mimeType.ifBlank {

@@ -1281,6 +1281,13 @@ class ProgressiveToolCatalog(
                     val savedQuery = JsonPrimitive("saved_query").takeIf { tool != null && schemaProjections.project(tool, "saved_query") != null }
                     JsonArray((supported + listOfNotNull(savedQuery)).distinct())
                 }
+                // Suggest a casing or whitespace correction only when the declared enum
+                // has a single match. The proposal is local discovery, never execution.
+                val spelling = action?.trim()?.takeIf { it.isNotEmpty() }?.let { requested ->
+                    actions?.singleOrNull { declared ->
+                        (declared as? JsonPrimitive)?.content?.equals(requested, ignoreCase = true) == true
+                    }
+                }
                 // A missing selector is not a request for the entire catalog.
                 // Preserve the exact requested name in a local-only proposal.
                 val requestedName = ((arguments["names"] as? JsonArray)?.singleOrNull() as? JsonPrimitive)
@@ -1292,6 +1299,7 @@ class ProgressiveToolCatalog(
                             "arguments",
                             buildJsonObject {
                                 put("names", JsonArray(listOf(name)))
+                                spelling?.let { put("action", it) }
                                 put("catalog_only", true)
                             }
                         )
@@ -1311,7 +1319,15 @@ class ProgressiveToolCatalog(
                             if (matches.isNotEmpty()) put("visible_name_suggestions", JsonArray(matches))
                         }
                     } else {
-                        put("message", "Select an action declared by the named tool. Inspect its local contract, then use an available action; do not repeat the rejected selector.")
+                        put("selector_failure", "ACTION_UNAVAILABLE")
+                        put(
+                            "message",
+                            when {
+                                spelling != null -> "Use the exact action spelling in the proposed local lookup. Inspect its contract before making a separate tool call."
+                                actions.isNullOrEmpty() -> "No actions can be selected for this tool. Omit action and inspect the named tool's local contract once."
+                                else -> "Inspect the local contract once and select an exact value from available_actions. Stop if none matches the intended operation."
+                            }
+                        )
                     }
                     put("state", "PRECHECK_REJECTED")
                     put("dispatched", false)

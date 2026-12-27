@@ -67,7 +67,11 @@ class AttachmentUploadCoordinator @Inject constructor(
                 if (FileUtils.isImage(resolveMimeType(attachment))) {
                     val verified = FileUtils.resolveChatImage(context, attachment)
                     // Old file IDs have no binding to the normalized bytes, including after a cache rebuild.
-                    verified.copy(providerRefs = verified.providerRefs.filter { !it.contentSha256.isNullOrBlank() })
+                    verified.copy(
+                        providerRefs = verified.providerRefs.filter {
+                            it.mimeType == verified.mimeType && !it.contentSha256.isNullOrBlank() && it.contentSha256 == verified.preparedImageDigest
+                        }
+                    )
                 } else {
                     attachment
                 }
@@ -92,9 +96,21 @@ class AttachmentUploadCoordinator @Inject constructor(
             ClientType.GOOGLE -> AttachmentRemoteType.GOOGLE_FILE
             else -> return message
         }
+        // Cache eviction can occur between preparing the turn and starting uploads. Verify the
+        // whole selection before a single remote lookup, including references from old backups.
+        val digests = message.attachments.map { attachment ->
+            val digest = imageDigest(attachment)
+            require(!FileUtils.isImage(resolveMimeType(attachment)) || digest != null) {
+                "IMAGE_UNAVAILABLE: The photo is no longer readable. Retry or choose it again."
+            }
+            require(attachment.preparedImageDigest == null || attachment.preparedImageDigest == digest) {
+                "IMAGE_UNAVAILABLE: The photo changed or could not be read. Choose it again before sending."
+            }
+            digest
+        }
         val updatedAttachments = coroutineScope {
-            message.attachments.map { attachment ->
-                async { ensureReference(attachment, platform.uid, type, config) }
+            message.attachments.mapIndexed { index, attachment ->
+                async { ensureReference(attachment, digests[index], platform.uid, type, config) }
             }.awaitAll()
         }
         return if (updatedAttachments == message.attachments) message else message.copy(attachments = updatedAttachments)
@@ -104,40 +120,35 @@ class AttachmentUploadCoordinator @Inject constructor(
         contextTurns: List<ConversationTurn>,
         maxInlineBytes: Long = MAX_SAFE_INLINE_BYTES
     ) {
-        val totalPreparedBytes = contextTurns
-            .flatMap { turn ->
-                buildList {
-                    addAll(turn.userMessage.attachments)
-                    turn.assistantMessage?.let { addAll(it.attachments) }
+        var remaining = maxInlineBytes
+        for (turn in contextTurns) {
+            for (message in listOfNotNull(turn.userMessage, turn.assistantMessage)) {
+                for (attachment in message.attachments) {
+                    val file = File(resolveUploadFilePath(attachment))
+                    val length = if (file.isFile) file.length() else 0L
+                    // A truncated photo will be rebuilt. Do not allow it to evade the batch budget.
+                    val size = if (length == 0L || FileUtils.isImage(resolveMimeType(attachment))) {
+                        maxOf(length, attachment.sizeBytes)
+                    } else {
+                        length
+                    }
+                    check(size <= remaining) {
+                        "These attachments are too large to upload safely on this provider. Remove some files or use OpenAI, Anthropic, or Google."
+                    }
+                    remaining -= size
                 }
             }
-            .sumOf { attachment ->
-                val file = File(resolveUploadFilePath(attachment))
-                when {
-                    file.exists() -> file.length()
-                    attachment.sizeBytes > 0L -> attachment.sizeBytes
-                    else -> 0L
-                }
-            }
-
-        if (totalPreparedBytes > maxInlineBytes) {
-            throw IllegalStateException(
-                "These attachments are too large to upload safely on this provider. Remove some files or use OpenAI, Anthropic, or Google."
-            )
         }
     }
 
     private suspend fun ensureReference(
         attachment: ChatAttachment,
+        digest: String?,
         platformUid: String,
         type: AttachmentRemoteType,
         config: ProviderRequestConfig
     ): ChatAttachment {
         val mimeType = resolveMimeType(attachment)
-        val digest = imageDigest(attachment)
-        require(attachment.preparedImageDigest == null || attachment.preparedImageDigest == digest) {
-            "IMAGE_UNAVAILABLE: The photo changed or could not be read. Choose it again before sending."
-        }
         val existing = attachment.providerRefFor(platformUid)
         if (existing != null &&
             existing.remoteId.isNotBlank() &&
@@ -153,9 +164,6 @@ class AttachmentUploadCoordinator @Inject constructor(
             if (available) return attachment
         }
 
-        require(!FileUtils.isImage(mimeType) || digest != null) {
-            "IMAGE_UNAVAILABLE: The photo is no longer readable. Retry or choose it again."
-        }
         val path = resolveUploadFilePath(attachment)
         // Retain the original filename locally, without disclosing it to the provider.
         val name = if (digest == null) attachment.resolvedDisplayName else "photo." + mimeType.substringAfter('/')

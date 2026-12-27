@@ -57,7 +57,15 @@ internal class GatewayControlNegotiation(
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)
         val permittedHeaders = requestedHeaders.filterKeys { it.lowercase() !in profileHeaders }
-        val permitted = config.copy(gatewayPhotoCount = 0, gatewayExecutionTelemetry = false, extraHeaders = permittedHeaders, gatewayConversationSync = false, gatewayQueuedModelLifecycle = false)
+        val permitted = config.copy(
+            gatewayPhotoCount = 0,
+            gatewayMarketplace = null,
+            gatewayMarketplaceCallLimit = null,
+            gatewayExecutionTelemetry = false,
+            extraHeaders = permittedHeaders,
+            gatewayConversationSync = false,
+            gatewayQueuedModelLifecycle = false
+        )
         val requested = permittedHeaders.filterKeys { it.startsWith("X-Gateway-", true) }
         val knownGateway = GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved"
         val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA") || currentCoroutineContext()[LocalGatewayTurn] != null

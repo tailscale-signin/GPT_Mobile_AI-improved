@@ -64,6 +64,42 @@ class GitHubExecutionContinuationFindingTest {
         assertFalse(GitHubExecutionContinuation.incompleteMessage(malformed, emptyMap()).contains("Confirm the selected revision"))
     }
 
+    @Test fun staleClaimsAtAReadlessPublicationExplainTheMissingRefreshWithoutGrantingExecution() {
+        val report = Json.parseToJsonElement(
+            """{"execution_ledger":{"recovery":"RESUME_UNFINISHED_WORK","verified_criteria":1,"required_criteria":3,"remaining_criteria":2,"unresolved_remote_outcomes":0},
+                "verification_failure":"GITHUB_EVIDENCE_REQUIRED","unresolved_claims":[{"status":"STALE","receipt_id":"old"}],
+                "publication_observation":{"schema":"github.acceptance-publication.v1","acceptance_publication_source":"CLAIM_EXTRACTION","acceptance_receipt_snapshot_count":23,"acceptance_advertised_tool_count":0}}"""
+        ) as JsonObject
+        val detail = GitHubExecutionContinuation.incompleteMessage(report, emptyMap())
+        assertTrue(detail, detail.contains("1 of 3 acceptance criteria"))
+        assertTrue(detail, detail.contains("Resume with an authorized reader"))
+        assertFalse("resume_allowed" in report)
+        for (change in listOf(
+            """{"unresolved_claims":[]}""",
+            """{"publication_observation":{}}""",
+            """{"execution_ledger":{"recovery":"RECONCILE_REMOTE_OUTCOME"}}""",
+            """{"refresh_scope":"COMPLETE_REQUIRED_CLAIM_MAPPING","refresh_required_receipt_ids":[]}"""
+        )) {
+            val other = JsonObject(report + (Json.parseToJsonElement(change) as JsonObject))
+            assertFalse(change, GitHubExecutionContinuation.incompleteMessage(other, emptyMap()).contains("Resume with an authorized reader"))
+        }
+    }
+
+    @Test fun unfinishedExtractionWithoutToolsCarriesTheNextReadOnlyProofIntoContinuation() {
+        val report = Json.parseToJsonElement(
+            """{"execution_ledger":{"recovery":"RESUME_UNFINISHED_WORK","verified_criteria":0,"required_criteria":8,"remaining_criteria":8,"unresolved_remote_outcomes":0},
+                "verification_failure":"GITHUB_TASK_INCOMPLETE","requirements":[{"id":"ci","state":"NOT_TESTED","criterion":"Check the latest test run","criterion_contract":{"evidence_producer":"VALIDATION_JOBS"}}],
+                "publication_observation":{"schema":"github.acceptance-publication.v1","acceptance_publication_source":"CLAIM_EXTRACTION","acceptance_receipt_snapshot_count":45,"acceptance_advertised_tool_count":0}}"""
+        ) as JsonObject
+        val detail = GitHubExecutionContinuation.incompleteMessage(report, emptyMap())
+        assertTrue(detail, detail.contains("0 of 8 acceptance criteria"))
+        assertTrue(detail, detail.contains("check saved evidence first"))
+        assertFalse(detail.contains("out of date"))
+        val prompt = GitHubExecutionContinuation.prompt("Check the latest test run", "Continue", emptyMap(), report, readOnlyRefresh = true)
+        assertTrue(prompt, prompt.contains("github_ci"))
+        assertTrue(prompt, prompt.contains("Do not mutate"))
+    }
+
     @Test fun continuationOnlyElidesExactlyDuplicatedContractText() {
         val original = Json.parseToJsonElement("""{"accepted_head_sha":"pinned","acceptance_criteria":["Read first"],"acceptance_contract":{"original_request":"Read within scope","criteria":[{"text":"Read first","depends_on":["prior"]}],"constraint_scope":"preserve authority"}}""") as JsonObject
         val reduced = GitHubExecutionContinuation.stageContract(original, "Read within scope")

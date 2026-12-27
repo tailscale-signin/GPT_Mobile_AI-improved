@@ -111,7 +111,9 @@ internal class HighlightField(val page: HighlightSelection, val prose: Boolean) 
     }
 
     private fun symbolAt(start: Int, end: Int): Boolean =
-        Character.getType(page.text.codePointAt(start)) == Character.OTHER_SYMBOL.toInt() || page.text[end - 1] == '\u20E3'
+        Character.getType(page.text.codePointAt(start)) == Character.OTHER_SYMBOL.toInt() ||
+            page.text[end - 1] == '\u20E3' ||
+            page.text[end - 1] == '\uFE0F'
 
     fun endpoint(point: Offset): TextRange? {
         val measured = layout ?: return null

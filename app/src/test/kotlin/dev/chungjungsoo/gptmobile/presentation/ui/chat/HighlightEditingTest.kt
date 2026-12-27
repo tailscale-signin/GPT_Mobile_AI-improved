@@ -47,7 +47,7 @@ class HighlightEditingTest {
         HighlightField(HighlightSelection(key, "old-$key", text, 0, text.length), prose = true)
 
     @Test fun aPlatformWordSpanningAnEmojiStopsAtTheWholeSymbolOnEitherSide() {
-        for (emoji in listOf("👩‍💻", "👩🏻‍🚀", "💝", "🇨🇦", "1️⃣")) {
+        for (emoji in listOf("👩‍💻", "👩🏻‍🚀", "💝", "🇨🇦", "1️⃣", "↔️", "‼️", "〰️")) {
             val text = "go" + emoji + "up"
             val field = field("body", text)
             val all = TextRange(0, text.length)

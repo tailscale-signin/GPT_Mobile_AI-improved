@@ -59,12 +59,12 @@ The mapping is an exhaustive `when`, so a new operation without an icon does not
 | Finished | The previous activity label settles to neutral grey. Opening paragraphs and summaries remain fully opaque in live and restored history, white on dark backgrounds and black on light ones |
 | Answer delivery | The preview and summaries slide down and fade out together. The space closes within 1,000 ms. Already visible answer text keeps its brightness |
 | Reply controls | A tap reveals the upper history button and lower toolbar over 1,500 ms. The button restores public steps independently of diagnostics. The preparation label appears only in debug mode |
-| Elapsed time | The duration starts hidden for every reply. A tap on an answer or a summary slides the theme-coloured time up one line above the icon, fading from 0 to 40% over 1,000 ms. A second tap reverses the effect. A summary tap keeps history open |
+| Elapsed time | The duration starts hidden for every reply. A tap on an answer or a summary slides the theme-coloured time up one line above the icon, fading from 0 to 40% over 1,000 ms. A second tap reverses at the same speed. Tapping a summary or the answer keeps expanded history open. Drags, long presses and multi-touch gestures leave the duration unchanged |
 | Tap feedback | The prompt face or answer text reaches the theme accent in 90 ms and fades back by 250 ms. The prompt timestamp slides in from above |
 | Timeline sheet | Opens in 450 ms to 47% of the screen, expands to 88%, closes in 300 ms |
 
 One frame clock drives a feed, and each part derives its own phase from it. The clock is read while
-drawing, so a frame does not recompose text. It stops when no task is live, when the rows leave the
+drawing, so a frame does not recompose text. It stops when no task is live, when the active line leaves the
 screen, when the app is in the background and with reduced motion. It continues from the same phase.
 While the app is short of frames it redraws every 50 ms instead of stopping, and without motion the
 active text keeps a solid accent. Reduced motion also makes the duration toggle instant.

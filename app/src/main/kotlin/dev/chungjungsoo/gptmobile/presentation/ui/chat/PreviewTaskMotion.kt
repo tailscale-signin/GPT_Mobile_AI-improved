@@ -13,6 +13,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,15 +99,16 @@ internal class PreviewClock {
 
 /** Runs only while something is live, visible and allowed to move. Pausing keeps the phase. */
 @Composable
-internal fun rememberPreviewClock(live: Boolean, visible: Boolean): PreviewClock {
+internal fun rememberPreviewClock(live: Boolean, visible: Boolean, motion: Boolean = rememberPreviewMotionAllowed()): PreviewClock {
     val clock = remember { PreviewClock() }
-    val motion = rememberPreviewMotionAllowed()
-    val reduced by FrameEffectPressure.guard.reduced.collectAsStateWithLifecycle()
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val running = live && visible && motion && scale > 0f
     SideEffect { clock.animated = running }
-    LaunchedEffect(clock, running, scale, reduced) {
-        if (running) clock.run(scale, if (reduced) PREVIEW_PRESSURE_FRAME_MILLIS else 0L)
+    if (running) {
+        val reduced by FrameEffectPressure.guard.reduced.collectAsStateWithLifecycle()
+        LaunchedEffect(clock, scale, reduced) {
+            clock.run(scale, if (reduced) PREVIEW_PRESSURE_FRAME_MILLIS else 0L)
+        }
     }
     return clock
 }
@@ -147,12 +149,16 @@ internal fun previewSquareShift(millis: Long): Float {
 @Composable
 internal fun rememberPreviewInk(active: Boolean, animate: Boolean, accent: Color, settled: Color): State<Color> {
     val target = if (active) accent else settled
-    val fade = animateColorAsState(
-        target,
-        if (animate && !active) tween(PREVIEW_SETTLE_MILLIS, easing = LinearEasing) else snap(),
-        label = "preview_ink"
-    )
-    return if (active || !animate) rememberUpdatedState(target) else fade
+    if (!animate) return rememberUpdatedState(target)
+    // Only handoffs animate. A new palette must be readable on its first frame.
+    val fade = key(accent, settled) {
+        animateColorAsState(
+            target,
+            if (active) snap() else tween(PREVIEW_SETTLE_MILLIS, easing = LinearEasing),
+            label = "preview_ink"
+        )
+    }
+    return if (active) rememberUpdatedState(target) else fade
 }
 
 /** Summaries keep full contrast, even while the activity above them settles. */

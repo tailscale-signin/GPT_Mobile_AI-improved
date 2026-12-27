@@ -430,7 +430,7 @@ fun GitHubWorkspaceScreen(
                 // With no top bar, the parent consumes only the system insets. The chevron
                 // overlays the transcript and must never count toward its scroll padding.
                 val overlayExpanded = overlayChatHeader && headerExpanded
-                val workspaceInsets = if (overlayExpanded) PaddingValues(bottom = padding.calculateBottomPadding()) else padding
+                val workspaceInsets = gitHubWorkspaceInsets(padding, overlayExpanded)
                 val setupVisible = state.setupRequired || state.selection == null && (savedContext == null || tab != GitHubWorkspaceDestination.CHAT.id)
                 Column(Modifier.fillMaxSize().padding(workspaceInsets).then(if (setupVisible) Modifier.verticalScroll(setupScroll) else Modifier)) {
                     if (setupVisible && !state.uiReady && state.error == null) {

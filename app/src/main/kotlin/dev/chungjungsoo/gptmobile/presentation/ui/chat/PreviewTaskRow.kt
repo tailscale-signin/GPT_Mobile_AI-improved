@@ -59,7 +59,6 @@ internal fun PreviewTaskRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = remember(colors.primary, colors.onBackground, colors.background) { previewAccent(colors.primary, colors.onBackground, colors.background) }
-    val highlight = remember(accent, colors.onBackground, colors.background) { previewHighlight(accent, colors.onBackground, colors.background) }
     val highlighted = active && live
     val settled = remember(colors.background) { previewSettledInk(colors.background) }
     val ink by rememberPreviewInk(highlighted, motion, accent, settled)
@@ -83,7 +82,12 @@ internal fun PreviewTaskRow(
                 Icon(previewIcon(operation), contentDescription = null, tint = ink, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
             }
             // Keep the gradient layer tightly scoped to the glyphs, excluding the icon and dots.
-            val sweep = if (highlighted && motion) Modifier.previewGradient(clock, accent, highlight) else Modifier
+            val sweep = if (highlighted && motion) {
+                val highlight = remember(accent, colors.onBackground, colors.background) { previewHighlight(accent, colors.onBackground, colors.background) }
+                Modifier.previewGradient(clock, accent, highlight)
+            } else {
+                Modifier
+            }
             Text(
                 displayed,
                 style = MaterialTheme.typography.bodyMedium,
@@ -110,17 +114,16 @@ internal fun PreviewTaskRow(
 /** Shows the newest value, but changes at most once in [interval]. Nothing is queued or lost. */
 @Composable
 internal fun rememberCoalescedText(text: String, interval: Long, enabled: Boolean): State<String> {
+    if (!enabled) return rememberUpdatedState(text)
     val latest by rememberUpdatedState(text)
     val displayed = remember { mutableStateOf(text) }
-    LaunchedEffect(enabled, interval) {
-        if (enabled) {
-            snapshotFlow { latest }.conflate().collect {
-                if (displayed.value != latest) {
-                    displayed.value = latest
-                    delay(interval)
-                }
+    LaunchedEffect(interval) {
+        snapshotFlow { latest }.conflate().collect {
+            if (displayed.value != latest) {
+                displayed.value = latest
+                delay(interval)
             }
         }
     }
-    return if (enabled) displayed else rememberUpdatedState(text).also { LaunchedEffect(text) { displayed.value = text } }
+    return displayed
 }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
@@ -93,11 +94,11 @@ class ChatReplyMotionTest {
         }
     }
 
-    private fun showReply(motion: Boolean = true, withToolbar: Boolean = false) {
+    private fun showReply(motion: Boolean = true, withToolbar: Boolean = false, live: Boolean = false) {
         val summary = PreviewSummary("summary", "step", "Checked the saved results.", emptyList(), "public")
         val group = PreviewTaskGroup(
             "step", "r", "Checking results", null, PreviewOperation.THINKING, null,
-            PreviewTaskState.COMPLETED, emptyList(), summary
+            if (live) PreviewTaskState.ACTIVE else PreviewTaskState.COMPLETED, emptyList(), summary, live = live
         )
         compose.setContent {
             MaterialTheme {
@@ -234,6 +235,56 @@ class ChatReplyMotionTest {
         compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
         compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
         compose.onNodeWithTag("response_time").assertIsDisplayed()
+        compose.onNodeWithTag("answer").performTouchInput { click() }
+        compose.onNodeWithText("Worked for 8s").assertIsDisplayed()
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        compose.onNodeWithTag("answer").performTouchInput { click() }
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        compose.onNodeWithTag("reply_preview_toggle").performClick()
+        compose.onNodeWithTag("answer").performTouchInput { click() }
+        compose.onNodeWithTag("response_time").assertDoesNotExist()
+    }
+
+    @Test fun retainedStepsLoseTheirLiveIndicatorsWhileWaitingForDelivery() {
+        compose.mainClock.autoAdvance = false
+        showReply(live = true)
+        compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertExists()
+        compose.runOnIdle { completed = true }
+        advanceFrames(80)
+        compose.onNodeWithTag("preview_task_summary").assertIsDisplayed()
+        compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { delivered = true }
+        advanceFrames(160)
+        compose.onNodeWithTag("preview_dots", useUnmergedTree = true).assertDoesNotExist()
+        advanceFrames(1_000)
+        compose.onNodeWithTag("preview_task_feed").assertDoesNotExist()
+    }
+
+    @Test fun draggingBackToTheStartOrUsingTwoFingersCannotToggleTimeOrActions() {
+        completed = true
+        delivered = true
+        showReply(motion = false, withToolbar = true)
+        val answer = compose.onNodeWithTag("answer")
+        answer.performTouchInput {
+            down(center)
+            moveTo(center + Offset(32f, 0f))
+            moveTo(center)
+            up()
+        }
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        compose.onNodeWithTag("response_time").assertDoesNotExist()
+        answer.performTouchInput {
+            down(0, center)
+            down(1, center + Offset(8f, 0f))
+            up(1)
+            up(0)
+        }
+        compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
+        compose.onNodeWithTag("response_time").assertDoesNotExist()
+        answer.performTouchInput { click() }
+        compose.onNodeWithTag("response_elapsed").assertIsDisplayed()
+        compose.onNodeWithTag("response_time").assertIsDisplayed()
     }
 
     @Test fun longPressAndInterruptedAnimationDoNotLeaveTheDurationVisible() {
@@ -253,7 +304,8 @@ class ChatReplyMotionTest {
         advanceFrames(240)
         compose.onNodeWithTag("response_elapsed").assertExists()
         answer.performTouchInput { click() }
-        advanceFrames(1_100)
+        // A quarter of the way up takes a quarter of a second to reverse.
+        advanceFrames(340)
         compose.onNodeWithTag("response_elapsed").assertDoesNotExist()
     }
 

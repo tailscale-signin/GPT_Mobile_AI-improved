@@ -3,7 +3,9 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Text
@@ -13,10 +15,24 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /** Only the collapsed, embedded GitHub chat has a floating control at the end. */
 internal val LocalGitHubChatCornerInset = compositionLocalOf { 0.dp }
+
+/** Keep the measured prompt width stable. Only the prompt passing the toggle moves aside.
+ * Read scroll position during placement, so scrolling does not recompose the turn. */
+internal fun gitHubPromptPosition(list: LazyListState, key: Any, corner: Dp): Modifier {
+    if (corner <= 0.dp) return Modifier
+    val clearance = (corner - 8.dp).coerceAtLeast(0.dp)
+    return Modifier.padding(start = clearance).offset {
+        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        val distance = (row?.offset ?: 0) - corner.roundToPx()
+        IntOffset((distance - clearance.roundToPx()).coerceIn(-clearance.roundToPx(), 0), 0)
+    }
+}
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable

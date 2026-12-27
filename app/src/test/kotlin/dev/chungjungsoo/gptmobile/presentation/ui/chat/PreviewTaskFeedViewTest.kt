@@ -342,6 +342,58 @@ class PreviewTaskFeedViewTest {
         compose.runOnIdle { assertEquals("Reactivation cannot fade in", accent, first.value) }
     }
 
+    @Test fun themeSwitchAndReducedMotionNeverReplayAnOldHandoff() {
+        compose.mainClock.autoAdvance = false
+        val accent = Color(0xFF8EE8DD)
+        var background by mutableStateOf(Color.Black)
+        var active by mutableStateOf(false)
+        var animate by mutableStateOf(true)
+        lateinit var ink: State<Color>
+        compose.setContent {
+            ink = rememberPreviewInk(active, animate, accent, previewSettledInk(background))
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle {
+            assertEquals(previewSettledInk(Color.Black), ink.value)
+            background = Color.White
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle {
+            assertEquals("No light grey on a new light surface", previewSettledInk(Color.White), ink.value)
+            active = true
+        }
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle {
+            assertEquals(accent, ink.value)
+            active = false
+        }
+        compose.mainClock.advanceTimeBy(250)
+        compose.runOnIdle { animate = false }
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle {
+            assertEquals(previewSettledInk(Color.White), ink.value)
+            animate = true
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle { assertEquals(previewSettledInk(Color.White), ink.value) }
+    }
+
+    @Test fun resumingAfterStaticTextStartsWithTheLatestActivity() {
+        compose.mainClock.autoAdvance = false
+        var enabled by mutableStateOf(false)
+        var text by mutableStateOf("Reading files")
+        lateinit var shown: State<String>
+        compose.setContent { shown = rememberCoalescedText(text, PREVIEW_MINIMUM_READ_MILLIS, enabled) }
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle {
+            assertEquals("Reading files", shown.value)
+            text = "Running checks"
+            enabled = true
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { assertEquals("Running checks", shown.value) }
+    }
+
     @Test fun historyNeverReplaysTheLastLiveGradient() {
         val projected = PreviewTaskProjector().project(input(listOf(search, reading), active = true))
         assertTrue(projected.live)

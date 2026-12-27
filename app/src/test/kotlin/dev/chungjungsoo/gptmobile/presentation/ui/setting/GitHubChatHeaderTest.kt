@@ -1,10 +1,15 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.SideEffect
@@ -12,17 +17,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalGitHubChatCornerInset
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubPromptPosition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -66,6 +78,73 @@ class GitHubChatHeaderTest {
             assertFalse(active.expanded)
             assertTrue(workspace.expanded)
         }
+    }
+
+    @Test fun resolvingTheSameSavedRoomKeepsAnExplicitTapButASwitchStartsCollapsed() {
+        val workspace = GitHubHeaderState(initialExpanded = true)
+        var resolved by mutableStateOf<Int?>(null)
+        lateinit var active: GitHubHeaderState
+        compose.setContent {
+            val state = rememberGitHubHeaderState(workspace, true, "account", 7, resolved)
+            SideEffect { active = state }
+        }
+        compose.runOnIdle {
+            active.toggle()
+            resolved = 7
+        }
+        compose.runOnIdle {
+            assertTrue(active.expanded)
+            resolved = 8
+        }
+        compose.runOnIdle { assertFalse(active.expanded) }
+    }
+
+    @Test fun expandedOverlayOnlyConsumesTheTopInset() {
+        val system = PaddingValues(start = 18.dp, top = 24.dp, end = 32.dp, bottom = 12.dp)
+        lateinit var expanded: PaddingValues
+        lateinit var collapsed: PaddingValues
+        compose.setContent {
+            expanded = gitHubWorkspaceInsets(system, true)
+            collapsed = gitHubWorkspaceInsets(system, false)
+        }
+        compose.runOnIdle {
+            assertSame(system, collapsed)
+            assertEquals(24.dp, collapsed.calculateTopPadding())
+            assertEquals(0.dp, expanded.calculateTopPadding())
+            assertEquals(18.dp, expanded.calculateLeftPadding(LayoutDirection.Ltr))
+            assertEquals(32.dp, expanded.calculateRightPadding(LayoutDirection.Ltr))
+            assertEquals(12.dp, expanded.calculateBottomPadding())
+        }
+    }
+
+    @Test fun onlyThePromptInTheCornerMovesAndTheWholeToggleReceivesTaps() {
+        val state = GitHubHeaderState()
+        var density = 1f
+        compose.setContent {
+            val list = rememberLazyListState()
+            density = LocalDensity.current.density
+            GitHubChatFrame(Modifier.size(280.dp, 240.dp), state, !state.expanded) {
+                LazyColumn(Modifier.fillMaxSize().testTag("transcript"), state = list) {
+                    items(6, key = { it }) { index ->
+                        Box(Modifier.fillMaxWidth().height(120.dp).padding(horizontal = 8.dp)) {
+                            Box(Modifier.align(Alignment.TopEnd).then(gitHubPromptPosition(list, index, LocalGitHubChatCornerInset.current))) {
+                                Box(Modifier.size(160.dp, 48.dp).testTag("prompt$index"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val edge = compose.onNodeWithTag("transcript").fetchSemanticsNode().boundsInRoot.right
+        fun rightGap(index: Int) = (edge - compose.onNodeWithTag("prompt$index").fetchSemanticsNode().boundsInRoot.right) / density
+        assertEquals(48f, rightGap(0), 1f)
+        assertEquals(8f, rightGap(1), 1f)
+        compose.onNodeWithTag("transcript").performScrollToIndex(1)
+        assertEquals(48f, rightGap(1), 1f)
+        compose.onNodeWithTag("prompt1").assertWidthIsEqualTo(160.dp)
+        compose.onNodeWithTag("github_chat_header_toggle").performTouchInput { click(topLeft + androidx.compose.ui.geometry.Offset(2f, 2f)) }
+        compose.runOnIdle { assertTrue(state.expanded) }
+        assertEquals(8f, rightGap(1), 1f)
     }
 
     @Test fun collapsedChatHasNoToolbarHeightAndKeepsAnAccessibleReopenButton() {

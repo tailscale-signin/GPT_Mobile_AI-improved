@@ -71,20 +71,22 @@ internal fun PreviewTaskGroups(
         val controller = LocalPreviewTimeline.current
         SideEffect { controller?.publish(groups) }
         PreviewSourcesEffect(controller, groups, toolEvents)
-        // A long answer can push its rows off screen while the item stays composed.
-        var visible by remember { mutableStateOf(true) }
         // Parallel profiles keep their own status, but only the latest live line carries the sweep.
         val activeIndex = if (history) -1 else groups.indexOfLast { it.live }
-        val clock = rememberPreviewClock(live = animate && activeIndex >= 0, visible = visible)
+        // An older summary can still be visible after the active line scrolls out of view.
+        var visible by remember(groups.getOrNull(activeIndex)?.id) { mutableStateOf(true) }
         val motion = animate && !history && visible && rememberPreviewMotionAllowed()
+        val clock = rememberPreviewClock(live = activeIndex >= 0, visible = visible, motion = motion)
+        val trackVisibility = if (activeIndex >= 0 && animate) {
+            Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
+        } else {
+            Modifier
+        }
 
         // The line ledger distinguishes incoming paragraphs from restored history.
         val initialSummaries = remember { groups.mapNotNull { it.summary?.id }.toSet() }
         Column(
-            modifier.fillMaxWidth().testTag("preview_task_feed").onGloballyPositioned {
-                val shown = !it.boundsInWindow().isEmpty
-                if (shown != visible) visible = shown
-            },
+            modifier.fillMaxWidth().testTag("preview_task_feed"),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             groups.forEachIndexed { index, group ->
@@ -99,6 +101,7 @@ internal fun PreviewTaskGroups(
                         live = live,
                         clock = clock,
                         identity = group.id,
+                        modifier = if (index == activeIndex) trackVisibility else Modifier,
                         motion = motion,
                         active = index == activeIndex,
                         onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null

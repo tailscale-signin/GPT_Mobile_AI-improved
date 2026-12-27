@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -104,15 +106,15 @@ internal fun Modifier.chatAnswerFeedback(): Modifier {
 internal const val REPLY_DURATION_MILLIS = 1_000
 internal const val REPLY_DURATION_ALPHA = .4f
 
-private fun Modifier.toggleReplyDuration(shown: MutableState<Boolean>?, summary: Boolean): Modifier {
+private fun Modifier.toggleReplyDuration(shown: MutableState<Boolean>?, consumeUp: Boolean): Modifier {
     if (shown == null) return this
     return semantics {
         onClick(if (shown.value) "Hide response duration" else "Show response duration") {
             shown.value = !shown.value
             true
         }
-    }.pointerInput(shown, summary) {
-        detectMessageTaps(consumeUp = summary) { shown.value = !shown.value }
+    }.pointerInput(shown, consumeUp) {
+        detectMessageTaps(consumeUp) { shown.value = !shown.value }
     }
 }
 
@@ -121,13 +123,20 @@ private fun Modifier.toggleReplyDuration(shown: MutableState<Boolean>?, summary:
 private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boolean) {
     val style = MaterialTheme.typography.labelSmall
     val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
-    val duration = if (motion) REPLY_DURATION_MILLIS else 0
+    val progress = remember { Animatable(0f) }
+    val onScreen by remember { derivedStateOf { progress.value > 0f } }
     Box(Modifier.fillMaxWidth().height(lineHeight).clipToBounds()) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(duration, easing = LinearEasing)) + slideInVertically(tween(duration, easing = LinearEasing)) { it },
-            exit = fadeOut(tween(duration, easing = LinearEasing)) + slideOutVertically(tween(duration, easing = LinearEasing)) { it }
-        ) {
+        if (visible || onScreen) {
+            LaunchedEffect(visible, motion) {
+                val target = if (visible) 1f else 0f
+                // Reverse from the current position at the same speed, even on rapid taps.
+                val remaining = (abs(target - progress.value) * REPLY_DURATION_MILLIS).roundToInt()
+                if (motion && remaining > 0) {
+                    progress.animateTo(target, tween(remaining, easing = LinearEasing))
+                } else {
+                    progress.snapTo(target)
+                }
+            }
             val end = timing.completedAt ?: produceState(System.currentTimeMillis() / 1000L, timing.startedAt) {
                 while (true) {
                     delay(1000L)
@@ -136,7 +145,15 @@ private fun ReplyElapsed(timing: GenerationTiming, visible: Boolean, motion: Boo
             }.value
             Text(
                 text = workedTimeText(end - timing.startedAt),
-                modifier = Modifier.testTag("response_elapsed"),
+                modifier = Modifier.graphicsLayer {
+                    val fraction = when {
+                        motion -> progress.value
+                        visible -> 1f
+                        else -> 0f
+                    }
+                    alpha = fraction
+                    translationY = (1f - fraction) * size.height
+                }.testTag("response_elapsed"),
                 style = style,
                 maxLines = 1,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = REPLY_DURATION_ALPHA)
@@ -271,7 +288,7 @@ internal fun ChatReplyPresentation(
     val available = timing?.takeIf { it.completedAt != null || running }
     val elapsed = remember(session, available != null) { mutableStateOf(false) }
     val tap = elapsed.takeIf { available != null && LocalResponseHighlights.current?.editing != true }
-    val summaryTap = Modifier.toggleReplyDuration(tap, summary = true)
+    val summaryTap = Modifier.toggleReplyDuration(tap, consumeUp = true)
     val projected = combined ?: run {
         val projector = remember(session) { PreviewTaskProjector() }
         remember(input, projector) { projector.project(input) }
@@ -320,6 +337,8 @@ internal fun ChatReplyPresentation(
                     animate,
                     if (merging) Modifier.mergePreview(merge) else Modifier,
                     visible.opening,
+                    // Cached work can outlive the actual task during a delivery hold or handoff.
+                    history = merging || visible !== projected || !running,
                     summaryModifier = if (merging) Modifier else summaryTap
                 )
             } else if (hasHistory) {
@@ -341,7 +360,8 @@ internal fun ChatReplyPresentation(
     }
     // Keep the answer mounted throughout the transition, including any existing selection.
     val entry = if (merging && !streamed) Modifier.graphicsLayer { alpha = answerEntryAlpha(merge.value) } else Modifier
-    Box(Modifier.fillMaxWidth().then(entry).toggleReplyDuration(tap, summary = false)) {
+    // A timing tap must not close an expanded history and move the answer under the finger.
+    Box(Modifier.fillMaxWidth().then(entry).toggleReplyDuration(tap, consumeUp = expanded)) {
         CompositionLocalProvider(LocalGhostDelivery provides delivery, content = answer)
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -70,17 +74,31 @@ internal const val CHAT_CONTROLS_HIDE_MS = 240
 internal val LocalChatControlsVisible = compositionLocalOf { false }
 internal val LocalChatTapPulse = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
-/** A summary owns its tap. On an answer the toolbar can observe the same unclaimed release. */
+/** Reject the whole gesture if it ever dragged, added another finger or was claimed by a child. */
+private suspend fun AwaitPointerEventScope.awaitMessageRelease(down: PointerInputChange): PointerInputChange? {
+    while (true) {
+        val change = awaitPointerEvent().changes.singleOrNull() ?: return null
+        if (
+            change.id != down.id ||
+            change.isConsumed ||
+            change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis ||
+            (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
+            change.isOutOfBounds(size, extendedTouchPadding)
+        ) {
+            return null
+        }
+        if (change.changedToUp()) return change
+        // A scrolling parent may claim the move later in the same event pass.
+        if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed }) return null
+    }
+}
+
+/** A summary or expanded history owns the tap. Otherwise the toolbar sees the release too. */
 internal suspend fun PointerInputScope.detectMessageTaps(consumeUp: Boolean = false, onTap: () -> Unit) {
     awaitEachGesture {
         val down = awaitFirstDown()
-        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
-        if (
-            up != null &&
-            up.id == down.id &&
-            up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
-            (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
-        ) {
+        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitMessageRelease(down) }
+        if (up != null) {
             if (consumeUp) up.consume()
             onTap()
         }

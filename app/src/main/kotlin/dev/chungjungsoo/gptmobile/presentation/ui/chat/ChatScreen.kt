@@ -98,7 +98,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
@@ -1216,14 +1215,14 @@ private fun ChatScreenContent(
                         )
                     }
                     .chatMessageBackdrop(
-                        topFadeStart = if (embeddedHeaderHeight == 0.dp && featureSettings.edgeFades) {
+                        topFadeStart = if (embeddedHeaderHeight == 0.dp && LocalGitHubChatCornerInset.current == 0.dp && featureSettings.edgeFades) {
                             (innerPadding.calculateTopPadding() + 16.dp - viewportHeight * 0.05f).coerceAtLeast(0.dp)
                         } else {
                             0.dp
                         },
                         topFade = when {
-                            !featureSettings.edgeFades -> 0.dp
-                            embeddedHeaderHeight > 0.dp || LocalGitHubChatCornerInset.current > 0.dp -> gitHubTopFadeHeight(embeddedHeaderHeight.value, stableWindowHeight.value, true, embeddedHeaderExpansion, LocalGitHubFadeProfile.current).dp
+                            !featureSettings.edgeFades || LocalGitHubChatCornerInset.current > 0.dp -> 0.dp
+                            embeddedHeaderHeight > 0.dp -> gitHubTopFadeHeight(embeddedHeaderHeight.value, stableWindowHeight.value, true, embeddedHeaderExpansion, LocalGitHubFadeProfile.current).dp
                             else -> gitHubTopFadeHeight(
                                 (innerPadding.calculateTopPadding() + 48.dp - viewportHeight * 0.05f).value,
                                 stableWindowHeight.value,
@@ -1326,6 +1325,7 @@ private fun ChatScreenContent(
                         ) {
                             GitHubLineScope(renderedLines.takeIf { index == lastMessageIndex }, pairKey) {
                                 ChatMessagePair(
+                                    promptPosition = gitHubPromptPosition(listState, pairKey, LocalGitHubChatCornerInset.current),
                                     replyQuestion = replyQuestion.takeIf { index == lastMessageIndex },
                                     previousDemoRow = groupedMessages.assistantMessages.getOrNull(index - 1).orEmpty(),
                                     privateDemo = privateImages || chatRoom.isTemporary,
@@ -2845,6 +2845,7 @@ private fun ChatEditingOverlays(
 
 @Composable
 internal fun ChatMessagePair(
+    promptPosition: Modifier = Modifier,
     replyQuestion: ReplyQuestion? = null,
     previousDemoRow: List<MessageV2> = emptyList(),
     privateDemo: Boolean = false,
@@ -3262,10 +3263,10 @@ internal fun ChatMessagePair(
                 .onSizeChanged {
                     if (targetAssistantIndex >= 0) onTargetResponseOffset(it.height + responseInsetPx)
                 }
-                .padding(start = 8.dp, end = maxOf(8.dp, LocalGitHubChatCornerInset.current), top = 12.dp, bottom = 12.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.End
         ) {
-            Box {
+            Box(promptPosition) {
                 if (commitDecision != null) {
                     GitHubDecisionBubble(commitDecision, Modifier.widthIn(max = maximumUserChatBubbleWidth))
                 } else {
@@ -3431,12 +3432,14 @@ internal fun ChatMessagePair(
                 if (previewWait != null && combinedPreviewVisible) {
                     // A running profile or the combined answer already owns the active text effect.
                     val activeWait = combinedPreview?.first?.live != true
+                    val waitMotion = activeWait && debugSettings.responseAnimation && rememberPreviewMotionAllowed()
                     PreviewTaskRow(
                         previewWait.text,
                         previewWait.operation,
                         live = true,
-                        clock = rememberPreviewClock(live = activeWait, visible = true),
+                        clock = rememberPreviewClock(live = activeWait, visible = true, motion = waitMotion),
                         identity = "combined-wait",
+                        motion = waitMotion,
                         active = activeWait
                     )
                 }
@@ -3468,10 +3471,10 @@ internal fun ChatMessagePair(
                     selectedAssistantMessage?.let { response ->
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceMessageSpeaker(response, assistantContent)
                     }
+                    // The profile dock marks a paused profile. Its saved replies retain full contrast.
                     OpponentChatBubble(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .alpha(if (!hasCombinedTabs && selectedPlatformUid in disabledPlatformUids) 0.5f else 1f)
                             .padding(horizontal = 2.dp)
                             .widthIn(max = maximumOpponentChatBubbleWidth),
                         canEdit = canUseChat && isIdle && !isSourceResponse,

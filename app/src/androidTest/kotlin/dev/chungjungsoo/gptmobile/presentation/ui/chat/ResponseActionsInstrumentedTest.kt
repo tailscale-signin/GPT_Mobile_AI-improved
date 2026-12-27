@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import android.os.Looper
 import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,10 @@ import dev.chungjungsoo.gptmobile.data.conversation.responsePageKey
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteCardPreview
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoritePreview
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -183,6 +188,8 @@ class ResponseActionsInstrumentedTest {
     }
 
     @Test fun movingBetweenParagraphsKeepsOnlyTheLatestSelectionAction() {
+        val passages = listOf("First passage", "Next passage")
+        val rendered = passages.map { AtomicReference<AnnotatedString?>() }
         Log.i(SELECTION_TRACE, "Mounting document")
         compose.setContent {
             MaterialTheme {
@@ -191,9 +198,12 @@ class ResponseActionsInstrumentedTest {
                     // Match the single layout root that ChatMarkdown supplies to the document.
                     ResponseDocument("reply") {
                         Column(Modifier.fillMaxWidth()) {
-                            listOf("First passage", "Next passage").forEach { body ->
+                            passages.forEachIndexed { index, body ->
                                 ResponsePage(body, AnnotatedString(body), MaterialTheme.typography.bodyLarge) { text, ink, report ->
-                                    Text(text, ink, onTextLayout = report)
+                                    Text(text, ink.testTag("rendered_passage_$index"), onTextLayout = { layout ->
+                                        report(layout)
+                                        rendered[index].set(layout.layoutInput.text)
+                                    })
                                 }
                             }
                         }
@@ -216,14 +226,44 @@ class ResponseActionsInstrumentedTest {
         Log.i(SELECTION_TRACE, "Opening editor")
         compose.onNodeWithText("Highlight").performTouchInput { click() }
         compose.onNodeWithTag("highlighter_preview").assertTextEquals("Next")
-        Log.i(SELECTION_TRACE, "Saving selection")
-        compose.onNodeWithTag("highlighter_done").performClick()
-        Log.i(SELECTION_TRACE, "Checking rendered spans")
-        val first = compose.onNodeWithText("First passage").fetchSemanticsNode().config[SemanticsProperties.Text].single()
-        val next = compose.onNodeWithText("Next passage").fetchSemanticsNode().config[SemanticsProperties.Text].single()
-        assertTrue(first.spanStyles.isEmpty())
-        assertEquals(0, next.spanStyles.single().start)
-        assertEquals(4, next.spanStyles.single().end)
+        // Ignore text measured before edit mode started. Wait for both actual
+        // Text layouts without repeatedly asking Espresso to idle the dialog.
+        rendered.forEach { it.set(null) }
+        val finished = CountDownLatch(1)
+        val runner = Thread.currentThread()
+        thread(isDaemon = true, name = "selection-test-sample") {
+            if (!finished.await(8, TimeUnit.SECONDS)) {
+                // One bounded sample survives a lost ADB connection. No text or arguments.
+                for (target in listOf(Looper.getMainLooper().thread, runner)) {
+                    val frames = target.stackTrace.take(14).joinToString { "${it.className}.${it.methodName}" }
+                    Log.i(SELECTION_TRACE, "Pending selection ${target.state} $frames")
+                }
+            }
+        }
+        try {
+            Log.i(SELECTION_TRACE, "Saving selection")
+            compose.onNodeWithTag("highlighter_done").performClick()
+            Log.i(SELECTION_TRACE, "Waiting for both passage layouts")
+            compose.waitUntil(timeoutMillis = 10_000) { rendered.all { it.get() != null } }
+            Log.i(SELECTION_TRACE, "Checking rendered spans")
+            compose.onNodeWithTag("highlighter_sheet").assertDoesNotExist()
+            compose.onNodeWithTag("response_highlight_editor").assertDoesNotExist()
+            val texts = passages.mapIndexed { index, passage ->
+                val node = compose.onNodeWithTag("rendered_passage_$index", useUnmergedTree = true)
+                val text = node.assertTextEquals(passage).fetchSemanticsNode().config[SemanticsProperties.Text].single()
+                assertEquals(requireNotNull(rendered[index].get()).spanStyles, text.spanStyles)
+                text
+            }
+            assertTrue(texts.first().spanStyles.isEmpty())
+            assertEquals(0, texts.last().spanStyles.single().start)
+            assertEquals(4, texts.last().spanStyles.single().end)
+            Log.i(SELECTION_TRACE, "Verified both passages")
+        } catch (failure: Throwable) {
+            Log.i(SELECTION_TRACE, "Selection failure ${failure.javaClass.simpleName}")
+            throw failure
+        } finally {
+            finished.countDown()
+        }
     }
 
     @Test fun repeatedParagraphStaysWithItsTextPartWhenCitationCardsAreHidden() {

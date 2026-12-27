@@ -36,7 +36,7 @@ set +e
 # Exercise selection on a fresh guest, before other suites can leave focus or windows behind.
 # If the emulator disappears during selection, the exit trap cannot read its buffers.
 # Capture only runner events and crashes. Keep this bounded independently of the tests.
-timeout -k 3s 185s adb logcat -T 1 -v threadtime TestRunner:I ResponseSelection:I AndroidRuntime:E libc:F DEBUG:F Watchdog:W lmkd:I '*:S' \
+timeout -k 3s 185s adb logcat -T 1 -v threadtime TestRunner:I ResponseSelection:I AndroidRuntime:E libc:F DEBUG:F Watchdog:W lmkd:I lowmemorykiller:I InputDispatcher:W SurfaceFlinger:E '*:S' \
   > "$acceptance_output/response-actions-live.txt" 2>&1 &
 response_log_pid=$!
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/response-actions-instrumentation.txt"

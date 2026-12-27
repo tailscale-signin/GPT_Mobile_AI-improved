@@ -95,10 +95,13 @@ class HighlightEditorInstrumentedTest {
         field("pen_B29AFF").performClick().assertIsSelected()
         field("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(83f) }
         field("bulk").performClick()
-        control("done").performClick()
-        compose.runOnIdle {
-            assertEquals(marks.map { if (it.color == blue) it else it.copy(color = 0xFFB29AFF.toInt(), label = "Lavender", opacity = 83) }, saved)
+        val expected = marks.map { if (it.color == blue) it else it.copy(color = 0xFFB29AFF.toInt(), label = "Lavender", opacity = 83) }
+        control("done").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            assertTrue(click())
+            assertEquals("Save must hand off the draft before the next animation frame", expected, saved)
         }
+        control("sheet").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(expected, saved) }
     }
 
     @Test fun validateNamedCustomColourAndSaveItForReuse() {

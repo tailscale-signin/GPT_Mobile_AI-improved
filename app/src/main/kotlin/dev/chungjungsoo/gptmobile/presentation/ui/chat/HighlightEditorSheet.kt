@@ -253,7 +253,11 @@ internal fun HighlightEditorSheet(
                                 }
                             }
                             Primary(stringResource(if (isNew) R.string.highlighter_add else R.string.done), "highlighter_done") {
-                                finish {
+                                // Save owns the draft now. The parent removes the sheet on
+                                // acceptance, so cancellation of a hide animation must not
+                                // discard the edit or restore focus to the outgoing editor.
+                                if (!finishing) {
+                                    finishing = true
                                     onSave(draft.result())
                                 }
                             }

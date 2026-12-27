@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -216,6 +217,7 @@ private fun SelectionEditor(
     val block = LocalHighlightBlock.current
     var selection by remember(pageKey) { mutableStateOf(TextRange.Zero) }
     val owner = remember(pageKey) { Any() }
+    val focus = LocalFocusManager.current
     var focused by remember(owner) { mutableStateOf(false) }
     var lastRange by remember(owner) { mutableStateOf(TextRange.Zero) }
     val foreground = if (style.color == Color.Unspecified) LocalContentColor.current else style.color
@@ -237,7 +239,15 @@ private fun SelectionEditor(
         if (state.selectionOwner === owner && !active.collapsed) {
             val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton(enabled = !state.saving, onClick = { state.create(range) }) { Text(stringResource(R.string.response_highlight)) }
+                TextButton(
+                    enabled = !state.saving,
+                    onClick = {
+                        // Capture the original offsets before releasing the read-only
+                        // field. The dialog must not return focus to a removed field.
+                        state.create(range)
+                        if (focused && state.sheet != null) focus.clearFocus()
+                    }
+                ) { Text(stringResource(R.string.response_highlight)) }
                 if (marks.any { it.start < active.max && it.end > active.min }) {
                     TextButton(enabled = !state.saving, onClick = { state.commit(range.replace(state.marks, null), 1) }) {
                         Text(stringResource(R.string.response_erase_highlight))

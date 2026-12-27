@@ -66,7 +66,7 @@ fun ResearchArticleDialog(workId: String, versionId: String? = null, authority: 
         "Choose Examiner to start an examination."
     }
     LaunchedEffect(workId, displayedVersionId, authority, relevantJobs.map { it.updatedAt }) { viewModel.open(workId, displayedVersionId, authority) }
-    FadingDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FadingDialog(fullScreenScene = true, onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(Modifier.fillMaxSize(), topBar = { TopAppBar(title = { Text("Article evidence") }, navigationIcon = { OutlinedButton(onClick = onClose) { Text("Back") } }) }) { padding ->
             LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.loading) item { Text("Loading saved article…") }

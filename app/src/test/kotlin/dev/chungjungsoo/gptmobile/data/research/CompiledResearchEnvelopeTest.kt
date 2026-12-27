@@ -93,4 +93,24 @@ class CompiledResearchEnvelopeTest {
         assertTrue(original.digest != original.copy(wrapperTokens = original.wrapperTokens + 1).digest)
         assertTrue(original.digest != original.copy(toolResultReserveTokens = 512).digest)
     }
+
+    @Test fun reportRepairCanUseSpareOutputRoomWithoutExceedingTheSelectedRoute() {
+        val settings = TokenBudgetSettings(contextTokens = 4096)
+        val allowance = ResearchProviderBudget.request(route, 2048, settings, report = true)
+        val prompt = "界".repeat(allowance.inputTokens + 97)
+        val report = ResearchProviderBudget.compileReport(route, prompt, 2048, settings)
+        assertEquals(2048 - 97, report.outputTokens)
+        assertEquals(prompt, report.prompt)
+        assertTrue(report.fits)
+        assertEquals(4096L, report.totalReservedTokens)
+    }
+
+    @Test fun impossibleReportNeverBypassesReasoningOrSafetyReserves() {
+        val settings = TokenBudgetSettings(contextTokens = 4096)
+        val reasoning = route.copy(reasoning = true)
+        val allowance = ResearchProviderBudget.request(reasoning, 2048, settings, report = true)
+        val prompt = "界".repeat(allowance.inputTokens + 1)
+        val failed = runCatching { ResearchProviderBudget.compileReport(reasoning, prompt, 2048, settings) }.exceptionOrNull()
+        assertTrue(failed?.message.orEmpty().contains("RESEARCH_CONTEXT_ALLOWANCE"))
+    }
 }

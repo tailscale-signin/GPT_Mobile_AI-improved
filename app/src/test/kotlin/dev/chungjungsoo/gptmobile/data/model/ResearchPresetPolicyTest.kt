@@ -99,6 +99,53 @@ class ResearchPresetPolicyTest {
     }
 
     @Test
+    fun queuedBriefKeepsReviewedProcessingWriterAndDeadlineAfterDefaultsChange() {
+        val selected = PlatformV2(uid = "selected", name = "Same name", model = "selected-model")
+        val replacement = selected.copy(uid = "replacement", model = "other-model")
+        val saved = RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, replacement.uid)
+        val alternate = ResearchIntelligenceSettings(defaultProfile = saved, writerProfile = saved, wallDeadlineSeconds = 2400).explicit()
+        val initial = ResearchIntelligenceSettings.forNewResearch().copy(wallDeadlineSeconds = 600)
+        for (level in IntelligenceEffort.entries) {
+            val draft = MultiSearchResearchSelection().withEffortPreset(level)
+            val queued = draft.withReviewedDefaults(initial)
+            val restored = Json.decodeFromString<MultiSearchResearchSelection>(Json.encodeToString(queued))
+            val changed = AppFeatureSettings(
+                researchFeature = ResearchFeatureSettings(intelligence = alternate),
+                conversationResearch = mapOf(7 to draft.copy(intelligence = alternate))
+            )
+            val resolved = ResearchIntelligenceResolver.resolve(changed, 7, ChatMcpToolConfig(research = restored))
+            val policy = ResearchIntelligencePolicy.freeze(resolved.settings, selected, listOf(selected, replacement), emptySet(), 1000)
+            assertEquals(selected.uid, policy.worker.profileUid)
+            assertEquals(selected.uid, policy.writer.profileUid)
+            assertEquals(600, resolved.settings?.wallDeadlineSeconds)
+            assertEquals(level, restored.effortPreset)
+            assertEquals(targets[level], restored.presetSourceTarget)
+            assertNull(draft.intelligence)
+            assertEquals(alternate, draft.copy(intelligence = alternate).withReviewedDefaults(initial).intelligence)
+        }
+    }
+
+    @Test
+    fun aFrozenDefaultCannotOverrideChangedPaperPermissionsOrRoutes() {
+        val current = MultiSearchResearchSelection(scope = ResearchContentScope.PAPERS_ONLY).withEffortPreset(IntelligenceEffort.PRO)
+        val defaults = ResearchIntelligenceSettings.forNewResearch()
+        val queued = current.withReviewedDefaults(defaults)
+        val linked = queued.copy(continuation = ResearchContinuation("report", 2, "2:1", "question"))
+        assertTrue(current.matchesResearchTurn(linked, defaults))
+        assertTrue(current.matchesResearchTurn(queued, null))
+        assertFalse(current.copy(researchToggle = false).matchesResearchTurn(queued, defaults))
+        assertFalse(current.copy(scope = ResearchContentScope.WEB_ONLY).matchesResearchTurn(queued, defaults))
+        assertFalse(current.copy(gatewayConnectionUid = "other").matchesResearchTurn(queued, defaults))
+        assertFalse(current.copy(enabledProviders = setOf("other")).matchesResearchTurn(queued, defaults))
+        assertFalse(current.matchesResearchTurn(queued, ResearchIntelligenceSettings().explicit()))
+        assertFalse(current.matchesResearchTurn(queued, defaults.copy(cloudBudgetMicros = 0)))
+        assertFalse(current.withEffortPreset(IntelligenceEffort.ULTRA).matchesResearchTurn(queued, defaults))
+        val legacy = current.copy(effortPreset = null)
+        assertEquals(legacy, legacy.withReviewedDefaults(defaults))
+        assertNull(current.copy(researchToggle = false).withReviewedDefaults(defaults).intelligence)
+    }
+
+    @Test
     fun explicitResearchProcessingWinsOverTheInheritedChatProfile() {
         val launch = MultiSearchResearchSelection().withEffortPreset(IntelligenceEffort.PRO)
         val gateway = ResearchIntelligenceSettings(defaultProfile = RetrievalProfileSelection(RetrievalProfileMode.GATEWAY)).explicit()

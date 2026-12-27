@@ -69,6 +69,7 @@ def main():
         whole(base + name + '.kt')
     for name in [
         'research/ReviewedResearchPlan', 'research/feature/ResearchIntelligenceResolver',
+        'research/ResearchCorpus', 'research/SharedResearchSources', 'research/academic/AcademicReadRoute',
         'agent/ToolContractFingerprint', 'github/GatewayChatProfilePolicy',
         'model/NumericalClaimCheck', 'model/VisualFenceAdapter', 'model/AnswerDataset',
         'model/AnswerDatasetProjection', 'model/VisualSpecV2', 'model/VisualNumericalValidation',
@@ -102,8 +103,9 @@ def main():
     selected(base + 'delegation/DelegationAdmissionResolver.kt', 'DelegationReviewMode.kt', '@Serializable\nenum class DelegationReviewMode', '\n\n', 'package dev.chungjungsoo.gptmobile.data.delegation\nimport kotlinx.serialization.Serializable\n')
     selected(base + 'assist/AssistHandoff.kt', 'AssistHandoff.kt', '@Serializable\ndata class AssistSpan', '/** Deterministic immutable', 'package dev.chungjungsoo.gptmobile.data.assist\nimport kotlinx.serialization.Serializable\n')
     receipt['whole_files'].pop(base + 'assist/AssistHandoff.kt')
+    selected(base + 'agent/ProviderToolReplay.kt', 'ProviderToolInvocation.kt',
+             'package dev.chungjungsoo.gptmobile.data.agent', '/** Only provider adapters stamp')
     port('WorkflowOpaqueAgent.kt', 'agent', '''class CombinedQualityReport
-class ProviderToolInvocation
 class ProviderWireEvidence
 class ProgressDeadlineOutcome(val deadline:String)
 class AgentContractVersion
@@ -140,6 +142,11 @@ object ToolArgumentValidator { fun errors(value:kotlinx.serialization.json.JsonO
              'package dev.chungjungsoo.gptmobile.data.diagnostics\nimport java.security.MessageDigest\n'
              'object IssueReportContext {\n' + identifier + '\n')
     classes = []
+    # Delivery must execute with the workflow so a successful acquisition cannot
+    # mask failed recovery, publication or access checks.
+    for suite in ('ResearchDeliveryTest', 'ResearchDeliveryBoundaryTest', 'ResearchDeliveryPublicationTest'):
+        whole(test + 'research/delivery/' + suite + '.kt')
+        classes.append('dev.chungjungsoo.gptmobile.data.research.delivery.' + suite)
     for path in ['agent/tool/AndroidResearchWorkflowTest', 'research/ResearchLiveActivityTest', 'research/ResearchContinuationLeadsTest', 'research/ResearchModelCoordinatorTest', 'research/ResearchSourceDiversityTest', 'research/ResearchSourceReservationsTest', 'research/ResearchQuestionSpreadTest', 'research/ResearchReaderWaveTest', 'research/ResearchCompletionAssessmentTest', 'agent/ResearchEffortAllocationTest', 'agent/ResearchBudgetTest', 'agent/ResearchReaderHealthTest', 'agent/ResearchRunLedgerTest']:
         if (root / (test + path + '.kt')).exists():
             whole(test + path + '.kt')

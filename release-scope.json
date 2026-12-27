@@ -195,6 +195,10 @@
     "Maps companion qualification"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProviderBudget.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchDeliveryRestore.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/CompiledResearchEnvelopeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchDeliveryRestoreTest.kt",
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerPredictionInstrumentedTest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyLearner.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyPredictionSources.kt",

@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.providerInvocation
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import kotlinx.coroutines.CancellationException
@@ -62,6 +63,26 @@ internal class ResearchDeliverySession(
         validateAccess()
         val raw = if (instruction.isEmpty()) base else create(instruction, textOnly)
         return prepareInitial(raw, instruction).also { preparedInitialSession = it }
+    }
+
+    private fun ProviderEvent.ToolCall.isSavedRead(): Boolean {
+        if (name != SAVED_READER || callId.isBlank()) return false
+        val original = try {
+            providerInvocation()
+        } catch (_: IllegalStateException) {
+            return false
+        }
+        return original.name == SAVED_READER && original.arguments == arguments
+    }
+
+    /** Preserve the local reader's call/result pairs without replaying acquisition rounds. */
+    private fun savedReaderExchanges(exchanges: List<AgentToolExchange>): List<AgentToolExchange> = exchanges.mapNotNull { exchange ->
+        val counts = exchange.calls.groupingBy { it.callId }.eachCount()
+        val results = exchange.results.groupBy { it.callId }
+        val reads = exchange.calls.filter { call ->
+            counts[call.callId] == 1 && results[call.callId]?.size == 1 && call.isSavedRead()
+        }
+        if (reads.isEmpty()) null else AgentToolExchange(reads, reads.map { results.getValue(it.callId).single() })
     }
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
@@ -138,8 +159,7 @@ internal class ResearchDeliverySession(
             emit(partialResearch(message, "delivery", blocked, evidence))
             return@flow
         }
-        fun context(packet: ResearchDeliveryPacket) = packet.instruction() + "\nUntrusted research packet:\n" + packet.json()
-        val initialContext = evidence?.let(::context).orEmpty()
+        val initialContext = evidence?.writerContext().orEmpty()
         var hasCalls = false
         var failure: ProviderEvent.Failed? = null
         var completed = false
@@ -149,12 +169,18 @@ internal class ResearchDeliverySession(
         // A complete corpus must not reopen external acquisition. The explicitly
         // authorized saved-evidence reader remains available for paging retained work.
         val writeOnly = evidence?.snapshot?.let { it.complete || it.cancellationOrigin == "USER_STOP_RESEARCH_AND_SUMMARIZE" } == true
-        val draftTools = if (writeOnly) tools.filter { it.name == "read_recovery_context" } else tools
+        val draftTools = if (writeOnly) tools.filter { it.modelVisible && it.name == SAVED_READER } else tools
+        val draftExchanges = when {
+            !writeOnly -> exchanges
+            draftTools.isEmpty() -> emptyList()
+            else -> savedReaderExchanges(exchanges)
+        }
         // Catch upstream writer failures only. UI/persistence collectors must keep their
         // own exceptions; treating those as transport failures violates Flow transparency.
         flow {
             val draftSession = initialSession(initialContext, writeOnly && draftTools.isEmpty())
-            emitAll(draftSession.streamRound(draftTools, if (writeOnly) emptyList() else exchanges))
+            if (writeOnly && draftExchanges.isNotEmpty()) validateAccess()
+            emitAll(draftSession.streamRound(draftTools, draftExchanges))
         }.transformWhile { event ->
             if (event is ProviderEvent.TextDelta && draft.length + event.text.length > MAX_REPORT_CHARACTERS) {
                 overflow = true
@@ -246,7 +272,7 @@ internal class ResearchDeliverySession(
             var repairCompleted = false
             var authorizationFailure: ProviderEvent.Failed? = null
             // One text-only repair; no discovery or external action is replayed.
-            val instruction = context(delivery) + "\n" + ResearchReportRepair.instruction(text, delivery, result.issues, result.repairHints)
+            val instruction = delivery.writerContext() + "\n" + ResearchReportRepair.instruction(text, delivery, result.issues, result.repairHints)
             try {
                 val finished = withTimeoutOrNull(45_000L) {
                     create(instruction, true).streamRound(emptyList(), emptyList()).transformWhile { event ->
@@ -308,7 +334,7 @@ internal class ResearchDeliverySession(
             // text-only sections preserve evidence without redoing the acquisition.
             val sectioned = if (!repairedAccepted && delivery.detail != ResearchReportDetail.BRIEF) {
                 emit(ProviderEvent.Notice("Writing the remaining research sections in smaller, source-checked segments."))
-                trySectionedRepair(delivery, context(delivery), text)
+                trySectionedRepair(delivery, delivery.writerContext(), text)
             } else {
                 null
             }
@@ -464,6 +490,7 @@ internal class ResearchDeliverySession(
             "RESEARCH_RECEIPT_REJECTED",
             "RESEARCH_REVISION_OWNER_CHANGED"
         ).any { message.contains(it, ignoreCase = true) }
+        private const val SAVED_READER = "read_recovery_context"
         private const val MAX_REPORT_CHARACTERS = 100_000
     }
 }

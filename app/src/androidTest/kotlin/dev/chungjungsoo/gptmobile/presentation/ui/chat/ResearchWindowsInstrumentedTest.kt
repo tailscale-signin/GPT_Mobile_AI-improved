@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
@@ -15,22 +18,41 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.memory.v2.AesGcmMemoryCipher
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.research.ResearchReportLibrary
+import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
+import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
+import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
+import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity
+import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.presentation.common.SettingsGlassBackdropHost
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchAction
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchReportDialog
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
+import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchVersionHistory
+import java.nio.file.Files
+import javax.crypto.KeyGenerator
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,6 +60,71 @@ import org.junit.Test
 
 class ResearchWindowsInstrumentedTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun report(revision: Long): SavedResearchReport {
+        val text = "Saved answer $revision."
+        return SavedResearchReport(
+            "Compare methods", "root", 1, "run-$revision", revision, ResearchSnapshot("Compare methods"), text,
+            ResearchDeliveryReceipt(ResearchReportValidity.INCOMPLETE, false, "packet", researchHash(text)), revision
+        )
+    }
+
+    @Test fun readerPaintsItsOwnThemeOverTheTransparentNavigationBackground() {
+        val light = lightColorScheme(background = Color(0xFFDCF5E8))
+        val dark = darkColorScheme(background = Color(0xFF1C2437))
+        var scheme by mutableStateOf(light)
+        val saved = report(1)
+        compose.setContent {
+            MaterialTheme(colorScheme = scheme) {
+                SettingsGlassBackdropHost(settings = false) {
+                    Box(Modifier.fillMaxSize().background(Color.Magenta)) {
+                        ResearchReportDialog(saved, onDismiss = {}, allowDownloads = false)
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Sources").fetchSemanticsNodes().isNotEmpty() }
+        listOf(light, dark).forEach { palette ->
+            compose.runOnIdle { scheme = palette }
+            val pixels = compose.onNodeWithTag("research_report").assertIsDisplayed().captureToImage().toPixelMap()
+            // Blank side gutter, above the app's bottom gradient and outside the content.
+            val sample = pixels[2, pixels.height / 2]
+            assertEquals(1f, sample.alpha, 0.01f)
+            assertEquals(palette.background.red, sample.red, 0.03f)
+            assertEquals(palette.background.green, sample.green, 0.03f)
+            assertEquals(palette.background.blue, sample.blue, 0.03f)
+        }
+    }
+
+    @Test fun comparingAnOlderVersionRevealsTheResultAboveTheScrolledList() {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val directory = Files.createTempDirectory(cache.toPath(), "research-history").toFile()
+        try {
+            val library = ResearchReportLibrary(directory, AesGcmMemoryCipher(KeyGenerator.getInstance("AES").generateKey()))
+            runBlocking {
+                for (index in 1L..24L) assertTrue(library.retain(report(index), null) { true })
+            }
+            var opened: SavedResearchReport? = null
+            val current = report(24)
+            compose.setContent {
+                MaterialTheme { ResearchVersionHistory(current, library, onClose = {}, onOpen = { opened = it }) }
+            }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Current · v24 ·", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            val versions = compose.onNodeWithTag("research_versions")
+            val old = "Compare · v1 ·"
+            versions.performScrollToNode(hasText(old, substring = true))
+            compose.onNodeWithText(old, substring = true).performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Current · v24").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Current · v24").assertIsDisplayed()
+            versions.performScrollToNode(hasText("Selected · v1"))
+            compose.onNodeWithText("Selected · v1").assertIsDisplayed()
+            versions.performScrollToNode(hasText("Read version 1"))
+            compose.onNodeWithText("Read version 1").performClick()
+            compose.runOnIdle { assertEquals(report(1).id, opened?.id) }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 
     @Test fun toolbarShowsOnlyAvailableModesAndReopensAfterDismissal() {
         val selected = mutableListOf<NewChatType>()

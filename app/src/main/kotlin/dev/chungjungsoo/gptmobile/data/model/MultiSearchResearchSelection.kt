@@ -60,6 +60,21 @@ data class MultiSearchResearchSelection(
             null -> null
         }
 
+    /** Bind the reviewed processing profile and clock to the turn, including time spent waiting in the queue. */
+    internal fun withReviewedDefaults(defaults: ResearchIntelligenceSettings?): MultiSearchResearchSelection =
+        if (!researchToggle || depth <= 0 || effortPreset == null || intelligence != null) {
+            this
+        } else {
+            copy(intelligence = ResearchIntelligenceSettings.forNewResearch(defaults))
+        }
+
+    /** A frozen default matches only while the live choice still resolves to exactly that default. */
+    internal fun matchesResearchTurn(accepted: MultiSearchResearchSelection, defaults: ResearchIntelligenceSettings?): Boolean {
+        val current = copy(continuation = null)
+        val turn = accepted.copy(continuation = null)
+        return current == turn || current.withReviewedDefaults(defaults) == turn
+    }
+
     val academicEligibleByUi: Boolean get() = researchToggle && depth > 0 && scope != ResearchContentScope.WEB_ONLY
     fun normalized() = copy(depth = depth.coerceIn(0, 100), enabledProviders = enabledProviders.filter { it.matches(Regex("[a-z0-9_-]{1,80}")) }.toSet())
     fun intensity(): ResearchIntensity? = when {

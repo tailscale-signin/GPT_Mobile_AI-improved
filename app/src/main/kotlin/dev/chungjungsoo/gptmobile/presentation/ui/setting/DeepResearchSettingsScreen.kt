@@ -201,6 +201,7 @@ internal fun ResearchFeatureScreen(
     }
     // A dirty editor must stay visible when Back opens confirmation or a save fails.
     FadingDialog(
+        fullScreenScene = true,
         onDismissRequest = close,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,

@@ -4,9 +4,11 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy
+import dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket
 import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt
@@ -25,7 +27,19 @@ internal suspend fun verifyPresetDelivery(
     profiles: List<PlatformV2>,
     detail: ResearchReportDetail
 ) {
-    val packet = ResearchDeliveryPacket.build(snapshot, detail)
+    // Exercise the actual writer preflight even when the selected route has only
+    // 4K total context. Include multibyte presentation guidance in its allowance.
+    val limits = TokenBudgetSettings(contextTokens = 4096)
+    val writerProfile = requireNotNull(policy.writer.currentProfile(profiles))
+    val budget = ResearchProviderBudget.request(writerProfile, 2048, limits, report = true)
+    val presentation = "\nCompare measured limits — résumé — 要約. Preserve citations. ".repeat(3)
+    val packet = ResearchDeliveryPacket.forWriter(snapshot, detail, emptyMap(), snapshot.task, presentation, budget.inputTokens)
+    val prompt = ResearchDeliveryPacket.reportPrompt(snapshot.task, packet.writerContext() + presentation)
+    val envelope = ResearchProviderBudget.compileReport(writerProfile, prompt, 2048, limits)
+    assertTrue(envelope.fits)
+    assertEquals(2048, envelope.outputTokens)
+    assertEquals(selected.uid, envelope.profileUid)
+    envelope.validateDispatch(selected, ResearchProviderBudget.reportSystemPrompt(envelope.outputTokens), prompt, envelope.outputTokens)
     assertTrue(packet.claims.isNotEmpty())
     assertTrue(packet.unread.isEmpty())
     val writes = mutableListOf<String>()
@@ -60,6 +74,7 @@ internal suspend fun verifyPresetDelivery(
         savePublication = { text, receipt -> publications += text to receipt }
     ) { instruction, textOnly ->
         assertTrue(textOnly)
+        assertEquals(ResearchDeliveryPacket.reportPrompt(snapshot.task, instruction + presentation), envelope.prompt)
         assertTrue(instruction.contains(packet.studies.first().id))
         writer
     }

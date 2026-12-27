@@ -174,7 +174,7 @@ fun ResearchLibraryDialog(
     val lists = listOf(rememberLazyListState(), rememberLazyListState(), rememberLazyListState())
     val sections = listOf("Reports", "Studies", "Findings")
     val list = lists[sections.indexOf(section).coerceAtLeast(0)]
-    FadingDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FadingDialog(fullScreenScene = true, onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             modifier = Modifier.fillMaxSize().testTag("research-library"),
             topBar = {

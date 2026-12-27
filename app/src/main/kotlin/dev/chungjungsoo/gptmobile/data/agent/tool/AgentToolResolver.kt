@@ -966,7 +966,7 @@ class AgentToolResolver @Inject constructor(
                 val features = settingRepository.getFeatureSettings()
                 val selection = userMessage?.chatId?.let { features.conversationResearch[it] } ?: chatToolConfig?.research ?: researchSelection
                 // A one-time library pointer is never a permission and isn't stored in chat preferences.
-                selection.copy(continuation = null) == researchSelection.copy(continuation = null) &&
+                selection.matchesResearchTurn(researchSelection, features.researchFeature.intelligence) &&
                     current?.enabled == true &&
                     !current.disableAllTools &&
                     paperAccess(features, current, selection)

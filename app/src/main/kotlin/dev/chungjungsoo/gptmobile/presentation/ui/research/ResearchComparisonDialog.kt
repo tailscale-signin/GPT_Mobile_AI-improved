@@ -23,7 +23,7 @@ data class ArticleComparison(val work: ResearchWork, val version: ResearchWorkVe
 
 @Composable
 fun ResearchComparisonDialog(articles: List<ArticleComparison>, onClose: () -> Unit) {
-    FadingDialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FadingDialog(fullScreenScene = true, onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(Modifier.fillMaxSize(), topBar = { OutlinedButton(onClick = onClose) { Text("Back to archive") } }) { padding ->
             LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {

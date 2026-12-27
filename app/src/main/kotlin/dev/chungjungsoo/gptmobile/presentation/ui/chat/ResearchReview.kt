@@ -307,6 +307,7 @@ internal fun ResearchPlanReview(
     val close = { change(draft.copy(open = false)) }
     val motion = voiceMotionEnabled() && !LocalReadingComfort.current.reduceDecorativeEffects
     FadingDialog(
+        fullScreenScene = true,
         onDismissRequest = close,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         fadeMillis = if (motion) 220 else 0

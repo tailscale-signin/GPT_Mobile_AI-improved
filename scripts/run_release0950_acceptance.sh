@@ -647,6 +647,8 @@ for test in (
     'toolbarShowsOnlyAvailableModesAndReopensAfterDismissal',
     'answeringProfilesAreVisibleInOneSheetAndStaySelectedAcrossRecreation',
     'researchTracksLiveThemeColoursTypographyAndButtonContrast',
+    'readerPaintsItsOwnThemeOverTheTransparentNavigationBackground',
+    'comparingAnOlderVersionRevealsTheResultAboveTheScrolledList',
 ):
     check_instrumentation(folder / 'research-windows-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchWindowsInstrumentedTest', test)
 for test in (

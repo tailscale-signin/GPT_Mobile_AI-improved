@@ -274,6 +274,8 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
                 self.assertTrue(declared)
                 self.assertEqual(len(required), len(set(required)), 'Duplicate required receipt')
                 self.assertCountEqual(declared, required)
+                if name == 'research-chart-instrumentation.txt':
+                    self.assertIn(f'-e class {test_class} ', (self.root / 'scripts/run_release0950_acceptance.sh').read_text())
 
     @staticmethod
     def packets(test_class, methods, omitted=None, skipped=None):

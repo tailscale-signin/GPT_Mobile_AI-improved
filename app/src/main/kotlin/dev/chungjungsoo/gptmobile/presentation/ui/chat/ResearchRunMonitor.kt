@@ -132,7 +132,7 @@ internal fun ResearchRunMonitor(
     val strap = listOfNotNull(effort?.title?.removeSuffix(" mode"), route).joinToString("  ·  ").ifBlank { "Research" }
     val overflow = { sheet = RunSheet.CONTROLS }
     ResearchTheme {
-        FadingDialog(onDismissRequest = actions.close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        FadingDialog(fullScreenScene = true, onDismissRequest = actions.close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Scaffold(Modifier.fillMaxSize().testTag("research_run_monitor")) { padding ->
                 Column(
                     Modifier.fillMaxSize().padding(padding),

@@ -9727,6 +9727,18 @@ class ChatRepositoryImpl @Inject constructor(
                     if (policy.writer.localOnlyRequired && researchRuntimeFactory?.verifyGateway(target) != true) return "RESEARCH_WRITER_UNAVAILABLE"
                     return null
                 }
+                fun reportPresentation(): String {
+                    // Preserve the report contract, but give voice turns a distinct spoken lead.
+                    // Section repair and contributor protocols must keep their exact output formats.
+                    return if (chatToolConfig?.voiceResponsePolicy == null && chartPresentationAllowed(originalUserRequest)) {
+                        dev.chungjungsoo.gptmobile.data.agent.ChartIntelligence.writerInstruction(originalUserRequest, chatToolConfig?.intelligenceEffort, research = true)
+                    } else if (chatToolConfig?.voiceResponsePolicy?.translationOnly == false) {
+                        "\nFor this voice reply, first give the direct answer in one to three natural sentences, with material safety limitations and uncertainty. Then put the complete required report and citations inside <details>...</details> on separate lines. Preserve all report sections, inline source IDs and evidence requirements, including attribution of the spoken lead. Do not repeat the lead in the report. If the user explicitly requests detailed spoken narration or exact formatting, honor that request instead."
+                    } else {
+                        ""
+                    }
+                }
+
                 suspend fun openResearchDelivery(
                     instruction: String,
                     textOnly: Boolean,
@@ -9740,20 +9752,12 @@ class ChatRepositoryImpl @Inject constructor(
                         chatToolConfig?.combined?.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR -> "research-contributor-brief"
                         else -> "research-report-initial"
                     }
-                    // Preserve the report contract, but give voice turns a distinct spoken lead.
-                    // Section repair and contributor protocols must keep their exact output formats.
-                    val writerInstruction = if (role == "research-report-initial" && chatToolConfig?.voiceResponsePolicy == null && chartPresentationAllowed(originalUserRequest)) {
-                        instruction + dev.chungjungsoo.gptmobile.data.agent.ChartIntelligence.writerInstruction(originalUserRequest, chatToolConfig?.intelligenceEffort, research = true)
-                    } else if (role == "research-report-initial" && chatToolConfig?.voiceResponsePolicy?.translationOnly == false) {
-                        instruction + "\nFor this voice reply, first give the direct answer in one to three natural sentences, with material safety limitations and uncertainty. Then put the complete required report and citations inside <details>...</details> on separate lines. Preserve all report sections, inline source IDs and evidence requirements, including attribution of the spoken lead. Do not repeat the lead in the report. If the user explicitly requests detailed spoken narration or exact formatting, honor that request instead."
-                    } else {
-                        instruction
-                    }
+                    val writerInstruction = if (role == "research-report-initial") instruction + reportPresentation() else instruction
                     if (frozenResearchPolicy != null) {
                         researchWriterBlocker()?.let { throw dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected(it) }
                         val target = frozenResearchPolicy.writer.currentProfile(settingRepository.fetchPlatformV2s())
                             ?: throw dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected("RESEARCH_WRITER_UNAVAILABLE")
-                        val prompt = "Accepted task:\n$writerTask\n\n$writerInstruction"
+                        val prompt = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.reportPrompt(writerTask, writerInstruction)
                         val envelope = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.compileReport(
                             target,
                             prompt,
@@ -9848,15 +9852,28 @@ class ChatRepositoryImpl @Inject constructor(
                                 val snapshot = if (retained != null && latestUser != null) researchSessions?.deliveryProjection(latestUser.chatId, turnKey, retained) ?: retained else retained
                                 (snapshot?.takeUnless { it.phase == "Not needed" } ?: if (chatToolConfig?.research?.researchToggle == true && !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(latestUser?.content.orEmpty())) dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot(latestUser?.content.orEmpty(), phase = "No acquisition evidence retained") else null)?.let {
                                     val detail = if (chatToolConfig?.combined?.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR) dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail.BRIEF else delegationSettings.deepResearch.reportDetail
-                                    val legacyAvailable = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.tokens(limits.contextTokens, contextPlan.promptTokens, resolvedOutputCap ?: 4096, 4000)
+                                    val fields = if (current != null) researchSessions?.deliveryStudyFields(runId).orEmpty() else emptyMap()
                                     val writerProfile = frozenResearchPolicy?.writer?.currentProfile(settingRepository.fetchPlatformV2s())
-                                    val available = if (writerProfile != null) {
-                                        val envelopeBudget = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.request(writerProfile, minOf(resolvedOutputCap ?: 2048, 2048), settingRepository.getFeatureSettings().tokenBudget, researchContextCapacity(writerProfile))
-                                        (envelopeBudget.inputTokens - dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(originalUserRequest) - 512).coerceAtLeast(0)
+                                    if (writerProfile != null) {
+                                        val allowance = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.request(
+                                            writerProfile,
+                                            minOf(resolvedOutputCap ?: 2048, 2048),
+                                            settingRepository.getFeatureSettings().tokenBudget,
+                                            researchContextCapacity(writerProfile),
+                                            report = true
+                                        )
+                                        dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.forWriter(
+                                            it,
+                                            detail,
+                                            fields,
+                                            originalUserRequest,
+                                            if (researchContributor) "" else reportPresentation(),
+                                            allowance.inputTokens
+                                        )
                                     } else {
-                                        legacyAvailable
+                                        val available = dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.tokens(limits.contextTokens, contextPlan.promptTokens, resolvedOutputCap ?: 4096, 4000)
+                                        dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(it, detail, available, fields)
                                     }
-                                    dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(it, detail, minOf(detail.packetTokens, available.coerceAtLeast(512)), if (current != null) researchSessions?.deliveryStudyFields(runId).orEmpty() else emptyMap())
                                 }
                             },
                             outputCap = resolvedOutputCap,

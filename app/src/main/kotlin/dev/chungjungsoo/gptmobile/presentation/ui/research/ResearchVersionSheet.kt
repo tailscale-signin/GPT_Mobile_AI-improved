@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -15,12 +16,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.ReportBlock
@@ -43,18 +46,29 @@ internal fun savedDate(time: Long): String = DateFormat.getDateInstance(DateForm
 internal fun ResearchVersionSheet(current: SavedResearchReport, onClose: () -> Unit, onOpen: (SavedResearchReport) -> Unit) {
     val context = LocalContext.current.applicationContext
     val library = remember(context) { ResearchReportLibrary(context) }
-    var versions by remember { mutableStateOf<List<ResearchReportSummary>?>(null) }
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var comparison by remember { mutableStateOf<Pair<SavedResearchReport, List<String>>?>(null) }
-    var error by remember { mutableStateOf(false) }
-    LaunchedEffect(current.id, selectedId) {
-        comparison = null
-        error = false
+    ResearchVersionHistory(current, library, onClose, onOpen)
+}
+
+@Composable
+internal fun ResearchVersionHistory(
+    current: SavedResearchReport,
+    library: ResearchReportLibrary,
+    onClose: () -> Unit,
+    onOpen: (SavedResearchReport) -> Unit
+) {
+    val list = rememberLazyListState()
+    var versions by remember(current.id) { mutableStateOf<List<ResearchReportSummary>?>(null) }
+    var selectedId by rememberSaveable(current.id) { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    val id = selectedId
+    var comparison by remember(current.id, id, retry) { mutableStateOf<Pair<SavedResearchReport, List<String>>?>(null) }
+    var error by remember(current.id, id, retry) { mutableStateOf(false) }
+    LaunchedEffect(current.id, id, retry) {
         try {
             check(!PrivacyModeStore.active())
             val rows = withContext(Dispatchers.Default) { ResearchFamilies(library.index().reports)[current.id] }
             versions = rows
-            val id = selectedId ?: return@LaunchedEffect
+            if (id == null) return@LaunchedEffect
             val selected = rows.single { it.id == id }
             val other = requireNotNull(library.open(id, selected.chatId))
             check(other.question == current.question && !PrivacyModeStore.active())
@@ -74,21 +88,33 @@ internal fun ResearchVersionSheet(current: SavedResearchReport, onClose: () -> U
         }
     }
     ResearchSheet(onDismissRequest = onClose) {
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().testTag("research_versions"), state = list, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("Report versions", style = MaterialTheme.typography.headlineSmall) }
             if (error) item { Text("This version is unavailable. The current report is unchanged.") }
             if (versions == null && !error) item { Text("Loading versions…") }
             if (versions != null && versions.orEmpty().size < 2) item { Text("No other linked version is saved.") }
             val compared = comparison
+            if (id != null && versions != null && compared == null && !error) item { Text("Loading comparison…") }
             if (compared != null) {
                 item { Text("Opening passages · References belong to each version", style = MaterialTheme.typography.labelLarge) }
-                items(compared.second) { passage ->
-                    Card(Modifier.fillMaxWidth()) { Text(passage, Modifier.padding(14.dp)) }
+                items(compared.second.size) { index ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            val label = if (index == 0) "Current · v${current.revision}" else "Selected · v${compared.first.revision}"
+                            Text(label, style = MaterialTheme.typography.titleSmall)
+                            Text(compared.second[index])
+                        }
+                    }
                 }
                 item { TextButton(onClick = { onOpen(compared.first) }) { Text("Read version ${compared.first.revision}") } }
             }
             items(versions.orEmpty(), key = { it.id }) { row ->
-                TextButton(onClick = { selectedId = row.id }, enabled = row.id != current.id) {
+                TextButton(onClick = {
+                    // Keyed rows otherwise keep the tapped item on screen and hide the result above it.
+                    list.requestScrollToItem(0)
+                    if (row.id == selectedId && error) retry++
+                    selectedId = row.id
+                }, enabled = row.id != current.id) {
                     Column(Modifier.fillMaxWidth()) {
                         val action = if (row.id == current.id) "Current" else "Compare"
                         Text("$action · v${row.revision} · ${savedDate(row.savedAtMillis)}")

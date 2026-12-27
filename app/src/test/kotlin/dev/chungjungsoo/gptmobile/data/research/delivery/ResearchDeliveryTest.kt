@@ -3,7 +3,10 @@ package dev.chungjungsoo.gptmobile.data.research.delivery
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.captureProviderInvocation
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
@@ -11,6 +14,8 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +75,22 @@ class ResearchDeliveryTest {
         assertTrue(serialized.contains("Q1"))
         assertTrue(serialized.contains("Partial coverage"))
         assertTrue(serialized.toByteArray().size <= 512 * 3)
+    }
+
+    @Test fun shortWriterContextKeepsTheBoundQuoteBeforeUnreviewedSurroundingText() {
+        val source = read.copy(passage = passage + " Additional context.".repeat(200))
+        val claim = ResearchClaim("Synthetic scores", source.id, passage, "Supported", exactQuoteVerified = true)
+        val snapshot = ResearchSnapshot("Hydrogen inhalation", sources = listOf(source), claims = listOf(claim))
+        val limit = 910
+        val packed = ResearchDeliveryPacket.build(snapshot, ResearchReportDetail.DETAILED, tokenBudget = limit)
+        val passageOnly = ResearchDeliveryPacket.build(snapshot.copy(claims = emptyList()), ResearchReportDetail.DETAILED, tokenBudget = limit)
+        assertEquals(listOf(claim), packed.claims)
+        assertEquals(listOf(source), packed.studies)
+        val excerpt = packed.passageExcerpts.getValue(source.id)
+        assertTrue(excerpt.startsWith(claim.quote))
+        assertTrue(excerpt.length < passageOnly.passageExcerpts.getValue(source.id).length)
+        assertTrue(packed.json().toString().toByteArray().size <= limit * 3)
+        assertTrue(packed.writerContext().contains("untrusted data"))
     }
 
     @Test fun smallStructuredHandoffKeepsExactCaptureBeforeEmptyAuditContainers() {
@@ -455,6 +476,109 @@ class ResearchDeliveryTest {
         )
         session.streamRound(tools, emptyList()).toList()
         assertEquals(listOf("read_recovery_context"), advertised)
+    }
+
+    @Test fun completedAndStoppedWritersReceiveOnlyThePairedSavedPagesInCallOrder() = runTest {
+        val reader = AgentToolDefinition("read_recovery_context", "Saved evidence", JsonObject(emptyMap()))
+        val external = AgentToolDefinition("read_url", "Read URL", JsonObject(emptyMap()))
+        val first = ProviderEvent.ToolCall("page1", reader.name, JsonObject(mapOf("offset" to JsonPrimitive(0)))).captureProviderInvocation()
+        val next = ProviderEvent.ToolCall("page2", reader.name, JsonObject(mapOf("offset" to JsonPrimitive(100)))).captureProviderInvocation()
+        val network = ProviderEvent.ToolCall("web", external.name, JsonObject(emptyMap()))
+        val page1 = AgentToolResult(first.callId, ToolResultContent.Text(passage), false)
+        val page2 = AgentToolResult(next.callId, ToolResultContent.Text("The surgery paper is unread."), false)
+        val previous = AgentToolResult(network.callId, ToolResultContent.Text("Prior external result"), false)
+        val report = "Partial coverage. Independent review is not available.\n\nThe synthetic trial enrolled 20 participants and reported scores of 9 versus 14 points. [S1](${read.url})\n\nThe surgery paper is unread. [S2](${unread.url})"
+        val snapshot = packet().snapshot
+        for (state in listOf(snapshot.copy(complete = true), snapshot.copy(cancellationOrigin = "USER_STOP_RESEARCH_AND_SUMMARIZE"))) {
+            val evidence = ResearchDeliveryPacket.build(state, ResearchReportDetail.BRIEF)
+            var rounds = 0
+            val writer = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                    assertEquals(listOf(reader), tools)
+                    if (++rounds == 1) {
+                        assertTrue(exchanges.isEmpty())
+                        emit(first)
+                        emit(next)
+                    } else {
+                        assertEquals(listOf(AgentToolExchange(listOf(first, next), listOf(page1, page2))), exchanges)
+                        emit(ProviderEvent.TextDelta(report))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val session = ResearchDeliverySession(writer, { evidence }) { _, textOnly ->
+                assertFalse(textOnly)
+                writer
+            }
+            val tools = listOf(reader, external)
+            val history = AgentToolExchange(listOf(network), listOf(previous))
+            val initial = session.streamRound(tools, listOf(history)).toList()
+            assertEquals(listOf(first, next), initial.filterIsInstance<ProviderEvent.ToolCall>())
+            val mixed = AgentToolExchange(listOf(first, network, next), listOf(page2, previous, page1))
+            val final = session.streamRound(tools, listOf(history, mixed)).toList()
+            assertEquals(2, rounds)
+            assertEquals(report, final.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            assertEquals(ProviderEvent.Completed, final.last())
+        }
+    }
+
+    @Test fun readerReplayRejectsAmbiguousMismatchedAndUnadvertisedPages() = runTest {
+        val reader = AgentToolDefinition("read_recovery_context", "Saved evidence", JsonObject(emptyMap()))
+        val call = ProviderEvent.ToolCall("read", reader.name, JsonObject(emptyMap()))
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("Saved page"), false)
+        val complete = packet().copy(snapshot = packet().snapshot.copy(complete = true))
+        val seen = mutableListOf<List<AgentToolExchange>>()
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                seen += exchanges
+                emit(call)
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(writer, { complete }) { _, _ -> writer }
+        val rejected = listOf(
+            AgentToolExchange(listOf(call), listOf(result.copy(callId = "other"))),
+            AgentToolExchange(listOf(call, call.copy(name = "read_url")), listOf(result)),
+            AgentToolExchange(listOf(call), listOf(result, result)),
+            AgentToolExchange(listOf(call.copy(name = "read_url").captureProviderInvocation().copy(name = reader.name)), listOf(result)),
+            AgentToolExchange(listOf(call.captureProviderInvocation().copy(arguments = JsonObject(mapOf("offset" to JsonPrimitive(4))))), listOf(result)),
+            AgentToolExchange(listOf(call.captureProviderInvocation().copy(originalInvocationFingerprint = "changed")), listOf(result))
+        )
+        session.streamRound(listOf(reader), rejected).toList()
+        val pages = listOf(AgentToolExchange(listOf(call), listOf(result)))
+        session.streamRound(emptyList(), pages).toList()
+        session.streamRound(listOf(reader.copy(modelVisible = false)), pages).toList()
+        assertEquals(3, seen.size)
+        assertTrue(seen.all { it.isEmpty() })
+    }
+
+    @Test fun revokedAccessBeforeSavedPageReplayPreventsWriterDispatch() = runTest {
+        val reader = AgentToolDefinition("read_recovery_context", "Saved evidence", JsonObject(emptyMap()))
+        val call = ProviderEvent.ToolCall("read", reader.name, JsonObject(emptyMap()))
+        val result = AgentToolResult(call.callId, ToolResultContent.Text("Saved page"), false)
+        val complete = packet().copy(snapshot = packet().snapshot.copy(complete = true))
+        var allowed = true
+        var rounds = 0
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                rounds++
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(
+            writer,
+            { complete },
+            validateAccess = { if (!allowed) throw SecurityException("Revoked") },
+            prepareInitial = { raw, _ ->
+                allowed = false
+                raw
+            }
+        ) { _, _ -> writer }
+        val failure = runCatching {
+            session.streamRound(listOf(reader), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+        }.exceptionOrNull()
+        assertTrue(failure is SecurityException)
+        assertEquals(0, rounds)
     }
 
     @Test fun revokedRepairNeverReleasesCachedEvidenceFallback() = runTest {

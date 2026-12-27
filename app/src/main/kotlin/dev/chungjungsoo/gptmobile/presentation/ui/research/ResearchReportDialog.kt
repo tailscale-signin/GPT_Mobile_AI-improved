@@ -152,7 +152,7 @@ internal fun ResearchReportDialog(
                     failed = true
                 }
             }
-            FadingDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            FadingDialog(fullScreenScene = true, onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 val revision = loaded?.first
                 val current = loaded?.second
                 Scaffold(

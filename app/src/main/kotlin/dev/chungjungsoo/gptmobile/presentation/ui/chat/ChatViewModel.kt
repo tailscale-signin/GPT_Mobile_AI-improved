@@ -68,6 +68,7 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.ConversationDelegationSettings
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.availableNewChatTypes
@@ -2454,6 +2455,9 @@ class ChatViewModel @Inject constructor(
             val settings = featureSettings.value
             webSelection.options?.validationError()?.let { throw IllegalArgumentException(it) }
             val linksOnlyProfile = settings.profileBehavior.values.any { it.webSearch.mode == dev.chungjungsoo.gptmobile.data.model.WebSearchMode.LINKS_ONLY }
+            val reviewed = approvedResearchPlan?.takeIf {
+                tools.research?.researchToggle == true && it.plan.matches(questionText) && tools.voiceResponsePolicy == null
+            }
             tools.copy(
                 webSearch = webSelection.options,
                 webLinks = if (webSelection.includeLinks(linksOnlyProfile)) {
@@ -2461,9 +2465,8 @@ class ChatViewModel @Inject constructor(
                 } else {
                     emptyList()
                 },
-                reviewedResearchPlan = approvedResearchPlan?.takeIf {
-                    tools.research?.researchToggle == true && it.matches(questionText) && tools.voiceResponsePolicy == null
-                },
+                research = if (reviewed == null) tools.research else tools.research?.withReviewedDefaults(reviewed.defaults),
+                reviewedResearchPlan = reviewed?.plan,
                 photoTextOnly = attachments.isEmpty() && savedStateHandle.get<Boolean>("photoTextOnly") == true,
                 answerDetail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forNewMessage(
                     tools.intelligenceEffort,
@@ -4064,7 +4067,9 @@ class ChatViewModel @Inject constructor(
     // A continuation belongs to one explicit send, never to the permanent conversation defaults.
     // Never write draft objectives to settings. The normal send/queue path freezes
     // the reviewed plan only after profile, network and privacy preflight succeed.
-    private var approvedResearchPlan: ReviewedResearchPlan? = null
+    private data class ApprovedResearchLaunch(val plan: ReviewedResearchPlan, val defaults: ResearchIntelligenceSettings?)
+
+    private var approvedResearchPlan: ApprovedResearchLaunch? = null
     private val _pendingResearchEffort = MutableStateFlow(false)
     internal val pendingResearchEffort = _pendingResearchEffort.asStateFlow()
     private var onResearchEffortChosen: ((IntelligenceEffort) -> Unit)? = null
@@ -4122,7 +4127,10 @@ class ChatViewModel @Inject constructor(
             return false
         }
         return try {
-            approvedResearchPlan = ReviewedResearchPlan.approve(prompt, questions, format)
+            approvedResearchPlan = ApprovedResearchLaunch(
+                ReviewedResearchPlan.approve(prompt, questions, format),
+                featureSettings.value.researchFeature.intelligence
+            )
             true
         } catch (error: IllegalArgumentException) {
             _attachmentNotice.value = error.message ?: "Review the research questions."
@@ -5584,11 +5592,23 @@ class ChatViewModel @Inject constructor(
                         return@withChatGate
                     }
                 }
-                val retryTools = (accepted?.tools?.copy(combined = accepted.context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR, platform.uid)) ?: acceptedIntelligence?.applyTo(_chatToolConfig.value) ?: _chatToolConfig.value).let { tools ->
+                val liveTools = _chatToolConfig.value
+                val baseTools = (accepted?.tools?.copy(combined = accepted.context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR, platform.uid)) ?: acceptedIntelligence?.applyTo(liveTools) ?: liveTools).let { tools ->
                     tools.copy(
                         voiceResponsePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(contextMessages.userMessages, tools.voiceResponsePolicy),
                         voicePortuguesePlayback = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolvePortuguesePlayback(contextMessages.userMessages, tools.voiceResponsePolicy, tools.voicePortuguesePlayback)
                     )
+                }
+                val retryTools = if (expectedResearch == null) {
+                    baseTools
+                } else {
+                    withContext(Dispatchers.Default) {
+                        expectedResearch.accepted.restoreDeliveryTools(baseTools, writerUid)
+                    } ?: run {
+                        _attachmentNotice.value = "The saved Research plan could not be restored. Check that Research is enabled or start a new plan. Saved evidence is retained."
+                        _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
+                        return@withChatGate
+                    }
                 }
                 val prior = dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(contextMessages.userMessages)
                 val sourceMessageId = prior?.sourceMessageId ?: userMessage.id
@@ -5620,6 +5640,17 @@ class ChatViewModel @Inject constructor(
                         }
                         if (expectedResearch != null) {
                             val original = expectedResearch.accepted
+                            val writer = settingRepository.fetchPlatformV2s().singleOrNull { it.uid == writerUid }
+                            check(writer != null && writer.enabled && writer.compatibleType == platform.compatibleType) {
+                                "Restore the original writer before retrying this report."
+                            }
+                            dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(
+                                requireNotNull(retryTools.research),
+                                settingRepository.getFeatureSettings(),
+                                writerUid,
+                                !writer.disableAllTools && !writer.disableRemoteTools
+                            )?.let { error(it) }
+                            check(_chatToolConfig.value == liveTools) { "Chat settings changed. Retry writing from the saved report." }
                             val persistent = !_chatRoom.value.isTemporary
                             val previous = expectedResearch.attempt
                             val liveResponse = _groupedMessages.value.assistantMessages.getOrNull(turnIndex)?.getOrNull(platformIndex)
@@ -6808,9 +6839,10 @@ class ChatViewModel @Inject constructor(
                                     val roomId = persisted.chatRoom.id
                                     val latest = settingRepository.getFeatureSettings()
                                     val saved = latest.conversationResearch[roomId]
-                                    if (_chatToolConfig.value.research == selectedResearch && (saved == null || saved.effortPreset == null && saved.researchToggle && saved.depth > 0)) {
+                                    val editor = _chatToolConfig.value.research
+                                    if (editor != null && editor.matchesResearchTurn(selectedResearch, latest.researchFeature.intelligence) && (saved == null || saved.effortPreset == null && saved.researchToggle && saved.depth > 0)) {
                                         settingRepository.mutateFeatureSettings { live ->
-                                            if (live.conversationResearch[roomId] == saved) live.copy(conversationResearch = live.conversationResearch + (roomId to selectedResearch)) else live
+                                            if (live.conversationResearch[roomId] == saved) live.copy(conversationResearch = live.conversationResearch + (roomId to editor.copy(continuation = null))) else live
                                         }
                                     } else {
                                         latest

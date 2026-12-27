@@ -93,6 +93,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.hasUnavailableAssistantOrder
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
+import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
@@ -100,7 +101,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import dev.chungjungsoo.gptmobile.presentation.theme.fastEffectsSpec
 import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -118,7 +118,8 @@ fun UserChatBubble(
     text: String,
     privacyProtectedValues: List<String> = emptyList(),
     timestamp: Long? = null,
-    files: List<String> = emptyList(),
+    files: List<ChatAttachment> = emptyList(),
+    photoRunStatus: String? = null,
     hasDetails: Boolean = false,
     areDetailsVisible: Boolean = false,
     onToggleDetails: () -> Unit = {},
@@ -134,6 +135,8 @@ fun UserChatBubble(
         BubbleAction(stringResource(R.string.copy_text), ImageVector.vectorResource(R.drawable.ic_copy), invoke = onCopyClick)
     )
     val senderLabel = stringResource(R.string.user_message)
+    val photos = remember(files) { files.filter { it.isChatPhoto() } }
+    val otherFiles = remember(files) { files.filterNot { it.isChatPhoto() } }
     ResponseActionHost(
         identity = timestamp ?: text,
         actions = actions,
@@ -152,7 +155,7 @@ fun UserChatBubble(
             sourceText = text
         )
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-            val outline = RoundedCornerShape(35.dp)
+            val outline = RoundedCornerShape(if (photos.isEmpty()) 35.dp else 27.dp)
             Box(
                 modifier = modifier
                     .testTag("user_prompt_backing")
@@ -160,29 +163,33 @@ fun UserChatBubble(
                     .background(lerp(backing, colors.primary, pulse * .36f), outline)
                     .padding(start = 3.dp, end = 3.dp, top = 1.dp, bottom = 7.dp)
             ) {
-                Box(
+                Column(
                     Modifier.testTag("user_prompt_face")
                         .semantics { stateDescription = senderLabel }
-                        .background(face, RoundedCornerShape(32.dp))
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .background(face, RoundedCornerShape(if (photos.isEmpty()) 32.dp else 24.dp))
                 ) {
-                    androidx.compose.foundation.text.selection.SelectionContainer {
-                        Text(
-                            text = protectedText,
-                            color = if (pulse == 0f) {
-                                colors.onPrimaryContainer
-                            } else if (face.luminance() > 0.179f) {
-                                Color.Black
-                            } else {
-                                Color.White
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 16.sp,
-                                lineHeight = 24.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+                    if (photos.isNotEmpty()) ChatPhotoGrid(photos, Modifier.fillMaxWidth().padding(4.dp))
+                    if (photos.isEmpty() || text.isNotBlank()) {
+                        androidx.compose.foundation.text.selection.SelectionContainer(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = if (photos.isEmpty()) 14.dp else 10.dp)
+                        ) {
+                            Text(
+                                text = protectedText,
+                                color = if (pulse == 0f) {
+                                    colors.onPrimaryContainer
+                                } else if (face.luminance() > 0.179f) {
+                                    Color.Black
+                                } else {
+                                    Color.White
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 16.sp,
+                                    lineHeight = 24.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -201,7 +208,15 @@ fun UserChatBubble(
                     )
                 }
             }
-            MessageFileThumbnailRow(files = files, modifier = Modifier.padding(top = 8.dp))
+            if (photos.isNotEmpty()) {
+                Text(
+                    chatPhotoStatus(photos.size, photoRunStatus),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            MessageFileThumbnailRow(files = otherFiles, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -217,7 +232,7 @@ fun OpponentChatBubble(
     timestamp: Long? = null,
     thoughts: String = "",
     timeline: List<AssistantTimelineItem> = emptyList(),
-    attachments: List<String> = emptyList(),
+    attachments: List<ChatAttachment> = emptyList(),
     agentRun: AgentRun? = null,
     conversationId: Int? = agentRun?.chatId,
     persistResponseHighlights: Boolean = false,
@@ -977,8 +992,11 @@ fun UserChatBubblePreview() {
 }
 
 @Composable
-internal fun MessageFileThumbnailRow(files: List<String>, modifier: Modifier = Modifier, usePrimaryColors: Boolean = true) {
-    val validFiles = remember(files) { files.filter(String::isNotBlank) }
+internal fun MessageFileThumbnailRow(files: List<ChatAttachment>, modifier: Modifier = Modifier, usePrimaryColors: Boolean = true) {
+    if (files.isEmpty()) return
+    val photos = remember(files) { files.filter { it.isChatPhoto() } }
+    if (photos.isNotEmpty()) ChatPhotoGrid(photos, modifier)
+    val validFiles = remember(files) { files.filterNot { it.isChatPhoto() } }
     if (validFiles.isEmpty()) return
     Row(
         modifier = modifier.wrapContentHeight().horizontalScroll(rememberScrollState()),
@@ -987,22 +1005,20 @@ internal fun MessageFileThumbnailRow(files: List<String>, modifier: Modifier = M
 }
 
 @Composable
-private fun MessageFileThumbnail(filePath: String, usePrimaryColors: Boolean) {
-    val file = remember(filePath) { File(filePath) }
-    val isImage = remember(file.extension) { isImageFile(file.extension) }
+private fun MessageFileThumbnail(file: ChatAttachment, usePrimaryColors: Boolean) {
     val container = if (usePrimaryColors) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .7f) else MaterialTheme.colorScheme.surfaceVariant
     val content = if (usePrimaryColors) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier = Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(container)) {
             Icon(
-                ImageVector.vectorResource(if (isImage) R.drawable.ic_image else R.drawable.ic_file),
-                file.name,
+                ImageVector.vectorResource(R.drawable.ic_file),
+                file.resolvedDisplayName,
                 modifier = Modifier.fillMaxWidth().padding(8.dp),
                 tint = content
             )
         }
         Text(
-            file.name,
+            file.resolvedDisplayName,
             style = MaterialTheme.typography.labelSmall,
             color = content,
             maxLines = 2,
@@ -1013,5 +1029,14 @@ private fun MessageFileThumbnail(filePath: String, usePrimaryColors: Boolean) {
     }
 }
 
-private fun isImageFile(extension: String?): Boolean =
-    extension != null && extension.lowercase() in setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
+internal fun chatPhotoStatus(count: Int, runStatus: String?): String {
+    val photos = if (count == 1) "1 photo" else "$count photos"
+    return when (runStatus) {
+        AgentRunStatus.QUEUED -> "$photos · Queued"
+        AgentRunStatus.RUNNING -> "$photos · Working…"
+        AgentRunStatus.COMPLETED -> "$photos · Reply complete"
+        AgentRunStatus.FAILED, AgentRunStatus.INTERRUPTED, AgentRunStatus.BLOCKED -> "$photos · Reply unavailable"
+        AgentRunStatus.CANCELED -> "$photos · Canceled"
+        else -> "$photos attached"
+    }
+}

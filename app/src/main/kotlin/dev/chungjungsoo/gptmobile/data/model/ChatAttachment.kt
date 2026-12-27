@@ -17,7 +17,8 @@ data class ChatAttachment(
     val wasResized: Boolean = false,
     val extractedText: String? = null,
     val extractionNote: String? = null,
-    val providerRefs: List<AttachmentProviderRef> = emptyList()
+    val providerRefs: List<AttachmentProviderRef> = emptyList(),
+    val preparedImageDigest: String? = null
 ) {
     val filePathForDisplay: String = preparedFilePath.ifBlank { localFilePath }
     val resolvedDisplayName: String = displayName.ifBlank { File(filePathForDisplay).name }
@@ -43,7 +44,8 @@ data class AttachmentProviderRef(
     val remoteId: String,
     val remoteName: String? = null,
     val mimeType: String,
-    val uploadedAt: Long
+    val uploadedAt: Long,
+    val contentSha256: String? = null
 )
 
 @Serializable

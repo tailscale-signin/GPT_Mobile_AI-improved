@@ -60,6 +60,7 @@ import dev.chungjungsoo.gptmobile.data.network.requireSelectedRoute
 import dev.chungjungsoo.gptmobile.data.nvidia.NvidiaModelCapabilities
 import dev.chungjungsoo.gptmobile.data.nvidia.NvidiaRequestPolicy
 import dev.chungjungsoo.gptmobile.data.ollama.OllamaOptions
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterReasoning
 import dev.chungjungsoo.gptmobile.data.repository.GroqReasoningParser
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterSettingsRepository
@@ -81,6 +82,18 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+
+/** Keep the user-turn boundary independent of system prompts and later tool media. */
+private fun List<ConversationTurn>.expectedUserImages(): List<Int> {
+    val counts = mapNotNull { turn ->
+        val message = turn.userMessage
+        if (message.content.isBlank() && message.attachments.isEmpty()) return@mapNotNull null
+        message.attachments.count {
+            it.mimeType.ifBlank { dev.chungjungsoo.gptmobile.util.FileUtils.getMimeTypeFromPath(it.filePathForDisplay) }.startsWith("image/", ignoreCase = true)
+        }
+    }
+    return counts.takeIf { values -> values.any { it > 0 } }.orEmpty()
+}
 
 /**
  * Model-facing GitHub tools use a provider-portable schema subset. The full schema
@@ -158,6 +171,7 @@ class OpenAIResponsesAdapter @Inject constructor(
     private val promptCache = OpenAiPromptCache()
 
     suspend fun openSession(turns: List<ConversationTurn>, platform: PlatformV2, constraints: RequestConstraints = RequestConstraints()): AgentProviderSession {
+        val expectedImages = turns.expectedUserImages()
         val initialInput = attachmentEncoder.responsesInput(turns, platform.uid)
         val candidateKeys = ApiCredentialRotator.keysForNewRequest(platform.providerConnectionUid ?: platform.uid, platform.token)
         val keyIndexCounter = AtomicInteger(0)
@@ -269,6 +283,7 @@ class OpenAIResponsesAdapter @Inject constructor(
                     val activeKey = candidateKeys[keyIndex]
                     val config = ProviderRequestConfig(
                         apiUrl = platform.apiUrl,
+                        expectedUserImages = if (linked) emptyList() else expectedImages,
                         token = activeKey,
                         profileUid = platform.uid,
                         profileName = platform.name,
@@ -469,6 +484,10 @@ class OpenAICompatibleAdapter @Inject constructor(
         ) {
             throw IllegalArgumentException("The selected NVIDIA model supports text only. Remove image attachments or choose a verified vision model.")
         }
+        val expectedImages = turns.expectedUserImages()
+        if (platform.compatibleType == ClientType.OPENROUTER && expectedImages.isNotEmpty()) {
+            OpenRouterCatalogLimits.requireImageInput(platform.apiUrl, platform.model)
+        }
         val initialMessages = attachmentEncoder.openAIChatMessages(turns, platform.systemPrompt)
         val llamaHistory = LlamaReasoningHistory.capture(turns, platform, constraints)
         val candidateKeys = ApiCredentialRotator.keysForNewRequest(platform.providerConnectionUid ?: platform.uid, platform.token)
@@ -612,6 +631,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             roundRouting: OpenRouterTurnRouting?
         ): ProviderRequestConfig = ProviderRequestConfig(
             apiUrl = platform.apiUrl,
+            expectedUserImages = expectedImages,
             profileUid = platform.uid,
             profileName = platform.name,
             profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
@@ -744,8 +764,15 @@ class OpenAICompatibleAdapter @Inject constructor(
         ).let { baseRequest ->
             if (fallbackModels.isNotEmpty() && parsedRouting != null) {
                 val reservedOutput = effectiveOutputTokens?.takeIf { it > 0 } ?: return@let baseRequest
-                val bytes = json.encodeToString(baseRequest).encodeToByteArray().size.toLong()
-                val estimate = ((bytes * 5 + 11) / 12 + config.nextToolResultReserveTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val serialized = json.encodeToString(baseRequest)
+                val requiresImages = currentRequestMessages.any { message -> message.content.orEmpty().any { it is dev.chungjungsoo.gptmobile.data.dto.openai.common.ImageContent } }
+                val estimateWithSafety = if (requiresImages) {
+                    val measured = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.estimate(serialized)
+                    measured.promptTokens + measured.uncertaintyTokens
+                } else {
+                    (serialized.encodeToByteArray().size.toLong() * 5 + 11) / 12
+                }
+                val estimate = (estimateWithSafety + config.nextToolResultReserveTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val compatible = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.compatibleFallbacks(
                     platform.apiUrl,
                     platform.model,
@@ -754,7 +781,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                     reservedOutput,
                     !requestTools.isNullOrEmpty(),
                     requiresSchema = baseRequest.responseFormat != null,
-                    requiresImages = currentRequestMessages.any { message -> message.content.orEmpty().any { it is dev.chungjungsoo.gptmobile.data.dto.openai.common.ImageContent } },
+                    requiresImages = requiresImages,
                     reasoningEnabled = baseRequest.reasoning?.enabled,
                     reasoningEffort = baseRequest.reasoning?.effort
                 )
@@ -1709,6 +1736,7 @@ class AnthropicMessagesAdapter @Inject constructor(
     private val attachmentEncoder: ProviderAttachmentEncoder
 ) {
     suspend fun openSession(turns: List<ConversationTurn>, platform: PlatformV2, constraints: RequestConstraints = RequestConstraints()): AgentProviderSession {
+        val expectedImages = turns.expectedUserImages()
         val initialMessages = attachmentEncoder.anthropicMessages(turns, platform.uid)
         val assistantContentByCall = mutableMapOf<String, List<MessageContent>>()
         val candidateKeys = ApiCredentialRotator.keysForNewRequest(platform.providerConnectionUid ?: platform.uid, platform.token)
@@ -1827,6 +1855,7 @@ class AnthropicMessagesAdapter @Inject constructor(
                     val activeKey = candidateKeys[keyIndex]
                     val config = ProviderRequestConfig(
                         apiUrl = platform.apiUrl,
+                        expectedUserImages = expectedImages,
                         profileUid = platform.uid,
                         profileName = platform.name,
                         profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
@@ -2042,6 +2071,7 @@ class GeminiAdapter @Inject constructor(
     private val mediaStore: dev.chungjungsoo.gptmobile.data.agent.tool.McpMediaStore? = null
 ) {
     suspend fun openSession(turns: List<ConversationTurn>, platform: PlatformV2, constraints: RequestConstraints = RequestConstraints()): AgentProviderSession {
+        val expectedImages = turns.expectedUserImages()
         val initialContents = attachmentEncoder.googleContents(turns, platform.uid)
         val candidateKeys = ApiCredentialRotator.keysForNewRequest(platform.providerConnectionUid ?: platform.uid, platform.token)
         val keyIndexCounter = AtomicInteger(0)
@@ -2143,6 +2173,7 @@ class GeminiAdapter @Inject constructor(
                     val activeKey = candidateKeys[keyIndex]
                     val config = ProviderRequestConfig(
                         apiUrl = platform.apiUrl,
+                        expectedUserImages = expectedImages,
                         token = activeKey,
                         profileUid = platform.uid,
                         profileName = platform.name,

@@ -19,6 +19,7 @@ internal fun IntelligenceEffort?.gatewayExclusiveLevel(): String = when (this) {
     IntelligenceEffort.BALANCED, null -> "high"
 }
 
+internal const val GATEWAY_EXCLUSIVE_VISION_CONTRACT = "gptmobile.gateway.exclusive-vision.v4"
 internal const val GATEWAY_EXCLUSIVE_TEXT_CONTRACT = "gptmobile.gateway.exclusive-text.v2"
 internal const val GATEWAY_EXCLUSIVE_TOOLS_CONTRACT = "gptmobile.gateway.exclusive-tools.v3"
 
@@ -27,7 +28,8 @@ internal class GatewayExclusiveTurn(
     val level: String,
     val selection: GatewayQueuedSelection? = null,
     val marketplace: kotlinx.serialization.json.JsonObject? = null,
-    val marketplaceCallLimit: Int? = null
+    val marketplaceCallLimit: Int? = null,
+    val photoCount: Int = 0
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<GatewayExclusiveTurn>
 }

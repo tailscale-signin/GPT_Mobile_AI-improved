@@ -13056,6 +13056,12 @@ def count_chat_input_tokens(
             )
 
     try:
+        from v14.exclusive_contract import physical_observer
+        observer = physical_observer.get()
+        image_allowance = 0
+        if observer is not None and observer[0].get('version') == 4:
+            from v14.exclusive_vision import estimated_prompt
+            count_payload, image_allowance = estimated_prompt(count_payload)
         serialized = json.dumps(
             count_payload,
             ensure_ascii=False,
@@ -13068,7 +13074,7 @@ def count_chat_input_tokens(
 
         # JSON/tool schemas tend to tokenize more densely than normal prose.
         # 3 chars/token is intentionally conservative.
-        estimate = max(
+        estimate = image_allowance + max(
             1,
             math.ceil(
                 len(

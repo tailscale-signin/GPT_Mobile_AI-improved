@@ -149,7 +149,10 @@ object RequestAdmission {
 
     fun estimate(payload: String): RequestMeasurement {
         val bytes = payload.toByteArray(Charsets.UTF_8).size.toLong()
-        val prompt = Math.addExact(bytes, 2) / 3
+        // Keep full transport byte accounting in PromptBudgets. Base64 is not a sequence of text tokens.
+        val images = ProviderImageParts.estimateFor(payload)
+        val textBytes = bytes - (images?.inlineBytes ?: 0L)
+        val prompt = Math.addExact(textBytes, 2) / 3 + (images?.imageCount ?: 0) * ProviderImageParts.ESTIMATED_IMAGE_TOKENS
         // This is the uncalibrated fallback, never a serving-tokenizer or provider count.
         return RequestMeasurement(prompt, estimateSafety(prompt), TokenMeasurementKind.UTF8_ESTIMATE)
     }

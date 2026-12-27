@@ -8656,5 +8656,165 @@
             <sha256 value="c633e42daf94df10b7e1d75cd6efb8247c924b8a35c385f5cd1f3cbaeee1bf7d" origin="Verified against Google Maven publisher SHA-256, 2026-12-23"/>
          </artifact>
       </component>
+      <component group="androidx.exifinterface" name="exifinterface" version="1.0.0">
+         <artifact name="exifinterface-1.0.0.aar">
+            <sha256 value="ee48be10aab8f54efff4c14b77d11e10b9eeee4379d5ef6bf297a2923c55cc11" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="exifinterface-1.0.0.pom">
+            <sha256 value="ee15ccb739fa8ab72e48649e53a3def0ee2d5a110736018e781df00437fbf2b3" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.datatransport" name="transport-api" version="2.2.1">
+         <artifact name="transport-api-2.2.1.aar">
+            <sha256 value="e62f73ba1c7f5d15f5d86d8e9a298c42ccd0648e7ce60b9e312f2ecd123b5ed0" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="transport-api-2.2.1.pom">
+            <sha256 value="8118f805b855f18f1d12e5af59e914a7f6206f71bb1d1192a8ab9a8db4107afe" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.datatransport" name="transport-backend-cct" version="2.3.3">
+         <artifact name="transport-backend-cct-2.3.3.aar">
+            <sha256 value="b22a14d560a590dc875e902424b29a13a02d1faf297b7c39a9007967ffadccbd" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="transport-backend-cct-2.3.3.pom">
+            <sha256 value="ab4e3c8df8bb695d6466df399f4c2e0da977c04d2fdea8a34ee51281683175b0" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.datatransport" name="transport-runtime" version="2.2.5">
+         <artifact name="transport-runtime-2.2.5.aar">
+            <sha256 value="a00159158918ae582c2c859df1f43af9ab322346a293ebab5f65f0e5e4bdc865" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="transport-runtime-2.2.5.pom">
+            <sha256 value="3a86c974e79d79a55eeaf9aa65ac30fa63768a4efaceb17446f9e68aed59a590" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.datatransport" name="transport-runtime" version="2.2.6">
+         <artifact name="transport-runtime-2.2.6.aar">
+            <sha256 value="d83ad23c134429691161c92476a3c83df236cd1f8badbfd4f00723b4eccd741c" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="transport-runtime-2.2.6.pom">
+            <sha256 value="aff04e2de298277827d2031cc265b5a28a030e54210a9ba3a018aa0859d29589" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.gms" name="play-services-base" version="18.1.0">
+         <artifact name="play-services-base-18.1.0.aar">
+            <sha256 value="4eca56ceecd4325a376cd843af56377e2376ce284d0c6f05a5d0a82f4c1bf8cd" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="play-services-base-18.1.0.pom">
+            <sha256 value="30df78ba3ead133c2b36784b425a9eeee7f02531907e8aaee4e8922354f732a7" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.gms" name="play-services-base" version="18.5.0">
+         <artifact name="play-services-base-18.5.0.aar">
+            <sha256 value="59a5c0c2da12311d75d965ce1f419498536b1a167fb28ff7dfc2dfd9cefa4157" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="play-services-base-18.5.0.pom">
+            <sha256 value="2570b515c2717af386c890e97f644782e3f86da7b677a4ff1036147e7ea622a4" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.gms" name="play-services-mlkit-text-recognition-common" version="19.1.0">
+         <artifact name="play-services-mlkit-text-recognition-common-19.1.0.aar">
+            <sha256 value="3be02b3c3c829476100f01d0ab79f0b4a923da23909d3ac63e486d1a63381c58" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="play-services-mlkit-text-recognition-common-19.1.0.pom">
+            <sha256 value="a2d1ec395cd22dec73b0cfcf1bc384d8c77c58f4a8b61c78dfbf6e541d9cc365" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.gms" name="play-services-mlkit-text-recognition" version="19.0.1">
+         <artifact name="play-services-mlkit-text-recognition-19.0.1.aar">
+            <sha256 value="6b504dc053758407a507883fa9495bcb4c1c2bae8069012ff3a8f70f93bc89d4" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="play-services-mlkit-text-recognition-19.0.1.pom">
+            <sha256 value="e4544d4e067c8e44d67488f1b8d59aa39e1d7ed375cc7ff8f07348cd77fc1acf" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.android.odml" name="image" version="1.0.0-beta1">
+         <artifact name="image-1.0.0-beta1.aar">
+            <sha256 value="2e71aa31f83a9415277f119de67195726f07d1760e9542c111778c320e3aa1f2" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="image-1.0.0-beta1.pom">
+            <sha256 value="795f4793c375eedf4332a0381082981a5ce70b7a0a776221ca24ad9d40cbea1c" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.firebase" name="firebase-annotations" version="16.0.0">
+         <artifact name="firebase-annotations-16.0.0.jar">
+            <sha256 value="8830f2e8a5e434cbc5e4bd18133073b6e8518a8ce8ec2ce6f3b273c91d9664c2" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="firebase-annotations-16.0.0.pom">
+            <sha256 value="82c6d040edcb3c158b5b9865601d2bd742abcbd97cbd98903bde059da8edd087" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.firebase" name="firebase-components" version="16.1.0">
+         <artifact name="firebase-components-16.1.0.aar">
+            <sha256 value="82e91aa5ed186eedaf1f2210f5d241ba6e4456cf0c32949d5cdbe152b0e2e88b" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="firebase-components-16.1.0.pom">
+            <sha256 value="8320c67176d416edcf58b65b2ef491b42faa1360f3cd7bf3d8c2eea4298ae70e" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.firebase" name="firebase-encoders-json" version="17.1.0">
+         <artifact name="firebase-encoders-json-17.1.0.aar">
+            <sha256 value="8295c755bcadc87a2aaee5b9e568f27fd138fd45ff1159a8ee747cf4c3a38d85" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="firebase-encoders-json-17.1.0.pom">
+            <sha256 value="c823cbed7a0e75bf30fedbba42ff1c0c8752e3dc16edccf7d0f2e5d6cb69c7a8" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.firebase" name="firebase-encoders" version="16.1.0">
+         <artifact name="firebase-encoders-16.1.0.jar">
+            <sha256 value="8f89a74298bbccc2c543385208a2f0c67f603ce67e6ec21cc772e98e688f7cf5" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="firebase-encoders-16.1.0.pom">
+            <sha256 value="687bd5744fdc54fce404a4403ebbdb847fbf651b9b87293a4a56fc4d8fc68e1c" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.mlkit" name="common" version="18.11.0">
+         <artifact name="common-18.11.0.aar">
+            <sha256 value="66408a08dbb2465687ff5dd0c8f6410b56549ce3ecf449d9096f3712282131d0" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="common-18.11.0.pom">
+            <sha256 value="e50ec6f1d7c77025cdc4853b835ca4e8b1394966c5029543a699baf252aea057" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.mlkit" name="common" version="18.6.0">
+         <artifact name="common-18.6.0.aar">
+            <sha256 value="d2f96afb63037bee4c4288c4658e95a11382e25ef30a5ce51a7ce9add3e4cd08" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="common-18.6.0.pom">
+            <sha256 value="68cb5b15d42991c90e815d83155e92038dd719fb215214a3c0e0f9a2dcde4731" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.mlkit" name="text-recognition-bundled-common" version="17.0.0">
+         <artifact name="text-recognition-bundled-common-17.0.0.aar">
+            <sha256 value="fb1d4e26d69125659b6f5a94f03cce145544b0116807d04333335a9775636e05" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="text-recognition-bundled-common-17.0.0.pom">
+            <sha256 value="8472b8352251f8625283935821ef2112e4b345d4a7249b57070798efbca598e9" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.mlkit" name="text-recognition" version="16.0.1">
+         <artifact name="text-recognition-16.0.1.aar">
+            <sha256 value="da753265d02479a8cfe4dbf891ba7d189248e7c8430b6f72bd4d532c757a69b3" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="text-recognition-16.0.1.pom">
+            <sha256 value="d75ffa9eb9f0df76453313b70f58689f22b69af6488e01c4228d9622a96780ba" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.mlkit" name="vision-common" version="17.3.0">
+         <artifact name="vision-common-17.3.0.aar">
+            <sha256 value="c0085ca5fba00f11529c0a83b12851ea6c599bbcc8affd927e914b29a743459f" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="vision-common-17.3.0.pom">
+            <sha256 value="4e649af84e58d4c824eeabc8522e142fb30be41524b4001b699f3e95bdd366ec" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
+      <component group="com.google.mlkit" name="vision-interfaces" version="16.3.0">
+         <artifact name="vision-interfaces-16.3.0.aar">
+            <sha256 value="8f0192a26d01b728a01a15a620d829fff7095822822694438a93127c04cb16fb" origin="Google Maven publisher bytes"/>
+         </artifact>
+         <artifact name="vision-interfaces-16.3.0.pom">
+            <sha256 value="3422392e93c7f29c30149cc37e39f535ad32705fa6e015d8cae8a8f763e73ff6" origin="Google Maven publisher bytes"/>
+         </artifact>
+      </component>
    </components>
 </verification-metadata>

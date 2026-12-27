@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AttachmentUploadCoordinatorTest {
@@ -148,6 +150,34 @@ class AttachmentUploadCoordinatorTest {
                 )
             )
         )
+    }
+
+    @Test
+    fun existingPhotoReferenceIsBoundToTheUploadedBytes() = runBlocking {
+        val api = FakeOpenAIAPI(isAvailable = true)
+        val coordinator = AttachmentUploadCoordinator(api, FakeAnthropicAPI(), FakeGoogleAPI())
+        val image = File.createTempFile("photo-ref", ".png")
+        val profile = PlatformV2(uid = "test", name = "OpenAI", compatibleType = ClientType.OPENAI, apiUrl = "https://api.openai.com", model = "gpt-4.1")
+        try {
+            image.writeBytes(byteArrayOf(1, 2, 3))
+            val attachment = ChatAttachment(image.path, image.path, image.name, "image/png", image.length())
+            val original = MessageV2(content = "Describe", platformType = null, attachments = listOf(attachment))
+            val sent = coordinator.ensureMessageAttachmentsForPlatform(original, profile)
+            val reused = coordinator.ensureMessageAttachmentsForPlatform(sent, profile)
+            assertEquals(1, api.uploadCount)
+            assertEquals(sent, reused)
+            image.writeBytes(byteArrayOf(3, 2, 1))
+            val changed = coordinator.ensureMessageAttachmentsForPlatform(reused, profile)
+            assertEquals(2, api.uploadCount)
+            assertNotEquals(sent.attachments.single().providerRefs.single().contentSha256, changed.attachments.single().providerRefs.single().contentSha256)
+            image.delete()
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { coordinator.ensureMessageAttachmentsForPlatform(changed, profile) }
+            }
+            assertEquals(2, api.uploadCount)
+        } finally {
+            image.delete()
+        }
     }
 
     private class FakeOpenAIAPI(

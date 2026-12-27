@@ -238,6 +238,10 @@ class LiteRtLmAdapter(
                         send(ProviderEvent.Failed("UNSUPPORTED_IMAGE_INPUT: This local model cannot read the attached images. Choose a compatible vision export, or remove the images and explicitly resend a text-only request."))
                         return null
                     }
+                    if (latestAttachments.count { it.isImageAttachment() } > MAX_IMAGES_PER_MESSAGE) {
+                        send(ProviderEvent.Failed("Select at most 10 photos for this local model. No photos were sent."))
+                        return null
+                    }
                     attachmentNotices(visionCapable, turns, latestAttachments).forEach { notice ->
                         send(notice)
                     }
@@ -258,10 +262,18 @@ class LiteRtLmAdapter(
                     val initialInputOrigin = if (constraints.requestRole == null || constraints.requestRole == "primary") "current_request" else "application_continuation"
                     val latestImageIds = visionImageIds(latestAttachments, visionCapable)
                     val latestImages = if (visionCapable) {
-                        latestAttachments
-                            .filter { attachment -> attachment.isImageAttachment() }
-                            .take(MAX_IMAGES_PER_MESSAGE)
-                            .mapNotNull { attachment -> loadImageBytes(attachment) }
+                        val loaded = mutableListOf<ByteArray>()
+                        var bytes = 0L
+                        for (photo in latestAttachments.filter { it.isImageAttachment() }) {
+                            val data = loadImageBytes(photo) ?: break
+                            bytes += data.size
+                            if (bytes > 8L * 1024 * 1024) {
+                                send(ProviderEvent.Failed("These photos exceed the 8 MiB local input limit. Choose fewer photos."))
+                                return null
+                            }
+                            loaded.add(data)
+                        }
+                        loaded
                     } else {
                         emptyList()
                     }

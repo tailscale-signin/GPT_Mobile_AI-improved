@@ -28,6 +28,51 @@ import org.junit.Test
 
 class GatewayControlNegotiationTest {
     @Test
+    fun gatewayPhotosRequireFreshVisionContractWithoutMarketplaceOrDowngrade() = kotlinx.coroutines.test.runTest {
+        val request = ProviderRequestConfig(
+            "https://photo-gateway.example/v1", null, providerType = "LLAMA", profileUid = "photo",
+            queueScope = "turn", queuePersistent = true, gatewayConversationKey = "photos",
+            requireGatewayConversation = true, gatewayExclusiveLevel = "medium",
+            onGatewayCommandPrepared = {}, onGatewayCommandDispatching = {}
+        )
+        val contracts = mapOf("exclusiveTools" to listOf(GATEWAY_EXCLUSIVE_TOOLS_CONTRACT))
+        val old = GatewayCapabilities(
+            contracts = contracts,
+            features = mapOf("conversation_sync_v1" to JsonPrimitive(true))
+        )
+        val api = Fake(old)
+        val negotiation = GatewayControlNegotiation(api, diagnostic = {})
+        val grant = Json.parseToJsonElement("""{"artnap":{"tools":["list_museums"]}}""").jsonObject
+        val turn = GatewayExclusiveTurn("medium", marketplace = grant, marketplaceCallLimit = 2, photoCount = 1)
+        suspend fun prepare() = kotlinx.coroutines.withContext(turn) { negotiation.prepare(request) }
+        assertTrue(runCatching { prepare() }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
+        api.capability = old.copy(contracts = contracts + ("exclusiveVision" to listOf(GATEWAY_EXCLUSIVE_VISION_CONTRACT)))
+        val selected = prepare()
+        assertEquals(1, selected.gatewayPhotoCount)
+        assertNull(selected.gatewayMarketplace)
+        assertNull(selected.gatewayMarketplaceCallLimit)
+        val body = """{"model":"selected","messages":[{"role":"user","content":[{"type":"text","text":"describe"},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,/9j/2Q=="}}]}]}"""
+        val accepted = gatewayConversationRequest(body, selected)
+        val output = Json.parseToJsonElement(accepted.payload).jsonObject
+        assertEquals(Json.parseToJsonElement(body).jsonObject["messages"], output["messages"])
+        assertEquals(Json.parseToJsonElement("""{"version":4,"level":"medium"}"""), output["gateway"]?.jsonObject?.get("exclusive_execution"))
+        val missing = """{"model":"selected","messages":[{"role":"user","content":"describe"}]}"""
+        val stale = body.dropLast(2) + """,{"role":"user","content":"next"}]}"""
+        for (invalid in listOf(missing, stale, body.replace("data:image/jpeg;base64,/9j/2Q==", "https://example.org/photo"))) {
+            assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(invalid, selected) }
+        }
+        assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(body, selected.copy(gatewayPhotoCount = 2)) }
+        assertThrows(GatewayTurnRejected::class.java) { gatewayConversationRequest(body, selected.copy(gatewayPhotoCount = 0)) }
+        val textOnly = """{"model":"selected","messages":[{"role":"user","content":[{"type":"text","text":"Read this text"}]}]}"""
+        val normalTurn = gatewayConversationRequest(textOnly, selected.copy(gatewayPhotoCount = 0))
+        val messages = Json.parseToJsonElement(normalTurn.payload).jsonObject["messages"]
+        assertEquals(Json.parseToJsonElement("""[{"role":"user","content":"Read this text"}]"""), messages)
+        api.capability = old
+        assertTrue(runCatching { prepare() }.exceptionOrNull() is GatewayCapabilityDiscoveryException)
+        assertTrue(api.configurations.all { it.gatewayPhotoCount == 0 && it.gatewayMarketplace == null })
+    }
+
+    @Test
     fun verifiedExclusiveTurnCarriesPluginGrantsToTheChatRequestOnly() = kotlinx.coroutines.test.runTest {
         val capabilities = GatewayCapabilities(
             gatewayVersion = "18.1.8",

@@ -50,7 +50,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         config.requireSelectedRoute(model)
         kotlinx.coroutines.currentCoroutineContext()[WorkerRequestBudget]?.preflight()
         kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
-        dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.validate(payload, config.intentionalAssistantPrefill)
+        dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.validate(payload, config.intentionalAssistantPrefill, config.expectedUserImages)
         val discovered = if (config.providerType == "LLAMA") llama.discover(config, model) else llama.discoverGateway(config, model)
         val gatewayObservation = if (config.providerType == "LLAMA") llama.gatewayObservation(config, model) else null
         if (config.providerType == "LLAMA" && discovered == null) {
@@ -264,7 +264,7 @@ internal class ModelRequestPreparation(client: NetworkClient) {
         val finalPayload = bounded.toString()
         if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.requireOutputAllowance(finalAllowance.tokens)
         dev.chungjungsoo.gptmobile.data.research.feature.ExaminationOutputBudget.requireCapacity(config.requestRole, finalAllowance.tokens)
-        dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.validate(finalPayload, config.intentionalAssistantPrefill)
+        dev.chungjungsoo.gptmobile.data.context.ProviderMessageValidator.validate(finalPayload, config.intentionalAssistantPrefill, config.expectedUserImages)
         val measured = servingTokens?.forRequest(finalPayload, snapshot.fingerprint) ?: estimator.estimate(finalPayload)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(
             "Admission",

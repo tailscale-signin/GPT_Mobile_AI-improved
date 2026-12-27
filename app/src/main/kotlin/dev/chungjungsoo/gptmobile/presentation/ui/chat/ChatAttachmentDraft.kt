@@ -35,3 +35,13 @@ data class ChatAttachmentDraft(
         )
     }
 }
+
+internal fun ChatAttachment.isChatPhoto(): Boolean = mimeType.startsWith("image/", ignoreCase = true) ||
+    (mimeType.isBlank() && chatImageName(filePathForDisplay))
+
+internal fun ChatAttachmentDraft.isChatPhoto(): Boolean = attachment?.isChatPhoto() ?: (
+    mimeType.startsWith("image/", ignoreCase = true) || (mimeType.isBlank() && chatImageName(sourceFilePath))
+    )
+
+private fun chatImageName(path: String) = path.substringAfterLast('.', "").lowercase() in
+    setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif", "avif")

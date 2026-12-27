@@ -437,6 +437,14 @@ class ServiceState:
                             return 499, {'error': {'code': 'cancelled', 'message': 'Exclusive execution cancelled.'}}
                         finally:
                             current_gateway_job_id.reset(action_token)
+                    elif exclusive['version'] == 4:
+                        from v14.exclusive_vision import photo_session
+                        from v14.execution_binding import ExecutionBindingError
+                        try:
+                            with photo_session(runtime, exclusive):
+                                status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
+                        except ExecutionBindingError as error:
+                            return error.status, {'error': error.error_payload()}
                     else:
                         status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
                     if status == 200:

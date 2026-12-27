@@ -6,6 +6,9 @@ import java.nio.file.StandardCopyOption
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Public capability metadata only; account inventories, prompts and credentials never enter this file. */
 internal class OpenRouterCatalogSnapshotStore(private val file: File) {
@@ -40,7 +43,12 @@ internal class OpenRouterCatalogSnapshotStore(private val file: File) {
     fun write(models: List<OpenRouterModelItem>, observedAtMillis: Long) {
         require(observedAtMillis > 0 && models.isNotEmpty() && models.size <= 10_000)
         val capabilities = models.map {
-            it.copy(name = null, description = null, pricing = null, architecture = null, perRequestLimits = null)
+            // Retain just input capabilities so a cold start can still evaluate photo routing.
+            val modalities = (it.architecture?.get("input_modalities") as? JsonArray)
+                ?.filter { value -> value is JsonPrimitive && value.isString && value.content in INPUT_MODALITIES }
+                ?.distinct()?.takeIf { values -> values.isNotEmpty() }
+            val inputs = modalities?.let { values -> JsonObject(mapOf("input_modalities" to JsonArray(values))) }
+            it.copy(name = null, description = null, pricing = null, architecture = inputs, perRequestLimits = null)
         }
         val content = json.encodeToString(Snapshot(observedAtMillis = observedAtMillis, models = capabilities))
         require(content.toByteArray(Charsets.UTF_8).size <= MAX_BYTES)
@@ -57,6 +65,7 @@ internal class OpenRouterCatalogSnapshotStore(private val file: File) {
 
     companion object {
         const val PUBLIC_SOURCE = "https://openrouter.ai/api/v1/models"
+        private val INPUT_MODALITIES = setOf("text", "image", "audio", "video", "file")
         private const val MAX_BYTES = 4L * 1024 * 1024
     }
 }

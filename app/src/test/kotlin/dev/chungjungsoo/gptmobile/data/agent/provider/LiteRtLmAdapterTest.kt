@@ -1593,7 +1593,7 @@ class LiteRtLmAdapterTest {
     }
 
     @Test
-    fun `vision model forwards ten images and notices the rest`() = runBlocking {
+    fun `vision model rejects an oversized set without sending a partial set`() = runBlocking {
         val runtime = FakeLocalRuntime().apply {
             scriptedEvents = listOf(listOf(LocalRuntimeEvent.TextDelta("ok"), LocalRuntimeEvent.Done))
         }
@@ -1607,20 +1607,9 @@ class LiteRtLmAdapterTest {
             visionPlatform()
         ).streamRound(emptyList(), emptyList()).toList()
 
-        assertEquals(
-            listOf(
-                ProviderEvent.PhaseChanged(LocalInferencePhase.INSPECTING),
-                ProviderEvent.Notice(LiteRtLmAdapter.DEFAULT_TOO_MANY_IMAGES, persistent = true),
-                configuredLocalRequest(images = 10, effectiveOutputTokens = 880),
-                ProviderEvent.TextDelta("ok", OutputLineage(OutputOrigin.MODEL_TEXT, reportedModelId = visionPlatform().model)),
-                ProviderEvent.Completed
-            ),
-            events
-        )
-        assertImageBytes(
-            (1..10).map { index -> "/tmp/photo-$index.png".toByteArray() },
-            runtime.sendMessageImages.single()
-        )
+        assertTrue(events.filterIsInstance<ProviderEvent.Failed>().single().message.contains("10 photos"))
+        assertTrue(runtime.sendMessageImages.isEmpty())
+        assertFalse(events.contains(ProviderEvent.Completed))
     }
 
     @Test

@@ -28,7 +28,7 @@ class OpenRouterModelRepository internal constructor(
     private var restoredSnapshot = false
 
     /** A missing picker/idle warmup must not turn a known public alias into an unknown 4K route. */
-    internal suspend fun prepareRequestLimits(provider: String, endpoint: String?, model: String, routing: String?, allowRefresh: Boolean): OpenRouterCatalogLimits.Limits? {
+    internal suspend fun prepareRequestLimits(provider: String, endpoint: String?, model: String, routing: String?, allowRefresh: Boolean, requireImages: Boolean = false): OpenRouterCatalogLimits.Limits? {
         if (provider != "OPENROUTER" || !OpenRouterCatalogLimits.officialEndpoint(endpoint)) return null
         withContext(Dispatchers.IO) {
             mutex.withLock {
@@ -40,7 +40,7 @@ class OpenRouterModelRepository internal constructor(
                 }
             }
         }
-        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.takeIf { it.context != null }?.let { return it }
+        OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)?.takeIf { it.context != null && (!requireImages || it.inputModalitiesKnown) }?.let { return it }
         if (allowRefresh) fetchModels(forceRefresh = true)
         return OpenRouterCatalogLimits.forRequest(provider, endpoint, model, routing)
     }

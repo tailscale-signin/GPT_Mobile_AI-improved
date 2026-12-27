@@ -45,6 +45,9 @@
     "benchmarks": [
       "gateway.benchmark.v1"
     ],
+    "exclusiveVision": [
+      "gptmobile.gateway.exclusive-vision.v4"
+    ],
     "exclusiveTools": [
       "gptmobile.gateway.exclusive-tools.v3"
     ],

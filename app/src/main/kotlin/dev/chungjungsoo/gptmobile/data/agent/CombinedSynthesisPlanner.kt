@@ -277,7 +277,12 @@ class CombinedSynthesisPlanner @Inject constructor(
         val writer = profile.withCombinedVisualPresentation(turn.userMessage.content, turn.accepted.tools.voiceResponsePolicy, previousDesign).withCombinedCollectionScope(turn.quorum)
         val execution = turn.combined.forRole(CombinedRunRole.SYNTHESIS, writer.uid)
         val context = if (execution.requested.singlePass) {
-            if ((input.history + input.replies.flatten() + turn.userMessage).any { it.attachments.isNotEmpty() }) {
+            if (turn.accepted.tools.photoTextOnly) {
+                require(turn.userMessage.attachments.isEmpty()) { "Review the text-only draft before sending." }
+                val history = input.history.map { it.copy(attachments = emptyList()) }
+                val replies = input.replies.map { group -> group.map { it.copy(attachments = emptyList()) } }
+                CombinedWriterContext.capture(history, replies, turn.userMessage, writer)
+            } else if ((input.history + input.replies.flatten() + turn.userMessage).any { it.attachments.isNotEmpty() }) {
                 chatRepository.prepareCombinedWriterContext(input.history, input.replies, turn.userMessage, writer)
             } else {
                 CombinedWriterContext.capture(input.history, input.replies, turn.userMessage, writer)

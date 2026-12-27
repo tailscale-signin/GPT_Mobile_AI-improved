@@ -676,6 +676,7 @@ dependencies {
         exclude(group = "io.smallrye.reactive", module = "mutiny-zero")
     }
     implementation(libs.mediapipe.text)
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.mediapipe.audio)
     // Android
     implementation(libs.androidx.core.ktx)

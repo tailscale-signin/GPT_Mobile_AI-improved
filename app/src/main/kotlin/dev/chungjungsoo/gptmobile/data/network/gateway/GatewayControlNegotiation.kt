@@ -51,12 +51,13 @@ internal class GatewayControlNegotiation(
         }
         val exclusive = currentCoroutineContext()[GatewayExclusiveTurn]?.takeIf { config.gatewayExclusiveLevel != null }
         val selection = exclusive?.selection
-        val pinned = selection?.gatewayId != null
+        val photoCount = exclusive?.photoCount ?: 0
+        val pinned = selection?.gatewayId != null || photoCount > 0
         val networkEpoch = LocalServiceHealth.networkEpoch
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)
         val permittedHeaders = requestedHeaders.filterKeys { it.lowercase() !in profileHeaders }
-        val permitted = config.copy(gatewayExecutionTelemetry = false, extraHeaders = permittedHeaders, gatewayConversationSync = false, gatewayQueuedModelLifecycle = false)
+        val permitted = config.copy(gatewayPhotoCount = 0, gatewayExecutionTelemetry = false, extraHeaders = permittedHeaders, gatewayConversationSync = false, gatewayQueuedModelLifecycle = false)
         val requested = permittedHeaders.filterKeys { it.startsWith("X-Gateway-", true) }
         val knownGateway = GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved"
         val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA") || currentCoroutineContext()[LocalGatewayTurn] != null
@@ -87,7 +88,21 @@ internal class GatewayControlNegotiation(
         if (capability == null && (config.gatewayExclusiveLevel != null || resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
             throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
         }
+        if (photoCount > 0 &&
+            (
+                photoCount > 10 ||
+                    !config.requireGatewayConversation ||
+                    !gatewayStoresVisibleTurn(config) ||
+                    capability?.supportsContract("exclusiveVision", GATEWAY_EXCLUSIVE_VISION_CONTRACT) != true ||
+                    capability.supportsFeature("conversation_sync_v1") != true
+                )
+        ) {
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_VISION_UNAVAILABLE: This Gateway cannot accept photos. Update the original Gateway or choose Read text only."
+            )
+        }
         if (config.gatewayExclusiveLevel != null &&
+            photoCount == 0 &&
             (
                 capability?.supportsContract("exclusiveTools", GATEWAY_EXCLUSIVE_TOOLS_CONTRACT) != true ||
                     capability?.supportsFeature("conversation_sync_v1") != true
@@ -121,9 +136,10 @@ internal class GatewayControlNegotiation(
         // Only the verified, saved exclusive turn may attach its profile grants to the chat POST.
         // Capability probes, direct models and ordinary chat never carry a marketplace selection.
         val marketplace = exclusive?.takeIf {
-            it.level == config.gatewayExclusiveLevel && config.requireGatewayConversation && gatewayStoresVisibleTurn(config)
+            photoCount == 0 && it.level == config.gatewayExclusiveLevel && config.requireGatewayConversation && gatewayStoresVisibleTurn(config)
         }?.marketplace
         return permitted.copy(
+            gatewayPhotoCount = photoCount,
             gatewayMarketplace = marketplace,
             gatewayMarketplaceCallLimit = exclusive?.marketplaceCallLimit?.takeIf { marketplace != null },
             extraHeaders = permittedHeaders - requested.keys + transmitted,

@@ -49,7 +49,9 @@ data class ChatMcpToolConfig(
     val answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null,
     /** Accepted profile permissions, including their legacy provenance. Null identifies older turns. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null
+    val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val photoTextOnly: Boolean = false
 ) {
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,

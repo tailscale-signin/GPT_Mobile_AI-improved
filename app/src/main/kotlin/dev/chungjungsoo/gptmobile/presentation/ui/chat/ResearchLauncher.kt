@@ -42,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,7 +58,6 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -86,9 +84,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
 import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -220,17 +215,13 @@ internal fun ResearchPermissions(
 
 @Composable
 private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean, onMeshes: (() -> Unit)?) {
-    val context = LocalContext.current
-    val coroutine = rememberCoroutineScope()
     var menu by rememberSaveable { mutableStateOf(false) }
     val scan = rememberScanPagePicker(model.chatRoom, model::addSelectedFile)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            coroutine.launch {
-                val file = withContext(Dispatchers.IO) { copyFileToAppDirectory(context, uri) }
-                if (file == null) model.notifyAttachmentCopyFailed() else model.addSelectedFile(file)
-            }
-        }
+        uri?.let(model::importChatFile)
+    }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
+        uris.distinct().forEach(model::importChatFile)
     }
     Box {
         IconButton(onClick = { menu = true }, enabled = enabled, modifier = Modifier.testTag("chat_attach")) {
@@ -243,6 +234,10 @@ private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean, onMeshe
                     onMeshes()
                 })
             }
+            DropdownMenuItem(text = { Text("Attach photos") }, onClick = {
+                menu = false
+                photos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            })
             DropdownMenuItem(text = { Text("Attach a file") }, onClick = {
                 menu = false
                 picker.launch("*/*")
@@ -334,7 +329,7 @@ internal fun ResearchLauncher(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (attachments.isNotEmpty()) FileThumbnailRow(attachments, model::removeSelectedFile, model::retrySelectedFile)
+                    if (attachments.isNotEmpty()) FileThumbnailRow(attachments, model::removeSelectedFile, model::retrySelectedFile, offerPhotoTools = true)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         BasicTextField(
                             state = input,

@@ -57,7 +57,7 @@ def proxy_permission(route, method, payload, grant):
         # Only durable exclusive requests. The engine validates the full contract.
         metadata = payload.get('gateway')
         intent = metadata.get('exclusive_execution') if isinstance(metadata, dict) else None
-        admitted = (isinstance(intent, dict) and intent.get('version') == 3
+        admitted = (isinstance(intent, dict) and intent.get('version') in (3, 4)
                     and metadata.get('store_conversation') is True)
     if not admitted:
         raise ControlError('control_route_not_admitted', 403)
@@ -107,7 +107,7 @@ def create_app(controller):
             if headers['host'] not in controller.allowed_hosts:
                 raise ControlError('invalid_host', 403)
             limit = 512 * 1024
-            if request.method == 'POST' and request.url.path in {'/gateway/images/jobs', '/gateway/3d/jobs'}:
+            if request.method == 'POST' and request.url.path in {'/gateway/images/jobs', '/gateway/3d/jobs', '/chat/completions'}:
                 # Authenticate an owner before accepting a larger, still signature-bound reference payload.
                 value = headers['authorization']
                 if not value.startswith('Bearer ') or len(value) > 263:
@@ -294,6 +294,8 @@ def create_app(controller):
             if not isinstance(payload, dict):
                 raise ValueError()
             proxy_permission(route, request.method, payload, grant)
+            if route == '/chat/completions' and len(raw) > 512 * 1024 and payload['gateway']['exclusive_execution']['version'] != 4:
+                raise ControlError('control_request_too_large', 413)
         except ControlError as error:
             return JSONResponse({'error': {'code': error.code, 'message': str(error)}}, status_code=error.status)
         except ValueError:

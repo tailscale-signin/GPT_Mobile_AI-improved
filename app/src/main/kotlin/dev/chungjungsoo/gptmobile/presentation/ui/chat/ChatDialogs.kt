@@ -671,6 +671,40 @@ fun ChatTitleDialog(
 }
 
 @Composable
+private fun rememberEditFilePicker(
+    onFileSelected: (String) -> Unit,
+    onCopyFailed: () -> Unit,
+    setImporting: (Boolean) -> Unit
+): androidx.activity.compose.ManagedActivityResultLauncher<String, android.net.Uri?> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            setImporting(true)
+            scope.launch {
+                var staged: String? = null
+                try {
+                    val file = withContext(Dispatchers.IO) {
+                        copyFileToAppDirectory(context, uri).also { staged = it }
+                    }
+                    if (file == null) {
+                        onCopyFailed()
+                    } else {
+                        onFileSelected(file)
+                        staged = null
+                    }
+                } finally {
+                    setImporting(false)
+                    staged?.let { path ->
+                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { java.io.File(path).delete() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun UserMessageEditDialog(
     initialQuestion: MessageV2,
     attachments: List<ChatAttachmentDraft>,
@@ -683,26 +717,10 @@ fun UserMessageEditDialog(
     val configuration = LocalWindowInfo.current
     val screenWidth = with(LocalDensity.current) { configuration.containerSize.width.toDp() }
     val screenHeight = with(LocalDensity.current) { configuration.containerSize.height.toDp() }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf(initialQuestion.content) }
     val questionFieldMaxLines = 8
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            scope.launch {
-                val filePath = withContext(Dispatchers.IO) {
-                    copyFileToAppDirectory(context, it)
-                }
-                if (filePath != null) {
-                    onFileSelected(filePath)
-                } else {
-                    onCopyFailed()
-                }
-            }
-        }
-    }
+    val filePickerLauncher = rememberEditFilePicker(onFileSelected, onCopyFailed) { importing = it }
 
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -724,6 +742,7 @@ fun UserMessageEditDialog(
                     label = { Text(stringResource(R.string.user_message)) }
                 )
                 AttachmentEditorSection(
+                    importing = importing,
                     attachments = attachments,
                     onAttachFileClick = { filePickerLauncher.launch("*/*") },
                     onFileRemoved = onFileRemoved
@@ -734,7 +753,8 @@ fun UserMessageEditDialog(
         confirmButton = {
             val hasPendingOrFailedAttachments = attachments.any { it.status != ChatAttachmentDraft.Status.Ready }
             TextButton(
-                enabled = !hasPendingOrFailedAttachments &&
+                enabled = !importing &&
+                    !hasPendingOrFailedAttachments &&
                     (question.isNotBlank() || attachments.isNotEmpty()) &&
                     (question != initialQuestion.content || attachments.mapNotNull { it.attachment } != initialQuestion.attachments),
                 onClick = { onConfirmRequest(initialQuestion.copy(content = question)) }
@@ -765,26 +785,10 @@ fun AssistantMessageEditDialog(
     val configuration = LocalWindowInfo.current
     val screenWidth = with(LocalDensity.current) { configuration.containerSize.width.toDp() }
     val screenHeight = with(LocalDensity.current) { configuration.containerSize.height.toDp() }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
     var responseText by remember { mutableStateOf(initialMessage.effectiveContent()) }
     var thoughtsText by remember { mutableStateOf(initialMessage.effectiveThoughts()) }
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            scope.launch {
-                val filePath = withContext(Dispatchers.IO) {
-                    copyFileToAppDirectory(context, it)
-                }
-                if (filePath != null) {
-                    onFileSelected(filePath)
-                } else {
-                    onCopyFailed()
-                }
-            }
-        }
-    }
+    val filePickerLauncher = rememberEditFilePicker(onFileSelected, onCopyFailed) { importing = it }
 
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -817,6 +821,7 @@ fun AssistantMessageEditDialog(
                     label = { Text(stringResource(R.string.assistant_thoughts)) }
                 )
                 AttachmentEditorSection(
+                    importing = importing,
                     attachments = attachments,
                     onAttachFileClick = { filePickerLauncher.launch("image/*") },
                     onFileRemoved = onFileRemoved
@@ -827,7 +832,8 @@ fun AssistantMessageEditDialog(
         confirmButton = {
             val hasPendingOrFailedAttachments = attachments.any { it.status != ChatAttachmentDraft.Status.Ready }
             TextButton(
-                enabled = !hasPendingOrFailedAttachments &&
+                enabled = !importing &&
+                    !hasPendingOrFailedAttachments &&
                     (responseText.isNotBlank() || thoughtsText.isNotBlank() || attachments.isNotEmpty()) &&
                     (
                         responseText != initialMessage.effectiveContent() ||
@@ -854,6 +860,7 @@ fun AssistantMessageEditDialog(
 
 @Composable
 private fun AttachmentEditorSection(
+    importing: Boolean,
     attachments: List<ChatAttachmentDraft>,
     onAttachFileClick: () -> Unit,
     onFileRemoved: (String) -> Unit
@@ -866,8 +873,9 @@ private fun AttachmentEditorSection(
     }
     TextButton(
         modifier = Modifier.padding(horizontal = 12.dp),
+        enabled = !importing,
         onClick = onAttachFileClick
     ) {
-        Text(text = stringResource(R.string.attach_file))
+        Text(text = stringResource(if (importing) R.string.attachment_preparing else R.string.attach_file))
     }
 }

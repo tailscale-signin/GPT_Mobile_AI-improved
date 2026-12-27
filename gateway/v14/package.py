@@ -11,7 +11,7 @@ REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py',
 REQUIRED.update({'v14/engineering_ownership.py', 'v14/engineering_history.py'})
 REQUIRED.update({'v14/engineering_source.py', 'v14/mirror_comparison.py'})
 REQUIRED.add('v14/agent_execution_qualification.py')
-REQUIRED.add('v14/exclusive_contract.py')
+REQUIRED.update({'v14/exclusive_contract.py', 'v14/exclusive_vision.py'})
 REQUIRED.add('v14/llama_launch.py')
 REQUIRED.add('v14/exclusive_tools.py')
 REQUIRED.update({'v14/paired_plugins.py', 'v14/paired_catalog.py', 'v14/paired_mcp.py'})

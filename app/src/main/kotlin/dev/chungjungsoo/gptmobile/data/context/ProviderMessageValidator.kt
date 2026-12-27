@@ -10,9 +10,9 @@ import kotlinx.serialization.json.contentOrNull
 
 /** Validates the final provider representation; failures are deterministic and precede admission. */
 internal object ProviderMessageValidator {
-    const val VERSION = "provider-messages-v1"
+    const val VERSION = "provider-messages-v2"
 
-    fun validate(payload: String, intentionalPrefill: Boolean = false) {
+    fun validate(payload: String, intentionalPrefill: Boolean = false, expectedUserImages: List<Int> = emptyList()) {
         val root = Json.parseToJsonElement(payload) as? JsonObject ?: invalid("INVALID_REQUEST_SHAPE")
         when {
             root.containsKey("messages") -> chat(root, intentionalPrefill)
@@ -20,6 +20,7 @@ internal object ProviderMessageValidator {
             root.containsKey("input") -> responses(root, intentionalPrefill)
             else -> invalid("INVALID_REQUEST_SHAPE")
         }
+        if (expectedUserImages.isNotEmpty()) ProviderImageParts.inspect(root).requireUserImages(expectedUserImages)
     }
 
     private fun chat(root: JsonObject, prefill: Boolean) {
@@ -47,6 +48,7 @@ internal object ProviderMessageValidator {
                 calls.forEach { check(it.isNotBlank() && seen.add(it) && pending.add(it), "INVALID_TOOL_PAIR") }
             }
             check(content != null && content != JsonNull || calls.isNotEmpty(), "INVALID_REQUEST_CONTENT")
+            check(role != "user" || content !is JsonArray || content.isNotEmpty(), "INVALID_REQUEST_CONTENT")
             check(blocks.all { it.string("type") in CHAT_PARTS }, "INVALID_REQUEST_CONTENT")
             tail = role
         }
@@ -95,6 +97,7 @@ internal object ProviderMessageValidator {
             } else {
                 check(item.string("role") in setOf("user", "assistant", "system", "developer"), "INVALID_REQUEST_ROLE")
                 check(item["content"] != null && item["content"] != JsonNull, "INVALID_REQUEST_CONTENT")
+                check(item["content"] !is JsonArray || (item["content"] as JsonArray).isNotEmpty(), "INVALID_REQUEST_CONTENT")
                 check(blocks(item["content"]).all { it.string("type") in RESPONSE_PARTS }, "INVALID_REQUEST_CONTENT")
             }
         }

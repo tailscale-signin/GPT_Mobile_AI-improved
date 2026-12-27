@@ -23,7 +23,8 @@ internal object OpenRouterCatalogLimits {
         val reasoningObjectAdvertised: Boolean = false,
         val structuredOutputs: Boolean = false,
         val imageInput: Boolean = false,
-        val reasoningMaxTokensSupported: Boolean? = null
+        val reasoningMaxTokensSupported: Boolean? = null,
+        val inputModalitiesKnown: Boolean = false
     )
     const val MAX_AGE_MILLIS = 3_600_000L
 
@@ -67,7 +68,8 @@ internal object OpenRouterCatalogLimits {
                     "reasoning" in model.supportedParameters.orEmpty(),
                     "structured_outputs" in model.supportedParameters.orEmpty(),
                     (model.architecture?.get("input_modalities") as? JsonArray)?.contains(JsonPrimitive("image")) == true,
-                    model.reasoning?.supportsMaxTokens
+                    model.reasoning?.supportsMaxTokens,
+                    (model.architecture?.get("input_modalities") as? JsonArray)?.isNotEmpty() == true
                 )
             }
         )
@@ -92,6 +94,18 @@ internal object OpenRouterCatalogLimits {
     fun restore(models: List<OpenRouterModelItem>, observedAtMillis: Long, wallTimeMillis: Long = System.currentTimeMillis(), monotonicMillis: Long = now()) {
         if (observedAtMillis < snapshot.observedAtMillis && snapshot.models.isNotEmpty()) return
         remember(models, observedAtMillis, wallTimeMillis, monotonicMillis)
+    }
+
+    /** Only the selected model's fresh input modalities can authorize a photo upload. */
+    fun requireImageInput(url: String?, model: String) {
+        val capability = forRequest("OPENROUTER", url, model)
+        require(capability?.imageInput == true) {
+            if (capability?.inputModalitiesKnown == true) {
+                "UNSUPPORTED_IMAGE_INPUT: This profile accepts no photos. Select a vision model or use on-device vision."
+            } else {
+                "IMAGE_INPUT_UNVERIFIED: Photo support could not be verified. Refresh this profile’s model list or choose another vision model."
+            }
+        }
     }
 
     /** Filter the user's ordered alternatives against one fresh snapshot. No second submission. */

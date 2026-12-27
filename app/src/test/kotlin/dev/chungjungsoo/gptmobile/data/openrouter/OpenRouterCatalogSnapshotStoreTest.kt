@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -75,6 +76,20 @@ class OpenRouterCatalogSnapshotStoreTest {
         assertTrue(pinned.reasoningEfforts.isEmpty())
         assertFalse(pinned.reasoningControlAdvertised)
         assertNull(pinned.output)
+    }
+
+    @Test fun coldStartKeepsOnlyThePublicInputCapabilities() = withStore { store, file ->
+        val now = System.currentTimeMillis()
+        val metadata = Json.parseToJsonElement("""{"input_modalities":["text","image"],"other":"discard-me"}""").jsonObject
+        store.write(listOf(model.copy(architecture = metadata)), now)
+        val restored = requireNotNull(store.read(now))
+        assertFalse(file.readText().contains("discard-me"))
+        try {
+            OpenRouterCatalogLimits.remember(restored.models, restored.observedAtMillis)
+            OpenRouterCatalogLimits.requireImageInput(null, alias)
+        } finally {
+            OpenRouterCatalogLimits.remember(emptyList())
+        }
     }
 
     private fun withStore(block: (OpenRouterCatalogSnapshotStore, File) -> Unit) {

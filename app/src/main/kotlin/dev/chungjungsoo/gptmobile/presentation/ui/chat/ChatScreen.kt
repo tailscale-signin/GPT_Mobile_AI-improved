@@ -19,7 +19,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -233,6 +232,15 @@ fun ChatScreen(
         LocalUniversalProgressInHeader provides false,
         LocalPrivateChat provides privateChat,
         LocalChatMediaPreview provides mediaPreview,
+        LocalChatPhotoActions provides remember(chatViewModel, onNavigateToLocalModels) {
+            ChatPhotoActions(
+                destination = chatViewModel.photoDestination,
+                reuse = chatViewModel::reuseChatPhoto,
+                analyze = chatViewModel::analyzeChatPhoto,
+                insert = chatViewModel::insertChatPhotoText,
+                setup = onNavigateToLocalModels
+            )
+        },
         LocalConversationSearchTarget provides chatViewModel.searchTarget,
         LocalChartQuestion provides chartDraft
     ) {
@@ -659,7 +667,11 @@ private fun ChatScreenContent(
     if (showTopBar) androidx.activity.compose.BackHandler(onBack = onBackFromChat)
     var previousMessageCount by rememberSaveable { mutableIntStateOf(groupedMessages.userMessages.size) }
     var previousLastUserId by rememberSaveable { mutableStateOf(groupedMessages.userMessages.lastOrNull()?.id) }
-    val submitWithPermissions = rememberChatQuestionSubmission(chatViewModel, observations.composer.needsLocalNetworkAccess, ::submitQuestion)
+    val submitWithPermissions = rememberChatQuestionSubmission(
+        chatViewModel,
+        observations.composer.needsLocalNetworkAccess,
+        confirmPhotoRecipients(selectedAttachments, ::submitQuestion)
+    )
 
     val scope = rememberCoroutineScope()
     var requestingBackground by remember(chatRoom.id) { mutableStateOf(false) }
@@ -1800,7 +1812,7 @@ private fun ChatScreenContent(
                             isPreparingSend = sendPreparation.isNotEmpty(),
                             isRunning = !isIdle,
                             selectedAttachments = selectedAttachments,
-                            onFileSelected = { filePath -> chatViewModel.addSelectedFile(filePath) },
+                            onFileSelected = chatViewModel::importChatFile,
                             onFileRemoved = { filePath -> chatViewModel.removeSelectedFile(filePath) },
                             onFileRetry = chatViewModel::retrySelectedFile,
                             stopInProgress = showTopBar && githubPromptMode && entryPositioned,
@@ -3097,11 +3109,12 @@ internal fun ChatMessagePair(
                     GitHubDecisionBubble(commitDecision, Modifier.widthIn(max = maximumUserChatBubbleWidth))
                 } else {
                     UserChatBubble(
-                        modifier = Modifier.widthIn(max = maximumUserChatBubbleWidth),
+                        modifier = Modifier.widthIn(max = if (message.attachments.any { it.isChatPhoto() }) maximumUserChatBubbleWidth * 1.075f else maximumUserChatBubbleWidth),
                         text = visiblePrompt,
                         privacyProtectedValues = remember(message) { message.effectivePrivacyProtectedValues() },
                         timestamp = (message.createdAt * 1000L).takeIf { debugSettings.messageTimestamps },
-                        files = message.attachments.map { it.filePathForDisplay },
+                        files = message.attachments,
+                        photoRunStatus = agentRun?.status,
                         canGenerate = canUseChat && isIdle && selectedAssistantMessage != null,
                         onCopyClick = { onCopyText(visiblePrompt) },
                         onGenerateClick = { onRetry(messageIndex, displayPlatformIndex) }
@@ -3361,7 +3374,7 @@ internal fun ChatMessagePair(
                         }?.takeIf { debugSettings.messageTimestamps },
                         thoughts = assistantThoughts,
                         timeline = assistantTimeline,
-                        attachments = selectedAssistantMessage?.attachments.orEmpty().map { it.filePathForDisplay },
+                        attachments = selectedAssistantMessage?.attachments.orEmpty(),
                         agentRun = agentRun,
                         hasGitHubChoices = githubChoices.isNotEmpty() || runQuestions.isNotEmpty(),
                         githubChoicePreview = {
@@ -4064,7 +4077,7 @@ fun ChatInputBox(
     sendButtonEnabled: Boolean = true,
     isRunning: Boolean = false,
     selectedAttachments: List<ChatAttachmentDraft> = emptyList(),
-    onFileSelected: (String) -> Unit = {},
+    onFileSelected: (android.net.Uri) -> Unit = {},
     onFileRemoved: (String) -> Unit = {},
     onCancelButtonClick: () -> Unit = {},
     onFileRetry: (String) -> Unit = {},
@@ -4097,8 +4110,6 @@ fun ChatInputBox(
     val localStyle = LocalTextStyle.current
     val composerColors = rememberComposerColors()
     val mergedStyle = MaterialTheme.typography.bodyLarge.merge(localStyle).merge(TextStyle(color = composerColors.text))
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val hasQuestionText = inputState.text.isNotBlank()
     val inputFocus = remember(inputState) { androidx.compose.ui.focus.FocusRequester() }
     val composerContainerFocus = remember(inputState) { androidx.compose.ui.focus.FocusRequester() }
@@ -4238,17 +4249,11 @@ fun ChatInputBox(
     }
     val sendAction = { sendComposer(ComposerInputDiagnostics.Release.SEND) }
     var attachmentMenu by remember { mutableStateOf(false) }
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            scope.launch {
-                val filePath = withContext(Dispatchers.IO) {
-                    copyFileToAppDirectory(context, it)
-                }
-                filePath?.let { path -> onFileSelected(path) }
-            }
-        }
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let(onFileSelected)
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
+        uris.distinct().forEach(onFileSelected)
     }
 
     Box(
@@ -4272,7 +4277,7 @@ fun ChatInputBox(
                 UiDemoDraftChoice(inputState)
             }
             if (selectedAttachments.isNotEmpty()) {
-                FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry)
+                FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry, offerPhotoTools = true)
             }
             if (privacyAction != null) {
                 val hasDraft = hasQuestionText || selectedAttachments.isNotEmpty()
@@ -4333,7 +4338,11 @@ fun ChatInputBox(
                                     listOf(R.string.attach_images to "image/*", R.string.attach_audio to "audio/*", R.string.attach_documents to "application/pdf", R.string.attach_any_file to "*/*").forEach { (label, mime) ->
                                         DropdownMenuItem(colors = attachmentItemColors, text = { Text(stringResource(label)) }, onClick = {
                                             attachmentMenu = false
-                                            filePickerLauncher.launch(mime)
+                                            if (mime == "image/*") {
+                                                photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            } else {
+                                                filePickerLauncher.launch(mime)
+                                            }
                                         })
                                     }
                                     if (onPickScanPage != null) {
@@ -4465,23 +4474,10 @@ fun ChatInputBox(
 internal fun FileThumbnailRow(
     selectedAttachments: List<ChatAttachmentDraft>,
     onFileRemoved: (String) -> Unit,
-    onFileRetry: (String) -> Unit = {}
+    onFileRetry: ((String) -> Unit)? = null,
+    offerPhotoTools: Boolean = false
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
-    ) {
-        selectedAttachments.forEach { attachment ->
-            FileThumbnail(
-                attachment = attachment,
-                onRemove = { onFileRemoved(attachment.sourceFilePath) },
-                onRetry = { onFileRetry(attachment.sourceFilePath) }
-            )
-        }
-    }
+    DraftPhotoRow(selectedAttachments, onFileRemoved, onFileRetry, offerPhotoTools)
 }
 
 @Composable
@@ -4491,8 +4487,6 @@ internal fun FileThumbnail(
     onRetry: () -> Unit = {}
 ) {
     val file = File(attachment.preparedFilePath ?: attachment.sourceFilePath)
-    val isImage = isImageFile(file.extension)
-
     Column(
         modifier = Modifier.width(72.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -4503,23 +4497,12 @@ internal fun FileThumbnail(
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            if (isImage) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_image),
-                    contentDescription = file.name,
-                    modifier = Modifier.fillMaxSize(),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_file),
-                    contentDescription = file.name,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_file),
+                contentDescription = file.name,
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             IconButton(
                 onClick = onRemove,
@@ -4608,47 +4591,45 @@ internal fun FileThumbnail(
     }
 }
 
-internal fun copyFileToAppDirectory(context: Context, uri: android.net.Uri): String? {
-    return try {
-        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-        val rawFileName = getFileName(context, uri)
-        val sanitizedFileName = sanitizeFileName(rawFileName)
-
-        val attachmentsDir = File(context.filesDir, "attachments")
-        attachmentsDir.mkdirs()
-
-        var targetFile = File(attachmentsDir, sanitizedFileName)
-
-        // If file exists, append timestamp to avoid overwrites
-        if (targetFile.exists()) {
-            val nameWithoutExt = sanitizedFileName.substringBeforeLast(".")
-            val ext = sanitizedFileName.substringAfterLast(".", "")
-            val uniqueName = if (ext.isNotEmpty()) {
-                "${nameWithoutExt}_${System.currentTimeMillis()}.$ext"
-            } else {
-                "${sanitizedFileName}_${System.currentTimeMillis()}"
+internal fun copyFileToAppDirectory(context: Context, uri: android.net.Uri, privatePhoto: Boolean = false): String? {
+    var staging: File? = null
+    try {
+        val content = context.contentResolver
+        val folder = if (privatePhoto) File(context.cacheDir, "chat-private") else File(context.filesDir, "attachments")
+        if (!folder.isDirectory && !folder.mkdirs()) return null
+        val name = sanitizeFileName(getFileName(context, uri))
+        val mime = content.getType(uri).orEmpty()
+        val image = mime.startsWith("image/")
+        if (privatePhoto && !image) return null
+        val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+            ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{1,10}")) }
+        val targetName = when {
+            image && extension != null -> name.substringBeforeLast('.') + "." + extension
+            extension != null && '.' !in name -> "$name.$extension"
+            else -> name
+        }
+        val preferred = File(folder, targetName)
+        if (preferred.canonicalFile.parentFile != folder.canonicalFile) return null
+        // Claim a unique path before opening the stream. Two picker entries may have the same name.
+        val target = if (!privatePhoto && preferred.createNewFile()) {
+            preferred
+        } else {
+            val suffix = targetName.substringAfterLast('.', "").take(12).takeIf(String::isNotBlank)?.let { ".$it" }.orEmpty()
+            File.createTempFile("attachment-", suffix, folder)
+        }
+        staging = target
+        content.openInputStream(uri)?.use { source ->
+            target.outputStream().use { output ->
+                if (!dev.chungjungsoo.gptmobile.util.FileUtils.copyWithinLimit(source, output)) return null
             }
-            targetFile = File(attachmentsDir, uniqueName)
-        }
-
-        // Verify canonical path is within attachments directory to prevent path traversal
-        val attachmentsDirCanonical = attachmentsDir.canonicalPath
-        val targetFileCanonical = targetFile.canonicalPath
-        if (!targetFileCanonical.startsWith(attachmentsDirCanonical + File.separator) &&
-            targetFileCanonical != attachmentsDirCanonical
-        ) {
-            return null
-        }
-
-        inputStream.use { input ->
-            targetFile.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-
-        targetFile.absolutePath
-    } catch (e: Exception) {
-        null
+        } ?: return null
+        if (target.length() == 0L) return null
+        staging = null
+        return target.absolutePath
+    } catch (_: Exception) {
+        return null
+    } finally {
+        staging?.delete()
     }
 }
 
@@ -4682,11 +4663,6 @@ private fun sanitizeFileName(fileName: String): String {
 
     // If sanitized name is empty, generate a fallback
     return sanitized.ifEmpty { "attachment_${System.currentTimeMillis()}" }
-}
-
-private fun isImageFile(extension: String?): Boolean {
-    val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
-    return extension?.lowercase() in imageExtensions
 }
 
 internal const val CHAT_INPUT_OPACITY = 0.85f

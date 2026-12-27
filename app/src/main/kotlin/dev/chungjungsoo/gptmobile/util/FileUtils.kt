@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import android.webkit.MimeTypeMap
+import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -18,7 +19,6 @@ object FileUtils {
     const val MAX_UPLOAD_SIZE_BYTES = 50L * 1024 * 1024
     private const val MAX_IMAGE_UPLOAD_DIMENSION = 2048
     private const val MAX_IMAGE_DIRECT_UPLOAD_SIZE_BYTES = 8L * 1024 * 1024
-    private const val IMAGE_UPLOAD_QUALITY = 95
     private const val DEFAULT_STREAM_BUFFER_SIZE = 8192
 
     data class EncodedImage(
@@ -29,7 +29,8 @@ object FileUtils {
     data class AttachmentPreparationResult(
         val preparedFilePath: String,
         val mimeType: String,
-        val wasResized: Boolean
+        val wasResized: Boolean,
+        val imageDigest: String? = null
     )
 
     /**
@@ -70,37 +71,14 @@ object FileUtils {
 
     fun prepareAttachmentForUpload(context: Context, filePath: String): AttachmentPreparationResult? {
         val mimeType = getMimeType(context, filePath)
-        val fileSize = getFileSize(context, filePath)
-        if (!validateFileSize(context, filePath, MAX_UPLOAD_SIZE_BYTES)) return null
-        if (!isImage(mimeType) || mimeType == "image/gif" || mimeType == "image/svg+xml") {
-            return AttachmentPreparationResult(
-                preparedFilePath = filePath,
-                mimeType = mimeType,
-                wasResized = false
-            )
-        }
-
-        val dimensions = getImageDimensions(context, filePath) ?: return AttachmentPreparationResult(
-            preparedFilePath = filePath,
-            mimeType = mimeType,
-            wasResized = false
-        )
-
-        if (!shouldResizeImageForUpload(dimensions.first, dimensions.second, fileSize)) {
-            return AttachmentPreparationResult(
-                preparedFilePath = filePath,
-                mimeType = mimeType,
-                wasResized = false
-            )
-        }
-
-        val resizedImagePath = createResizedImageCopy(context, filePath, mimeType) ?: return null
-        return AttachmentPreparationResult(
-            preparedFilePath = resizedImagePath.preparedFilePath,
-            mimeType = resizedImagePath.mimeType,
-            wasResized = true
-        )
+        if (!validateFileSize(context, filePath)) return null
+        if (!isImage(mimeType)) return AttachmentPreparationResult(filePath, mimeType, false)
+        return ChatPhotoFiles.prepare(context, filePath)
     }
+
+    /** Call from IO. Never substitute a stale or unreadable derivative for the selected photo. */
+    fun resolveChatImage(context: Context, attachment: ChatAttachment): ChatAttachment =
+        ChatPhotoFiles.resolve(context, attachment)
 
     fun readImageBytesForLocalInference(context: Context, filePath: String): ByteArray? {
         // First pass: inspect dimensions directly from stream to avoid loading entire image into memory
@@ -155,7 +133,11 @@ object FileUtils {
             return EncodedImage(mimeType = mimeType, base64Data = base64Data)
         }
 
-        val preparedAttachment = prepareAttachmentForUpload(context, filePath) ?: return null
+        val preparedAttachment = if (ChatPhotoFiles.isPrepared(context, File(filePath))) {
+            AttachmentPreparationResult(filePath, mimeType, false)
+        } else {
+            prepareAttachmentForUpload(context, filePath) ?: return null
+        }
         return try {
             val base64Data = encodeFileToBase64(context, preparedAttachment.preparedFilePath) ?: return null
             EncodedImage(mimeType = preparedAttachment.mimeType, base64Data = base64Data)
@@ -227,6 +209,7 @@ object FileUtils {
         "jpg", "jpeg" -> "image/jpeg"
 
         "png" -> "image/png"
+        "heic", "heif", "avif" -> "image/$extension"
 
         "gif" -> "image/gif"
 
@@ -414,50 +397,12 @@ object FileUtils {
             inJustDecodeBounds = true
         }
 
-        getInputStreamFromUri(context, uriString)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, boundsOptions)
-        } ?: return null
+        val input = getInputStreamFromUri(context, uriString) ?: return null
+        // A bounds-only read deliberately returns a null bitmap on success.
+        input.use { BitmapFactory.decodeStream(it, null, boundsOptions) }
 
         if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) return null
         return boundsOptions.outWidth to boundsOptions.outHeight
-    }
-
-    private fun createResizedImageCopy(context: Context, uriString: String, mimeType: String): AttachmentPreparationResult? {
-        val dimensions = getImageDimensions(context, uriString) ?: return null
-
-        val (compressFormat, uploadMimeType) = resolveImageCompressFormat(mimeType)
-        val decodeOptions = BitmapFactory.Options().apply {
-            inSampleSize = calculateImageInSampleSize(dimensions.first, dimensions.second)
-            inPreferredConfig = if (shouldPreserveAlpha(uploadMimeType)) {
-                Bitmap.Config.ARGB_8888
-            } else {
-                Bitmap.Config.RGB_565
-            }
-        }
-
-        val bitmap = getInputStreamFromUri(context, uriString)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOptions)
-        } ?: return null
-
-        return try {
-            // Distinct owners may attach identically named images. Never reuse a path or expose the original name.
-            val resizedFile = newImageUploadFile(context.cacheDir, uploadMimeType)
-            var complete = false
-            try {
-                resizedFile.outputStream().use { outputStream ->
-                    if (!bitmap.compress(compressFormat, IMAGE_UPLOAD_QUALITY, outputStream)) return null
-                }
-                AttachmentPreparationResult(
-                    preparedFilePath = resizedFile.absolutePath,
-                    mimeType = uploadMimeType,
-                    wasResized = true
-                ).also { complete = true }
-            } finally {
-                if (!complete) resizedFile.delete()
-            }
-        } finally {
-            bitmap.recycle()
-        }
     }
 
     internal fun newImageUploadFile(cache: File, mimeType: String): File {

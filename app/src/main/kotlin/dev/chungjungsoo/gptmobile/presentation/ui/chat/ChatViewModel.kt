@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunCoordinator
 import dev.chungjungsoo.gptmobile.data.agent.AgentRunRequest
 import dev.chungjungsoo.gptmobile.data.agent.CombinedCollectionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract
+import dev.chungjungsoo.gptmobile.data.agent.PhotoIntelligence
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.agent.bindAcceptedStage
@@ -675,6 +676,8 @@ class ChatViewModel @Inject constructor(
     val question = TextFieldState()
 
     // Selected attachment drafts for current message
+    private val photoImportRequests = mutableMapOf<String, android.net.Uri>()
+    private val privatePhotoPaths = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val _selectedAttachments = MutableStateFlow(listOf<ChatAttachmentDraft>())
     val selectedAttachments = _selectedAttachments.asStateFlow()
 
@@ -1672,12 +1675,13 @@ class ChatViewModel @Inject constructor(
     }
 
     private fun encodeDraftAttachments(room: ChatRoomV2, attachments: List<ChatAttachment>): String {
+        if (room.privacyModeLocked || room.privacyModeEnabled || localExtractionOnly()) return "[]"
         val saved = if (room.isTemporary) {
             attachments.map { it.copy(extractedText = null, extractionNote = null, providerRefs = emptyList()) }
         } else {
             attachments
         }
-        return kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ChatAttachment.serializer()), saved)
+        return kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ChatAttachment.serializer()), saved.filterNot { it.localFilePath in privatePhotoPaths })
     }
 
     /** Keep arbitrarily sized text and extracted attachment content in encrypted Room, not a saved-state Bundle. */
@@ -1856,7 +1860,7 @@ class ChatViewModel @Inject constructor(
             attempt.finish("ROOM_LOAD_FAILED")
             return
         }
-        if (!fromSuggestion && attachments.isEmpty() && handleGitHubDesignCommand(questionText)) {
+        if (!fromSuggestion && savedStateHandle.get<Boolean>("photoTextOnly") != true && attachments.isEmpty() && handleGitHubDesignCommand(questionText)) {
             if (question.text.toString() == questionText) question.clearText()
             attempt.finish("DESIGN_SELECTION")
             return
@@ -2265,6 +2269,7 @@ class ChatViewModel @Inject constructor(
             }
             val settings = featureSettings.value
             tools.copy(
+                photoTextOnly = attachments.isEmpty() && savedStateHandle.get<Boolean>("photoTextOnly") == true,
                 answerDetail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forNewMessage(
                     tools.intelligenceEffort,
                     tools.answerDetail,
@@ -2288,6 +2293,22 @@ class ChatViewModel @Inject constructor(
             return
         }
         val acceptedProfiles = acceptedTools.combined?.requested?.participantUids ?: oneMessageUid?.let(::listOf) ?: _activePlatformUids.value
+        if (attachments.any { it.isChatPhoto() }) {
+            val destination = currentPhotoDestination()
+            if (!destination.allowPhoto ||
+                attachments.any { it.id in privatePhotoPaths } ||
+                attachments.count { it.isChatPhoto() } > 10 ||
+                attachments.any { it.attachment == null || it.status != ChatAttachmentDraft.Status.Ready }
+            ) {
+                _attachmentNotice.value = when {
+                    !destination.allowPhoto -> destination.detail
+                    attachments.any { it.id in privatePhotoPaths } -> "This photo was opened for local extraction only."
+                    else -> "Choose up to 10 readable photos and retry."
+                }
+                attempt.finish("PHOTO_INPUT_BLOCKED")
+                return
+            }
+        }
         val githubUid = acceptedTools.github?.mainProfileUid
         val acceptedModels = acceptedTools.combined?.requested?.requestedModels ?: if (githubUid != null) {
             val selected = _platformsInApp.value.singleOrNull { it.uid == githubUid && it.uid in acceptedProfiles }
@@ -2570,7 +2591,10 @@ class ChatViewModel @Inject constructor(
                         attempt.finish("DURABLY_QUEUED")
                         markStartupTurnAccepted(roomId)
                         if (nextMessageProfileUid.value == oneMessageUid) savedStateHandle["nextMessageProfileUid"] = null
-                        if (question.text.toString() == questionText) question.clearText()
+                        if (question.text.toString() == questionText) {
+                            savedStateHandle["photoTextOnly"] = false
+                            question.clearText()
+                        }
                         _selectedAttachments.update { current -> current.filterNot { it in snapshot } }
                         _attachmentNotice.value = when {
                             pendingGatewayHandoff != null -> "Saved. The original Gateway task will return its retained tool results first; your new instruction waits for that job to finish."
@@ -2590,6 +2614,7 @@ class ChatViewModel @Inject constructor(
                 }
                 return
             }
+            savedStateHandle["photoTextOnly"] = false
             queuedPrompts.addLast(QueuedPrompt(questionText, attachments.toList(), oneMessageUid, acceptedTools, githubModel, attempt))
             savedStateHandle["nextMessageProfileUid"] = null
             _queuedPromptCount.value = queuedPrompts.size
@@ -3437,6 +3462,8 @@ class ChatViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        _selectedAttachments.value.filter { it.id in privatePhotoPaths }.forEach(::deleteDraftFiles)
+        photoImportRequests.clear()
         // Navigation can dispose a destination without going through the explicit Back action.
         if (_chatRoom.value.isTemporary && !leavingConversation) leaveConversation {}
         dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.closeConversation(diagnosticPrivacyOwner)
@@ -5373,6 +5400,161 @@ class ChatViewModel @Inject constructor(
         _indexStates.update { states -> states.mapIndexed { index, value -> if (index == assistantIndex) platformIndex else value } }
     }
 
+    private fun localExtractionOnly(): Boolean {
+        val room = _chatRoom.value
+        return room.privacyModeLocked ||
+            room.privacyModeEnabled ||
+            (startupDestination && !_startupFirstTurnAccepted.value && _startupSelection.value.privacySelected)
+    }
+
+    private fun currentPhotoDestination(): ChatPhotoDestination {
+        val room = _chatRoom.value
+        val features = featureSettings.value
+        val active = if (startupDestination && !_startupFirstTurnAccepted.value) {
+            _startupSelection.value.profileUids.mapNotNull { id ->
+                _platformsInApp.value.singleOrNull { it.uid == id && it.enabled }?.let { resolvePlatformModel(it) }
+            }
+        } else {
+            configuredComposerProfiles()
+        }
+        val recipients = active.map { profile ->
+            val route = when {
+                room.conversationMode == ConversationMode.GATEWAY ||
+                    room.id in features.gatewayExclusiveChats ||
+                    profile.uid in features.localOnlyGatewayProfiles ||
+                    dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(profile, features.gatewayExclusiveConnections) ->
+                    PhotoIntelligence.Route.GATEWAY
+                profile.compatibleType == ClientType.LITERT_LM -> PhotoIntelligence.Route.PHONE
+                else -> PhotoIntelligence.Route.PROFILE
+            }
+            val vision = when (profile.compatibleType) {
+                ClientType.LITERT_LM -> catalogEntries.value.firstOrNull { it.id == profile.model }?.capabilities?.vision
+                ClientType.OPENROUTER ->
+                    dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits
+                        .forRequest("OPENROUTER", profile.apiUrl, profile.model)?.takeIf { it.inputModalitiesKnown }?.imageInput
+                else -> null
+            }
+            PhotoIntelligence.Recipient(profile.uid, profile.name, route, vision)
+        }
+        val plan = PhotoIntelligence.plan(recipients, localExtractionOnly())
+        return ChatPhotoDestination(
+            plan.route?.title ?: "Photo options",
+            plan.detail,
+            plan.canSend,
+            plan.count,
+            active.map { it.uid to it.model }
+        )
+    }
+
+    val photoDestination: StateFlow<ChatPhotoDestination> by lazy {
+        val participants = combine(_platformsInApp, _activePlatformUids, _disabledPlatformUids, _chatPlatformModels, nextMessageProfileUid) { _, _, _, _, _ -> Unit }
+        val mode = combine(_chatRoom, _startupSelection, _startupFirstTurnAccepted, _chatToolConfig, featureSettings) { _, _, _, _, _ -> Unit }
+        combine(participants, mode, catalogEntries) { _, _, _ -> currentPhotoDestination() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), currentPhotoDestination())
+    }
+
+    /** The placeholder exists before a slow picker can yield, so Send cannot race ahead of the copy. */
+    fun importChatFile(uri: android.net.Uri) {
+        if (leavingConversation) return
+        val id = "import-" + java.util.UUID.randomUUID() + ".jpg"
+        photoImportRequests[id] = uri
+        _selectedAttachments.update { it + ChatAttachmentDraft(id, cleanupOnDiscard = false) }
+        finishImport(id, uri)
+    }
+
+    private fun finishImport(id: String, uri: android.net.Uri) {
+        val room = _chatRoom.value.id
+        val restricted = localExtractionOnly()
+        viewModelScope.launch {
+            var pending: String? = null
+            try {
+                val path = withContext(Dispatchers.IO) {
+                    copyFileToAppDirectory(context, uri, restricted).also { pending = it }
+                }
+                if (leavingConversation || _selectedAttachments.value.none { it.id == id }) return@launch
+                val changed = room > 0 && room != _chatRoom.value.id || restricted != localExtractionOnly()
+                if (path == null || changed) {
+                    _selectedAttachments.update { drafts ->
+                        drafts.map {
+                            if (it.id != id) {
+                                it
+                            } else {
+                                it.copy(
+                                    status = ChatAttachmentDraft.Status.Failed,
+                                    errorMessage = if (changed) "Chat settings changed. Retry in this chat." else "Could not open this file. Retry or choose another file up to 50 MB."
+                                )
+                            }
+                        }
+                    }
+                    return@launch
+                }
+                pending = null
+                photoImportRequests.remove(id)
+                if (restricted) privatePhotoPaths.add(path)
+                _selectedAttachments.update { drafts -> drafts.map { if (it.id == id) ChatAttachmentDraft(path) else it } }
+                prepareSelectedPhoto(path)
+            } finally {
+                pending?.let { java.io.File(it).delete() }
+            }
+        }
+    }
+
+    private fun prepareSelectedPhoto(path: String) {
+        preprocessDraftAttachment(
+            currentAttachments = { _selectedAttachments.value },
+            updateAttachments = { _selectedAttachments.value = it },
+            filePath = path,
+            onNotice = { _attachmentNotice.value = it }
+        )
+    }
+
+    fun reuseChatPhoto(attachment: ChatAttachment) {
+        if (leavingConversation || !attachment.isChatPhoto() || _selectedAttachments.value.any { it.id == attachment.localFilePath }) return
+        val draft = ChatAttachmentDraft.fromAttachment(attachment.copy(providerRefs = emptyList()))
+        _selectedAttachments.update { it + draft.copy(status = ChatAttachmentDraft.Status.Preparing) }
+        viewModelScope.launch {
+            val ready = try {
+                withContext(Dispatchers.IO) {
+                    val verified = FileUtils.resolveChatImage(context, requireNotNull(draft.attachment))
+                    ChatAttachmentDraft.fromAttachment(verified)
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                draft.copy(status = ChatAttachmentDraft.Status.Failed, errorMessage = "This photo is unavailable. Choose it again.")
+            }
+            _selectedAttachments.update { list -> list.map { if (it.id == draft.id) ready else it } }
+        }
+    }
+
+    suspend fun analyzeChatPhoto(attachment: ChatAttachment, describe: Boolean): String {
+        check(!leavingConversation && _selectedAttachments.value.any { it.attachment == attachment && it.status == ChatAttachmentDraft.Status.Ready })
+        if (!describe) return dev.chungjungsoo.gptmobile.util.OnDevicePhotoText.read(context, attachment)
+        val preferred = _platformsInApp.value.firstOrNull {
+            it.uid in _activePlatformUids.value && it.compatibleType == ClientType.LITERT_LM
+        }?.let { resolvePlatformModel(it).model }
+        return chatRepository.describePhotoLocally(attachment, preferred) ?: throw ChatPhotoSetupRequired()
+    }
+
+    fun insertChatPhotoText(attachment: ChatAttachment, text: String) {
+        val drafts = _selectedAttachments.value
+        if (leavingConversation ||
+            text.isBlank() ||
+            drafts.none { it.attachment == attachment } ||
+            drafts.any { it.status != ChatAttachmentDraft.Status.Ready } ||
+            _sendPreparation.value.isNotEmpty() ||
+            queueSubmissionPending
+        ) {
+            _attachmentNotice.value = "The draft changed. Reopen the photo to insert text."
+            return
+        }
+        val insertion = listOf(question.text.toString().trimEnd(), text.trim()).filter(String::isNotBlank).joinToString("\n\n")
+        question.edit { replace(0, length, insertion) }
+        savedStateHandle["photoTextOnly"] = true
+        drafts.forEach { removeSelectedFile(it.sourceFilePath) }
+        _attachmentNotice.value = "Text only. Review the draft before sending."
+    }
+
     fun addSelectedFile(filePath: String) {
         addDraftFile(
             currentAttachments = { _selectedAttachments.value },
@@ -5385,15 +5567,23 @@ class ChatViewModel @Inject constructor(
     fun retrySelectedFile(filePath: String) {
         if (_selectedAttachments.value.none { it.sourceFilePath == filePath && it.status == ChatAttachmentDraft.Status.Failed }) return
         _selectedAttachments.update { list -> list.map { if (it.sourceFilePath == filePath) it.copy(status = ChatAttachmentDraft.Status.Preparing, errorMessage = null) else it } }
-        preprocessDraftAttachment(
-            currentAttachments = { _selectedAttachments.value },
-            updateAttachments = { _selectedAttachments.value = it },
-            filePath = filePath,
-            onNotice = { _attachmentNotice.value = it }
-        )
+        val failedReuse = _selectedAttachments.value.firstOrNull { it.id == filePath && !it.cleanupOnDiscard }?.attachment
+        if (failedReuse != null) {
+            _selectedAttachments.update { drafts -> drafts.filterNot { it.id == filePath } }
+            reuseChatPhoto(failedReuse)
+            return
+        }
+        val uri = photoImportRequests[filePath]
+        if (uri != null) {
+            finishImport(filePath, uri)
+        } else {
+            prepareSelectedPhoto(filePath)
+        }
     }
 
     fun removeSelectedFile(filePath: String) {
+        photoImportRequests.remove(filePath)
+        privatePhotoPaths.remove(filePath)
         removeDraftFile(
             currentAttachments = { _selectedAttachments.value },
             updateAttachments = { attachments -> _selectedAttachments.update { attachments } },
@@ -6331,7 +6521,7 @@ class ChatViewModel @Inject constructor(
                             preparedFilePath = preparationResult.preparedFilePath,
                             mimeType = preparationResult.mimeType,
                             status = ChatAttachmentDraft.Status.Ready,
-                            cleanupOnDiscard = true,
+                            cleanupOnDiscard = attachment.cleanupOnDiscard,
                             notice = if (preparationResult.wasResized) {
                                 "Large images are resized before upload."
                             } else {
@@ -6378,7 +6568,10 @@ class ChatViewModel @Inject constructor(
             onSaved = {
                 if (queued == null) pendingResearchContinuation = null
                 if (queued == null && _voiceAdmission.value?.requestId != attempt.requestId) {
-                    if (question.text.toString() == questionText) question.clearText()
+                    if (question.text.toString() == questionText) {
+                        savedStateHandle["photoTextOnly"] = false
+                        question.clearText()
+                    }
                     attachments.forEach { it.preparedFilePath?.let(AttachmentPayloadCache::remove) }
                     _selectedAttachments.update { current -> current.filterNot { it in attachments } }
                 }
@@ -6398,6 +6591,15 @@ class ChatViewModel @Inject constructor(
         notice: String
     ) {
         val rejectedAttachment = currentAttachments().firstOrNull { it.sourceFilePath == filePath }
+        if (rejectedAttachment?.isChatPhoto() == true) {
+            updateAttachments(
+                currentAttachments().map {
+                    if (it.sourceFilePath == filePath) it.copy(status = ChatAttachmentDraft.Status.Failed, errorMessage = notice) else it
+                }
+            )
+            _attachmentNotice.value = notice
+            return
+        }
         rejectedAttachment?.preparedFilePath?.let { AttachmentPayloadCache.remove(it) }
         if (rejectedAttachment?.cleanupOnDiscard == true) {
             rejectedAttachment.let(::deleteDraftFiles)

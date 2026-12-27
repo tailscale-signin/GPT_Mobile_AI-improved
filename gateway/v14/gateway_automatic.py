@@ -41,7 +41,9 @@ def scoped_capabilities(base, principal):
         return dict(base, principal_id=principal.id)
     trusted = verified_caller(principal)
     eligible = bool(trusted and base.get('gateway_id') and base['features'].get('conversation_sync_v1'))
+    from v14.exclusive_vision import CAPABILITY as photo_capability
     contracts = dict(base['contracts'],
+                     exclusiveVision=[photo_capability] if eligible else [],
                      exclusiveText=['gptmobile.gateway.exclusive-text.v2'] if eligible else [],
                      exclusiveTools=['gptmobile.gateway.exclusive-tools.v3'] if eligible else [])
     features = dict(base['features'], execution_telemetry_v1=telemetry_caller(principal), automatic_gateway_v1=eligible and automatic_enabled(),

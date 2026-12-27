@@ -351,13 +351,15 @@ internal fun ResearchLauncher(
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         ResearchAttachButton(model, enabled, openMesh)
-                        TextButton(onClick = { sheet = "templates" }, enabled = enabled, modifier = Modifier.testTag("research_templates")) {
-                            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(17.dp))
-                            Text("Templates", Modifier.padding(start = 6.dp))
+                        // Measure the cube and options first so large type cannot push either out of the row.
+                        Box(Modifier.weight(1f)) {
+                            TextButton(onClick = { sheet = "templates" }, enabled = enabled, modifier = Modifier.testTag("research_templates")) {
+                                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(17.dp))
+                                Text("Templates", Modifier.padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         if (openMesh != null && meshHint(input.text.toString())) meshShortcut(meshAnchor)
-                        IconButton(onClick = { sheet = "advanced" }, enabled = enabled, modifier = Modifier.testTag("research_options")) {
+                        IconButton(onClick = { sheet = "advanced" }, enabled = enabled, modifier = Modifier.size(48.dp).testTag("research_options")) {
                             Icon(Icons.Rounded.Tune, "Research options")
                         }
                     }

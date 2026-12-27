@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavType
@@ -186,7 +188,11 @@ class MeshChatEntryInstrumentedTest {
         val hint = "A low-poly game asset"
         input.performTextReplacement(hint)
         val shortcut = compose.onNodeWithTag("mesh.open")
-        if (landing) shortcut.performScrollTo()
+        if (landing) {
+            shortcut.performScrollTo().assertWidthIsAtLeast(44.dp)
+            compose.onNodeWithTag("research_templates").assertIsDisplayed()
+            compose.onNodeWithTag("research_options").assertIsDisplayed().assertWidthIsAtLeast(44.dp)
+        }
         shortcut.assertIsDisplayed().performClick()
         fun popup() {
             compose.waitUntil(10000) { compose.onAllNodes(hasTestTag("mesh.quick.panel")).fetchSemanticsNodes().isNotEmpty() }

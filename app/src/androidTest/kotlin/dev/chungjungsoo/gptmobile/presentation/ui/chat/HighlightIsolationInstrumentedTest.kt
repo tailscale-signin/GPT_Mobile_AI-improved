@@ -3,6 +3,8 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -146,6 +148,63 @@ class HighlightIsolationInstrumentedTest {
                 assertNull(reply.sheet)
                 assertEquals(0f, isolation.shade.value, .001f)
             }
+        }
+    }
+
+    @Test fun isolationActionsFollowTheVisiblePortionOfAWideLine() {
+        val line = "Blue in a wide cell"
+        val mark = blue.copy(page = sharedHighlightPageKey("body", line), start = 0, end = 4)
+        state.marks = listOf(mark)
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    isolation = checkNotNull(LocalHighlightIsolation.current)
+                    scroll = rememberScrollState()
+                    CompositionLocalProvider(LocalResponseHighlights provides state) {
+                        ResponseDocument("wide") {
+                            Box(Modifier.fillMaxSize()) {
+                                Box(Modifier.width(220.dp).horizontalScroll(scroll).width(560.dp)) {
+                                    ResponsePage("body", AnnotatedString(line), MaterialTheme.typography.bodyLarge) { value, ink, layout ->
+                                        Text(value, ink.fillMaxWidth().testTag("wide_line"), onTextLayout = layout)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun actions() = compose.onNodeWithTag("wide_line").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val delayed = actions().single { it.label == "Isolate Blue highlights" }
+        compose.runOnIdle {
+            assertTrue(scroll.maxValue > 0)
+            scroll.dispatchRawDelta(scroll.maxValue.toFloat())
+        }
+        assertEquals(listOf("Edit highlight"), actions().map { it.label })
+        compose.runOnIdle {
+            assertTrue(!delayed.action())
+            assertNull(isolation.color)
+            assertEquals(listOf(mark), state.marks)
+            scroll.dispatchRawDelta(-scroll.maxValue.toFloat())
+        }
+        val restored = actions().single { it.label == delayed.label }
+        compose.runOnIdle {
+            assertTrue(restored.action())
+            assertEquals(mark.color, isolation.color)
+        }
+    }
+
+    @Test fun delayedEditCannotOpenASheetOverIsolation() {
+        reader()
+        val actions = compose.onNodeWithTag("body").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val edit = actions.single { it.label == "Edit highlight" }
+        val isolate = actions.single { it.label == "Isolate Blue highlights" }
+        compose.runOnIdle {
+            assertTrue(isolate.action())
+            assertTrue(!edit.action())
+            assertTrue(!isolate.action())
+            assertNull(state.sheet)
+            assertEquals(blue.color, isolation.color)
         }
     }
 

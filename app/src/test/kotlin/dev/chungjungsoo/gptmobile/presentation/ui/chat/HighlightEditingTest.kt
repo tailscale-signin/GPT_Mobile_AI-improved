@@ -105,6 +105,30 @@ class HighlightEditingTest {
         assertEquals(listOf(right), selection.replace(state.marks, null))
     }
 
+    @Test fun erasingByOriginalColourPersistsOtherEditsInFileOrderAndCanBeUndone() {
+        val page = sharedHighlightPageKey("body", "One Two Three Four")
+        val one = ResponseMark(page, 0, 3)
+        val two = one.copy(start = 4, end = 7)
+        val three = blue.copy(page = page, start = 8, end = 13)
+        val four = blue.copy(page = page, start = 14, end = 18)
+        val before = listOf(four, two, three, one)
+        val store = ResponseHighlightStore.forResponse(files.root, 5, "answer")
+        store.save(emptyList(), before)
+        val entries = listOf(one, three, two).map { HighlightEntry(it, "passage") }
+        val request = HighlightRequest(entries, before, 1, false)
+        val draft = HighlightDraft(entries.map { it.mark }, 1)
+        draft.colour(one.color, one.label)
+        draft.opacity(72)
+        draft.moveTo(0)
+        draft.group = true
+        val next = request.saved(draft.result(), draft.targets)
+        store.save(before, next)
+        val reopened = ResponseHighlightStore.forResponse(files.root, 5, "answer")
+        assertEquals(listOf(four, three.copy(color = one.color, label = one.label, opacity = 72)), reopened.load())
+        reopened.save(next, before)
+        assertEquals(before, store.load())
+    }
+
     @Test fun jumpingToAColourChecksLaterSectionsBeforeTheOverallDeadline() = runTest {
         val state = ResponseHighlights(false)
         val passages = List(6) { first.copy(block = it) }

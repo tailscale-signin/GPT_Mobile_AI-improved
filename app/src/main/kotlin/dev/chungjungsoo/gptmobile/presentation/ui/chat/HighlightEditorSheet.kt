@@ -160,8 +160,7 @@ internal fun HighlightEditorSheet(
     isNew: Boolean,
     showList: Boolean,
     onDismiss: () -> Unit,
-    onSave: (List<ResponseMark>) -> Unit,
-    onErase: (List<ResponseMark>) -> Unit,
+    onSave: (edits: List<ResponseMark>, erased: List<ResponseMark>) -> Unit,
     onJump: (ResponseMark) -> Unit,
     retainPalette: Boolean = false
 ) {
@@ -194,6 +193,14 @@ internal fun HighlightEditorSheet(
             sheet.hide()
             action()
         }.invokeOnCompletion { finishing = false }
+    }
+
+    // Save the whole draft in one operation, even when the last action is Erase.
+    // Hand it off before hiding the sheet so a cancelled animation cannot lose it.
+    fun save(erased: List<ResponseMark> = emptyList()) {
+        if (finishing) return
+        finishing = true
+        onSave(draft.result(), erased)
     }
     fun closePage() {
         when (page) {
@@ -249,17 +256,11 @@ internal fun HighlightEditorSheet(
                             if (!isNew) {
                                 val eraseLabel = if (draft.group) stringResource(R.string.highlighter_erase_count, draft.targets.size) else stringResource(R.string.response_erase_highlight)
                                 Eraser(eraseLabel, "highlighter_erase") {
-                                    if (draft.group) page = SheetPage.ERASE_GROUP else finish { onErase(draft.targets) }
+                                    if (draft.group) page = SheetPage.ERASE_GROUP else save(draft.targets)
                                 }
                             }
                             Primary(stringResource(if (isNew) R.string.highlighter_add else R.string.done), "highlighter_done") {
-                                // Save owns the draft now. The parent removes the sheet on
-                                // acceptance, so cancellation of a hide animation must not
-                                // discard the edit or restore focus to the outgoing editor.
-                                if (!finishing) {
-                                    finishing = true
-                                    onSave(draft.result())
-                                }
+                                save()
                             }
                         }
                     }
@@ -317,7 +318,7 @@ internal fun HighlightEditorSheet(
                         Actions(compact) {
                             ActionButton(stringResource(R.string.cancel), Modifier, ::closePage)
                             Primary(stringResource(R.string.response_erase_highlight), "highlighter_confirm_erase", warning = true) {
-                                finish { onErase(if (all) entries.map { it.mark } else draft.targets) }
+                                save(if (all) entries.map { it.mark } else draft.targets)
                             }
                         }
                     }

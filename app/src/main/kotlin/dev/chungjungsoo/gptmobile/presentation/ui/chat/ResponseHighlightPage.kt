@@ -13,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -167,13 +168,20 @@ internal fun ResponsePage(
 @Composable
 private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage, overlay: HighlightIsolation?): Modifier {
     val edit = stringResource(R.string.highlighter_edit)
-    // A preview opens the full reply. In the reader, only offer isolation for
-    // colours that have a measured fragment on this page after layout.
-    val colours = if (state.readOnly) {
-        remember(drawing) { drawing.marks.distinctBy { it.color } }
-    } else {
-        val fragments = drawing.fragments
-        remember(fragments) { fragments.asSequence().map { it.mark }.distinctBy { it.color }.toList() }
+    // Previews open the whole reply. In the reader match the isolation mask's
+    // clip, without rebuilding accessibility actions for every pixel of a scroll.
+    val colours by remember(drawing) {
+        derivedStateOf {
+            if (state.readOnly) {
+                drawing.marks.distinctBy { it.color }
+            } else {
+                val placement = drawing.placement
+                if (placement == null || placement.clip.isEmpty) return@derivedStateOf emptyList()
+                val visible = placement.clip.translate(-placement.origin)
+                drawing.fragments.asSequence().filter { visible.overlaps(it.rect) }
+                    .map { it.mark }.distinctBy { it.color }.toList()
+            }
+        }
     }
     // Android has a finite number of custom actions per node. A list also
     // distinguishes identically named colours without dropping any of them.
@@ -181,11 +189,20 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
     val labels = if (usePicker) emptyList() else colours.map { it.color to stringResource(R.string.highlight_isolate, it.label) }
     val pickerTitle = stringResource(R.string.highlight_isolate_picker)
     var choosing by remember(drawing, colours) { mutableStateOf(false) }
+
+    // A previously obtained gesture or accessibility action can arrive after
+    // the page was replaced, the user scrolled or another action took over.
+    fun available() = overlay?.color == null && !state.editing && !state.saving && state.sheet == null && drawing in state.pages
     fun isolate(color: Int): Boolean {
         choosing = false
-        // The page can collapse or be replaced after a gesture or service obtained the action.
-        if (drawing !in state.pages || !state.readOnly && drawing.fragments.none { it.mark.color == color }) return false
-        if (state.readOnly) state.previewTap?.invoke(color) else overlay?.enter(color, state.owner)
+        if (!available() || colours.none { it.color == color }) return false
+        if (state.readOnly) {
+            val open = state.previewTap ?: return false
+            open(color)
+        } else {
+            val host = overlay ?: return false
+            host.enter(color, state.owner)
+        }
         return true
     }
     if (choosing) HighlightIsolationPicker(pickerTitle, colours, { isolate(it) }, { choosing = false })
@@ -203,6 +220,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                 if (!state.readOnly) {
                     add(
                         CustomAccessibilityAction(edit) {
+                            if (!available()) return@CustomAccessibilityAction false
                             state.open(drawing.marks.first(), showList = true)
                             true
                         }
@@ -212,6 +230,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                     if (usePicker) {
                         add(
                             CustomAccessibilityAction(pickerTitle) {
+                                if (!available() || colours.isEmpty()) return@CustomAccessibilityAction false
                                 choosing = true
                                 true
                             }
@@ -237,11 +256,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                     }
                     if (!change.pressed) {
                         change.consume()
-                        if (state.readOnly) {
-                            state.previewTap?.invoke(mark.color)
-                            return@withTimeoutOrNull false
-                        }
-                        if (change.uptimeMillis - down.uptimeMillis < timeout && overlay != null) {
+                        if (state.readOnly || change.uptimeMillis - down.uptimeMillis < timeout && overlay != null) {
                             isolate(mark.color)
                             return@withTimeoutOrNull false
                         }
@@ -250,8 +265,8 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                 }
                 true
             }
-            if (held != false) {
-                if (state.readOnly) state.previewTap?.invoke(mark.color) else state.open(mark)
+            if (held != false && available()) {
+                if (state.readOnly) isolate(mark.color) else state.open(mark)
             }
         }
     }

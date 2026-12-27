@@ -77,14 +77,14 @@ class HighlightEditorInstrumentedTest {
                 CompositionLocalProvider(LocalContext provides context) {
                     if (visible.value) {
                         HighlightEditorSheet(
-                            entries, 0, isNew = false, showList = list,
+                            entries,
+                            0,
+                            isNew = false,
+                            showList = list,
                             onDismiss = { visible.value = false },
-                            onSave = {
-                                saved = it
-                                visible.value = false
-                            },
-                            onErase = {
-                                erased = it
+                            onSave = { edits, removed ->
+                                saved = edits
+                                erased = removed
                                 visible.value = false
                             },
                             onJump = {
@@ -253,6 +253,42 @@ class HighlightEditorInstrumentedTest {
         compose.runOnIdle { assertEquals("Private note", saved.first().label) }
         assertTrue(context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).all.isEmpty())
     }
+
+    private fun recolourThenEraseNext(group: Boolean) {
+        val reply = ResponseHighlights(readOnly = false)
+        reply.marks = marks
+        reply.otherPassage = { "Passage ${marks.indexOf(it)}" }
+        reply.open(marks[2])
+        var commits = 0
+        var count = 0
+        reply.commit = { result, removed ->
+            saved = result
+            count = removed
+            commits++
+        }
+        compose.setContent { MaterialTheme { HighlightSheetForReply(reply) } }
+        field("pen_FFD600").performClick()
+        field("opacity").performSemanticsAction(SemanticsActions.SetProgress) { it(72f) }
+        field("next").performClick()
+        compose.onNodeWithText("Passage 3").assertExists()
+        if (group) field("bulk").performClick()
+        control("erase").performClick()
+        if (group) {
+            compose.runOnIdle { assertEquals(0, commits) }
+            control("confirm_erase").performClick()
+        }
+        compose.runOnIdle {
+            val retained = marks[2].copy(color = marks[0].color, label = "Yellow", opacity = 72)
+            val expected = if (group) listOf(retained) else (marks - marks[3]).map { if (it == marks[2]) retained else it }
+            assertEquals(1, commits)
+            assertEquals(marks.size - expected.size, count)
+            assertEquals(expected, saved)
+        }
+    }
+
+    @Test fun erasingOnePassageKeepsAnotherPassagesNewColour() = recolourThenEraseNext(group = false)
+
+    @Test fun erasingAColourUsesTheOriginalGroupAndKeepsStagedChanges() = recolourThenEraseNext(group = true)
 
     @Test fun navigationWrapsAndGroupEraseRequiresConfirmation() {
         mount()

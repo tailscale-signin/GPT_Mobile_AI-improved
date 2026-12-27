@@ -74,11 +74,13 @@ internal data class HighlightRequest(
     val list: Boolean,
     val selection: HighlightSelection? = null
 ) {
-    fun saved(result: List<ResponseMark>): List<ResponseMark> {
+    fun saved(result: List<ResponseMark>, erased: List<ResponseMark> = emptyList()): List<ResponseMark> {
         if (selection != null) return selection.replace(before, result.single())
-        // Preserve any unrendered pages and original file ordering.
+        // Match removals against the original marks. A staged colour can now match
+        // the erased group without belonging to it. Keep file order and unloaded pages.
+        val removed = erased.toSet()
         val replacements = entries.map { it.mark }.zip(result).toMap()
-        return before.map { replacements[it] ?: it }
+        return before.mapNotNull { if (it in removed) null else replacements[it] ?: it }
     }
 }
 
@@ -341,13 +343,11 @@ internal fun HighlightSheetForReply(state: ResponseHighlights) {
         isNew = request.selection != null,
         showList = request.list,
         onDismiss = { state.sheet = null },
-        onSave = { result ->
-            state.sheet = null
-            if (state.marks == request.before) state.commit(request.saved(result), 0)
-        },
-        onErase = { erased ->
-            state.sheet = null
-            if (state.marks == request.before) state.commit(request.before - erased.toSet(), erased.size)
+        onSave = { edits, erased ->
+            if (state.sheet === request) {
+                state.sheet = null
+                if (state.marks == request.before) state.commit(request.saved(edits, erased), erased.size)
+            }
         },
         onJump = { mark ->
             state.sheet = null

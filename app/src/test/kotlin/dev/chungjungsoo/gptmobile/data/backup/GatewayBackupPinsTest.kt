@@ -41,10 +41,12 @@ class GatewayBackupPinsTest {
 
     @Test fun alreadyRestoredDraftRepairPreservesRoutesHistoryAndUnknownFields() = runBlocking {
         val raw = """{"gatewayExclusiveChats":{"7":"history","8":"stale","9":"route","10":"job","11":"local"},"conversationGateway":{"9":{}},"gatewayEngineeringJobs":[{"request":{"chat_id":10}},{"localChatId":11,"request":{"chat_id":8}}],"future":42}"""
-        val repaired = requireNotNull(repairedGatewayDraftSettings(raw) { ids ->
-            assertEquals(setOf(7, 8), ids.toSet())
-            listOf(8)
-        })
+        val repaired = requireNotNull(
+            repairedGatewayDraftSettings(raw) { ids ->
+                assertEquals(setOf(7, 8), ids.toSet())
+                listOf(8)
+            }
+        )
         assertEquals(root("""{"7":"history","9":"route","10":"job","11":"local"}"""), root(repaired)["gatewayExclusiveChats"])
         assertEquals(root(raw) - "gatewayExclusiveChats", root(repaired) - "gatewayExclusiveChats")
         assertNull(repairedGatewayDraftSettings(repaired) { emptyList() })
@@ -59,10 +61,12 @@ class GatewayBackupPinsTest {
     @Test fun largeRestoresBoundQueriesAndRetainEveryOtherPin() = runBlocking {
         val raw = """{"gatewayExclusiveChats":{""" + (1..1001).joinToString { "\"$it\":\"owner\"" } + "}}"
         val batches = mutableListOf<Int>()
-        val repaired = requireNotNull(repairedGatewayDraftSettings(raw) { ids ->
-            batches.add(ids.size)
-            ids.filter { it % 2 == 0 }
-        })
+        val repaired = requireNotNull(
+            repairedGatewayDraftSettings(raw) { ids ->
+                batches.add(ids.size)
+                ids.filter { it % 2 == 0 }
+            }
+        )
         assertEquals(listOf(400, 400, 201), batches)
         assertEquals((1..1001 step 2).map { it.toString() }.toSet(), root(repaired).getValue("gatewayExclusiveChats").jsonObject.keys)
     }

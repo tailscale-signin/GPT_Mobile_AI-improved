@@ -890,12 +890,22 @@ class ChatViewModel @Inject constructor(
         if (request.runIds.isEmpty()) stopQueuedVoice(request)
     }
 
-    private fun voiceTrace(request: VoiceTurnAdmission, text: String) = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(
+    private fun voiceLearningReceipt(request: VoiceTurnAdmission): ReplyPredictionSession.Receipt? {
+        val room = _chatRoom.value
+        if (request.chatId != room.id || room.ephemeralQuestions() || voiceReplyPolicy.translationOnly || isGenerationBusy()) return null
+        val history = _groupedMessages.value
+        val answer = history.assistantMessages.lastOrNull()?.singleOrNull { it.platformType == request.profileUid } ?: return null
+        val source = clarificationSource(history.userMessages.lastOrNull(), listOf(answer), 0, false, _agentRunsById.value, forPrediction = true) ?: return null
+        return replyPredictions?.transcript(source)
+    }
+
+    private fun voiceTrace(request: VoiceTurnAdmission, text: String, learning: ReplyPredictionSession.Receipt?) = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(
         requestId = request.requestId,
         voiceResponsePolicy = voiceReplyPolicy,
         voicePortuguesePlayback = voicePortuguesePlayback?.validated(voiceReplyPolicy),
         onOutcome = { reason ->
             if (_voiceAdmission.value?.requestId == request.requestId && _voiceAdmission.value?.reason != "VOICE_TURN_STOPPED") {
+                if (reason == "DURABLY_QUEUED" && durablePromptQueue != null) learning?.queued(durablePromptQueue, request.requestId)
                 updateVoiceAdmission(
                     request.copy(
                         stage = if (reason in setOf("DURABLY_QUEUED", "SESSION_QUEUED")) VoiceAdmissionStage.QUEUED else VoiceAdmissionStage.FAILED,
@@ -907,6 +917,7 @@ class ChatViewModel @Inject constructor(
         onAccepted = { ids, chatId, messageId ->
             if (_voiceAdmission.value?.requestId == request.requestId && chatId == request.chatId && _voiceAdmission.value?.reason != "VOICE_TURN_STOPPED") {
                 if (question.text.toString() == text) question.clearText()
+                learning?.saved(chatId, messageId)
                 updateVoiceAdmission(request.copy(stage = VoiceAdmissionStage.ACCEPTED, userMessageId = messageId, runIds = ids))
             }
         }
@@ -3428,7 +3439,7 @@ class ChatViewModel @Inject constructor(
             return true
         }
         checkpointVoiceDraft(text.trim())
-        val attempt = voiceTrace(request, text.trim())
+        val attempt = voiceTrace(request, text.trim(), voiceLearningReceipt(request))
         voiceAttempt = attempt
         submitOrQueueQuestion(text.trim(), emptyList(), attempt)
         return true

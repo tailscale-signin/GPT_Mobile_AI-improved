@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScopeResolver
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.data.rag.KnowledgeGraphEngine
@@ -49,6 +50,9 @@ class ReplyPredictionRoomTest {
             val now = System.currentTimeMillis()
             val checked = requireNotNull(reader().checked(chat, answer, sent, 2, 0L, now))
             assertEquals(phrase, checked.example.text)
+            val disabled = AppFeatureSettings().withProfileToolPluginEnabled(profile.uid, ToolPluginId.LOCAL_MEMORY, false)
+            val restricted = ReplyPredictionSources(db, memory, facts, emptyList(), disabled)
+            assertNull(restricted.checked(chat, answer, sent, 2, 0L, now, checked.source))
             assertEquals(checked, reader().checked(chat, answer, sent, 2, 0L, now, checked.source))
             assertNull(reader().turn(chat, answer, 2))
             assertNull(reader(listOf("colour picker")).checked(chat, answer, sent, 2, 0L, now))

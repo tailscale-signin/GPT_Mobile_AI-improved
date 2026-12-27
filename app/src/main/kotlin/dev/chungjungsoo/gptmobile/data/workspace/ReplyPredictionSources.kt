@@ -11,6 +11,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.knowledge.MemoryScope
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.excludesMemory
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultRepository
 import dev.chungjungsoo.gptmobile.data.rag.FactVaultSnapshot
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
@@ -62,6 +64,7 @@ internal fun MessageV2.replyWriter(run: AgentRun?, room: ChatRoomV2): String? {
     }
     if (run == null ||
         run.status != AgentRunStatus.COMPLETED ||
+        run.terminalError != null ||
         !ReplyDisplayRole.visible(run.displayRole) ||
         run.runId != currentRunId ||
         run.assistantMessageId != id ||
@@ -129,7 +132,12 @@ internal class ReplyPredictionSources(
         if (answer.timeline.any { it.personalData.isNotEmpty() || it.voiceResponsePolicy?.translationOnly == true }) return null
         val run = answer.currentRunId?.let { database.agentRunDao().rawGetById(it) }
         val profile = answer.replyWriter(run, room) ?: return null
-        if (!profiles.getOrPut(profile) { database.platformDao().getPlatformByUid(profile)?.enabled == true }) return null
+        if (!features.isToolPluginEnabledForProfile(profile, ToolPluginId.LOCAL_MEMORY)) return null
+        val allowed = profiles.getOrPut(profile) {
+            val writer = database.platformDao().getPlatformByUid(profile)
+            writer != null && writer.enabled && !writer.excludesMemory()
+        }
+        if (!allowed) return null
         val promptId = answer.linkedMessageId
         if (!facts.allowsReplySource(room, scope, promptId) || promptId >= answerId) return null
         if (replyId == null) {

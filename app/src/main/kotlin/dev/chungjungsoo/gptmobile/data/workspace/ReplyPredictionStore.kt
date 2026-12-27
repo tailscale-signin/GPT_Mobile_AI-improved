@@ -46,7 +46,7 @@ class ReplyPredictionStore @Inject constructor(
         feed.state.map { it.clearedAt to it.preferences.learning }.distinctUntilChanged(),
         privacy.state,
         combine(assistant.options, appSettings.observeFeatureSettings()) { options, features ->
-            options to listOf(features.conversationGitHub, features.conversationResearch, features.conversationGateway, features.researchChatIds, features.multiChatWorkspaces)
+            options to listOf(features.conversationGitHub, features.conversationResearch, features.conversationGateway, features.researchChatIds, features.multiChatWorkspaces, features.toolPluginStates, features.profileBehavior)
         }.distinctUntilChanged()
     ) { _, _, _, _, _ -> Unit }.conflate()
 

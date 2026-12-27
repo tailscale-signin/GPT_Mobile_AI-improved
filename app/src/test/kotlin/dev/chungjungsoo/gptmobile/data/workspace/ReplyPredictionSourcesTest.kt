@@ -56,6 +56,7 @@ class ReplyPredictionSourcesTest {
     fun onlyCompletedVisibleRunsWithMatchingOwnershipCanTeach() {
         assertEquals("first", answer.replyWriter(run, room))
         assertNull(answer.replyWriter(null, room))
+        assertNull(answer.replyWriter(run.copy(terminalError = "Interrupted"), room))
         assertNull(answer.replyWriter(run.copy(runId = "previous"), room))
         assertNull(answer.replyWriter(run.copy(ownershipFence = 1), room))
         assertNull(answer.replyWriter(run.copy(userMessageId = 12), room))

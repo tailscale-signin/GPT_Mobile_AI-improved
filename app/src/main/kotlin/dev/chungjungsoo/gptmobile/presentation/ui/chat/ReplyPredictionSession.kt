@@ -53,10 +53,15 @@ internal class ReplyPredictionSession(
         return Receipt(turn, accepted?.takeIf { it.first == turn }?.second)
     }
 
-    internal inner class Receipt(private val turn: ReplyTurn, private val inserted: String?) {
+    // Hands-free chat can be active without a composed text field. Only an admitted
+    // transcript can reach the same source checks as a typed reply.
+    fun transcript(source: MessageV2): Receipt = Receipt(ReplyTurn(source), null, spoken = true)
+
+    internal inner class Receipt(private val turn: ReplyTurn, private val inserted: String?, private val spoken: Boolean = false) {
         fun saved(chat: Int, messageId: Int) {
             if (chat != turn.chat || messageId <= 0) return
             background {
+                if (spoken) store.load()
                 if (store.record(chat, turn.answer, messageId, inserted)) {
                     pending.value = SentWording(turn, messageId, store.settings.value.revision)
                 }

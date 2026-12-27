@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "04184655ee544bbf2e3ce45817819074d282f89200d2c408e1f03cd3eb9a6141",
+  "source_digest": "2aea4254425cd2ddfe2400a8d67e357795b3961e6257ccd58aa38357a9a96a4e",
   "file_count": 4609,
-  "indexed_line_count": 822291,
+  "indexed_line_count": 822315,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 927,
-      "indexed_line_count": 175774
+      "indexed_line_count": 175790
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 553,
-      "indexed_line_count": 107742
+      "indexed_line_count": 107750
     },
     {
       "id": "research",
@@ -20002,14 +20002,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyPredictionSources.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "67362abb72288ac45bf3611eacba3de6c2b07083a5dd45061426390d50a499be",
-      "indexed_lines": 188
+      "sha256": "d9a8367151a94d372844792bc54e8729d709e52c15624ba83055271790e4fcfb",
+      "indexed_lines": 196
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ReplyPredictionStore.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "a78673743c91d63016b609e34ecd708361122062a613c25dcfe4a97550338935",
+      "sha256": "3ca6afc27b891d41cb3d96bef86ff88169855cf60d1a3e658669f70e48150d3d",
       "indexed_lines": 199
     },
     {
@@ -21367,8 +21367,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ae5d4f76d18d1ce81df0dcc4e06ddab7611cbfc9b47d6c11e52b5f8b5976aa5d",
-      "indexed_lines": 8439
+      "sha256": "ef6b8809a7f18bab0702fb73e003f06bc549a2c2a5528bced42a2e449168ac76",
+      "indexed_lines": 8450
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",
@@ -22403,8 +22403,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplyPredictionSession.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5743f22ed381fbc4a62457eced3113dda4ab37986f5355254552228eb41a9606",
-      "indexed_lines": 99
+      "sha256": "34be1c8c192373ea59807bbc3d13ad1245e077ae09a6ff6a1242cfd50c173869",
+      "indexed_lines": 104
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ReplyRelevance.kt",

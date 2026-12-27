@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -76,7 +77,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -285,7 +285,7 @@ private fun MeshLighting(angle: Float, lit: Boolean, onChange: (Float) -> Unit) 
 @Composable
 private fun MeshProperties(preview: MeshPreview) {
     val info = preview.scene.info
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val colors = MaterialTheme.colorScheme
     val values = listOf("Triangles" to info.triangles, "Vertices" to info.vertices, "Materials" to info.materials, "Textures" to preview.images.size)
     BoxWithConstraints(Modifier.fillMaxWidth().background(colors.primary.copy(alpha = .05f)).padding(12.dp)) {
@@ -428,7 +428,7 @@ private fun MeshViewport(
                 color = Color.White
             )
             Text(
-                String.format(Locale.getDefault(), "%.1f×", zoom),
+                String.format(LocalLocale.current.platformLocale, "%.1f×", zoom),
                 Modifier.background(Color.Black.copy(alpha = .62f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White

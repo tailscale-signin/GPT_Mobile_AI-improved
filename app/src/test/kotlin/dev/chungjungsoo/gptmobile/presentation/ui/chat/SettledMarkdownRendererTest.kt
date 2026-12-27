@@ -15,10 +15,13 @@ class SettledMarkdownRendererTest {
         val final = "${partial}42\n```\n\n[Receipt]: https://example.com/current\n"
         val live = prepareChatMarkdownRenderer(partial, streaming = true, sharedCacheAllowed = true, cache = cache)
         assertEquals(partial, (live.state.value as State.Success).content)
-        assertSame(live.state.value, live.parse())
+        assertSame(live.state.value, live.success)
+        assertSame(live.success, live.parse())
         assertEquals(0, cache.retainedEntries())
         val settled = prepareChatMarkdownRenderer(final, streaming = false, sharedCacheAllowed = true, cache = cache)
-        assertEquals(final, (settled.state.value as State.Success).content)
+        assertEquals(final, settled.success.content)
+        assertSame(settled.success, settled.state.value)
+        assertNotSame(live.success, settled.success)
         assertEquals("https://example.com/current", (settled.state.value as State.Success).referenceLinkHandler.find("[Receipt]"))
         assertEquals(1, cache.retainedEntries())
         val protected = prepareChatMarkdownRenderer(final, streaming = false, sharedCacheAllowed = false, cache = cache)
@@ -32,7 +35,8 @@ class SettledMarkdownRendererTest {
         val first = requireNotNull(cache.prepare(content, cacheable = true))
         val revisit = requireNotNull(cache.prepare(content, cacheable = true))
         assertSame(first, revisit)
-        val ready = revisit.state.value as State.Success
+        val ready = revisit.success
+        assertSame(ready, revisit.state.value)
         assertEquals(content, ready.content)
         assertEquals("https://example.com/pinned", ready.referenceLinkHandler.find("[RECEIPT]"))
         assertEquals(1, revisit.links.value.size)

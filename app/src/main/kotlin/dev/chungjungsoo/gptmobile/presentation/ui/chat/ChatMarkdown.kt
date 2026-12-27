@@ -809,7 +809,7 @@ private fun ChatMarkdownContent(
             // Prepared renderers already own an immutable Success. Collecting a new
             // flow here retains the previous result for a frame and flashes raw text.
             val parserState = if (markdownState is SettledMarkdownRenderer) {
-                markdownState.state.value
+                markdownState.success
             } else {
                 markdownState.state.collectAsStateWithLifecycle().value
             }

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "18781c8b02086941bf7bc222f90d87d00364542dfd63c695bf65bfff28d2b186",
+  "source_digest": "32f99fbe92e4fb4d91db6116a115c330001a5a3866a53b9129b7b5daa60c8f89",
   "file_count": 4520,
   "indexed_line_count": 800707,
   "line_coverage_available": false,
@@ -20905,7 +20905,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "b665b7744a92910457fab8379911832246849de1a1d76ccf085d206438f21c04",
+      "sha256": "efff4395c8fa1003d4b32bd03c98749e8ac76042993ce22ca3b8b6466122dec0",
       "indexed_lines": 1407
     },
     {
@@ -22361,7 +22361,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRenderer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "bbfb3f595414cdb464eed602c014c63e49aecb1b3bb6bbf8bc83b2a88edb6a2c",
+      "sha256": "6d341dd8f04d38e57631815dd3a49621a5f392cdc411800f437270fdbd58377a",
       "indexed_lines": 113
     },
     {
@@ -23096,7 +23096,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh/MeshViewer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "1b45897dee596cb52fde33069f67147e82eb9a877da74f7a9b096e1ff1bb78a1",
+      "sha256": "bf3c53274262a68cf72463b33b5dd5b5c846c5a6a13ff38215eda5ed4389c055",
       "indexed_lines": 459
     },
     {

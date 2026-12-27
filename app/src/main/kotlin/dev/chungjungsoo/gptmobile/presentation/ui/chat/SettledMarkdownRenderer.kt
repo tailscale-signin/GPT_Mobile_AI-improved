@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Renderer syntax only: no Activity, font, density, colour, interaction owner or measured layout. */
-internal class SettledMarkdownRenderer internal constructor(success: State.Success, references: Map<String, String?>) : MarkdownState {
+internal class SettledMarkdownRenderer internal constructor(val success: State.Success, references: Map<String, String?>) : MarkdownState {
     override val state: StateFlow<State> = MutableStateFlow<State>(success).asStateFlow()
     override val links: StateFlow<Map<String, String?>> = MutableStateFlow(references).asStateFlow()
-    override suspend fun parse(): State = state.value
+    override suspend fun parse(): State = success
 }
 
 /** The background preparation queue owns both live and settled syntax; live text stays local. */

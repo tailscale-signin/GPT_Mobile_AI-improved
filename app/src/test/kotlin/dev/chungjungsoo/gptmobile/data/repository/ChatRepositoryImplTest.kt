@@ -1117,23 +1117,39 @@ class ChatRepositoryImplTest {
     @Test fun latestQuestionFrequencyReachesTheNextProviderRequest() = runBlocking {
         val platform = customPlatform().copy(enabled = true, maxTokens = 8192, disableAllTools = true)
         val response = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Which scope?"), finishReason = "stop"))))
-        val api = RecordingOpenAIAPI(ArrayDeque(listOf(response, response, response)))
+        val policies = dev.chungjungsoo.gptmobile.data.model.QuestionFrequency.entries
+        val api = RecordingOpenAIAPI(ArrayDeque(List(policies.size * 2) { response }))
         val settings = mockk<SettingRepository>(relaxed = true)
         coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
         val repository = createRepository(openAIAPI = api, settingsOverride = settings)
-        for (policy in dev.chungjungsoo.gptmobile.data.model.QuestionFrequency.entries) {
+
+        suspend fun systemPrompt(request: String, runId: String): String {
+            val previous = api.requests.size
+            val states = repository.completeChat(
+                listOf(MessageV2(id = previous + 1, chatId = 1, platformType = null, content = request)),
+                emptyList(),
+                platform,
+                runId
+            ).toList()
+            assertTrue(states.toString(), states.none { it is ApiState.Error })
+            assertEquals(runId, previous + 1, api.requests.size)
+            return api.requests.last().messages.first().content.toString()
+        }
+
+        for (policy in policies) {
             coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
                 smartSuggestions = false,
                 questionFrequency = policy
             )
-            val states = repository.completeChat(
-                listOf(MessageV2(id = 1, chatId = 1, platformType = null, content = "Help design a new dashboard.")),
-                emptyList(),
-                platform,
-                "question-frequency-${policy.name}"
-            ).toList()
-            assertTrue(states.toString(), states.none { it is ApiState.Error })
-            assertTrue(api.requests.last().messages.first().content.toString().contains(policy.instruction().trim()))
+            val prose = systemPrompt("Help design a new workshop.", "question-frequency-${policy.name}")
+            assertTrue(policy.name, prose.contains(policy.instruction().trim()))
+            assertFalse(policy.name, policies.any { it != policy && prose.contains(it.instruction().trim()) })
+
+            // A dashboard requests a structured preview. Its single-fence output
+            // contract excludes optional question and suggestion sections.
+            val demo = systemPrompt("Help design a new dashboard.", "dashboard-${policy.name}")
+            assertTrue(policy.name, demo.contains("```nexus-ui"))
+            assertFalse(policy.name, policies.any { demo.contains(it.instruction().trim()) })
         }
     }
 

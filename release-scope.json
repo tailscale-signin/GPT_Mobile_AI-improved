@@ -894,7 +894,8 @@
     "scripts/check_performance_results.py",
     "scripts/qualify_device_performance.py",
     "scripts/tests/test_baseline_profiles.py",
-    "scripts/tests/test_performance_results.py"
+    "scripts/tests/test_performance_results.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

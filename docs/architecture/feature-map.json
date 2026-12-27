@@ -1020,7 +1020,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt":"4f0b2ab0e6fb4330b1ae509e5dfdd4f0880c75d2",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt":"766cb1d9e45cf63aa242d24dccc0fcf8f01a81b2",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt":"7877da93e7405fd31caf59814d75475e3938c43b",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt":"1c85f40ae030976f4269a4332c3d03d519b23252",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImplTest.kt":"49a7484a2f7ea09b47777394ec49b656728a3126",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/OpenRouterModelRepositoryCacheTest.kt":"9e23771d559f74d702ef2202562c978da03cee12",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/SettingRepositoryCopilotDefaultsTest.kt":"8807d888a0115c5af6ee260796f3f966967ba2d5",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt":"0f62cb7f3a5e17b238cce53bd7423f5828dda384",

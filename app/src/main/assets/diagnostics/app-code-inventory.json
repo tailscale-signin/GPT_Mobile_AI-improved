@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ff1d641e49554308fa243a3854845d33b549835ef5e9ed39a298d79f04cd61ee",
+  "source_digest": "547c8c6e8e882385a211690006bc1bb74ea592182200312f9594211a5e0754fe",
   "file_count": 4630,
-  "indexed_line_count": 827458,
+  "indexed_line_count": 827460,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -97,7 +97,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 89,
-      "indexed_line_count": 12612
+      "indexed_line_count": 12614
     },
     {
       "id": "models_and_profiles",
@@ -15480,8 +15480,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchFollowUp.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "748a25e2f0a834f6087e322e748c99a03c72e2b97c9d32fdc36dcb58b89dbb17",
-      "indexed_lines": 168
+      "sha256": "49622f64a8a951ce6da5566941924d71676f2dc1e47dda6f8b5ed31d80c869d3",
+      "indexed_lines": 170
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchMode.kt",

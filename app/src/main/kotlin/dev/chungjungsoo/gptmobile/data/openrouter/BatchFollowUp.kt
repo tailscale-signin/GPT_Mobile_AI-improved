@@ -135,7 +135,9 @@ class BatchCompletionWorker @AssistedInject constructor(
         fun later() = if (runAttemptCount < 60) Result.retry() else Result.failure()
         suspend fun enabled(): Boolean {
             val features = settings.getFeatureSettings()
-            return features.openRouterBatchProcessing && features.responseNotifications && !privacy.snapshot().enabled &&
+            return features.openRouterBatchProcessing &&
+                features.responseNotifications &&
+                !privacy.snapshot().enabled &&
                 (Build.VERSION.SDK_INT < 33 || applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         }
         return try {

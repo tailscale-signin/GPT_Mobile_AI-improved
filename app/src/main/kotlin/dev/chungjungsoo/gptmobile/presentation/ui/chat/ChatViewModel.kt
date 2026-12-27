@@ -1775,7 +1775,7 @@ class ChatViewModel @Inject constructor(
     /** Research must resolve the original brief before the plan is reviewed and approved. */
     internal fun offerDraftQuestion(voice: Boolean, beforeResearchReview: Boolean = false): Boolean {
         val config = _chatToolConfig.value
-        val research = config.research?.researchToggle == true
+        val research = researchPanelsVisible(true, config)
         if (research != beforeResearchReview ||
             _sendPreparation.value.isNotEmpty() ||
             _selectedAttachments.value.isNotEmpty() ||
@@ -2034,6 +2034,7 @@ class ChatViewModel @Inject constructor(
         val next = nextMessageProfileUid.value
         val tools = _chatToolConfig.value
         val plan = approvedResearchPlan
+        val web = _composerWebSearch.value
         val settings = featureSettings.value
         return {
             val current = _chatRoom.value
@@ -2053,6 +2054,7 @@ class ChatViewModel @Inject constructor(
                 nextMessageProfileUid.value == next &&
                 _chatToolConfig.value == tools &&
                 plan == approvedResearchPlan &&
+                web == _composerWebSearch.value &&
                 live.llamaReasoningModes == settings.llamaReasoningModes &&
                 live.profileReasoningPreferences == settings.profileReasoningPreferences &&
                 live.gatewayAutomatic == settings.gatewayAutomatic &&
@@ -3044,7 +3046,7 @@ class ChatViewModel @Inject constructor(
         submitComposer(voiceResponsePolicy = if (voice) voiceReplyPolicy else null, fromSuggestion = true)
     }
 
-    internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>, custom: String = "") {
+    internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>, custom: String = "", onReview: (() -> Unit)? = null) {
         if (!offer.open || !canSendReply(offer.user) || leavingConversation || questionBlocked()) return
         if (offer.voice && voiceReplyPolicy.translationOnly || _chatToolConfig.value.voiceResponsePolicy?.translationOnly == true) return
         val messages = _groupedMessages.value
@@ -3062,13 +3064,25 @@ class ChatViewModel @Inject constructor(
         val uid = current.platformType ?: return
         if (!_chatRoom.value.acceptsClarification(current, _activePlatformUids.value, _disabledPlatformUids.value, nextMessageProfileUid.value)) return
         if (actionableClarification(current.content, combined) != offer.prompt) return
-        val request = offer.prompt.answerText(indices, custom) ?: return
+        val research = researchPanelsVisible(true, _chatToolConfig.value)
+        if (research != (onReview != null) || pendingResearchContinuation != null) return
+        val request = if (research) {
+            offer.researchBrief(indices, custom)
+        } else {
+            offer.prompt.answerText(indices, custom)
+        } ?: return
         if (!combined && _activePlatformUids.value.size > 1) {
             selectNextMessageProfile(uid)
             if (nextMessageProfileUid.value != uid) return
         }
         offer.open = false
-        submitReply(request, offer.user, voice = offer.voice)
+        if (onReview != null) {
+            // Review the complete brief before accepting a new study or requesting consent.
+            question.edit { append(request) }
+            onReview()
+        } else {
+            submitReply(request, offer.user, voice = offer.voice)
+        }
     }
 
     fun sendContinueResponse(expectedTurn: MessageV2, resumeReview: Boolean, voice: Boolean = false) {

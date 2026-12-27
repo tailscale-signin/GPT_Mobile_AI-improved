@@ -8,18 +8,18 @@ internal data class DraftClarification(val field: String, val prompt: ChatClarif
 
 private val phoneComparison = Regex(
     """(?i)(?:(?:can|could) you )?(?:please )?(?:compare (?:the )?(?:(?:best|fastest|latest|top|flagship) )?(?:smart ?phones|phones)|""" +
-        """(?:show me |give me )?(?:(?:smart ?phone|phone) (?:benchmarks?|comparison|benchmark (?:scores|stats|statistics))|""" +
-        """(?:benchmarks?|benchmark (?:scores|stats|statistics)) (?:for|of) (?:the )?(?:(?:fastest|latest|top|flagship) )?(?:smart ?phones|phones)))"""
+        """(?:show me |give me |what are )?(?:the )?(?:(?:smart ?phone|phone) (?:benchmarks?|comparison|benchmark (?:scores|stats|statistics|results))|""" +
+        """(?:benchmarks?|benchmark (?:scores|stats|statistics|results)) (?:for|of) (?:the )?(?:(?:fastest|latest|top|flagship) )?(?:smart ?phones|phones)))"""
 )
 private val planRequest = Regex(
-    """(?i)(?:(?:can|could) you )?(?:please )?(?:help me )?(?:make|create|draft|build|write|give me) (?:a |an |my )?(?:new )?(study|project|workshop) plan"""
+    """(?i)(?:(?:can|could) you )?(?:please )?(?:help me )?(?:make|create|draft|build|write|give me) (?:a |an |my )?(?:new )?(study|project|workshop|lesson) plan"""
 )
 
 private val repositoryReview = Regex(
     """(?i)(?:(?:can|could) you )?(?:please )?(?:review|audit|inspect) (?:this|the|my|our) (?:repo(?:sitory)?|codebase|pull request|pr)"""
 )
 private val phoneResearch = Regex(
-    """(?i)(?:please )?(?:research|investigate) (?:the )?(?:(?:best|fastest|latest|top|flagship) )?(?:smart ?phones|phones)(?: benchmarks?)?"""
+    """(?i)(?:(?:can|could) you )?(?:please )?(?:research|investigate) (?:the )?(?:(?:best|fastest|latest|top|flagship) )?(?:smart ?phones|phones)(?: benchmarks?)?"""
 )
 
 /** Match whole, open briefs only. Never infer the scope of a follow-up from keywords. */
@@ -32,7 +32,6 @@ internal fun draftClarification(
 ): DraftClarification? {
     if (frequency != QuestionFrequency.MORE || draft.length !in 6..240) return null
     designClarification(draft, frequency)?.let { return DraftClarification(ClarificationAnswer.DESIGN, it) }
-    if (!firstTurn) return null
     val brief = draft.trim().trimEnd('.', '?', '!')
     if (workspace && repositoryReview.matches(brief)) {
         return DraftClarification(
@@ -49,7 +48,7 @@ internal fun draftClarification(
             )
         )
     }
-    if (phoneComparison.matches(brief) || research && phoneResearch.matches(brief)) {
+    if ((firstTurn && phoneComparison.matches(brief)) || (research && phoneResearch.matches(brief))) {
         return DraftClarification(
             ClarificationAnswer.COMPARISON,
             ChatClarification(
@@ -64,8 +63,14 @@ internal fun draftClarification(
             )
         )
     }
+    if (!firstTurn) return null
     val subject = planRequest.matchEntire(brief)?.groupValues?.get(1)?.lowercase() ?: return null
     val options = when (subject) {
+        "lesson" -> listOf(
+            ClarificationOption("Learning objectives", "Describe what students should be able to do."),
+            ClarificationOption("Practice activities", "Help students apply the lesson."),
+            ClarificationOption("Assessment", "Check understanding with a short task.")
+        )
         "study" -> listOf(
             ClarificationOption("Weekly schedule", "Break topics into manageable sessions."),
             ClarificationOption("Practice exercises", "Apply each topic as you learn it."),

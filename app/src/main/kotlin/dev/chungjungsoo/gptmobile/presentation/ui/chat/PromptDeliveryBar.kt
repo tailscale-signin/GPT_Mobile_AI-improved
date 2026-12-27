@@ -64,18 +64,19 @@ internal fun PromptDeliveryBar(
     onClose: () -> Unit,
     replyQuestion: ReplyQuestion? = null,
     pauseVoice: (() -> Unit)? = null,
+    onReview: (() -> Unit)? = null,
     composer: @Composable () -> Unit
 ) {
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
     val draftQuestion by model.draftQuestion.collectAsStateWithLifecycle()
     val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId }
-        ?: draftQuestion?.takeIf { it.chatId == chatId && !it.beforeResearchReview }
+        ?: draftQuestion?.takeIf { it.chatId == chatId && it.beforeResearchReview == (onReview != null) }
         ?: replyQuestion?.takeIf { it.open && it.user.chatId == chatId }
-    LaunchedEffect(choice, draftQuestion, chatId) {
+    LaunchedEffect(choice, draftQuestion, chatId, onReview != null) {
         choice?.takeIf { it.chatId != chatId }?.let(model::dismissPromptDelivery)
-        draftQuestion?.takeIf { it.chatId != chatId || it.beforeResearchReview }?.let(model::dismissDraftQuestion)
+        draftQuestion?.takeIf { it.chatId != chatId || it.beforeResearchReview != (onReview != null) }?.let(model::dismissDraftQuestion)
     }
-    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice)
+    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice, onReview)
     MessageQueueDrawer(
         chatId = chatId,
         count = prompts.size,
@@ -111,7 +112,7 @@ internal fun ResearchQuestionHost(
     chatId: Int,
     animate: Boolean,
     onReview: () -> Unit,
-    content: @Composable (() -> Unit) -> Unit
+    content: @Composable () -> Unit
 ) {
     val draft by model.draftQuestion.collectAsStateWithLifecycle()
     val active = draft?.takeIf { it.chatId == chatId && it.beforeResearchReview }
@@ -120,9 +121,7 @@ internal fun ResearchQuestionHost(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val questionHeight = maxHeight * 0.80f
-        content {
-            if (!model.offerDraftQuestion(voice = false, beforeResearchReview = true)) onReview()
-        }
+        content()
         Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 620.dp).padding(bottom = 8.dp)) {
             ComposerPopup(model, chatId, active, animate, questionHeight, onClose = {}, pauseVoice = null, onReview = onReview)
         }
@@ -194,6 +193,7 @@ private fun ComposerPopup(
                 ChatClarificationCard(
                     prompt = displayedChoice.preference.prompt,
                     input = displayedChoice.input,
+                    reviewPlan = onReview != null,
                     maxHeight = maxHeight,
                     onSend = { indices, detail ->
                         if (currentOffer === displayedChoice) model.chooseDraftQuestion(displayedChoice, indices, detail, onReview)
@@ -207,8 +207,9 @@ private fun ComposerPopup(
                     prompt = displayedChoice.prompt,
                     maxHeight = maxHeight,
                     input = displayedChoice.input,
+                    reviewPlan = onReview != null,
                     onSend = { indices, detail ->
-                        if (currentOffer === displayedChoice) model.answerClarification(displayedChoice, indices, detail)
+                        if (currentOffer === displayedChoice) model.answerClarification(displayedChoice, indices, detail, onReview)
                     },
                     onDismiss = { dismiss(displayedChoice) }
                 )

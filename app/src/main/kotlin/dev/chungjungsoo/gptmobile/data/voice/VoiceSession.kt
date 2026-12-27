@@ -355,22 +355,31 @@ class VoiceSession(
         update(state.copy(phase = VoicePhase.PAUSED, recognitionLanguage = null, notice = null))
     }
 
+    private fun canFollowUp(expectedReply: String): Boolean =
+        state.followUpsReady &&
+            state.replyComplete &&
+            state.reply == expectedReply &&
+            !waiting &&
+            !draftPending &&
+            (state.phase == VoicePhase.PAUSED || state.transcript.isBlank()) &&
+            state.phase in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING) &&
+            accessAllowed()
+
+    // Editing or sending a choice suspends capture without opting out of the next spoken turn.
+    private fun pauseForFollowUp(reason: String) {
+        val continueListening = listenAfterSpokenReply
+        pause(reason)
+        listenAfterSpokenReply = continueListening
+    }
+
+    internal fun pauseToEditFollowUp(expectedReply: String) {
+        if (state.phase != VoicePhase.PAUSED && canFollowUp(expectedReply)) pauseForFollowUp("editing_clarification")
+    }
+
     /** Submit only against the completed answer currently shown. A captured draft takes priority. */
     fun sendFollowUp(expectedReply: String, prompt: String) {
-        if (!state.followUpsReady ||
-            state.reply != expectedReply ||
-            waiting ||
-            draftPending ||
-            (state.phase != VoicePhase.PAUSED && state.transcript.isNotBlank()) ||
-            state.phase !in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING) ||
-            prompt.isBlank() ||
-            !accessAllowed()
-        ) {
-            return
-        }
-        val continueListening = listenAfterSpokenReply
-        pause("quick_reply")
-        listenAfterSpokenReply = continueListening
+        if (prompt.isBlank() || !canFollowUp(expectedReply)) return
+        pauseForFollowUp("quick_reply")
         draftPending = true
         update(state.copy(phase = VoicePhase.REVIEWING, transcript = prompt.take(8000), followUpsReady = false))
         sendDraft(prompt)

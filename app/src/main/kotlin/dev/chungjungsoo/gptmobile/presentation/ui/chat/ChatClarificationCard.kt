@@ -38,11 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -61,16 +63,20 @@ internal fun ComposerPromptSurface(modifier: Modifier, content: @Composable () -
 
 internal const val MAX_CLARIFICATION_DETAIL = 500
 
-internal class ClarificationInput(selection: MutableIntState = mutableIntStateOf(0)) {
+internal class ClarificationInput(val selection: MutableIntState = mutableIntStateOf(0)) {
     var checked by selection
     var detail by mutableStateOf<String?>(null)
+
+    fun toggle(bit: Int, limit: Int) {
+        if (checked and bit != 0 || checked.countOneBits() < limit) checked = checked xor bit
+    }
 }
 
 @Composable
-internal fun rememberClarificationInput(owner: Any): ClarificationInput {
+internal fun rememberClarificationInput(owner: Any, previous: ClarificationInput? = null): ClarificationInput {
     // Keep selections while the same question is collapsed. Never serialize a typed reply.
-    val selection = rememberSaveable(owner) { mutableIntStateOf(0) }
-    return remember(owner) { ClarificationInput(selection) }
+    val selection = rememberSaveable(owner) { previous?.selection ?: mutableIntStateOf(0) }
+    return remember(owner) { previous?.takeIf { it.selection === selection } ?: ClarificationInput(selection) }
 }
 
 @Composable
@@ -102,39 +108,63 @@ internal fun ChatClarificationCard(
     onSend: (List<Int>, String) -> Unit,
     onDismiss: () -> Unit,
     onSendOriginal: (() -> Unit)? = null,
-    input: ClarificationInput = rememberClarificationInput(prompt)
+    input: ClarificationInput = rememberClarificationInput(prompt),
+    reviewPlan: Boolean = false
 ) {
     val checked = input.checked
+    val selectedCount = checked.countOneBits()
+    val limit = prompt.allowedCounts.last
     val detail = input.detail.orEmpty()
     val tooLong = detail.length > MAX_CLARIFICATION_DETAIL
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val compact = maxHeight.value < (if (input.detail == null) 180f else 260f) * LocalDensity.current.fontScale
+    val instruction = when {
+        !prompt.multiple -> "Choose one"
+        prompt.choiceCount == null -> "Select one or more"
+        prompt.allowedCounts.first == limit -> "Choose exactly $limit"
+        else -> "Choose up to $limit"
+    }
     ComposerPromptSurface(Modifier.testTag("clarification_card")) {
         Column(Modifier.heightIn(max = maxHeight).padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (prompt.multiple) "Select one or more" else "Choose one",
-                    modifier = Modifier.weight(1f).padding(start = 4.dp),
-                    style = type.labelLarge,
-                    color = colors.primary
-                )
-                if (input.detail == null) {
-                    TextButton(onClick = { input.detail = "" }, modifier = Modifier.testTag("clarification_write")) {
-                        Text(if (checked == 0) "Type instead" else "Add details", style = type.labelLarge)
+            val header: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        instruction,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp).semantics {
+                            stateDescription = "$selectedCount selected"
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                        style = type.labelLarge,
+                        color = colors.primary
+                    )
+                    if (input.detail == null) {
+                        TextButton(onClick = { input.detail = "" }, modifier = Modifier.testTag("clarification_write")) {
+                            Text(if (checked == 0) "Type instead" else "Add details", style = type.labelLarge)
+                        }
+                    } else if (checked != 0) {
+                        TextButton(onClick = { input.checked = 0 }, modifier = Modifier.testTag("clarification_clear_choices")) {
+                            Text("Clear choices", style = type.labelLarge)
+                        }
                     }
-                } else if (checked != 0) {
-                    TextButton(onClick = { input.checked = 0 }, modifier = Modifier.testTag("clarification_clear_choices")) {
-                        Text("Clear choices", style = type.labelLarge)
+                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("clarification_close")) {
+                        Icon(Icons.Rounded.Close, "Dismiss question", Modifier.size(18.dp))
                     }
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.testTag("clarification_close")) {
-                    Icon(Icons.Rounded.Close, "Dismiss question", Modifier.size(18.dp))
                 }
             }
+            val editor: @Composable () -> Unit = {
+                if (input.detail != null) ClarificationField(input)
+                if (tooLong) {
+                    Text("Use at most $MAX_CLARIFICATION_DETAIL characters", color = colors.error, style = type.labelMedium)
+                }
+            }
+            // With a short viewport keep the actions reachable and scroll the editor with the choices.
+            if (!compact) header()
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (compact) header()
                 Text(
                     prompt.question,
                     Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -147,15 +177,20 @@ internal fun ChatClarificationCard(
                     prompt.options.forEachIndexed { index, option ->
                         val bit = 1 shl index
                         val selected = checked and bit != 0
+                        val available = !prompt.multiple || selected || selectedCount < limit
                         val select = if (prompt.multiple) {
-                            Modifier.toggleable(selected, role = Role.Checkbox) { input.checked = input.checked xor bit }
+                            Modifier.toggleable(selected, enabled = available, role = Role.Checkbox) { input.toggle(bit, limit) }
                         } else {
                             Modifier.selectable(selected, role = Role.RadioButton) { input.checked = bit }
                         }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (selected) colors.primaryContainer else colors.surface,
-                            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                            contentColor = when {
+                                selected -> colors.onPrimaryContainer
+                                available -> colors.onSurface
+                                else -> colors.onSurface.copy(alpha = 0.38f)
+                            },
                             border = if (selected) BorderStroke(1.dp, colors.primary) else null
                         ) {
                             Row(
@@ -181,21 +216,38 @@ internal fun ChatClarificationCard(
                 if (prompt.note.isNotBlank()) {
                     Text(prompt.note, Modifier.padding(4.dp), style = type.bodySmall, color = colors.onSurfaceVariant)
                 }
+                if (compact) editor()
             }
-            if (input.detail != null) ClarificationField(input)
-            if (tooLong) {
-                Text("Use at most $MAX_CLARIFICATION_DETAIL characters", color = colors.error, style = type.labelMedium)
-            }
+            if (!compact) editor()
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onSendOriginal ?: onDismiss, modifier = Modifier.weight(1f).testTag("clarification_alternative")) {
-                    Text(if (onSendOriginal != null) "Send as written" else "View as text")
+                    Text(
+                        when {
+                            onSendOriginal == null -> "View as text"
+                            reviewPlan -> "Keep original"
+                            else -> "Send as written"
+                        }
+                    )
                 }
                 Button(
-                    enabled = !tooLong && (checked != 0 || detail.isNotBlank()),
-                    onClick = { onSend(prompt.options.indices.filter { checked and (1 shl it) != 0 }, detail.trim()) },
+                    enabled = !tooLong && (selectedCount in prompt.allowedCounts || selectedCount == 0 && detail.isNotBlank()),
+                    onClick = {
+                        val indices = prompt.options.indices.filter { input.checked and (1 shl it) != 0 }
+                        val text = input.detail.orEmpty()
+                        if (text.length <= MAX_CLARIFICATION_DETAIL && (indices.size in prompt.allowedCounts || indices.isEmpty() && text.isNotBlank())) {
+                            onSend(indices, text.trim())
+                        }
+                    },
                     modifier = Modifier.weight(1f).testTag("clarification_send")
                 ) {
-                    Text(if (prompt.multiple && checked != 0) "Send (${checked.countOneBits()})" else "Send")
+                    val action = if (reviewPlan) "Review plan" else "Send"
+                    Text(
+                        when {
+                            prompt.choiceCount != null && checked != 0 -> "$action ($selectedCount/$limit)"
+                            prompt.multiple && checked != 0 -> "$action ($selectedCount)"
+                            else -> action
+                        }
+                    )
                 }
             }
         }

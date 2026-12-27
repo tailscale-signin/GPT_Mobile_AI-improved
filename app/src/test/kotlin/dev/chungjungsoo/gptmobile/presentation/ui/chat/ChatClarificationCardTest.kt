@@ -6,6 +6,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
@@ -164,5 +167,77 @@ class ChatClarificationCardTest {
         compose.onNodeWithTag("clarification_option_0").performClick()
         compose.onNodeWithText("Send as written").performClick()
         compose.runOnIdle { assertEquals(1, original) }
+    }
+
+    @Test fun exactChoiceCountBlocksPartialAndExcessSelectionsButAllowsChangingYourMind() {
+        val prompt = requireNotNull(parseChatClarification("Which features? Choose exactly two:\n1. Search\n2. Filters\n3. Sorting"))
+        val replies = mutableListOf<List<Int>>()
+        compose.setContent {
+            MaterialTheme {
+                ChatClarificationCard(prompt, 320.dp, { indices, _ -> replies.add(indices) }, {})
+            }
+        }
+        compose.onNodeWithText("Choose exactly 2").assertExists()
+        compose.onNodeWithTag("clarification_option_1").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_send").assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_option_2").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_option_0").assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_option_1").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_option_0").assertIsEnabled().performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(replies.isEmpty()) }
+        compose.onNodeWithText("Send (2/2)").performClick()
+        compose.runOnIdle { assertEquals(listOf(listOf(0, 2)), replies) }
+    }
+
+    @Test fun compactReviewKeepsTheEditorAndReviewActionReachable() {
+        val prompt = requireNotNull(parseChatClarification("Which details? Select up to 2:\n1. CPU\n2. GPU\n3. Battery"))
+        var sent = ""
+        compose.setContent {
+            MaterialTheme {
+                ChatClarificationCard(prompt, 166.dp, { indices, text -> sent = requireNotNull(prompt.choiceText(indices, text)) }, {}, {}, reviewPlan = true)
+            }
+        }
+        compose.onNodeWithText("Keep original").assertIsDisplayed()
+        compose.onNodeWithText("Review plan").assertIsNotEnabled()
+        compose.onNodeWithTag("clarification_option_2").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_write").performScrollTo().performClick()
+        compose.onNodeWithTag("clarification_text").performScrollTo().performTextInput("Under load")
+        compose.onNodeWithTag("clarification_send").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("Battery\nUnder load", sent) }
+    }
+
+    @Test fun unsentChoicesStayWithTheirOwnTabAndResetWhenTheAnswerChanges() {
+        val body = "Which features? Select one or more:\n1. Charts\n2. Tables"
+        val user = MessageV2(id = 1, chatId = 7, content = "Compare phones", platformType = null)
+        val first = MessageV2(id = 2, chatId = 7, content = body, platformType = "first", linkedMessageId = 1)
+        val second = first.copy(id = 3, platformType = "second")
+        var current by mutableStateOf(first)
+        fun awaitCard() {
+            compose.waitUntil(5_000L) { compose.onAllNodesWithTag("clarification_card").fetchSemanticsNodes().isNotEmpty() }
+        }
+        compose.setContent {
+            MaterialTheme {
+                val offer = rememberReplyQuestion(user, current, visible = true)
+                if (offer != null) ChatClarificationCard(offer.prompt, 340.dp, { _, _ -> error("Unexpected send") }, {}, input = offer.input)
+            }
+        }
+        awaitCard()
+        compose.onNodeWithTag("clarification_option_1").performClick()
+        compose.onNodeWithTag("clarification_write").performClick()
+        compose.onNodeWithTag("clarification_text").performTextInput("Only for the first model")
+        compose.runOnIdle { current = second }
+        awaitCard()
+        compose.onNodeWithTag("clarification_option_1").assertIsOff()
+        compose.onNodeWithTag("clarification_text").assertDoesNotExist()
+        compose.onNodeWithTag("clarification_option_0").performClick()
+        compose.runOnIdle { current = first }
+        awaitCard()
+        compose.onNodeWithTag("clarification_option_0").assertIsOff()
+        compose.onNodeWithTag("clarification_option_1").assertIsOn()
+        compose.onNodeWithText("Only for the first model").assertExists()
+        compose.runOnIdle { current = first.copy(ownershipFence = 9) }
+        awaitCard()
+        compose.onNodeWithTag("clarification_text").assertDoesNotExist()
+        compose.onNodeWithTag("clarification_send").assertIsNotEnabled()
     }
 }

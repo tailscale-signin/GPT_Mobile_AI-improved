@@ -178,6 +178,52 @@ class ChatPromptQueueTest {
         assertTrue(!model.offerDraftQuestion(voice = false))
     }
 
+    @Test fun laterResearchQuestionsReturnToReviewWithoutStartingAnotherStudy() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        completePersistedRuns()
+        val body = "Which phones? Choose one:\n1. Android only — Include GPU benchmarks\n2. iPhones only"
+        messages.value = messages.value.map { if (it.platformType == null) it.copy(content = "Study smartphone performance") else it.copy(content = body) }
+        activeRuns.value = emptyMap()
+        runCurrent()
+        model.setConversationResearch(dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(researchToggle = true, depth = 50))
+        val latest = model.groupedMessages.value
+        val offer = ReplyQuestion(
+            latest.userMessages.last(),
+            latest.assistantMessages.last().single(),
+            requireNotNull(actionableClarification(body)),
+            androidx.compose.runtime.mutableStateOf(true)
+        )
+        model.answerClarification(offer, listOf(0))
+        assertTrue(offer.open)
+        val reviews = mutableListOf<String>()
+        repeat(2) {
+            model.answerClarification(offer, listOf(0), "Last year") { reviews.add(model.question.text.toString()) }
+        }
+        runCurrent()
+        assertEquals(listOf("Study smartphone performance\n\nResearch preference: Android only\nLast year"), reviews)
+        assertTrue(submissions.isEmpty())
+        model.question.setTextAndPlaceCursorAtEnd("Research the fastest smartphones")
+        assertTrue(model.offerDraftQuestion(voice = false, beforeResearchReview = true))
+    }
+
+    @Test fun pendingChoiceCannotSendUnderChangedWebPreferences() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        completePersistedRuns()
+        activeRuns.value = emptyMap()
+        runCurrent()
+        val draft = "Design a settings screen"
+        model.question.setTextAndPlaceCursorAtEnd(draft)
+        model.requestComposerSend(voice = false)
+        val offer = requireNotNull(model.draftQuestion.value)
+        model.setComposerWebSearch(dev.chungjungsoo.gptmobile.data.model.WebSearchOptions(mode = dev.chungjungsoo.gptmobile.data.model.WebSearchMode.OFF))
+        model.chooseDraftQuestion(offer, listOf(0))
+        runCurrent()
+        assertEquals(draft, model.question.text.toString())
+        assertTrue(submissions.isEmpty())
+    }
+
     @Test fun changingToTranslationInvalidatesTheVoiceOfferWithoutLosingTheDraft() = runTest(dispatcher) {
         val model = createViewModel()
         runCurrent()

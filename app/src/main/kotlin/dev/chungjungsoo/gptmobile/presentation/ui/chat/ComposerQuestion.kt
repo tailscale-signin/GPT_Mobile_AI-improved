@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +47,7 @@ internal class ReplyQuestion(
 }
 
 internal fun ChatClarification.selectedOptions(indices: List<Int>): List<ClarificationOption>? {
-    if (indices.isEmpty() || indices.size > options.size || !multiple && indices.size != 1) return null
+    if (indices.size !in allowedCounts || indices.size > options.size) return null
     if (indices.distinct().size != indices.size || indices.any { it !in options.indices }) return null
     return indices.sorted().map(options::get)
 }
@@ -66,6 +67,13 @@ internal fun ChatClarification.answerText(indices: List<Int>, custom: String = "
     // Keep the previous request in scope, even for a short label such as "Android only".
     val lead = if (indices.isEmpty()) ClarificationAnswer.CUSTOM else ClarificationAnswer.CHOICE
     return lead + selection
+}
+
+/** Keep the user’s research topic in scope. Only the selected labels and typed details are added. */
+internal fun ReplyQuestion.researchBrief(indices: List<Int>, custom: String): String? {
+    val selection = prompt.choiceText(indices, custom) ?: return null
+    val topic = user.content.trim()
+    return if (topic.isEmpty()) selection else "$topic\n\n${ClarificationAnswer.RESEARCH}: $selection"
 }
 
 internal fun ChatRoomV2.ephemeralQuestions(): Boolean = isTemporary || privacyModeLocked || privacyModeEnabled
@@ -132,6 +140,10 @@ internal fun actionableClarification(text: String, combined: Boolean = false): C
     }
 }
 
+// Only the latest question per profile on this user turn may retain an unsent edit.
+private data class QuestionOwner(val id: Int, val run: String?, val fence: Long, val text: String)
+private class QuestionEdit(val owner: QuestionOwner, val expanded: MutableState<Boolean>, val input: ClarificationInput)
+
 @Composable
 internal fun rememberReplyQuestion(
     user: MessageV2?,
@@ -140,16 +152,30 @@ internal fun rememberReplyQuestion(
     voice: Boolean = false,
     ephemeral: Boolean = false
 ): ReplyQuestion? {
-    if (answer == null || user == null) return null
-    return key(user.chatId, user.id, answer.id, answer.currentRunId, answer.ownershipFence, answer.platformType, answer.content.hashCode(), voice, ephemeral) {
+    user ?: return null
+    val edits = remember(user.chatId, user.id, user.content, voice, ephemeral) { mutableMapOf<String, QuestionEdit>() }
+    val profile = answer?.platformType ?: return null
+    val owner = QuestionOwner(answer.id, answer.currentRunId, answer.ownershipFence, answer.content)
+    return key(user.chatId, user.id, user.content, profile, owner, voice, ephemeral) {
+        val previous = remember { edits[profile]?.takeIf { it.owner == owner } }
         var parsed by remember(answer.content) { mutableStateOf<ChatClarification?>(null) }
         LaunchedEffect(answer.content) {
             parsed = withContext(Dispatchers.Default) {
                 actionableClarification(answer.content, answer.isCombinedSynthesis())
             }
         }
-        val expanded = if (ephemeral) remember { mutableStateOf(true) } else rememberSaveable { mutableStateOf(true) }
-        val input = if (ephemeral) remember(answer.content) { ClarificationInput() } else rememberClarificationInput(answer.content)
+        val expanded = if (ephemeral) {
+            remember { previous?.expanded ?: mutableStateOf(true) }
+        } else {
+            rememberSaveable { previous?.expanded ?: mutableStateOf(true) }
+        }
+        val input = if (ephemeral) {
+            remember { previous?.input ?: ClarificationInput() }
+        } else {
+            rememberClarificationInput(owner, previous?.input)
+        }
+        val edit = remember(expanded, input) { QuestionEdit(owner, expanded, input) }
+        SideEffect { edits[profile] = edit }
         val offer = remember(user, answer, parsed) { parsed?.let { ReplyQuestion(user, answer, it, expanded, input, voice) } }
         offer.takeIf { visible }
     }

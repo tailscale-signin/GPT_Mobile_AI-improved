@@ -48,7 +48,11 @@ class DesignClarificationTest {
             Triple("Create an onboarding screen for a music app", "Feature tour", true),
             Triple("Design a new onboarding form", "Preference picker", true),
             Triple("Design a toggle", "On and off labels", true),
-            Triple("Show me interactive switches", "Live feedback", true)
+            Triple("Show me interactive switches", "Live feedback", true),
+            Triple("Design an interactive form", "Feedback form", false),
+            Triple("Mock up a slider", "Audio level", false),
+            Triple("Show me interactive controls", "Drop-down menus", true),
+            Triple("Design a dashboard and let me choose the style", "Compact and organised", false)
         )
         examples.forEach { (draft, example, multiple) ->
             val prompt = requireNotNull(designClarification(draft, QuestionFrequency.MORE)) { draft }
@@ -67,8 +71,29 @@ class DesignClarificationTest {
         }
     }
 
+    @Test fun requestedPaletteOffersThemesSupportedByThePreview() {
+        for (draft in listOf("Design a colour palette for my dashboard", "Create a UI, ask me about the theme", "Mock up a menu and let me choose the color scheme")) {
+            val prompt = requireNotNull(designClarification(draft, QuestionFrequency.MORE)) { draft }
+            assertFalse(prompt.multiple)
+            val themes = prompt.options.map { it.label.lowercase() }
+            assertEquals(setOf("mint", "lilac", "amber", "paper", "ink"), themes.toSet())
+            assertEquals(1, prompt.options.count { it.recommended })
+            val contract = UiDemoIntent.instruction(draft, 8192)
+            themes.forEach { theme ->
+                assertTrue(theme, theme in contract)
+                val answered = "$draft\n\nDesign direction: $theme"
+                assertTrue(answered, UiDemoIntent.requested(answered))
+                assertNull(answered, designClarification(answered, QuestionFrequency.MORE))
+            }
+        }
+    }
+
     @Test fun avoidsRevisionsExplicitBriefsOptOutsAndOtherIntents() {
         listOf(
+            "Create a lilac theme for my dashboard", "Design an interactive form with a rating slider",
+            "Design a dark dashboard and let me choose the theme", "Create a menu and let me choose the style, no questions",
+            "Design a dashboard and choose the palette", "Design a violet login form", "Create a slider from 0 to 100",
+            "Create interactive controls for approval", "Make a UI, ask me about the theme and deploy it",
             "Design a neon dashboard", "Design a dark dashboard", "Make a mint settings popup", "Design a website with #123abc",
             "Create a minimalist landing page", "Create a new dashboard with the same layout",
             "Redesign this menu", "Make it a popup", "Create a menu like the previous one",

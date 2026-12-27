@@ -93,6 +93,35 @@ class ComposerQuestionTest {
         }
     }
 
+    @Test fun freshModeSpecificBriefsCanStartANewDecisionAfterAnEarlierTurn() {
+        fun offer(text: String, workspace: Boolean = false, research: Boolean = false) =
+            draftClarification(text, QuestionFrequency.MORE, firstTurn = false, workspace = workspace, research = research)
+
+        val review = "Review this pull request"
+        val phones = "Can you research the fastest smartphones?"
+        val reviewCard = requireNotNull(offer(review, workspace = true))
+        assertEquals("Correctness, Performance", reviewCard.prompt.choiceText(listOf(0, 2), ""))
+        val phoneCard = requireNotNull(offer(phones, research = true))
+        assertEquals("Android only", phoneCard.prompt.choiceText(listOf(1), ""))
+        assertNull(offer(review, research = true))
+        assertNull(offer(phones, workspace = true))
+        for (draft in listOf("Compare phones", "Create a study plan", "Review this PR for bugs", "Research the fastest Android phones", "Review this PR and merge it", "Research those", "$phones\n\nComparison scope: Android only")) {
+            assertNull(draft, offer(draft, workspace = true, research = true))
+        }
+    }
+
+    @Test fun openLessonAndBenchmarkRequestsUseTheExistingAnswerFields() {
+        val lesson = requireNotNull(draftClarification("Create a lesson plan", QuestionFrequency.MORE, true))
+        assertEquals("Plan priorities", lesson.field)
+        assertEquals("Learning objectives, Practice activities", lesson.prompt.choiceText(listOf(0, 1), ""))
+        val draft = "What are the benchmark statistics for the fastest smartphones?"
+        val scores = requireNotNull(draftClarification(draft, QuestionFrequency.MORE, true))
+        assertEquals("Comparison scope", scores.field)
+        assertEquals("Android only", scores.prompt.choiceText(listOf(1), ""))
+        assertNull(draftClarification("Create a lesson plan for tomorrow", QuestionFrequency.MORE, true))
+        assertNull(draftClarification("What are the benchmark statistics for Android phones?", QuestionFrequency.MORE, true))
+    }
+
     @Test fun repliesIncludeOnlyVisibleLabelsAndRetainPriorContext() {
         val prompt = requireNotNull(parseChatClarification(answer.content))
         assertEquals("For the previous question, I choose CPU, GPU", prompt.answerText(listOf(1, 0)))

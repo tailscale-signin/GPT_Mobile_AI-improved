@@ -55,7 +55,8 @@ enum class QuestionFrequency(val label: String, val summary: String) {
                 IntelligenceEffort.ULTRA -> "Resolve the choice that changes the most downstream decisions. Show trade-offs using ' — detail' and mark a justified default '(recommended)'."
             }
             "ask one focused question in the user's language ending with $modes. " +
-                "Use multiple selection for compatible features or priorities. Give $count concrete numbered options, one per line. $detail"
+                "Use multiple selection for compatible features or priorities. " +
+                "If a real limit applies, use 'Choose exactly 2:' or 'Select up to 2:' with the actual count. Give $count concrete numbered options, one per line. $detail"
         }
         return "\n$policy Honor clear requests, exact formats and previous answers. " +
             "When asking, use a matching decision tool if available. Otherwise $format " +
@@ -71,6 +72,7 @@ internal object ClarificationAnswer {
     const val COMPARISON = "Comparison scope"
     const val PLAN = "Plan priorities"
     const val REVIEW = "Review focus"
+    const val RESEARCH = "Research preference"
 
     fun provided(request: String): Boolean =
         request.startsWith(CHOICE) ||
@@ -78,5 +80,6 @@ internal object ClarificationAnswer {
             "\n\n$DESIGN: " in request ||
             "\n\n$COMPARISON: " in request ||
             "\n\n$PLAN: " in request ||
-            "\n\n$REVIEW: " in request
+            "\n\n$REVIEW: " in request ||
+            "\n\n$RESEARCH: " in request
 }

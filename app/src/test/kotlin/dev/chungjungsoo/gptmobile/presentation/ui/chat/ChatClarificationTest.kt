@@ -127,4 +127,28 @@ class ChatClarificationTest {
             (1..7).joinToString("\n") { "$it. Style $it" }
         ).forEach { assertNull(parseChatClarification(header + it)) }
     }
+
+    @Test fun exactAndCappedSelectionsRequireACompleteAndConsistentList() {
+        val options = "\n1. Layout\n2. Colour\n3. Animation"
+        for (cue in listOf("Choose exactly two", "Select 2 options", "Pick any two", "Choose two of the following")) {
+            val prompt = requireNotNull(parseChatClarification("Which details? $cue:$options")) { cue }
+            assertEquals(2..2, prompt.allowedCounts)
+            assertNull(prompt.choiceText(listOf(1), "Incomplete"))
+            assertNull(prompt.choiceText(listOf(0, 0), ""))
+            assertNull(prompt.choiceText(listOf(0, 1, 2), ""))
+            assertEquals("Layout, Animation", prompt.choiceText(listOf(2, 0), ""))
+            assertEquals("Something else", prompt.choiceText(emptyList(), "Something else"))
+        }
+        val capped = requireNotNull(parseChatClarification("Which features (pick up to 2)?$options"))
+        assertEquals(1..2, capped.allowedCounts)
+        assertEquals("Colour", capped.choiceText(listOf(1), ""))
+        assertEquals("Colour, Animation", capped.choiceText(listOf(1, 2), ""))
+        assertNull(capped.answerText(listOf(0, 1, 2)))
+        assertEquals(1..2, parseChatClarification("Which features?\nSelect at most two:$options")?.allowedCounts)
+        for (cue in listOf("Choose exactly 4", "Choose up to 8", "Pick 0", "Choose two or three", "Choose 2 and approve", "Choose -2")) {
+            assertNull(cue, parseChatClarification("Which features? $cue:$options"))
+        }
+        assertNull(parseChatClarification("Which features (pick up to two)? Select one:$options"))
+        assertNull(parseChatClarification("Which features? Pick up to two:$options\n4. Push changes"))
+    }
 }

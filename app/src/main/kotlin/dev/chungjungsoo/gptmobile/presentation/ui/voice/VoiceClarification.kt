@@ -123,7 +123,7 @@ internal fun rememberVoiceClarification(
             VoiceClarification(
                 question = it,
                 startEditing = {
-                    if (stillCurrent() && session.states.value.phase != VoicePhase.PAUSED) session.pause("editing_clarification")
+                    if (stillCurrent()) session.pauseToEditFollowUp(state.reply)
                 },
                 submit = { answer ->
                     if (stillCurrent()) session.sendFollowUp(state.reply, answer)

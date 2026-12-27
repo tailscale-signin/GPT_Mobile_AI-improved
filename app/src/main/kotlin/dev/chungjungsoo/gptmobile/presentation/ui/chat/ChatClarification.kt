@@ -4,8 +4,11 @@ internal data class ChatClarification(
     val question: String,
     val options: List<ClarificationOption>,
     val multiple: Boolean,
-    val note: String = ""
-)
+    val note: String = "",
+    val choiceCount: IntRange? = null
+) {
+    val allowedCounts: IntRange get() = if (multiple) choiceCount ?: (1..options.size) else 1..1
+}
 
 internal data class ClarificationOption(val label: String, val detail: String = "", val recommended: Boolean = false)
 
@@ -30,6 +33,29 @@ private val multipleChoice = Regex(
         """(?:escolha|escolhe|selecione|seleciona|marque) (?:uma ou mais(?: opções)?|todas as que se aplicam)""",
     RegexOption.IGNORE_CASE
 )
+
+// A number in the question (for example, "Which 3D tools?") is never a selection rule.
+private val countedChoice = Regex(
+    """(?:please )?(?:choose|pick|select) (up to |at most |exactly |any )?([2-6]|two|three|four|five|six)(?: options?| of the following)?""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun choiceCount(cue: String): IntRange? {
+    val (modifier, number) = countedChoice.matchEntire(cue)?.destructured ?: return null
+    val count = when (number.lowercase()) {
+        "two" -> 2
+        "three" -> 3
+        "four" -> 4
+        "five" -> 5
+        "six" -> 6
+        else -> number.toInt()
+    }
+    return when (modifier.trim().lowercase()) {
+        "up to", "at most" -> 1..count
+        else -> count..count
+    }
+}
+
 private val choiceRow = Regex("""(\([1-9A-Za-z]\)|[1-9A-Za-z][.)]|[-*•+])\s+(.+)""")
 private val checkbox = Regex("""^\[[ xX]\](?:\s+|$)""")
 private val assent = Regex("""(?:yes|sí|sim|no|não|ok|accept|decline)[.!]?""", RegexOption.IGNORE_CASE)
@@ -46,7 +72,7 @@ internal fun parseChatClarification(text: String): ChatClarification? {
     if ('?' !in header || lines.size !in 3..9) return null
     val title = header.substringBefore('?').trim()
     val parenthetical = title.substringAfterLast(" (", "").removeSuffix(")").takeIf {
-        title.endsWith(')') && (singleChoice.matches(it) || multipleChoice.matches(it))
+        title.endsWith(')') && (singleChoice.matches(it) || multipleChoice.matches(it) || countedChoice.matches(it))
     }
     val question = (if (parenthetical == null) title else title.substringBeforeLast(" (")) + "?"
     if (question.length !in 4..240 || !question.removePrefix("¿").first().isLetter() || ". " in question || ": " in question || "! " in question) return null
@@ -59,8 +85,9 @@ internal fun parseChatClarification(text: String): ChatClarification? {
         !choiceRow.matches(lines[index]) -> lines[index++]
         else -> ""
     }.trimEnd(':', '.').removeSurrounding("(", ")").trimEnd(':')
+    val count = choiceCount(cue)
     val multiple = when {
-        multipleChoice.matches(cue) -> true
+        count != null || multipleChoice.matches(cue) -> true
         singleChoice.matches(cue) -> false
         cue.isEmpty() && directPreference.containsMatchIn(question) -> false
         else -> return null
@@ -92,10 +119,12 @@ internal fun parseChatClarification(text: String): ChatClarification? {
         options += ClarificationOption(label, detail, recommendedTag.containsMatchIn(raw))
         index++
     }
-    if (options.size < 2 || (!multiple && options.count { it.recommended } > 1)) return null
+    if (options.size < 2 || count != null && count.last > options.size) return null
+    val limit = count?.last ?: if (multiple) options.size else 1
+    if (options.count { it.recommended } > limit) return null
     // One short caveat is common for comparisons. Never fold another list or question into it.
     val note = lines.getOrNull(index).orEmpty()
     if (lines.size - index > 1 || note.length > 360 || note.endsWith(':')) return null
     if (note.isNotEmpty() && (!note.first().isLetter() || note.length == 2 && note.last() in ".)")) return null
-    return ChatClarification(question, options, multiple, note)
+    return ChatClarification(question, options, multiple, note, count)
 }

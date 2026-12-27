@@ -833,6 +833,15 @@ private fun ChatScreenContent(
             submitWithPermissions()
         }
     }
+    fun beginReviewOrSend() {
+        if (showResearchPanels &&
+            review?.matchesQuestion(chatViewModel.question.text.toString()) != true &&
+            chatViewModel.offerDraftQuestion(voice = false, beforeResearchReview = true)
+        ) {
+            return
+        }
+        reviewOrSend()
+    }
     val plan = review
     if (plan != null && showResearchPanels && chatToolConfig.research != null) {
         // OS consent and attachment review may be cancelled. A successful send clears the composer.
@@ -877,7 +886,7 @@ private fun ChatScreenContent(
         canSendText = canUseChat && composerSendEnabled && sendPreparation.isEmpty(),
         pauseVoice = voiceControls?.pauseCapture,
         listState = listState,
-        submitWithPermissions = ::reviewOrSend,
+        submitWithPermissions = ::beginReviewOrSend,
         followChatBottom = ::followChatBottom
     )
     val studio = studios.studio
@@ -1149,7 +1158,7 @@ private fun ChatScreenContent(
                 val draft = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection()
                 val options = draft.forResearchEditor(chatToolConfig.intelligenceEffort)
                 ResearchTheme {
-                    ResearchQuestionHost(chatViewModel, chatRoom.id, featureSettings.responseAnimation, ::reviewOrSend) { beginReview ->
+                    ResearchQuestionHost(chatViewModel, chatRoom.id, featureSettings.responseAnimation, ::reviewOrSend) {
                         ResearchLauncher(
                             model = chatViewModel,
                             startup = startup,
@@ -1163,7 +1172,7 @@ private fun ChatScreenContent(
                             meshPanel = studios.meshPanel,
                             meshShortcut = studios.meshShortcut,
                             privateMode = privateImages,
-                            onSubmit = beginReview,
+                            onSubmit = ::beginReviewOrSend,
                             onManageProfiles = onManageProfiles,
                             onProfileSettings = onProfileSettings,
                             modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())
@@ -1840,6 +1849,7 @@ private fun ChatScreenContent(
                         chatId = chatRoom.id,
                         prompts = pendingPrompts,
                         replyQuestion = replyQuestion,
+                        onReview = if (showResearchPanels) ::reviewOrSend else null,
                         pauseVoice = voiceControls?.pauseCapture,
                         progress = followUpProgress,
                         receiptFor = { if (githubPromptMode) gitHubCommitDecisionBubble(it.text, nativeDecisions) else null },

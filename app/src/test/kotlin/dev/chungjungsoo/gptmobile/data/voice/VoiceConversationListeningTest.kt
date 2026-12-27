@@ -266,6 +266,71 @@ class VoiceConversationListeningTest {
         }
     }
 
+    @Test fun editingChoicesSuspendsCaptureUntilTheNextSpokenOrTextOnlyAnswerCompletes() {
+        for (textOnly in listOf(false, true)) {
+            val f = Fixture()
+            f.capture()
+            f.answer()
+            f.audio.completed.single()()
+            val listener = f.audio.listeners.last()
+            if (textOnly) listener.ready()
+            val answer = f.session.state.reply
+            f.session.pauseToEditFollowUp(answer)
+            assertEquals(VoicePhase.PAUSED, f.session.state.phase)
+            listener.final("Late recognition")
+            assertEquals(1, f.submissions)
+            f.session.sendFollowUp(answer, "For the previous question, I choose Android only")
+            assertEquals(2, f.submissions)
+            assertEquals(2, f.audio.listeners.size)
+            assertTrue(f.session.beginMessage("next", readAloud = !textOnly, continueListeningAfterTextOnly = textOnly))
+            f.session.reply("next", "The next answer.")
+            if (!textOnly) {
+                assertEquals(2, f.audio.listeners.size)
+                f.audio.completed.last()()
+            }
+            assertTrue(f.session.state.followUpsReady)
+            assertEquals(3, f.audio.listeners.size)
+            assertEquals(VoicePhase.STARTING, f.session.state.phase)
+            f.session.close()
+        }
+    }
+
+    @Test fun editingAStaleQuestionOrAfterDictationCannotInterruptCapture() {
+        val f = Fixture()
+        f.capture()
+        f.answer()
+        f.audio.completed.single()()
+        val listener = f.audio.listeners.last()
+        listener.ready()
+        f.session.pauseToEditFollowUp("An earlier answer.")
+        assertEquals(VoicePhase.LISTENING, f.session.state.phase)
+        listener.partial("My own answer")
+        f.session.pauseToEditFollowUp(f.session.state.reply)
+        assertEquals(VoicePhase.LISTENING, f.session.state.phase)
+        assertEquals("My own answer", f.session.state.transcript)
+        f.session.close()
+    }
+
+    @Test fun explicitListeningOptOutWhileEditingStillWins() {
+        val stops: List<(VoiceSession) -> Unit> = listOf(VoiceSession::stopAutomaticListening, VoiceSession::mute, { it.pause() })
+        for (stop in stops) {
+            val f = Fixture()
+            f.capture()
+            f.answer()
+            f.audio.completed.single()()
+            val answer = f.session.state.reply
+            f.session.pauseToEditFollowUp(answer)
+            stop(f.session)
+            f.session.sendFollowUp(answer, "For the previous question, I choose Android only")
+            assertEquals(2, f.submissions)
+            f.session.reply("next", "The next answer.")
+            f.audio.completed.last()()
+            assertEquals(2, f.audio.listeners.size)
+            assertEquals(VoicePhase.PAUSED, f.session.state.phase)
+            f.session.close()
+        }
+    }
+
     @Test fun onlyTheCurrentCompletedTextOnlyAnswerCanSendOneFollowUp() {
         val f = Fixture()
         f.session.speaker()

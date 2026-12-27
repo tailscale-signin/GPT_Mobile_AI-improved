@@ -298,6 +298,47 @@ class PairedPluginIntegrationTests(unittest.TestCase):
             plugins(self.root, request, owner=OWNER, authorize=Mock(side_effect=ControlError('revoked', 403)))
         self.assertFalse(paired_plugins.state(self.root))
 
+    def test_public_install_rechecks_authority_after_waiting_for_the_usage_writer(self):
+        from v14.state_lock import StateDirectoryLock
+        other = StateDirectoryLock(self.root / 'data' / 'paired-plugins' / 'usage.json')
+        other.acquire()
+        self.addCleanup(other.release)
+        authorize = Mock()
+
+        def revoke_during_wait(_):
+            authorize.side_effect = ControlError('revoked', 403)
+            other.release()
+
+        command = {'id': 'paired.clockcrest', 'action': 'install_enable', 'managed_by': OWNER}
+        with patch('desktop.gateway_plugins.sleep', side_effect=revoke_during_wait) as wait, \
+                patch.object(paired_plugins, 'atomic_json') as write, self.assertRaises(ControlError) as error:
+            plugins(self.root, command, owner=OWNER, authorize=authorize)
+        self.assertEqual(403, error.exception.status)
+        wait.assert_called_once()
+        authorize.assert_called_once()
+        write.assert_not_called()
+        self.assertFalse(paired_plugins.state(self.root))
+
+    def test_lookup_waiting_for_an_install_cannot_spend_quota_after_removal(self):
+        from v14.state_lock import StateDirectoryLock
+        self.enable('nasa-images')
+        path = self.root / 'data' / 'paired-plugins' / 'usage.json'
+        other = StateDirectoryLock(path.with_name('public-v1.json'))
+        other.acquire()
+        self.addCleanup(other.release)
+
+        def remove_during_wait(_):
+            other.release()
+            self.command('remove', 'nasa-images', owner=None)
+
+        request = {'name': 'images', 'arguments': QUERY, 'maxResults': 1, 'dailyLimit': 1}
+        with patch('desktop.gateway_plugins.sleep', side_effect=remove_during_wait) as wait, self.assertRaises(ControlError) as error:
+            self.command('run', 'nasa-images', data=request)
+        wait.assert_called_once()
+        self.assertEqual('plugin_disabled_or_changed', error.exception.code)
+        self.assertFalse(path.exists())
+        self.assertFalse(self.network)
+
     def test_disabled_install_is_owner_bound_and_local_takeover_ends_phone_management(self):
         with self.assertRaises(ExecutionBindingError):
             self.admit(CLOCK)

@@ -113,7 +113,7 @@ internal fun GatewayPluginMarket(
     live: Boolean,
     dismiss: () -> Unit
 ) {
-    GatewayPluginBrowser(profile.name, snapshot.offersInstallAndEnable, live, dismiss) {
+    GatewayPluginBrowser(profile.name, snapshot.offersInstallAndEnable, live, dismiss, model::onGatewayPluginOffer) {
         model.plugins(profile, snapshot, it)
     }
 }
@@ -271,10 +271,12 @@ internal fun GatewayPluginBrowser(
     instant: Boolean,
     live: Boolean,
     dismiss: () -> Unit,
+    onNewOffer: () -> Unit = {},
     exchange: suspend (GatewayPluginRequest?) -> GatewayPluginResponse
 ) {
     val scope = rememberCoroutineScope()
     val latestExchange by rememberUpdatedState(exchange)
+    val notifyOffer by rememberUpdatedState(onNewOffer)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var catalog by remember { mutableStateOf<GatewayPluginCatalog?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -292,8 +294,16 @@ internal fun GatewayPluginBrowser(
     var choosingDestination by remember { mutableStateOf(false) }
     var needsRead by remember { mutableStateOf(true) }
     var revision by remember { mutableLongStateOf(0L) }
+    // Reconcile a missing receipt against the next owner-checked listing. Never retain a run or its input.
+    var pendingChange by remember { mutableStateOf<GatewayPluginRequest?>(null) }
     val ready = live && !busy && !needsRead
-    fun accept(reply: GatewayPluginCatalog) {
+    fun accept(reply: GatewayPluginCatalog, syncRequested: Boolean = false) {
+        // A desktop offer can also arrive in an unrelated install receipt. Only
+        // install_enable has already requested a sync before delivering its reply.
+        if (!syncRequested && instant && reply != catalog) {
+            val offers = catalog?.plugins.orEmpty().filter { it.canLink }.mapTo(mutableSetOf()) { it.id }
+            if (reply.plugins.any { it.canLink && it.id !in offers }) notifyOffer()
+        }
         val previous = catalog?.plugins?.find { it.id == lastTool }
         val current = reply.plugins.find { it.id == lastTool }
         catalog = reply
@@ -311,6 +321,28 @@ internal fun GatewayPluginBrowser(
         } else if (previous?.state == "enabled" && previous != current) {
             input = current.example
         }
+        val change = pendingChange ?: return
+        pendingChange = null
+        if (change.action == "install_pack") {
+            val pack = reply.packs.singleOrNull { it.id == change.id }
+            val installed = reply.plugins.filter { it.state != "available" }.mapTo(mutableSetOf()) { it.id }
+            if (pack != null && installed.containsAll(pack.plugins)) {
+                expandedPack = pack.id
+                notice = "Pack installed. Choose a tool below. Disabled tools stay off."
+            } else {
+                notice = "The PC couldn’t confirm the complete pack. Review its tools before trying again."
+            }
+            return
+        }
+        val item = reply.plugins.singleOrNull { it.id == change.id }
+        notice = when {
+            item == null -> "This plugin is no longer in the PC catalog."
+            item.skipAutoInstall -> "Removed from this PC. Automatic sync won’t reinstall it."
+            item.state == "available" -> "${item.title} is not installed on this PC."
+            item.state == "enabled" -> "${item.title} is ready on this PC."
+            change.action == "install" && item.publicConnection -> "Installed. Open the plugin and choose Enable to use it."
+            else -> "${item.title} is installed and turned off on this PC."
+        }
     }
     fun submit(request: GatewayPluginRequest?) {
         if (!live || busy || request != null && needsRead) return
@@ -319,7 +351,11 @@ internal fun GatewayPluginBrowser(
         val localListing = (advanced || fields == null) && input == GATEWAY_LIST_OPERATIONS
         busy = true
         notice = null
-        if (request?.action == "run") result = null
+        if (request?.action == "run") {
+            result = null
+        } else if (request != null) {
+            pendingChange = request
+        }
         scope.launch {
             try {
                 val reply = latestExchange(request)
@@ -332,22 +368,7 @@ internal fun GatewayPluginBrowser(
                         result = output
                         if (fields == null && localListing) fields = output.legacyFields
                     }
-                    is GatewayPluginCatalog -> {
-                        accept(reply)
-                        if (request?.action == "install" || request?.action == "install_enable") {
-                            val item = reply.plugins.single { it.id == request.id }
-                            notice = when {
-                                item.state == "enabled" -> "${item.title} is ready on this PC."
-                                item.publicConnection -> "Installed. Open the plugin and choose Enable to use it."
-                                else -> "Already installed. Your previous choice to keep it off was preserved."
-                            }
-                        } else if (request?.action == "remove" && reply.plugins.any { it.id == request.id && it.skipAutoInstall }) {
-                            notice = "Removed from this PC. Automatic sync won’t reinstall it."
-                        } else if (request?.action == "install_pack") {
-                            expandedPack = request.id
-                            notice = "Pack installed. Choose a tool below. Disabled tools stay off."
-                        }
-                    }
+                    is GatewayPluginCatalog -> accept(reply, syncRequested = request?.action == "install_enable")
                 }
             } catch (error: Exception) {
                 // A transport timeout can cancel its child while the screen itself remains active.
@@ -356,6 +377,17 @@ internal fun GatewayPluginBrowser(
                 val failure = error as? GatewayPluginFailure
                 needsRead = failure?.requiresRefresh ?: true
                 notice = failure?.guidance ?: "Couldn’t confirm the result. Refresh to check the PC before trying again."
+                if (failure != null) pendingChange = null
+                if (request != null && pendingChange != null) {
+                    notice = "Checking the change on your PC…"
+                    // One read only. A manual refresh, reconnect or foreground read supersedes it.
+                    scope.launch {
+                        delay(1_500L)
+                        if (started == revision && needsRead && !busy && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                            submit(null)
+                        }
+                    }
+                }
             } finally {
                 busy = false
             }
@@ -367,12 +399,14 @@ internal fun GatewayPluginBrowser(
         needsRead = true
         if (!live) {
             revision++
+            notice = null
             return@LaunchedEffect
         }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // A reply started before reconnect may describe an earlier state of the PC.
             revision++
             needsRead = true
+            notice = null
             while (isActive) {
                 if (busy) {
                     delay(250L)
@@ -458,8 +492,10 @@ internal fun GatewayPluginBrowser(
                 }
                 if (busy || live && catalog == null && notice == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!live) Text("Reconnect your Gateway to use these tools.", color = MaterialTheme.colorScheme.error)
-                notice?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = if (needsRead) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                if (live) {
+                    notice?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = if (needsRead) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    }
                 }
                 if (choosingDestination && plugin != null) {
                     Text("Choose another enabled offline tool. Review your result before running it.")

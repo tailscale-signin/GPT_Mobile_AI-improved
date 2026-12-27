@@ -408,11 +408,16 @@ internal class GatewayControlViewModel @Inject constructor(
         confirmed(repository.connectionSettings(it, command))
     }
 
+    internal fun onGatewayPluginOffer() {
+        // Re-evaluate saved owner and profile grants. The catalog itself never grants access.
+        marketplace?.requestSync()
+    }
+
     suspend fun plugins(profile: PlatformV2, expected: GatewayControlSnapshot, request: GatewayPluginRequest?) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val current = settings.fetchPlatformV2s().single { it.uid == profile.uid && it.enabled && it.apiUrl == profile.apiUrl }
         check(repository.states.value[current.uid]?.writable == true)
         repository.plugins(current, expected, request).also {
-            if (request?.action == "install_enable") marketplace?.requestSync()
+            if (request?.action == "install_enable") onGatewayPluginOffer()
         }
     }
 

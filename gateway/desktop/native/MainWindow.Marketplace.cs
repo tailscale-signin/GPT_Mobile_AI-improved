@@ -11,7 +11,7 @@ public partial class MainWindow
 {
     private string? requestedPlugin;
     private Func<string, bool>? selectMarketplaceItem;
-    private Func<Task>? checkPluginChanges;
+    private Func<bool, Task>? checkPluginChanges;
     private readonly SemaphoreSlim pluginOperations = new(1, 1);
 
     private static string PluginGlyph(JsonObject item) => item.Text("category", item.Text("title")) switch
@@ -438,45 +438,59 @@ public partial class MainWindow
             _ when item.Flag("skip_auto_install") => "Removed", _ => "Available"
         };
 
-        void Filter()
+        void Filter(bool observingChanges = false)
         {
             if (rebuilding || catalog is null) return;
             rebuilding = true;
             var rows = catalog.Filter(packs, installed, category.SelectedIndex <= 0 ? "" : category.SelectedItem?.ToString() ?? "", query.Text);
             string? keep = preferred ?? ((list.SelectedItem as ListBoxItem)?.Tag as JsonObject).Text("id", "");
             preferred = null;
-            list.Items.Clear();
-            foreach (var entry in rows)
+            // A phone update should not reset list focus or scroll position when the same rows remain.
+            bool sameRows = rows.Length == list.Items.Count && rows.Select(entry => entry.Text("id"))
+                .SequenceEqual(list.Items.Cast<ListBoxItem>().Select(item => ((JsonObject)item.Tag).Text("id")));
+            if (!sameRows) list.Items.Clear();
+            for (int index = 0; index < rows.Length; index++)
             {
+                var entry = rows[index];
                 string summary = packs ? $"{catalog.Members(entry).Count(p => p.Text("state") != "available")} of {catalog.Members(entry).Length} installed"
                     : entry.Text("category") + "  ·  " + StateLabel(entry);
-                var item = new ListBoxItem { Tag = entry, Padding = new Thickness(10, 10, 8, 2),
-                    Content = WithIcon(PluginGlyph(entry), Ui.Column(Ui.Text(entry.Text("title"), 15, bold: true),
+                var item = sameRows ? (ListBoxItem)list.Items[index] : new ListBoxItem { Padding = new Thickness(10, 10, 8, 2) };
+                var label = entry.Text("title") + ", " + summary;
+                if (AutomationProperties.GetName(item) != label)
+                {
+                    item.Content = WithIcon(PluginGlyph(entry), Ui.Column(Ui.Text(entry.Text("title"), 15, bold: true),
                         Ui.Text(summary, 13, entry.Text("state") == "enabled" ? "PrimaryBrush" : "MutedBrush")),
-                        entry.Text("category") == "Public connections") };
-                AutomationProperties.SetName(item, entry.Text("title") + ", " + summary);
-                list.Items.Add(item);
+                        entry.Text("category") == "Public connections");
+                    AutomationProperties.SetName(item, label);
+                }
+                item.Tag = entry;
+                if (!sameRows) list.Items.Add(item);
                 if (entry.Text("id") == keep) list.SelectedItem = item;
             }
             if (list.SelectedIndex < 0 && rows.Length > 0) list.SelectedIndex = 0;
-            if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem);
+            if ((!observingChanges || !sameRows) && list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem);
             count.Text = $"{rows.Length} {(packs ? "packs" : "plugins")}   ·   {catalog.Installed} installed   ·   {catalog.Enabled} enabled";
             rebuilding = false;
             ShowDetail();
         }
 
-        void Apply(PluginCatalog current)
+        void Apply(PluginCatalog current, bool observingChanges = false)
         {
             session.Reconcile(current);
             string? selected = category.SelectedItem?.ToString();
             rebuilding = true;
             catalog = current;
-            category.ItemsSource = current.Plugins.Select(plugin => plugin.Text("category")).Distinct()
+            var labels = current.Plugins.Select(plugin => plugin.Text("category")).Distinct()
                 .OrderBy(label => label).Prepend("All categories").ToArray();
-            category.SelectedItem = selected;
-            if (category.SelectedIndex < 0) category.SelectedIndex = 0;
+            if (!category.Items.Cast<string>().SequenceEqual(labels))
+            {
+                category.ItemsSource = labels;
+                category.SelectedItem = selected;
+                if (category.SelectedIndex < 0) category.SelectedIndex = 0;
+            }
             rebuilding = false;
-            Filter();
+            Filter(observingChanges);
+            detail.IsEnabled = true;
         }
 
         async Task Load(string? action = null, string? id = null)
@@ -494,20 +508,18 @@ public partial class MainWindow
             };
             // A new page must observe the previous write even if its caller navigated away.
             await pluginOperations.WaitAsync();
-            try
+            var previous = catalog;
+            void ShowReceipt(JsonObject response, bool recovered)
             {
-                if (!Active()) return;
-                var previous = catalog;
-                var command = action is null ? new JsonObject() : new JsonObject { ["action"] = action, ["id"] = id };
-                var response = await Call("gateway-plugins", command);
-                if (!Active()) return;
                 var current = new PluginCatalog(response);
-                lastResponse = response;
                 if (id is not null && !installed) preferred = id;
                 Apply(current);
+                lastResponse = response;
                 if (action is not null && (id is null || previous is null || !current.Confirms(action, id, previous)))
                 {
-                    message.Text = "The installed state changed. Review the current status before continuing.";
+                    message.Text = recovered
+                        ? "Couldn’t confirm the change. Check the latest state below before trying again."
+                        : "The installed state changed. Review the current status before continuing.";
                     return;
                 }
                 message.Text = action switch
@@ -524,6 +536,14 @@ public partial class MainWindow
                     displayed.Text("id", "") == id)
                     Reveal(firstAction ?? readyControls);
             }
+            try
+            {
+                if (!Active()) return;
+                var command = action is null ? new JsonObject() : new JsonObject { ["action"] = action, ["id"] = id };
+                var response = await Call("gateway-plugins", command);
+                if (!Active()) return;
+                ShowReceipt(response, recovered: false);
+            }
             catch (Exception error)
             {
                 if (!Active()) return;
@@ -534,11 +554,8 @@ public partial class MainWindow
                     try
                     {
                         var read = await Call("gateway-plugins");
-                        var actual = new PluginCatalog(read);
                         if (!Active()) return;
-                        lastResponse = read;
-                        Apply(actual);
-                        message.Text += " Showing the latest installed state.";
+                        ShowReceipt(read, recovered: true);
                         return;
                     }
                     catch (Exception) { /* Keep Refresh available and discard stale controls. */ }
@@ -562,9 +579,9 @@ public partial class MainWindow
 
         // Phone changes are read-only observations. Never steal keyboard focus from an editor,
         // update a newer command from an old response, or replay a timed-out installation.
-        checkPluginChanges = async () =>
+        checkPluginChanges = async immediate =>
         {
-            if (!Active() || !IsActive || writing || observing || DateTime.UtcNow < nextCheck) return;
+            if (!Active() || writing || observing || (!immediate && (!IsActive || DateTime.UtcNow < nextCheck))) return;
             nextCheck = DateTime.UtcNow.AddSeconds(20);
             int stamp = revision;
             observing = true;
@@ -573,21 +590,20 @@ public partial class MainWindow
                 var response = await Call("gateway-plugins");
                 if (!Active() || writing || stamp != revision || JsonNode.DeepEquals(lastResponse, response)) return;
                 var current = new PluginCatalog(response);
-                if (detail.IsKeyboardFocusWithin || list.IsKeyboardFocusWithin || category.IsDropDownOpen)
-                {
-                    message.Text = "Plugins changed on another device. Refresh to show the latest state.";
-                    return;
-                }
+                var notice = catalog == null || lastResponse == null
+                    ? "Plugin status refreshed." : current.UpdateNotice(catalog);
+                Apply(current, observingChanges: true);
                 lastResponse = response;
-                Apply(current);
-                message.Text = "Updated from this Gateway.";
+                message.Text = notice;
             }
             catch (Exception)
             {
                 if (Active() && stamp == revision)
                 {
                     lastResponse = null;
-                    message.Text = "Couldn’t check for changes. Refresh to confirm the latest state.";
+                    detail.IsEnabled = false;
+                    nextCheck = DateTime.UtcNow.AddSeconds(5);
+                    message.Text = "Couldn’t verify plugin access. Checking again shortly.";
                 }
             }
             finally { observing = false; }

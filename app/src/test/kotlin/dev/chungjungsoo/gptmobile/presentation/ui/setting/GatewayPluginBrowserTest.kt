@@ -137,6 +137,170 @@ class GatewayPluginBrowserTest {
         compose.runOnIdle { assertEquals(listOf("install"), commands) }
     }
 
+    @Test fun lostInstallReceiptChecksThePcOnceWithoutReplayingTheChangeOrSendingAQuery() {
+        var reads = 0
+        var offers = 0
+        var plugin = public
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}, onNewOffer = { offers++ }) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        plugin = public.copy(state = "enabled", canLink = true)
+                        throw IOException("Reply interrupted")
+                    }
+                    reads++
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        val install = compose.onNodeWithTag("gateway_install_${public.id}")
+        install.performScrollTo().performClick()
+        install.assertIsNotEnabled()
+        compose.mainClock.advanceTimeBy(2_000L)
+        compose.onNodeWithText("Poly Haven is ready on this PC.").assertIsDisplayed()
+        compose.onNodeWithTag("gateway_open_${public.id}").performScrollTo().assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(4_000L)
+        compose.runOnIdle {
+            assertEquals(2, reads)
+            assertEquals(1, offers)
+            assertEquals(listOf("install_enable"), commands)
+        }
+    }
+
+    @Test fun desktopOffersWakeSyncOnceWithoutClaimingManualConnections() {
+        var offers = 0
+        var plugin = public.copy(state = "enabled")
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}, onNewOffer = { offers++ }) { request ->
+                    check(request == null)
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(0, offers)
+            plugin = plugin.copy(canLink = true)
+        }
+        val refresh = compose.onNodeWithContentDescription("Refresh plugins")
+        refresh.performClick()
+        refresh.performClick()
+        compose.runOnIdle {
+            assertEquals(1, offers)
+            plugin = plugin.copy(canLink = false, managedBy = "a".repeat(64))
+        }
+        refresh.performClick()
+        compose.runOnIdle { assertEquals(1, offers) }
+    }
+
+    @Test fun desktopOfferArrivingInAnOfflineInstallReceiptIsObservedOnce() {
+        var offers = 0
+        var installed = false
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}, onNewOffer = { offers++ }) { request ->
+                    if (request != null) {
+                        check(request.id == offline.id && request.action == "install")
+                        installed = true
+                    }
+                    val plugins = if (installed) {
+                        listOf(offline.copy(state = "enabled"), public.copy(state = "enabled", canLink = true))
+                    } else {
+                        listOf(offline, public)
+                    }
+                    GatewayPluginCatalog(1, plugins, emptyList())
+                }
+            }
+        }
+        compose.onNodeWithTag("gateway_install_${offline.id}").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, offers) }
+        compose.onNodeWithContentDescription("Refresh plugins").performClick()
+        compose.runOnIdle { assertEquals(1, offers) }
+    }
+
+    @Test fun failedPackReadbackStopsUntilRefreshAndOnlyConfirmsCompleteMembership() {
+        val second = offline.copy(id = "unique-lines", title = "Unique lines")
+        val pack = GatewayPluginPack("starter", "Quick start", "Everyday tools", listOf(offline.id, second.id))
+        var reads = 0
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        throw IOException("Reply interrupted")
+                    }
+                    reads++
+                    if (reads == 2) throw IOException("PC unavailable")
+                    val first = if (reads == 1) offline else offline.copy(state = "enabled")
+                    GatewayPluginCatalog(1, listOf(first, second), listOf(pack))
+                }
+            }
+        }
+        compose.onNodeWithText("Packs · 1").performClick()
+        compose.onNodeWithText("Install 2").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(5_000L)
+        compose.onNodeWithText("Install 2").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(2, reads) }
+        compose.onNodeWithContentDescription("Refresh plugins").performClick()
+        compose.onNodeWithText("The PC couldn’t confirm the complete pack. Review its tools before trying again.").assertIsDisplayed()
+        compose.onNodeWithText("Install 1").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("install_pack"), commands) }
+    }
+
+    @Test fun reconnectSupersedesPendingConfirmationAndHidesStaleReadyNotices() {
+        val live = mutableStateOf(true)
+        var plugin = offline
+        var reads = 0
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, live.value, {}) { request ->
+                    if (request != null) {
+                        commands += request.action
+                        throw IOException("Reply interrupted")
+                    }
+                    reads++
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        compose.onNodeWithTag("gateway_install_${offline.id}").performClick()
+        compose.runOnIdle { live.value = false }
+        compose.onNodeWithText("Reconnect your Gateway to use these tools.").assertIsDisplayed()
+        compose.runOnIdle {
+            plugin = offline.copy(state = "enabled")
+            live.value = true
+        }
+        compose.mainClock.advanceTimeBy(3_000L)
+        val ready = compose.onNodeWithText("Word counter is ready on this PC.")
+        ready.assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(2, reads)
+            assertEquals(listOf("install"), commands)
+            live.value = false
+        }
+        ready.assertDoesNotExist()
+    }
+
+    @Test fun claimingAnOfferedConnectionClearsThePriorOwnersUnsubmittedQuery() {
+        var plugin = public.copy(state = "enabled", canLink = true, quickSearch = GatewayCatalogSearch("assets", "query", 100))
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request != null) commands += request.action
+                    GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performClick()
+        compose.onNodeWithTag("gateway_public_query").performScrollTo().performTextReplacement("unfinished query")
+        compose.runOnIdle { plugin = plugin.copy(canLink = false, managedBy = "b".repeat(64), reviewed = listOf("assets")) }
+        compose.onNodeWithContentDescription("Refresh plugins").performClick()
+        compose.onNodeWithText("unfinished query").assertDoesNotExist()
+        compose.onNodeWithText("Search provider").assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(commands.isEmpty()) }
+    }
+
     @Test fun manualRemovalRemainsVisibleAndCanBeExplicitlyRestored() {
         var plugin = public.copy(state = "enabled", managedBy = "b".repeat(64))
         compose.setContent {

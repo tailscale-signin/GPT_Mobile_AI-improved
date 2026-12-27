@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import struct
 import sys
 import tempfile
@@ -518,6 +519,75 @@ class StudioTest(unittest.TestCase):
             client.post(JOB + '/cancel')
             self.wait(client, 'cancelled')
             self.assertEqual(client.get(FILE).status_code, 404)
+        self.assertEqual(len(self.backend.posts), 1)
+        self.assertEqual(self.backend.cancelled, ['/api/jobs/' + self.backend.posts[0]['prompt_id'] + '/cancel'])
+
+    def test_disk_full_during_render_receipt_pauses_and_recovers_without_replay(self):
+        started, release, blocked, restored = (threading.Event() for _ in range(4))
+        render, save = self.render, MeshJobs._save
+        body = dict(id=UID, operation='render', input=base64.b64encode(model()).decode())
+        next_id = str(uuid.uuid4())
+
+        def held_render(*args):
+            started.set()
+            self.assertTrue(release.wait(5))
+            return render(*args)
+
+        def disk_full(service, job, data=None):
+            if job['id'] == UID and job['status'] in ('completed', 'failed') and not restored.is_set():
+                if job['status'] == 'failed':
+                    blocked.set()
+                raise sqlite3.OperationalError('private database path')
+            save(service, job, data)
+
+        self.render = held_render
+        with patch.object(MeshJobs, '_save', disk_full), self.client() as client:
+            client.post(JOBS, json=body).raise_for_status()
+            self.assertTrue(started.wait(5))
+            client.post(JOBS, json=dict(body, id=next_id)).raise_for_status()
+            release.set()
+            self.assertTrue(blocked.wait(5))
+            paused = client.get(JOB).json()
+            self.assertIn('queue paused', paused['message'])
+            self.assertEqual(paused['artifacts'], [])
+            self.assertEqual(client.get(JOB + '/artifacts/preview.png').status_code, 404)
+            self.assertEqual(client.post(JOBS, json=body).json(), paused)
+            self.assertEqual(client.get(JOBS, headers=OTHER).json(), {'jobs': []})
+            denied = client.post(JOBS, json=dict(body, id=str(uuid.uuid4())))
+            self.assertEqual(denied.status_code, 503)
+            self.assertEqual(denied.json()['error']['code'], 'MESH_STORAGE_UNAVAILABLE')
+            self.assertEqual(len(self.rendered), 1)
+            restored.set()
+            failed = self.wait(client, 'failed')
+            self.assertIn('Check free space', failed['message'])
+            self.assertNotIn('private database path', str(failed))
+            self.assertEqual(failed['artifacts'], [])
+            self.wait(client, path=JOBS + '/' + next_id)
+        with self.client() as client:
+            self.assertEqual(client.post(JOBS, json=body).json(), failed)
+            self.assertEqual(client.get(JOBS + '/' + next_id + '/artifacts/preview.png').content, png())
+        self.assertEqual(len(self.rendered), 2)
+
+    def test_disk_full_during_cancel_retries_only_the_receipt(self):
+        self.backend.hold = True
+        blocked, restored = threading.Event(), threading.Event()
+        save = MeshJobs._save
+
+        def disk_full(service, job, data=None):
+            if job['status'] == 'cancelled' and not restored.is_set():
+                blocked.set()
+                raise sqlite3.OperationalError('database or disk is full')
+            save(service, job, data)
+
+        with patch.object(MeshJobs, '_save', disk_full), self.client() as client:
+            client.post(JOBS, json=dict(id=UID, operation='smoke')).raise_for_status()
+            self.assertTrue(self.backend.started.wait(5))
+            client.post(JOB + '/cancel').raise_for_status()
+            self.assertTrue(blocked.wait(5))
+            self.assertIn('queue paused', client.get(JOB).json()['message'])
+            restored.set()
+            self.assertEqual(self.wait(client, 'cancelled')['artifacts'], [])
+            self.assertFalse(client.get(ROOT + '/models').json()['qualified'])
         self.assertEqual(len(self.backend.posts), 1)
         self.assertEqual(self.backend.cancelled, ['/api/jobs/' + self.backend.posts[0]['prompt_id'] + '/cancel'])
 

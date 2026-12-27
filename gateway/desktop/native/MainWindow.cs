@@ -83,6 +83,10 @@ public partial class MainWindow : Window
         pageScroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 8, 12, 0) };
         Content = BuildShell();
+        Activated += (_, _) =>
+        {
+            if (!captureMode && checkPluginChanges is { } check) Run(() => check(true));
+        };
         Loaded += async (_, _) =>
         {
             string initialView = Arg(args, "--view") ?? "Overview";
@@ -204,7 +208,7 @@ public partial class MainWindow : Window
             catch { snapshot["fresh"] = false; snapshot["managerFresh"] = false; }
             RefreshUpdateCard();
             if (selectedPage == "AI center") RefreshAiCenter();
-            if (checkPluginChanges is not null && !captureMode) Run(checkPluginChanges);
+            if (checkPluginChanges is { } check && !captureMode) Run(() => check(false));
             if (!captureMode && nearbyPanel is { IsLoaded: true } panel && DateTime.UtcNow >= nextNearbyCheck &&
                 !nearbyBusy && Mouse.LeftButton != MouseButtonState.Pressed)
                 Run(() => RefreshNearbyRequests(panel));
@@ -431,6 +435,17 @@ public partial class MainWindow : Window
         await SettleSmokeReads();
         if (selectMarketplaceItem?.Invoke("word-count") != true)
             throw new InvalidOperationException("Reopened catalog lost the installed tool.");
+        // Change the installation separately, as a paired phone would, with the input focused.
+        // The polling path must revoke the editor without requiring a manual refresh.
+        var liveInput = await Reach<TextBox>("Plugin input");
+        liveInput.Text = "Discard when disabled";
+        liveInput.Focus();
+        await Call("gateway-plugins", new JsonObject { ["action"] = "disable", ["id"] = "word-count" });
+        var check = checkPluginChanges ?? throw new InvalidOperationException("Marketplace refresh is not connected.");
+        await check(true);
+        await Reach<Button>("Enable · Word counter");
+        if (Ui.Descendants<TextBox>(pageScroll).Contains(liveInput))
+            throw new InvalidOperationException("A disabled plugin retained its input.");
         await ActivateButton("Remove · Word counter");
         var catalog = new PluginCatalog(await Call("gateway-plugins"));
         if (catalog.Plugins.Single(p => p.Text("id") == "word-count").Text("state") != "available")

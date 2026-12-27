@@ -24,6 +24,7 @@ from v14.state_lock import PhysicalStateCall
 
 RETAIN = 24 * 3600
 MAX_AGE = 1800
+STORAGE_PAUSED = '3D queue paused. Check free space and Gateway storage on the PC. Updates will resume automatically.'
 PUBLIC = ('id', 'operation', 'status', 'progress', 'message', 'artifacts', 'metadata',
           'created', 'expires', 'device', 'freeVramMiB', 'vramUsedMiB')
 
@@ -72,6 +73,7 @@ class MeshJobs:
         self.scheduler = install_scheduler(runtime)
         self.lock = threading.Condition(threading.RLock())
         self.closing = False
+        self.storage_paused = False
         self.jobs = {}
         path = self.path(runtime)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -160,9 +162,11 @@ class MeshJobs:
             if job['status'] in TERMINAL and time.time() >= job['expires']:
                 self._drop(key)
 
-    @staticmethod
-    def _report(job):
-        return {k: job[k] for k in PUBLIC if k in job}
+    def _report(self, job):
+        report = {k: job[k] for k in PUBLIC if k in job}
+        if self.storage_paused and job['status'] not in TERMINAL:
+            report['message'] = STORAGE_PAUSED
+        return report
 
     def submit(self, owner, body):
         op, options, source = parse_job(body)
@@ -177,6 +181,7 @@ class MeshJobs:
                 if previous:
                     require(previous['digest'] == digest, 'This ID belongs to a different 3D request.', 409, 'MESH_JOB_CONFLICT')
                     return self._report(previous)
+                require(not self.storage_paused, STORAGE_PAUSED, 503, 'MESH_STORAGE_UNAVAILABLE')
             port = local_port()
             try:
                 with closing(self.adapter(port)) as client:
@@ -191,6 +196,7 @@ class MeshJobs:
                 require(previous['digest'] == digest, 'This ID belongs to a different 3D request.', 409, 'MESH_JOB_CONFLICT')
                 return self._report(previous)
             require(not self.closing and self.thread.is_alive() and self.authorized(owner), 'Check Gateway and reconnect.', 403)
+            require(not self.storage_paused, STORAGE_PAUSED, 503, 'MESH_STORAGE_UNAVAILABLE')
             active = [job for job in self.jobs.values() if job['status'] not in TERMINAL]
             require(len(active) < 6 and sum(job['owner'] == owner for job in active) < 3,
                     '3D queue is full. Wait for a job to finish.', 429, 'MESH_QUEUE_FULL')
@@ -250,12 +256,27 @@ class MeshJobs:
             self._save(state, data)
             job.update(state)
 
+    def _journal_or_wait(self, write):
+        """Worker holds the condition. Retry only cleanup and terminal metadata, never a renderer or its output."""
+        delay = 1
+        while True:
+            try:
+                write()
+                self.storage_paused = False
+                return True
+            except sqlite3.Error:
+                self.storage_paused = True
+            # Release the lock for reads, cancellation and shutdown. Only shutdown
+            # may cut the wait short, even when clients repeatedly reconnect.
+            if self.lock.wait_for(lambda: self.closing, timeout=delay):
+                return False
+            delay = min(30, delay * 2)
+
     def _worker(self):
         while True:
             with self.lock:
-                if self.closing:
+                if self.closing or not self._journal_or_wait(self._purge):
                     return
-                self._purge()
                 job = next((j for j in self.jobs.values() if j['status'] not in TERMINAL), None)
                 if not job:
                     self.lock.wait(30)
@@ -274,6 +295,8 @@ class MeshJobs:
                 message = 'The GPU is busy. Wait for active models to finish.'
             except httpx.HTTPError:
                 message = OFFLINE
+            except sqlite3.Error:
+                message = 'Could not save the 3D job. Check free space and Gateway storage on the PC before starting a new job.'
             except Exception:
                 message = 'Could not complete this 3D job. Check local memory, software and storage.'
             state = 'failed'
@@ -288,7 +311,9 @@ class MeshJobs:
                     detail = '' if job['cancelled'] else message + ' '
                     message = detail + 'Check the local ComfyUI queue. Stopping this specific job could not be confirmed.'
                     state = 'failed_cancel'
-            self._finish(job, state, message)
+            with self.lock:
+                if not self._journal_or_wait(lambda: self._finish(job, state, message)):
+                    return
 
     def _process(self, job):
         generate = job['operation'] in ('generate', 'smoke')

@@ -11,10 +11,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 from desktop.configuration import atomic_json
 from desktop.control_store import ControlError, retained_device_grant
+from desktop.gateway_plugins import acquire_plugin_lock
 from v14 import paired_catalog, paired_mcp
 from v14.academic import _PinnedHTTPS
 from v14.execution_binding import ExecutionBindingError
-from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
+from v14.state_lock import StateDirectoryAlreadyOwned
 
 PROVIDERS = {**paired_catalog.PROVIDERS, **paired_mcp.PROVIDERS}
 PREFIX = 'paired.'
@@ -75,9 +76,9 @@ def state(root, command=None, *, owner=None, authorize=None):
     path = folder / 'public-v1.json'
     lock = None
     try:
-        if any(f.is_symlink() for f in (folder.parent, folder, path, folder / '.gateway-v14.lock')):
-            raise ValueError
         if not command:
+            if any(f.is_symlink() for f in (folder.parent, folder, path, folder / '.gateway-v14.lock')):
+                raise ValueError
             return _read(path)
         action = command.get('action')
         provider = command['id'][len(PREFIX):]
@@ -85,8 +86,7 @@ def state(root, command=None, *, owner=None, authorize=None):
                 set(command) - {'id', 'action', 'managed_by'}):
             raise ControlError('invalid_plugin_command')
         managed = _manager(command, owner)
-        lock = StateDirectoryLock(path)
-        lock.acquire()
+        lock = acquire_plugin_lock(path)
         rows = _read(path)
         if authorize:
             authorize()
@@ -232,8 +232,7 @@ def exchange(method, url, headers=None, body=None, *, check, provider):
 def _invoke(provider, name, arguments, check, *, describe=False, expected=None, quota=None):
     def send(*args, **kwargs):
         if quota:
-            check()
-            _reserve(quota[0], provider, quota[1])
+            _reserve(quota[0], provider, quota[1], check)
         return exchange(*args, **kwargs, provider=provider, check=check)
     check()
     try:
@@ -399,16 +398,16 @@ def paired_definitions(runtime, principal, installation, grants):
     return definitions, bindings
 
 
-def _reserve(root, provider, limit):
+def _reserve(root, provider, limit, check):
     """Each PC keeps a local daily ceiling. No prompts, result content or credentials go on disk."""
     from datetime import datetime, timezone
     folder = Path(root) / 'data' / 'paired-plugins'
     path = folder / 'usage.json'
-    lock = StateDirectoryLock(path)
+    lock = None
     try:
-        if any(p.is_symlink() for p in (folder, path, folder / '.gateway-v14.lock')):
-            _denied()
-        lock.acquire()
+        lock = acquire_plugin_lock(path)
+        # A removal or revocation could have landed while waiting for this ledger.
+        check()
         used = {}
         if path.exists():
             if path.stat().st_size > 16384:
@@ -425,12 +424,13 @@ def _reserve(root, provider, limit):
             raise ExecutionBindingError('PLUGIN_DAILY_LIMIT', 'This Gateway plugin has reached its daily limit.', 429)
         used[provider] = [today, count + 1]
         atomic_json(path, used, retry_windows_sharing=True)
-    except ExecutionBindingError:
+    except (ExecutionBindingError, InterruptedError):
         raise
     except (OSError, StateDirectoryAlreadyOwned, ValueError, RecursionError):
         _denied()
     finally:
-        lock.release()
+        if lock is not None:
+            lock.release()
 
 
 def _limit(result, maximum):

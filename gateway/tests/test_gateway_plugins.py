@@ -185,6 +185,46 @@ class GatewayPluginTests(unittest.TestCase):
             self.assertEqual(503, error.exception.status)
             self.assertEqual(invalid, path.read_text(encoding='utf-8'))
 
+    def test_pack_waits_for_another_device_and_uses_the_newly_disabled_state(self):
+        from desktop.configuration import atomic_json
+        from v14.state_lock import StateDirectoryLock
+        path = self.root / 'data' / 'plugins' / 'installed.json'
+        self.call('install', 'word-count')
+        other = StateDirectoryLock(path)
+        other.acquire()
+        self.addCleanup(other.release)
+
+        def finish_disable(_):
+            # The other device commits its change after the first lock attempt.
+            atomic_json(path, {'version': 1, 'installed': {'word-count': False}})
+            other.release()
+
+        with patch('desktop.gateway_plugins.sleep', side_effect=finish_disable) as wait, \
+                patch('desktop.gateway_plugins.atomic_json', wraps=atomic_json) as write:
+            response = self.call('install_pack', 'starter')
+        wait.assert_called_once()
+        write.assert_called_once()
+        self.assertEqual(response, plugins(self.root, {}))
+        states = {row['id']: row['state'] for row in response['plugins']}
+        starter = next(pack for pack in response['packs'] if pack['id'] == 'starter')
+        for key in starter['plugins']:
+            self.assertEqual('disabled' if key == 'word-count' else 'enabled', states[key])
+
+    def test_lost_confirmation_never_replays_a_completed_install(self):
+        from desktop.configuration import atomic_json
+
+        def lose_reply(*args, **kwargs):
+            atomic_json(*args, **kwargs)
+            raise OSError('lost confirmation')
+
+        with patch('desktop.gateway_plugins.atomic_json', side_effect=lose_reply) as write:
+            with self.assertRaises(ControlError) as error:
+                self.call('install_pack', 'starter')
+            self.assertEqual(503, error.exception.status)
+            write.assert_called_once()
+        state = next(row for row in plugins(self.root, {})['plugins'] if row['id'] == 'word-count')
+        self.assertEqual('enabled', state['state'])
+
     def test_unreadable_public_ledger_does_not_silently_commit_offline_install(self):
         self.call('install', 'word-count')
         path = self.root / 'data' / 'plugins' / 'installed.json'

@@ -64,6 +64,8 @@ void CheckPhoneAndMarketplace()
     var refreshed = listing.DeepClone().AsObject();
     refreshed["plugins"]![1]!["state"] = "enabled";
     var current = new PluginCatalog(refreshed);
+    Check(current.UpdateNotice(plugins) == "Contrast ratio · Ready on this PC", "Phone enablement identifies the newly ready tool");
+    Check(plugins.UpdateNotice(current) == "Contrast ratio · Disabled on this PC", "Phone disablement identifies the tool to stop using");
     session.Reconcile(current);
     Check(session.Restore(current.Plugins.Single(row => row.Text("id") == "word-count")) == ("one two", "Words: 2"),
         "Unrelated install does not discard a result");
@@ -154,7 +156,11 @@ void CheckPhoneAndMarketplace()
     var before = listing.DeepClone().AsObject();
     before.Array("plugins").Add(shared);
     var previous = new PluginCatalog(before.DeepClone().AsObject());
+    Check(!previous.Confirms("remove", "paired.earth", previous),
+        "A missing connection alone cannot promise that automatic sync will leave it removed");
     shared["skip_auto_install"] = true;
+    Check(new PluginCatalog(before).Confirms("remove", "paired.earth", previous),
+        "Readback verifies a manual removal after losing an acknowledgement");
     Check(new PluginCatalog(before).Destinations("Earth").Single().Status.Contains("Removed"), "Explicit reinstall after removal");
     shared["can_link"] = true;
     MustReject(() => new PluginCatalog(before), "Removed provider cannot simultaneously offer linking");

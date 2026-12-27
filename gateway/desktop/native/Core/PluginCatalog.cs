@@ -43,6 +43,23 @@ public sealed class PluginCatalog
 
     public int Enabled => Plugins.Count(plugin => plugin.Text("state") == "enabled");
 
+    // Don't infer which device made a change or disclose its management key.
+    public string UpdateNotice(PluginCatalog previous)
+    {
+        var changed = Plugins.Where(item => previous.byId.TryGetValue(item.Text("id"), out var old) &&
+            item.Text("state") != old.Text("state")).ToArray();
+        if (changed.Length == 0) return "Plugin details updated on this PC.";
+        if (changed.Length > 1) return $"{changed.Length} plugins changed on this PC.";
+        var plugin = changed[0];
+        var state = plugin.Text("state") switch
+        {
+            "enabled" => "Ready on this PC",
+            "disabled" => "Disabled on this PC",
+            _ => "Removed from this PC"
+        };
+        return $"{plugin.Text("title")} · {state}";
+    }
+
     // Lookup only returns navigation destinations. Never infer a command from search text.
     public IEnumerable<(string Label, string Route, string Id, string Status)> Destinations(string query)
     {
@@ -113,7 +130,8 @@ public sealed class PluginCatalog
             "install_enable" => entry.Text("state") == "enabled" && entry.Flag("can_link") && entry["managed_by"] is null,
             "enable" => entry.Text("state") == "enabled",
             "disable" => entry.Text("state") == "disabled",
-            "remove" => entry.Text("state") == "available",
+            "remove" => entry.Text("state") == "available" &&
+                (!id.StartsWith("paired.", StringComparison.Ordinal) || entry.Flag("skip_auto_install")),
             _ => false
         };
     }

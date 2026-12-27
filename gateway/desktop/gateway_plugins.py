@@ -7,6 +7,7 @@ Desktop processes and both phone transports share the same transaction lock.
 from pathlib import Path
 import json
 import re
+from time import sleep
 
 from desktop.configuration import atomic_json
 from desktop.control_store import ControlError
@@ -15,6 +16,26 @@ from v14.state_lock import StateDirectoryAlreadyOwned, StateDirectoryLock
 
 MAX_INPUT = 16_384
 MAX_OUTPUT = 65_536
+
+
+def acquire_plugin_lock(path):
+    """Wait briefly for a simultaneous PC or phone action, before reading any state."""
+    folder = path.parent
+    # Only retry acquiring ownership. Never replay authorization, a write or a tool call.
+    # The 315 ms budget also covers a brief Windows rename conflict in another writer.
+    for delay in (0, .005, .01, .02, .04, .08, .16):
+        if delay:
+            sleep(delay)
+        # Recheck after waiting. A path may have changed since the previous attempt.
+        if any(entry.is_symlink() for entry in (folder.parent, folder, path, folder / '.gateway-v14.lock')):
+            raise ValueError
+        lock = StateDirectoryLock(path)
+        try:
+            lock.acquire()
+            return lock
+        except StateDirectoryAlreadyOwned:
+            continue
+    raise StateDirectoryAlreadyOwned('Plugin state is in use')
 
 
 def _read(path):
@@ -98,12 +119,7 @@ def plugins(root, command, *, owner=None, authorize=None):
     path = folder / 'installed.json'
     lock = None
     try:
-        # The lock resolves its target before opening its sibling lock file.
-        # Reject redirected state before even creating that lock.
-        if any(entry.is_symlink() for entry in (folder.parent, folder, path, folder / '.gateway-v14.lock')):
-            raise ValueError
-        lock = StateDirectoryLock(path)
-        lock.acquire()
+        lock = acquire_plugin_lock(path)
         installed = _read(path)
         if paired:
             # Acquire the catalog lock before committing, so contention

@@ -265,6 +265,15 @@ class ComposerEffortControlsTest {
         compose.runOnIdle { assertTrue(fixture.selections.isEmpty()) }
     }
 
+    @Test fun keyboardPopupFocusesTheSliderAfterThePanelIsMeasured() {
+        val fixture = mount(ultraEnabled = true)
+        compose.onNodeWithTag("chat_message_input").performClick().assertIsFocused()
+        compose.runOnIdle { assertTrue(fixture.inputMode.requestInputMode(InputMode.Keyboard)) }
+        compose.onNodeWithTag("chat_intelligence_effort").performSemanticsAction(SemanticsActions.OnClick) { it() }
+        compose.onNodeWithTag("chat_intelligence_slider").assertIsDisplayed().assertIsFocused()
+        compose.runOnIdle { assertTrue(fixture.selections.isEmpty()) }
+    }
+
     @Test fun clickingTheChipCoversTheActualMultilineComposerWithoutMovingIt() {
         val fixture = mount("First draft line\nSecond draft line\nThird draft line")
         compose.onNodeWithTag("chat_message_input").performClick().assertIsFocused()

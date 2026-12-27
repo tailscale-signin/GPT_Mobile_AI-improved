@@ -273,9 +273,6 @@ private fun VisualIntelligenceSlider(
     }
     val sliderLabel = stringResource(R.string.composer_intelligence_title)
     val sliderFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(keyboardInput) {
-        if (keyboardInput) sliderFocus.requestFocus()
-    }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         // Reserve space above the track for the glints. At large font scales keep the active
         // title and full hit target rather than clipping six captions in a one-line composer.
@@ -298,6 +295,11 @@ private fun VisualIntelligenceSlider(
                     .testTag("chat_intelligence_slider")
                     .semantics { contentDescription = sliderLabel }
             )
+            // BoxWithConstraints attaches its children at measure time. Request focus in
+            // that same composition so a hardware keyboard cannot outrun the target.
+            LaunchedEffect(keyboardInput) {
+                if (keyboardInput) sliderFocus.requestFocus()
+            }
             if (showStops) {
                 IntelligenceSliderLabels(effort, colors.surface, enabled, motionEnabled, "chat_effort_setting_", select, compact)
             }

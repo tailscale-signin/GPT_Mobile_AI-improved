@@ -20,9 +20,13 @@ import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import dev.chungjungsoo.gptmobile.data.conversation.editSelection
 import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -103,6 +107,7 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
         set(value) {
             if (value) {
                 if (readOnly || overlay?.color != null) return
+                cancelJump()
                 overlay?.focusEditor(this)
             } else {
                 overlay?.releaseEditor(this)
@@ -132,42 +137,68 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
         val deferred = marks.filterNot(known::contains).map { HighlightEntry(it, otherPassage(it)) }
         val entries = (rendered + deferred).sortedBy { it.mark.block }
         if (entries.isEmpty()) return
+        cancelJump()
         overlay?.focusEditor(null)
         sheet = HighlightRequest(entries, marks, entries.indexOfFirst { it.mark == mark }.coerceAtLeast(0), showList)
     }
 
-    suspend fun jump(targets: List<ResponseMark>): Boolean {
-        if (targets.isEmpty()) return false
+    fun dismiss(request: HighlightRequest): Boolean {
+        if (sheet !== request) return false
+        sheet = null
+        return true
+    }
+
+    private var activeJump: Job? = null
+
+    fun cancelJump() {
+        activeJump?.cancel()
+    }
+
+    suspend fun jump(targets: List<ResponseMark>): Boolean = coroutineScope {
+        if (targets.isEmpty()) return@coroutineScope false
+        // Cancel just the previous navigation, never the reader's composition scope.
+        val request = coroutineContext.job
+        val previous = activeJump
+        activeJump = request
+        previous?.cancel()
+        try {
+            requestedMarks = targets
+            revealTargets(targets)
+        } finally {
+            // The old coroutine may finish after its replacement has requested a block.
+            if (activeJump === request) {
+                activeJump = null
+                requestedMarks = emptyList()
+                requestedBlock = null
+            }
+        }
+    }
+
+    private suspend fun revealTargets(targets: List<ResponseMark>): Boolean {
         val sections = targets.map { it.block }.distinct().sorted()
         fun matchingPage(section: Int?) =
             pages.sortedBy { it.placement?.origin?.y ?: Float.MAX_VALUE }.firstNotNullOfOrNull { page ->
                 if (page.placement == null) return@firstNotNullOfOrNull null
                 page.fragments.firstOrNull { it.mark in targets && (section == null || it.mark.block == section) }?.let { page to it }
             }
-        return try {
-            requestedMarks = targets
-            // One bounded wait for the entire jump. An obsolete first mark must
-            // not hide a later passage of the same colour in another section.
-            withTimeoutOrNull(5_000L) {
-                // Share the deadline across stale hints, leaving time for the final
-                // layout and bringIntoView. A single target can use the full timeout.
-                val perSection = minOf(1_500L, 4_000L / sections.size)
-                for ((index, section) in sections.withIndex()) {
-                    val block = section.takeIf { it >= 0 }
-                    requestedBlock = block
-                    val wait = if (index == sections.lastIndex) 5_000L else perSection
-                    val (page, fragment) = withTimeoutOrNull(wait) {
-                        snapshotFlow { matchingPage(block) }.first { it != null }
-                    } ?: matchingPage(null) ?: continue
-                    page.reveal(fragment.mark)
-                    return@withTimeoutOrNull true
-                }
-                false
-            } ?: false
-        } finally {
-            requestedMarks = emptyList()
-            requestedBlock = null
-        }
+        // One bounded wait for the entire jump. An obsolete first mark must
+        // not hide a later passage of the same colour in another section.
+        return withTimeoutOrNull(5_000L) {
+            // Share the deadline across stale hints, leaving time for the final
+            // layout and bringIntoView. A single target can use the full timeout.
+            val perSection = minOf(1_500L, 4_000L / sections.size)
+            for ((index, section) in sections.withIndex()) {
+                val block = section.takeIf { it >= 0 }
+                requestedBlock = block
+                val wait = if (index == sections.lastIndex) 5_000L else perSection
+                val (page, fragment) = withTimeoutOrNull(wait) {
+                    snapshotFlow { matchingPage(block) }.first { it != null }
+                } ?: matchingPage(null) ?: continue
+                page.reveal(fragment.mark)
+                return@withTimeoutOrNull true
+            }
+            false
+        } ?: false
     }
 
     fun create(selection: HighlightSelection) {
@@ -236,6 +267,7 @@ internal fun rememberResponseHighlights(
                 } while (state.saving || version != store.changes.value)
                 if (state.store == null) state.editing = startHighlight && initialColor == null && !readOnly
                 if (state.marks != loaded) {
+                    state.cancelJump()
                     state.sheet = null
                     if (loaded.none { it.color == overlay?.color }) overlay?.revoke(state.owner)
                 }
@@ -247,6 +279,7 @@ internal fun rememberResponseHighlights(
         } catch (_: Exception) {
             // A deleted or newly private chat revokes every open store.
             undoScope.cancel()
+            state.cancelJump()
             state.store = null
             state.sheet = null
             state.editing = false
@@ -260,7 +293,7 @@ internal fun rememberResponseHighlights(
         LaunchedEffect(state, initialColor) {
             snapshotFlow { state.store != null || state.error != null }.first { it }
             val opening = state.marks.filter { it.color == initialColor }
-            if (opening.isEmpty()) return@LaunchedEffect
+            if (opening.isEmpty() || state.editing || state.sheet != null || overlay?.color != null) return@LaunchedEffect
             // A saved response can lose its layout after an edit or a renderer
             // change. Never leave a reader dimmed with no matching passage.
             val found = state.jump(opening)
@@ -289,6 +322,7 @@ internal fun rememberResponseHighlights(
             finishIfCurrent()
             return
         }
+        state.cancelJump()
         state.saving = true
         scope.launch {
             try {
@@ -332,7 +366,7 @@ internal fun rememberResponseHighlights(
 
 @Composable
 internal fun HighlightSheetForReply(state: ResponseHighlights) {
-    val scope = rememberCoroutineScope()
+    val scope = key(state) { rememberCoroutineScope() }
     val feedback = LocalHighlightIsolation.current?.feedback
     val context = LocalContext.current.applicationContext
     val request = state.sheet ?: return
@@ -342,17 +376,17 @@ internal fun HighlightSheetForReply(state: ResponseHighlights) {
         initialIndex = request.index,
         isNew = request.selection != null,
         showList = request.list,
-        onDismiss = { state.sheet = null },
+        onDismiss = { state.dismiss(request) },
         onSave = { edits, erased ->
-            if (state.sheet === request) {
-                state.sheet = null
-                if (state.marks == request.before) state.commit(request.saved(edits, erased), erased.size)
+            if (state.dismiss(request) && state.marks == request.before) {
+                state.commit(request.saved(edits, erased), erased.size)
             }
         },
         onJump = { mark ->
-            state.sheet = null
-            scope.launch {
-                if (!state.jump(listOf(mark))) feedback?.showSnackbar(context.getString(R.string.highlight_scroll_to_find))
+            if (state.dismiss(request) && state.marks == request.before) {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    if (!state.jump(listOf(mark))) feedback?.showSnackbar(context.getString(R.string.highlight_scroll_to_find))
+                }
             }
         }
     )

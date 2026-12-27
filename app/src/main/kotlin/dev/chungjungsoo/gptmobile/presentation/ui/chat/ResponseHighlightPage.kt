@@ -201,6 +201,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
             open(color)
         } else {
             val host = overlay ?: return false
+            state.cancelJump()
             host.enter(color, state.owner)
         }
         return true

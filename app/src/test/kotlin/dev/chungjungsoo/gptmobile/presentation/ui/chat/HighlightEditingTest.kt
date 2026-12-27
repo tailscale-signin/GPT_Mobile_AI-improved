@@ -129,6 +129,63 @@ class HighlightEditingTest {
         assertEquals(before, store.load())
     }
 
+    @Test fun aLaterJumpKeepsItsSectionAndDeadlineWhenTheFirstRequestIsCancelled() = runTest {
+        val state = ResponseHighlights(false)
+        val firstTarget = first.copy(block = 1)
+        val nextTarget = blue.copy(block = 4)
+        val old = async { state.jump(listOf(firstTarget, first.copy(block = 2))) }
+        delay(1_000)
+        assertEquals(1, state.requestedBlock)
+        val current = async { state.jump(listOf(nextTarget)) }
+        // The first jump would have advanced to section 2 and then cleared the second request.
+        delay(4_100)
+        assertTrue(old.isCancelled)
+        assertTrue(current.isActive)
+        assertEquals(4, state.requestedBlock)
+        assertEquals(listOf(nextTarget), state.requestedMarks)
+        assertFalse(current.await())
+        assertNull(state.requestedBlock)
+        assertTrue(state.requestedMarks.isEmpty())
+    }
+
+    @Test fun editingOrOpeningTheListCancelsOnlyThisReplysPendingJump() = runTest {
+        val state = ResponseHighlights(false).apply { marks = original }
+        val other = ResponseHighlights(false)
+        val independent = async { other.jump(listOf(second)) }
+        val opening = async { state.jump(listOf(first)) }
+        delay(1)
+        state.editing = true
+        opening.join()
+        assertTrue(opening.isCancelled)
+        assertTrue(state.requestedMarks.isEmpty())
+        state.editing = false
+        val pending = async { state.jump(listOf(blue)) }
+        delay(1)
+        state.open(showList = true)
+        pending.join()
+        assertTrue(pending.isCancelled)
+        assertTrue(checkNotNull(state.sheet).list)
+        assertTrue(state.requestedMarks.isEmpty())
+        assertTrue(independent.isActive)
+        assertEquals(listOf(second), other.requestedMarks)
+        independent.cancel()
+        independent.join()
+        assertTrue(other.requestedMarks.isEmpty())
+    }
+
+    @Test fun delayedSheetCallbacksCannotConsumeANewerRequest() {
+        val state = ResponseHighlights(false).apply { marks = original }
+        state.open(first, showList = true)
+        val previous = checkNotNull(state.sheet)
+        state.open(blue)
+        val current = checkNotNull(state.sheet)
+        assertFalse(state.dismiss(previous))
+        assertTrue(state.sheet === current)
+        assertTrue(state.dismiss(current))
+        assertNull(state.sheet)
+        assertFalse(state.dismiss(current))
+    }
+
     @Test fun jumpingToAColourChecksLaterSectionsBeforeTheOverallDeadline() = runTest {
         val state = ResponseHighlights(false)
         val passages = List(6) { first.copy(block = it) }

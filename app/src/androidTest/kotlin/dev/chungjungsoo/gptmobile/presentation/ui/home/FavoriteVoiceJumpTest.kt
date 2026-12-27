@@ -15,8 +15,10 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponsePage
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.textPartPageKey
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -49,8 +51,19 @@ class FavoriteVoiceJumpTest {
         compose.runOnIdle { assertEquals(transcript, highlights.pages.single().marks.single()) }
         for (target in listOf(original, transcript)) {
             val found = AtomicBoolean(false)
-            compose.runOnIdle { scope.launch { found.set(highlights.jump(listOf(target))) } }
+            val stale = compose.runOnIdle {
+                // Replace a pending section before it can clear the voice layout fallback.
+                val pending = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    highlights.jump(listOf(target.copy(block = 9)))
+                }
+                assertEquals(9, highlights.requestedBlock)
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    found.set(highlights.jump(listOf(target)))
+                }
+                pending
+            }
             compose.waitUntil(10_000L) { found.get() }
+            assertTrue(stale.isCancelled)
             compose.runOnIdle {
                 assertEquals(target, highlights.pages.single().marks.single())
                 assertEquals(listOf(transcript, original), highlights.marks)

@@ -96,6 +96,64 @@ class ChartExportRequestTest {
         assertFalse(sheet.contains("Later"))
     }
 
+    @Test fun reorderedOverviewKeepsSignedHorizontalBarsAndTheSameCsvAndWorkbookRows() {
+        val original = data.copy(
+            columns = listOf("Period", "Latency"),
+            rows = listOf(listOf("A", "8"), listOf("B & C", "-2"), listOf("Missing", "")),
+            notes = listOf("first", "second", "third")
+        )
+        val ordered = chartExportScope(original, "overview", listOf(1, 0, 2), listOf(1), all = false)
+        val output = svg(ordered, "overview")
+        assertTrue(output.indexOf(">B &amp; C</text>") in 0 until output.indexOf(">A</text>"))
+        assertTrue(">Not available</text>" in output && "Latency (ms)" in output)
+        assertFalse("<circle" in output)
+        val bars = Regex("""<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)" height="[0-9.]+" fill="#0f766e"""")
+            .findAll(output).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
+        assertEquals(2, bars.size)
+        assertEquals(bars[0].first + bars[0].second, bars[1].first, 0.001f)
+        assertEquals(4f, bars[1].second / bars[0].second, 0.001f)
+        val csv = ordered.csvWithDetails(ordered.rows.indices.toList())
+        assertTrue(csv.lines()[1].contains("second"))
+        val sheet = worksheet(ChartExportRequest(ordered, "overview"))
+        assertTrue(sheet.indexOf(">B &amp; C<") in 0 until sheet.indexOf(">A<"))
+    }
+
+    @Test fun overviewExportIncludesAllRowsAndMeasuresWithinBoundedDimensions() {
+        val large = data.copy(rows = (1..64).map { listOf("Item $it", it.toString(), (it + 10).toString()) })
+        val full = chartExportScope(large, "overview", listOf(0, 1), listOf(1), all = true)
+        val output = svg(full, "overview")
+        assertTrue(">Item 64</text>" in output && "Hidden" in output && ">74</text>" in output)
+        val height = Regex("""viewBox="0 0 1200 (\d+)"""").find(output)!!.groupValues[1].toInt()
+        assertTrue(height in 721..4096)
+        assertTrue(Regex(""" y="([0-9.]+)"""").findAll(output).all { it.groupValues[1].toFloat() < height })
+    }
+
+    @Test fun headToHeadKeepsOnlyChosenRowsAndMeasureAndDrawsArcsFromZeroInBothDirections() {
+        val original = data.copy(rows = listOf(listOf("Left", "-2.1", "41"), listOf("Other", "99", "42"), listOf("Right", "7.9", "43")))
+        val pair = chartExportScope(original, "head-to-head", listOf(2, 0), listOf(1), all = true)
+        assertEquals(listOf("Right", "Left"), pair.rows.map { it.first() })
+        val output = svg(pair, "head-to-head")
+        assertTrue(">10</text>" in output && "ms" in output)
+        assertTrue(">Right</text>" in output && ">Left</text>" in output)
+        assertFalse("Other" in output || "Hidden" in output)
+        assertEquals(4, Regex("<path ").findAll(output).count())
+        assertTrue(" 0 1 1 " in output && " 0 0 0 " in output)
+        assertFalse("<circle" in output)
+    }
+
+    @Test fun headToHeadDoesNotPaintInventedArcsForZerosOrMissingValues() {
+        val pair = data.copy(columns = listOf("Period", "Rate"), rows = listOf(listOf("A", "0"), listOf("B", "0")), valueUnit = "%")
+        val zeros = svg(pair, "head-to-head")
+        assertEquals(2, Regex("<path ").findAll(zeros).count())
+        assertTrue("percentage points" in zeros && ">0</text>" in zeros)
+        val missing = svg(pair.copy(rows = listOf(listOf("A", ""), listOf("B", "7"))), "head-to-head")
+        assertTrue(">Not available</text>" in missing)
+        assertEquals(3, Regex("<path ").findAll(missing).count())
+    }
+
+    private fun svg(source: AnswerDataset, mode: String) =
+        ByteArrayOutputStream().also { ChartExportRequest(source, mode).write("SVG", it) }.toString("UTF-8")
+
     private fun worksheet(request: ChartExportRequest): String {
         val bytes = ByteArrayOutputStream().also { request.write("XLSX", it) }.toByteArray()
         return ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->

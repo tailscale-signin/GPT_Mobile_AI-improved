@@ -1,0 +1,163 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
+import dev.chungjungsoo.gptmobile.data.model.VisualSpecV2
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ChartViewsTest {
+    @get:Rule val compose = createComposeRule()
+    private val data = AnswerDataset(
+        2,
+        "lollipop",
+        "Timings",
+        listOf("Stage", "Latency"),
+        listOf(listOf("First", "536"), listOf("Second", "466"), listOf("Third", "26")),
+        valueUnit = "ms"
+    )
+
+    private fun tab(name: String) {
+        compose.onNodeWithTag("chart_view_$name").performScrollTo().performClick().assertIsSelected()
+    }
+
+    @Test fun selectingSortingSwappingAndRestoringKeepOriginalRowIdentity() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            MaterialTheme {
+                Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) { AnswerDatasetCard(data) }
+            }
+        }
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithText("Original order").performClick()
+        compose.onNodeWithText("Lowest first").performClick()
+        compose.onNodeWithTag("chart_row_2").performClick().assertIsSelected()
+        tab("spotlight")
+        compose.onNodeWithText("26 ms").assertExists()
+        tab("head_to_head")
+        compose.onNodeWithTag("chart_pair_1").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_choice_2").assertIsNotEnabled()
+        compose.onNodeWithTag("chart_choice_0").performClick()
+        compose.onNodeWithContentDescription("Swap observations").performScrollTo().performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("chart_view_head_to_head").assertIsSelected()
+        compose.onNodeWithText("510", useUnmergedTree = true).assertExists()
+        tab("overview")
+        compose.onNodeWithTag("chart_row_0").assertIsSelected()
+        compose.onNodeWithText("Lowest first").assertExists()
+    }
+
+    @Test fun pairDraftRequiresExplicitConfirmationAndExcludesTheThirdRow() {
+        var draft: String? = null
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalChartQuestion provides { draft = it }) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { AnswerDatasetCard(data) }
+                }
+            }
+        }
+        tab("head_to_head")
+        compose.onNodeWithText("Ask AI about both").performScrollTo().performClick()
+        compose.runOnIdle { assertNull(draft) }
+        compose.onNodeWithText("Add to draft").performClick()
+        compose.runOnIdle {
+            val body = requireNotNull(draft)
+            assertTrue("First" in body && "536 ms" in body && "Second" in body && "466 ms" in body && "Third" !in body)
+        }
+    }
+
+    @Test fun spotlightTouchAndTableRoundTripKeepSelectionAndSeriesVisibility() {
+        val chart = data.copy(
+            columns = listOf("Stage", "Latency", "Runtime"),
+            rows = data.rows.mapIndexed { index, row -> row + (index * 10).toString() }
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { AnswerDatasetCard(chart) }
+            }
+        }
+        tab("spotlight")
+        compose.onNodeWithTag("answer_chart_plot").performScrollTo().performTouchInput { click(center.copy(x = width * .85f)) }
+        compose.onNodeWithText("Latency: 26 ms").assertExists()
+        compose.onNodeWithText("Runtime: 20 ms").assertExists()
+        compose.onNodeWithText("Runtime").performScrollTo().performClick().assertIsNotSelected()
+        compose.onNodeWithText("Runtime: 20 ms").assertDoesNotExist()
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
+        compose.onNodeWithText("View table").performClick()
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
+        compose.onNodeWithText("View chart").performClick()
+        compose.onNodeWithTag("chart_view_spotlight").assertIsSelected()
+        compose.onNodeWithText("Runtime").assertIsNotSelected()
+        compose.onNodeWithText("Latency: 26 ms").assertExists()
+    }
+
+    @Test fun fullscreenExposesOneSetOfControlsAndReturnsWithTheChangedView() {
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { AnswerDatasetCard(data) }
+            }
+        }
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
+        compose.onNodeWithContentDescription("Fullscreen").performClick()
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        tab("spotlight")
+        compose.onNodeWithContentDescription("Next observation").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithTag("chart_view_spotlight").assertIsSelected()
+        compose.onNodeWithText("466 ms").assertExists()
+    }
+
+    @Test fun narrowLargeTextAndMissingValuesRespectDisabledActions() {
+        val chart = data.copy(
+            rows = listOf(listOf("Loss", "-0.5"), listOf("Unknown", "")),
+            interaction = VisualSpecV2.Interaction(tableView = false, fullscreen = false, tooltip = false)
+        )
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.8f)) {
+                    Column(Modifier.width(240.dp).verticalScroll(rememberScrollState())) { AnswerDatasetCard(chart) }
+                }
+            }
+        }
+        tab("head_to_head")
+        compose.onNodeWithText("Absolute difference Not available").assertExists()
+        compose.onNodeWithText("View table").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Fullscreen").assertDoesNotExist()
+        compose.onNodeWithText("Ask AI about both").assertDoesNotExist()
+        tab("spotlight")
+        compose.onNodeWithContentDescription("Next observation").performScrollTo().performClick()
+        compose.onNodeWithText("Not available").assertExists()
+        tab("overview")
+        compose.onNodeWithTag("chart_row_1").assertIsSelected()
+    }
+}

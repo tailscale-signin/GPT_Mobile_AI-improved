@@ -94,6 +94,8 @@ class InteractiveResponseInstrumentedTest {
                 }
             }
         }
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithTag("chart_view_spotlight").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithTag("answer_chart_plot").performScrollTo().performTouchInput {
             click(Offset(center.x * 1.66f, center.y))
         }
@@ -103,6 +105,7 @@ class InteractiveResponseInstrumentedTest {
         compose.onNodeWithText("Runtime").performScrollTo().assertIsDisplayed().assertIsSelected().performClick()
         compose.onNodeWithText("Runtime").assertIsNotSelected()
         compose.onNodeWithText("Runtime: 16 ms").assertDoesNotExist()
+        clickChartControl("More")
         compose.onNodeWithText("Export visible data").assertIsSelected()
         clickChartControl("Export all data")
         compose.onNodeWithText("Export all data").assertIsSelected()

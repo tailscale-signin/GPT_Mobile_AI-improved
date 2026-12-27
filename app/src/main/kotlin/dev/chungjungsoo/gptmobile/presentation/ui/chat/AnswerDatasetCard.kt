@@ -56,6 +56,18 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
     val hasVisual = data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "timeline", "distribution", "places")
     var visual by rememberSaveable(data) { mutableStateOf(hasVisual && data.type != "table") }
     val indices = remember(data, column, descending) { data.orderedIndices(column, descending) }
+    val interactive = visual &&
+        (data.supportsSeriesChart || data.supportsBarChart) &&
+        data.type !in setOf("heatmap", "radar", "histogram", "waterfall")
+    val saveLabels: (ChartLabels?) -> Unit = { labels ->
+        if (labels == null) {
+            store.edit().remove(labelKey).apply()
+            data = original
+        } else {
+            ChartLabelStore.save(store, labelKey, labels)
+            data = original.copy(title = labels.title, columns = labels.columns)
+        }
+    }
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(data.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -96,8 +108,8 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
                 SpecializedAnswerChart(data)
             } else if (visual && data.supportsStatisticalChart) {
                 StatisticalAnswerChart(data)
-            } else if (visual && (data.supportsSeriesChart || data.supportsBarChart)) {
-                InteractiveAnswerChart(data)
+            } else if (interactive) {
+                InteractiveAnswerChart(data, saveLabels)
             } else if (visual) {
                 AnswerBars(data, indices.take(limit))
             } else {
@@ -110,41 +122,35 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
                 }
             }
             if (limit < indices.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "timeline", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${indices.size - limit} remaining)") }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                if (hasVisual && data.interaction.tableView) {
-                    TextButton(onClick = { visual = !visual }) {
-                        Text(
-                            if (visual) {
-                                "View table"
-                            } else if (data.type == "places") {
-                                "View map"
-                            } else if (data.type == "metrics") {
-                                "View metrics"
-                            } else if (data.type == "timeline") {
-                                "View timeline"
-                            } else if (data.type == "overview") {
-                                "View overview"
-                            } else if (data.type == "diagram") {
-                                "View diagram"
-                            } else {
-                                "View chart"
-                            }
-                        )
-                    }
-                }
-                if (data.supportsSeriesChart || data.supportsStatisticalChart || data.supportsBarChart) {
-                    EditChartLabels(data) { labels ->
-                        if (labels == null) {
-                            store.edit().remove(labelKey).apply()
-                            data = original
-                        } else {
-                            ChartLabelStore.save(store, labelKey, labels)
-                            data = original.copy(title = labels.title, columns = labels.columns)
+            if (!interactive) {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    if (hasVisual && data.interaction.tableView) {
+                        TextButton(onClick = { visual = !visual }) {
+                            Text(
+                                if (visual) {
+                                    "View table"
+                                } else if (data.type == "places") {
+                                    "View map"
+                                } else if (data.type == "metrics") {
+                                    "View metrics"
+                                } else if (data.type == "timeline") {
+                                    "View timeline"
+                                } else if (data.type == "overview") {
+                                    "View overview"
+                                } else if (data.type == "diagram") {
+                                    "View diagram"
+                                } else {
+                                    "View chart"
+                                }
+                            )
                         }
                     }
+                    if (data.supportsSeriesChart || data.supportsStatisticalChart || data.supportsBarChart) {
+                        EditChartLabels(data, saveLabels)
+                    }
+                    val csv = remember(data, indices) { data.csvWithDetails(indices) }
+                    SaveAnswerText("Save CSV", "answer.csv", "text/csv", csv)
                 }
-                val csv = remember(data, indices) { data.csvWithDetails(indices) }
-                SaveAnswerText("Save CSV", "answer.csv", "text/csv", csv)
             }
             if (data.sources.isNotEmpty() && VisualPreferences.enabled(store, "sources")) {
                 val handler = androidx.compose.ui.platform.LocalUriHandler.current

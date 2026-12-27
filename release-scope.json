@@ -15,6 +15,7 @@
     "Resume eligible GitHub reads, recover missing workflow pages and distinguish an incomplete check from a missing result. Saved settings no longer erase recognized evidence.",
     "Keep citations when space is limited, skip sources in cooldown and recover interrupted page reads. The app checks tool compatibility before offering a connection.",
     "Prevent a Combined answer from crashing the reader when the display requests an invalid page size.",
+    "Open charts in Overview, inspect a value in Spotlight or compare two rows in Head to head. Your selection follows you between views.",
     "Coordinate Android build 155, Windows Gateway 18.1.8 and the six independent 1.0.1 plugins. The stable Android build remains the Latest release."
   ],
   "limitations": [
@@ -575,7 +576,21 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/WelcomeProfileLookup.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/BackupDebugModeTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/ConversationCombinedPortableTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreStoreJournalTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreStoreJournalTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InteractiveResponseInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartExploreActions.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartExportController.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartSelection.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartViews.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InteractiveAnswerChart.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SpotlightPlot.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerChartRenderRouteTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerChartRouteTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerVisualRenderTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartExportRequestTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartSelectionTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartViewsTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

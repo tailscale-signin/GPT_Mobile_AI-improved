@@ -4,9 +4,14 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -108,21 +113,29 @@ internal fun EditChartLabels(data: AnswerDataset, onSave: (ChartLabels?) -> Unit
 }
 
 @Composable
-internal fun AskAboutChartPoint(data: AnswerDataset, index: Int) {
+internal fun AskAboutChartPoint(
+    data: AnswerDataset,
+    index: Int,
+    second: Int? = null,
+    measures: List<Int> = (1 until data.columns.size).toList()
+) {
     val onDraft = LocalChartQuestion.current ?: return
-    val row = data.rows.getOrNull(index) ?: return
-    val context = remember(data, index) {
-        data.columns.zip(row).joinToString("\n") { (label, value) -> "$label: ${value.ifBlank { "Not available" }}" }
+    if (index !in data.rows.indices || second != null && second !in data.rows.indices) return
+    val context = remember(data, index, second, measures) { data.chartContext(listOfNotNull(index, second), measures) }
+    var open by remember(context) { mutableStateOf(false) }
+    var question by remember(context) {
+        mutableStateOf(if (second == null) "What does this observation tell us?" else "How do these two observations compare?")
     }
-    var open by remember(data, index) { mutableStateOf(false) }
-    var question by remember(data, index) { mutableStateOf("What does this observation tell us?") }
-    TextButton(onClick = { open = true }) { Text("Ask AI about selection") }
+    TextButton(onClick = { open = true }) {
+        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
+        Text(if (second == null) "Ask AI about selection" else "Ask AI about both", Modifier.padding(start = 8.dp))
+    }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
             title = { Text("Ask about this data") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(data.title)
                     Text(context)
                     OutlinedTextField(question, { question = it.take(1500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Question") })

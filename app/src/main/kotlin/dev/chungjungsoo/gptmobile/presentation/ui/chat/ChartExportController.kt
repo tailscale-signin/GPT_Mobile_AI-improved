@@ -26,6 +26,8 @@ import dev.chungjungsoo.gptmobile.data.model.ChartTransforms
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,24 +36,36 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ChartExportController(data: AnswerDataset, mode: String, indices: List<Int>, active: List<Int>, scale: AnswerBarScale) {
     val filtered = indices.size != data.rows.size || active.size != data.columns.size - 1
-    var all by remember(data, indices, active) { mutableStateOf(false) }
-    if (filtered) {
+    var all by remember(data, indices, active, mode) { mutableStateOf(false) }
+    if (filtered && mode != "head-to-head") {
         Row(androidx.compose.ui.Modifier.horizontalScroll(rememberScrollState())) {
             FilterChip(selected = !all, onClick = { all = false }, label = { Text("Export visible data") })
             FilterChip(selected = all, onClick = { all = true }, label = { Text("Export all data") })
         }
     }
-    val export = remember(data, indices, active, all) {
-        if (filtered && !all) chartExportWindow(data, indices, active) else data
+    val export = remember(data, mode, indices, active, all) {
+        chartExportScope(data, mode, indices, active, all)
     }
-    val png = rememberChartExport("PNG", "image/png", export, mode, scale)
-    val svg = rememberChartExport("SVG", "image/svg+xml", export, mode, scale)
-    val xlsx = rememberChartExport("XLSX", GitHubSummaryWorkbook.MIME_TYPE, export, mode, scale)
+    val exportScale = remember(export, mode, all, scale) {
+        if (all && mode == "overview") ChartTransforms.linearScale(export, mode) else scale
+    }
+    val csv = remember(export) { export.csvWithDetails(export.rows.indices.toList()) }
+    val png = rememberChartExport("PNG", "image/png", export, mode, exportScale)
+    val svg = rememberChartExport("SVG", "image/svg+xml", export, mode, exportScale)
+    val xlsx = rememberChartExport("XLSX", GitHubSummaryWorkbook.MIME_TYPE, export, mode, exportScale)
     Row(androidx.compose.ui.Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = png) { Text("Save PNG") }
         TextButton(onClick = svg) { Text("Save SVG") }
         TextButton(onClick = xlsx) { Text("Save XLSX") }
+        SaveAnswerText("Save CSV", "chart.csv", "text/csv", csv)
     }
+}
+
+/** Row count alone cannot tell whether a sorted view is in the original order. */
+internal fun chartExportScope(data: AnswerDataset, mode: String, indices: List<Int>, active: List<Int>, all: Boolean): AnswerDataset {
+    if (!all || mode == "head-to-head") return chartExportWindow(data, indices, active)
+    if (indices.size < data.rows.size) return data
+    return chartExportWindow(data, indices, (1 until data.columns.size).toList())
 }
 
 internal fun chartExportWindow(data: AnswerDataset, indices: List<Int>, active: List<Int>): AnswerDataset {
@@ -73,7 +87,7 @@ internal class ChartExportRequest(
     private val mode: String,
     private val scale: AnswerBarScale = ChartTransforms.linearScale(source, mode)
 ) {
-    private val data = source.copy(columns = source.columns.toList(), rows = source.rows.map { it.toList() })
+    private val data = source.copy(columns = source.columns.toList(), rows = source.rows.map { it.toList() }, units = source.units.toList())
 
     fun write(format: String, output: OutputStream) {
         when (format) {
@@ -132,10 +146,15 @@ internal object ChartExport {
         val text: String = "",
         val fontSize: Int = 24,
         val centered: Boolean = false,
-        val bold: Boolean = false
+        val bold: Boolean = false,
+        val sweep: Float = 0f
     )
     private const val WIDTH = 1200
     private const val HEIGHT = 720
+    private const val ARC_WIDTH = 24f
+    private const val TEAL = 0xFF0F766E.toInt()
+    private const val PURPLE = 0xFF7044B0.toInt()
+    private const val TRACK = 0xFFE2E8F0.toInt()
     private val colors = listOf(0xFF2563EB.toInt(), 0xFF7C3AED.toInt(), 0xFF059669.toInt(), 0xFFB45309.toInt(), 0xFFBE123C.toInt(), 0xFF0E7490.toInt(), 0xFF475569.toInt())
 
     private fun wrap(label: String, limit: Int): List<String> = buildList {
@@ -145,6 +164,90 @@ internal object ChartExport {
             val split = if (end == rest.length) end else rest.lastIndexOf(' ', end).takeIf { it >= end * 3 / 4 } ?: end
             add(rest.take(split))
             rest = rest.drop(split).trimStart()
+        }
+    }
+
+    private fun shortLabel(text: String, width: Float, font: Int): String {
+        val glyph = if (text.all { it.code < 128 }) .68f else 1f
+        val limit = (width / (glyph * font)).toInt().coerceAtLeast(2)
+        if (text.codePointCount(0, text.length) <= limit) return text
+        return text.substring(0, text.offsetByCodePoints(0, limit - 1)) + "…"
+    }
+
+    private fun MutableList<Mark>.overview(data: AnswerDataset, scale: AnswerBarScale, top: Float, ink: Int) {
+        require(data.rows.size in 1..64 && data.columns.size in 2..8)
+        val single = data.columns.size == 2
+        val cell = 760f / (data.columns.size - 1)
+        val width = if (single) 492f else cell - 16f
+        val headers = data.exportColumns()
+        val rowHeight = ((HEIGHT - top - 70f) / data.rows.size).coerceIn(48f, 74f)
+        add(Mark("text", 70f, top, 0f, 0f, ink, shortLabel(headers.first(), 270f, 20), 20, bold = true))
+        for (column in 1 until data.columns.size) {
+            val x = 370f + cell * (column - 1)
+            val color = if (single) TEAL else colors[column - 1]
+            val font = if (single) 20 else 16
+            add(Mark("text", x, top, 0f, 0f, color, shortLabel(headers[column], cell - 8f, font), font, bold = true))
+            val zero = x + width * scale.zero
+            data.rows.forEachIndexed { index, row ->
+                val y = top + 14f + (index + .5f) * rowHeight
+                if (column == 1) add(Mark("text", 70f, y + 7f, 0f, 0f, ink, shortLabel(row.first(), 280f, 20), 20))
+                val value = AnswerDataset.number(row[column])
+                val barY = y - if (single) 9f else 17f
+                val barHeight = if (single) 18f else 10f
+                add(Mark("rect", x, barY, width, barHeight, TRACK))
+                if (value != null && value.signum() != 0) {
+                    val end = x + width * scale.position(value)
+                    add(Mark("rect", minOf(zero, end), barY, abs(end - zero), barHeight, color))
+                }
+                add(Mark("line", zero, barY - 2f, zero, barY + barHeight + 2f, ink))
+                val raw = row[column].ifBlank { "Not available" }
+                val valueWidth = if (single) 244f else width
+                val size = (valueWidth / (.63f * raw.length)).toInt().coerceIn(1, if (single) 22 else 17)
+                val valueX = if (single) x + width + 24f else x
+                add(Mark("text", valueX, y + if (single) 7f else 14f, 0f, 0f, ink, raw, size, bold = true))
+            }
+        }
+    }
+
+    private fun MutableList<Mark>.comparison(data: AnswerDataset, scale: AnswerBarScale, top: Float, ink: Int, unit: String) {
+        require(data.rows.size == 2 && data.columns.size == 2)
+        val cx = 320f
+        val cy = top + 275f
+        val values = data.rows.map { AnswerDataset.number(it[1]) }
+        val start = 135f + 270f * scale.zero
+        val header = data.exportColumns()[1]
+        wrap(header, 24).forEachIndexed { i, line ->
+            add(Mark("text", 620f, top + 34f + i * 26f, 0f, 0f, ink, line, 20, bold = true))
+        }
+        data.rows.forEachIndexed { index, row ->
+            val radius = 230f - 42f * index
+            val color = if (index == 0) TEAL else PURPLE
+            add(Mark("arc", cx, cy, radius, 135f, TRACK, sweep = 270f))
+            values[index]?.let { value ->
+                val extent = 270f * (scale.position(value) - scale.zero)
+                if (extent != 0f) add(Mark("arc", cx, cy, radius, start, color, sweep = extent))
+            }
+            val y = top + 220f + 126f * index
+            add(Mark("rect", 620f, y - 18f, 20f, 20f, color))
+            add(Mark("text", 654f, y, 0f, 0f, ink, shortLabel(row.first(), 476f, 22), 22))
+            val raw = row[1].ifBlank { "Not available" }
+            val font = (476f / (.63f * raw.length)).toInt().coerceIn(1, 34)
+            add(Mark("text", 654f, y + 46f, 0f, 0f, color, raw, font, bold = true))
+        }
+        val difference = values[0]?.let { first -> values[1]?.let { second -> (first - second).abs().stripTrailingZeros() } }
+        val label = difference?.toPlainString() ?: "Not available"
+        val font = (300f / (.63f * label.length)).toInt().coerceIn(1, 54)
+        add(Mark("text", cx, cy - 48f, 0f, 0f, ink, "Difference", 23, centered = true))
+        add(Mark("text", cx, cy + 14f, 0f, 0f, ink, label, font, centered = true, bold = true))
+        if (difference != null && unit.isNotBlank()) {
+            val suffix = if (unit == "%") {
+                if (difference.compareTo(java.math.BigDecimal.ONE) == 0) "percentage point" else "percentage points"
+            } else {
+                unit
+            }
+            wrap(suffix, 17).forEachIndexed { i, line ->
+                add(Mark("text", cx, cy + 52f + 24f * i, 0f, 0f, ink, line, 18, centered = true))
+            }
         }
     }
 
@@ -164,8 +267,17 @@ internal object ChartExport {
             }
         }
         header(data.title, 29, bold = true)
-        header(ChartTransforms.scaleLabel(scale, data.valueUnit), 20)
+        val unit = data.valueUnit.ifBlank { data.units.firstOrNull().orEmpty() }
+        header(ChartTransforms.scaleLabel(scale, unit), 20)
         header(data.dataStatus, 18)
+        if (mode == "overview") {
+            overview(data, scale, headerY + 42f, ink)
+            return@buildList
+        }
+        if (mode == "head-to-head") {
+            comparison(data, scale, headerY + 12f, ink, unit)
+            return@buildList
+        }
         val top = headerY + if (shortTrend && single) 52f else 24f
         val height = 540f - top
         fun y(value: Float) = top + height * (1f - value)
@@ -253,14 +365,33 @@ internal object ChartExport {
 
     private fun escape(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
+    private fun height(marks: List<Mark>, mode: String): Int {
+        if (mode != "overview" && mode != "head-to-head") return HEIGHT
+        val bottom = marks.maxOf { it.y + if (it.kind == "arc") it.a else 0f }
+        return (bottom.toInt() + 40).coerceIn(HEIGHT, 4096)
+    }
+
+    private fun arcPath(mark: Mark): String {
+        fun point(angle: Float): String {
+            val radians = Math.toRadians(angle.toDouble())
+            return "${mark.x + mark.a * cos(radians).toFloat()} ${mark.y + mark.a * sin(radians).toFloat()}"
+        }
+        val large = if (abs(mark.sweep) > 180f) 1 else 0
+        val clockwise = if (mark.sweep > 0f) 1 else 0
+        return "M ${point(mark.b)} A ${mark.a} ${mark.a} 0 $large $clockwise ${point(mark.b + mark.sweep)}"
+    }
+
     fun svg(data: AnswerDataset, mode: String, scale: AnswerBarScale): String = buildString {
-        append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $WIDTH $HEIGHT\" font-family=\"Arial, sans-serif\"><rect width=\"100%\" height=\"100%\" fill=\"white\"/>")
-        marks(data, mode, scale).forEach { m ->
+        val drawing = marks(data, mode, scale)
+        val height = height(drawing, mode)
+        append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $WIDTH $height\" font-family=\"Arial, sans-serif\"><rect width=\"100%\" height=\"100%\" fill=\"white\"/>")
+        drawing.forEach { m ->
             val c = "#%06x".format(m.color and 0xffffff)
             when (m.kind) {
                 "line" -> append("<line x1=\"${m.x}\" y1=\"${m.y}\" x2=\"${m.a}\" y2=\"${m.b}\" stroke=\"$c\" stroke-width=\"3\"/>")
                 "rect" -> append("<rect x=\"${m.x}\" y=\"${m.y}\" width=\"${m.a}\" height=\"${m.b}\" fill=\"$c\"/>")
                 "circle" -> append("<circle cx=\"${m.x}\" cy=\"${m.y}\" r=\"${m.a}\" fill=\"$c\"/>")
+                "arc" -> append("<path d=\"${arcPath(m)}\" fill=\"none\" stroke=\"$c\" stroke-width=\"$ARC_WIDTH\" stroke-linecap=\"round\"/>")
                 "text" -> {
                     append("<text x=\"${m.x}\" y=\"${m.y}\" font-size=\"${m.fontSize}\" fill=\"$c\"")
                     if (m.centered) append(" text-anchor=\"middle\"")
@@ -273,18 +404,27 @@ internal object ChartExport {
     }
 
     fun png(data: AnswerDataset, mode: String, scale: AnswerBarScale): ByteArray {
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        val drawing = marks(data, mode, scale)
+        val bitmap = Bitmap.createBitmap(WIDTH, height(drawing, mode), Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
             canvas.drawColor(android.graphics.Color.WHITE)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            marks(data, mode, scale).forEach { m ->
+            drawing.forEach { m ->
                 paint.color = m.color
                 paint.strokeWidth = 3f
                 when (m.kind) {
                     "line" -> canvas.drawLine(m.x, m.y, m.a, m.b, paint)
                     "rect" -> canvas.drawRect(m.x, m.y, m.x + m.a, m.y + m.b, paint)
                     "circle" -> canvas.drawCircle(m.x, m.y, m.a, paint)
+                    "arc" -> {
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeCap = Paint.Cap.ROUND
+                        paint.strokeWidth = ARC_WIDTH
+                        canvas.drawArc(m.x - m.a, m.y - m.a, m.x + m.a, m.y + m.a, m.b, m.sweep, false, paint)
+                        paint.style = Paint.Style.FILL
+                        paint.strokeCap = Paint.Cap.BUTT
+                    }
                     "text" -> {
                         paint.textSize = m.fontSize.toFloat()
                         paint.textAlign = if (m.centered) Paint.Align.CENTER else Paint.Align.LEFT

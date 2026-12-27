@@ -645,6 +645,40 @@ class ChatRepositoryImplTest {
         }
     }
 
+    @Test fun standaloneWhitespacePreservesAnswerAndDeliveryBytesWithoutCompletingAnEmptyTurn() = runBlocking {
+        val repository = createRepository()
+        val trace = mockk<ToolTraceSession>(relaxed = true)
+        val owner = OutputLineage(OutputOrigin.MODEL_TEXT, invocationId = "writer")
+        for (githubChat in listOf(false, true)) {
+            suspend fun stream(run: String, chunks: List<String>): List<ApiState> = repository.streamAgentEvents(
+                flow {
+                    chunks.forEach { emit(AgentRunEvent.Provider(ProviderEvent.TextDelta(it, owner))) }
+                    emit(AgentRunEvent.Provider(ProviderEvent.Completed))
+                },
+                customPlatform(),
+                "$run-$githubChat",
+                0,
+                trace,
+                dispatchAuthority = RequestAuthorizationGuard("selected", null) {},
+                githubChat = githubChat
+            ).toList()
+
+            // A partial opening marker at the end is literal text when the stream closes.
+            val states = stream("split", listOf("Café", "<progress_up", "date>Reading.</progress_update>", " ", "answer", "\n", "    ", "B", "<pro"))
+            val expected = "Café answer\n    B<pro"
+            val output = states.filterIsInstance<ApiState.Success>()
+            assertFalse(states.any { it is ApiState.Error })
+            assertEquals(expected, output.joinToString("") { it.textChunk })
+            assertTrue(output.all { it.lineage == owner })
+            val receipt = states.filterIsInstance<ApiState.Notice>().mapNotNull { it.answerDelivery }.single()
+            assertEquals(expected.toByteArray().size, receipt.emittedTextBytes)
+            assertEquals(receipt.emittedTextBytes, receipt.emittedAnswerBytes)
+
+            val empty = stream("blank", listOf(" ", "\n"))
+            assertEquals("NO_VISIBLE_ANSWER", empty.filterIsInstance<ApiState.Error>().single().errorCode)
+        }
+    }
+
     @Test fun nonterminalRoundBoundaryKeepsTheNextAnswerOutOfUnclosedProgress() = runBlocking {
         val repository = createRepository()
         val trace = mockk<ToolTraceSession>(relaxed = true)

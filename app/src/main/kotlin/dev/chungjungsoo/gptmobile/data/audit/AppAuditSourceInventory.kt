@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f83de24b541cf8c93cf10d10466333ae752ece2b9cb372b11684d15c4610f830"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "71d50c63547c036067b1f4ecb49838ea3edd9cf16d0df9204faea98f8447a311"
+    val sourceDigest: String = "0f5a4bfaac9e527840318ea52d014b1bcfcb77b6b8a9a3bd2f910c8559ffc370"
     val fileCount: Int = 4519
-    val lineCount: Int = 800335
+    val lineCount: Int = 800323
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -48,7 +48,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 72, 9132),
         AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 881, 162693),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8409),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 396, 78005),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 396, 77993),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 146, 34989),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),

@@ -10820,21 +10820,15 @@ class ChatRepositoryImpl @Inject constructor(
                 if (text.isNotBlank()) {
                     visibleAnswerEmitted = true
                     turnLedger?.answerEmitted()
-                    answerDelivery.emitted(text, progressLineage.lineage.origin)
                 }
+                answerDelivery.emitted(text, progressLineage.lineage.origin)
                 emit(ApiState.Success(text, progressLineage.lineage))
             }
         }
 
         suspend fun flushPublicProgress() {
             if (!sourceTranslation && gitHubPublicProgress != null) {
-                val answer = gitHubPublicProgress.finish()
-                if (answer.isNotBlank()) {
-                    visibleAnswerEmitted = true
-                    turnLedger?.answerEmitted()
-                    answerDelivery.emitted(answer, progressLineage.lineage.origin)
-                    emit(ApiState.Success(answer, progressLineage.lineage))
-                }
+                emitPublicSegment(false, gitHubPublicProgress.finish())
             } else if (!sourceTranslation) {
                 progressParser.accept("", flush = true).forEach { (progress, text) -> emitPublicSegment(progress, text) }
             }
@@ -10908,13 +10902,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 emit(ApiState.Success(providerEvent.text, providerEvent.lineage))
                             }
                         } else if (gitHubPublicProgress != null) {
-                            val answer = gitHubPublicProgress.accept(providerEvent)
-                            if (answer.isNotBlank()) {
-                                visibleAnswerEmitted = true
-                                turnLedger?.answerEmitted()
-                                answerDelivery.emitted(answer, progressLineage.lineage.origin)
-                                emit(ApiState.Success(answer, progressLineage.lineage))
-                            }
+                            emitPublicSegment(false, gitHubPublicProgress.accept(providerEvent))
                         } else {
                             progressParser.accept(providerEvent.text).forEach { (progress, text) -> emitPublicSegment(progress, text) }
                         }

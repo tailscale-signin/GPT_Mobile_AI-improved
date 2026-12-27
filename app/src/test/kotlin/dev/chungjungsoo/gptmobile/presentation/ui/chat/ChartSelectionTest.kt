@@ -73,6 +73,18 @@ class ChartSelectionTest {
         assertEquals("Device: Phone\nUsage: 30%", legacy.chartContext(listOf(0), listOf(1)))
     }
 
+    @Test fun followUpPreservesEachSelectedStatusAndFallsBackToTheDatasetStatus() {
+        val mixed = data.copy(rowStatus = listOf("observed", "estimated", "projected"))
+        assertEquals(
+            "Phase: Hot\nRuntime: 0 ms\nData status: projected\n\nPhase: Cold\nRuntime: -0.001 ms\nData status: observed",
+            mixed.chartContext(listOf(2, 0), listOf(2))
+        )
+        assertEquals(
+            "Phase: Warm\nLatency: 2.3 ms\nData status: estimated",
+            data.copy(dataStatus = "estimated").chartContext(listOf(1), listOf(1))
+        )
+    }
+
     private val scores = AnswerDataset(
         2,
         "grouped-bar",

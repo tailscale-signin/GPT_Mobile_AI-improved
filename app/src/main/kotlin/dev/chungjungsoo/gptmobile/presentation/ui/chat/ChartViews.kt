@@ -355,10 +355,10 @@ private fun ChartRowStatus(data: AnswerDataset, index: Int) {
 }
 
 @Composable
-internal fun SpotlightReadout(data: AnswerDataset, active: List<Int>, first: Int, onSelect: (Int) -> Unit) {
+internal fun SpotlightReadout(data: AnswerDataset, active: List<Int>, selection: ChartSelection, accent: Color, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val gradient = rowGradient(data, first, active.first())
-    val ink = chartInk(gradient.last())
+    val first = selection.first
+    val ink = chartInk(accent)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onSelect(first - 1) }, enabled = first > 0) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous observation")
@@ -379,7 +379,7 @@ internal fun SpotlightReadout(data: AnswerDataset, active: List<Int>, first: Int
             if (data.columns.size == 2) value else "${data.columns[column]}: $value",
             modifier = Modifier.fillMaxWidth(),
             style = if (data.columns.size == 2) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge,
-            color = if (data.columns.size == 2) ink else colors.onSurface,
+            color = if (column == selection.column) ink else colors.onSurface,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
         )
@@ -387,19 +387,19 @@ internal fun SpotlightReadout(data: AnswerDataset, active: List<Int>, first: Int
 }
 
 @Composable
-internal fun SpotlightScrubber(data: AnswerDataset, selection: ChartSelection, onChange: (ChartSelection) -> Unit) {
+internal fun SpotlightScrubber(data: AnswerDataset, selection: ChartSelection, accent: Color, onChange: (ChartSelection) -> Unit) {
     if (data.rows.size < 2) return
     val first = selection.first
-    val ink = rowGradient(data, first, selection.column).last()
+    val measure = if (data.columns.size > 2) "${data.columns[selection.column]}: " else ""
     Slider(
         value = first.toFloat(),
         onValueChange = { onChange(selection.select(it.roundToInt().coerceIn(data.rows.indices))) },
         valueRange = 0f..data.rows.lastIndex.toFloat(),
         steps = data.rows.size - 2,
-        colors = SliderDefaults.colors(thumbColor = ink, activeTrackColor = ink),
+        colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
         modifier = Modifier.fillMaxWidth().testTag("chart_spotlight_slider").semantics {
             contentDescription = "Select observation"
-            stateDescription = data.rows[first].first() + " · " + data.chartValue(first, selection.column)
+            stateDescription = data.rows[first].first() + " · " + measure + data.chartValue(first, selection.column)
         }
     )
     val other = if (first > 0) first - 1 else 1
@@ -408,14 +408,18 @@ internal fun SpotlightScrubber(data: AnswerDataset, selection: ChartSelection, o
     val b = AnswerDataset.number(data.rows[other][selection.column])
     if (a != null && b != null) {
         val amount = (a - b).abs().stripTrailingZeros().toPlainString()
-        val unit = if (data.chartUnit() == "%") "percentage points" else data.chartUnit()
+        val unit = when {
+            data.chartUnit() != "%" -> data.chartUnit()
+            amount == "1" -> "percentage point"
+            else -> "percentage points"
+        }
         val delta = "$amount $unit".trim()
         val text = when {
             a > b -> "$delta above"
             a < b -> "$delta below"
             else -> "Equal to"
         }
-        Text("$text ${data.rows[other].first()}", style = MaterialTheme.typography.bodyMedium)
+        Text("$measure$text ${data.rows[other].first()}", style = MaterialTheme.typography.bodyMedium)
         TextButton(
             modifier = Modifier.fillMaxWidth().testTag("chart_compare_neighbour"),
             onClick = { onChange(adjacent.copy(view = ChartView.HEAD_TO_HEAD)) }

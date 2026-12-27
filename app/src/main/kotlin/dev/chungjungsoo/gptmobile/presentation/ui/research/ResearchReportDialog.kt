@@ -43,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -59,6 +60,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -72,18 +74,22 @@ import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.ReportBlock
 import dev.chungjungsoo.gptmobile.data.research.ReportCheck
+import dev.chungjungsoo.gptmobile.data.research.ReportReadingItem
 import dev.chungjungsoo.gptmobile.data.research.ReportReference
+import dev.chungjungsoo.gptmobile.data.research.ResearchReading
 import dev.chungjungsoo.gptmobile.data.research.ResearchReferences
 import dev.chungjungsoo.gptmobile.data.research.ResearchReportDocument
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.checkSummary
 import dev.chungjungsoo.gptmobile.data.research.comparison
-import dev.chungjungsoo.gptmobile.data.research.document
+import dev.chungjungsoo.gptmobile.data.research.reading
 import dev.chungjungsoo.gptmobile.data.research.writePdf
 import dev.chungjungsoo.gptmobile.data.research.writeWord
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.InteractiveAnswerChart
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalChartQuestion
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -104,14 +110,14 @@ internal fun ResearchReportDialog(
     var revision by remember { mutableStateOf(report) }
     ResearchTheme {
         key(revision.id) {
-            var document by remember { mutableStateOf<ResearchReportDocument?>(null) }
+            var reader by remember { mutableStateOf<ResearchReading?>(null) }
             var failed by remember { mutableStateOf(false) }
             var versions by rememberSaveable { mutableStateOf(false) }
             var follow by rememberSaveable { mutableStateOf(false) }
             val allowFiles = allowDownloads && !PrivacyModeStore.active()
             LaunchedEffect(revision.id) {
                 try {
-                    document = withContext(Dispatchers.Default) { revision.document() }
+                    reader = withContext(Dispatchers.Default) { revision.reading() }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
@@ -119,7 +125,7 @@ internal fun ResearchReportDialog(
                 }
             }
             FadingDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                val current = document
+                val current = reader
                 Scaffold(
                     modifier = Modifier.fillMaxSize().testTag("research_report"),
                     topBar = {
@@ -128,7 +134,7 @@ internal fun ResearchReportDialog(
                             Text("Research report", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             if (current != null && allowFiles) {
                                 IconButton(onClick = { versions = true }) { Icon(Icons.Rounded.History, "Report versions") }
-                                ReportDownloads(current)
+                                ReportDownloads(current.document)
                             }
                         }
                     }
@@ -137,7 +143,7 @@ internal fun ResearchReportDialog(
                         when {
                             failed -> Text("This report could not be verified. Reopen it from the original conversation.")
                             current == null -> CircularProgressIndicator()
-                            else -> ReportBody(current, revision) {
+                            else -> ReportBody(current, revision, allowFiles) {
                                 if (onRecheck != null || onContinue != null && revision.id == report.id) {
                                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         ReadingAction("Continue research", Modifier.weight(1f).testTag("research_report_continue")) {
@@ -183,7 +189,8 @@ internal fun ResearchReportDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReportBody(document: ResearchReportDocument, report: SavedResearchReport, actions: @Composable () -> Unit) {
+private fun ReportBody(reader: ResearchReading, report: SavedResearchReport, allowFiles: Boolean, actions: @Composable () -> Unit) {
+    val document = reader.document
     var tab by rememberSaveable { mutableStateOf("Report") }
     var filter by rememberSaveable { mutableStateOf("All") }
     var sourceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -300,11 +307,16 @@ private fun ReportBody(document: ResearchReportDocument, report: SavedResearchRe
                                 if (document.status.startsWith("Partial")) {
                                     document.limitations.firstOrNull()?.let { reason -> item { Text(reason, color = readingAccent(true)) } }
                                 }
-                                val firstProse = document.blocks.indexOfFirst { it is ReportBlock.Paragraph && !it.heading }.coerceAtLeast(0)
-                                itemsIndexed(document.blocks) { index, block ->
-                                    when (block) {
-                                        is ReportBlock.Paragraph -> ReportText(block, references) { sourceId = it }
-                                        is ReportBlock.Table -> ComparisonCard(block, references) { sourceId = it }
+                                val firstProse = reader.items.indexOfFirst {
+                                    it is ReportReadingItem.Content && it.block is ReportBlock.Paragraph && !it.block.heading
+                                }.coerceAtLeast(0)
+                                itemsIndexed(reader.items) { index, item ->
+                                    when (item) {
+                                        is ReportReadingItem.Chart -> ReportChart(item, references, allowFiles) { sourceId = it }
+                                        is ReportReadingItem.Content -> when (val block = item.block) {
+                                            is ReportBlock.Paragraph -> ReportText(block, references) { sourceId = it }
+                                            is ReportBlock.Table -> ComparisonCard(block, references) { sourceId = it }
+                                        }
                                     }
                                     if (index == firstProse && conflicts.isNotEmpty()) {
                                         val accent = readingAccent(true)
@@ -408,6 +420,32 @@ private fun ReportText(block: ReportBlock.Paragraph, references: ResearchReferen
         )
     }
     Text(content, style = style)
+}
+
+@Composable
+private fun ReportChart(chart: ReportReadingItem.Chart, references: ResearchReferences, allowFiles: Boolean, onSource: (String) -> Unit) {
+    val data = chart.data
+    val sourceHandler = object : UriHandler {
+        override fun openUri(uri: String) {
+            chart.sources[uri]?.let(onSource)
+        }
+    }
+    Card(Modifier.fillMaxWidth().testTag("research_report_visual")) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReportText(ReportBlock.Paragraph(data.title, heading = true), references, onSource)
+            if (data.caption.isNotBlank()) ReportText(ReportBlock.Paragraph(data.caption), references, onSource)
+            if (data.dataStatus.isNotBlank()) Text(data.dataStatus, style = MaterialTheme.typography.labelMedium)
+            if (data.rowStatus.isNotEmpty()) Text(data.rowStatus.distinct().joinToString(" · "), style = MaterialTheme.typography.labelMedium)
+            // Archive links open the original revision's source panel. No composer action is inherited.
+            CompositionLocalProvider(LocalUriHandler provides sourceHandler, LocalChartQuestion provides null) {
+                InteractiveAnswerChart(data, allowExport = allowFiles)
+            }
+            if (chart.unresolved) Text("Some chart sources could not be matched to this revision.", style = MaterialTheme.typography.bodySmall)
+            chart.sources.values.distinct().forEach { id ->
+                TextButton(onClick = { onSource(id) }) { Text("Open source ${references.label(id)}") }
+            }
+        }
+    }
 }
 
 @Composable

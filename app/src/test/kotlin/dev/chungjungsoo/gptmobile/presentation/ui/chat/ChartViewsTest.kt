@@ -137,12 +137,16 @@ class ChartViewsTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) { AnswerDatasetCard(chart) }
             }
         }
+        compose.onNodeWithText("Runtime").performScrollTo().performClick().assertIsSelected()
         tab("spotlight")
         compose.onNodeWithTag("answer_chart_plot").performScrollTo().performTouchInput { click(center.copy(x = width * .85f)) }
         compose.onNodeWithText("Latency: 26 ms").assertExists()
         compose.onNodeWithText("Runtime: 20 ms").assertExists()
+        compose.onNodeWithText("Runtime: 10 ms above Second").assertExists()
         compose.onNodeWithText("Runtime").performScrollTo().performClick().assertIsNotSelected()
         compose.onNodeWithText("Runtime: 20 ms").assertDoesNotExist()
+        compose.onNodeWithText("Runtime: 10 ms above Second").assertDoesNotExist()
+        compose.onNodeWithText("Latency: 440 ms below Second").assertExists()
         compose.onNodeWithTag("chart_toolbar").performScrollTo()
         compose.onNodeWithText("View table").performClick()
         compose.onNodeWithTag("chart_toolbar").performScrollTo()

@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f83de24b541cf8c93cf10d10466333ae752ece2b9cb372b11684d15c4610f830"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "18ffb69e982455cbecafbbcb1ed4c1bfd44167b860bd9f0e2ed0a5a6eee4920c"
-    val fileCount: Int = 4546
-    val lineCount: Int = 806786
+    val sourceDigest: String = "8b93c65799977c4bcca8b9c3dfde9b45e4d498d27676a4a93ebd868f1b36d7af"
+    val fileCount: Int = 4547
+    val lineCount: Int = 806891
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,7 +46,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 73, 9262),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 897, 167501),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 897, 167553),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8415),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 398, 78389),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 148, 35144),
@@ -58,7 +58,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("gateway_client", "Android gateway client", 59, 10879),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14626),
         AppAuditSourceArea("github", "GitHub and engineering workspace", 541, 105539),
-        AppAuditSourceArea("research", "Research and source acquisition", 188, 25557),
+        AppAuditSourceArea("research", "Research and source acquisition", 189, 25610),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 52, 5502),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 117, 19897),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 153, 24832),

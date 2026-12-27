@@ -215,6 +215,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'favorite-voice-jump-instrumentation.txt': 'presentation/ui/home/FavoriteVoiceJumpTest',
         'mesh-chat-instrumentation.txt': 'presentation/ui/chat/MeshChatEntryInstrumentedTest',
         'github-workspace-isolation-instrumentation.txt': 'presentation/ui/setting/GitHubWorkspaceIsolationInstrumentedTest',
+        'offline-photo-ocr-instrumentation.txt': 'util/OfflinePhotoOcrInstrumentedTest',
         'interactive-response-instrumentation.txt': 'presentation/ui/chat/InteractiveResponseInstrumentedTest',
         'ultra-profile-instrumentation.txt': 'presentation/ui/setting/UltraProfileInstrumentedTest',
         'voice-entry-instrumentation.txt': 'presentation/ui/voice/VoiceEntryInstrumentedTest',

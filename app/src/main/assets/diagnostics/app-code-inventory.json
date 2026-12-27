@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "18ffb69e982455cbecafbbcb1ed4c1bfd44167b860bd9f0e2ed0a5a6eee4920c",
-  "file_count": 4546,
-  "indexed_line_count": 806786,
+  "source_digest": "8b93c65799977c4bcca8b9c3dfde9b45e4d498d27676a4a93ebd868f1b36d7af",
+  "file_count": 4547,
+  "indexed_line_count": 806891,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 897,
-      "indexed_line_count": 167501
+      "indexed_line_count": 167553
     },
     {
       "id": "accessibility_and_localization",
@@ -132,8 +132,8 @@
     {
       "id": "research",
       "label": "Research and source acquisition",
-      "file_count": 188,
-      "indexed_line_count": 25557
+      "file_count": 189,
+      "indexed_line_count": 25610
     },
     {
       "id": "memory_and_rag",
@@ -16800,6 +16800,13 @@
       "indexed_lines": 13
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchChartReader.kt",
+      "area_id": "research",
+      "kind": "source",
+      "sha256": "a1e9bb4e1d29c21cd42ae662688546715a645e881ce6dd2217b72897489a8d48",
+      "indexed_lines": 53
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchClaimFact.kt",
       "area_id": "research",
       "kind": "source",
@@ -20842,15 +20849,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartSelection.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ac9393788e51a9a03fc622e2470287bc3fa67a1eb4499af3f8b9ace0357b7081",
-      "indexed_lines": 168
+      "sha256": "af901b5b134b78c5b4fd840b90dd41dd5f40b414bd0fcd7fda7b90ca9bca4e6e",
+      "indexed_lines": 170
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChartViews.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "bff76576688cf3e3dcd3bb869a220561b15a82cc7803cea09af7425b1b1c16ef",
-      "indexed_lines": 624
+      "sha256": "9b83e2267797147293cb7e4d09ee5a72cb665e9243d2702bafd3251c26aa6604",
+      "indexed_lines": 628
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatAttachmentDraft.kt",
@@ -21941,8 +21948,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InteractiveAnswerChart.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fcd2a12def1981306809c3b3b10b722a0b6bf62dff03043f35fa3d09ce800667",
-      "indexed_lines": 469
+      "sha256": "b7dbf48f59cf9b9ea4a38918d9b04fd0576ffc8728651dbe8c2b2eec88ef6710",
+      "indexed_lines": 475
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/LiteralMarkdownParagraph.kt",
@@ -23306,8 +23313,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/research/ResearchReportDialog.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "25840f40012e8de13f30c07fc3ba625859e84720a3a60a91a340ea98503c4343",
-      "indexed_lines": 515
+      "sha256": "9d6d69b6554aa274e47ac514c46c9cd28945c2a36c62032642a33e9fbf9a1251",
+      "indexed_lines": 553
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/research/ResearchTheme.kt",
@@ -25189,8 +25196,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioHost.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "51c686da4ee7cdd4ef3994f92d11c4206c67d4d223eefd9bf5febbb88a02a09d",
-      "indexed_lines": 163
+      "sha256": "f11b169690a10030c2f02b174ba0e183729794d9da4cf61018eaadddda06d9f6",
+      "indexed_lines": 165
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio/StudioLibrary.kt",

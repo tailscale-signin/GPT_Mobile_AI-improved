@@ -70,7 +70,8 @@ private val chartSelectionSaver = listSaver<ChartSelection, Int>(
 internal fun InteractiveAnswerChart(
     original: AnswerDataset,
     onEdit: ((ChartLabels?) -> Unit)? = null,
-    preferenceSource: AnswerDataset = original
+    preferenceSource: AnswerDataset = original,
+    allowExport: Boolean = true
 ) {
     val store = chartPreferences()
     val haptics = LocalHapticFeedback.current
@@ -104,7 +105,7 @@ internal fun InteractiveAnswerChart(
         java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
     }
     val privateChat = LocalPrivateChat.current
-    val rememberView = !privateChat && VisualPreferences.enabled(store, "remember")
+    val rememberView = allowExport && !privateChat && VisualPreferences.enabled(store, "remember")
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
     val theme = store.getString("theme", "Adaptive").orEmpty()
     val originalLabel = when {
@@ -240,7 +241,7 @@ internal fun InteractiveAnswerChart(
             }
             ChartViewSwitcher(selection.view, animations, ::switchTo)
             if (table) {
-                ChartTable(original)
+                ChartTable(original, allowExport)
             } else {
                 if (!spotlight && data.columns.size > 2) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -268,16 +269,19 @@ internal fun InteractiveAnswerChart(
                     ChartView.SPOTLIGHT -> {
                         val summary = remember(visibleData, mode, indices) { ChartTransforms.trendSummary(visibleData, mode, indices.first(), indices.last()) }
                         if (summary != null) TrendComparison(summary)
-                        SpotlightReadout(data, active, selection.first) { change(selection.select(it)) }
+                        // A filtered multi-series chart still uses the original measure's colour.
+                        val colourByRow = data.columns.size == 2 && data.seriesColors.isEmpty() && mode in setOf("grouped-bar", "lollipop")
+                        val accent = if (colourByRow) selectedPalette.colors(selection.first, dark).last() else palette[selection.column - 1]
+                        SpotlightReadout(data, active, selection, accent) { change(selection.select(it)) }
                         SpotlightPlot(
                             visibleData, mode, indices, scale,
                             active.map { palette[it - 1] },
                             selection.first, full, log,
                             onSelect = { change(selection.select(it)) },
                             onResize = { change(selection.copy(count = it)) },
-                            colourByRow = data.columns.size == 2
+                            colourByRow = colourByRow
                         )
-                        SpotlightScrubber(data, selection, ::change)
+                        SpotlightScrubber(data, selection, accent, ::change)
                         if (data.columns.size > 2) {
                             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 (1 until data.columns.size).forEach { column ->
@@ -396,9 +400,9 @@ internal fun InteractiveAnswerChart(
                     }
                 }
                 if (onEdit != null) EditChartLabels(original, onEdit)
-                if (!table && !log && exportMode in setOf("overview", "head-to-head", "grouped-bar", "line", "step", "sparkline", "lollipop") && (!compare || indices.size == 2)) {
+                if (allowExport && !table && !log && exportMode in setOf("overview", "head-to-head", "grouped-bar", "line", "step", "sparkline", "lollipop") && (!compare || indices.size == 2)) {
                     ChartExportController(data, exportMode, indices, active, scale, ordered, relative, chartPalette = selectedPalette)
-                } else if (!table) {
+                } else if (allowExport && !table) {
                     val csv = remember(data, indices, active, relative) {
                         chartExportWindow(data, indices, active).forChartSpreadsheet(relative).csvWithDetails(indices.indices.toList())
                     }
@@ -436,7 +440,7 @@ private fun ChartStyleChips(modes: List<String>, mode: String?, onMode: (String)
 }
 
 @Composable
-private fun ChartTable(data: AnswerDataset) {
+private fun ChartTable(data: AnswerDataset, allowExport: Boolean) {
     var sortColumn by rememberSaveable { mutableIntStateOf(-1) }
     var descending by rememberSaveable { mutableStateOf(false) }
     var limit by rememberSaveable { mutableIntStateOf(8) }
@@ -448,8 +452,10 @@ private fun ChartTable(data: AnswerDataset) {
         sortColumn = column
     }
     if (limit < indices.size) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${indices.size - limit} remaining)") }
-    val csv = remember(data, indices) { data.csvWithDetails(indices) }
-    SaveAnswerText("Save CSV", "answer.csv", "text/csv", csv)
+    if (allowExport) {
+        val csv = remember(data, indices) { data.csvWithDetails(indices) }
+        SaveAnswerText("Save CSV", "answer.csv", "text/csv", csv)
+    }
 }
 
 @Composable

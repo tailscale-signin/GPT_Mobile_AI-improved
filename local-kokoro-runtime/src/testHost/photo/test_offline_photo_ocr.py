@@ -19,9 +19,11 @@ EXPECTED = {
 }
 
 
-def check(work, size, items, transparent=False):
+def check(work, size, items, transparent=False, bars=()):
     image = Image.new("RGBA", size, (0, 0, 0, 0) if transparent else "white")
     draw = ImageDraw.Draw(image)
+    for bounds, color in bars:
+        draw.rounded_rectangle(bounds, radius=9, fill=color)
     boxes = []
     for x, y, points, text in items:
         font = ImageFont.truetype(FONT, points)
@@ -61,6 +63,16 @@ def main():
         check(work, (1200, 320), [(42, 75, 55, "Offline text recognition 2026")])
         check(work, (480, 160), [(34, 42, 32, "Offline 2026")], transparent=True)
         check(work, (256, 256), [])
+        # Colored bars separate the labels from their scores. OCR must preserve
+        # row order, exact digits and punctuation without reading the bars.
+        bars = [((225, 41, 535, 71), "#11a698"),
+                ((225, 153, 418, 183), "#8062ee"),
+                ((225, 265, 348, 295), "#df6e37")]
+        for scores in [("1,542,073", "1,281,950", "1,052,948"), ("72.5%", "31.8%", "26.5%")]:
+            pairs = zip(("London", "Paris", "Madrid"), scores)
+            items = [(x, 35 + 112 * row, 39, text) for row, (label, score) in enumerate(pairs)
+                     for x, text in [(34, label), (575, score)]]
+            check(work, (800, 352), items, bars=bars)
 
 
 if __name__ == "__main__":

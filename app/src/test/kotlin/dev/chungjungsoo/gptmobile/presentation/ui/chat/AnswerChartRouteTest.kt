@@ -91,6 +91,18 @@ class AnswerChartRouteTest {
                     val selection = ChartSelection(view).bounded(dataset)
                     assertEquals(listOf(0, 1), selection.visibleRows(selection.orderedRows(dataset)))
                     assertEquals((score - 23).toBigDecimal().stripTrailingZeros(), selection.difference(dataset))
+                    val mode = when (view) {
+                        ChartView.OVERVIEW -> "overview"
+                        ChartView.SPOTLIGHT -> "grouped-bar"
+                        ChartView.HEAD_TO_HEAD -> "head-to-head"
+                    }
+                    val exports = ChartPalette.entries.map { palette ->
+                        val tones = ChartExportInk(palette, listOf(0, 1), listOf(1))
+                        val svg = ChartExport.svg(dataset, mode, dataset.seriesScale(), tones)
+                        assertTrue("PR #12" in svg && "Other" in svg && "pts" in svg)
+                        svg
+                    }
+                    assertEquals(3, exports.distinct().size)
                 }
                 cases += name to effort
             }

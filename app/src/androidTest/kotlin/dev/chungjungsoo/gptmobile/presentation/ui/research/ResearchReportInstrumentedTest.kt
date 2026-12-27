@@ -4,6 +4,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,29 @@ class ResearchReportInstrumentedTest {
     private fun sample(text: String): SavedResearchReport {
         val receipt = ResearchDeliveryReceipt(ResearchReportValidity.INCOMPLETE, false, "packet", researchHash(text))
         return SavedResearchReport("Cost comparison", "root", 1, "run", 1, ResearchSnapshot("Cost comparison"), text, receipt, 100)
+    }
+
+    @Test
+    fun nativeChartKeepsAllViewsAndRespectsDisabledDownloads() {
+        val body = """
+            ```gptmobile-visual
+            {"version":2,"type":"grouped-bar","title":"Values","columns":["Option","Value"],"rows":[["A","10"],["B","9"]],"valueUnit":"points","dataStatus":"observed"}
+            ```
+        """.trimIndent()
+        val report = sample(body)
+        compose.setContent { MaterialTheme { ResearchReportDialog(report, onDismiss = {}, allowDownloads = false) } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Overview").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithTag("chart_palette").assertExists()
+        for (tag in listOf("chart_view_spotlight", "chart_view_head_to_head", "chart_view_overview")) {
+            compose.onNodeWithTag(tag).performScrollTo().performClick().assertIsSelected()
+        }
+        compose.onNodeWithText("More").performScrollTo().performClick()
+        compose.onNodeWithText("Save PNG").assertDoesNotExist()
+        compose.onNodeWithText("Save CSV").assertDoesNotExist()
+        compose.onNodeWithText("View table").performScrollTo().performClick()
+        compose.onNodeWithText("Save CSV").assertDoesNotExist()
+        compose.onNodeWithTag("research_report_download").assertDoesNotExist()
     }
 
     @Test

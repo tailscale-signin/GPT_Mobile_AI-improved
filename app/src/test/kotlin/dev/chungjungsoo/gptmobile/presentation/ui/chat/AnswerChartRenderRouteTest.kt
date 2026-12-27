@@ -216,6 +216,12 @@ class AnswerChartRenderRouteTest {
         compose.onNodeWithTag("chart_view_$name").performScrollTo().performClick().assertIsSelected()
     }
 
+    private fun choosePalette(name: String) {
+        compose.onNodeWithTag("chart_palette").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_palette_" + name.lowercase()).performScrollTo().performClick()
+        compose.onNodeWithTag("chart_palette").assertTextContains(name)
+    }
+
     private fun verifyViews(title: String = "Run comparison", first: Int = 42) {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().size == 1 &&
@@ -225,10 +231,15 @@ class AnswerChartRenderRouteTest {
         compose.onNodeWithText("\"values\"", substring = true, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("chart_view_overview").assertIsSelected()
         compose.onNodeWithTag("chart_palette").assertTextContains("Spectrum")
+        choosePalette("Aurora")
         selectTab("spotlight")
+        compose.onNodeWithTag("chart_palette").assertTextContains("Aurora")
         compose.onNodeWithTag("chart_view_overview").assertIsNotSelected()
         compose.onNodeWithText(first.toString()).assertExists()
+        choosePalette("Sunset")
         selectTab("head_to_head")
+        compose.onNodeWithTag("chart_palette").assertTextContains("Sunset")
+        choosePalette("Spectrum")
         compose.onNodeWithContentDescription("Absolute difference ${first - 23}").assertExists()
         selectTab("overview")
         compose.onNodeWithTag("chart_row_0").assertIsSelected()

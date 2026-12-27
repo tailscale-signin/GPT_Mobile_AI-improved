@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshButton
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
@@ -45,7 +45,9 @@ internal fun StudioEntry(home: Boolean) {
     val mesh = hiltViewModel<MeshSession>(key = "mesh-entry-$home")
     LaunchedEffect(mesh) { mesh.bind(false) }
     if (home) {
-        MeshButton { mesh.show() }
+        IconButton(onClick = { mesh.show() }, modifier = Modifier.testTag("mesh.open")) {
+            Icon(Icons.Rounded.ViewInAr, "3D Studio Alpha", tint = MaterialTheme.colorScheme.primary)
+        }
     } else {
         OutlinedButton(onClick = { mesh.show() }, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio Alpha") }
     }

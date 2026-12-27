@@ -96,7 +96,7 @@ internal fun AnswerDataset.chartValue(row: Int, column: Int): String = if (units
 
 internal fun AnswerDataset.chartContext(indices: List<Int>, measures: List<Int>): String = indices.joinToString("\n\n") { index ->
     val row = rows[index]
-    (listOf(0) + measures).joinToString("\n") { column ->
+    val values = (listOf(0) + measures).joinToString("\n") { column ->
         val value = when {
             supportsStatisticalChart -> statisticalValue(index, column)
             column == 0 -> row.first()
@@ -104,6 +104,8 @@ internal fun AnswerDataset.chartContext(indices: List<Int>, measures: List<Int>)
         }
         "${columns[column]}: $value"
     }
+    val status = statusAt(index)
+    if (status.isBlank()) values else "$values\nData status: $status"
 }
 
 /** Derived display values and exports share a denominator. Source observations are never replaced. */

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -113,6 +114,34 @@ class InteractiveResponseInstrumentedTest {
         compose.runOnIdle { assertNull(draft) }
         compose.onNodeWithText("Add to draft").performClick()
         compose.runOnIdle { assertTrue(draft.orEmpty().contains("Stage: Third")) }
+    }
+
+    @Test fun allPalettesFollowTheSelectedObservationAcrossTheThreeChartViews() {
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalPrivateChat provides true) {
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) { InteractiveAnswerChart(chart) }
+                }
+            }
+        }
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithTag("chart_palette").assertTextContains("Spectrum")
+        compose.onNodeWithTag("chart_row_1").performScrollTo().performClick()
+        compose.onNodeWithTag("chart_view_spotlight").assertIsSelected()
+        for (name in listOf("Aurora", "Sunset", "Spectrum")) {
+            compose.onNodeWithTag("chart_palette").performScrollTo().performClick()
+            compose.onNodeWithTag("chart_palette_" + name.lowercase()).performScrollTo().performClick()
+            for (view in listOf("head_to_head", "overview", "spotlight")) {
+                compose.onNodeWithTag("chart_view_$view").performScrollTo().performClick().assertIsSelected()
+                compose.onNodeWithTag("chart_palette").assertTextContains(name)
+                compose.onNodeWithTag("answer_chart_plot").assertExists()
+                when (view) {
+                    "overview" -> compose.onNodeWithTag("chart_row_1").assertIsSelected()
+                    "spotlight" -> compose.onNodeWithText("Latency: 6 ms").assertExists()
+                    "head_to_head" -> compose.onNodeWithTag("chart_pair_0").assertExists()
+                }
+            }
+        }
     }
 
     @Test fun chartExportRoundTripsPngSvgAndWorkbookForTheSelectedWindow() {

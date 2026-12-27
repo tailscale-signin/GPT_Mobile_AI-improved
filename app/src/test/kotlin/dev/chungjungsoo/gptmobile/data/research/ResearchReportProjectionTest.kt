@@ -46,6 +46,48 @@ class ResearchReportProjectionTest {
     )
     private val report = SavedResearchReport("Question", "root", 1, "run", 4L, snapshot, text, receipt, 8L, complete = true)
 
+    private val visual = """
+        ```gptmobile-visual
+        {"version":2,"type":"grouped-bar","title":"Device scores","columns":["Device","A","B"],"rows":[["One","90",""],["Two","88","87"]],"valueUnit":"points","caption":"Scores [S1]","rowStatus":["observed","estimated"],"sources":[{"title":"Other","url":"https://unregistered.example.org/page"},{"title":"Paper","url":"https://example.org/paper"}],"rowSources":[[1],[0,1]]}
+        ```
+    """.trimIndent()
+
+    private fun saved(body: String) = report.copy(text = body, receipt = receipt.copy(revisionId = researchHash(body)))
+
+    @Test
+    fun readerKeepsTheOriginalChartAndThePrintableProjectionSeparate() {
+        val body = "Before [S1,S2].\n\n$visual\n\nAfter."
+        val reader = saved(body).reading()
+        val chart = reader.items.filterIsInstance<ReportReadingItem.Chart>().single()
+        val paragraphs = reader.items.filterIsInstance<ReportReadingItem.Content>().map { (it.block as ReportBlock.Paragraph).value }
+        assertEquals(listOf("Before [S1] [S2].", "After."), paragraphs)
+        assertEquals(listOf("Device", "A", "B"), chart.data.columns)
+        assertEquals(listOf("One", "90", ""), chart.data.rows.first())
+        assertEquals(listOf("observed", "estimated"), chart.data.rowStatus)
+        assertEquals("points", chart.data.valueUnit)
+        assertEquals(mapOf(source.url to source.id), chart.sources)
+        assertEquals(listOf(listOf(0), listOf(0)), chart.data.rowSources)
+        assertEquals(source.url, chart.data.sources.single().url)
+        assertTrue(chart.unresolved)
+        assertEquals(saved(body).document(), reader.document)
+        assertEquals(1, reader.document.blocks.filterIsInstance<ReportBlock.Table>().size)
+        assertThrows(IllegalArgumentException::class.java) { report.copy(text = body).reading() }
+    }
+
+    @Test
+    fun readerNeverPromotesCodeOrAmbiguousReferences() {
+        for (body in listOf("````kotlin\n$visual\n````", visual.dropLast(1), visual.replace("90", "invalid"), "| A | B |\n|---|---|\n| x | 1 |")) {
+            val reader = saved(body).reading()
+            assertEquals(reader.document.blocks, reader.items.map { (it as ReportReadingItem.Content).block })
+        }
+        val duplicate = source.copy(id = "S2")
+        val ambiguous = saved(visual).let { current ->
+            current.copy(snapshot = snapshot.copy(sources = listOf(source, duplicate)), receipt = current.receipt.copy(sourceIds = listOf("S1", "S2")))
+        }
+        val chart = ambiguous.reading().items.single() as ReportReadingItem.Chart
+        assertTrue(chart.sources.isEmpty() && chart.data.sources.isEmpty() && chart.data.rowSources.all { it.isEmpty() })
+    }
+
     @Test
     fun activeRevisionBindsPassagesAndDisclosesIncompleteSourceGoal() {
         val document = report.document()

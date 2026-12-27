@@ -93,9 +93,10 @@ class StudioRecoveryTest {
         val source = File(dir, "ref-0").apply { writeText("reference") }
         library.insert(row)
         library.purgeInputs(row)
-        library.reload()
+        val restarted = MeshLibrary(root)
+        restarted.load()
         assertTrue(source.isFile)
-        assertTrue(library.records.value.single().canResume)
+        assertTrue(restarted.records.value.single().canResume)
         library.purgeInputs(row.copy(phase = "stopped"))
         assertFalse(source.exists())
     }
@@ -117,13 +118,13 @@ class StudioRecoveryTest {
 
     @Test fun imageCorruptionRecoversOnlyLastCommittedReceiptAndNeverExportsReferences() = runBlocking {
         val root = folder.newFolder()
-        val store = StudioJournal(root)
+        var store = StudioJournal(root)
         store.load()
         store.add(job)
         store.active(job.id) { it.copy(stage = StudioStage.RUNNING, remoteId = "receipt") }
         val dir = store.directory(job.id)
         File(dir, "job.json").writeText("{")
-        store.reload()
+        store = StudioJournal(root).apply { load() }
         assertEquals("receipt", store.jobs.value.single().remoteId)
         assertTrue(File(dir, "job.json").readText().contains("receipt"))
         File(dir, "job.json").writeText("{")
@@ -132,7 +133,7 @@ class StudioRecoveryTest {
         File(dir, "preview-17.jpg").writeText("unfinished")
         val name = "${UUID.randomUUID()}.png"
         File(dir, name).writeText("output")
-        store.reload()
+        store = StudioJournal(root).apply { load() }
         assertEquals(StudioStage.DAMAGED, store.jobs.value.single().stage)
         assertFalse(store.jobs.value.single().active)
         val out = ByteArrayOutputStream()
@@ -147,24 +148,60 @@ class StudioRecoveryTest {
     }
 
     @Test fun meshCorruptionCannotRewindToQueuedOrHideStoredModel() = runBlocking {
-        val library = MeshLibrary(folder.newFolder())
+        val root = folder.newFolder()
+        var library = MeshLibrary(root)
         library.load()
         library.insert(model)
         library.change(model.id) { it.copy(phase = "sending") }
         val dir = library.directory(model.id)
         File(dir, "asset.json").writeText("broken")
-        library.reload()
+        library = MeshLibrary(root).apply { load() }
         assertEquals("sending", library.records.value.single().phase)
         File(dir, "asset.json").writeText("broken")
         File(dir, "asset.json.safe").writeText("broken")
         File(dir, "model.glb").writeText("output")
-        library.reload()
+        library = MeshLibrary(root).apply { load() }
         val damaged = library.records.value.single()
         assertEquals("damaged", damaged.phase)
         assertFalse(damaged.active || damaged.canResume)
         assertEquals("model.glb", dir.recoverableMedia(true).single().name)
         library.remove(damaged.id)
         assertFalse(dir.exists())
+    }
+
+    @Test fun restoringModelsNeverReclaimsConcurrentUploadsOrDownloads() = runBlocking {
+        val root = folder.newFolder()
+        val store = MeshLibrary(root).apply { load() }
+        val active = model.copy(phase = "downloading", remote = "paid-task")
+        store.insert(active)
+        val transfer = File(store.directory(active.id), "receiving.789.glb").apply { writeText("partial") }
+        val staging = store.directory(UUID.randomUUID().toString()).apply { mkdirs() }
+        val input = File(staging, "ref-0").apply { writeText("private input") }
+        val restored = MeshRecord(title = "Restored", phase = "done", file = "model.glb")
+        val dir = store.directory(restored.id).apply { mkdirs() }
+        File(dir, restored.file).writeText("output")
+        File(dir, "asset.json").writeText(Json.encodeToString(MeshRecord.serializer(), restored))
+        store.reload(setOf(restored.id))
+        assertEquals(setOf(restored.id, active.id), store.records.value.map { it.id }.toSet())
+        assertEquals(active, store.records.value.single { it.id == active.id })
+        assertEquals("partial", transfer.readText())
+        assertEquals("private input", input.readText())
+    }
+
+    @Test fun restoringImagesDoesNotAdoptUncommittedDirectoriesOrReloadOtherJobs() = runBlocking {
+        val store = StudioJournal(folder.newFolder()).apply { load() }
+        store.add(job)
+        val staging = store.directory(UUID.randomUUID().toString()).apply { mkdirs() }
+        File(staging, "reference-0.png").writeText("in progress")
+        val restored = job.copy(id = UUID.randomUUID().toString(), stage = StudioStage.COMPLETE)
+        val dir = store.directory(restored.id).apply { mkdirs() }
+        File(dir, "job.json").writeText(Json.encodeToString(StudioJob.serializer(), restored))
+        store.reload(emptySet())
+        assertEquals(listOf(job), store.jobs.value)
+        store.reload(setOf(restored.id))
+        assertEquals(setOf(restored.id, job.id), store.jobs.value.map { it.id }.toSet())
+        assertEquals(job, store.jobs.value.single { it.id == job.id })
+        assertTrue(runCatching { store.reload(setOf("../foreign")) }.isFailure)
     }
 
     @Test fun storageAndResolutionLimitsRejectImpossibleJobsBeforeRendering() {

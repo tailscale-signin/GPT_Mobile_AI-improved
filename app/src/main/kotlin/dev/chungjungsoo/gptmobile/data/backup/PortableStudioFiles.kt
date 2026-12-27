@@ -137,6 +137,12 @@ internal object PortableStudioFiles {
         require(finished) { "A local Studio job still needs attention. Skip that backup section or finish the job first." }
     }
 
+    /** Refresh only committed manifests. Other folders can contain live uploads or downloads. */
+    fun restoredIds(paths: Set<String>, type: CompleteBackupSection): Set<String> = paths.asSequence()
+        .filter { it.endsWith(".json") && section(it) == type }
+        .map { it.substringBeforeLast('/').substringAfterLast('/') }
+        .toSet()
+
     fun refreshMirrors(destination: File, paths: Set<String>) {
         paths.filter { section(it) != null && it.endsWith(".json") }.forEach { path ->
             val file = target(destination, path)

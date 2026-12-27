@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d31d97d23d66c79b9bad4e601a5d476fd711f0cee0b43700669df0f4bf4ec627",
+  "source_digest": "1a7720770e74617f45cb5e637f73ba2b5e751f8f9e19d9266522bd1aab410d5f",
   "file_count": 4665,
-  "indexed_line_count": 831337,
+  "indexed_line_count": 831359,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 121,
-      "indexed_line_count": 20587
+      "indexed_line_count": 20597
     },
     {
       "id": "diagnostics_and_export",
@@ -205,7 +205,7 @@
       "id": "other_production",
       "label": "Additional production source",
       "file_count": 104,
-      "indexed_line_count": 10693
+      "indexed_line_count": 10705
     }
   ],
   "files": [
@@ -5323,8 +5323,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "3aa94686a4198013e24aa587563fb13b07a1f009ea634a2c713994610101fc8e",
-      "indexed_lines": 1738
+      "sha256": "314f4aa88007b98763b45f84a6f8940f4a0ada878b7462f4654a16ebac59bf5f",
+      "indexed_lines": 1742
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupPreferences.kt",
@@ -5386,8 +5386,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/PortableStudioFiles.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "64855be75da16bf1c7aaee612332ae3f3df1f5bc4a0048383242f08f74ac6584",
-      "indexed_lines": 172
+      "sha256": "138f0bd6a6e32fb3fc33c2e9368684b55d4a63a5e8116638c93e02435420e1ab",
+      "indexed_lines": 178
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreDocument.kt",
@@ -26729,8 +26729,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioJournal.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "9f674b2e225ed1f860ca67159a7c2fdcc58b7a0a63a68b3a82d170687546af91",
-      "indexed_lines": 153
+      "sha256": "af06b690740c0ce4c402af981b6f9043c4582157e21977d86d7607ec2612e705",
+      "indexed_lines": 158
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/StudioManager.kt",
@@ -26820,8 +26820,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshLibrary.kt",
       "area_id": "other_production",
       "kind": "source",
-      "sha256": "170b54c648c60ce1fb1a455927038dc2c71a37a0a8e30bdbd694bf078f3925e9",
-      "indexed_lines": 227
+      "sha256": "34169faa2d35e63782960d2ddf658c387be01b72b69a755a82ceb64e278a85ab",
+      "indexed_lines": 234
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/mesh/MeshManager.kt",
@@ -28220,7 +28220,7 @@
       "path": "app/src/main/res/values/strings_backup_preview.xml",
       "area_id": "accessibility_and_localization",
       "kind": "ui_resource",
-      "sha256": "1266a4161779e22991dc8c8c7c9a250c04d94ac99ef8f4f6ff950568510a1944",
+      "sha256": "412bdfbdd1996da41647c8fad991287b988218b1b3ee5e7709480aef327e74c0",
       "indexed_lines": 53
     },
     {

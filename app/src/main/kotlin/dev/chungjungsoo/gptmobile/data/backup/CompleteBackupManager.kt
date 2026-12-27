@@ -922,8 +922,12 @@ class CompleteBackupManager @Inject constructor(
             if (mediaSections.isNotEmpty()) {
                 try {
                     PortableStudioFiles.refreshMirrors(context.noBackupFilesDir, selectedPaths)
-                    if (CompleteBackupSection.STUDIO_IMAGES in mediaSections) dev.chungjungsoo.gptmobile.studio.StudioLibrary.get(context).reload()
-                    if (CompleteBackupSection.STUDIO_MODELS in mediaSections) dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary.open(context).reload()
+                    PortableStudioFiles.restoredIds(selectedPaths, CompleteBackupSection.STUDIO_IMAGES).takeIf { it.isNotEmpty() }?.let { ids ->
+                        dev.chungjungsoo.gptmobile.studio.StudioLibrary.get(context).reload(ids)
+                    }
+                    PortableStudioFiles.restoredIds(selectedPaths, CompleteBackupSection.STUDIO_MODELS).takeIf { it.isNotEmpty() }?.let { ids ->
+                        dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary.open(context).reload(ids)
+                    }
                     selectedPaths.filter { PortableStudioFiles.section(it) == CompleteBackupSection.REPLY_HIGHLIGHTS }
                         .map { it.removePrefix(PortableStudioFiles.PREFIX).substringAfter('/').substringBefore('/').toInt() }
                         .distinct().forEach { dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.notifyRestored(context.noBackupFilesDir, it) }

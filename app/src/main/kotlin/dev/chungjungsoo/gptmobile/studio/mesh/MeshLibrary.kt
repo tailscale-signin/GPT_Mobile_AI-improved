@@ -109,16 +109,20 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
         lock.withLock { if (!loaded) readLibrary() }
     }
 
-    suspend fun reload() = withContext(Dispatchers.IO) {
+    /** Restoring one finished asset must not reclaim another worker's upload or open download. */
+    suspend fun reload(ids: Set<String>) = withContext(Dispatchers.IO) {
         lock.withLock {
             check(!ephemeral)
-            readLibrary()
+            if (!loaded || ids.isEmpty()) return@withLock
+            readLibrary(ids - rows.value.filter { it.active || it.canResume }.map { it.id }.toSet())
         }
     }
 
-    private fun readLibrary() {
+    private fun readLibrary(ids: Set<String>? = null) {
         if (!ephemeral) {
-            rows.value = root.listFiles().orEmpty().mapNotNull { dir ->
+            val dirs = ids?.map(::directory) ?: root.listFiles().orEmpty().toList()
+            val kept = if (ids == null) emptyList() else rows.value.filterNot { it.id in ids }
+            val read = dirs.mapNotNull { dir ->
                 if (!dir.isDirectory ||
                     runCatching { directory(dir.name) }.getOrNull() != dir ||
                     dir.canonicalFile != File(root.canonicalFile, dir.name)
@@ -128,11 +132,13 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
                 val row = File(dir, "asset.json").readStudioRecord { text ->
                     val saved = codec.decodeFromString<MeshRecord>(text)
                     require(dir == directory(saved.id))
-                    recover(saved)
+                    if (ids == null) recover(saved) else saved
                 }
-                // Only a fully committed manifest can authorize resumed work.
-                dir.listFiles().orEmpty().forEach { file ->
-                    if (file.name.startsWith("receiving.") || (row == null && file.name.startsWith("ref-"))) file.delete()
+                if (ids == null) {
+                    // Only startup can safely reclaim files left by an interrupted worker.
+                    dir.listFiles().orEmpty().forEach { file ->
+                        if (file.name.startsWith("receiving.") || (row == null && file.name.startsWith("ref-"))) file.delete()
+                    }
                 }
                 row ?: MeshRecord(
                     id = dir.name,
@@ -141,7 +147,8 @@ internal class MeshLibrary(private val root: File, val ephemeral: Boolean = fals
                     status = "Open to recover files or remove this item.",
                     created = dir.lastModified()
                 )
-            }.sortedByDescending { it.created }
+            }
+            rows.value = (kept + read).sortedByDescending { it.created }
         }
         loaded = true
     }

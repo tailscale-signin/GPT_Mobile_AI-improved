@@ -49,14 +49,18 @@ internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
         if (!loaded) readLibrary()
     }
 
-    suspend fun reload() = gate.withLock {
+    /** A restore only replaces completed jobs. Other directories may still be staging inputs. */
+    suspend fun reload(ids: Set<String>) = gate.withLock {
         check(!ephemeral)
-        readLibrary()
+        if (!loaded || ids.isEmpty()) return@withLock
+        readLibrary(ids - state.value.filter { it.active || it.stage == StudioStage.PAUSED }.map { it.id }.toSet())
     }
 
-    private fun readLibrary() {
+    private fun readLibrary(ids: Set<String>? = null) {
         if (!ephemeral) {
-            state.value = root.listFiles().orEmpty().mapNotNull { dir ->
+            val dirs = ids?.map(::directory) ?: root.listFiles().orEmpty().toList()
+            val kept = if (ids == null) emptyList() else state.value.filterNot { it.id in ids }
+            val read = dirs.mapNotNull { dir ->
                 if (!dir.isDirectory ||
                     runCatching { directory(dir.name) }.getOrNull() != dir ||
                     dir.canonicalFile != File(root.canonicalFile, dir.name)
@@ -81,7 +85,8 @@ internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
                     status = "Damaged item",
                     request = StudioRequest(StudioModel(StudioRoute.DEVICE, "damaged", ""), "")
                 )
-            }.sortedByDescending { it.created }
+            }
+            state.value = (kept + read).sortedByDescending { it.created }
         }
         loaded = true
     }

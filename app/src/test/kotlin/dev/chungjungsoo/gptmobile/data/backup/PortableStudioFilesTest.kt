@@ -63,6 +63,9 @@ class PortableStudioFilesTest {
         val stage = temp.newFolder()
         val destination = temp.newFolder("destination")
         val paths = CompleteBackupArchive.read(archive, stage, 1_000_000L).files.keys
+        assertEquals(setOf(job.id), PortableStudioFiles.restoredIds(paths, CompleteBackupSection.STUDIO_IMAGES))
+        assertEquals(setOf(mesh.id), PortableStudioFiles.restoredIds(paths, CompleteBackupSection.STUDIO_MODELS))
+        assertTrue(PortableStudioFiles.restoredIds(paths - files.keys.filter { it.endsWith(".json") }.toSet(), CompleteBackupSection.STUDIO_MODELS).isEmpty())
         PortableStudioFiles.prepare(stage, destination, paths, owners)
         paths.forEach { File(stage, it).copyTo(PortableStudioFiles.target(destination, it)) }
         PortableStudioFiles.refreshMirrors(destination, paths)

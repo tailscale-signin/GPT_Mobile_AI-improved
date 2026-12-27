@@ -31,7 +31,7 @@
     <string name="backup_preview_key_choose">Choose recovery key</string>
     <string name="backup_preview_key_replace">Choose another key</string>
     <string name="backup_preview_skip_heavy">Skip large files</string>
-    <string name="backup_preview_heavy_selected">The selected attachments or downloaded models may take longer to restore and need more storage.</string>
+    <string name="backup_preview_heavy_selected">Selected attachments, downloaded models or Studio results may take longer to restore and need more storage.</string>
     <string name="backup_preview_attachments_skipped">Attachments are off. Expand Conversations to include them.</string>
     <string name="backup_preview_models_skipped">Downloaded models are off. Expand AI platforms to include them.</string>
     <string name="backup_studio_images">Studio images</string>

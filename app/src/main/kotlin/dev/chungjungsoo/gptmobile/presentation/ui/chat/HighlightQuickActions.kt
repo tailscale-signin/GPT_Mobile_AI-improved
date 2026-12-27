@@ -32,6 +32,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -129,6 +133,7 @@ internal fun HighlightQuickActions(
     range: HighlightSelection,
     marks: List<ResponseMark>,
     state: ResponseHighlights,
+    owner: Any,
     clearFocus: () -> Unit
 ) {
     val density = LocalDensity.current
@@ -140,6 +145,20 @@ internal fun HighlightQuickActions(
             edge = with(density) { 8.dp.roundToPx() }
         )
     }
+    Popup(popupPositionProvider = position) {
+        // Keep the window while dragging, but detach the previous buttons and their gestures.
+        HighlightPalette(range, marks, state, owner, clearFocus)
+    }
+}
+
+@Composable
+private fun HighlightPalette(
+    range: HighlightSelection,
+    marks: List<ResponseMark>,
+    state: ResponseHighlights,
+    owner: Any,
+    clearFocus: () -> Unit
+) {
     val overlaps = marks.filter { it.start < range.end && it.end > range.start }
     val current = range.coveringMark(marks)
     // Keep the selected custom colour in reach even on a narrow screen.
@@ -155,8 +174,24 @@ internal fun HighlightQuickActions(
         }
     }
     val names = remember(choices) { choices.groupingBy { it.name.lowercase() }.eachCount() }
-    val active = !state.saving
-    Popup(popupPositionProvider = position) {
+    fun currentSelection() = state.selectionOwner === owner && state.editing && state.sheet == null && !state.saving
+    val active = currentSelection()
+    // A service may still hold a click after the popup has moved or closed. Dispatch
+    // directly through the same guard as touch, without invoking a detached button.
+    val attached = remember(owner, state.marks) { mutableStateOf(true) }
+    DisposableEffect(attached) { onDispose { attached.value = false } }
+    fun action(run: () -> Unit): () -> Boolean = {
+        val allowed = attached.value && currentSelection()
+        if (allowed) run()
+        allowed
+    }
+    val pin = action { state.keepOpen = !state.keepOpen }
+    val close = action { state.editing = false }
+    val options = action {
+        state.create(range)
+        if (state.sheet != null) clearFocus()
+    }
+    key(owner) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -171,20 +206,22 @@ internal fun HighlightQuickActions(
                             val displayName = if (names.getValue(pen.name.lowercase()) > 1) "#${colour.highlightHex()} · ${pen.name}" else pen.name
                             val label = stringResource(R.string.highlighter_quick_apply, displayName)
                             val chosen = current?.color == pen.argb
+                            val applyInk = action {
+                                val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: overlaps.firstOrNull()?.opacity ?: 48
+                                val name = current?.takeIf { chosen }?.label ?: pen.name
+                                val ink = ResponseMark(range.key, range.start, range.end, pen.argb, name, opacity, range.block)
+                                state.commit(range.replace(state.marks, ink), 0)
+                                clearFocus()
+                            }
                             IconButton(
                                 enabled = active,
                                 modifier = Modifier.size(48.dp).testTag("highlight_quick_${colour.highlightHex()}")
                                     .semantics {
                                         contentDescription = label
                                         selected = chosen
+                                        onClick(action = applyInk)
                                     },
-                                onClick = {
-                                    val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: overlaps.firstOrNull()?.opacity ?: 48
-                                    val name = current?.takeIf { chosen }?.label ?: pen.name
-                                    val ink = ResponseMark(range.key, range.start, range.end, pen.argb, name, opacity, range.block)
-                                    state.commit(range.replace(state.marks, ink), 0)
-                                    clearFocus()
-                                }
+                                onClick = { applyInk() }
                             ) {
                                 Box(
                                     Modifier.size(32.dp).border(
@@ -201,9 +238,9 @@ internal fun HighlightQuickActions(
                     }
                     FilledTonalIconToggleButton(
                         checked = state.keepOpen,
-                        onCheckedChange = { state.keepOpen = it },
+                        onCheckedChange = { pin() },
                         enabled = active,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp).semantics { onClick(action = pin) }
                     ) {
                         Icon(Icons.Rounded.PushPin, stringResource(R.string.highlighter_keep_open), Modifier.size(19.dp))
                     }
@@ -215,21 +252,21 @@ internal fun HighlightQuickActions(
                 ) {
                     FilledTonalButton(
                         enabled = active,
-                        onClick = {
-                            state.create(range)
-                            if (state.sheet != null) clearFocus()
-                        }
+                        modifier = Modifier.semantics { onClick(action = options) },
+                        onClick = { options() }
                     ) {
                         Icon(Icons.Rounded.Tune, stringResource(R.string.highlighter_options), Modifier.size(18.dp))
                         Text(stringResource(R.string.response_highlight), Modifier.padding(start = 6.dp), maxLines = 1)
                     }
                     if (overlaps.isNotEmpty()) {
+                        val erase = action {
+                            state.commit(range.replace(state.marks, null), overlaps.size)
+                            clearFocus()
+                        }
                         TextButton(
                             enabled = active,
-                            onClick = {
-                                state.commit(range.replace(state.marks, null), overlaps.size)
-                                clearFocus()
-                            }
+                            modifier = Modifier.semantics { onClick(action = erase) },
+                            onClick = { erase() }
                         ) {
                             val label = if (overlaps.size > 1) {
                                 stringResource(R.string.highlighter_erase_count, overlaps.size)
@@ -239,7 +276,11 @@ internal fun HighlightQuickActions(
                             Text(label, color = MaterialTheme.colorScheme.error, maxLines = 1)
                         }
                     }
-                    IconButton(enabled = active, onClick = { state.editing = false }) {
+                    IconButton(
+                        enabled = active,
+                        modifier = Modifier.semantics { onClick(action = close) },
+                        onClick = { close() }
+                    ) {
                         Icon(Icons.Rounded.Close, stringResource(R.string.cancel))
                     }
                 }

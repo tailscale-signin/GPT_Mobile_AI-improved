@@ -277,11 +277,16 @@ internal fun rememberResponseHighlights(
             return
         }
         val before = state.marks
+        val adding = state.editing
+        // Undo changes ink only. A delayed write must also leave a newer selection alone.
+        val owner = state.selectionOwner
+        fun finishIfCurrent() {
+            if (adding && offerUndo && state.selectionOwner === owner) state.finishSelection()
+        }
         if (before == next) {
-            state.finishSelection()
+            finishIfCurrent()
             return
         }
-        val adding = state.editing
         state.saving = true
         scope.launch {
             try {
@@ -294,7 +299,7 @@ internal fun rememberResponseHighlights(
                 }
                 state.marks = next
                 state.error = null
-                state.finishSelection()
+                finishIfCurrent()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

@@ -519,7 +519,7 @@ class ResponseActionsInstrumentedTest {
         compose.runOnIdle { assertTrue(isolation.color == null && isolation.shade.value == 0f) }
     }
 
-    @Test fun pinningThePaletteMarksSeveralWordsAndResetsOnDone() {
+    private fun showPinEditor(): ResponseHighlights {
         lateinit var state: ResponseHighlights
         compose.setContent {
             MaterialTheme {
@@ -535,6 +535,48 @@ class ResponseActionsInstrumentedTest {
                 }
             }
         }
+        compose.waitForIdle()
+        return state
+    }
+
+    @Test fun undoPreservesTheNextPinnedSelection() {
+        val state = showPinEditor()
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        field.selectHighlightRange(0, 3)
+        compose.onNodeWithContentDescription("Keep highlighter open").performClick()
+        compose.onNodeWithContentDescription("Highlight in Green").performClick()
+        compose.runOnIdle { assertEquals("Green", state.marks.single().label) }
+        field.selectHighlightRange(4, 7)
+        compose.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(state.marks.isEmpty() && state.editing && state.keepOpen) }
+        assertEquals(TextRange(4, 7), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        compose.onNodeWithContentDescription("Highlight in Blue").performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals(listOf("Blue"), state.marks.map { it.label })
+            assertEquals(4, state.marks.single().start)
+            assertEquals(7, state.marks.single().end)
+        }
+    }
+
+    @Test fun staleColourActionCannotPaintAfterTheSelectionMoves() {
+        val state = showPinEditor()
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        field.selectHighlightRange(0, 3)
+        val oldDot = compose.onNodeWithContentDescription("Highlight in Blue").fetchSemanticsNode()
+        val delayed = checkNotNull(oldDot.config[SemanticsActions.OnClick].action)
+        field.selectHighlightRange(4, 7)
+        compose.runOnIdle { assertTrue(!delayed()) }
+        compose.runOnIdle { assertTrue(state.editing && state.marks.isEmpty()) }
+        compose.onNodeWithContentDescription("Highlight in Green").performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals("Green", state.marks.single().label)
+            assertEquals(4, state.marks.single().start)
+            assertEquals(7, state.marks.single().end)
+        }
+    }
+
+    @Test fun pinningThePaletteMarksSeveralWordsAndResetsOnDone() {
+        val state = showPinEditor()
         val field = compose.onNodeWithTag("response_highlight_editor")
         val pin = compose.onNodeWithContentDescription("Keep highlighter open")
         field.selectHighlightRange(0, 3)

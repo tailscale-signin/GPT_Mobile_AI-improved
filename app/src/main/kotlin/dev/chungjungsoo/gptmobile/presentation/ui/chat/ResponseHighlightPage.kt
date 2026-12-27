@@ -269,17 +269,30 @@ private fun SelectionEditor(
 ) {
     val block = LocalHighlightBlock.current
     var selection by remember(pageKey) { mutableStateOf(TextRange.Zero) }
-    val owner = remember(pageKey) { Any() }
+    // Each non-empty selection owns its palette and any save still in flight.
+    var owner by remember(pageKey) { mutableStateOf(Any()) }
     val focus = LocalFocusManager.current
-    var focused by remember(owner) { mutableStateOf(false) }
-    var lastRange by remember(owner) { mutableStateOf(TextRange.Zero) }
+    var focused by remember(pageKey) { mutableStateOf(false) }
+    var lastRange by remember(pageKey) { mutableStateOf(TextRange.Zero) }
     val foreground = if (style.color == Color.Unspecified) LocalContentColor.current else style.color
-    var layout by remember(owner) { mutableStateOf<TextLayoutResult?>(null) }
-    var viewport by remember(owner) { mutableStateOf<Rect?>(null) }
+    var layout by remember(pageKey) { mutableStateOf<TextLayoutResult?>(null) }
+    var viewport by remember(pageKey) { mutableStateOf<Rect?>(null) }
+    fun select(value: TextRange) {
+        if (!value.collapsed && value != selection) owner = Any()
+        selection = value
+        state.selectionOwner = owner
+    }
+    DisposableEffect(state, pageKey) {
+        onDispose { if (state.selectionOwner === owner) state.selectionOwner = null }
+    }
     Box {
         BasicTextField(
             value = TextFieldValue(marked, selection),
-            onValueChange = { if (it.text == marked.text) selection = it.selection },
+            onValueChange = {
+                if (it.text == marked.text) {
+                    if (focused) select(it.selection) else selection = it.selection
+                }
+            },
             readOnly = true,
             textStyle = style.copy(color = foreground),
             onTextLayout = { layout = it },
@@ -288,10 +301,7 @@ private fun SelectionEditor(
                     focused = it.isFocused
                     if (focused) state.selectionOwner = owner
                 }
-                .selectHighlightWord({ layout }) { word ->
-                    selection = word
-                    state.selectionOwner = owner
-                }
+                .selectHighlightWord({ layout }, ::select)
                 .onGloballyPositioned { coordinates ->
                     viewport = coordinates.boundsInRoot().translate(-coordinates.positionInRoot())
                 }
@@ -329,7 +339,7 @@ private fun SelectionEditor(
                 return@Box
             }
             val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)
-            HighlightQuickActions(top, bottom, range, marks, state) {
+            HighlightQuickActions(top, bottom, range, marks, state, owner) {
                 if (focused) focus.clearFocus()
             }
         }

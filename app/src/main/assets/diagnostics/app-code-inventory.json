@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "97d9c8b857b82031c56884d3d650e7d31712e72d6508c4cded448507e477861d",
+  "source_digest": "b71cd962c5f98bd24811be7a09802aa5475ee8e9cd9514504dc97fb3cf381fb9",
   "file_count": 4601,
-  "indexed_line_count": 820502,
+  "indexed_line_count": 820558,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 923,
-      "indexed_line_count": 174823
+      "indexed_line_count": 174879
     },
     {
       "id": "accessibility_and_localization",
@@ -22067,8 +22067,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/HighlightQuickActions.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "82e126aa01829cc031c33368e7288d3ebd2101b0225d381d10dffe94a104cffa",
-      "indexed_lines": 269
+      "sha256": "d936ca3a7c7f972da107603bbb904d919cc5b7ab3599bb57b034ee6e005d7bf2",
+      "indexed_lines": 310
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InferenceOrigin.kt",
@@ -22564,15 +22564,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResponseHighlightPage.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "0d6b5df35db14ecef26bf3dc88b6597bb9e6a86acc0e7bc83a407efe3b268110",
-      "indexed_lines": 337
+      "sha256": "97fc047a478334d952e07aa5325140be3f0608ed62f806e673f65995c6c34126",
+      "indexed_lines": 347
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResponseHighlightSession.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9342da93c2c2903a78f8bc711417214a831e7ec720687a392c5d27be67fa622e",
-      "indexed_lines": 354
+      "sha256": "5ea9c87428903fec1a0a26ea803435ad0a2d5c1808fcbcfce7b19355403910f3",
+      "indexed_lines": 359
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResponseProfileSwipe.kt",

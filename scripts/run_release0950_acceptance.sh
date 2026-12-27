@@ -558,6 +558,8 @@ for test in (
     'switchingRepliesClosesTheOldPaletteAndSelection',
     'replacingAnIsolatedReplyClearsOnlyItsOwnShade',
     'pinningThePaletteMarksSeveralWordsAndResetsOnDone',
+    'undoPreservesTheNextPinnedSelection',
+    'staleColourActionCannotPaintAfterTheSelectionMoves',
     'revokingTheOpenReplyClearsItsInkAndIsolation',
     'savedSourceExpandsOnlyTheMatchingPartAndReopensOnJump',
 ):

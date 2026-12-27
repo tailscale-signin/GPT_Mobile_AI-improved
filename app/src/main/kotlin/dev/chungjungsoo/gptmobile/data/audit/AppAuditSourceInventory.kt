@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f83de24b541cf8c93cf10d10466333ae752ece2b9cb372b11684d15c4610f830"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "db3a87649015788d2a55a36a992d88435b981b66e4fdf67f650ce892879939ea"
+    val sourceDigest: String = "d11b7e82c8f284496851a265d71ff4e1562c8e9fa006d54a033ca621f44464e7"
     val fileCount: Int = 4564
-    val lineCount: Int = 810456
+    val lineCount: Int = 810547
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,14 +46,14 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 73, 9262),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 906, 169701),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 906, 169758),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8415),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 398, 78480),
-        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 35408),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 398, 78489),
+        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 35409),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 85, 12209),
-        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 72, 7334),
+        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 72, 7358),
         AppAuditSourceArea("local_inference", "Local inference and admission", 122, 15527),
         AppAuditSourceArea("gateway_client", "Android gateway client", 60, 11009),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14627),

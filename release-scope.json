@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Ultra respects saved search limits and specialist permissions in profiles and chats. Helper and reviewer selection now identifies unavailable models and exclusive Gateways.",
     "Choose web search or link reading per message, review keywords and filters, and compare, pin or export sources. Search and crawling adapt to all six intelligence levels on Android and compatible Windows Gateways.",
     "Adjust your specialist team, review and limits directly on the Ultra mode page. Reset limits without losing assignments or changing permissions.",
     "Review and adjust a Research plan, follow its progress, then read, compare or export saved report revisions.",
@@ -1191,7 +1192,18 @@
     "scripts/validation/retrieval_intelligence_host.py",
     "scripts/validation/tool_recovery_host.py",
     "scripts/validation/ux_onboarding_host.py",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayEngineeringSettingsTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReviewerPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationAdmissionResolver.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolver.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraAgentPolicy.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationDelegationSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ModelDelegationSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegateModelDropdown.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/FactVaultViewModel.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraTeamMembersTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraTeamPolicyTest.kt",
+    "scripts/validation/research_factory_host.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

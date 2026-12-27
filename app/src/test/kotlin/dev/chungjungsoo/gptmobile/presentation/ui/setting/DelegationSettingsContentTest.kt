@@ -161,4 +161,85 @@ class DelegationSettingsContentTest {
         global.performScrollTo().performClick()
         compose.runOnIdle { assertFalse(features.isToolPluginEnabledForProfile(writer.uid, id)) }
     }
+
+    @Test fun cloudPermissionsAreIndependentAndStoppingRunsRequiresConfirmation() {
+        var state by mutableStateOf(
+            ModelDelegationSettings(
+                enabled = true,
+                targetProfileUid = "helper",
+                reviewerEnabled = true,
+                reviewerProfileUid = "reviewer",
+                approvedWorkerUids = listOf("helper")
+            ).normalized()
+        )
+        var recall by mutableStateOf(false)
+        var busy by mutableStateOf(false)
+        var writes = 0
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ModelDelegationSettingsContent(
+                        state,
+                        emptyList(),
+                        busy,
+                        null,
+                        { change ->
+                            state = change(state).normalized()
+                            writes++
+                        },
+                        { state = state.resetUltraLimits() },
+                        specialistAccess = true,
+                        memoryControl = { UltraRecallSwitch(recall, busy) { recall = it } }
+                    )
+                }
+            }
+        }
+        val cloud = compose.onNodeWithContentDescription("Allow cloud helpers")
+        val memory = compose.onNodeWithContentDescription("Cloud memory recall")
+        val run = compose.onNodeWithContentDescription("Run specialists")
+        memory.assertDoesNotExist()
+        compose.onNodeWithTag("ultra_permissions").performScrollTo().performClick()
+        cloud.performScrollTo().assertIsOff().performClick()
+        compose.runOnIdle {
+            assertTrue(state.remoteWorkersAllowed())
+            assertFalse(state.localPlatformsOnly)
+            assertFalse(recall)
+        }
+        memory.performScrollTo().assertIsOff().performClick()
+        cloud.performScrollTo().performClick()
+        compose.runOnIdle {
+            assertTrue(recall)
+            assertFalse(state.remoteWorkersAllowed())
+            assertTrue(state.localPlatformsOnly)
+            assertEquals(2, writes)
+            busy = true
+        }
+        memory.assertIsNotEnabled()
+        run.assertIsNotEnabled()
+        cloud.assertIsNotEnabled()
+        compose.runOnIdle { busy = false }
+        run.performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle {
+            assertTrue(state.enabled && state.orchestrationEnabled && state.reviewerEnabled)
+            assertEquals(2, writes)
+        }
+        run.performScrollTo().performClick()
+        compose.onNodeWithTag("ultra_confirm_action").performClick()
+        compose.onNodeWithText("Specialist team").assertIsNotEnabled().assertIsOff()
+        compose.runOnIdle {
+            assertFalse(state.orchestrationEnabled)
+            assertFalse(state.researchEnabled || state.automaticResearch || state.reviewerEnabled)
+            assertEquals("helper", state.targetProfileUid)
+            assertEquals("reviewer", state.reviewerProfileUid)
+            assertEquals(listOf("helper"), state.approvedWorkerUids)
+            assertTrue(recall)
+        }
+        run.performScrollTo().performClick()
+        compose.runOnIdle {
+            assertTrue(state.orchestrationEnabled)
+            assertFalse(state.enabled || state.remoteWorkersAllowed())
+            assertEquals(4, writes)
+        }
+    }
 }

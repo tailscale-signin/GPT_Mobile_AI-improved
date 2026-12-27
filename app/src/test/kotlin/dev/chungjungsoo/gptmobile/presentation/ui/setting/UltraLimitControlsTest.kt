@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -22,6 +23,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -48,6 +51,97 @@ class UltraLimitControlsTest {
             }
         }
         return restoration
+    }
+
+    private fun editNumber(label: String, value: Int) {
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("ultra_number_input").performTextReplacement(value.toString())
+        compose.onNodeWithTag("ultra_number_set").performClick()
+    }
+
+    @Test fun allTwentyFourControlsRoundTripAndResetWithoutChangingTheTeam() {
+        val before = initial.copy(
+            approvedWorkerUids = listOf("helper"),
+            reviewerEnabled = true,
+            reviewerProfileUid = "reviewer",
+            reviewerMinimumScore = 93,
+            strategy = 67,
+            automaticResearch = false
+        ).withRemoteWorkersAllowed(true).normalized()
+        settings = before
+        show()
+        var expected = before.copy(maxConcurrentDelegates = 3)
+        repeat(2) { compose.onNodeWithContentDescription("Increase parallel specialists").performClick() }
+        compose.runOnIdle { assertEquals(expected, settings) }
+        fun change(label: String, value: Int, next: ModelDelegationSettings) {
+            editNumber(label, value)
+            compose.runOnIdle { assertEquals(label, next, settings) }
+            expected = next
+        }
+        change("Preparation time", 127, expected.copy(preparationTimeoutSeconds = 127))
+        compose.onNodeWithTag("delegation_advanced").performScrollTo().performClick()
+        compose.onNodeWithText("Search and pages").performScrollTo().performClick()
+        change("Search queries", 17, expected.copy(maxSearchQueries = 17))
+        change("Results per search engine", 6, expected.copy(searchResultsPerEngine = 6))
+        change("Pages to read", 0, expected.copy(maxPages = 0))
+        change("Crawl depth", 3, expected.copy(crawlDepth = 3))
+        change("Parallel page requests", 7, expected.copy(pageFetchConcurrency = 7))
+        change("Characters per page", 42001, expected.copy(maxPageCharacters = 42001))
+        compose.onNodeWithText("Calls and tokens").performScrollTo().performClick()
+        change("Specialist calls per turn", 18, expected.copy(maxLocalModelCalls = 18))
+        change("Research requests per turn", 5, expected.copy(maxCallsPerTurn = 5))
+        change("Output tokens per call", 791, expected.copy(maxOutputTokens = 791))
+        change("Brief tokens", 401, expected.copy(handoffTokens = 401))
+        change("Input characters per step", 6101, expected.copy(maxInputCharacters = 6101))
+        change("Input tokens per specialist", 9001, expected.copy(maxInputTokensPerDelegate = 9001))
+        change("Tokens per chunk", 8001, expected.copy(chunkSizeTokens = 8001))
+        change("Tokens per retry chunk", 7001, expected.copy(retryChunkSizeTokens = 7001))
+        change("Tool result threshold in characters", 923, expected.copy(compactionThresholdCharacters = 923))
+        compose.onNodeWithText("Timeouts").performScrollTo().performClick()
+        change("Research timeout", 81, expected.copy(timeoutSeconds = 81))
+        change("First response", 14, expected.copy(timeToFirstTokenTimeoutSeconds = 14))
+        change("Idle time", 17, expected.copy(idleTokenTimeoutSeconds = 17))
+        change("Runtime per specialist", 91, expected.copy(maxDelegateRuntimeSeconds = 91))
+        compose.onNodeWithText("Retries and battery").performScrollTo().performClick()
+        change("Retries per specialist", 0, expected.copy(localRetryLimit = 0))
+        change("Discarded local tokens per turn", 14001, expected.copy(maxWastedLocalTokensPerTurn = 14001))
+        change("Low battery threshold", 21, expected.copy(lowBatteryThresholdPercent = 21))
+        val original = AppFeatureSettings(delegation = before)
+        val stored = FeatureSettingsJson.merge(null, original, original.copy(delegation = settings))
+        val restored = FeatureSettingsJson.decode(stored)
+        assertEquals(expected, restored.delegation.normalized())
+        val reset = restored.copy(delegation = restored.delegation.resetUltraLimits().normalized())
+        val resetBytes = FeatureSettingsJson.merge(stored, restored, reset)
+        assertEquals(before, FeatureSettingsJson.decode(resetBytes).delegation.normalized())
+    }
+
+    @Test fun shortIntegerRangeExposesEachValueToAccessibility() {
+        show()
+        compose.onNodeWithTag("delegation_advanced").performClick()
+        compose.onNodeWithText("Search and pages").performScrollTo().performClick()
+        compose.onNodeWithText("Crawl depth").performScrollTo().performClick()
+        val slider = compose.onNodeWithContentDescription("Crawl depth")
+        val info = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(0f..8f, info.range)
+        assertEquals(7, info.steps)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        compose.onNodeWithTag("ultra_number_set").performClick()
+        compose.runOnIdle { assertEquals(initial.copy(crawlDepth = 2), settings) }
+    }
+
+    @Test fun pausedRunsStillClampDependentChunksWhenInputShrinks() {
+        settings = initial.copy(orchestrationEnabled = false).normalized()
+        show()
+        compose.onNodeWithTag("delegation_advanced").performClick()
+        compose.onNodeWithText("Calls and tokens").performScrollTo().performClick()
+        editNumber("Input tokens per specialist", 1501)
+        compose.runOnIdle {
+            assertEquals(1501, settings.maxInputTokensPerDelegate)
+            assertEquals(1501, settings.chunkSizeTokens)
+            assertEquals(1501, settings.retryChunkSizeTokens)
+            assertEquals(false, settings.orchestrationEnabled)
+            assertEquals(false, settings.enabled)
+        }
     }
 
     @Test fun stepperHonoursBoundsAndLeavesOtherSettingsAlone() {

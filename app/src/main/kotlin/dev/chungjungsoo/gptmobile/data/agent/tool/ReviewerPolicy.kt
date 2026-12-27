@@ -31,6 +31,7 @@ internal fun reviewerEligible(candidate: PlatformV2, config: ModelDelegationSett
     candidate.enabled &&
         CanonicalModelIdentity.independence(candidate, source) == ModelIndependence.DIFFERENT &&
         candidate.model.isNotBlank() &&
+        !config.reservedForGateway(candidate) &&
         !candidate.excludesMemory() &&
         (config.remoteWorkersAllowed() || candidate.isPrivateDestination()) &&
         !(source.compatibleType == ClientType.LITERT_LM && candidate.compatibleType == ClientType.LITERT_LM)

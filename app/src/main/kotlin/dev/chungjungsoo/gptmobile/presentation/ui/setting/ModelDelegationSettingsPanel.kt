@@ -62,8 +62,10 @@ fun ModelDelegationSettingsPanel(
     viewModel: LocalToolsViewModel = hiltViewModel(),
     settings: AppFeatureSettings? = null
 ) {
-    val config by viewModel.delegation.collectAsStateWithLifecycle()
-    val access by viewModel.specialistAccess.collectAsStateWithLifecycle()
+    val saved by viewModel.teamSettings.collectAsStateWithLifecycle()
+    val features = saved ?: settings
+    val config = remember(features?.delegation) { features?.delegation?.normalized() ?: ModelDelegationSettings() }
+    val access = features?.isToolPluginEnabled(ToolPluginId.MODEL_DELEGATION)
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -78,7 +80,7 @@ fun ModelDelegationSettingsPanel(
         specialistAccess = access,
         onAccessChange = viewModel::setSpecialistAccess,
         modelScores = modelScores,
-        settings = settings,
+        settings = features,
         memoryControl = { UltraCloudRecall() }
     )
 }
@@ -89,13 +91,19 @@ private fun UltraCloudRecall(model: FactVaultViewModel = hiltViewModel()) {
     val vault by model.vault.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
+    UltraRecallSwitch(vault.settings.allowCloudRecall, busy, model::setCloudRecall)
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+internal fun UltraRecallSwitch(allowed: Boolean, busy: Boolean, update: (Boolean) -> Unit) {
     UltraSwitchRow(
         "Cloud memory recall",
-        vault.settings.allowCloudRecall,
+        allowed,
         !busy,
-        "Applies app-wide. Cloud requests can include relevant saved memories."
-    ) { model.updateSettings(vault.settings.copy(allowCloudRecall = it)) }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        "Applies app-wide. Cloud requests can include relevant saved memories.",
+        update
+    )
 }
 
 @Composable
@@ -150,7 +158,7 @@ internal fun ModelDelegationSettingsContent(
                 onChange { it.copy(enabled = value) }
             }
             UltraDivider()
-            UltraTeamMembers(config, profiles, !delegated, modelScores, onChange)
+            UltraTeamMembers(config, profiles, !delegated, modelScores, settings?.gatewayExclusiveConnections.orEmpty(), onChange)
             UltraSectionRow("Permissions", accessSummary, permissions, { permissions = !permissions }, Modifier.testTag("ultra_permissions"))
             if (permissions) {
                 specialistAccess?.let {
@@ -397,10 +405,13 @@ private fun UltraPlanPreview(
     if (show) {
         val detail = remember(config, profiles, previewUid, settings, specialistAccess) {
             val primary = profiles.firstOrNull { it.uid == previewUid }
+            val excluded = profiles.filter { GatewayChatProfilePolicy.explicitlyExclusive(it, settings?.gatewayExclusiveConnections.orEmpty()) }.map { it.uid }.toSet()
+            val eligible = profiles.filterNot { it.uid in excluded }
             when {
                 specialistAccess == false -> "Specialist requests are blocked in Permissions."
                 previewUid.isNotEmpty() && primary == null -> "That profile is no longer available."
-                primary == null || settings == null -> DelegationPolicyResolver.preview(config, profiles, primary)
+                primary != null && primary.uid in excluded -> "Use this Gateway through its exclusive conversation."
+                primary == null || settings == null -> DelegationPolicyResolver.preview(config, eligible, primary)
                 !primary.enabled ||
                     primary.excludesMemory() ||
                     primary.disableAllTools ||
@@ -408,9 +419,8 @@ private fun UltraPlanPreview(
                     !settings.isToolPluginEnabledForProfile(primary.uid, ToolPluginId.MODEL_DELEGATION) -> "Enable specialist requests for this profile."
                 else -> {
                     val scoped = settings.copy(delegation = config).delegationFor(primary.uid)
-                    val excluded = profiles.filter { GatewayChatProfilePolicy.explicitlyExclusive(it, settings.gatewayExclusiveConnections) }.map { it.uid }.toSet()
                     val resolved = UltraAgentPolicy.resolve(scoped, settings.profileBehavior[primary.uid]?.ultra, primary, profiles, exclusiveProfiles = excluded)
-                    resolved.problem ?: DelegationPolicyResolver.preview(resolved.policy, profiles, primary)
+                    resolved.problem ?: DelegationPolicyResolver.preview(resolved.policy, eligible, primary)
                 }
             }
         }

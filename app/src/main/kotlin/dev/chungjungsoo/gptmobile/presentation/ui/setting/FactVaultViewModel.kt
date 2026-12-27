@@ -96,6 +96,10 @@ class FactVaultViewModel @Inject constructor(
         _connections.value = toolConnections.listConnections().filter { it.type == ToolConnectionType.MCP }
     }
     fun updateSettings(settings: FactVaultSettings) = perform { repository.updateSettings(settings) }
+    fun setCloudRecall(enabled: Boolean) = perform {
+        val current = repository.state.value.settings
+        repository.updateSettings(current.copy(allowCloudRecall = enabled))
+    }
     fun setEnabled(enabled: Boolean) = perform {
         val id = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.LOCAL_MEMORY
         // A partial save can only leave recall off. Profile-level denials are preserved.

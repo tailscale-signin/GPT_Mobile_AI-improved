@@ -51,7 +51,7 @@ object DelegationPolicyResolver {
         if (!candidate.enabled) add(DelegationBlockReason.DISABLED)
         if (candidate.uid == primary?.uid || sameModel(candidate, primary)) add(DelegationBlockReason.PRIMARY_CONFLICT)
         if (sameModel(candidate, reviewer)) add(DelegationBlockReason.REVIEWER_CONFLICT)
-        if (candidate.excludesMemory()) add(DelegationBlockReason.PRIVACY_RESTRICTED)
+        if (candidate.excludesMemory() || config.reservedForGateway(candidate)) add(DelegationBlockReason.PRIVACY_RESTRICTED)
         if (!config.remoteWorkersAllowed() && !candidate.isPrivateDestination()) add(DelegationBlockReason.CLOUD_DENIED)
         if (primary?.compatibleType == ClientType.LITERT_LM && candidate.compatibleType == ClientType.LITERT_LM) add(DelegationBlockReason.LOCAL_RUNTIME_BUSY)
         if (config.approvedWorkerUids != null && candidate.uid !in config.approvedWorkerUids && candidate.uid != config.targetProfileUid) add(DelegationBlockReason.NOT_APPROVED)
@@ -88,16 +88,22 @@ object DelegationPolicyResolver {
                 .thenBy { it.uid }
         )
 
+    internal fun preferredWorker(candidates: List<PlatformV2>, policy: ModelDelegationSettings): PlatformV2? {
+        if (policy.targetProfileUid.isBlank()) {
+            return candidates.firstOrNull().takeUnless { policy.selectionMode == WorkerSelectionMode.FIXED }
+        }
+        return candidates.firstOrNull { it.uid == policy.targetProfileUid }
+            ?: candidates.firstOrNull()?.takeIf { allowsAutomaticFallback(policy) }
+    }
+
     fun preview(config: ModelDelegationSettings, profiles: List<PlatformV2>, primary: PlatformV2? = null): String {
         val policy = config.normalized()
         val admission = primary?.let { DelegationAdmissionResolver.resolve(policy, profiles, it) }
-        val candidates = ranked(profiles, policy, primary)
         val selected = if (primary != null) {
             admission?.worker
-        } else if (policy.targetProfileUid.isNotBlank()) {
-            candidates.find { it.uid == policy.targetProfileUid }
         } else {
-            candidates.firstOrNull()
+            val reviewer = profiles.firstOrNull { policy.reviewerEnabled && it.uid == policy.reviewerProfileUid }
+            preferredWorker(ranked(profiles, policy, reviewer = reviewer), policy)
         }
         return buildString {
             appendLine("Configuration preview · no requests made")
@@ -125,7 +131,9 @@ object DelegationPolicyResolver {
             appendLine("Output: ${policy.maxOutputTokens} tokens; provider/profile may lower this.")
             appendLine("Preparation: ${policy.preparationTimeoutSeconds}s; retries share the deadline.")
             appendLine("Tools: intersection of parent, profile, conversation and current authorization.")
-            if (policy.reviewMode == DelegationReviewMode.REQUIRED && policy.reviewerProfileUid.isBlank()) appendLine("Required independent review pauses preparation until an eligible reviewer is selected.")
+            if (primary == null && policy.reviewMode == DelegationReviewMode.REQUIRED) {
+                appendLine("Select a primary profile to check independent review.")
+            }
             append("Changes apply to the next response. Stop and permission revocation remain live.")
         }
     }

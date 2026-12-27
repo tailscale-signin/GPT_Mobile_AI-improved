@@ -49,6 +49,11 @@ def main():
 
     for path in [
         'data/model/ResearchIntelligenceSettings.kt', 'data/model/ResearchIntelligenceSettingsSerializer.kt',
+        'data/model/QuestionFrequency.kt', 'data/model/FeatureMaturity.kt', 'data/model/NewChatType.kt',
+        'data/model/ToolServiceCatalog.kt', 'data/database/entity/ToolConnection.kt',
+        'data/catalog/GitHubMarketplaceCatalog.kt', 'data/catalog/McpPresetCatalog.kt', 'data/catalog/MarketplaceBrowse.kt',
+        'data/catalog/FreeMcpPresets.kt', 'data/catalog/LocalMcpPresets.kt', 'data/health/HealthConnectContract.kt',
+        'data/context/EngineeringWorkingWindow.kt',
         'data/model/FeatureSettingsJson.kt', 'data/model/RetrievalIntelligenceSettings.kt', 'data/model/ConversationCombinedSettings.kt',
         'data/model/CrawlerIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt', 'data/model/SearchSafeSearch.kt', 'data/model/WebSearchOptions.kt', 'data/model/SearchResultOrder.kt', 'data/model/ProfileBehaviorSettings.kt',
         'data/model/MultiSearchResearchSelection.kt', 'data/model/EffectiveResearchPlan.kt', 'data/agent/ResearchEffortAllocation.kt', 'data/model/DeepResearchSettings.kt', 'data/model/ResearchUserLimits.kt', 'data/model/ResearchReportDetail.kt',
@@ -62,14 +67,30 @@ def main():
     ]:
         whole(base + path)
 
+    # Grouped permissions classify web providers using the installed marketplace definitions.
+    selected(base + 'data/database/entity/ChatRoomV2.kt', 'ConversationMode.kt',
+             lambda value: value.split('\n', 1)[0] + '\n' + value[value.index('object ConversationMode {'):],
+             'Production conversation modes used by NewChatType. No Room persistence is exercised.')
+    selected(base + 'data/marketplace/PublicCatalogAdapter.kt', 'PublicCatalogAdapter.kt',
+             lambda value: value.split('\n', 1)[0] + '\nimport dev.chungjungsoo.gptmobile.data.catalog.McpCategory\n' +
+             value[value.index('internal enum class PublicCatalogAdapter('):value.index('    fun request(')] + '}\n',
+             'Complete adapter declarations and fields for marketplace classification, excluding HTTP requests and evidence parsing.')
+    selected(base + 'data/marketplace/NativeMarketplaceCatalog.kt', 'NativeMarketplaceCatalog.kt',
+             lambda value: value.split('\n', 1)[0] + '\n' + value[value.index('object NativeMarketplaceCatalog {'):value.index('    fun requiresKey(')] + '}\n',
+             'Production registry and keyed providers used by GitHubMarketplaceCatalog. No live tools.')
+    selected(base + 'data/context/ReplayAllowance.kt', 'ReplayAllowance.kt',
+             lambda value: value.split('\n', 1)[0] + '\ninternal object ReplayAllowance {\n' +
+             next(line for line in value.splitlines() if line.startswith('    const val UNKNOWN_TOOL_CONTEXT =')) + '\n}\n',
+             'Actual unknown-tool window used by ProviderRouteCapacity. Context replay planning is separate.')
+
     selected(base + 'data/agent/IntelligenceEffort.kt', 'IntelligenceEffort.kt',
              lambda value: value[:value.index('    internal val budget:')].replace('import kotlin.coroutines.AbstractCoroutineContextElement\n', '').replace('import kotlin.coroutines.CoroutineContext\n', '') + value[value.index('    internal val combinedStop:'):value.index('    // Preserve persisted nominal limits')] + '}\n',
              'Exact persisted intelligence enum names and constructor values plus stable slider stops; budget and coroutine helpers are outside this policy fixture.')
 
     def app(value):
-        names = ['edgeFades', 'researchFeature', 'conversationResearch', 'delegation', 'profileBehavior', 'pluginExecution', 'toolPluginStates']
+        names = ['edgeFades', 'questionFrequency', 'gatewayExclusiveConnections', 'researchFeature', 'conversationResearch', 'delegation', 'profileBehavior', 'pluginExecution', 'toolPluginStates']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]
-        methods = value[value.index('    fun isToolPluginEnabled('):value.index('    fun withProfileToolPluginEnabled(')]
+        methods = value[value.index('    fun isToolPluginEnabled('):value.index('    fun withDebugMetric(')]
         ids = value[value.index('object ToolPluginId {'):]
         return 'package dev.chungjungsoo.gptmobile.data.model\nimport kotlinx.serialization.Serializable\n@Serializable\ndata class AppFeatureSettings(\n' + ',\n'.join(fields) + '\n) {\n' + methods + '\n}\n' + ids
     selected(base + 'data/model/AppFeatureSettings.kt', 'AppFeatureSettings.kt', app, 'Exact research, plugin and enclosing preference field declarations and plugin permission methods; unrelated feature payloads stay JSON-preserved through the whole merge owner.')
@@ -85,6 +106,7 @@ def main():
     def delegation(value):
         names = ['strategy', 'maxSearchQueries', 'searchResultsPerEngine', 'maxPages', 'crawlDepth', 'maxPageCharacters', 'evidenceSufficiencyPercent', 'enabled', 'cloudPermission', 'deepResearch', 'preparationTimeoutSeconds', 'allowRemoteWorkers', 'localPlatformsOnly']
         fields = [next(line.strip().rstrip(',') for line in value.splitlines() if line.strip().startswith('val ' + name + ':')) for name in names]
+        fields.append(value[value.index('    @kotlinx.serialization.Transient\n    internal val reservedGatewayConnections:'):value.index('\n) {')].strip())
         consent = value[value.index('    fun remoteWorkersAllowed()'):value.index('    fun withRemoteWorkersAllowed(')]
         strategy = value[value.index('    fun withStrategy('):value.index('    /** Higher amounts favor')]
         locality = value[value.index('fun dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2.isPrivateDestination()'):value.index('/** UI workload presets')]
@@ -116,7 +138,7 @@ def main():
              'Exact persisted reasoning mode enum.')
 
     port('AndroidParcelPorts.kt', 'package android.os\ninterface Parcelable\n', 'Parcelable transport absent; complete PlatformV2 fields and serializer execute.')
-    port('RoomPorts.kt', 'package androidx.room\nannotation class ColumnInfo(val name: String = "", val defaultValue: String = "")\nannotation class Entity(val tableName: String = "")\nannotation class PrimaryKey(val autoGenerate: Boolean = false)\n', 'Annotations only; no database behavior implied.')
+    port('RoomPorts.kt', 'package androidx.room\nannotation class ColumnInfo(val name: String = "", val defaultValue: String = "")\nannotation class Ignore\nannotation class Index(val value: Array<String>, val unique: Boolean = false)\nannotation class Entity(val tableName: String = "", val indices: Array<Index> = [])\nannotation class PrimaryKey(val autoGenerate: Boolean = false)\n', 'Annotations only; no database behavior implied.')
     port('ParcelizePort.kt', 'package kotlinx.parcelize\nannotation class Parcelize\n', 'No Android parcel plugin behavior implied.')
     port('GeminiPort.kt', 'package dev.chungjungsoo.gptmobile.data.model\nobject GeminiSafetySettings { const val BLOCK_NONE = "BLOCK_NONE" }\n', 'Default platform field constant; provider safety execution excluded.')
     port('BuildConfigPort.kt', 'package dev.chungjungsoo.gptmobile\nobject BuildConfig { const val FREE_LLM7_APPROVED = false }\n', 'Provider approval remains false in fixture; no live provider used.')

@@ -37,6 +37,7 @@ import dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver
 import dev.chungjungsoo.gptmobile.data.delegation.DelegationReviewMode
 import dev.chungjungsoo.gptmobile.data.delegation.ModelIndependence
 import dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 
 @Composable
@@ -45,6 +46,7 @@ internal fun UltraTeamMembers(
     profiles: List<PlatformV2>,
     busy: Boolean,
     modelScores: Map<String, Int>,
+    gatewayConnections: Set<String> = emptySet(),
     onChange: ((ModelDelegationSettings) -> ModelDelegationSettings) -> Unit
 ) {
     var helpersOpen by rememberSaveable { mutableStateOf(false) }
@@ -55,9 +57,19 @@ internal fun UltraTeamMembers(
     val missing = stringResource(R.string.v0950_text_1cadbef7c7)
     // A pinned model is selected independently of the ordered pool of alternatives.
     val policy = remember(config) { config.copy(approvedWorkerUids = null) }
-    val helperIssue = remember(policy, helper, reviewer) { helper?.let { modelIssue(it, policy, reviewer = reviewer) } }
-    val reviewerIssue = remember(policy, helper, reviewer) { reviewer?.let { modelIssue(it, policy, helper = helper) } }
+    val helperBlock = remember(policy, reviewer, gatewayConnections) {
+        { candidate: PlatformV2 -> modelIssue(candidate, policy, gatewayConnections, reviewer = reviewer) }
+    }
+    val reviewerBlock = remember(policy, helper, gatewayConnections) {
+        { candidate: PlatformV2 -> modelIssue(candidate, policy, gatewayConnections, helper = helper, reviewing = true) }
+    }
+    val missingFixedHelper = config.selectionMode == WorkerSelectionMode.FIXED && config.targetProfileUid.isBlank()
+    val helperIssue = remember(helperBlock, helper, missingFixedHelper) {
+        if (missingFixedHelper) "Select Automatic or choose a preferred helper." else helper?.let(helperBlock)
+    }
+    val reviewerIssue = remember(reviewerBlock, reviewer) { reviewer?.let(reviewerBlock) }
     val helperSummary = when {
+        missingFixedHelper -> missing
         config.targetProfileUid.isBlank() && config.approvedWorkerUids?.isEmpty() == true -> "No approved helpers"
         config.targetProfileUid.isBlank() -> automatic
         helper == null -> missing
@@ -73,7 +85,7 @@ internal fun UltraTeamMembers(
                 enabled = !busy,
                 roleLabel = "Preferred helper",
                 scores = modelScores,
-                blockedReason = { modelIssue(it, policy, reviewer = reviewer) },
+                blockedReason = helperBlock,
                 onSelected = { profile ->
                     onChange {
                         it.copy(
@@ -85,7 +97,7 @@ internal fun UltraTeamMembers(
             )
             helperIssue?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             HelperFallback(config, !busy, onChange)
-            ApprovedHelpers(config, profiles, reviewer, !busy, onChange)
+            ApprovedHelpers(config, profiles, helperBlock, !busy, onChange)
         }
     }
     val reviewMode = if (config.reviewerEnabled) config.reviewMode else DelegationReviewMode.OFF
@@ -99,7 +111,12 @@ internal fun UltraTeamMembers(
     val required = reviewMode == DelegationReviewMode.REQUIRED
     UltraSectionRow(
         "Review",
-        if (required) "Required · $reviewerSummary" else reviewerSummary,
+        when {
+            reviewOpen -> ""
+            required -> "Required · $reviewerSummary"
+            reviewMode == DelegationReviewMode.BEST_EFFORT -> "Best effort · $reviewerSummary"
+            else -> reviewerSummary
+        },
         reviewOpen,
         { reviewOpen = !reviewOpen },
         Modifier.testTag("ultra_review")
@@ -115,7 +132,7 @@ internal fun UltraTeamMembers(
                     roleLabel = "Reviewer",
                     testTag = "ultra_reviewer_model",
                     scores = modelScores,
-                    blockedReason = { modelIssue(it, policy, helper = helper) },
+                    blockedReason = reviewerBlock,
                     onSelected = { profile -> onChange { it.copy(reviewerProfileUid = profile?.uid.orEmpty()) } }
                 )
                 reviewerIssue?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -133,10 +150,15 @@ internal fun UltraTeamMembers(
 private fun modelIssue(
     candidate: PlatformV2,
     policy: ModelDelegationSettings,
+    gatewayConnections: Set<String>,
     helper: PlatformV2? = null,
-    reviewer: PlatformV2? = null
+    reviewer: PlatformV2? = null,
+    reviewing: Boolean = false
 ): String? {
     if (candidate.model.isBlank()) return "Choose a model for this profile."
+    if (gatewayConnections.isNotEmpty() && GatewayChatProfilePolicy.explicitlyExclusive(candidate, gatewayConnections)) {
+        return "Reserved for its Gateway chat"
+    }
     val reasons = DelegationPolicyResolver.reasons(candidate, policy, primary = helper, reviewer = reviewer)
     if (reasons.isNotEmpty()) {
         return reasons.joinToString(" · ") {
@@ -151,6 +173,10 @@ private fun modelIssue(
                 DelegationBlockReason.MISSING_PROFILE -> "Missing profile"
             }
         }
+    }
+    // Even with automatic helper selection, reviewerEligible requires a known identity.
+    if (reviewing && CanonicalModelIdentity.resolve(candidate).canonical == null) {
+        return "Model identity unavailable for independent review."
     }
     if (helper != null && CanonicalModelIdentity.independence(candidate, helper) == ModelIndependence.UNKNOWN) {
         return "Cannot verify that this model differs from the helper."
@@ -186,13 +212,20 @@ private fun HelperFallback(
             )
         }
     }
+    if (fallback == DelegationFallback.ASK) {
+        Text(
+            "Choose a replacement in chat when prompted. Otherwise, change Preferred helper here and retry.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable
 private fun ApprovedHelpers(
     config: ModelDelegationSettings,
     profiles: List<PlatformV2>,
-    reviewer: PlatformV2?,
+    blockedReason: (PlatformV2) -> String?,
     enabled: Boolean,
     onChange: ((ModelDelegationSettings) -> ModelDelegationSettings) -> Unit
 ) {
@@ -200,7 +233,6 @@ private fun ApprovedHelpers(
     val byUid = remember(profiles) { profiles.associateBy { it.uid } }
     val approvedIds = remember(approved) { approved.orEmpty().toSet() }
     val order = remember(approved, byUid) { approvedIds.toList() + byUid.keys.filterNot { it in approvedIds }.sorted() }
-    val policy = remember(config) { config.copy(approvedWorkerUids = null) }
     Text("Approved helpers", style = MaterialTheme.typography.labelLarge)
     Text(
         when {
@@ -214,7 +246,7 @@ private fun ApprovedHelpers(
     order.forEachIndexed { index, uid ->
         val profile = byUid[uid]
         val name = profile?.name ?: stringResource(R.string.v0950_text_1cadbef7c7)
-        val reason = remember(profile, policy, reviewer) { profile?.let { modelIssue(it, policy, reviewer = reviewer) } }
+        val reason = remember(profile, blockedReason) { profile?.let(blockedReason) }
         val checked = uid in approvedIds
         // A disabled or deleted model can always be removed from a saved list.
         val editable = enabled && (checked || (profile != null && reason == null))
@@ -289,7 +321,7 @@ private fun ReviewModeControls(
             )
         }
     }
-    if (fixed) Text("Set delegation below 100% to turn review on or off.", style = MaterialTheme.typography.bodySmall)
+    if (fixed) Text("Set Helper preference below 100% in Research to turn review on or off.", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

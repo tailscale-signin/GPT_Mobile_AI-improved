@@ -123,7 +123,7 @@ internal object UltraAgentPolicy {
                 when (role) {
                     "planner" -> demand.complex || demand.important
                     "researcher" -> demand.research
-                    "crawler" -> demand.crawl
+                    "crawler" -> demand.crawl && policy.maxPages > 0
                     "tools" -> demand.tools
                     "code_review" -> demand.codeReview
                     else -> true
@@ -237,6 +237,7 @@ internal object UltraAgentPolicy {
         val workers = admitted.taskPlan.steps.map { it.workerUid }
         val assignments = assignments(team)
         if (admitted.taskPlan.steps.size > team.maxAgents || admitted.taskPlan.ultraReads && !team.allowReadOnlyTools) return false
+        if (admitted.taskPlan.ultraReads && live.maxPages == 0 && admitted.taskPlan.steps.any { it.id == "crawler" }) return false
         if (admitted.taskPlan.steps.any { step ->
                 val assigned = assignments[step.id].orEmpty()
                 val resolved = if (assigned.isBlank() && team.useSelectedForUnassigned && step.id != "resolver") admitted.taskPlan.ultraPrimaryUid else assigned

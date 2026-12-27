@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "db3a87649015788d2a55a36a992d88435b981b66e4fdf67f650ce892879939ea",
+  "source_digest": "d11b7e82c8f284496851a265d71ff4e1562c8e9fa006d54a033ca621f44464e7",
   "file_count": 4564,
-  "indexed_line_count": 810456,
+  "indexed_line_count": 810547,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 906,
-      "indexed_line_count": 169701
+      "indexed_line_count": 169758
     },
     {
       "id": "accessibility_and_localization",
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 398,
-      "indexed_line_count": 78480
+      "indexed_line_count": 78489
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 150,
-      "indexed_line_count": 35408
+      "indexed_line_count": 35409
     },
     {
       "id": "mcp_plugins",
@@ -103,7 +103,7 @@
       "id": "models_and_profiles",
       "label": "Model profiles and settings",
       "file_count": 72,
-      "indexed_line_count": 7334
+      "indexed_line_count": 7358
     },
     {
       "id": "local_inference",
@@ -4469,8 +4469,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReviewerPolicy.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "424014df40d7f8ce7e657c9aa3268eed0465049fdc586c22cff8f9f420828c84",
-      "indexed_lines": 65
+      "sha256": "586e74e5c967544b6e7057b9b5efef0570d8a841653db5a5946cdfaa77579ebc",
+      "indexed_lines": 66
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SavedJsonTextWindow.kt",
@@ -7549,7 +7549,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationAdmissionResolver.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "3c3bbaec1ea35c7d248bf29edb86998ea43363cce07107a0251165731d4496e8",
+      "sha256": "e68efa35cdcac447085cb2e8ec8beb89cec406dbeb7b664fffd88c7ef3ac0946",
       "indexed_lines": 51
     },
     {
@@ -7577,8 +7577,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPolicyResolver.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "db475939eb7fb8d5ca6dd06624c1bda308b238ddf8c1f6b4cfdc330fe36f246b",
-      "indexed_lines": 132
+      "sha256": "1d070a700ee00fac7d3061c932f3810b86a29280b2b8dc973724a662fcb739f2",
+      "indexed_lines": 140
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationRunControls.kt",
@@ -7612,8 +7612,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraAgentPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "49a52d73dbe9734d24677a33564d432bc161e17fc98b6cd953e701c90eee0bd7",
-      "indexed_lines": 291
+      "sha256": "145ac5608e53e5b55d539578801e0e6e86c730641a9a63ccd5dc0ad9117de9c7",
+      "indexed_lines": 292
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraToolSession.kt",
@@ -13933,7 +13933,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationDelegationSettings.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "0ddee92d7a52a69b29a36cec4e8ce9fb2ae6fd610fc53f51662b81e9f5cb240b",
+      "sha256": "ab8abe0b811c9d00595e76eae047802e1160e6e8d2e01b06d491bea8ea6d65a7",
       "indexed_lines": 32
     },
     {
@@ -14017,8 +14017,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ModelDelegationSettings.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "73200cd92ebaf7cf971254219fa0203c2c637e78f8608b3497a57096eb5eecd3",
-      "indexed_lines": 285
+      "sha256": "badf0771ff9d7f15e3d2ec02f0cd1c375b659faa859583b5f800511b614b9b4c",
+      "indexed_lines": 306
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/MultiSearchResearchSelection.kt",
@@ -14059,8 +14059,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt",
       "area_id": "models_and_profiles",
       "kind": "source",
-      "sha256": "13b29d7827a1127b57af2e71cf639b10dce9c318c0f9116e0e0fb006f4996344",
-      "indexed_lines": 76
+      "sha256": "0da728382d2d5fe07f6e599848e67b5151467f9bc7a5e876ec5bf75ad63e9790",
+      "indexed_lines": 79
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileColorIdentity.kt",
@@ -23894,8 +23894,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegateModelDropdown.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2e4085fd052602c5dcc5ab52a788d1d3d9531d4adeb04d3c00279982453698f0",
-      "indexed_lines": 137
+      "sha256": "60b8bb5b14b8a9b160d6b82ced0f574a931bd1c5bfb89612e023895e0928c4d8",
+      "indexed_lines": 147
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegationActivityPanel.kt",
@@ -23943,8 +23943,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/FactVaultViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "c231bf6ef1c1e6d6ec6cb6d6feab3c51b48a770ce7d5efdea01181eef5397e82",
-      "indexed_lines": 171
+      "sha256": "febfb2079753136daf8d9135e24bec78f57dfe6d0e7d3b139e32ef247a0ce9ad",
+      "indexed_lines": 175
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/FancyOpenRouterCreditsCard.kt",
@@ -24531,8 +24531,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/LocalToolsViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "49658e39942fb273b2e192082c9ad8d440e68c96683dc69674203164f6044b61",
-      "indexed_lines": 133
+      "sha256": "39bf116ab18952771fc01442349a12a8ad2602d2a75235209697d99cc47281b6",
+      "indexed_lines": 132
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ManualPricesViewModel.kt",
@@ -24580,8 +24580,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ModelDelegationSettingsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "f2bc9e44bddfbc0f772d85f2eca64125b802e3a5842c5e62902cda2fef842a36",
-      "indexed_lines": 424
+      "sha256": "c691f2dd56111ef5dd9bd4fa1f44ed120b511f33725d5a02b2f55d199362f1c8",
+      "indexed_lines": 434
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ModelPerformance.kt",
@@ -25063,8 +25063,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimitControls.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e6c714d06666f313e2dbc67c134aecc2e0582341be6bd3480c3709a639f3e1f2",
-      "indexed_lines": 244
+      "sha256": "85be798a4e37bdd9811608aceb5cf439c0026331a93c6750c00d7dd3c5716d00",
+      "indexed_lines": 246
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraProfilePanel.kt",
@@ -25077,8 +25077,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraTeamMembers.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "f4a518d65427003717e17d6465e5accaeca623343fedc80c689fe9958a2ab300",
-      "indexed_lines": 316
+      "sha256": "655c0371098d73c536e54cea7fd6354a63af2a5b6d7b1ee36eff6736047e86d8",
+      "indexed_lines": 348
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UnifiedProfileBenchmarkPanel.kt",

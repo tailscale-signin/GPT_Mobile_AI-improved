@@ -26,10 +26,9 @@ class LocalToolsViewModel @Inject constructor(
     private val settings: SettingRepository,
     private val benchmarkStore: BenchmarkStore
 ) : ViewModel() {
-    val specialistAccess = settings.observeFeatureSettings().map { it.isToolPluginEnabled(ToolPluginId.MODEL_DELEGATION) }
+    // Both Ultra entry points need the same snapshot for assignments, access and exclusive Gateways.
+    val teamSettings = settings.observeFeatureSettings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    val delegation = settings.observeFeatureSettings().map { it.delegation.normalized() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ModelDelegationSettings())
     val tokenBudget = settings.observeFeatureSettings().map { it.tokenBudget.normalized() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings())
     fun updateBudget(transform: (dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings) -> dev.chungjungsoo.gptmobile.data.context.TokenBudgetSettings) {

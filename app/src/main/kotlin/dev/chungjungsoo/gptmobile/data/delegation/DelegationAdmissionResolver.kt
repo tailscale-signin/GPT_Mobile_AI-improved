@@ -17,7 +17,7 @@ object DelegationAdmissionResolver {
         val policy = config.normalized()
         val reserved = reservedReviewer(policy, profiles, primary)
         val candidates = DelegationPolicyResolver.ranked(profiles, policy, primary, reserved)
-        val worker = if (policy.targetProfileUid.isNotBlank()) candidates.firstOrNull { it.uid == policy.targetProfileUid } else candidates.firstOrNull()
+        val worker = DelegationPolicyResolver.preferredWorker(candidates, policy)
         val reviewer = reserved?.takeIf {
             reviewerEligible(it, policy, primary) && worker != null && CanonicalModelIdentity.independence(it, worker) == ModelIndependence.DIFFERENT
         }

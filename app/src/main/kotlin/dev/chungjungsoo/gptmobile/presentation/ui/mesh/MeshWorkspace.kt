@@ -87,8 +87,8 @@ internal fun MeshHeader(session: MeshSession, onImport: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = color(selected), contentColor = if (selected) colors.onPrimary else colors.onSurface)
             ) { Text(label, fontWeight = FontWeight.SemiBold) }
         }
-        if (!session.privateMode) Tab("Create", creation, Modifier.testTag("mesh.create"), session::openCreation)
-        Tab("Import GLB", false, Modifier.testTag("mesh.import"), onImport)
+        if (session.generationEnabled && !session.privateMode) Tab("Create", creation, Modifier.testTag("mesh.create"), session::openCreation)
+        if (session.generationEnabled) Tab("Import GLB", false, Modifier.testTag("mesh.import"), onImport)
         Tab("Library", library, Modifier.testTag("mesh.library")) { if (!library) session.show() }
     }
 }

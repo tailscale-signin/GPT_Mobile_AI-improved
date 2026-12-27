@@ -88,4 +88,56 @@ class StudioIntentTest {
             assertEquals(text, operation, StudioPolicy.intent(text, true))
         }
     }
+
+    @Test fun separateQuestionsAndExplicitVisualTestsKeepTheirSubject() {
+        val question = "Is Hulk Hogan dead?"
+        listOf(
+            "$question Make an image.",
+            "$question Can you make a picture?",
+            "Make an image. $question",
+            "$question\nDraw a poster",
+            "Is Hulk Hogan dead and make an image?"
+        ).forEach {
+            val brief = requireNotNull(StudioConversation.mixed(it)) { it }
+            assertTrue(brief.prompt().contains("Hulk Hogan"))
+            assertEquals(StudioOperation.CREATE, StudioPolicy.intent(it, false))
+            assertEquals(StudioOperation.EDIT, StudioPolicy.intent(it, true))
+        }
+        assertTrue(requireNotNull(StudioConversation.mixed("$question Image")).ambiguous)
+        assertEquals(StudioOperation.CREATE, StudioPolicy.intent("Make an image test", false))
+        assertEquals("Make an image test\nVisual test image", StudioConversation.clarification("Make an image test", "Visual test image"))
+        assertNull(StudioConversation.clarification("Make an image test", "Multiple choice quiz"))
+        assertNull(StudioConversation.clarification("Explain gravity", "Visual test image"))
+        listOf(
+            "Is this a test? Do not create an image",
+            "Is it true? Make an image prompt",
+            "What is this? Write a quiz about images",
+            "What is this? `Make an image`",
+            "What happened? ```Make a picture```",
+            "Can you tell me how to make a picture?"
+        ).forEach { assertNull(it, StudioPolicy.intent(it, false)) }
+    }
+
+    @Test fun focusedLookupOnlyWithinCurrentTurnAndRecentEvidence() {
+        val brief = requireNotNull(StudioConversation.mixed("Where is Toronto? Make a poster"))
+        val answer = "**Toronto** is in [Ontario](https://example.test/page)"
+        assertEquals("Toronto is in Ontario", StudioConversation.caption(answer))
+        assertEquals("", StudioConversation.caption("data:image/svg+xml;base64,abc"))
+        assertTrue(StudioConversation.reusable(brief, brief.answerRequest(), answer, 300))
+        assertFalse(StudioConversation.reusable(brief, brief.question, answer, 301))
+        assertFalse(StudioConversation.reusable(brief, "Different question", answer, 10))
+        assertFalse(StudioConversation.reusable(brief, brief.question, "No source", 10))
+        assertNull(dev.chungjungsoo.gptmobile.data.agent.StudioLookup.forRequest(brief.answerRequest(), true))
+        assertNull(dev.chungjungsoo.gptmobile.data.agent.StudioLookup.forRequest(brief.question, false))
+        val ledger = requireNotNull(dev.chungjungsoo.gptmobile.data.agent.StudioLookup.forRequest(brief.answerRequest(), false))
+        fun args(k: String, value: String) = kotlinx.serialization.json.JsonObject(mapOf(k to kotlinx.serialization.json.JsonPrimitive(value)))
+        assertTrue(ledger.admit("web_search", args("query", "Where is Toronto?")))
+        assertFalse(ledger.admit("web_search", args("query", "where  is TORONTO?")))
+        assertTrue(ledger.admit("web_search", args("query", "City of Toronto")))
+        assertFalse(ledger.admit("web_search", args("query", "Third query")))
+        assertTrue(ledger.admit("read_url", args("url", "https://source.test/a#top")))
+        assertFalse(ledger.admit("read_url", args("url", "https://source.test/a#another")))
+        for (index in 1..3) assertTrue(ledger.admit("read_url", args("url", "https://source.test/$index")))
+        assertFalse(ledger.admit("read_url", args("url", "https://source.test/4")))
+    }
 }

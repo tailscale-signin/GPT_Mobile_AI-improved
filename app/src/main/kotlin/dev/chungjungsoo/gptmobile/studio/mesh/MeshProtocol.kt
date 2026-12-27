@@ -64,7 +64,8 @@ internal fun meshCommand(text: String): Boolean {
     if (explicitMeshCommand(prompt)) return true
     return meshRequest.containsMatchIn(prompt) &&
         meshHint(prompt) &&
-        !prompt.endsWith('?') &&
+        (!prompt.endsWith('?') || Regex("(?i)^(?:can|could) you ").containsMatchIn(prompt)) &&
+        !Regex("""(?i)\b3[ -]?d\s+(?:image|photo|picture|illustration|render|poster|artwork)\b""").containsMatchIn(prompt) &&
         !Regex("""(?i)\b(?:image|photo|picture|illustration|render) of\b""").containsMatchIn(prompt)
 }
 

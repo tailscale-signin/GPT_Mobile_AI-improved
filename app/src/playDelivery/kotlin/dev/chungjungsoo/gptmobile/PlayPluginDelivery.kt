@@ -25,7 +25,7 @@ internal object PlayPluginDelivery {
     fun available(plugin: RuntimePlugin): Boolean = installedModules().containsAll(modules(plugin))
 
     fun loadImageLibrary(context: Context) {
-        check(available(RuntimePlugin.IMAGES)) { "Install Image Studio from Plugin Marketplace first." }
+        check(available(RuntimePlugin.IMAGES)) { "Install the on-device image engine from Plugin Marketplace first." }
         SplitInstallHelper.loadLibrary(context, "gptmobile_diffusion")
     }
 }

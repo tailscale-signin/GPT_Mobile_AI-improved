@@ -107,6 +107,10 @@ class StudioManager @Inject constructor(
 ) {
     internal val library by lazy { StudioLibrary.get(context) }
     private val providers by lazy { StudioProviders(context) }
+    private fun requireEnabled() {
+        check(StudioPreferences.read(context).imageEnabled) { "Enable Image Studio in Plugins & Tools." }
+    }
+
     private val deviceGate = Mutex()
     private val recovery = Mutex()
     private var recovered = false
@@ -144,6 +148,7 @@ class StudioManager @Inject constructor(
     }
 
     internal suspend fun catalog(route: StudioRoute, privateMode: Boolean) = withContext(Dispatchers.IO) {
+        requireEnabled()
         if (route == StudioRoute.DEVICE) {
             providers.models(emptyList(), route) + StudioFiles.tools
         } else {
@@ -162,6 +167,7 @@ class StudioManager @Inject constructor(
 
     internal suspend fun submit(store: StudioJournal, room: ChatRoomV2?, turn: Int, request: StudioRequest): StudioJob =
         withContext(Dispatchers.IO) {
+            requireEnabled()
             StudioPolicy.validate(request, store.ephemeral)
             check(room == null || room.id > 0 && room.privateStudio == store.ephemeral)
             resolve(request.model)
@@ -174,6 +180,7 @@ class StudioManager @Inject constructor(
                 if (!store.ephemeral) verifyOwner(job)
                 currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
+                    requireEnabled()
                     store.add(job)
                     recorded = true
                     if (!store.ephemeral) {
@@ -206,6 +213,7 @@ class StudioManager @Inject constructor(
     }
 
     internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
+        requireEnabled()
         val row = library.resumeRemote(id)
         try {
             schedule(row, ExistingWorkPolicy.REPLACE)
@@ -238,7 +246,23 @@ class StudioManager @Inject constructor(
     /** Only poll an existing remote job after interruption. Never resend an uncertain paid request. */
     internal suspend fun execute(store: StudioJournal, id: String, attempt: Int): Boolean {
         store.load()
+        // Unique WorkManager chains normally serialize jobs. Also guard immediate private
+        // execution and overlap between a cancelled worker and its replacement.
+        return store.singleExecution(id) { executeOnce(store, id, attempt) }
+    }
+
+    private suspend fun executeOnce(store: StudioJournal, id: String, attempt: Int): Boolean {
         val initial = store.jobs.value.singleOrNull { it.id == id && it.active } ?: return true
+        if (initial.stage == StudioStage.QUEUED && !StudioPreferences.read(context).imageEnabled) {
+            store.active(id) {
+                if (store.ephemeral) {
+                    it.copy(stage = StudioStage.STOPPED, status = "Image Studio is off.")
+                } else {
+                    it.copy(status = "Paused · Enable Image Studio to continue.")
+                }
+            }
+            return store.ephemeral
+        }
         val dir = store.directory(id)
         val materialized = mutableListOf<StudioImage>()
         var published = false
@@ -246,16 +270,20 @@ class StudioManager @Inject constructor(
             check(initial.resumable) { "The previous submission was interrupted. Check your provider before generating again." }
             if (!store.ephemeral) verifyOwner(initial)
             initial.request.checkStorage(dir)
-            val request = StudioFiles.prepare(dir, initial.request)
+            val request = StudioFiles.prepare(dir, initial.request.copy(localCaption = ""))
             val profile = resolve(request.model)
             val started = System.currentTimeMillis()
             suspend fun generate(): List<StudioOutput> {
+                if (initial.remoteId == null) requireEnabled()
                 // Keep network preflight queued until the provider reports its first submission.
                 if (request.model.route == StudioRoute.DEVICE || initial.remoteId != null) {
                     store.active(id) { it.copy(stage = StudioStage.RUNNING, status = if (it.remoteId == null) "Rendering" else "Reconnecting") } ?: return emptyList()
                 }
                 if (request.model == StudioFiles.tools) return listOf(StudioFiles.photoTools(request))
                 return providers.render(request, profile, id, initial.remoteId, authorize = {
+                    val live = store.jobs.value.singleOrNull { it.id == id && it.active }
+                        ?: throw CancellationException("Render stopped")
+                    if (live.remoteId == null) requireEnabled()
                     verifyOwner(initial)
                     request.checkStorage(dir)
                     check(store.jobs.value.any { it.id == id && it.active }) { "Render stopped" }

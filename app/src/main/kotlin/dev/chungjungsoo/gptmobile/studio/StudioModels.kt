@@ -53,7 +53,9 @@ data class StudioRequest(
     val negative: String = "",
     val seed: Long? = null,
     val steps: Int? = null,
-    val guidance: Float? = null
+    val guidance: Float? = null,
+    // Applied only to the local output. Removed before provider preparation.
+    val localCaption: String = ""
 )
 
 @Serializable

@@ -109,6 +109,7 @@ class GPTMobileApp :
         dev.chungjungsoo.gptmobile.data.localmodel.LinkedModelSources.initialize(this)
         if (dev.chungjungsoo.gptmobile.data.localruntime.isInferenceProcess() || android.app.Application.getProcessName().endsWith(":image_studio")) return
         dev.chungjungsoo.gptmobile.data.security.DevicePrivacySettings.initialize(this)
+        applicationScope.launch { dev.chungjungsoo.gptmobile.studio.StudioPreferences.read(this@GPTMobileApp) }
         dev.chungjungsoo.gptmobile.data.agent.tool.installWebPublisherDomains()
         IssueReportIncidents.initialize(this)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.initialize(this)

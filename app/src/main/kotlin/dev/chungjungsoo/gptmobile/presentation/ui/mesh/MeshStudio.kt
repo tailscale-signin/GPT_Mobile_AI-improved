@@ -187,7 +187,7 @@ internal fun MeshStudio(
                                     if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
                                 }
                                 if (records.isEmpty()) {
-                                    item { MeshSampleCard(!session.busy) { session.openSample(owner, accepted) } }
+                                    if (session.generationEnabled) item { MeshSampleCard(!session.busy) { session.openSample(owner, accepted) } }
                                     item { MeshLabel("Your library") }
                                     item { Text("Open the sample or import a self-contained GLB to inspect its materials, lighting and geometry.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 } else {
@@ -231,7 +231,7 @@ internal fun MeshStudio(
                                         }
                                     }
                                     items(visible.size, key = { visible[it].id }) { MeshCard(visible[it], session) }
-                                    item { TextButton({ session.openSample(owner, accepted) }, enabled = !session.busy) { Text("Open sample") } }
+                                    if (session.generationEnabled) item { TextButton({ session.openSample(owner, accepted) }, enabled = !session.busy) { Text("Open sample") } }
                                 }
                             }
                         } else {
@@ -242,7 +242,7 @@ internal fun MeshStudio(
                                 session.error?.let { MeshNote(it, warning = true) }
                                 if (privateMode) MeshNote("Private session · On-device viewing only. Sharing and external processing are off.")
                                 if (selected != null) MeshDetail(session, selected)
-                                if (draft != null && !privateMode) MeshForm(session, draft, owner, onText, onConcept, studioImages, accepted)
+                                if (draft != null && session.generationEnabled && !privateMode) MeshForm(session, draft, owner, onText, onConcept, studioImages, accepted)
                             }
                         }
                     }
@@ -392,7 +392,7 @@ private fun MeshForm(
             onEditingChange = { editingTripo = it }
         )
     }
-    if (session.engines.size > 1) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
+    if (session.engines.size > 1 || engine == null && session.engines.isNotEmpty()) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
     if (engine == null) {
         if (session.cloudNotice == null && !session.tripoSelected) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
     } else {
@@ -506,7 +506,7 @@ private fun MeshGpuTest(session: MeshSession, uid: String, ready: Boolean) {
     if (test != null) {
         MeshCard(test, session)
         if (test.active) TextButton(onClick = { session.stop(test) }, enabled = !session.busy) { Text("Cancel test") }
-        if (test.canResume) TextButton(onClick = { session.resume(test) }, enabled = !session.busy) { Text(if (test.phase == "unsent") stringResource(R.string.studio_retry_unsent) else "Resume tracking") }
+        if (session.canResume(test)) TextButton(onClick = { session.resume(test) }, enabled = !session.busy) { Text(if (test.phase == "unsent") stringResource(R.string.studio_retry_unsent) else "Resume tracking") }
     }
     if (test?.active != true && test?.canResume != true) {
         OutlinedButton(onClick = session::testGateway, enabled = !session.busy, modifier = Modifier.testTag("mesh.test")) {
@@ -540,7 +540,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
         }
     }
     if (row.receipt.isNotBlank()) Text(row.receipt, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-    if (row.canResume) {
+    if (session.canResume(row)) {
         if (row.engine?.tripo == true && !session.tripoAvailable) {
             Text("Enable Tripo 3D in Plugins & Tools to resume tracking.")
         } else {
@@ -555,7 +555,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
             "png" -> StudioPreview(file.path, row.title, Modifier.fillMaxWidth().height(240.dp), edge = 1024)
         }
         if (session.canExport(row)) MeshExport(file, session, row)
-        if (row.extension == "glb" && !session.privateMode) {
+        if (row.extension == "glb" && session.generationEnabled && !session.privateMode) {
             MeshLabel("Local Gateway tools")
             listOf(
                 "Render" to listOf("render", "turntable"),
@@ -568,7 +568,7 @@ private fun MeshDetail(session: MeshSession, row: MeshRecord) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEach { operation ->
                                 OutlinedButton(
-                                    onClick = { session.show(MeshDraft(source = row, operation = operation)) },
+                                    onClick = { session.show(MeshDraft(source = row, operation = operation, options = session.composerOptions)) },
                                     enabled = !session.busy,
                                     shape = RoundedCornerShape(14.dp),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),

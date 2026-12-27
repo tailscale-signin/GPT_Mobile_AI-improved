@@ -5669,7 +5669,10 @@ class ChatRepositoryImpl @Inject constructor(
             input.resumeDescriptor?.generationId?.takeIf { explicitBudgetRenewal },
             previouslyDispatched = priorCalls
         ) ?: 0
-        val toolBudget = ToolExecutionBudget(toolBudgetLimits, statistics = toolStatistics.takeIf { researchPersistent }, statisticsProfile = platform.uid, statisticsRoot = chatToolConfig?.combined?.rootBudgetId ?: runId, combined = chatToolConfig?.combined, combinedBudgets = combinedBudgets, initialCalls = initialCalls, durableCalls = durableCalls)
+        val toolBudget = ToolExecutionBudget(
+            toolBudgetLimits, statistics = toolStatistics.takeIf { researchPersistent }, statisticsProfile = platform.uid, statisticsRoot = chatToolConfig?.combined?.rootBudgetId ?: runId, combined = chatToolConfig?.combined, combinedBudgets = combinedBudgets, initialCalls = initialCalls, durableCalls = durableCalls,
+            studioAnswer = input.effectiveUserMessages.lastOrNull()?.content?.takeIf { !localResearch && chatToolConfig?.research == null }
+        )
         recordEffectiveSourcePolicy(input, runFeatures, toolPreparation.resolvedTools, toolBudgetLimits)
         val explicitResearchSelection = chatToolConfig?.research
         val researchBlocked = explicitResearchSelection?.takeIf { it.researchToggle }?.let {

@@ -3120,7 +3120,7 @@ class ChatViewModel @Inject constructor(
         submitComposer(voiceResponsePolicy = if (voice) voiceReplyPolicy else null, fromSuggestion = true)
     }
 
-    internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>, custom: String = "", onReview: (() -> Unit)? = null) {
+    internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>, custom: String = "", onIllustration: ((String, List<String>) -> Unit)? = null, onReview: (() -> Unit)? = null) {
         if (!offer.open || !canSendReply(offer.user) || leavingConversation || questionBlocked()) return
         if (offer.voice && voiceReplyPolicy.translationOnly || _chatToolConfig.value.voiceResponsePolicy?.translationOnly == true) return
         val messages = _groupedMessages.value
@@ -3140,6 +3140,17 @@ class ChatViewModel @Inject constructor(
         if (actionableClarification(current.content, combined) != offer.prompt) return
         val research = researchPanelsVisible(true, _chatToolConfig.value)
         if (research != (onReview != null)) return
+        if (onIllustration != null) {
+            val selected = offer.prompt.choiceText(indices, custom) ?: return
+            dev.chungjungsoo.gptmobile.studio.StudioConversation.clarification(offer.user.content, selected)?.let {
+                val references = offer.user.attachments.filter { photo ->
+                    photo.isChatPhoto() && photo.localFilePath !in privatePhotoPaths && photo.filePathForDisplay !in privatePhotoPaths
+                }.map { photo -> photo.filePathForDisplay }.take(8)
+                offer.open = false
+                onIllustration(it, references)
+                return
+            }
+        }
         val request = if (research) {
             offer.researchBrief(indices, custom)
         } else {
@@ -3439,6 +3450,20 @@ class ChatViewModel @Inject constructor(
 
     private fun localVoiceCommand(text: String): VoiceAssistantCommand? =
         if (voiceAssistant?.options?.value?.enabled == true && !voiceReplyPolicy.translationOnly) voiceAssistant.commandFor(text) else null
+
+    private val pendingSpokenStudio = MutableStateFlow<Triple<Int, Long, String>?>(null)
+    internal val spokenStudio = pendingSpokenStudio.asStateFlow()
+
+    internal fun prepareSpokenStudio(prompt: String): Boolean {
+        if (!_isLoaded.value || leavingConversation || voiceReplyPolicy.translationOnly || localVoiceCommand(prompt) != null) return false
+        val room = _chatRoom.value
+        if (!spokenStudioIntent(prompt)) return false
+        checkpointVoiceDraft(prompt)
+        pendingSpokenStudio.value = Triple(room.id, room.createdAt, prompt)
+        return true
+    }
+
+    internal fun consumeSpokenStudio(request: Triple<Int, Long, String>) = pendingSpokenStudio.compareAndSet(request, null)
 
     fun submitVoiceTranscript(text: String): Boolean {
         val profileUid = _activePlatformUids.value.singleOrNull()?.takeIf { uid -> _platformsInApp.value.any { it.uid == uid && it.enabled } }

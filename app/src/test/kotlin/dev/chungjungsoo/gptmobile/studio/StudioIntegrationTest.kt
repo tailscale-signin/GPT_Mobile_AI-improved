@@ -165,4 +165,32 @@ class StudioIntegrationTest {
         StudioPixels.sharpen(row, row, row, result)
         assertEquals(0x6000ff00, result[1])
     }
+
+    @Test fun overlappingDeliveryAndMissingCompletedAssetsCannotStartAnotherCharge() = inStore { store, root ->
+        store.add(job)
+        var dispatches = 0
+        assertTrue(
+            store.singleExecution(job.id) {
+                dispatches++
+                assertFalse(
+                    store.singleExecution(job.id) {
+                        dispatches++
+                        true
+                    }
+                )
+                true
+            }
+        )
+        assertEquals(1, dispatches)
+        val output = File(store.directory(job.id), "lost.png").apply { writeText("short") }
+        val image = StudioImage("lost", 42, output.path, request, StudioReceipt("sd", "local"), 10, 20, 80, 9000, jobId = job.id)
+        store.active(job.id) { it.copy(stage = StudioStage.COMPLETE, images = listOf(image)) }
+        val restored = StudioJournal(root)
+        restored.load()
+        val failed = restored.jobs.value.single()
+        assertEquals(StudioStage.FAILED, failed.stage)
+        assertTrue(failed.images.isEmpty())
+        assertFalse(failed.active)
+        assertNull(restored.active(job.id) { it.copy(stage = StudioStage.RUNNING) })
+    }
 }

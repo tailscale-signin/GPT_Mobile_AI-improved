@@ -34,6 +34,17 @@ data class StudioJob(
 
 /** One atomic manifest per job. Observers never see an unfinished image. Private sessions have no manifest. */
 internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
+    private val executing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    suspend fun singleExecution(id: String, execute: suspend () -> Boolean): Boolean {
+        if (!executing.add(id)) return false
+        return try {
+            execute()
+        } finally {
+            executing.remove(id)
+        }
+    }
+
     private val gate = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
     private val state = MutableStateFlow<List<StudioJob>>(emptyList())
@@ -74,7 +85,13 @@ internal class StudioJournal(val root: File, val ephemeral: Boolean = false) {
                         require(File(it).canonicalFile.parentFile == dir.canonicalFile)
                     }
                     job.images.forEach { require(File(it.path).canonicalFile.parentFile == dir.canonicalFile) }
-                    job
+                    val readable = job.images.filter { it.sizeBytes > 0 && File(it.path).isFile && File(it.path).length() == it.sizeBytes }
+                    when {
+                        job.stage != StudioStage.COMPLETE -> job
+                        readable.isEmpty() -> job.copy(stage = StudioStage.FAILED, images = emptyList(), status = "Saved image missing. Review the original request to try again.")
+                        readable.size < job.images.size -> job.copy(images = readable, status = "Some saved images are missing.")
+                        else -> job
+                    }
                 } ?: StudioJob(
                     id = dir.name,
                     roomId = 0,

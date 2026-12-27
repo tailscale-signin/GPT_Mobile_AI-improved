@@ -260,7 +260,7 @@ internal fun ResearchPermissions(
 }
 
 @Composable
-private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean, onMeshes: (() -> Unit)?) {
+private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean, onMeshes: (() -> Unit)?, onImages: (() -> Unit)?) {
     var menu by rememberSaveable { mutableStateOf(false) }
     val scan = rememberScanPagePicker(model.chatRoom, model::addSelectedFile)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -274,6 +274,12 @@ private fun ResearchAttachButton(model: ChatViewModel, enabled: Boolean, onMeshe
             Icon(Icons.Rounded.Add, "Attach")
         }
         ResearchMenu("Attach to research", expanded = menu, onDismissRequest = { menu = false }) {
+            if (onImages != null) {
+                DropdownMenuItem(text = { Text("Image Studio") }, onClick = {
+                    menu = false
+                    onImages()
+                })
+            }
             if (onMeshes != null) {
                 DropdownMenuItem(text = { Text("3D Studio Alpha") }, onClick = {
                     menu = false
@@ -309,10 +315,12 @@ internal fun ResearchLauncher(
     canSend: Boolean,
     gatewayBlocker: String?,
     onMeshes: (() -> Unit)?,
+    onImages: (() -> Unit)?,
     meshPanel: @Composable ((() -> Unit)?) -> Unit,
     meshShortcut: @Composable (ComposerOverlayAnchor) -> Unit,
     privateMode: Boolean,
     onSubmit: () -> Unit,
+    onTextOnly: () -> Unit,
     onManageProfiles: () -> Unit,
     onProfileSettings: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -346,7 +354,7 @@ internal fun ResearchLauncher(
             submitResearch()
         }
     }
-    meshPanel(if (submitEnabled) ::submitResearch else null)
+    meshPanel(if (submitEnabled) onTextOnly else null)
     Column(
         modifier.background(colors.background).navigationBarsPadding().testTag("research_launcher"),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -388,7 +396,7 @@ internal fun ResearchLauncher(
                         }
                     )
                     Row(Modifier.fillMaxWidth().testTag("research_composer_actions"), verticalAlignment = Alignment.CenterVertically) {
-                        ResearchAttachButton(model, enabled, openMesh)
+                        ResearchAttachButton(model, enabled, openMesh, onImages?.takeIf { enabled })
                         // Measure the cube and options first so large type cannot push either out of the row.
                         Box(Modifier.weight(1f)) {
                             TextButton(onClick = { sheet = "templates" }, enabled = enabled, modifier = Modifier.testTag("research_templates")) {

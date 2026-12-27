@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.studio.ImageStudioClient
 import dev.chungjungsoo.gptmobile.studio.ImageStudioModels
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ImageStudioPanel() {
     val context = LocalContext.current
+    val defaults = StudioPreferences.observe()
     val scope = rememberCoroutineScope()
     var prompt by rememberSaveable { mutableStateOf("") }
     var negative by rememberSaveable { mutableStateOf("") }
@@ -90,8 +92,9 @@ internal fun ImageStudioPanel() {
         }
     }
     Column {
-        Text("Local AI Image Studio", style = MaterialTheme.typography.titleLarge)
+        Text("On-device image engine", style = MaterialTheme.typography.titleLarge)
         Text("Import a compatible Stable Diffusion model. Generation runs on this device.")
+        if (defaults.isLoaded && !defaults.imageEnabled) Text("Enable Image Studio in Plugins & Tools to generate images.")
         Text(model?.let { "Model installed · %.2f GB".format(java.util.Locale.ROOT, it.length() / 1_000_000_000.0) } ?: "No model imported")
         Row {
             TextButton(enabled = job == null, onClick = { importModel.launch(arrayOf("application/octet-stream", "*/*")) }) {
@@ -113,7 +116,8 @@ internal fun ImageStudioPanel() {
             }
         }
         Button(
-            enabled = job == null &&
+            enabled = defaults.imageEnabled &&
+                job == null &&
                 model != null &&
                 prompt.isNotBlank() &&
                 seed.toLongOrNull() != null &&
@@ -121,6 +125,7 @@ internal fun ImageStudioPanel() {
             onClick = {
                 job = scope.launch {
                     try {
+                        check(StudioPreferences.read(context).imageEnabled) { "Enable Image Studio in Plugins & Tools." }
                         status = "Generating locally. This can take several minutes."
                         result = ImageStudioClient.generate(
                             context,

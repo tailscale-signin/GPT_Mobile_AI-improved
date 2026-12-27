@@ -83,7 +83,7 @@ internal fun gatewayImageModels(document: JsonObject, uid: String): List<StudioM
         val edge = (entry.intAt("maxSize") ?: 1024).coerceAtMost(1536)
         StudioModel(
             StudioRoute.GATEWAY, id, entry.textAt("name")?.take(160) ?: id, uid,
-            operations = studioActions(0, max) - StudioOperation.REMOVE_BACKGROUND, maxReferences = max, ratios = studioRatios,
+            operations = studioActions(0, max) - StudioOperation.REMOVE_BACKGROUND, maxReferences = max, ratios = studioRatios + "4:5",
             resolutions = mapOf("512" to 512, "768" to 768, "1K" to 1024, "1.5K" to 1536).filterValues { it <= edge }.keys.toList(),
             maxCount = (entry.intAt("maxCount") ?: 1).coerceIn(1, 4), supportsSeed = true,
             supportsNegative = entry.flagAt("negative"), supportsSteps = true, supportsGuidance = true,

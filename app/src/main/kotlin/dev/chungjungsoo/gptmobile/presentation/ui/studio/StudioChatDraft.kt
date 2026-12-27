@@ -30,7 +30,7 @@ internal class StudioChatDraft {
     }
 
     fun configure(form: StudioForm) {
-        options = form.copy(prompt = "", operation = StudioOperation.CREATE, references = emptyList(), parent = null, mask = null)
+        options = form.copy(prompt = "", localCaption = "", operation = StudioOperation.CREATE, references = emptyList(), parent = null, mask = null)
     }
 
     /**
@@ -43,14 +43,15 @@ internal class StudioChatDraft {
         latest: StudioImage?,
         inheritedQuality: StudioQuality,
         privateMode: Boolean,
-        explicit: Boolean
+        explicit: Boolean,
+        defaults: StudioForm? = null
     ): StudioForm? {
         val detected = StudioPolicy.intent(text, references.isNotEmpty())
             ?: if (latest != null && editingPrompt == null) StudioPolicy.intent(text, true) else null
         if (!explicit && detected == null && editingPrompt == null) return null
         val operation = detected ?: if (references.isEmpty()) StudioOperation.CREATE else StudioOperation.EDIT
         val parent = latest?.takeIf { references.isEmpty() && operation != StudioOperation.CREATE }
-        val chosen = options ?: parent?.draft(operation)?.copy(quality = inheritedQuality) ?: StudioForm(quality = inheritedQuality)
+        val chosen = options ?: defaults ?: parent?.draft(operation)?.copy(quality = inheritedQuality) ?: StudioForm(quality = inheritedQuality)
         val safe = if (privateMode && chosen.route != StudioRoute.DEVICE) chosen.changeModel(StudioRoute.DEVICE) else chosen
         return safe.copy(
             prompt = text.trim().replaceFirst(imageCommand, "").trim(),

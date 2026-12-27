@@ -50,10 +50,16 @@ internal object StudioPolicy {
         jobs.firstOrNull { it.afterTurn == turn && it.stage == StudioStage.COMPLETE && it.images.isNotEmpty() }?.images?.first()
 
     fun intent(text: String, hasReference: Boolean): StudioOperation? {
+        if (StudioConversation.mixed(text) != null) return if (hasReference) StudioOperation.EDIT else StudioOperation.CREATE
+        return singleIntent(text, hasReference)
+    }
+
+    internal fun singleIntent(text: String, hasReference: Boolean): StudioOperation? {
         val original = text.trim()
-        val start = original.take(300).lowercase()
+        val start = original.take(4000).lowercase()
         if (command.containsMatchIn(start)) return StudioOperation.CREATE
-        val prompt = start.replaceFirst(courtesy, "")
+        if (StudioConversation.textOnly(start)) return null
+        val prompt = StudioConversation.normalizedTest(start.replaceFirst(courtesy, ""))
         if (textTask.containsMatchIn(prompt)) return null
         val create = draw.containsMatchIn(prompt) ||
             (request.containsMatchIn(prompt) && (output.containsMatchIn(prompt) || visualPhrase.containsMatchIn(prompt))) ||
@@ -72,6 +78,7 @@ internal object StudioPolicy {
 
     fun validate(request: StudioRequest, privateMode: Boolean) = with(request) {
         require(!privateMode || model.route == StudioRoute.DEVICE) { "Private images must stay on this device." }
+        require(localCaption.length <= 240) { "Use up to 240 characters for the caption." }
         require(prompt.isNotBlank() && prompt.length <= 4000 && negative.length <= 2000 && style.length <= 160) { "Use a description of up to 4,000 characters." }
         require(operation in model.operations) { "Select a model that supports this operation." }
         val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)

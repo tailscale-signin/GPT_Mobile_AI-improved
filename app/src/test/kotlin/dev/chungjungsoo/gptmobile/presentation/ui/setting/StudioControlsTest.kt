@@ -1,0 +1,106 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.setting
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
+import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34, 36], qualifiers = "w390dp-h844dp-mdpi")
+class StudioControlsTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val noDiscovery = object : StudioCatalog {
+        override suspend fun models(route: StudioRoute): List<StudioModel> = error("Unexpected discovery")
+        override suspend fun engines(route: String): List<MeshEngine> = error("Unexpected discovery")
+    }
+
+    @Before
+    @After
+    fun reset() {
+        runBlocking { StudioPreferences.update(context) { StudioDefaults() } }
+    }
+
+    @Test
+    fun toggleBothStudiosIndependentlyThenSaveAndDiscardPerStudio() {
+        var tripo = false
+        compose.setContent {
+            MaterialTheme {
+                val settings = StudioPreferences.observe()
+                var editor by remember { mutableStateOf<StudioKind?>(null) }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    StudioPluginGroup(settings, StudioKind.entries, true, tripo, { tripo = it }, {}, { editor = it })
+                }
+                editor?.let { kind -> StudioDefaultsEditor(kind, settings, tripo, noDiscovery) { editor = null } }
+            }
+        }
+
+        fun toggle(kind: StudioKind, enabled: Boolean) {
+            val node = compose.onNodeWithTag("studio.switch.${kind.entry.key}")
+            node.performClick()
+            compose.waitUntil(timeoutMillis = 5000) { kind.enabled(StudioPreferences.read(context)) == enabled }
+            if (enabled) node.assertIsOn() else node.assertIsOff()
+            val destination = compose.onNodeWithTag("studio.defaults.${kind.entry.key}")
+            if (enabled) destination.assertExists() else destination.assertDoesNotExist()
+        }
+
+        toggle(StudioKind.IMAGE, false)
+        compose.onNodeWithTag("studio.defaults.3d-studio").assertExists()
+        toggle(StudioKind.MESH, false)
+        toggle(StudioKind.IMAGE, true)
+        compose.onNodeWithTag("studio.defaults.image-studio").performScrollTo().performClick()
+        compose.onNodeWithText("4:5").performScrollTo().performClick()
+        compose.onNodeWithTag("studio.defaults.save").performClick()
+        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.ratio == "4:5" }
+        compose.onNodeWithTag("studio.editor.image-studio").assertDoesNotExist()
+
+        toggle(StudioKind.MESH, true)
+        compose.onNodeWithTag("studio.defaults.3d-studio").performScrollTo().performClick()
+        compose.onNodeWithText("Turntable & rendering").performScrollTo()
+        compose.onNodeWithText("2048").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Discard").performClick()
+        assertEquals(1024, StudioPreferences.read(context).mesh.texture)
+        compose.onNodeWithTag("studio.defaults.3d-studio").performScrollTo().performClick()
+        compose.onNodeWithText("Turntable & rendering").performScrollTo()
+        compose.onNodeWithText("512").performClick().assertIsSelected()
+        compose.onNodeWithTag("studio.defaults.save").performClick()
+        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).mesh.texture == 512 }
+        compose.onNodeWithTag("studio.editor.3d-studio").assertDoesNotExist()
+        assertEquals("4:5", StudioPreferences.read(context).image.ratio)
+        compose.onNodeWithTag("studio.switch.tripo").assertIsOff().performClick()
+        compose.runOnIdle { assertTrue(tripo) }
+    }
+}

@@ -151,7 +151,7 @@ internal class StudioProviders(private val context: Context) {
         if (remoteId != null) require(studioJobId.matches(remoteId))
         checkInputs(request, jobId)
         if (request.model.route == StudioRoute.DEVICE) {
-            check(remoteId == null && deviceModel() == request.model) { "Install Image Studio and select the imported model again." }
+            check(remoteId == null && deviceModel() == request.model) { "Install the on-device image engine and select the imported model again." }
             progress(StudioProgress("Rendering on this phone"))
             val seed = request.seed ?: Random.nextLong(0, Int.MAX_VALUE.toLong())
             require(request.prompt.length <= 2000) { "Shorten the prompt to 2,000 characters for on-device rendering." }

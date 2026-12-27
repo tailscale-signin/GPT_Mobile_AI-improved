@@ -27,8 +27,10 @@ class ToolExecutionBudget(
     private val combinedBudgets: CombinedTurnBudgetStore? = null,
     private val failureMessage: (Exception) -> String = { "Tool execution failed. Check the connection diagnostics before repeating an action." },
     initialCalls: Int = 0,
-    private val durableCalls: ToolCallBudgetCheckpoint? = null
+    private val durableCalls: ToolCallBudgetCheckpoint? = null,
+    studioAnswer: String? = null
 ) {
+    private val studioLookup = studioAnswer?.let { StudioLookup.forRequest(it, limits.researchAcquisition) }
     internal val metadataBudget = ToolMetadataBudget(limits.maxMetadataRequests, limits.runTimeoutMillis, durableCalls)
     private val invalidatedAuthority = AtomicReference<AgentToolResult?>(null)
     private val terminalToolFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -449,6 +451,17 @@ class ToolExecutionBudget(
             if (!authorized) {
                 terminalToolFailures[tool.definition.name] = "AUTH_REQUIRED"
                 return { permissionRejected("AUTH_REQUIRED", "Tool permission was denied or revoked. Review this tool's grants before retrying.") }
+            }
+            if (!alreadyBudgeted && studioLookup?.admit(tool.definition.name, arguments) == false) {
+                return {
+                    withBudgetState(
+                        ToolResultEnvelope.error(
+                            callId,
+                            "STUDIO_SOURCE_LIMIT",
+                            "This source was already attempted or the short answer has reached its lookup limit. Answer with the available evidence and identify uncertainty."
+                        )
+                    )
+                }
             }
             val acquired = try {
                 alreadyBudgeted || tryAcquireCall(enforceResearchLimit = executionContext != null, callLimit = callCeiling)

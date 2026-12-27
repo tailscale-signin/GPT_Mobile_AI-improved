@@ -46,6 +46,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
@@ -87,6 +88,7 @@ internal fun StudioDialog(
     session: StudioSession? = null,
     reviewFirst: Boolean = false
 ) {
+    val imageEnabled = StudioPreferences.observe().imageEnabled
     var library by rememberSaveable { mutableStateOf(startInLibrary) }
     var detailId by rememberSaveable { mutableStateOf(initialImageId.takeIf { startInLibrary }) }
     var lastDetail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -153,6 +155,10 @@ internal fun StudioDialog(
             route == null && onAutoLoad != null -> onAutoLoad()
             else -> onLoad(route ?: StudioRoute.DEVICE)
         }
+    }
+    if (!imageEnabled && !library) {
+        LaunchedEffect(Unit) { if (startInLibrary) library = true else onDismiss() }
+        return
     }
     if (!library) {
         LaunchedEffect(draft.route, privateMode) {
@@ -225,7 +231,7 @@ internal fun StudioDialog(
                         }
                         if (advanced && !library) {
                             TextButton(onClick = back) { Text("Done") }
-                        } else if (detail == null) {
+                        } else if (detail == null && imageEnabled) {
                             TextButton(onClick = {
                                 lastDetail = null
                                 detailId = null

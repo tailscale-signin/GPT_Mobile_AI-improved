@@ -138,7 +138,7 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                 )
                 if (row.receipt.isNotBlank()) Text(row.receipt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 if (row.active) Text(stringResource(R.string.studio_tripo_charge), style = MaterialTheme.typography.bodySmall)
-                if (row.canResume && !session.tripoAvailable) Text("Turn on Tripo 3D to resume tracking.", style = MaterialTheme.typography.bodySmall)
+                if (session.canResume(row) && !session.tripoAvailable) Text("Turn on Tripo 3D to resume tracking.", style = MaterialTheme.typography.bodySmall)
                 session.errorFor(row)?.let { Text(it, color = colors.error) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
@@ -150,7 +150,7 @@ internal fun TripoChatCard(row: MeshRecord, session: MeshSession) {
                         row.active -> TextButton(onClick = { session.stop(row) }, enabled = canAct && !row.pauseAfterSubmit) {
                             Text(if (row.pauseAfterSubmit) "Stopping…" else "Stop tracking")
                         }
-                        row.canResume && session.tripoAvailable -> Button(onClick = { session.resume(row) }, enabled = canAct) { Text(if (row.phase == "unsent") stringResource(R.string.studio_retry_unsent) else "Resume tracking") }
+                        session.canResume(row) && session.tripoAvailable -> Button(onClick = { session.resume(row) }, enabled = canAct) { Text(if (row.phase == "unsent") stringResource(R.string.studio_retry_unsent) else "Resume tracking") }
                     }
                     OutlinedButton(
                         onClick = { session.show(id = row.id) },

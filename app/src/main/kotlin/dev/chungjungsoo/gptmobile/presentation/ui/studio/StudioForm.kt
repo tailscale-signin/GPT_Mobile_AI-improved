@@ -71,7 +71,9 @@ internal data class StudioForm(
     val negative: String = "",
     val seed: String = "",
     val steps: String = "",
-    val guidance: String = ""
+    val guidance: String = "",
+    val requireSupportedOptions: Boolean = false,
+    val localCaption: String = ""
 ) {
     fun changeModel(destination: StudioRoute?, id: String? = null) = copy(
         route = destination, key = id, ratio = "", resolution = "", count = 1, custom = false,
@@ -97,8 +99,26 @@ internal data class StudioForm(
         } ?: candidates.firstOrNull { operation in it.operations }
     }
 
+    /** Saved output settings and pinned retries require explicit review if capabilities change. */
+    fun unsupportedOption(model: StudioModel): String? {
+        if (!requireSupportedOptions && key == null) return null
+        return when {
+            custom && !model.supportsSize -> "Custom size"
+            !custom && ratio.isNotBlank() && ratio !in model.ratios -> "Aspect ratio"
+            !custom && resolution.isNotBlank() && resolution !in model.resolutions -> "Resolution"
+            count !in 1..model.maxCount.coerceIn(1, 4) -> "Image count"
+            negative.isNotBlank() && !model.supportsNegative -> "Negative prompt"
+            seed.isNotBlank() && !model.supportsSeed -> "Seed"
+            steps.isNotBlank() && !model.supportsSteps -> "Steps"
+            guidance.isNotBlank() && !model.supportsGuidance -> "Guidance"
+            else -> null
+        }
+    }
+
     fun problem(model: StudioModel?): String? {
         if (model == null) return if (key != null) "The selected model is unavailable. Choose another model." else "Choose a model for ${operation.title.lowercase()}."
+        if (key != null && key != model.key) return "The saved model is unavailable. Choose a new model."
+        unsupportedOption(model)?.let { return "$it is unavailable for this model. Review the settings before sending." }
         if (operation !in model.operations) return "Choose a model with support for ${operation.title.lowercase()}."
         val minimum = maxOf(model.minReferences, if (operation == StudioOperation.CREATE) 0 else 1)
         if (references.size < minimum) return if (minimum == 1) "Add a reference photo." else "Add at least $minimum photos."
@@ -149,7 +169,8 @@ internal data class StudioForm(
             negative = negative.takeIf { model.supportsNegative }.orEmpty(),
             seed = seed.toLongOrNull().takeIf { model.supportsSeed },
             steps = steps.toIntOrNull().takeIf { model.supportsSteps },
-            guidance = guidance.toFloatOrNull().takeIf { model.supportsGuidance }
+            guidance = guidance.toFloatOrNull().takeIf { model.supportsGuidance },
+            localCaption = localCaption.trim()
         )
     }
 }
@@ -176,7 +197,8 @@ internal fun StudioRequest.retryForm(): StudioForm {
         negative = negative,
         seed = seed?.toString().orEmpty(),
         steps = steps?.toString().orEmpty(),
-        guidance = guidance?.toString().orEmpty()
+        guidance = guidance?.toString().orEmpty(),
+        localCaption = localCaption
     )
 }
 

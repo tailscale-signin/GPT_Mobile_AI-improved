@@ -65,6 +65,7 @@ internal fun PromptDeliveryBar(
     replyQuestion: ReplyQuestion? = null,
     pauseVoice: (() -> Unit)? = null,
     onReview: (() -> Unit)? = null,
+    onIllustration: ((String, List<String>) -> Unit)? = null,
     canAnswerQuestion: (() -> Boolean)? = null,
     composer: @Composable () -> Unit
 ) {
@@ -78,7 +79,7 @@ internal fun PromptDeliveryBar(
         choice?.takeIf { it.chatId != chatId }?.let(model::dismissPromptDelivery)
         draftQuestion?.takeIf { it.chatId != chatId || it.beforeResearchReview != (onReview != null) }?.let(model::dismissDraftQuestion)
     }
-    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice, onReview, canAnswerQuestion)
+    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice, onReview, onIllustration, canAnswerQuestion)
     MessageQueueDrawer(
         chatId = chatId,
         count = prompts.size,
@@ -140,11 +141,13 @@ private fun ComposerPopup(
     onClose: () -> Unit,
     pauseVoice: (() -> Unit)?,
     onReview: (() -> Unit)? = null,
+    onIllustration: ((String, List<String>) -> Unit)? = null,
     canAnswerQuestion: (() -> Boolean)? = null
 ) {
     val alive = rememberReplyValidity(model, chatId, offer, onReview != null)
     val canAnswer by rememberUpdatedState(canAnswerQuestion)
     val review by rememberUpdatedState(onReview)
+    val illustration by rememberUpdatedState(onIllustration)
     fun current(prompt: ComposerPrompt?) = alive() && prompt === offer
     val draftQuestion = offer as? DraftQuestion
     val choice = offer as? PromptDelivery
@@ -220,7 +223,7 @@ private fun ComposerPopup(
                     input = displayedChoice.input,
                     reviewPlan = onReview != null,
                     onSend = { indices, detail ->
-                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.answerClarification(displayedChoice, indices, detail, review)
+                        if (current(displayedChoice) && canAnswer?.invoke() != false) model.answerClarification(displayedChoice, indices, detail, illustration, review)
                     },
                     onDismiss = { dismiss(displayedChoice) }
                 )

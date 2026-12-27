@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="play_feature_images">Image Studio</string>
+    <string name="play_feature_images">On-device image engine</string>
     <string name="play_feature_local">Local AI Engine</string>
     <string name="play_feature_compute">Shared AI runtime</string>
     <string name="play_feature_voice">Voice Engine</string>

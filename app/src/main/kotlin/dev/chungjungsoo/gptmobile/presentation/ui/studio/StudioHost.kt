@@ -35,35 +35,45 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
 
 @Composable
 internal fun StudioEntry(home: Boolean) {
+    val defaults = StudioPreferences.observe()
+    if (!defaults.isLoaded) return
     val mesh = hiltViewModel<MeshSession>(key = "mesh-entry-$home")
     LaunchedEffect(mesh) { mesh.bind(false) }
-    if (home) {
+    LaunchedEffect(mesh, defaults) { mesh.applyDefaults(defaults) }
+    val models by mesh.records.collectAsStateWithLifecycle()
+    if (home && (defaults.meshEnabled || models.isNotEmpty())) {
         IconButton(onClick = { mesh.show() }, modifier = Modifier.testTag("mesh.open")) {
-            Icon(Icons.Rounded.ViewInAr, "3D Studio Alpha", tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Rounded.ViewInAr, if (defaults.meshEnabled) "3D Studio" else "Saved models", tint = MaterialTheme.colorScheme.primary)
         }
-    } else {
-        OutlinedButton(onClick = { mesh.show() }, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio Alpha") }
+    } else if (!home && defaults.meshEnabled) {
+        OutlinedButton(onClick = { mesh.show() }, modifier = Modifier.fillMaxWidth()) { Text("Open 3D Studio") }
     }
     val session = hiltViewModel<StudioSession>(key = if (home) "studio-home" else "studio-market")
     val jobs by session.jobs.collectAsStateWithLifecycle()
     if (session.sheet != null || mesh.tripoSelected) {
         LaunchedEffect(session) { session.bind(false) }
     }
-    val tripo = rememberTripoImages(session, mesh, jobs, session.sheet != null || mesh.tripoSelected)
-    MeshStudio(mesh, studioImages = tripo?.images.orEmpty(), onConcept = { description ->
-        session.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
-    })
+    val tripo = rememberTripoImages(session, mesh, jobs, defaults.meshEnabled && (session.sheet != null || mesh.tripoSelected))
+    val concept: ((String) -> Unit)? = if (defaults.imageEnabled) {
+        { description ->
+            session.show(StudioLaunch(prompt = description, operation = StudioOperation.CREATE))
+        }
+    } else {
+        null
+    }
+    MeshStudio(mesh, studioImages = tripo?.images.orEmpty(), onConcept = concept)
     if (home) {
         IconButton(onClick = { session.show(StudioLaunch(library = true)) }, modifier = Modifier.testTag("images.home")) {
             Icon(Icons.Rounded.PhotoLibrary, "Images", tint = MaterialTheme.colorScheme.primary)
         }
-    } else {
+    } else if (defaults.imageEnabled) {
         OutlinedButton(onClick = { session.show(StudioLaunch()) }, modifier = Modifier.fillMaxWidth().testTag("images.market")) {
             Icon(Icons.Rounded.PhotoLibrary, null)
             Text("Open Image Studio", Modifier.padding(start = 8.dp))
@@ -74,7 +84,7 @@ internal fun StudioEntry(home: Boolean) {
             session.dismiss()
             mesh.showReference(path)
         }
-        androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides launch, LocalTripoImages provides tripo) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalMakeMesh provides launch.takeIf { defaults.meshEnabled }, LocalTripoImages provides tripo) {
             StudioHost(session, jobs)
         }
     }
@@ -92,6 +102,12 @@ internal fun StudioHost(
     accepted: (StudioLaunch, StudioJob) -> Unit = { _, _ -> }
 ) {
     val launch = session.sheet ?: return
+    val defaults = StudioPreferences.observe()
+    if (!defaults.isLoaded) return
+    if (!defaults.imageEnabled && !launch.library) {
+        LaunchedEffect(session, session.submitting) { session.dismiss() }
+        return
+    }
     val images = remember(jobs) { jobs.flatMap { it.images } }
     val context = LocalContext.current
     val permission = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -114,7 +130,12 @@ internal fun StudioHost(
             onUpdate = session::update,
             onDelete = { session.delete(it.jobId, it.id) },
             startInLibrary = launch.library,
-            initialForm = launch.initialForm,
+            initialForm = launch.initialForm ?: defaults.image.let { form ->
+                val original = images.firstOrNull { !launch.library && it.id == launch.imageId }
+                val draft = original?.let { form.forImage(it, launch.operation.takeUnless { it == StudioOperation.CREATE } ?: StudioOperation.EDIT) }
+                    ?: form.copy(operation = launch.operation, references = launch.references)
+                if (privateMode && draft.route != StudioRoute.DEVICE) draft.changeModel(StudioRoute.DEVICE) else draft
+            }.copy(prompt = launch.prompt),
             session = session,
             reviewFirst = launch.reviewFirst || launch.composer && launch.initialForm?.prompt?.isNotBlank() == true,
             initialPrompt = launch.prompt,

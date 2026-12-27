@@ -29,6 +29,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioHttpFailure
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioLibrary
 import dev.chungjungsoo.gptmobile.studio.StudioModel
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioProviders
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
@@ -280,6 +281,10 @@ class MeshManager @Inject constructor(
         return WorkManager.getInstance(context).enqueueUniqueWork(WORK_KEY + id, policy, work)
     }
 
+    private fun requireEnabled() {
+        check(StudioPreferences.read(context).meshEnabled) { "3D · Enable 3D Studio in Plugins & Tools." }
+    }
+
     private val tripo by lazy { TripoProfile(context) }
 
     internal fun observeTripoEnabled() = settings.observeFeatureSettings().map { it.isToolPluginEnabled(ToolPluginId.TRIPO) }
@@ -322,6 +327,7 @@ class MeshManager @Inject constructor(
         check(library.records.value.any { it.id == row.id && it.active && it.remote == row.remote && it.engine == row.engine }) {
             "3D · Tracking changed. Open the job again."
         }
+        if (live.remote.isBlank()) requireEnabled()
         return key
     }
 
@@ -343,6 +349,7 @@ class MeshManager @Inject constructor(
     }
 
     internal suspend fun discover(cloud: Boolean): List<MeshEngine> = withContext(Dispatchers.IO) {
+        requireEnabled()
         val found = meshCandidates(profiles(cloud)) { profile ->
             val reviewedRouting = if (cloud) routing(profile) else null
             val client = providers.transport(profile, route(cloud))
@@ -373,6 +380,7 @@ class MeshManager @Inject constructor(
         val live = library.records.value.singleOrNull { it.id == row.id }
         check(live != null && live.active == row.active) { "3D · Tracking changed. Open the job again." }
         // Only a freshly queued job crossing the POST boundary is about to send user bytes.
+        if (row.phase == "queued") requireEnabled()
         owner(if (row.phase == "queued" && live.phase == "sending") row else live)
     }
 
@@ -395,6 +403,7 @@ class MeshManager @Inject constructor(
     }
 
     internal suspend fun start(row: MeshRecord, inputs: List<MeshInput>) = withContext(Dispatchers.IO) {
+        requireEnabled()
         val engine = requireNotNull(row.engine)
         library.load()
         check(inputs.size == row.refs && row.refs <= 4)
@@ -443,6 +452,7 @@ class MeshManager @Inject constructor(
                 owner(row)
             }
             currentCoroutineContext().ensureActive()
+            requireEnabled()
             library.insert(staged)
         } catch (error: Exception) {
             dir.deleteRecursively()
@@ -452,9 +462,13 @@ class MeshManager @Inject constructor(
     }
 
     internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
-        library.records.value.singleOrNull { it.id == id && it.engine?.tripo == true }?.let { checkTripoAccess(it) }
+        library.records.value.singleOrNull { it.id == id }?.let {
+            if (it.remote.isEmpty()) requireEnabled()
+            if (it.engine?.tripo == true) checkTripoAccess(it)
+        }
         val row = library.change(id) {
             require(it.canResume)
+            if (it.remote.isEmpty()) requireEnabled()
             if (it.phase == "unsent") it.copy(phase = "queued", status = "Waiting to send") else it.copy(phase = "running", status = "Resuming")
         }
         // The previous worker may still be winding down when the user resumes.
@@ -547,6 +561,10 @@ class MeshManager @Inject constructor(
     private suspend fun runRemote(id: String): Boolean {
         var row = library.records.value.singleOrNull { it.id == id && it.active } ?: return true
         val engine = requireNotNull(row.engine)
+        if (row.phase == "queued" && !StudioPreferences.read(context).meshEnabled) {
+            active(id) { it.copy(status = "Paused · Enable 3D Studio to continue.") }
+            return false
+        }
         if (row.phase == "queued") requireStudioSpace(library.directory(id), 96 * STUDIO_MIB, mesh = true)
         if (engine.tripo) return runTripo(row)
         val (client, provider) = bind(row)
@@ -615,7 +633,7 @@ class MeshManager @Inject constructor(
         var finished = true
         try {
             finished = withTimeout(240000) { runRemote(id) }
-            if (!finished && attempt >= 22) {
+            if (!finished && attempt >= 22 && library.records.value.any { it.id == id && it.remote.isNotEmpty() }) {
                 active(id) { it.copy(phase = "paused", status = "Still pending. Resume to check this job.") }
                 finished = true
             }

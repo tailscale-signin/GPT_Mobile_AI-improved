@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,6 +47,30 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 class BoundedAssistantDocumentTransitionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun aPagedLegacyImageNeverShowsItsUriAndRendersOnceOnCompletion() {
+        val rectangles = "%3Crect x='1' y='2' width='35' height='14' fill='%230099aa'/%3E".repeat(80)
+        val answer = "Example\n\n![Test artwork](data:image/svg+xml,%3Csvg width='160' height='60'%3E$rectangles%3C/svg%3E)"
+        assertTrue(answer.length > INLINE_RESPONSE_RENDER_CHARACTERS)
+        var live by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                BoundedInlineAssistantDocument(
+                    identity = "legacy-preview",
+                    text = if (live) answer.dropLast(1) else answer,
+                    wording = null,
+                    proseColor = null,
+                    streaming = live
+                )
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(LegacyImageProjection.PENDING, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("%3Crect", substring = true).assertDoesNotExist()
+        compose.runOnIdle { live = false }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Test artwork").fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithText("data:image", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("%3Crect", substring = true).assertDoesNotExist()
+    }
 
     @Test fun firstLivePageRetainsThePreviewHeightWhileFramesLoad() {
         val body = "A short sentence. ".repeat(250).take(INLINE_RESPONSE_RENDER_CHARACTERS) + "Z"

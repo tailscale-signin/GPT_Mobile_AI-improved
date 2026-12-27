@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventResultType
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
 import dev.chungjungsoo.gptmobile.data.research.feature.ResearchDatabase
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository
@@ -91,6 +92,25 @@ class DiagnosticDatabaseSourceTest {
         assertEquals(JsonPrimitive(0L), coverage["expectedRetainedRows"])
         assertEquals(JsonNull, coverage["totalModelCalls"])
         assertEquals(JsonPrimitive("NOT_ESTABLISHED_BY_EXPORT"), coverage["recordingAtExecution"])
+    }
+
+    @Test fun acceptedPromptOnACompletedTurnIsNotQueuedAgainOrReportedAsWaiting() = runBlocking {
+        val chat = createRun("image-turn", null)
+        val run = requireNotNull(database.agentPersistenceDao().recoveryRun("image-turn"))
+        database.openHelper.writableDatabase.execSQL("UPDATE agent_runs SET status = 'COMPLETED' WHERE chat_id = ?", arrayOf<Any>(chat))
+        val accepted = PendingPrompt("image-turn", chat, "request", "{}", 1, userMessageId = run.userMessageId)
+        val queue = database.pendingPromptDao()
+        queue.insert(accepted)
+        assertFalse(queue.enqueueOnce(accepted.copy(userMessageId = null)))
+        assertNull(queue.firstPending(chat))
+        queue.insert(PendingPrompt("new", chat, "request", "{}", 2))
+        queue.insert(PendingPrompt("hold", chat, "request", "{}", 3, paused = true))
+        assertEquals(listOf("new", "hold"), queue.pendingForChat(chat).map { it.id })
+        val rows = mutableListOf<JsonObject>()
+        source.capture(chat, "workspace", 4096, {}, { rows += it }, {})
+        val delivery = rows.filter { it["table"] == JsonPrimitive("pending_prompts") }
+            .associate { it.getValue("fields").jsonObject.getValue("id").jsonPrimitive.content to it.getValue("queueState").jsonPrimitive.content }
+        assertEquals(mapOf("image-turn" to "ACCEPTED", "new" to "QUEUED", "hold" to "PAUSED"), delivery)
     }
 
     @Test fun recoveryPagesRetainEveryRowAndReportOnlyMeasuredSourceLocation() = runBlocking {

@@ -176,7 +176,7 @@ internal fun StudioComposer(
                                 StudioRoute.OPENROUTER, StudioRoute.GEMINI -> "Enable a profile with a compatible model, then refresh."
                                 StudioRoute.GATEWAY -> "Connect your Gateway and enable Image Rendering, then refresh."
                                 StudioRoute.HORDE -> "AI Horde needs a text prompt in Create mode."
-                                else -> "For generation, install Image Studio in Plugins and import a compatible Stable Diffusion model. Enhance, Upscale and Remove background also work with built-in photo tools."
+                                else -> "For generation, install the on-device image engine in Plugins and import a compatible Stable Diffusion model. Enhance, Upscale and Remove background also work with built-in photo tools."
                             }
                             privateMode -> "Private images stay in this session unless you save or share them."
                             form.route == null -> "Auto uses only your connected Gateway and device."
@@ -194,6 +194,13 @@ internal fun StudioComposer(
                     Text("Style", style = MaterialTheme.typography.titleSmall)
                     StudioChoices(listOf("Original") + studioStyles, form.style.ifEmpty { "Original" }) { choice ->
                         onChange(form.copy(style = choice.takeUnless { it == "Original" }.orEmpty()))
+                    }
+                }
+                if (form.unsupportedOption(current) != null) {
+                    item {
+                        TextButton(onClick = { onChange(form.changeModel(form.route, form.key)) }) {
+                            Text("Use model settings for this request")
+                        }
                     }
                 }
                 item { StudioSettings(form, current, onChange) }
@@ -389,6 +396,10 @@ internal fun StudioReview(
             }
         }
         if (form.prompt.isNotEmpty()) Text(form.prompt, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+        if (form.localCaption.isNotBlank()) {
+            Text("Caption added on device", style = MaterialTheme.typography.labelMedium, color = colours.primary)
+            Text(form.localCaption, Modifier.padding(bottom = 12.dp))
+        }
         Surface(
             onClick = onAdvanced,
             color = colours.surfaceContainerHigh,

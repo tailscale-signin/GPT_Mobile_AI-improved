@@ -100,6 +100,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.DestinationCard
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.RadioItem
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
 import dev.chungjungsoo.gptmobile.util.pinnedExitUntilCollapsedScrollBehavior
 import dev.chungjungsoo.gptmobile.util.requiresLocalNetworkAccess
@@ -270,6 +271,11 @@ fun ToolConnectionsScreen(
         }
     }
 
+    val studios = StudioPreferences.observe()
+    var studioEditor by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<StudioKind?>(null) }
+    studioEditor?.let { kind ->
+        StudioDefaultsEditor(kind, studios, features.isToolPluginEnabled(ToolPluginId.TRIPO)) { studioEditor = null }
+    }
     val services = remember(uiState.connections, installations) { toolServiceItems(uiState.connections, installations) + batchModePlugin + tripoPlugin }
     val assist: VirtualAssistViewModel = hiltViewModel()
     val assistOptions by assist.options.collectAsStateWithLifecycle()
@@ -300,6 +306,10 @@ fun ToolConnectionsScreen(
     }
     LaunchedEffect(openPlugin) {
         when (openPlugin) {
+            imageStudioEntry.focus, meshStudioEntry.focus -> {
+                navigate(PluginPage.ALL)
+                search = if (openPlugin == imageStudioEntry.focus) imageStudioEntry.title else meshStudioEntry.title
+            }
             tripoEntry.focus -> {
                 navigate(PluginPage.ALL)
                 search = tripoEntry.title
@@ -467,7 +477,17 @@ fun ToolConnectionsScreen(
                 }
             }
             val matched = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
+            val studioMatches = studioPlugins(studios, search, toolkitFilter)
             if (page == PluginPage.ALL) {
+                StudioPluginGroup(
+                    studios,
+                    studioMatches,
+                    showTripo = matched.any { it.id == ToolPluginId.TRIPO },
+                    tripoEnabled = features.isToolPluginEnabled(ToolPluginId.TRIPO),
+                    onTripo = { viewModel.setPluginEnabled(ToolPluginId.TRIPO, it) },
+                    onConfigureTripo = { pluginSettings = ToolPluginId.TRIPO },
+                    onOpen = { studioEditor = it }
+                )
                 val searchItems = matched.filter { it.pluginPage() == PluginPage.SEARCH }
                 if (searchItems.isNotEmpty()) {
                     val detail = if (features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS)) "${searchItems.count(::serviceEnabled)} enabled · Engines, pages and crawlers" else "Paused · Manage sources"
@@ -486,12 +506,12 @@ fun ToolConnectionsScreen(
                     PluginPageEntry(PluginPage.ASSIST, "$status · Home highlights, updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
             }
-            val visible = matched.filter { it.visibleOn(page) }
+            val visible = matched.filter { it.visibleOn(page) && it.id != ToolPluginId.TRIPO }
                 .filterNot { page == PluginPage.SEARCH && it.id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.READ_URL, ToolPluginId.CRAWLERS) && it.connections.isEmpty() && it.packages.isEmpty() }
                 .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() && it.packages.isEmpty() }
             if (page != PluginPage.AMAZON &&
                 search.isNotBlank() &&
-                (if (page == PluginPage.ALL) matched.isEmpty() && !matchesAssistSearch(search) else visible.isEmpty())
+                (if (page == PluginPage.ALL) matched.isEmpty() && studioMatches.isEmpty() && !matchesAssistSearch(search) else visible.isEmpty())
             ) {
                 Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
             }
@@ -523,7 +543,6 @@ fun ToolConnectionsScreen(
                             service.hasMcp && !service.hasPlugin && !features.remoteMcpConnections -> stringResource(R.string.audit_paused_globally)
                             !ready -> stringResource(R.string.audit_needs_setup)
                             !serviceEnabled(service) -> stringResource(R.string.audit_disabled)
-                            service.id == ToolPluginId.TRIPO -> "Enabled · Configure your Tripo key before generation"
                             service.id == batchEntry.key -> "Enabled · Choose an OpenRouter connection in Batch Mode"
                             else -> stringResource(R.string.audit_ready)
                         },

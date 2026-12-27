@@ -58,6 +58,7 @@ internal class StudioSession @Inject constructor(
     private val manager: StudioManager
 ) : ViewModel() {
     val composer = StudioChatDraft()
+    var pendingQuestion by mutableStateOf<dev.chungjungsoo.gptmobile.presentation.ui.chat.StudioQuestion?>(null)
     private val renders = mutableMapOf<String, Job>()
     private var session: StudioJournal? = null
     private var fetch: Job? = null
@@ -85,6 +86,7 @@ internal class StudioSession @Inject constructor(
         fetching = false
         if (privateMode != this.privateMode) {
             composer.clear()
+            pendingQuestion = null
             sheet = null
             jobs.value = emptyList()
             models = emptyList()

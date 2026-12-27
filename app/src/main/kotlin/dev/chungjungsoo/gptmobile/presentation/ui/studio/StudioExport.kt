@@ -5,17 +5,22 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioImage
@@ -26,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun StudioExport(image: StudioImage, shareOnly: Boolean = false) {
+internal fun StudioExport(image: StudioImage, shareOnly: Boolean = false, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val source = File(image.path)
@@ -67,8 +72,8 @@ internal fun StudioExport(image: StudioImage, shareOnly: Boolean = false) {
         }
     }
     if (!shareOnly) {
-        IconButton(onClick = { save.launch("Nexus-${image.createdAt}.${source.extension}") }, enabled = !busy) {
-            Icon(Icons.Rounded.Download, "Save original image")
+        IconButton(onClick = { save.launch("Nexus-${image.createdAt}.${source.extension}") }, enabled = !busy, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Rounded.Download, "Save original image", Modifier.size(22.dp), tint = tint)
         }
         return
     }

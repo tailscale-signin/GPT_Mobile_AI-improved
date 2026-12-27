@@ -128,6 +128,7 @@ class StudioProvidersTest {
         val payload = gatewayImagePayload(request, "orig-1234", StudioInputs(listOf("first"), "second"))
         assertEquals(1024, payload.intAt("width"))
         assertEquals(576, payload.intAt("height"))
+        assertEquals(816 to 1024, request.copy(ratio = "4:5").dimensions())
         assertEquals("second", payload.textAt("mask"))
         assertEquals(7L, payload.longAt("seed"))
         assertEquals(listOf("first"), payload.stringsAt("references"))

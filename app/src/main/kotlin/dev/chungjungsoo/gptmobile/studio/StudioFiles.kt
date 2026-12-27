@@ -325,7 +325,8 @@ internal object StudioFiles {
             else -> error("Unsupported image type")
         }
         val id = UUID.randomUUID().toString()
-        val dest = File(dir, id + if (working.mask != null) ".png" else ".$ext")
+        val caption = job.request.localCaption
+        val dest = File(dir, id + if (working.mask != null || caption.isNotBlank()) ".png" else ".$ext")
         if (photo != null) {
             check(photo.renameTo(dest))
         } else if (working.mask != null) {
@@ -334,8 +335,24 @@ internal object StudioFiles {
         } else {
             val check = BitmapFactory.Options().apply { inSampleSize = 16 }
             requireNotNull(BitmapFactory.decodeByteArray(data, 0, data.size, check)).recycle()
-            dest.writeBytes(data)
+            dest.outputStream().use { stream ->
+                stream.write(data)
+                stream.fd.sync()
+            }
         }
+        if (caption.isNotBlank()) {
+            try {
+                writeStudioCaption(dest, caption)
+            } catch (failure: Exception) {
+                dest.delete()
+                throw failure
+            }
+        }
+        check(dest.isFile && dest.length() > 0 && (photo != null || caption.isNotBlank() || working.mask != null || dest.length() == data.size.toLong())) {
+            "Image could not be saved."
+        }
+        val saved = BitmapFactory.Options().apply { inSampleSize = 16 }
+        checkNotNull(BitmapFactory.decodeFile(dest.path, saved)) { "Saved image could not be decoded." }.recycle()
         return StudioImage(id, job.roomId, dest.path, job.request, output.receipt.copy(durationMs = output.receipt.durationMs ?: millis), opts.outWidth, opts.outHeight, dest.length(), System.currentTimeMillis(), jobId = job.id)
     }
 }

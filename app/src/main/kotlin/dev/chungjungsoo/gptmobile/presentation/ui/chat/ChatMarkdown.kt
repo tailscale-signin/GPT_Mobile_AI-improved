@@ -164,7 +164,8 @@ private data class PreparedChatMarkdown(
     val live: Boolean = false,
     val syntheticSuffix: String = "",
     val rendererMayBeShared: Boolean = false,
-    val demo: PreparedUiDemo? = null
+    val demo: PreparedUiDemo? = null,
+    val legacyImages: Map<String, LegacyImageProjection.Image> = emptyMap()
 )
 
 internal val LocalResearchReportRevisions = androidx.compose.runtime.compositionLocalOf { emptyMap<Int, String?>() }
@@ -296,7 +297,9 @@ private fun ChatMarkdownContent(
             ) {
                 withContext(Dispatchers.Default) {
                     CombinedOperationTrace.measure("markdown_prepare", CombinedOperationOwner(runId = request.outputTrace?.runId, blockId = request.outputTrace?.partId, messageId = request.outputTrace?.messageId, profileUid = request.outputTrace?.profileUid)) {
-                        val sourceWithoutMetadata = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(request.content)
+                        val originalSource = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(request.content)
+                        val legacyImages = LegacyImageProjection.prepare(originalSource, request.streaming, displayMathNonce)
+                        val sourceWithoutMetadata = legacyImages.text
                         val nativePayload = sourceWithoutMetadata.trim()
                         val standalone = !request.streaming &&
                             dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.standalone(nativePayload) != null
@@ -349,7 +352,8 @@ private fun ChatMarkdownContent(
                             syntheticSuffix = request.syntheticSuffix,
                             featured = if (request.combinedResponse && !request.streaming) featuredReferences(combined, request.content, mapped?.second, request.wording) else emptyList(),
                             rendererMayBeShared = !request.streaming && request.sharedCacheAllowed,
-                            demo = if (request.streaming) null else PreparedUiDemo.prepare(combined)
+                            demo = if (request.streaming) null else PreparedUiDemo.prepare(combined),
+                            legacyImages = legacyImages.slots
                         )
                     }
                 }
@@ -694,7 +698,9 @@ private fun ChatMarkdownContent(
                                 null
                             }
                         }
-                        if (cleanLang == UiDemoProjection.LANGUAGE && LocalUiDemoHost.current != null) {
+                        if (cleanLang == LegacyImageProjection.LANGUAGE && code.trim() in rendered.legacyImages) {
+                            LegacyImagePreview(rendered.legacyImages.getValue(code.trim()))
+                        } else if (cleanLang == UiDemoProjection.LANGUAGE && LocalUiDemoHost.current != null) {
                             val page = LocalCombinedDocumentVisuals.current
                             val spec = when {
                                 it.node.startOffset == 0 && page.syntheticOpening -> null
@@ -898,7 +904,7 @@ private fun ChatMarkdownContent(
             Box(Modifier.heightIn(min = if (awaitingContent) minimumPendingHeight else 0.dp), propagateMinConstraints = true) {
                 if (formattingFailed || parserTimedOut || parserFailed) {
                     val fallbackContent = remember(content, streaming) {
-                        val source = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                        val source = LegacyImageProjection.readable(dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content), streaming)
                         if (streaming) AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING) else AnswerDatasetProjection.markdown(UiDemoProjection.readable(source))
                     }
                     val fallbackSource = rememberPrivacyProtectedText(remember(fallbackContent) { AnnotatedString(fallbackContent) }, sourceText = fallbackContent)
@@ -944,7 +950,7 @@ private fun ChatMarkdownContent(
                             // Show the current display text while the Markdown parser prepares
                             // the same snapshot. Never display provider reasoning here.
                             val visible = remember(content) {
-                                val source = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                                val source = LegacyImageProjection.readable(dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content), pending = true)
                                 AnswerDatasetProjection.streamingPreview(UiDemoProjection.readable(source, pending = true), VISUAL_PENDING)
                             }
                             val plain = rememberPrivacyProtectedText(

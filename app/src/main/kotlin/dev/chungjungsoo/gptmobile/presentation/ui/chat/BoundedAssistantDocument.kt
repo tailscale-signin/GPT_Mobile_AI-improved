@@ -178,11 +178,12 @@ internal fun BoundedInlineAssistantDocument(
             var prior: InlineDocumentSnapshot? = null
             snapshotFlow { latest }.presentationSnapshots(streaming = { it.second }, useful = { it.first.isNotBlank() }).prepareConflatedRender { (body, live, presentation) ->
                 withContext(Dispatchers.Default) {
-                    val replacement = (prior?.replacement ?: 0) + if (prior?.text?.let(body::startsWith) == false) 1 else 0
+                    val visible = LegacyImageProjection.limit(body)
+                    val replacement = (prior?.replacement ?: 0) + if (prior?.text?.let(visible::startsWith) == false) 1 else 0
                     // Compare attribution off the UI thread. A changed full-answer
                     // string or palette does not invalidate unchanged page bytes.
                     val passageRevision = (prior?.passageRevision ?: 0) + if (prior?.wording?.passages != presentation?.passages) 1 else 0
-                    InlineDocumentSnapshot(body, inlineAssistantFrames(body), presentation, replacement, passageRevision, live).also { prior = it }
+                    InlineDocumentSnapshot(visible, inlineAssistantFrames(visible), presentation.takeIf { visible == body }, replacement, passageRevision, live).also { prior = it }
                 }
             }.collect { value = it }
         }

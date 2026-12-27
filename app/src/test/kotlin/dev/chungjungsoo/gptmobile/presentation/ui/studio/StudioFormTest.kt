@@ -54,6 +54,30 @@ class StudioFormTest {
     }
 
     @Test
+    fun savedOptionsAndOriginalRetriesNeverSilentlyDowngradeWhenAModelChanges() {
+        val saved = StudioForm(prompt = "Sky", requireSupportedOptions = true)
+        val options = listOf(
+            saved.copy(ratio = "16:9"),
+            saved.copy(resolution = "2K"),
+            saved.copy(count = 2),
+            saved.copy(seed = "22"),
+            saved.copy(steps = "30"),
+            saved.copy(guidance = "4"),
+            saved.copy(negative = "blur"),
+            saved.copy(custom = true, width = "768", height = "1024")
+        )
+        for (form in options) {
+            assertNotNull(form.problem(device))
+            assertTrue(runCatching { form.request(device) }.isFailure)
+            assertNull(form.changeModel(StudioRoute.DEVICE).problem(device))
+        }
+        val pinned = StudioRequest(gateway, "Sky", ratio = "2:3").retryForm()
+        assertNotNull(pinned.problem(gateway.copy(ratios = listOf("1:1"))))
+        assertNotNull(pinned.problem(cloud))
+        assertEquals("2:3", pinned.request(gateway).ratio)
+    }
+
+    @Test
     fun validateCustomSizeAndReferenceLimits() {
         val form = StudioForm(prompt = "Sky", custom = true, width = "768", height = "1024", ratio = "2:3")
         assertEquals("", form.request(gateway).ratio)

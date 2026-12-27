@@ -3,8 +3,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.studio
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +40,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,22 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.photoOutputSize
 import java.io.File
@@ -86,7 +78,8 @@ internal fun StudioLibrary(
     var collection by if (privateMode) remember { mutableStateOf<String?>(null) } else rememberSaveable { mutableStateOf<String?>(null) }
     val folders = remember(images) { images.map { it.collection }.filter(String::isNotBlank).distinct().sorted() }
     val selected = collection?.takeIf { it in folders }
-    val tripo = LocalTripoImages.current?.takeUnless { privateMode }
+    val preferences = StudioPreferences.observe()
+    val tripo = LocalTripoImages.current?.takeUnless { privateMode || !preferences.meshEnabled }
     var picking by remember(privateMode, tripo != null) { mutableStateOf(false) }
     var chosen by remember(picking) { mutableStateOf(emptyList<StudioImage>()) }
     val available = remember(tripo) { tripo?.images.orEmpty().associateBy { it.id } }
@@ -139,8 +132,19 @@ internal fun StudioLibrary(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(48.dp))
-                Text(if (images.isEmpty()) "Your first image starts here" else "No matching images", style = MaterialTheme.typography.titleMedium)
-                if (images.isEmpty()) {
+                Text(
+                    if (images.isNotEmpty()) {
+                        "No matching images"
+                    } else if (preferences.imageEnabled) {
+                        "Your first image starts here"
+                    } else {
+                        "No saved images"
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (images.isEmpty() && !preferences.imageEnabled) {
+                    Text("Enable Image Studio in Plugins & Tools to create images.", style = MaterialTheme.typography.bodyMedium)
+                } else if (images.isEmpty()) {
                     Text(if (privateMode) "Private images are kept for this session." else "Create an image or bring in a photo to edit.", style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = onCreate) { Text("Open Image Studio") }
                 } else {
@@ -212,70 +216,51 @@ internal fun StudioDetail(
     val colours = MaterialTheme.colorScheme
     var receipt by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
+    val preferences = StudioPreferences.observe()
+    var expanded by if (privateMode) remember { mutableStateOf(false) } else rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag("studio.detail")) {
-        var zoom by remember { mutableFloatStateOf(1f) }
-        var pan by remember { mutableStateOf(Offset.Zero) }
-        var size by remember { mutableStateOf(IntSize.Zero) }
-        val transform = rememberTransformableState { centroid, scale, delta, _ ->
-            val nextZoom = (zoom * scale).coerceIn(1f, 4f)
-            val centre = Offset(size.width / 2f, size.height / 2f)
-            val anchor = if (centroid.isSpecified) centroid - centre else Offset.Zero
-            val movement = (pan - anchor) * (nextZoom / zoom) + anchor + delta
-            val fit = minOf(size.width.toFloat() / image.width.coerceAtLeast(1), size.height.toFloat() / image.height.coerceAtLeast(1))
-            val x = ((image.width * fit * nextZoom - size.width) / 2f).coerceAtLeast(0f)
-            val y = ((image.height * fit * nextZoom - size.height) / 2f).coerceAtLeast(0f)
-            pan = Offset(movement.x.coerceIn(-x, x), movement.y.coerceIn(-y, y))
-            zoom = nextZoom
-        }
-        Box(
-            Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged { size = it }
-                .transformable(transform).clickable(onClickLabel = if (zoom == 1f) "Zoom in" else "Reset zoom") {
-                    zoom = if (zoom == 1f) 2f else 1f
-                    pan = Offset.Zero
-                }
-        ) {
-            StudioPreview(
-                image.path,
-                image.request.prompt,
-                Modifier.matchParentSize().graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
-                    translationX = pan.x
-                    translationY = pan.y
-                },
-                edge = 2048
-            )
-        }
+        StudioImageTarget(
+            image,
+            privateMode,
+            expanded,
+            onToggle = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            edge = 2048
+        )
         Column(Modifier.padding(16.dp)) {
             if (image.collection.isNotBlank()) Text(image.collection, color = colours.primary, style = MaterialTheme.typography.labelLarge)
             Text(image.request.prompt, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            StudioImageActions(
-                image,
-                onDraft,
-                onUpdate,
-                onEditPrompt = { onDraft(image.draft(null)) },
-                onDetails = { receipt = true },
-                onHistory = { history = true },
-                privateMode = privateMode
-            ) { close ->
-                StudioAction(Icons.Rounded.AspectRatio, "Upscale", enabled = photoOutputSize(image.width, image.height, StudioOperation.UPSCALE) != null) {
-                    close()
-                    onDraft(image.draft(StudioOperation.UPSCALE).changeModel(StudioRoute.DEVICE))
-                }
-                if (onUseInChat != null) {
-                    StudioAction(Icons.AutoMirrored.Rounded.Send, "Use in chat") {
-                        close()
-                        onUseInChat(File(image.path))
+            StudioToolbarReveal(expanded) {
+                StudioImageActions(
+                    image,
+                    onDraft,
+                    onUpdate,
+                    onEditPrompt = { onDraft(image.draft(null)) },
+                    onDetails = { receipt = true },
+                    onHistory = { history = true },
+                    privateMode = privateMode
+                ) { close ->
+                    if (preferences.imageEnabled) {
+                        StudioAction(Icons.Rounded.AspectRatio, "Upscale", enabled = photoOutputSize(image.width, image.height, StudioOperation.UPSCALE) != null) {
+                            close()
+                            onDraft(image.draft(StudioOperation.UPSCALE).changeModel(StudioRoute.DEVICE))
+                        }
                     }
-                }
-                StudioAction(Icons.Rounded.Folder, "Move to collection") {
-                    close()
-                    move = true
-                }
-                StudioExport(image, shareOnly = true)
-                StudioAction(Icons.Rounded.DeleteOutline, "Delete image") {
-                    close()
-                    confirmDelete = true
+                    if (onUseInChat != null) {
+                        StudioAction(Icons.AutoMirrored.Rounded.Send, "Use in chat") {
+                            close()
+                            onUseInChat(File(image.path))
+                        }
+                    }
+                    StudioAction(Icons.Rounded.Folder, "Move to collection") {
+                        close()
+                        move = true
+                    }
+                    StudioExport(image, shareOnly = true)
+                    StudioAction(Icons.Rounded.DeleteOutline, "Delete image") {
+                        close()
+                        confirmDelete = true
+                    }
                 }
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,17 +21,22 @@ import dev.chungjungsoo.gptmobile.studio.StudioImage
 import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioReceipt
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -55,6 +61,11 @@ class StudioRedesignTest {
     private var submitted: StudioRequest? = null
     private var opened: StudioImage? = null
     private var stopped = false
+
+    @Before
+    fun loadPreferences() {
+        runBlocking(Dispatchers.IO) { StudioPreferences.read(RuntimeEnvironment.getApplication()) }
+    }
 
     @Test
     fun tripoSelectionPreservesTapOrderAndIsClearedByPrivateMode() {
@@ -111,16 +122,20 @@ class StudioRedesignTest {
         showJob(job.copy(stage = StudioStage.COMPLETE, images = listOf(image)))
         compose.onNodeWithText("Created in 11s").assertIsDisplayed()
         compose.onNodeWithText("Cloud model").assertDoesNotExist()
+        compose.onNodeWithTag("studio.actions").assertDoesNotExist()
         compose.onNodeWithTag("studio.image").performClick()
+        compose.onNodeWithText("Edit").assertDoesNotExist()
         compose.onNodeWithContentDescription("Add to favourites").performClick()
         compose.onNodeWithContentDescription("Save original image").assertIsEnabled()
         compose.onNodeWithContentDescription("Regenerate").performClick()
+        compose.runOnIdle { assertNull(draft) }
+        compose.onNodeWithText("Original settings").performClick()
         compose.runOnIdle {
-            assertEquals(image, opened)
+            assertNull(opened)
             assertEquals(image.copy(favourite = true), updated)
             assertEquals(request.copy(parentId = image.id), draft?.request(cloud))
         }
-        compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithContentDescription("Edit image").performClick()
         compose.runOnIdle {
             assertEquals(StudioOperation.EDIT, draft?.operation)
             assertEquals(listOf(image.path), draft?.references)
@@ -128,6 +143,70 @@ class StudioRedesignTest {
         compose.onNodeWithTag("studio.receipt").performClick()
         compose.onNodeWithText("Render details").assertIsDisplayed()
         compose.onNodeWithText("Cloud model").assertIsDisplayed()
+    }
+
+    @Test
+    fun bodyOnlyRevealsSelectedImageAndRetapClosesTheRow() {
+        val wide = image.copy(width = 2048)
+        val other = wide.copy(id = "second", path = "/second.png")
+        showJob(job.copy(stage = StudioStage.COMPLETE, images = listOf(wide, other)))
+        val targets = compose.onAllNodesWithTag("studio.image")
+        targets[0].performClick()
+        compose.onNodeWithTag("studio.actions").assertIsDisplayed()
+        targets[1].performClick()
+        compose.onNodeWithTag("studio.actions").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Edit image").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(other.path), draft?.references)
+            assertNull(opened)
+        }
+        targets[1].performClick()
+        compose.onNodeWithTag("studio.actions").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Edit image").assertDoesNotExist()
+    }
+
+    @Test
+    fun cornerOpensFitViewerWithoutTogglingActionsOrReplacingTheChat() {
+        showJob(job.copy(stage = StudioStage.COMPLETE, images = listOf(image)))
+        compose.onNodeWithContentDescription("View image full screen").performClick()
+        compose.onNodeWithTag("studio.fullscreen").assertIsDisplayed()
+        compose.onNodeWithText("100%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zoom in").performClick()
+        compose.onNodeWithText("150%").performClick()
+        compose.onNodeWithText("100%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Exit full screen").performClick()
+        compose.onNodeWithTag("studio.fullscreen").assertDoesNotExist()
+        compose.onNodeWithTag("studio.actions").assertDoesNotExist()
+        compose.onNodeWithTag("studio.image").performClick()
+        compose.onNodeWithTag("studio.expand").performClick()
+        compose.onNodeWithContentDescription("Exit full screen").performClick()
+        compose.onNodeWithTag("studio.actions").assertIsDisplayed()
+        compose.runOnIdle { assertNull(opened) }
+        compose.onNodeWithContentDescription("More image actions").performClick()
+        compose.onNodeWithText("Open in library").performClick()
+        compose.runOnIdle { assertEquals(image, opened) }
+    }
+
+    @Test
+    fun disabledStudiosLeaveOldResultsViewableWithoutOfferingCreation() {
+        val context = RuntimeEnvironment.getApplication()
+        val original = StudioPreferences.read(context)
+        try {
+            runBlocking { StudioPreferences.update(context) { it.copy(imageEnabled = false, meshEnabled = false) } }
+            showJob(job.copy(stage = StudioStage.COMPLETE, images = listOf(image)))
+            compose.onNodeWithTag("studio.expand").assertIsEnabled()
+            compose.onNodeWithTag("studio.image").performClick()
+            compose.onNodeWithContentDescription("Save original image").assertIsEnabled()
+            compose.onNodeWithContentDescription("Edit image").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Regenerate").assertDoesNotExist()
+            compose.onNodeWithContentDescription("More image actions").performClick()
+            compose.onNodeWithText("Edit prompt").assertDoesNotExist()
+            compose.onNodeWithText("Make 3D").assertDoesNotExist()
+            compose.onNodeWithText("Create a variation").assertDoesNotExist()
+            compose.onNodeWithText("Render details").assertIsDisplayed()
+        } finally {
+            runBlocking { StudioPreferences.update(context) { original } }
+        }
     }
 
     @Test

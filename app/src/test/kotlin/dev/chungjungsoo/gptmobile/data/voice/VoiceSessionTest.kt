@@ -12,6 +12,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun studioHandoffPausesCaptureWithoutASecondTextAdmission() {
+        val reviewed = mutableListOf<String>()
+        val session = VoiceSession(Audio(), { error("Unexpected text admission") }, {})
+        try {
+            session.access(true, false, true)
+            session.reviewStudio = { reviewed.add(it) }
+            session.restore("Make an image", "", review = true, pending = false)
+            session.sendDraft()
+            session.sendDraft()
+            assertEquals(listOf("Make an image"), reviewed)
+            assertEquals(VoicePhase.PAUSED, session.state.phase)
+        } finally {
+            session.close()
+        }
+    }
+
     @Test fun followUpsRequireNaturalCompletionAndCannotSubmitTwice() {
         val audio = Audio()
         val sent = mutableListOf<String>()

@@ -185,6 +185,9 @@ class VoiceSession(
     }
     internal var submissionRejection: () -> String? = { null }
 
+    /** A foreground visual request switches to review before creating a text admission. */
+    internal var reviewStudio: ((String) -> Boolean)? = null
+
     /** Invoke completion on the session's main thread. An unavailable detector should reject, never queue a later send. */
     internal var prepareDraft: ((String, (VoiceDraftPreparation) -> Unit) -> Unit)? = null
     private var waiting = false
@@ -388,6 +391,10 @@ class VoiceSession(
         if (state.phase != VoicePhase.REVIEWING || !accessAllowed() || submittedDraft != null) return
         val prompt = text.trim().take(8000)
         if (prompt.isEmpty()) return
+        if (reviewStudio?.invoke(prompt) == true) {
+            discardDraft()
+            return
+        }
         val prepare = prepareDraft
         if (prepare == null) {
             submitPreparedDraft(prompt)

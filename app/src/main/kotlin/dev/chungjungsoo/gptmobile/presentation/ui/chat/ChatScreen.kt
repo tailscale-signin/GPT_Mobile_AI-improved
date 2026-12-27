@@ -856,6 +856,20 @@ private fun ChatScreenContent(
             )
         }
     }
+    val lastUser = groupedMessages.userMessages.lastOrNull()
+    val combinedStudio = chatRoom.conversationMode == ConversationMode.COMBINED
+    val studioAnswer = if (isIdle) {
+        clarificationSource(
+            lastUser,
+            groupedMessages.assistantMessages.lastOrNull().orEmpty(),
+            indexStates.getOrElse(groupedMessages.userMessages.lastIndex) { 0 },
+            combinedStudio,
+            agentRunsById,
+            forPrediction = true
+        )?.effectiveContent().orEmpty()
+    } else {
+        ""
+    }
     val studios = chatStudios(
         chatViewModel, chatRoom, chatToolConfig, selectedAttachments,
         imageTurn = groupedMessages.userMessages.lastOrNull()?.id ?: 0,
@@ -863,7 +877,20 @@ private fun ChatScreenContent(
         isLoaded = isLoaded,
         hasNewerHistory = hasNewerHistory,
         startupReady = !startup.visible || startup.canSubmit,
-        imageModeAllowed = !githubPromptMode && !showResearchPanels && voiceControls == null && gatewayWriteBlocker == null,
+        imageModeAllowed = gatewayWriteBlocker == null && chatToolConfig.voiceResponsePolicy?.translationOnly != true,
+        surface = studioSurface(
+            chatRoom.isTemporary,
+            privateImages,
+            voiceControls != null,
+            githubPromptMode,
+            showResearchPanels,
+            chatRoom.conversationMode == ConversationMode.GATEWAY || chatRoom.id in featureSettings.gatewayExclusiveChats,
+            combinedStudio,
+            activePlatformUids.size > 1
+        ),
+        latestPrompt = lastUser?.content.orEmpty(),
+        latestSeconds = lastUser?.createdAt ?: 0L,
+        latestAnswer = if (combinedStudio) combinedVisibleAnswer(studioAnswer, debugMode = false) else studioAnswer,
         researchLandingCandidate = researchLandingCandidate,
         canSendText = canUseChat && composerSendEnabled && sendPreparation.isEmpty(),
         pauseVoice = voiceControls?.pauseCapture,
@@ -871,6 +898,23 @@ private fun ChatScreenContent(
         submitWithPermissions = ::beginReviewOrSend,
         followChatBottom = ::followChatBottom
     )
+    if (voiceControls != null) {
+        val spoken by chatViewModel.spokenStudio.collectAsStateWithLifecycle()
+        LaunchedEffect(spoken, chatRoom.id, chatRoom.createdAt, isLoaded) {
+            val request = spoken ?: return@LaunchedEffect
+            if (!isLoaded || !chatViewModel.consumeSpokenStudio(request)) return@LaunchedEffect
+            if (request.first == chatRoom.id &&
+                request.second == chatRoom.createdAt &&
+                request.third == chatViewModel.question.text.toString() &&
+                selectedAttachments.isEmpty() &&
+                !hasNewerHistory &&
+                gatewayWriteBlocker == null &&
+                spokenStudioIntent(request.third)
+            ) {
+                studios.send()
+            }
+        }
+    }
     val studio = studios.studio
     val chatImages = studios.chatImages
     val studioItems = remember(chatImages, studios.chatMeshes) { studioTimeline(chatImages, studios.chatMeshes) }
@@ -1107,10 +1151,12 @@ private fun ChatScreenContent(
                             canSend = canUseChat && (!startup.visible || startup.canSubmit),
                             gatewayBlocker = gatewayWriteBlocker,
                             onMeshes = studios.onMeshes,
+                            onImages = studios.onImages,
                             meshPanel = studios.meshPanel,
                             meshShortcut = studios.meshShortcut,
                             privateMode = privateImages,
-                            onSubmit = ::beginReviewOrSend,
+                            onSubmit = studios.send,
+                            onTextOnly = ::beginReviewOrSend,
                             onManageProfiles = onManageProfiles,
                             onProfileSettings = onProfileSettings,
                             modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())
@@ -1790,6 +1836,7 @@ private fun ChatScreenContent(
                         prompts = pendingPrompts,
                         replyQuestion = replyQuestion,
                         onReview = if (showResearchPanels) ::reviewOrSend else null,
+                        onIllustration = studios.onIllustration,
                         canAnswerQuestion = voiceControls?.canAnswerQuestion,
                         pauseVoice = voiceControls?.pauseCapture,
                         progress = followUpProgress,

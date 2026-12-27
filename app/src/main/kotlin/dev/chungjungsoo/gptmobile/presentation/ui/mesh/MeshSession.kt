@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.exportDamagedMedia
 import dev.chungjungsoo.gptmobile.studio.mesh.GLB_LIMIT
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshCloudBlocked
@@ -87,6 +88,36 @@ internal class MeshSession(
     var afterTurn = 0
     var visible by mutableStateOf(false)
     var composerOptions by mutableStateOf(MeshOptions())
+    private var preferences = StudioDefaults()
+    var generationEnabled by mutableStateOf(true)
+        private set
+
+    fun applyDefaults(value: StudioDefaults) {
+        if (!value.isLoaded) {
+            generationEnabled = false
+            return
+        }
+        if (value.mesh != preferences.mesh ||
+            !generationEnabled ||
+            value.meshRoute != preferences.meshRoute ||
+            value.meshProfileUid != preferences.meshProfileUid
+        ) {
+            composerOptions = value.mesh
+        }
+        preferences = value
+        generationEnabled = value.meshEnabled
+        if (!generationEnabled && draft != null) dismiss()
+    }
+
+    private fun reviewConnection(requested: MeshReview) {
+        if (privateMode || draft == null || !generationEnabled) return
+        when (if (requested == MeshReview.STUDIO) MeshReview.valueOf(preferences.meshRoute) else requested) {
+            MeshReview.STUDIO -> Unit
+            MeshReview.GATEWAY -> pendingGatewayCheck = requested == MeshReview.GATEWAY || preferences.meshProfileUid != null
+            MeshReview.OPENROUTER -> toggleCloud()
+            MeshReview.TRIPO -> if (tripoAvailable) toggleTripo() else error = "Tripo 3D is off. Enable it or select another connection."
+        }
+    }
     var pendingGatewayCheck by mutableStateOf(false)
         private set
     var draft by mutableStateOf<MeshDraft?>(null)
@@ -95,8 +126,18 @@ internal class MeshSession(
     private var creationDraft: MeshDraft? = null
     var detail by mutableStateOf<String?>(null)
     private var failure by mutableStateOf<Pair<String?, String>?>(null)
+    private val faceWarning: String?
+        get() {
+            val target = engine ?: return null
+            val form = draft ?: return null
+            if (form.operation !in listOf("generate", "lod", "remesh")) return null
+            val faces = form.options.faces
+            if (faces in target.minFaces..target.maxFaces) return null
+            return "This engine cannot use $faces faces. Select a target between ${target.minFaces} and ${target.maxFaces} or change connection."
+        }
+
     var error: String?
-        get() = failure?.second
+        get() = failure?.second ?: faceWarning
         set(value) {
             failure = value?.let { null to it }
         }
@@ -179,7 +220,7 @@ internal class MeshSession(
         inlineModel = null
         release()
         privateMode = protectedChat
-        composerOptions = MeshOptions()
+        composerOptions = preferences.mesh
         watch = viewModelScope.launch {
             try {
                 val library = if (protectedChat) {
@@ -202,20 +243,14 @@ internal class MeshSession(
 
     /** The popup carries only output options. A connection check is an explicit, one-shot action. */
     fun review(form: MeshDraft?, target: MeshReview) {
-        if (busy || visible) return
+        if (busy || visible || !generationEnabled) return
         if (target == MeshReview.TRIPO && !tripoAvailable) {
             show()
             if (!privateMode) error = "Enable Tripo 3D in Plugins & Tools to review this request."
             return
         }
         show(form?.copy(options = composerOptions))
-        if (privateMode || draft == null) return
-        when (target) {
-            MeshReview.STUDIO -> Unit
-            MeshReview.GATEWAY -> pendingGatewayCheck = true
-            MeshReview.OPENROUTER -> toggleCloud()
-            MeshReview.TRIPO -> toggleTripo()
-        }
+        reviewConnection(target)
     }
 
     /** Use the reviewed output settings when a concept is made into a reference image.
@@ -229,8 +264,9 @@ internal class MeshSession(
     }
 
     fun showReference(path: String) {
-        if (privateMode || busy) return
+        if (privateMode || busy || !generationEnabled) return
         show(MeshDraft(photos = listOf(MeshInput(path = path)), options = composerOptions))
+        reviewConnection(MeshReview.STUDIO)
     }
 
     fun consumeGatewayCheck(): Boolean {
@@ -240,8 +276,9 @@ internal class MeshSession(
     }
 
     fun openCreation() {
-        if (!visible || busy || privateMode || draft?.operation == "generate") return
+        if (!visible || busy || privateMode || !generationEnabled || draft?.operation == "generate") return
         show(creationDraft ?: MeshDraft(options = composerOptions))
+        reviewConnection(MeshReview.STUDIO)
     }
 
     private fun keepCreation() {
@@ -256,7 +293,7 @@ internal class MeshSession(
         cloudNotice = null
         remote = null
         testId = null
-        draft = form?.takeUnless { privateMode }
+        draft = form?.takeUnless { privateMode || !generationEnabled }
         detail = id
         engines = emptyList()
         engine = null
@@ -347,19 +384,14 @@ internal class MeshSession(
         currentCoroutineContext().ensureActive()
         require(tripoAvailable && tripoSelected && visible && (offer == null || offer.cloud && offer.tripo))
         engines = listOfNotNull(offer)
-        select(offer)
+        engine = offer
     }
 
     fun chooseEngine(selected: MeshEngine) {
-        if (!busy && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected) select(selected)
-    }
-
-    private fun select(selected: MeshEngine?) {
-        engine = selected
-        val form = draft ?: return
-        if (selected == null || selected.minFaces > selected.maxFaces) return
-        val target = form.options.faces.coerceIn(selected.minFaces, selected.maxFaces)
-        if (target != form.options.faces) draft = form.copy(options = form.options.copy(faces = target))
+        if (!busy && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected) {
+            error = null
+            engine = selected
+        }
     }
 
     fun discover(cloud: Boolean, preferred: String? = null) = action(discovery = true) {
@@ -367,7 +399,10 @@ internal class MeshSession(
         if (!cloud) remote = null
         val previous = engine?.takeUnless { it.cloud }
         val localOptions = engines.filterNot { it.cloud }
-        val prior = preferred ?: engine?.uid
+        val pinned = preferences.meshProfileUid.takeIf {
+            preferences.meshRoute == (if (cloud) "OPENROUTER" else "GATEWAY")
+        }
+        val prior = preferred ?: engine?.uid ?: pinned
         cloudNotice = null
         engines = emptyList()
         engine = null
@@ -378,7 +413,7 @@ internal class MeshSession(
             // Preserve the reviewed local setup without contacting a PC or submitting a job.
             remote = null
             engines = localOptions
-            select(previous)
+            engine = previous
             cloudNotice = blocked.message
             return@action
         } catch (failure: Exception) {
@@ -386,18 +421,20 @@ internal class MeshSession(
             if (cloud) {
                 remote = null
                 engines = localOptions
-                select(previous)
+                engine = previous
             }
             throw failure
         }
         currentCoroutineContext().ensureActive()
         engines = found
-        select(
-            found.firstOrNull { it.uid == prior }
-                ?: found.firstOrNull { draft?.operation in it.operations }
-                ?: found.firstOrNull { "smoke" in it.operations }
-                ?: found.firstOrNull()
-        )
+        if (pinned != null && prior == pinned && found.none { it.uid == pinned }) {
+            error = "Saved 3D profile unavailable. Restore it or select another connection."
+            return@action
+        }
+        engine = found.firstOrNull { it.uid == prior }
+            ?: found.firstOrNull { draft?.operation in it.operations }
+            ?: found.firstOrNull { "smoke" in it.operations }
+            ?: found.firstOrNull()
     }
 
     fun testGateway() = action {
@@ -422,7 +459,7 @@ internal class MeshSession(
     fun submit(owner: (suspend () -> ChatRoomV2)?, accepted: (MeshRecord, MeshDraft) -> Unit) = action {
         val form = requireNotNull(draft)
         val selected = requireNotNull(engine)
-        require(!privateMode && visible && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected)
+        require(generationEnabled && !privateMode && visible && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected)
         require(!selected.tripo || tripoAvailable)
         val proposal = form.proposal(selected, afterTurn)
         val room = owner?.invoke()
@@ -442,7 +479,10 @@ internal class MeshSession(
             return@action
         }
         currentCoroutineContext().ensureActive()
-        if (form.operation == "generate") creationDraft = null
+        if (form.operation == "generate") {
+            creationDraft = null
+            composerOptions = preferences.mesh
+        }
         showResult(row.id)
         accepted(row, form)
     }
@@ -523,8 +563,10 @@ internal class MeshSession(
         require(!privateMode && row.active)
         manager.stop(row.id)
     }
+    fun canResume(row: MeshRecord) = !privateMode && row.canResume && (generationEnabled || row.remote.isNotEmpty())
+
     fun resume(row: MeshRecord) = action(row = row) {
-        require(!privateMode && row.canResume && (row.engine?.tripo != true || tripoAvailable))
+        require(canResume(row) && (row.engine?.tripo != true || tripoAvailable))
         manager.resume(row.id)
     }
 

@@ -4,7 +4,7 @@ import android.content.Context
 
 internal enum class RuntimePlugin(val id: String, val title: String, vararg val dependencies: String) {
     LOCAL("local", "Local AI Engine", "compute"),
-    IMAGES("images", "Image Studio"),
+    IMAGES("images", "On-device image engine"),
     VOICE("voice", "Voice Engine", "compute", "speech"),
     MEMORY("memory", "Offline Memory", "speech"),
     DOCUMENTS("documents", "Document Studio"),

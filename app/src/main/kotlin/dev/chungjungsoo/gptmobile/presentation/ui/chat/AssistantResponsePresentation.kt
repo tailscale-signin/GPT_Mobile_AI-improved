@@ -25,7 +25,7 @@ internal fun inlineAssistantFrames(text: String): List<CombinedMarkdownFrame> {
             return listOf(CombinedMarkdownFrame(0, text.length))
         }
     }
-    val visuals = AnswerDatasetProjection.visualRanges(text)
+    val visuals = (AnswerDatasetProjection.visualRanges(text) + LegacyImageProjection.ranges(text)).sortedBy { it.first }
     if (visuals.isEmpty()) return pages
     return buildList {
         val remaining = pages.iterator()

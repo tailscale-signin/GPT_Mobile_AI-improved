@@ -65,12 +65,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.backSlideFadeEnter
 import dev.chungjungsoo.gptmobile.presentation.common.backSlideFadeExit
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeEnter
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeExit
 import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
+import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -102,6 +104,8 @@ fun SettingScreen(
     val debugMode by settingViewModel.debugMode.collectAsStateWithLifecycle()
     val featureSettings by settingViewModel.featureSettings.collectAsStateWithLifecycle()
     val assistOptions by homeViewModel.assistOptions.collectAsStateWithLifecycle()
+    val studios = StudioPreferences.observe()
+    var studioEditor by rememberSaveable { mutableStateOf<StudioKind?>(null) }
     var showResearch by rememberSaveable { mutableStateOf(false) }
     var showReading by rememberSaveable { mutableStateOf(false) }
     val openUltra = { onSearchDestination(SettingsSearchDestination.ADVANCED.name, "ultra") }
@@ -225,7 +229,10 @@ fun SettingScreen(
                                 requestFocus = true,
                                 entries = searchEntries,
                                 onSelect = { entry ->
-                                    if (entry.key == "appearance.reading") {
+                                    val kind = StudioKind.entries.find { it.entry.key == entry.key }
+                                    if (kind != null && kind.enabled(studios)) {
+                                        studioEditor = kind
+                                    } else if (entry.key == "appearance.reading") {
                                         showReading = true
                                     } else if (entry.key == researchEntry.key) {
                                         openResearch()
@@ -253,8 +260,9 @@ fun SettingScreen(
                             }
                         }
                         item {
-                            SettingsCategory("Behavior", "Tools, memory and recommended service options", initiallyExpanded = assistOptions.enabled) {
+                            SettingsCategory("Behavior", "Tools, memory and recommended service options", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.Build, "Plugins & Tools", onNavigateToToolConnections)
+                                StudioDestinations(studios) { studioEditor = it }
                                 if (assistOptions.enabled) {
                                     SettingsDestination(Icons.Rounded.AutoAwesome, virtualAssistEntry.title) {
                                         onSearchDestination(virtualAssistEntry.destination.name, virtualAssistEntry.focus)
@@ -289,6 +297,9 @@ fun SettingScreen(
         }
     }
 
+    studioEditor?.let { kind ->
+        StudioDefaultsEditor(kind, studios, featureSettings.isToolPluginEnabled(ToolPluginId.TRIPO)) { studioEditor = null }
+    }
     if (showResearch) ResearchFeatureScreen(onClose = { showResearch = false })
     if (showGateway) GatewayWelcome(onDismiss = { showGateway = false })
 

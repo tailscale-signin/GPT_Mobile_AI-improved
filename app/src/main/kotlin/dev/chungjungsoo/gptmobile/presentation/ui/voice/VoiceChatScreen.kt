@@ -914,6 +914,16 @@ private fun VoiceChatSessionScreen(
         pauseCapture()
         chatView = true
     }
+    val reviewStudio = rememberUpdatedState<(String) -> Boolean> { prompt ->
+        val review = !translationMode && preferencesApplied && model.prepareSpokenStudio(prompt)
+        if (review) openChat()
+        review
+    }
+    androidx.compose.runtime.DisposableEffect(session, model) {
+        val handler: (String) -> Boolean = { reviewStudio.value(it) }
+        session.reviewStudio = handler
+        onDispose { if (session.reviewStudio === handler) session.reviewStudio = null }
+    }
     fun closeSettings() {
         cancelListeningIntent()
         benchmarkOwner.cancel()

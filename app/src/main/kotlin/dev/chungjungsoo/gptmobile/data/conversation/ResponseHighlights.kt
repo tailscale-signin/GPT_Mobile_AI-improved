@@ -120,37 +120,6 @@ internal class ResponseHighlightStore private constructor(
         marks
     }
 
-    private fun read(source: File): List<ResponseMark> =
-        DataInputStream(source.inputStream().buffered()).use { input ->
-            // Original files use a positive count for yellow and a negative count for labelled ink.
-            val header = input.readInt()
-            val styled = header == STYLED_HEADER
-            val colored = styled || header < 0
-            val count = when {
-                styled -> input.readInt()
-                colored -> -header
-                else -> header
-            }
-            require(count in (if (styled) 0 else 1)..MAX_MARKS)
-            List(count) {
-                ResponseMark(
-                    input.readUTF(),
-                    input.readInt(),
-                    input.readInt(),
-                    if (colored) input.readInt() or 0xFF000000.toInt() else 0xFFFFD600.toInt(),
-                    if (colored) input.readUTF() else "Yellow",
-                    if (styled) input.readUnsignedByte() else 48,
-                    if (styled) input.readInt() else -1
-                ).also { validate(it) }
-            }.also { require(input.read() == -1) }
-        }
-
-    private fun validate(mark: ResponseMark) {
-        require(mark.page.length == 43 && mark.start >= 0 && mark.end > mark.start)
-        require(mark.block >= -1)
-        require(mark.opacity in 15..100 && mark.color ushr 24 == 255)
-    }
-
     fun save(previous: List<ResponseMark>, next: List<ResponseMark>) {
         synchronized(editors) {
             require(next.size <= MAX_MARKS)
@@ -198,6 +167,45 @@ internal class ResponseHighlightStore private constructor(
     }
 
     companion object {
+        private fun read(source: File): List<ResponseMark> =
+            DataInputStream(source.inputStream().buffered()).use { input ->
+                // Original files use a positive count for yellow and a negative count for labelled ink.
+                val header = input.readInt()
+                val styled = header == STYLED_HEADER
+                val colored = styled || header < 0
+                val count = when {
+                    styled -> input.readInt()
+                    colored -> -header
+                    else -> header
+                }
+                require(count in (if (styled) 0 else 1)..MAX_MARKS)
+                List(count) {
+                    ResponseMark(
+                        input.readUTF(),
+                        input.readInt(),
+                        input.readInt(),
+                        if (colored) input.readInt() or 0xFF000000.toInt() else 0xFFFFD600.toInt(),
+                        if (colored) input.readUTF() else "Yellow",
+                        if (styled) input.readUnsignedByte() else 48,
+                        if (styled) input.readInt() else -1
+                    ).also { validate(it) }
+                }.also { require(input.read() == -1) }
+            }
+
+        private fun validate(mark: ResponseMark) {
+            require(mark.page.length == 43 && mark.start >= 0 && mark.end > mark.start)
+            require(mark.block >= -1)
+            require(mark.opacity in 15..100 && mark.color ushr 24 == 255)
+        }
+
+        fun validateFile(file: File) {
+            read(file)
+        }
+
+        fun notifyRestored(root: File, chatId: Int) = synchronized(editors) {
+            chatSignal(root, chatId).value++
+        }
+
         const val MAX_MARKS = 256
         private const val STYLED_HEADER = 0x52484C32 // RHL2, outside both previous count ranges
         private val editors = WeakHashMap<ResponseHighlightStore, Boolean>()

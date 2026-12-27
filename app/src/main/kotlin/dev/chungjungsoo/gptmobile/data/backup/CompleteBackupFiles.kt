@@ -68,6 +68,7 @@ internal class CompleteBackupFiles(
         CompleteBackupArchive.validatePath(path)
         require(path != "database.sqlite")
         val relative = path.substringAfter('/')
+        if (PortableStudioFiles.section(path) != null) return PortableStudioFiles.target(requireNotNull(pluginRoot), path)
         if (isGitHubDraftPath(path)) {
             val root = requireNotNull(pluginRoot) { "GitHub draft storage is unavailable." }.canonicalFile
             require(relative.matches(Regex("github-workspace-drafts/[a-f0-9]{64}\\.draft"))) { "Invalid GitHub draft path." }

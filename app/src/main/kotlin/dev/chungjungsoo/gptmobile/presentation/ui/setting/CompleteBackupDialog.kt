@@ -404,7 +404,14 @@ internal fun BackupSelectionContent(
     availableSections: Set<CompleteBackupSection>? = null
 ) {
     val available = availableSections ?: CompleteBackupSelection.EXPORT_SECTIONS
+    val mediaLabels = mapOf(
+        CompleteBackupSection.STUDIO_IMAGES to stringResource(R.string.backup_studio_images),
+        CompleteBackupSection.STUDIO_MODELS to stringResource(R.string.backup_studio_models),
+        CompleteBackupSection.REPLY_HIGHLIGHTS to stringResource(R.string.backup_reply_highlights)
+    )
+    val mediaDescription = stringResource(R.string.backup_media_section)
     fun describe(section: CompleteBackupSection): Pair<String, String> {
+        mediaLabels[section]?.let { return it to mediaDescription }
         if (state.restorePreview?.favoritesOnly == true) {
             if (section == CompleteBackupSection.CONVERSATIONS) return "Favourites" to "Mark matching messages as favourites."
             if (section == CompleteBackupSection.SETTINGS) return "Favourite groups" to "Restore groups and saved message assignments."
@@ -474,6 +481,9 @@ internal fun BackupSelectionContent(
                                     Column(Modifier.weight(1f)) {
                                         Text(description.first, style = MaterialTheme.typography.bodyMedium)
                                         Text(description.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        state.restorePreview?.mediaBytes?.get(section)?.let { bytes ->
+                                            Text(Formatter.formatShortFileSize(LocalContext.current, bytes), style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
@@ -505,6 +515,9 @@ internal fun backupSectionDescription(section: CompleteBackupSection): Pair<Stri
     CompleteBackupSection.CREDENTIALS -> "API keys & connection secrets" to "GitHub API tokens, sign-in sessions and other connection credentials; requires encryption."
     CompleteBackupSection.MEMORY -> "Saved memory" to "Local memory and learned facts; requires encryption."
     CompleteBackupSection.LOCAL_MODELS -> "Downloaded local model files" to "Installed model assets. Large files can make the backup substantially larger."
+    CompleteBackupSection.STUDIO_IMAGES -> "Studio images" to "Completed renders only. Requires encryption."
+    CompleteBackupSection.STUDIO_MODELS -> "3D Studio results" to "Saved 3D outputs only. Requires encryption."
+    CompleteBackupSection.REPLY_HIGHLIGHTS -> "Reply highlights" to "Saved colours and selections. Requires encryption."
     CompleteBackupSection.ATTACHMENTS -> "Chat attachments" to "Images and files associated with saved conversations. Includes chats."
     CompleteBackupSection.AGENT_HISTORY -> "AI runs & tool activity" to "Execution records, tool calls and response history. Includes chats."
     CompleteBackupSection.STATISTICS -> "Usage & execution statistics" to "Recorded usage and tool statistics. Includes chats, AI profiles and run history."

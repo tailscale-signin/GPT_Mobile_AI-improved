@@ -34,7 +34,11 @@
     <string name="backup_preview_heavy_selected">The selected attachments or downloaded models may take longer to restore and need more storage.</string>
     <string name="backup_preview_attachments_skipped">Attachments are off. Expand Conversations to include them.</string>
     <string name="backup_preview_models_skipped">Downloaded models are off. Expand AI platforms to include them.</string>
-    <string name="backup_compact_notice">New backups skip local images, chat attachments and downloaded models. The original files stay on this device.</string>
+    <string name="backup_studio_images">Studio images</string>
+    <string name="backup_studio_models">3D Studio results</string>
+    <string name="backup_reply_highlights">Reply highlights</string>
+    <string name="backup_media_section">Requires encryption and includes chats. Private media and pending jobs are excluded.</string>
+    <string name="backup_compact_notice">Studio results and highlights are optional. Chat attachments and downloaded AI models stay on this device.</string>
     <string name="backup_password_required">Your selection includes sensitive data and requires a password.</string>
     <string name="backup_unlock">Unlock</string>
     <string name="backup_preview_without_attachments">Restoring chats replaces your current messages and drafts without their attachment links. Local files stay on this device.</string>

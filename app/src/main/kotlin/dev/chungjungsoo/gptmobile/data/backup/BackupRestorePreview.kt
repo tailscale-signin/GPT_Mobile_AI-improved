@@ -9,7 +9,8 @@ data class BackupRestorePreview(
     val encrypted: Boolean,
     val sourceSha256: String,
     val skippedChatCount: Int = 0,
-    val favoritesOnly: Boolean = false
+    val favoritesOnly: Boolean = false,
+    val mediaBytes: Map<CompleteBackupSection, Long> = emptyMap()
 ) {
     init {
         require(fileCount >= 0 && expandedBytes >= 0L && skippedChatCount >= 0)
@@ -18,4 +19,14 @@ data class BackupRestorePreview(
 
     fun selectedSections(selection: CompleteBackupSelection): Set<CompleteBackupSection> =
         selection.normalized().sections.intersect(available.sections)
+}
+
+/** This step runs only after Room and file replacement have committed. */
+internal suspend fun researchRecoveryNotice(recover: suspend () -> Unit): String = try {
+    recover()
+    ""
+} catch (cancel: kotlinx.coroutines.CancellationException) {
+    throw cancel
+} catch (_: Exception) {
+    " Chats were saved. Research task recovery needs a retry. Keep this backup."
 }

@@ -285,7 +285,7 @@ private fun RestoreContents(
     if (CompleteBackupSection.LOCAL_MODELS in available && CompleteBackupSection.LOCAL_MODELS !in selected) {
         Text(stringResource(R.string.backup_preview_models_skipped), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("restore_skip_models"))
     }
-    val largeFiles = selected.intersect(setOf(CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.LOCAL_MODELS))
+    val largeFiles = selected.intersect(setOf(CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.LOCAL_MODELS, CompleteBackupSection.STUDIO_IMAGES, CompleteBackupSection.STUDIO_MODELS))
     if (largeFiles.isNotEmpty()) {
         Text(stringResource(R.string.backup_preview_heavy_selected), style = MaterialTheme.typography.bodySmall)
         TextButton(

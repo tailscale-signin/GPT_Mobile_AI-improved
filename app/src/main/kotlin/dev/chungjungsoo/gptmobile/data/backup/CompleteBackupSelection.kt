@@ -19,7 +19,10 @@ enum class CompleteBackupSection {
     HEALTH_DATA,
     RESEARCH_ARCHIVE,
     CHAT_RESEARCH,
-    RESEARCH_APPRAISALS
+    RESEARCH_APPRAISALS,
+    STUDIO_IMAGES,
+    STUDIO_MODELS,
+    REPLY_HIGHLIGHTS
 }
 
 /** Presentation groups retain the original archive sections and saved partial selections. */
@@ -31,8 +34,8 @@ enum class CompleteBackupGroup(val title: String, val description: String, val s
     ),
     CONVERSATIONS(
         "Conversations",
-        "Chats, favourites, run history, statistics and shopping data.",
-        setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.AGENT_HISTORY, CompleteBackupSection.STATISTICS, CompleteBackupSection.AMAZON_DATA)
+        "Chats, favourites, history, statistics and shopping data. Encrypted backups can also include Studio results and highlights.",
+        setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.AGENT_HISTORY, CompleteBackupSection.STATISTICS, CompleteBackupSection.AMAZON_DATA) + CompleteBackupSelection.MEDIA
     ),
     SETTINGS_AND_TOOLS(
         "Settings & tools",
@@ -56,14 +59,14 @@ data class CompleteBackupSelection(
     val sections: Set<CompleteBackupSection> = DEFAULT_SECTIONS
 ) {
     val requiresEncryption: Boolean
-        get() = includes(CompleteBackupSection.GITHUB_WORKSPACE) || includes(CompleteBackupSection.CREDENTIALS) || includes(CompleteBackupSection.MEMORY) || includes(CompleteBackupSection.HEALTH_DATA) || sections.any { it in dev.chungjungsoo.gptmobile.data.research.feature.ResearchBackup.SECTIONS }
+        get() = sections.any { it in MEDIA } || includes(CompleteBackupSection.GITHUB_WORKSPACE) || includes(CompleteBackupSection.CREDENTIALS) || includes(CompleteBackupSection.MEMORY) || includes(CompleteBackupSection.HEALTH_DATA) || sections.any { it in dev.chungjungsoo.gptmobile.data.research.feature.ResearchBackup.SECTIONS }
 
     fun includes(section: CompleteBackupSection): Boolean = section in sections
 
     fun normalized(): CompleteBackupSelection {
         val normalized = sections.toMutableSet()
         if (CompleteBackupSection.GITHUB_WORKSPACE in normalized) normalized += CompleteBackupSection.TOOLS
-        if (CompleteBackupSection.CHAT_RESEARCH in normalized) normalized += CompleteBackupSection.CONVERSATIONS
+        if (normalized.any { it in MEDIA } || CompleteBackupSection.CHAT_RESEARCH in normalized) normalized += CompleteBackupSection.CONVERSATIONS
         if (CompleteBackupSection.STATISTICS in normalized) {
             normalized += setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.PLATFORMS, CompleteBackupSection.AGENT_HISTORY)
         }
@@ -81,7 +84,7 @@ data class CompleteBackupSelection(
         } else {
             sections - section - (if (section == CompleteBackupSection.TOOLS) setOf(CompleteBackupSection.GITHUB_WORKSPACE) else emptySet()) -
                 if (section == CompleteBackupSection.CONVERSATIONS) {
-                    setOf(CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.AGENT_HISTORY, CompleteBackupSection.STATISTICS, CompleteBackupSection.CHAT_RESEARCH)
+                    setOf(CompleteBackupSection.ATTACHMENTS, CompleteBackupSection.AGENT_HISTORY, CompleteBackupSection.STATISTICS, CompleteBackupSection.CHAT_RESEARCH) + MEDIA
                 } else if (section in setOf(CompleteBackupSection.AGENT_HISTORY, CompleteBackupSection.PLATFORMS)) {
                     setOf(CompleteBackupSection.STATISTICS)
                 } else {
@@ -101,8 +104,9 @@ data class CompleteBackupSelection(
     fun forExport(): CompleteBackupSelection = copy(sections = sections.intersect(EXPORT_SECTIONS)).normalized()
 
     companion object {
+        val MEDIA = setOf(CompleteBackupSection.STUDIO_IMAGES, CompleteBackupSection.STUDIO_MODELS, CompleteBackupSection.REPLY_HIGHLIGHTS)
         val EXPORT_SECTIONS = CompleteBackupSection.entries.toSet() - setOf(CompleteBackupSection.LOCAL_MODELS, CompleteBackupSection.ATTACHMENTS)
-        val DEFAULT_SECTIONS = CompleteBackupSection.entries.toSet() - setOf(
+        val DEFAULT_SECTIONS = CompleteBackupSection.entries.toSet() - MEDIA - setOf(
             CompleteBackupSection.CREDENTIALS,
             CompleteBackupSection.GITHUB_WORKSPACE,
             CompleteBackupSection.MEMORY,

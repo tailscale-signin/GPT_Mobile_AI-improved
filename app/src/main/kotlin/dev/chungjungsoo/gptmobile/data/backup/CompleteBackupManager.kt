@@ -241,6 +241,12 @@ class CompleteBackupManager @Inject constructor(
         }
     }
 
+    private fun mediaOwners(db: SupportSQLiteDatabase) = db.query(
+        "SELECT chat_id, created_at FROM chats_v2 WHERE is_temporary = 0 AND privacy_mode_enabled = 0 AND privacy_mode_locked = 0"
+    ).use { rows ->
+        buildMap { while (rows.moveToNext()) put(rows.getInt(0), rows.getLong(1)) }
+    }
+
     private suspend fun buildArchive(work: File, selected: CompleteBackupSelection): File {
         val storage = files()
         val sources = linkedMapOf<String, File>()
@@ -272,6 +278,9 @@ class CompleteBackupManager @Inject constructor(
                 try {
                     val snapshotDb = snapshot.openHelper.writableDatabase
                     CompleteBackupDatabase.retainSections(snapshotDb, selected)
+                    if (selected.sections.any { it in CompleteBackupSelection.MEDIA }) {
+                        sources.putAll(PortableStudioFiles.snapshot(context.noBackupFilesDir, work, selected, mediaOwners(snapshotDb)))
+                    }
 
                     if (CompleteBackupSection.CONVERSATIONS in selected.sections) {
                         if (CompleteBackupSection.ATTACHMENTS in selected.sections) {
@@ -563,7 +572,11 @@ class CompleteBackupManager @Inject constructor(
         val restoreConversations = favoriteIds == null && CompleteBackupSection.CONVERSATIONS in effective.sections
         val restorePreferences = restoreSettings || restoreConversations || CompleteBackupSection.TOOLS in effective.sections || CompleteBackupSection.STATISTICS in effective.sections
         if (restoreSettings || restoreConversations) manifest.conversationSettings?.let(ConversationCombinedPortable::validate)
-        val restoreSecrets = effective.requiresEncryption
+        val mediaSections = effective.sections.intersect(CompleteBackupSelection.MEDIA)
+        require(mediaSections.isEmpty() || (encryptedArchive && restoreConversations && "database.sqlite" in manifest.files)) {
+            "Studio results and highlights require an encrypted conversation backup."
+        }
+        val restoreSecrets = CompleteBackupSelection(effective.sections - mediaSections).requiresEncryption
         val currentGitHubSecrets = if (restoreSecrets && manifest.secrets.isNotEmpty()) {
             githubCredentialReferences(database.toolConnectionDao().getAllConnections())
         } else {
@@ -598,7 +611,9 @@ class CompleteBackupManager @Inject constructor(
             .asSequence()
             .filterNot { it == "database.sqlite" || it == "tool-statistics.json" || it == "research-feature.json" || it == "research-statistics.ndjson" }
             .filter { path ->
-                if (path.startsWith("internal/research-history/recovery-corpora/")) {
+                if (path.startsWith(PortableStudioFiles.PREFIX)) {
+                    PortableStudioFiles.section(path) in mediaSections
+                } else if (path.startsWith("internal/research-history/recovery-corpora/")) {
                     effective.includes(CompleteBackupSection.AGENT_HISTORY) && effective.includes(CompleteBackupSection.CHAT_RESEARCH)
                 } else if (path.startsWith("internal/research-history/")) {
                     restoreConversations || path.substringAfterLast('/') in researchChunks
@@ -695,6 +710,10 @@ class CompleteBackupManager @Inject constructor(
                 }
             }
 
+            if (mediaSections.isNotEmpty()) {
+                val owners = mediaOwners(requireNotNull(source)) - database.chatRoomDao().privacyLockedChatIds().toSet()
+                PortableStudioFiles.prepare(staging, context.noBackupFilesDir, selectedPaths, owners)
+            }
             val sectionRestore = source?.let {
                 var lastClearUpdate = 0L
                 CompleteBackupDatabase.prepareSectionRestore(
@@ -900,6 +919,20 @@ class CompleteBackupManager @Inject constructor(
             } finally {
                 if (lockToolState) dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex.unlock()
             }
+            if (mediaSections.isNotEmpty()) {
+                try {
+                    PortableStudioFiles.refreshMirrors(context.noBackupFilesDir, selectedPaths)
+                    if (CompleteBackupSection.STUDIO_IMAGES in mediaSections) dev.chungjungsoo.gptmobile.studio.StudioLibrary.get(context).reload()
+                    if (CompleteBackupSection.STUDIO_MODELS in mediaSections) dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary.open(context).reload()
+                    selectedPaths.filter { PortableStudioFiles.section(it) == CompleteBackupSection.REPLY_HIGHLIGHTS }
+                        .map { it.removePrefix(PortableStudioFiles.PREFIX).substringAfter('/').substringBefore('/').toInt() }
+                        .distinct().forEach { dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.notifyRestored(context.noBackupFilesDir, it) }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    statisticsNotice += " Saved media was restored. Restart the app to refresh the library."
+                }
+            }
             if (effective.includes(CompleteBackupSection.CREDENTIALS) || effective.includes(CompleteBackupSection.TOOLS)) dev.chungjungsoo.gptmobile.data.github.GitHubSessionCaches.clear()
             if (restoreConversations || effective.includes(CompleteBackupSection.TOOLS)) {
                 restoreStep("Data was saved. Restart the app before using GitHub chats.") {
@@ -914,8 +947,10 @@ class CompleteBackupManager @Inject constructor(
             report(RestorePhase.RESEARCH)
         }
         if (conversationRecovery != null) {
-            restoreStep("Chats were saved. Research task recovery timed out. Keep the backup and retry recovery.", 180_000L) {
-                requireNotNull(researchBackup).restoreConversationRecovery(conversationRecovery)
+            statisticsNotice += researchRecoveryNotice {
+                restoreStep("Research task recovery timed out.", 180_000L) {
+                    requireNotNull(researchBackup).restoreConversationRecovery(conversationRecovery)
+                }
             }
         }
         if (researchSnapshot != null) {
@@ -959,6 +994,7 @@ class CompleteBackupManager @Inject constructor(
     }
 
     private fun shouldStage(path: String, requested: CompleteBackupSelection): Boolean = when {
+        path.startsWith(PortableStudioFiles.PREFIX) -> PortableStudioFiles.section(path) in requested.sections
         path == "database.sqlite" -> requested.sections.any(::isDatabaseSection)
         path in setOf("tool-statistics.json", "research-statistics.ndjson", "internal/benchmark-results/benchmark-results.json") -> requested.includes(CompleteBackupSection.STATISTICS)
         path == "internal/health-connect/local-import-v1" -> requested.includes(CompleteBackupSection.HEALTH_DATA)
@@ -1046,6 +1082,9 @@ class CompleteBackupManager @Inject constructor(
                 available = manifestSelection(manifest),
                 fileCount = manifest.files.size,
                 expandedBytes = manifest.files.values.sum(),
+                mediaBytes = CompleteBackupSelection.MEDIA.associateWith { section ->
+                    manifest.files.filterKeys { PortableStudioFiles.section(it) == section }.values.sum()
+                },
                 convertedLegacy = false,
                 encrypted = prepared.encrypted,
                 sourceSha256 = prepared.sourceSha256
@@ -1543,6 +1582,9 @@ class CompleteBackupManager @Inject constructor(
         CompleteBackupSection.HEALTH_DATA,
         CompleteBackupSection.RESEARCH_ARCHIVE,
         CompleteBackupSection.CHAT_RESEARCH,
+        CompleteBackupSection.STUDIO_IMAGES,
+        CompleteBackupSection.STUDIO_MODELS,
+        CompleteBackupSection.REPLY_HIGHLIGHTS,
         CompleteBackupSection.RESEARCH_APPRAISALS -> false
     }
 
@@ -1594,6 +1636,9 @@ class CompleteBackupManager @Inject constructor(
         CompleteBackupSection.RESEARCH_ARCHIVE -> "research archive"
         CompleteBackupSection.CHAT_RESEARCH -> "chat research"
         CompleteBackupSection.RESEARCH_APPRAISALS -> "article appraisals"
+        CompleteBackupSection.STUDIO_IMAGES -> "Studio images"
+        CompleteBackupSection.STUDIO_MODELS -> "3D Studio results"
+        CompleteBackupSection.REPLY_HIGHLIGHTS -> "reply highlights"
     }
 
     private fun ensureIdle(restoring: Boolean) {

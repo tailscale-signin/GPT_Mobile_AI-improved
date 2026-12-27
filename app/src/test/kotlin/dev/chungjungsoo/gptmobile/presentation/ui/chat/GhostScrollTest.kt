@@ -155,6 +155,57 @@ class GhostScrollTest {
         }
     }
 
+    @Test fun restingFingerDefersTheReturnAndSweepUntilRelease() = finishUnderTouch(drag = false)
+
+    @Test fun movingTheRestingFingerCancelsAPendingReturnEvenBetweenFrames() = finishUnderTouch(drag = true)
+
+    private fun finishUnderTouch(drag: Boolean) {
+        var live by mutableStateOf(true)
+        var returned = 0
+        var sawSweep = false
+        lateinit var list: LazyListState
+        lateinit var motion: ChatCompletionMotion
+        val input = ChatScrollInput()
+        compose.setContent {
+            list = rememberLazyListState(initialFirstVisibleItemIndex = 1, initialFirstVisibleItemScrollOffset = 150)
+            motion = rememberCompletionMotion(
+                roomId = 3,
+                newestPromptKey = "live",
+                latestTurnItem = 1,
+                signal = ChatCompletionSignal("answer", live, !live),
+                positioned = true,
+                following = true,
+                inspecting = false,
+                scrollInput = input,
+                listState = list,
+                animate = true
+            ) { returned++ }
+            if (motion.sweep != null) SideEffect { sawSweep = true }
+            LazyColumn(Modifier.size(220.dp), state = list) {
+                item { Spacer(Modifier.height(300.dp)) }
+                item(key = "live") { Spacer(Modifier.height(900.dp)) }
+            }
+        }
+        compose.runOnIdle {
+            input.recordPointer(true)
+            live = false
+        }
+        compose.runOnIdle {
+            assertEquals(0, returned)
+            assertEquals(150, list.firstVisibleItemScrollOffset)
+            assertTrue(motion.sweep == null)
+            if (drag) input.recordUserDelta(20f)
+            input.recordPointer(false)
+        }
+        compose.runOnIdle {
+            assertEquals(if (drag) 0 else 1, returned)
+            assertEquals(if (drag) 150 else 0, list.firstVisibleItemScrollOffset)
+            assertEquals(!drag, motion.reserveTurn)
+            assertEquals(!drag, sawSweep)
+            assertTrue(motion.sweep == null)
+        }
+    }
+
     @Test fun ghostFramesRespectFollowAndReaderScroll() {
         var body by mutableStateOf("Kept")
         var following by mutableStateOf(true)

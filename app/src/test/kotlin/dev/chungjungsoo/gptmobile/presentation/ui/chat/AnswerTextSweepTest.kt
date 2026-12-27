@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -21,7 +23,10 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertArrayEquals
@@ -101,5 +106,52 @@ class AnswerTextSweepTest {
         assertEquals(initialCompositions, compositions)
         compose.onNodeWithTag("cell0").assertTextEquals(message)
         compose.onNodeWithTag("cell1").assertTextEquals(message)
+    }
+
+    @Test fun whiteOnWhiteAccentStillSweepsTheGlyphInteriors() {
+        val colors = darkColorScheme(primary = Color.White, onSurface = Color.White, surface = Color.Black)
+        verifySpanSweep(colors, Color.White, Color.White)
+    }
+
+    @Test fun lightThemeRestoresBothOriginalInlineColorsAfterAPaleAccentSweep() {
+        val colors = lightColorScheme(primary = Color.Yellow, onSurface = Color.Black, surface = Color.White)
+        verifySpanSweep(colors, Color.Blue, Color(0xFF990033))
+    }
+
+    private fun verifySpanSweep(colors: ColorScheme, first: Color, second: Color) {
+        val progress = mutableFloatStateOf(0f)
+        val message = buildAnnotatedString {
+            withStyle(SpanStyle(color = first)) { append("MMMM") }
+            withStyle(SpanStyle(color = second)) { append("MMMM") }
+        }
+        compose.setContent {
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalAnswerSweep provides progress) {
+                    val sweep = checkNotNull(rememberAnswerSweepArea(enabled = true))
+                    CompositionLocalProvider(LocalAnswerSweepArea provides sweep) {
+                        val ink = rememberGhostText(0, message.length)
+                        Text(
+                            message,
+                            Modifier.background(colors.surface).testTag("styled").then(sweep.measure).then(ink.modifier),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 20.sp
+                        )
+                    }
+                }
+            }
+        }
+        fun pixels(fraction: Float): IntArray {
+            compose.runOnIdle { progress.floatValue = fraction }
+            val image = compose.onNodeWithTag("styled").captureToImage().toPixelMap()
+            return IntArray(image.width * image.height) { image[it % image.width, it / image.width].toArgb() }
+        }
+
+        val original = pixels(0f)
+        val middle = pixels(0.5f)
+        // Check fully opaque glyph interiors so a halo alone cannot pass.
+        for (color in setOf(first, second)) {
+            assertTrue(original.indices.any { original[it] == color.toArgb() && middle[it] != original[it] })
+        }
+        assertArrayEquals(original, pixels(1f))
     }
 }

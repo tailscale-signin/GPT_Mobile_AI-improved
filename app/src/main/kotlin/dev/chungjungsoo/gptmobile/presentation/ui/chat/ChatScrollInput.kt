@@ -42,16 +42,25 @@ internal class ChatBottomReturnIntent {
 
 internal class ChatScrollInput {
     var dragging by mutableStateOf(false)
-    var pointerActive = false
+    var pointerActive by mutableStateOf(false)
+        private set
+    var dragSerial by mutableStateOf(0L)
+        private set
     var userFlingActive by mutableStateOf(false)
         private set
     var modifier: Modifier = Modifier
+    var replyModifier: Modifier = Modifier
     private val readingGate = ChatReadingScrollGate()
     private val bottomIntent = ChatBottomReturnIntent()
     var scrollingFasterThanReading by mutableStateOf(false)
         private set
 
+    fun recordPointer(active: Boolean) {
+        pointerActive = active
+    }
+
     fun recordUserDelta(deltaDp: Float) {
+        if (!dragging && deltaDp.isFinite() && deltaDp != 0f) dragSerial++
         bottomIntent.recordMotion(deltaDp)
         scrollingFasterThanReading = readingGate.recordDelta(deltaDp, SystemClock.uptimeMillis())
     }
@@ -145,6 +154,7 @@ internal fun rememberChatScrollInput(
             private var beforeOffset = 0
             private var historyPixels = 0f
             private var detached = false
+            private var fromReply = false
 
             private fun detachOnce() {
                 if (detached) return
@@ -152,15 +162,32 @@ internal fun rememberChatScrollInput(
                 detach()
             }
 
+            // A nested preview gets first use of its delta. Clamp only the motion
+            // it hands off to the transcript, before LazyColumn can consume it.
+            val reply = object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                    if (fromReply) scrollTranscript(available, source) else Offset.Zero
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                    if (fromReply) flingTranscript(available) else Velocity.Zero
+            }
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                beforeIndex = listState.firstVisibleItemIndex
+                beforeOffset = listState.firstVisibleItemScrollOffset
+                // LazyColumn holds a scroll mutation for its own drags and
+                // flings. A child's dispatch arrives while the list is idle.
+                fromReply = boundary != null && !listState.isScrollInProgress
+                return if (fromReply) Offset.Zero else scrollTranscript(available, source)
+            }
+
+            private fun scrollTranscript(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y != 0f) {
                     boundary?.recordInput(input.pointerActive, SystemClock.uptimeMillis())
                     if (!input.dragging || available.y < 0f) {
                         historyPixels = 0f
                         detached = false
                     }
-                    beforeIndex = listState.firstVisibleItemIndex
-                    beforeOffset = listState.firstVisibleItemScrollOffset
                     val crossedHistoryThreshold = gesture.move(available.y)
                     input.recordUserDelta(available.y / density)
                     input.dragging = true
@@ -177,6 +204,17 @@ internal fun rememberChatScrollInput(
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Fractional movement can round to the prompt on the final
+                // frame without ever requesting an excess delta.
+                if (boundary != null &&
+                    !inspecting &&
+                    consumed.y > 0f &&
+                    beforeOffset > 0 &&
+                    listState.firstVisibleItemScrollOffset == 0 &&
+                    listState.layoutInfo.visibleItemsInfo.any { it.key == promptKey && it.offset == 0 }
+                ) {
+                    boundary.reachedPrompt()
+                }
                 // A reader can move back one line while a response is arriving.
                 // Count only transcript movement inside this touch dispatch. A nested
                 // document, a layout change or a programmatic scroll must not count.
@@ -224,7 +262,10 @@ internal fun rememberChatScrollInput(
                 return Offset.Zero
             }
 
-            override suspend fun onPreFling(available: Velocity): Velocity {
+            override suspend fun onPreFling(available: Velocity): Velocity =
+                if (fromReply) Velocity.Zero else flingTranscript(available)
+
+            private fun flingTranscript(available: Velocity): Velocity {
                 input.recordFling(available.y / density)
                 gesture.endGesture()
                 if (boundary?.stopFling(available.y) == true && !inspecting) {
@@ -243,12 +284,13 @@ internal fun rememberChatScrollInput(
             }
         }
     }
+    input.replyModifier = remember(connection) { if (boundary == null) Modifier else Modifier.nestedScroll(connection.reply) }
     input.modifier = remember(connection, gesture, input, density, bottomTolerancePx) {
-        Modifier.nestedScroll(connection).pointerInput(gesture, density, bottomTolerancePx, boundary) {
+        val gestures = Modifier.nestedScroll(connection).pointerInput(gesture, density, bottomTolerancePx, boundary) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 boundary?.beginGesture()
-                input.pointerActive = true
+                input.recordPointer(true)
                 gesture.endGesture(cancelled = true)
                 var released = false
                 try {
@@ -257,7 +299,7 @@ internal fun rememberChatScrollInput(
                     } while (event.changes.any { it.pressed })
                     released = true
                 } finally {
-                    input.pointerActive = false
+                    input.recordPointer(false)
                     gesture.endGesture(cancelled = !released)
                     input.dragging = false
                     if (released) currentFollowIfAtBottom()
@@ -265,11 +307,10 @@ internal fun rememberChatScrollInput(
                 }
             }
         }
-    }
-    if (promptKey != null) {
+        if (promptKey == null) return@remember gestures
         // Content padding is normally translucent under the header. Hide just
         // the preceding turn while the newest prompt is at the reading edge.
-        input.modifier = input.modifier.drawWithContent {
+        gestures.drawWithContent {
             val layout = listState.layoutInfo
             val top = layout.beforeContentPadding
             val row = if (top > 0) layout.visibleItemsInfo.firstOrNull { it.key == promptKey } else null

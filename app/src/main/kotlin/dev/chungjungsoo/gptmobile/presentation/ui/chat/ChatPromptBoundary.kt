@@ -39,8 +39,12 @@ internal class ChatPromptBoundary {
             return 0f
         }
         if (delta < distancePx) return 0f
-        stopped = true
+        reachedPrompt()
         return delta - distancePx
+    }
+
+    fun reachedPrompt() {
+        stopped = true
     }
 
     fun stopFling(velocity: Float): Boolean = velocity > 0f && stopped && !crossing

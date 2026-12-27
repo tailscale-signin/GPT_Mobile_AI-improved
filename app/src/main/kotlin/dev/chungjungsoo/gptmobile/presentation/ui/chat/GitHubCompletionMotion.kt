@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
 import dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection
@@ -26,6 +27,7 @@ import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 
 internal const val COMPLETION_PROMPT_SCROLL_MILLIS = 320
 
@@ -46,26 +48,40 @@ internal fun chatCompletionSignal(
     val live = when {
         id == null -> busy
         id in activeIds -> true
-        run == null -> false
+        // A newly inserted slot can arrive before the run table. An already
+        // populated reply beside a busy profile must never count as a new run.
+        run == null -> busy && answer.content.isBlank() && answer.combinedManifest == null
         else -> run.status !in AgentRunStatus.terminal
     }
     val ready = !live &&
         !busy &&
         answer != null &&
         run != null &&
+        run.runId == id &&
         run.status == AgentRunStatus.COMPLETED &&
         run.terminalError == null &&
         run.chatId == prompt.chatId &&
         answer.chatId == prompt.chatId &&
         run.userMessageId == prompt.id &&
+        (answer.linkedMessageId == 0 || answer.linkedMessageId == prompt.id) &&
         run.assistantMessageId == answer.id &&
         run.ownershipFence == answer.ownershipFence &&
         !answer.hasHistoricalRevisionSelected() &&
         replies.none { it.currentRunId in activeIds } &&
-        (answer.combinedManifest != null || AnswerProjection.hasAnswer(answer.effectiveContent())) &&
-        !isAssistantErrorMessage(answer.effectiveContent()) &&
-        (!github || !gitHubResponsePresentation(answer.effectiveContent(), answer.effectiveTimeline()).progressOnly)
+        answer.hasCompletionContent(github)
     return ChatCompletionSignal(id, live, ready)
+}
+
+// Use the same chronological text fallback as the reply renderer. A tool
+// checkpoint, reasoning trace or status-only timeline has no answer to reveal.
+private fun MessageV2.hasCompletionContent(github: Boolean): Boolean {
+    val body = effectiveContent()
+    val timeline = effectiveTimeline()
+    if (isAssistantErrorMessage(body) || ResponseStatusPolicy.statusOnly(body, timeline)) return false
+    if (github && gitHubResponsePresentation(body, timeline).progressOnly) return false
+    return combinedManifest != null ||
+        AnswerProjection.hasAnswer(body) ||
+        (body.isBlank() && ResponseStatusPolicy.hasTimelineAnswer(timeline))
 }
 
 internal class ChatCompletionMotion {
@@ -96,15 +112,19 @@ internal fun rememberChatCompletion(
     val github = conversation.chatToolConfig.value.github != null
     val runs by conversation.agentRunsById
     val active = conversation.activeAgentRuns.value.keys
-    val signal = remember(prompt, replies, selected, combined, github, runs, active, busy) {
+    val signal = remember(room.id, prompt, replies, selected, combined, github, runs, active, busy) {
         if (prompt == null || prompt.chatId != room.id) {
             ChatCompletionSignal(null, live = false, ready = false)
         } else {
             chatCompletionSignal(prompt, replies, selected, combined, github, runs, active, busy)
         }
     }
+    // Disabling live following can leave the prompt below older turns even
+    // when nobody has scrolled. Keep explicit navigation in control.
+    val initialDrag = remember(room.id, newestPromptKey, scrollInput) { scrollInput.dragSerial }
+    val pausedStream = !github && !LocalReadingComfort.current.followWhileGenerating && initialDrag == scrollInput.dragSerial
     return rememberCompletionMotion(
-        room.id, newestPromptKey, latestTurnItem, signal, positioned, following,
+        room.id, newestPromptKey, latestTurnItem, signal, positioned, following || pausedStream,
         inspecting || conversation.hasNewerHistory.value, scrollInput, listState,
         conversation.featureSettings.value.responseAnimation &&
             LocalReadingMotionEnabled.current &&
@@ -130,18 +150,27 @@ internal fun rememberCompletionMotion(
     val motion = remember(roomId, newestPromptKey, listState) { ChatCompletionMotion() }
     val target by rememberUpdatedState(latestTurnItem)
     val blocked by rememberUpdatedState(inspecting)
-    LaunchedEffect(motion, signal, positioned, animate) {
+    val followLatest by rememberUpdatedState(following)
+    val reposition by rememberUpdatedState(onReposition)
+    LaunchedEffect(motion, signal, positioned, animate, scrollInput) {
         if (newestPromptKey == null || !positioned && !signal.live) return@LaunchedEffect
         if (!motion.tracker.consume(signal)) return@LaunchedEffect
-        fun canPosition() = !blocked && !scrollInput.dragging && !scrollInput.pointerActive && !scrollInput.userFlingActive
+        val dragAtCompletion = scrollInput.dragSerial
+        fun interrupted() = blocked || scrollInput.dragging || scrollInput.userFlingActive || scrollInput.dragSerial != dragAtCompletion
+        fun canPosition() = !interrupted() && !scrollInput.pointerActive
+        // Wait for a resting finger. A swipe, even one that starts and ends
+        // between two frames, takes priority over this automatic return.
+        if (scrollInput.pointerActive) {
+            snapshotFlow { !scrollInput.pointerActive || interrupted() }.first { it }
+        }
         if (!canPosition() || target < 0) return@LaunchedEffect
         // A deliberate visit to older turns, including a deep link, keeps its place.
-        if (!following && listState.firstVisibleItemIndex < target && listState.canScrollForward) return@LaunchedEffect
+        if (!followLatest && listState.firstVisibleItemIndex < target && listState.canScrollForward) return@LaunchedEffect
 
         // Release the streaming follower before taking the scroll mutation. A short
         // answer needs enough space below it for the prompt to reach offset zero.
         motion.reserveTurn = true
-        onReposition()
+        reposition()
         withFrameNanos { }
         if (!canPosition()) return@LaunchedEffect
         val animated = animate && currentCoroutineContext()[MotionDurationScale]?.scaleFactor != 0f

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -109,6 +112,102 @@ class GitHubPromptMotionInstrumentedTest {
         }
         transcript.performTouchInput { swipeDown() }
         composeRule.runOnIdle { assertTrue(state.firstVisibleItemIndex < 3) }
+    }
+
+    @Test fun shortStreamHandsOffToPromptAndKeepsTheNextSwipeBoundary() = verifyHandoff(long = false)
+
+    @Test fun longStreamHandsOffToPromptAndKeepsTheNextSwipeBoundary() = verifyHandoff(long = true)
+
+    private fun verifyHandoff(long: Boolean) {
+        var live by mutableStateOf(true)
+        var height by mutableStateOf(55.dp)
+        var following by mutableStateOf(true)
+        var completions = 0
+        lateinit var motion: ChatCompletionMotion
+        lateinit var list: LazyListState
+        composeRule.setContent {
+            list = rememberLazyListState()
+            val dragging by list.interactionSource.collectIsDraggedAsState()
+            val input = rememberChatScrollInput(
+                list,
+                48f,
+                promptKey = "question",
+                onDetach = { following = false },
+                onFollow = { following = true }
+            )
+            motion = rememberCompletionMotion(
+                roomId = 7,
+                newestPromptKey = "question",
+                latestTurnItem = 3,
+                signal = ChatCompletionSignal("run1", live, !live),
+                positioned = true,
+                following = following,
+                inspecting = false,
+                scrollInput = input,
+                listState = list,
+                animate = true
+            ) {
+                completions++
+                following = false
+            }
+            GitHubScrollMotion(
+                listState = list,
+                enabled = true,
+                mode = universalChatScrollMode(false, GitHubScrollMode.FOLLOW_BOTTOM, following),
+                dragging = input.dragging || dragging,
+                renderedLines = remember { GitHubRenderedLines() },
+                promptKey = "question",
+                promptItem = 3,
+                revision = 0,
+                fontScale = 1f,
+                animate = true
+            )
+            LazyColumn(
+                Modifier.size(275.dp, 320.dp).then(input.modifier).testTag("transcript"),
+                state = list,
+                contentPadding = PaddingValues(top = 40.dp, bottom = 60.dp)
+            ) {
+                items(3) { Spacer(Modifier.height(150.dp)) }
+                item("question") {
+                    StableChatResponseViewport("main", if (motion.reserveTurn) 220.dp else 0.dp) {
+                        Spacer(Modifier.height(44.dp))
+                        Spacer(Modifier.then(input.replyModifier).height(height))
+                    }
+                }
+                item("chat-bottom-anchor") { Spacer(Modifier.size(1.dp)) }
+            }
+        }
+        composeRule.runOnIdle {
+            assertFalse(list.canScrollForward)
+            height = if (long) 860.dp else 72.dp
+        }
+        composeRule.runOnIdle {
+            assertFalse(list.canScrollForward)
+            live = false
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, completions)
+            assertFalse(following)
+            assertEquals(3, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+            height += 15.dp
+        }
+        composeRule.runOnIdle { assertEquals(0, list.firstVisibleItemScrollOffset) }
+        val reader = composeRule.onNodeWithTag("transcript")
+        if (long) {
+            reader.performTouchInput { swipeUp(durationMillis = 125) }
+            composeRule.runOnIdle { assertTrue(list.firstVisibleItemScrollOffset > 0) }
+        }
+        reader.performTouchInput { swipeDown(durationMillis = 120) }
+        composeRule.runOnIdle {
+            assertEquals(3, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+        }
+        reader.performTouchInput { swipeDown() }
+        composeRule.runOnIdle {
+            assertTrue(list.firstVisibleItemIndex < 3)
+            assertEquals(1, completions)
+        }
     }
 
     @Test fun promptMovesOverOneAndHalfSecondsWithoutAnImmediateJump() {

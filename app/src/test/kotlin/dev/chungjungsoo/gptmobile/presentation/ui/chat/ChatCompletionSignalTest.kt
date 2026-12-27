@@ -2,6 +2,9 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantRevision
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,6 +43,33 @@ class ChatCompletionSignalTest {
         assertFalse(signal(completed.copy(ownershipFence = 3)).ready)
         assertFalse(signal(completed.copy(terminalError = "stopped")).ready)
         assertFalse(signal(answer = reply.copy(content = "Error: try again")).ready)
+    }
+
+    @Test fun aChronologicalReplyCanFinishWithoutAnAggregateButProgressAloneCannot() {
+        val text = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "The reply")
+        fun ready(vararg parts: AssistantTimelineItem) = signal(answer = reply.copy(content = "", timeline = parts.toList())).ready
+        assertTrue(ready(text))
+        assertFalse(ready(text.copy(progressCheckpoint = true)))
+        assertFalse(ready(text.copy(statusSummary = true)))
+        assertFalse(ready(text.copy(type = AssistantTimelineItemType.THINKING)))
+        assertFalse(ready(text.copy(type = AssistantTimelineItemType.LEGACY_ORDER), text))
+    }
+
+    @Test fun aFastReplyCanCompleteBetweenSlotCreationAndRunSubscription() {
+        fun waiting(answer: MessageV2) = chatCompletionSignal(prompt, listOf(answer), 0, false, false, emptyMap(), emptySet(), true)
+        val tracker = ChatCompletionTracker()
+        assertFalse(waiting(reply).live)
+        assertFalse(tracker.consume(waiting(reply.copy(content = ""))))
+        assertTrue(tracker.consume(signal()))
+        assertFalse(tracker.consume(signal()))
+    }
+
+    @Test fun staleLookupWrongParentAndHistoricalRevisionCannotLightTheCurrentTurn() {
+        val stale = mapOf("answer" to completed.copy(runId = "older"))
+        assertFalse(chatCompletionSignal(prompt, listOf(reply), 0, false, false, stale, emptySet(), false).ready)
+        assertFalse(signal(answer = reply.copy(linkedMessageId = 8)).ready)
+        val older = AssistantRevision(content = "Previous answer", createdAt = 1, runId = "older")
+        assertFalse(signal(answer = reply.copy(revisions = listOf(older), activeRevisionIndex = 0)).ready)
     }
 
     @Test fun combinedWaitsForSynthesisAndMultiUsesOnlyTheSelectedProfile() {

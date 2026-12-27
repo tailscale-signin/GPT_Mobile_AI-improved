@@ -4,7 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,9 +34,14 @@ internal val LocalAnswerSweepArea = compositionLocalOf<AnswerSweepArea?> { null 
 
 /** Shared coordinates keep short headings, nested lists and individual table cells in phase. */
 internal class AnswerSweepArea(val progress: State<Float>, val accent: Color, val shine: Color) {
-    var bounds by mutableStateOf(Rect.Zero)
+    var left by mutableFloatStateOf(0f)
         private set
-    val measure = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }
+    var width by mutableFloatStateOf(0f)
+        private set
+    val measure = Modifier.onGloballyPositioned {
+        left = it.positionInRoot().x
+        width = it.size.width.toFloat()
+    }
 }
 
 @Composable
@@ -45,7 +52,13 @@ internal fun rememberAnswerSweepArea(enabled: Boolean): AnswerSweepArea? {
     return remember(progress, colors.primary, colors.onSurface, colors.surface) {
         val accent = previewAccent(colors.primary, colors.onSurface, colors.surface)
         val lift = if (colors.surface.luminance() < 0.5f) 0.48f else 0.2f
-        val shine = previewAccent(lerp(accent, Color.White, lift), colors.onSurface, colors.surface)
+        val lifted = previewAccent(lerp(accent, Color.White, lift), colors.onSurface, colors.surface)
+        // Only substitute a neutral stop when both colors would disappear into the text.
+        val shine = if (previewColourDistance(accent, colors.onSurface) < 0.25f && previewColourDistance(lifted, colors.onSurface) < 0.25f) {
+            previewHighlight(accent, colors.onSurface, colors.surface)
+        } else {
+            lifted
+        }
         AnswerSweepArea(progress, accent, shine)
     }
 }
@@ -60,17 +73,18 @@ internal fun rememberAnswerTextSweep(): Modifier {
     val area = LocalAnswerSweepArea.current ?: return Modifier
     return remember(area) {
         var visible by mutableStateOf(Rect.Zero)
-        var left = 0f
+        val inView by derivedStateOf { !visible.isEmpty }
+        var left by mutableFloatStateOf(0f)
         Modifier.onGloballyPositioned {
             val origin = it.positionInRoot()
             left = origin.x
             visible = it.boundsInRoot().translate(-origin)
         }.graphicsLayer().drawWithCache {
-            val frame = area.bounds
-            val clip = visible
-            if (frame.isEmpty || clip.isEmpty) return@drawWithCache onDrawWithContent { drawContent() }
+            // Scrolling changes the viewport clip, but leaves the band and layer reusable.
+            val answerWidth = area.width
+            if (answerWidth <= 0f || !inView) return@drawWithCache onDrawWithContent { drawContent() }
             val glyphs = obtainGraphicsLayer()
-            val width = frame.width * ANSWER_SWEEP_WIDTH
+            val width = answerWidth * ANSWER_SWEEP_WIDTH
             val accent = area.accent
             val clear = accent.copy(alpha = 0f)
             val band = Brush.horizontalGradient(
@@ -87,7 +101,8 @@ internal fun rememberAnswerTextSweep(): Modifier {
             onDrawWithContent {
                 val progress = area.progress.value
                 val opacity = answerSweepOpacity(progress)
-                val x = frame.left - left + frame.width * answerSweepLeft(progress)
+                val clip = visible
+                val x = area.left - left + answerWidth * answerSweepLeft(progress)
                 if (opacity <= 0f || x >= clip.right || x + width <= clip.left) {
                     drawContent()
                     return@onDrawWithContent

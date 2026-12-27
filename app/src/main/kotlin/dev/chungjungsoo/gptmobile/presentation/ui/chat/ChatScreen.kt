@@ -932,7 +932,7 @@ private fun ChatScreenContent(
         busy = !isIdle || awaitingGitHubTurn || activeGitHubResponse,
         positioned = entryPositioned,
         following = followingAnswer,
-        inspecting = queueOpen || inspectingCombinedSource || isHoldingEntryCenter || pendingJumpKey != null,
+        inspecting = queueOpen || inspectingCombinedSource || isHoldingEntryCenter || isModelTabPositionLocked || pendingJumpKey != null,
         scrollInput = scrollInput,
         listState = listState
     ) {
@@ -1244,6 +1244,7 @@ private fun ChatScreenContent(
                             GitHubLineScope(renderedLines.takeIf { index == lastMessageIndex }, pairKey) {
                                 ChatMessagePair(
                                     promptPosition = gitHubPromptPosition(listState, pairKey, LocalGitHubChatCornerInset.current),
+                                    replyScroll = scrollInput.replyModifier,
                                     replyQuestion = replyQuestion.takeIf { index == lastMessageIndex },
                                     previousDemoRow = groupedMessages.assistantMessages.getOrNull(index - 1).orEmpty(),
                                     privateDemo = privateImages || chatRoom.isTemporary,
@@ -3001,6 +3002,7 @@ private fun ChatEditingOverlays(
 @Composable
 internal fun ChatMessagePair(
     promptPosition: Modifier = Modifier,
+    replyScroll: Modifier = Modifier,
     replyQuestion: ReplyQuestion? = null,
     previousDemoRow: List<MessageV2> = emptyList(),
     privateDemo: Boolean = false,
@@ -3442,6 +3444,7 @@ internal fun ChatMessagePair(
 
         Column(
             modifier = Modifier
+                .then(replyScroll)
                 .then(assistantTiming)
                 .fillMaxWidth()
                 .padding(start = 8.dp, end = 8.dp, top = if (LocalChatProgressInHeader.current) 0.dp else 12.dp, bottom = 12.dp)

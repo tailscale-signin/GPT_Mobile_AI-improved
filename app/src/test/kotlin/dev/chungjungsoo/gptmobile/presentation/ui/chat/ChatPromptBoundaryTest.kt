@@ -32,6 +32,17 @@ class ChatPromptBoundaryTest {
         assertEquals(0f, boundary.consume(10f, 0, true))
     }
 
+    @Test fun roundedArrivalEnablesOnlyTheNextGesture() {
+        boundary.beginGesture()
+        assertEquals(0f, boundary.consume(0.8f, 1, true))
+        boundary.reachedPrompt()
+        assertTrue(boundary.stopFling(200f))
+        assertEquals(0.2f, boundary.consume(0.2f, 0, false))
+        boundary.beginGesture()
+        assertEquals(0f, boundary.consume(0.3f, 0, true))
+        assertEquals(0f, boundary.consume(2f, 0, false))
+    }
+
     @Test fun autoPositioningRequiresTwoPullsAndReadingDownRearmsTheStop() {
         boundary.beginGesture()
         assertEquals(40f, boundary.consume(40f, 0, true))

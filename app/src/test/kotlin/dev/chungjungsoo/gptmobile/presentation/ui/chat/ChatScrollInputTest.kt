@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -7,6 +9,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -128,6 +132,78 @@ class ChatScrollInputTest {
             assertFalse(input.dragging)
             assertFalse(input.shouldFollowAtBottom(true))
             assertEquals(0, follows)
+        }
+    }
+
+    @Test fun aTapDoesNotArmHistoryAndEachNewPromptRequiresItsOwnFirstPull() {
+        var key by mutableStateOf("first")
+        lateinit var state: LazyListState
+        lateinit var input: ChatScrollInput
+        compose.setContent {
+            state = rememberLazyListState(initialFirstVisibleItemIndex = 1)
+            input = rememberChatScrollInput(state, 8f, promptKey = key, onDetach = {}, onFollow = {})
+            LazyColumn(Modifier.size(240.dp, 180.dp).then(input.modifier).testTag("chat"), state = state) {
+                item { Spacer(Modifier.height(400.dp)) }
+                item(key = key) { Spacer(Modifier.height(180.dp)) }
+            }
+        }
+        val chat = compose.onNodeWithTag("chat")
+        chat.performTouchInput { down(center) }
+        compose.runOnIdle { assertTrue(input.pointerActive) }
+        chat.performTouchInput { up() }
+        compose.runOnIdle {
+            assertFalse(input.pointerActive)
+            assertEquals(0L, input.dragSerial)
+        }
+        chat.performTouchInput { swipeDown() }
+        compose.runOnIdle {
+            assertEquals(1, state.firstVisibleItemIndex)
+            assertTrue(input.dragSerial > 0L)
+            key = "next"
+        }
+        chat.performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(1, state.firstVisibleItemIndex) }
+        chat.performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(0, state.firstVisibleItemIndex) }
+    }
+
+    @Test fun nestedReplyScrollReachesItsOwnTopBeforeTheNextPullCanOpenHistory() {
+        lateinit var state: LazyListState
+        lateinit var child: ScrollState
+        var detaches = 0
+        var follows = 0
+        compose.setContent {
+            state = rememberLazyListState(initialFirstVisibleItemIndex = 1)
+            child = rememberScrollState(16)
+            val input = rememberChatScrollInput(state, 8f, promptKey = "latest", onDetach = { detaches++ }, onFollow = { follows++ })
+            LazyColumn(Modifier.size(240.dp, 180.dp).then(input.modifier), state = state) {
+                item { Spacer(Modifier.height(400.dp)) }
+                item(key = "latest") {
+                    Column(input.replyModifier) {
+                        Column(Modifier.size(240.dp, 180.dp).testTag("preview").verticalScroll(child)) {
+                            Spacer(Modifier.height(600.dp))
+                        }
+                    }
+                }
+            }
+        }
+        val preview = compose.onNodeWithTag("preview")
+        preview.performTouchInput { swipeUp(startY = centerY, endY = centerY * 0.66f, durationMillis = 200) }
+        compose.runOnIdle {
+            assertTrue(child.value > 16)
+            assertEquals(0, follows)
+            assertEquals(0, detaches)
+        }
+        preview.performTouchInput { swipeDown() }
+        compose.runOnIdle {
+            assertEquals(0, child.value)
+            assertEquals(1, state.firstVisibleItemIndex)
+            assertEquals(0, state.firstVisibleItemScrollOffset)
+        }
+        preview.performTouchInput { swipeDown() }
+        compose.runOnIdle {
+            assertEquals(0, state.firstVisibleItemIndex)
+            assertTrue(detaches > 0)
         }
     }
 

@@ -39,7 +39,6 @@ internal fun SpotlightPlot(
     data: AnswerDataset,
     mode: String,
     indices: List<Int>,
-    active: List<Int>,
     scale: AnswerBarScale,
     colors: List<Color>,
     selectedIndex: Int,
@@ -48,6 +47,7 @@ internal fun SpotlightPlot(
     onSelect: (Int) -> Unit,
     onResize: (Int) -> Unit
 ) {
+    val active = (1 until data.columns.size).toList()
     val store = chartPreferences()
     val gestures = VisualPreferences.enabled(store, "gestures")
     val positions = remember(data, mode, indices) { ChartTransforms.xPositions(data, mode, indices) }
@@ -164,16 +164,16 @@ internal fun SpotlightPlot(
                 var previousTop: Offset? = null
                 var previousBottom: Offset? = null
                 indices.forEachIndexed { i, row ->
-                    val value = AnswerDataset.number(data.rows[row][column])?.toDouble()
-                    val lower = active.take(seriesIndex).mapNotNull { AnswerDataset.number(data.rows[row][it])?.toDouble() }
+                    val value = AnswerDataset.number(data.rows[row][column])
+                    val lower = active.take(seriesIndex).mapNotNull { AnswerDataset.number(data.rows[row][it]) }
                     // Unknown components invalidate the stack at this observation.
                     val known = lower.size == seriesIndex && value != null
                     if (!known) {
                         previousTop = null
                         previousBottom = null
                     } else {
-                        val lo = lower.sum().toBigDecimal()
-                        val hi = lo + requireNotNull(value).toBigDecimal()
+                        val lo = lower.fold(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
+                        val hi = lo + requireNotNull(value)
                         val bottomPoint = Offset(x(i), y(stackScale.position(lo)))
                         val topPoint = Offset(x(i), y(stackScale.position(hi)))
                         if (mode == "stacked-bar") {

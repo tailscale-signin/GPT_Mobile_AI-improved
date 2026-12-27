@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 /** Chart exports are independent of GitHub's recorded-check table. */
 @Composable
-internal fun ChartExportController(data: AnswerDataset, mode: String, indices: List<Int>, active: List<Int>, scale: AnswerBarScale) {
+internal fun ChartExportController(data: AnswerDataset, mode: String, indices: List<Int>, active: List<Int>, scale: AnswerBarScale, ordered: List<Int>) {
     val filtered = indices.size != data.rows.size || active.size != data.columns.size - 1
     var all by remember(data, indices, active, mode) { mutableStateOf(false) }
     if (filtered && mode != "head-to-head") {
@@ -43,11 +43,11 @@ internal fun ChartExportController(data: AnswerDataset, mode: String, indices: L
             FilterChip(selected = all, onClick = { all = true }, label = { Text("Export all data") })
         }
     }
-    val export = remember(data, mode, indices, active, all) {
-        chartExportScope(data, mode, indices, active, all)
+    val export = remember(data, mode, indices, active, all, ordered) {
+        chartExportScope(data, mode, indices, active, all, ordered)
     }
     val exportScale = remember(export, mode, all, scale) {
-        if (all && mode == "overview") ChartTransforms.linearScale(export, mode) else scale
+        if (all) ChartTransforms.linearScale(export, mode) else scale
     }
     val csv = remember(export) { export.csvWithDetails(export.rows.indices.toList()) }
     val png = rememberChartExport("PNG", "image/png", export, mode, exportScale)
@@ -61,11 +61,19 @@ internal fun ChartExportController(data: AnswerDataset, mode: String, indices: L
     }
 }
 
-/** Row count alone cannot tell whether a sorted view is in the original order. */
-internal fun chartExportScope(data: AnswerDataset, mode: String, indices: List<Int>, active: List<Int>, all: Boolean): AnswerDataset {
+/** Overview can sort across pages. Spotlight keeps the original sequence even after a view switch. */
+internal fun chartExportScope(
+    data: AnswerDataset,
+    mode: String,
+    indices: List<Int>,
+    active: List<Int>,
+    all: Boolean,
+    ordered: List<Int> = data.rows.indices.toList()
+): AnswerDataset {
     if (!all || mode == "head-to-head") return chartExportWindow(data, indices, active)
-    if (indices.size < data.rows.size) return data
-    return chartExportWindow(data, indices, (1 until data.columns.size).toList())
+    if (mode != "overview") return data
+    val rows = if (indices.size == data.rows.size) indices else ordered
+    return chartExportWindow(data, rows, (1 until data.columns.size).toList())
 }
 
 internal fun chartExportWindow(data: AnswerDataset, indices: List<Int>, active: List<Int>): AnswerDataset {
@@ -91,7 +99,11 @@ internal class ChartExportRequest(
 
     fun write(format: String, output: OutputStream) {
         when (format) {
-            "XLSX" -> GitHubSummaryWorkbook.writeRows(output, data.exportColumns(), data.rows, "Chart data")
+            "XLSX" -> {
+                val headers = if (data.units.isEmpty()) data.exportColumns() else data.exportColumns() + "Unit"
+                val rows = if (data.units.isEmpty()) data.rows else data.rows.mapIndexed { index, row -> row + data.units[index] }
+                GitHubSummaryWorkbook.writeRows(output, headers, rows, "Chart data")
+            }
             "SVG" -> output.write(ChartExport.svg(data, mode, scale).toByteArray(Charsets.UTF_8))
             "PNG" -> output.write(ChartExport.png(data, mode, scale))
             else -> error("Unsupported chart format")
@@ -147,7 +159,8 @@ internal object ChartExport {
         val fontSize: Int = 24,
         val centered: Boolean = false,
         val bold: Boolean = false,
-        val sweep: Float = 0f
+        val sweep: Float = 0f,
+        val strokeWidth: Float = 3f
     )
     private const val WIDTH = 1200
     private const val HEIGHT = 720
@@ -291,8 +304,12 @@ internal object ChartExport {
         }
         for (i in 0..4) add(Mark("line", left, y(i / 4f), left + width, y(i / 4f), 0xFFD6DCE5.toInt()))
         val zero = y(scale.zero)
+        val seriesCount = data.columns.size - 1
+        val cell = width / data.rows.size
+        val radius = if (mode == "lollipop") minOf(4f, cell * .32f / seriesCount) else 4f
         for (col in 1 until data.columns.size) {
             val color = colors[(col - 1) % colors.size]
+            val offset = if (mode == "lollipop") (col - 1 - (seriesCount - 1) / 2f) * cell * .75f / seriesCount else 0f
             val label = data.exportColumns()[col]
             val xLegend = left + ((col - 1) % 3) * 360f
             val yLegend = 615f + ((col - 1) / 3) * 36f
@@ -310,14 +327,13 @@ internal object ChartExport {
                 if (value == null) {
                     previous = null
                 } else {
-                    val px = x(index)
+                    val px = x(index) + offset
                     val py = y(scale.position(value))
                     if (mode == "grouped-bar") {
-                        val cell = width / data.rows.size
-                        val bar = cell * .76f / (data.columns.size - 1)
+                        val bar = cell * .76f / seriesCount
                         add(Mark("rect", px - cell * .38f + (col - 1) * bar, minOf(zero, py), bar * .9f, abs(zero - py), color))
                     } else {
-                        if (mode == "lollipop") add(Mark("line", px, zero, px, py, color))
+                        if (mode == "lollipop") add(Mark("line", px, zero, px, py, color, strokeWidth = minOf(3f, radius)))
                         previous?.let { (oldX, oldY) ->
                             if (mode == "step") {
                                 add(Mark("line", oldX, oldY, px, oldY, color))
@@ -326,7 +342,7 @@ internal object ChartExport {
                                 add(Mark("line", oldX, oldY, px, py, color))
                             }
                         }
-                        add(Mark("circle", px, py, 4f, 0f, color))
+                        add(Mark("circle", px, py, radius, 0f, color))
                     }
                     previous = px to py
                 }
@@ -388,7 +404,7 @@ internal object ChartExport {
         drawing.forEach { m ->
             val c = "#%06x".format(m.color and 0xffffff)
             when (m.kind) {
-                "line" -> append("<line x1=\"${m.x}\" y1=\"${m.y}\" x2=\"${m.a}\" y2=\"${m.b}\" stroke=\"$c\" stroke-width=\"3\"/>")
+                "line" -> append("<line x1=\"${m.x}\" y1=\"${m.y}\" x2=\"${m.a}\" y2=\"${m.b}\" stroke=\"$c\" stroke-width=\"${m.strokeWidth}\"/>")
                 "rect" -> append("<rect x=\"${m.x}\" y=\"${m.y}\" width=\"${m.a}\" height=\"${m.b}\" fill=\"$c\"/>")
                 "circle" -> append("<circle cx=\"${m.x}\" cy=\"${m.y}\" r=\"${m.a}\" fill=\"$c\"/>")
                 "arc" -> append("<path d=\"${arcPath(m)}\" fill=\"none\" stroke=\"$c\" stroke-width=\"$ARC_WIDTH\" stroke-linecap=\"round\"/>")
@@ -412,7 +428,7 @@ internal object ChartExport {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             drawing.forEach { m ->
                 paint.color = m.color
-                paint.strokeWidth = 3f
+                paint.strokeWidth = m.strokeWidth
                 when (m.kind) {
                     "line" -> canvas.drawLine(m.x, m.y, m.a, m.b, paint)
                     "rect" -> canvas.drawRect(m.x, m.y, m.x + m.a, m.y + m.b, paint)

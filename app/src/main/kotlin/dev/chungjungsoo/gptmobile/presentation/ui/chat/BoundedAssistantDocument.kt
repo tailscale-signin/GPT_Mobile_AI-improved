@@ -81,7 +81,11 @@ internal class InlineDocumentPageCache {
 
 private data class InlineDocumentSnapshot(val text: String, val frames: List<CombinedMarkdownFrame>, val wording: CombinedWordingPresentation?, val replacement: Long, val passageRevision: Long)
 
-private data class DocumentPageState(val block: CombinedDocumentBlock? = null, val failed: Boolean = false)
+private data class DocumentPageState(
+    val block: CombinedDocumentBlock? = null,
+    val visuals: CombinedDocumentVisuals = CombinedDocumentVisuals(),
+    val failed: Boolean = false
+)
 
 /** One logical answer, bounded composition and parsing, complete document actions on its bubble. */
 @Composable
@@ -202,7 +206,9 @@ private fun DocumentViewport(
         val loaded by key(identity, index, pageVersion(index)) {
             produceState(DocumentPageState()) {
                 value = try {
-                    DocumentPageState(latestPage(index))
+                    val read = latestPage
+                    val block = read(index)
+                    if (inline) DocumentPageState(block) else DocumentPageState(block, combinedDocumentVisuals(block, count, read))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -231,7 +237,10 @@ private fun DocumentViewport(
                         }
                     )
                 }
-                CompositionLocalProvider(LocalHighlightBlock provides if (count > 1) index else -1) {
+                CompositionLocalProvider(
+                    LocalHighlightBlock provides if (count > 1) index else -1,
+                    LocalCombinedDocumentVisuals provides loaded.visuals
+                ) {
                     ChatMarkdown(adaptiveAnswerLength = if (count == 1) display.length else 1200, content = display, contentIdentity = "$identity:$index", wording = presentation, outputTrace = outputTrace?.copy(partId = "${outputTrace.partId}:block:$index:${block.digest}"), proseColor = proseColor, streaming = streaming && index == count - 1, animateStreaming = !streaming, modifier = Modifier.padding(vertical = 8.dp), minimumPendingHeight = pendingHeight, onContentDrawn = onVisiblePage)
                 }
                 articleCards(block.text)

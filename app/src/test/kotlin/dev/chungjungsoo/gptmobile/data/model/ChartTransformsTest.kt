@@ -17,6 +17,15 @@ class ChartTransformsTest {
         valueUnit = "billion people"
     )
 
+    @Test fun relativeChangeNeverTurnsValidNumbersIntoMissingObservations() {
+        val tiny = trend.copy(rows = listOf(listOf("A", "0.000000000001"), listOf("B", "1000000000000")))
+        assertNull(ChartTransforms.relativeToFirst(tiny))
+        val representable = tiny.copy(rows = listOf(tiny.rows.first(), listOf("B", "1")))
+        val relative = requireNotNull(ChartTransforms.relativeToFirst(representable))
+        assertTrue(relative.supportsSeriesChart)
+        assertEquals("99999999999900", relative.rows.last()[1])
+    }
+
     @Test fun irregularYearsAndDatesPreserveElapsedTimeWithoutRescalingCategories() {
         val years = trend.copy(rows = listOf(listOf("2020", "10"), listOf("2025", "11"), listOf("2040", "14")))
         val days = years.copy(rows = listOf(listOf("2020-02-28", "1"), listOf("2020-02-29", "2"), listOf("2020-03-03", "3")))

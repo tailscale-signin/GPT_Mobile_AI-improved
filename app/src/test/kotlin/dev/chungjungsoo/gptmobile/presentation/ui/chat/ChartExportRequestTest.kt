@@ -96,6 +96,53 @@ class ChartExportRequestTest {
         assertFalse(sheet.contains("Later"))
     }
 
+    @Test fun equalLollipopsHaveDistinctStemsAndDotsEvenInTheDensestExport() {
+        val source = data.copy(
+            columns = listOf("Period") + (1..7).map { "Series $it" },
+            rows = (1..64).map { listOf("Row $it") + List(7) { "12" } }
+        )
+        val output = svg(source, "lollipop")
+        val points = Regex("""<circle cx="([0-9.]+)" cy="[0-9.]+" r="([0-9.]+)"""")
+            .findAll(output).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.sortedBy { it.first }.toList()
+        assertEquals(64 * 7, points.size)
+        assertTrue(points.zipWithNext().all { (a, b) -> a.first + a.second < b.first - b.second })
+        val stems = Regex("""<line x1="([0-9.]+)" y1="[0-9.]+" x2="([0-9.]+)"""")
+            .findAll(output).filter { it.groupValues[1] == it.groupValues[2] }.map { it.groupValues[1].toFloat() }.sorted().toList()
+        assertEquals(points.map { it.first }, stems)
+    }
+
+    @Test fun spreadsheetPreservesLegacyUnitsForTheSelectedPair() {
+        val source = AnswerDataset(
+            1,
+            "bars",
+            "Durées",
+            listOf("Étape", "Durée"),
+            listOf(listOf("A", "45"), listOf("B", "20"), listOf("C", "30")),
+            units = List(3) { "minutes" }
+        )
+        val pair = chartExportScope(source, "head-to-head", listOf(2, 0), listOf(1), all = false)
+        val sheet = worksheet(ChartExportRequest(pair, "head-to-head"))
+        assertTrue(">Unit<" in sheet && ">Durée<" in sheet)
+        assertEquals(2, Regex(">minutes<").findAll(sheet).count())
+        assertFalse(">20<" in sheet)
+    }
+
+    @Test fun exportingAllPagesUsesTheOverviewOrderOnlyInOverview() {
+        val source = data.copy(
+            rows = (1..13).map { listOf("Row $it", it.toString(), (100 - it).toString()) },
+            notes = (1..13).map { "Note $it" }
+        )
+        val ordered = source.orderedIndices(1, descending = true)
+        val page = ordered.take(12)
+        val full = chartExportScope(source, "overview", page, listOf(1), all = true, ordered = ordered)
+        assertEquals(source.rows.reversed(), full.rows)
+        assertEquals(source.notes.reversed(), full.notes)
+        val visible = chartExportScope(source, "overview", page, listOf(1), all = false, ordered = ordered)
+        assertEquals(full.rows.take(12).map { it.take(2) }, visible.rows)
+        val spotlight = chartExportScope(source, "line", listOf(3, 4), listOf(1), all = true, ordered = ordered)
+        assertEquals(source, spotlight)
+    }
+
     @Test fun reorderedOverviewKeepsSignedHorizontalBarsAndTheSameCsvAndWorkbookRows() {
         val original = data.copy(
             columns = listOf("Period", "Latency"),

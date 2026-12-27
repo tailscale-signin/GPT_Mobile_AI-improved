@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.CombinedMarkdownFrame
 import dev.chungjungsoo.gptmobile.data.agent.CombinedMarkdownPaging
 import dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord
 import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
+import dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter
 
 /** Rendering has a smaller work budget than durable inline storage. No answer bytes are discarded. */
 internal const val INLINE_RESPONSE_RENDER_CHARACTERS = 4096
@@ -17,6 +18,13 @@ internal fun requiresPagedAssistantResponse(characters: Int): Boolean = characte
 internal fun inlineAssistantFrames(text: String): List<CombinedMarkdownFrame> {
     val pages = CombinedMarkdownPaging.frames(text, ASSISTANT_RENDER_PAGE_CHARACTERS).toList()
     if (pages.size < 2) return pages
+    // ChatMarkdown can also receive a single JSON object without Markdown delimiters.
+    if (text.length <= 32768 + 256 && text.firstOrNull { !it.isWhitespace() } == '{') {
+        val payload = text.trim()
+        if (payload.length in 2..32768 && payload.endsWith('}') && VisualFenceAdapter.standalone(payload) != null) {
+            return listOf(CombinedMarkdownFrame(0, text.length))
+        }
+    }
     val visuals = AnswerDatasetProjection.visualRanges(text)
     if (visuals.isEmpty()) return pages
     return buildList {

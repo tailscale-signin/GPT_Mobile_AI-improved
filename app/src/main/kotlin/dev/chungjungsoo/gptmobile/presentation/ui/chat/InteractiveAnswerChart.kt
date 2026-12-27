@@ -70,7 +70,6 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
     val animations = ChartAppearance.animationsEnabled(store)
     val fullscreen = original.interaction.fullscreen && VisualPreferences.enabled(store, "fullscreen")
     val identity = remember(original.rows, original.datasetId, original.type) { Triple(original.datasetId, original.type, original.rows) }
-    var state by rememberSaveable(identity, stateSaver = chartSelectionSaver) { mutableStateOf(ChartSelection()) }
     var expanded by rememberSaveable(identity) { mutableStateOf(false) }
     var more by rememberSaveable(identity) { mutableStateOf(false) }
     var table by rememberSaveable(identity) { mutableStateOf(false) }
@@ -78,7 +77,6 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
     var logarithmic by rememberSaveable(identity) { mutableStateOf(false) }
     val relativeData = remember(original) { ChartTransforms.relativeToFirst(original) }
     val data = if (relative && !table) relativeData ?: original else original
-    val selection = state.bounded(data)
     val modes = remember(original) {
         when (original.type) {
             "stacked-bar", "stacked-area" -> listOf(original.type)
@@ -105,6 +103,11 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
     }
     val mode = style.takeIf { it in modes } ?: initialMode
     val visibleMask = mask.takeIf { it in 1..allMask && data.interaction.legendToggle } ?: allMask
+    // The first visible measure may be different after a saved legend filter.
+    var state by rememberSaveable(identity, stateSaver = chartSelectionSaver) {
+        mutableStateOf(ChartSelection(column = visibleMask.countTrailingZeroBits() + 1))
+    }
+    val selection = state.bounded(data)
     fun saveStyle(next: String, nextMask: Int) {
         style = next
         mask = nextMask
@@ -146,17 +149,19 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
         ChartView.SPOTLIGHT -> mode
         ChartView.HEAD_TO_HEAD -> "head-to-head"
     }
-    val scale = remember(data, active, exportMode) {
+    // Keep all dates for stable panning, but let only visible series set the axis.
+    val visibleData = remember(data, active) {
+        if (active.size == data.columns.lastIndex) data else chartExportWindow(data, data.rows.indices.toList(), active)
+    }
+    val scale = remember(visibleData, exportMode) {
         when {
             exportMode in setOf("stacked-bar", "stacked-area") -> {
-                val high = data.rows.maxOf { row ->
-                    active.mapNotNull { AnswerDataset.number(row[it]) }.fold(BigDecimal.ZERO, BigDecimal::add)
+                val high = visibleData.rows.maxOf { row ->
+                    row.drop(1).mapNotNull(AnswerDataset::number).fold(BigDecimal.ZERO, BigDecimal::add)
                 }
                 AnswerBarScale(BigDecimal.ZERO, high)
             }
-            !spotlight && data.columns.size > 2 ->
-                ChartTransforms.linearScale(chartExportWindow(data, data.rows.indices.toList(), active), exportMode)
-            else -> ChartTransforms.linearScale(data, exportMode)
+            else -> ChartTransforms.linearScale(visibleData, exportMode)
         }
     }
     val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
@@ -167,7 +172,9 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
     val adaptive = theme == "Adaptive" && data.seriesColors.isEmpty()
     val accent = if (adaptive) MaterialTheme.colorScheme.primary else palette[selection.column - 1]
     val alternate = if (adaptive && dark) Color(0xFFBBA5FF) else ChartAppearance.colors(theme, dark)[selection.column % 7]
-    val logAllowed = !relative && ChartTransforms.supportsLog(original) && mode in setOf("line", "step", "sparkline", "area")
+    val logAllowed = remember(visibleData, mode, relative) {
+        !relative && mode in setOf("line", "step", "sparkline", "area") && ChartTransforms.supportsLog(visibleData)
+    }
     val log = spotlight && logarithmic && logAllowed
     val dated = remember(data) { data.rows.all { runCatching { java.time.LocalDate.parse(it.first()) }.isSuccess } }
     fun chooseStyle(option: String) {
@@ -207,12 +214,12 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
                     ChartView.OVERVIEW -> ChartOverview(data, selection, indices, ordered, scale, accent, ::change)
                     ChartView.HEAD_TO_HEAD -> HeadToHeadChart(data, selection, scale, accent, alternate, animations, ::change)
                     ChartView.SPOTLIGHT -> {
-                        val summary = remember(data, mode, indices) { ChartTransforms.trendSummary(data, mode, indices.first(), indices.last()) }
+                        val summary = remember(visibleData, mode, indices) { ChartTransforms.trendSummary(visibleData, mode, indices.first(), indices.last()) }
                         if (summary != null) TrendComparison(summary)
                         SpotlightReadout(data, active, selection.first) { change(selection.select(it)) }
                         SpotlightPlot(
-                            data, mode, indices, active, scale,
-                            if (adaptive && data.columns.size == 2) listOf(alternate) else palette,
+                            visibleData, mode, indices, scale,
+                            if (adaptive && data.columns.size == 2) listOf(alternate) else active.map { palette[it - 1] },
                             selection.first, full, log,
                             onSelect = { change(selection.select(it)) },
                             onResize = { change(selection.copy(count = it)) }
@@ -226,7 +233,11 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
                                         enabled = data.interaction.legendToggle && (column !in active || active.size > 1),
                                         onClick = {
                                             val result = visibleMask xor bit
-                                            val focus = if (column !in active) column else active.first { it != column }
+                                            val focus = when {
+                                                column !in active -> column
+                                                column == selection.column -> active.first { it != column }
+                                                else -> selection.column
+                                            }
                                             change(selection.copy(column = focus))
                                             saveStyle(mode, result)
                                         },
@@ -330,7 +341,7 @@ internal fun InteractiveAnswerChart(original: AnswerDataset, onEdit: ((ChartLabe
                 }
                 if (onEdit != null) EditChartLabels(original, onEdit)
                 if (!table && !log && exportMode in setOf("overview", "head-to-head", "grouped-bar", "line", "step", "sparkline", "lollipop") && (!compare || indices.size == 2)) {
-                    ChartExportController(data, exportMode, indices, active, scale)
+                    ChartExportController(data, exportMode, indices, active, scale, ordered)
                 } else if (!table) {
                     val csv = remember(data, indices, active) { chartExportWindow(data, indices, active).csvWithDetails(indices.indices.toList()) }
                     SaveAnswerText("Save CSV", "chart.csv", "text/csv", csv)

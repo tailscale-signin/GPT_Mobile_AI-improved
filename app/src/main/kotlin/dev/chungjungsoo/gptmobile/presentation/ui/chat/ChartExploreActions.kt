@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -31,6 +33,15 @@ import kotlinx.serialization.json.Json
 
 /** Drafts are handed to the active chat composer for review before sending. */
 internal val LocalChartQuestion = compositionLocalOf<((String) -> Unit)?> { null }
+
+/** Append the entire confirmed selection in one edit, including both observations. */
+internal fun TextFieldState.appendChartQuestion(prompt: String) {
+    edit {
+        if (length > 0) append("\n\n")
+        append(prompt)
+        placeCursorAtEnd()
+    }
+}
 
 @Serializable
 internal data class ChartLabels(val title: String, val columns: List<String>)

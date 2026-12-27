@@ -4,15 +4,20 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,11 +25,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
 import dev.chungjungsoo.gptmobile.data.model.VisualSpecV2
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -95,6 +102,28 @@ class ChartViewsTest {
         }
     }
 
+    @Test fun pairFollowUpAppendsBothValuesToALongUnsentDraftWithoutTruncatingIt() {
+        val previous = "x".repeat(7997)
+        val draft = TextFieldState(previous)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalChartQuestion provides draft::appendChartQuestion) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { AnswerDatasetCard(data) }
+                }
+            }
+        }
+        tab("head_to_head")
+        compose.onNodeWithText("Ask AI about both").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(previous, draft.text.toString()) }
+        compose.onNodeWithText("Add to draft").performClick()
+        compose.runOnIdle {
+            val result = draft.text.toString()
+            assertTrue(result.startsWith("$previous\n\nHow do these two observations compare?"))
+            assertTrue(result.endsWith("Stage: First\nLatency: 536 ms\n\nStage: Second\nLatency: 466 ms"))
+            assertEquals(result.length, draft.selection.end)
+        }
+    }
+
     @Test fun spotlightTouchAndTableRoundTripKeepSelectionAndSeriesVisibility() {
         val chart = data.copy(
             columns = listOf("Stage", "Latency", "Runtime"),
@@ -118,6 +147,86 @@ class ChartViewsTest {
         compose.onNodeWithTag("chart_view_spotlight").assertIsSelected()
         compose.onNodeWithText("Runtime").assertIsNotSelected()
         compose.onNodeWithText("Latency: 26 ms").assertExists()
+    }
+
+    @Test fun editingATableTitleKeepsItsChartAndComparisonOpen() {
+        val table = AnswerDataset(
+            1,
+            "table",
+            "Temperatures",
+            listOf("City", "Temp"),
+            listOf(listOf("Paris", "22"), listOf("Rome", "26"))
+        )
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(340.dp).verticalScroll(rememberScrollState())) { AnswerDatasetCard(table) }
+            }
+        }
+        compose.onNodeWithText("View chart").performScrollTo().performClick()
+        tab("head_to_head")
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("Edit labels").performScrollTo().performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("Afternoon temperatures")
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Afternoon temperatures", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("chart_view_head_to_head").assertIsSelected()
+    }
+
+    @Test fun replacingAChartWithMatchingRowsResetsTheTabAndSelection() {
+        val answer = mutableStateOf(data)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { AnswerDatasetCard(answer.value) }
+            }
+        }
+        compose.onNodeWithTag("chart_row_2").performScrollTo().performClick()
+        tab("head_to_head")
+        compose.runOnIdle {
+            answer.value = data.copy(title = "Weights", columns = listOf("Stage", "Load"), valueUnit = "kg")
+        }
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithTag("chart_row_0").assertIsSelected()
+        compose.onNodeWithText("536 kg", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun legendFiltersControlTheScaleAndKeepTheChosenMeasureAcrossViewsAndReopening() {
+        val chart = data.copy(
+            type = "line",
+            datasetId = "legend-scale",
+            columns = listOf("Stage", "Latency", "Runtime", "Outlier"),
+            rows = listOf(listOf("A", "100", "10", "-9000"), listOf("B", "90", "20", "9000"))
+        )
+        val instance = mutableIntStateOf(0)
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    key(instance.intValue) { AnswerDatasetCard(chart) }
+                }
+            }
+        }
+        compose.onNodeWithText("Runtime").performScrollTo().performClick()
+        tab("spotlight")
+        compose.onNodeWithText("Outlier").performScrollTo().performClick().assertIsNotSelected()
+        compose.onNodeWithText("Scale: 0 to 100 ms").assertExists()
+        tab("head_to_head")
+        compose.onNodeWithText("Runtime").assertIsSelected()
+        compose.onNodeWithContentDescription("Absolute difference 10 ms").assertExists()
+        tab("spotlight")
+        compose.onNodeWithText("Latency").performScrollTo().performClick().assertIsNotSelected()
+        compose.onNodeWithText("Scale: 0 to 20 ms").assertExists()
+        compose.onNodeWithTag("chart_toolbar").performScrollTo()
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("Log scale").performScrollTo().performClick()
+        compose.onNodeWithText("Log scale: 10 to 20 ms").assertExists()
+
+        compose.runOnIdle { instance.intValue++ }
+        compose.onNodeWithTag("chart_view_overview").assertIsSelected()
+        compose.onNodeWithText("Runtime").assertIsSelected()
+        tab("spotlight")
+        compose.onNodeWithText("Latency").assertIsNotSelected()
+        compose.onNodeWithText("Outlier").assertIsNotSelected()
+        compose.onNodeWithText("Runtime: 10 ms").assertExists()
     }
 
     @Test fun fullscreenExposesOneSetOfControlsAndReturnsWithTheChangedView() {

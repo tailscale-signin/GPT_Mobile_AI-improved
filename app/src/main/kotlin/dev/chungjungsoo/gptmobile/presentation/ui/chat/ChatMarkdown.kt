@@ -661,7 +661,9 @@ private fun ChatMarkdownContent(
             },
             codeFence = {
                 Box(modifier = Modifier.streamFade(it.node.startOffset)) {
-                    MarkdownCodeFence(it.content, it.node, it.typography.code) { code, language, style ->
+                    MarkdownCodeFence(it.content, it.node, it.typography.code) { fragment, language, style ->
+                        val code = LocalCombinedDocumentVisuals.current.codeFor(fragment, it.node.startOffset, it.node.endOffset, it.content.length)
+                            ?: return@MarkdownCodeFence
                         val cleanLang = language?.trim()?.lowercase()
                         val isHtmlOrSvg = cleanLang == "html" || cleanLang == "htm" || cleanLang == "svg"
                         val visualFence = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.isVisualFence(cleanLang)

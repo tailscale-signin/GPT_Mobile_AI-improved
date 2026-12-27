@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +55,7 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
     val hasVisual = data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "timeline", "distribution", "places")
-    var visual by rememberSaveable(data) { mutableStateOf(hasVisual && data.type != "table") }
+    var visual by rememberSaveable(original) { mutableStateOf(hasVisual && data.type != "table") }
     val indices = remember(data, column, descending) { data.orderedIndices(column, descending) }
     val interactive = visual &&
         (data.supportsSeriesChart || data.supportsBarChart) &&
@@ -109,7 +110,9 @@ internal fun AnswerDatasetCard(original: AnswerDataset) {
             } else if (visual && data.supportsStatisticalChart) {
                 StatisticalAnswerChart(data)
             } else if (interactive) {
-                InteractiveAnswerChart(data, saveLabels)
+                // Two answers can have the same rows but different measures. Local label edits
+                // keep the original identity, while a replacement chart starts in Overview.
+                key(labelKey) { InteractiveAnswerChart(data, saveLabels) }
             } else if (visual) {
                 AnswerBars(data, indices.take(limit))
             } else {

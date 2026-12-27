@@ -636,7 +636,13 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SubmissionCaptureOwnershipTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAppDiagnosticProjectionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DebugCoveragePanelTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetainedLogShareTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetainedLogShareTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChartTransforms.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedDocumentVisuals.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ChartTransformsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistantResponsePresentationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedDocumentVisualsTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

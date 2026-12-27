@@ -101,13 +101,7 @@ class AnswerChartRouteTest {
 
     @Test fun gatewayReassemblesTheFenceBeforeTheLongAnswerIsPaged() = runBlocking {
         val body = "Intro\n\n" + chart(42) + "\n\n" + "Details. ".repeat(500)
-        val chunks = body.chunked(43)
-        val digest = researchHash(body)
-        val parts = chunks.mapIndexed { index, text ->
-            GatewayMessagePartRecord("room", "logical", 1, index, chunks.size, "part-$index", "turn", "assistant", "message", text, "completed", null, null, digest, 1.0)
-        }
-        val assembled = GatewayLogicalMessageAssembler.assemble(parts.first()) { offset -> parts.drop(offset).take(8) }
-        val answer = requireNotNull(assembled.content)
+        val answer = assembleGatewayAnswer(body)
         assertEquals(body, answer)
         assertTrue(requiresPagedAssistantResponse(answer.length))
         val pages = inlineAssistantFrames(answer).map { answer.substring(it.start, it.end) }
@@ -128,4 +122,14 @@ class AnswerChartRouteTest {
         assertEquals(transcript, terminal.text)
         assertChart(prepareAssistantDisplay(transcript, combined = false).response, 42)
     }
+}
+
+internal suspend fun assembleGatewayAnswer(body: String): String {
+    val chunks = body.chunked(43)
+    val digest = researchHash(body)
+    val parts = chunks.mapIndexed { index, text ->
+        GatewayMessagePartRecord("room", "logical", 1, index, chunks.size, "part-$index", "turn", "assistant", "message", text, "completed", null, null, digest, 1.0)
+    }
+    val assembled = GatewayLogicalMessageAssembler.assemble(parts.first()) { offset -> parts.drop(offset).take(8) }
+    return requireNotNull(assembled.content)
 }

@@ -227,12 +227,7 @@ fun ChatScreen(
     onNewResearch: (() -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
-    val chartDraft: (String) -> Unit = { prompt ->
-        chatViewModel.question.edit {
-            if (length in 1..7997) append("\n\n")
-            if (length < 8000) append(prompt.take(8000 - length))
-        }
-    }
+    val chartDraft: (String) -> Unit = chatViewModel.question::appendChartQuestion
     // An unknown setting counts as private until the conversation has loaded.
     val privateChat by remember(chatViewModel) {
         chatViewModel.chatRoom.map { it.privacyModeLocked || it.privacyModeEnabled }.distinctUntilChanged()

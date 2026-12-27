@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "f92dcd4c9701defbae0c3e4575baba4a27f58f05b5f8d89661a2d8478fa75ecd"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "332c5bbfb5bc789ea22a54c508975e6ea6883a94dd0bb471b0130305f2e0eee1"
-    val fileCount: Int = 4441
-    val lineCount: Int = 782057
+    val sourceDigest: String = "ad812fc1183d441567a47b2efc42bccc248b621124eeb35b50e42af6f98eeec9"
+    val fileCount: Int = 4442
+    val lineCount: Int = 782212
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,14 +46,14 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 70, 9030),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 842, 153294),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 843, 153446),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 213, 8409),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 390, 77342),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 145, 34857),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 85, 12130),
-        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 66, 6761),
+        AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 66, 6764),
         AppAuditSourceArea("local_inference", "Local inference and admission", 122, 15527),
         AppAuditSourceArea("gateway_client", "Android gateway client", 59, 10663),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14606),

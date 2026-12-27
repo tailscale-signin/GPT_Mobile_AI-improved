@@ -258,6 +258,7 @@ fun OpponentChatBubble(
     previewEvents: List<ToolEvent> = toolEvents,
     responseIcon: (@Composable () -> Unit)? = null,
     githubTask: String? = null,
+    githubStepNotices: Boolean = githubTask != null,
     githubChoicePreview: @Composable () -> Unit = {},
     hasGitHubChoices: Boolean = false,
     awaitingGitHubDelivery: Boolean = false,
@@ -517,7 +518,7 @@ fun OpponentChatBubble(
                         wait = LocalPreviewWait.current ?: PreviewTaskProjector.wait(agentRun?.status, LocalTaskWaitKind.current),
                         privateValues = privacyProtectedValues,
                         privateChat = LocalPrivateChat.current,
-                        stepNotices = githubTask != null
+                        stepNotices = githubStepNotices
                     )
                     ChatReplyPresentation(
                         identity = previewIdentity ?: contentIdentity,

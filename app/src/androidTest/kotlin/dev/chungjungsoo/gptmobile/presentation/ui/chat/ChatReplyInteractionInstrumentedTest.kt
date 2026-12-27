@@ -1,0 +1,212 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.chat
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
+import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class ChatReplyInteractionInstrumentedTest {
+    // Keep the test clock at normal speed even when emulator animations are disabled.
+    @get:Rule val compose = createComposeRule(
+        effectContext = object : MotionDurationScale {
+            override val scaleFactor = 1f
+        }
+    )
+
+    private var delivered by mutableStateOf(false)
+
+    private fun showReply(reducedMotion: Boolean = false) {
+        val started = System.currentTimeMillis() / 1000L - 8L
+        val checked = PreviewTaskGroup(
+            "check", "run", "Checked results", null, PreviewOperation.THINKING, null, PreviewTaskState.COMPLETED, emptyList(),
+            summary = PreviewSummary("summary", "check", "All checks passed.", emptyList(), "public")
+        )
+        val thinking = PreviewTaskGroup(
+            "think", "run", "Thinking", "Thinking", PreviewOperation.THINKING, PreviewOperation.THINKING, PreviewTaskState.ACTIVE, emptyList(), live = true
+        )
+        // A delivered reply can retain the last live projection as its history.
+        val feed = PreviewTaskFeed(listOf(checked, thinking))
+        val reading = ReadingComfortSettings(reduceDecorativeEffects = reducedMotion)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color.Cyan, background = Color.Black)) {
+                CompositionLocalProvider(LocalReadingComfort provides reading) {
+                    Surface(color = Color.Black) {
+                        ResponseActionHost("run", emptyList(), null, allowHighlight = false, timestamp = "12:00", reserveToolbar = true) {
+                            Column {
+                                ChatReplyPresentation(
+                                    identity = "run",
+                                    input = PreviewTaskInput(
+                                        "run",
+                                        emptyList(),
+                                        emptyList(),
+                                        runStatus = if (delivered) AgentRunStatus.COMPLETED else AgentRunStatus.RUNNING,
+                                        active = !delivered,
+                                        answerVisible = delivered
+                                    ),
+                                    combined = feed,
+                                    events = emptyList(),
+                                    timing = GenerationTiming(started, if (delivered) started + 8L else null),
+                                    delivered = delivered,
+                                    pending = !delivered,
+                                    running = !delivered,
+                                    animate = true,
+                                    hasError = false,
+                                    showOutcome = false,
+                                    diagnostics = false,
+                                    debugExpanded = false,
+                                    onDebugChange = { error("Unexpected diagnostics") },
+                                    icon = { Box(Modifier.size(40.dp).testTag("reply_icon")) }
+                                ) {
+                                    if (delivered) Text("Final answer", Modifier.testTag("answer"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun node(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+    private fun bounds(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot
+    private fun tap(tag: String) = node(tag).performTouchInput { click() }
+
+    private fun advance(millis: Long) {
+        // Let the host lay out newly visible nodes before the next animation frame.
+        val until = compose.mainClock.currentTime + millis
+        while (compose.mainClock.currentTime < until) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+    }
+
+    private fun pixels(tag: String, index: Int = 0): IntArray {
+        val image = compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].captureToImage()
+        return IntArray(image.width * image.height).also { image.readPixels(it) }
+    }
+
+    // The glyphs are drawn on black. Allow for font antialiasing at different densities.
+    private fun assertInk(pixels: IntArray, expected: Color) {
+        val brightest = Color(pixels.maxBy { Color(it).green })
+        assertEquals("Red", expected.red, brightest.red, .06f)
+        assertEquals("Green", expected.green, brightest.green, .06f)
+        assertEquals("Blue", expected.blue, brightest.blue, .06f)
+    }
+
+    @Test fun onlyActiveTextMovesAndSummaryTapDoesNotToggleActions() {
+        showReply()
+        advance(400)
+        val lines = compose.onAllNodesWithTag("preview_task_text", useUnmergedTree = true)
+        lines[0].assertTextEquals("Checked results")
+        lines[1].assertTextEquals("Thinking")
+        val settled = pixels("preview_task_text")
+        val active = pixels("preview_task_text", 1)
+        val summary = pixels("preview_task_summary")
+        assertInk(settled, Color(0xFFA6A6A6))
+        assertTrue(active.any { Color(it).let { ink -> ink.green > .9f && ink.blue > .9f && ink.red < .2f } })
+        assertInk(summary, Color.White)
+        advance(700)
+        assertArrayEquals(settled, pixels("preview_task_text"))
+        assertArrayEquals(summary, pixels("preview_task_summary"))
+        assertFalse(active.contentEquals(pixels("preview_task_text", 1)))
+        node("response_elapsed").assertDoesNotExist()
+        tap("preview_task_summary")
+        advance(1_100)
+        node("response_elapsed").assertIsDisplayed()
+        node("response_time").assertDoesNotExist()
+        tap("preview_task_summary")
+        advance(1_100)
+        node("response_elapsed").assertDoesNotExist()
+        compose.runOnIdle { delivered = true }
+        advance(1_100)
+        node("preview_task_feed").assertDoesNotExist()
+        node("answer").assertIsDisplayed()
+    }
+
+    @Test fun answerTapRaisesAndReversesTheDurationWithoutMovingTheReply() {
+        delivered = true
+        showReply()
+        val answer = bounds("answer")
+        node("response_elapsed").assertDoesNotExist()
+        tap("answer")
+        advance(500)
+        val rising = bounds("response_elapsed")
+        advance(560)
+        val shown = bounds("response_elapsed")
+        node("response_elapsed").assertTextEquals("Worked for 8s").assertIsDisplayed()
+        assertTrue(rising.top > shown.top)
+        assertTrue(shown.bottom <= bounds("reply_icon").top)
+        assertInk(pixels("response_elapsed"), Color(0f, .4f, .4f))
+        assertEquals(answer, bounds("answer"))
+        tap("answer")
+        advance(500)
+        assertTrue(bounds("response_elapsed").top > shown.top)
+        advance(560)
+        node("response_elapsed").assertDoesNotExist()
+        assertEquals(answer, bounds("answer"))
+    }
+
+    @Test fun reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration() {
+        showReply(reducedMotion = true)
+        advance(80)
+        val active = pixels("preview_task_text", 1)
+        advance(700)
+        assertArrayEquals(active, pixels("preview_task_text", 1))
+        compose.runOnIdle { delivered = true }
+        advance(80)
+        node("preview_task_feed").assertDoesNotExist()
+        node("response_elapsed").assertDoesNotExist()
+        tap("answer")
+        advance(80)
+        node("response_elapsed").assertTextEquals("Worked for 8s").assertIsDisplayed()
+        tap("reply_preview_toggle")
+        advance(80)
+        node("preview_dots").assertDoesNotExist()
+        node("preview_active_icon").assertDoesNotExist()
+        assertInk(pixels("preview_task_summary"), Color.White)
+        tap("preview_task_summary")
+        advance(80)
+        node("response_elapsed").assertDoesNotExist()
+        node("response_time").assertIsDisplayed()
+        tap("answer")
+        advance(80)
+        node("response_elapsed").assertTextEquals("Worked for 8s").assertIsDisplayed()
+        node("preview_task_summary").assertIsDisplayed()
+    }
+}

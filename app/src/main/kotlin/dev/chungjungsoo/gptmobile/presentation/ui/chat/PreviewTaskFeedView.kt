@@ -56,6 +56,23 @@ internal fun PreviewTaskFeedView(input: PreviewTaskInput, animate: Boolean, modi
     PreviewTaskGroups(feed.groups, input.toolEvents, animate, modifier, feed.opening)
 }
 
+/** Only a wait observed on the selected run may take the place of a live worker. */
+@Composable
+internal fun CombinedWaitPreview(wait: PreviewWait, observed: Boolean, otherLive: Boolean, animate: Boolean) {
+    val active = observed && !otherLive
+    var visible by remember { mutableStateOf(true) }
+    val motion = active && animate && visible && rememberPreviewMotionAllowed()
+    PreviewTaskRow(
+        wait.text,
+        wait.operation,
+        live = active,
+        clock = rememberPreviewClock(live = active, visible = visible, motion = motion),
+        modifier = Modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty },
+        identity = "combined-wait",
+        motion = motion
+    )
+}
+
 @Composable
 internal fun PreviewTaskGroups(
     groups: List<PreviewTaskGroup>,

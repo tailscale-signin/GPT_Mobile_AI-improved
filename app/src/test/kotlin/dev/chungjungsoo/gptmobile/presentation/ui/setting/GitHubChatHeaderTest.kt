@@ -99,6 +99,82 @@ class GitHubChatHeaderTest {
         compose.runOnIdle { assertFalse(active.expanded) }
     }
 
+    @Test fun startupHandsOffToACollapsedGitHubChatAndResetsOnBranchOrRoomChange() {
+        var startup by mutableStateOf(true)
+        var workspace by mutableStateOf<String?>("owner/repo/main")
+        var room by mutableStateOf(7)
+        lateinit var identity: Any
+        var inset = 0.dp
+        var height = 0.dp
+        compose.setContent {
+            val state = rememberStandaloneGitHubHeader(true, startup, workspace, room)
+            GitHubAwareChatScaffold(
+                standalone = state,
+                modifier = Modifier.fillMaxSize(),
+                snackbarHost = {},
+                topBar = {
+                    Box(Modifier.fillMaxWidth().height(80.dp).testTag("toolbar")) {
+                        if (state != null) GitHubHeaderToggle(state, onClick = state::toggle)
+                    }
+                }
+            ) { padding ->
+                val current = remember { Any() }
+                val corner = LocalGitHubChatCornerInset.current
+                val top = padding.calculateTopPadding()
+                SideEffect {
+                    identity = current
+                    inset = corner
+                    height = top
+                }
+            }
+        }
+        compose.onNodeWithTag("toolbar").assertIsDisplayed()
+        compose.onNodeWithTag("github_chat_header_toggle").assertDoesNotExist()
+        val original = compose.runOnIdle {
+            startup = false
+            identity
+        }
+        compose.onNodeWithTag("toolbar").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(0.dp, height)
+            assertEquals(48.dp, inset)
+        }
+        compose.onNodeWithContentDescription("Expand GitHub workspace header").performClick()
+        compose.onNodeWithTag("toolbar").assertIsDisplayed()
+        compose.runOnIdle {
+            assertSame(original, identity)
+            assertEquals(80.dp, height)
+            assertEquals(0.dp, inset)
+            workspace = "owner/repo/feature"
+        }
+        compose.onNodeWithTag("toolbar").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Expand GitHub workspace header").performClick()
+        compose.runOnIdle { room = 8 }
+        compose.onNodeWithTag("toolbar").assertDoesNotExist()
+        compose.runOnIdle { workspace = null }
+        compose.onNodeWithTag("toolbar").assertIsDisplayed()
+        compose.onNodeWithTag("github_chat_header_toggle").assertDoesNotExist()
+    }
+
+    @Test fun embeddedTranscriptKeepsTheWorkspaceToggleAndItsCornerClearance() {
+        var inset = 0.dp
+        compose.setContent {
+            val outer = remember { GitHubHeaderState() }
+            GitHubChatFrame(Modifier.fillMaxSize(), outer, !outer.expanded) {
+                val state = rememberStandaloneGitHubHeader(false, false, "repo", 12)
+                GitHubAwareChatScaffold(state, Modifier.fillMaxSize(), {}, {}) {
+                    val corner = LocalGitHubChatCornerInset.current
+                    SideEffect { inset = corner }
+                }
+            }
+        }
+        compose.onNodeWithTag("github_chat_header_toggle").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(48.dp, inset) }
+        compose.onNodeWithTag("github_chat_header_toggle").performClick()
+        compose.onNodeWithTag("github_chat_header_toggle").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0.dp, inset) }
+    }
+
     @Test fun expandedOverlayOnlyConsumesTheTopInset() {
         val system = PaddingValues(start = 18.dp, top = 24.dp, end = 32.dp, bottom = 12.dp)
         lateinit var expanded: PaddingValues

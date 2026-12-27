@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
-/** Only the collapsed, embedded GitHub chat has a floating control at the end. */
+/** Only a collapsed GitHub chat has a floating control at the end. */
 internal val LocalGitHubChatCornerInset = compositionLocalOf { 0.dp }
 
 /** Keep the measured prompt width stable. Only the prompt passing the toggle moves aside.

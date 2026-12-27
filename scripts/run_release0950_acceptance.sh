@@ -197,6 +197,7 @@ for navigation_scale in animator_duration_scale window_animation_scale transitio
 done
 navigation_motion_status=125
 github_prompt_motion_status=125
+chat_reply_interaction_status=125
 highlight_isolation_status=125
 chat_bottom_scroll_status=125
 if [ "$navigation_setup_status" -eq 0 ]; then
@@ -204,6 +205,8 @@ if [ "$navigation_setup_status" -eq 0 ]; then
   navigation_motion_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/github-prompt-motion-instrumentation.txt"
   github_prompt_motion_status=${PIPESTATUS[0]}
+  timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-reply-interaction-instrumentation.txt"
+  chat_reply_interaction_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.HighlightIsolationInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/highlight-isolation-instrumentation.txt"
   highlight_isolation_status=${PIPESTATUS[0]}
   timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatBottomAutoScrollerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/chat-bottom-scroll-instrumentation.txt"
@@ -289,6 +292,7 @@ if [ "$github_bound_transport_status" -ne 0 ]; then exit "$github_bound_transpor
 if [ "$settings_home_status" -ne 0 ]; then exit "$settings_home_status"; fi
 if [ "$navigation_motion_status" -ne 0 ]; then exit "$navigation_motion_status"; fi
 if [ "$github_prompt_motion_status" -ne 0 ]; then exit "$github_prompt_motion_status"; fi
+if [ "$chat_reply_interaction_status" -ne 0 ]; then exit "$chat_reply_interaction_status"; fi
 if [ "$chat_bottom_scroll_status" -ne 0 ]; then exit "$chat_bottom_scroll_status"; fi
 if [ "$settings_home_artifact_status" -ne 0 ]; then exit "$settings_home_artifact_status"; fi
 if [ "$conversation_glass_status" -ne 0 ]; then exit "$conversation_glass_status"; fi
@@ -549,6 +553,12 @@ for fixture in ('bound-read', 'owned-deletion'):
 for test in ('oneToFiveItemsAtCompactWidth', 'oneToFiveItemsAtWideWidth', 'oneToFiveItemsAtLargeFontAndRtl', 'homeScreenNamesItsDestinationEnforcesFiveAndAllowsZero'):
     check_instrumentation(folder / 'settings-home-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsHomeInstrumentedTest', test)
 check_instrumentation(folder / 'navigation-motion-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.navigation.NavigationMotionInstrumentedTest', 'backUsesFadeWithoutScalingAndCompletesOnThePreviousScreen')
+for test in (
+    'onlyActiveTextMovesAndSummaryTapDoesNotToggleActions',
+    'answerTapRaisesAndReversesTheDurationWithoutMovingTheReply',
+    'reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration',
+):
+    check_instrumentation(folder / 'chat-reply-interaction-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest', test)
 check_instrumentation(folder / 'github-prompt-motion-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest', 'promptMovesOverOneAndHalfSecondsWithoutAnImmediateJump')
 check_instrumentation(folder / 'github-prompt-motion-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.GitHubPromptMotionInstrumentedTest', 'reattachmentWaitsForTheUserScrollAndRechecksAnchorIntent')
 for test in ('openingExistingChat_overridesOldPositionAndShowsTrueBottomOfLongResponse', 'openingUnreadResponse_centersItsBeginningBetweenHeaderAndComposer', 'growingContentWhileFollowing_keepsTheTrueBottomVisible', 'bottomButton_reenablesFollowingForLateContentGrowth'):

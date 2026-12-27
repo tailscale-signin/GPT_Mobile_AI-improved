@@ -75,7 +75,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -182,6 +181,8 @@ import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubAwareChatScaffold
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.rememberStandaloneGitHubHeader
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioCard
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
 import dev.chungjungsoo.gptmobile.studio.privateStudio
@@ -599,7 +600,9 @@ private fun ChatScreenContent(
     var promptAnchorRevision by remember(chatRoom.id) { mutableIntStateOf(0) }
     val promptDensity = LocalDensity.current
     val stableWindowHeight = rememberChatWindowHeight()
-    var chatHeaderExpanded by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
+    val standaloneHeader = rememberStandaloneGitHubHeader(showTopBar, startup.visible, githubDecisionScope, chatRoom.id)
+    var regularHeaderExpanded by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
+    val chatHeaderExpanded = standaloneHeader?.expanded ?: regularHeaderExpanded
     val chatHeaderExpansion by animateFloatAsState(
         targetValue = if (chatHeaderExpanded) 1f else 0f,
         animationSpec = tween(280),
@@ -1130,12 +1133,13 @@ private fun ChatScreenContent(
         null
     }
 
-    Scaffold(
+    val stopInHeader = standaloneHeader?.expanded == true && entryPositioned
+    GitHubAwareChatScaffold(
+        standalone = standaloneHeader,
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHost) },
         modifier = Modifier.then(backFade.modifier).then(startup.rootModifier)
             .diagnosticFrameTiming("Chat")
             .then(completionGlow),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (researchLanding) {
                 ResearchTheme { ResearchLaunchBar(startup, chatViewModel::chooseStartupMode, onBackFromChat) { researchLibraryOpen = true } }
@@ -1147,7 +1151,7 @@ private fun ChatScreenContent(
                     profileMode = startup.selection.mode,
                     profileModifier = startup.toolbarProfileModifier,
                     onNewChat = onNewChat,
-                    startupWorkspace = chatToolConfig.github.takeIf { startup.destination },
+                    startupWorkspace = chatToolConfig.github.takeIf { standaloneHeader != null },
                     onOpenWorkspace = {
                         if (chatRoom.id > 0) chatViewModel.leaveConversation { onOpenConversation(chatRoom.id, false) }
                     },
@@ -1172,9 +1176,15 @@ private fun ChatScreenContent(
                     onOutlineClick = { showOutline = true },
                     onStatisticsClick = { showStatistics = true },
                     expanded = chatHeaderExpanded,
-                    onExpandedChange = { chatHeaderExpanded = it },
+                    onExpandedChange = {
+                        if (standaloneHeader == null) {
+                            regularHeaderExpanded = it
+                        } else if (standaloneHeader.expanded != it) {
+                            standaloneHeader.toggle()
+                        }
+                    },
                     progress = {
-                        if (githubPromptMode && !isIdle && entryPositioned) {
+                        if (stopInHeader && !isIdle) {
                             val latestRow by remember(newestPromptKey, chatViewModel) { chatViewModel.observeTurnMessages(groupedMessages.userMessages.lastOrNull()?.id ?: 0) }
                                 .collectAsStateWithLifecycle(emptyList())
                             val latestReply = latestRow.lastOrNull()
@@ -2015,7 +2025,7 @@ private fun ChatScreenContent(
                             onFileSelected = chatViewModel::importChatFile,
                             onFileRemoved = { filePath -> chatViewModel.removeSelectedFile(filePath) },
                             onFileRetry = chatViewModel::retrySelectedFile,
-                            stopInProgress = showTopBar && githubPromptMode && entryPositioned,
+                            stopInProgress = stopInHeader,
                             onCancelButtonClick = ::stopGeneration,
                             onComposerFocusChanged = { focused ->
                                 if (focused) voiceControls?.pauseCapture?.invoke()
@@ -2186,7 +2196,7 @@ private fun ChatScreenContent(
 
         ChatEditingOverlays(chatViewModel, messageEditSession, isSelectTextSheetOpen)
     }
-    ChatStartupFlight(startup)
+    if (standaloneHeader?.expanded != false) ChatStartupFlight(startup)
 }
 
 /** Keep per-turn lookups out of the hot transcript method and skip the response index for ordinary chats. */
@@ -3277,7 +3287,7 @@ internal fun ChatMessagePair(
     } else {
         null
     }
-    val gitHubChat = githubTask != null || currentResearchTools().github != null
+    val gitHubChat = githubTask != null || designWorkspace != null
     val commitDecision = remember(gitHubChat, message.content, nativeDecisions) { if (gitHubChat) gitHubCommitDecisionBubble(message.content, nativeDecisions) else null }
     val visiblePrompt = remember(gitHubChat, message.content) {
         if (gitHubChat && message.content.startsWith("GitHub workspace: ")) {
@@ -3482,17 +3492,11 @@ internal fun ChatMessagePair(
                     null
                 }
                 if (previewWait != null && combinedPreviewVisible) {
-                    // A running profile or the combined answer already owns the active text effect.
-                    val activeWait = combinedPreview?.first?.live != true
-                    val waitMotion = activeWait && debugSettings.responseAnimation && rememberPreviewMotionAllowed()
-                    PreviewTaskRow(
-                        previewWait.text,
-                        previewWait.operation,
-                        live = true,
-                        clock = rememberPreviewClock(live = activeWait, visible = true, motion = waitMotion),
-                        identity = "combined-wait",
-                        motion = waitMotion,
-                        active = activeWait
+                    CombinedWaitPreview(
+                        wait = previewWait,
+                        observed = selectedRunId?.let(activeAgentRuns::containsKey) == true,
+                        otherLive = combinedPreview?.first?.live == true,
+                        animate = debugSettings.responseAnimation
                     )
                 }
                 val featured = if (sourceProgress != null && !isResponseLoading) {
@@ -3576,6 +3580,8 @@ internal fun ChatMessagePair(
                         },
                         previewEvents = combinedPreview?.second ?: toolEvents,
                         githubTask = githubTask,
+                        // Standalone GitHub shares workspace progress without taking over delivery.
+                        githubStepNotices = gitHubChat && !hasCombinedTabs,
                         awaitingGitHubDelivery = awaitingGitHubDelivery,
                         recoveryPanelVisible = recoveryPanelVisible || generatedWait || waitingForProvider,
                         generatedStatus = generatedWait,
@@ -4003,7 +4009,8 @@ internal fun ChatTopBar(
                         }
                     }
                     IconButton(onClick = {
-                        if (!isDropDownMenuExpanded) onExpandedChange(false)
+                        // A collapsed GitHub bar would also remove the menu anchor.
+                        if (!isDropDownMenuExpanded && startupWorkspace == null) onExpandedChange(false)
                         isDropDownMenuExpanded = !isDropDownMenuExpanded
                     }, enabled = revealProgress >= 1f, modifier = Modifier.testTag("chat_options")) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = MaterialTheme.colorScheme.primary)

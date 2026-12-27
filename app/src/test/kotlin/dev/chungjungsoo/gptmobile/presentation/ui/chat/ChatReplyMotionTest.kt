@@ -31,6 +31,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.data.preview.PreviewWait
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -244,6 +245,25 @@ class ChatReplyMotionTest {
         compose.onNodeWithTag("reply_preview_toggle").performClick()
         compose.onNodeWithTag("answer").performTouchInput { click() }
         compose.onNodeWithTag("response_time").assertDoesNotExist()
+    }
+
+    @Test fun savedCombinedWaitOnlyLooksLiveWhileItsOwnRunIsObservedAndNoWorkerIsActive() {
+        var observed by mutableStateOf(false)
+        var worker by mutableStateOf(false)
+        val wait = PreviewWait("Waiting for provider", PreviewOperation.PROVIDER_WAIT)
+        compose.setContent { MaterialTheme { CombinedWaitPreview(wait, observed, worker, animate = false) } }
+        val dots = compose.onNodeWithTag("preview_dots", useUnmergedTree = true)
+        compose.onNodeWithText(wait.text).assertIsDisplayed()
+        dots.assertDoesNotExist()
+        compose.runOnIdle { observed = true }
+        dots.assertIsDisplayed()
+        compose.runOnIdle { worker = true }
+        dots.assertDoesNotExist()
+        compose.runOnIdle { worker = false }
+        dots.assertIsDisplayed()
+        compose.runOnIdle { observed = false }
+        dots.assertDoesNotExist()
+        compose.onNodeWithText(wait.text).assertIsDisplayed()
     }
 
     @Test fun retainedStepsLoseTheirLiveIndicatorsWhileWaitingForDelivery() {

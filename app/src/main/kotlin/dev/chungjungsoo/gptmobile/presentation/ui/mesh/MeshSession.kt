@@ -500,8 +500,12 @@ internal class MeshSession(
     fun canExport(row: MeshRecord): Boolean = !privateMode &&
         (if (visible) detail == row.id else row.roomId > 0 && row.engine?.tripo == true && inlineModel == row.id) &&
         records.value.any {
-            it.id == row.id && it.roomId == row.roomId && it.roomCreated == row.roomCreated &&
-                it.phase == "done" && it.file.isNotEmpty() && it.file == row.file
+            it.id == row.id &&
+                it.roomId == row.roomId &&
+                it.roomCreated == row.roomCreated &&
+                it.phase == "done" &&
+                it.file.isNotEmpty() &&
+                it.file == row.file
         }
 
     fun export(row: MeshRecord, destination: Uri) = action {

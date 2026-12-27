@@ -43,9 +43,9 @@ internal data class MeshDraft(
         if (index !in photos.indices) return this
         val next = photos.filterIndexed { i, _ -> i != index }
         // Removing the front promotes the next image. Preserve all other assignments.
-        val order = if (next.isEmpty()) meshViews else viewOrder.toMutableList().apply {
-            add(removeAt(maxOf(1, index)))
-        }
+        if (next.isEmpty()) return copy(photos = next, viewOrder = meshViews)
+        val order = viewOrder.toMutableList()
+        order.add(order.removeAt(maxOf(1, index)))
         return copy(photos = next, viewOrder = order)
     }
 

@@ -58,7 +58,13 @@ internal fun TripoPlan(form: MeshDraft, editable: Boolean, update: (MeshOptions)
                 Text("GLB   /   $TRIPO_CREDITS CREDITS", color = colors.primary, style = MaterialTheme.typography.labelMedium)
                 Text(mode, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
             }
-            MeshDetailGlyph(if (form.options.faces >= 100000) 3 else if (form.options.faces >= 20000) 2 else 1, Modifier.size(64.dp))
+            val level = when {
+                form.options.faces >= 100000 -> 3
+                form.options.faces >= 20000 -> 2
+                form.options.faces >= 10000 -> 1
+                else -> 0
+            }
+            MeshDetailGlyph(level, Modifier.size(64.dp))
         }
         Text(
             when (count) {

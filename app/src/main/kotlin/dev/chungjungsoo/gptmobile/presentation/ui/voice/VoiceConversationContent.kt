@@ -153,7 +153,8 @@ internal data class VoiceConversationUiState(
     val bilingualTranslation: Boolean = true,
     val portugueseSetupRequired: Boolean = false,
     val responseAnimation: Boolean = true,
-    val replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val replyEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    val clarification: VoiceClarification? = null
 )
 
 internal class VoiceConversationActions(
@@ -216,22 +217,20 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
                     val firstSourceLine = with(density) { typography.labelMedium.lineHeight.toDp() + typography.bodyLarge.lineHeight.toDp() } + 8.dp
                     val sourceHeight = maxOf(maxHeight * .30f, firstSourceLine.coerceAtMost(maxHeight))
                     val replyHeight = maxHeight * .48f
+                    val questionHeight = (maxHeight * .8f).coerceAtMost(480.dp)
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode && state.bilingualTranslation }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
                         VoiceConversationStatus(state, actions, compact, Modifier.weight(1f).fillMaxWidth())
-                        if (state.translationMode || state.textOnlyReply) {
-                            VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
-                        }
-                        if (!state.translationMode &&
-                            state.quickReplies &&
-                            state.session.followUpsReady &&
-                            state.session.replyComplete &&
-                            !state.session.hasDraft &&
-                            !state.session.awaitingReply &&
-                            (state.session.phase == VoicePhase.PAUSED || state.session.transcript.isBlank()) &&
-                            state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING)
-                        ) {
-                            VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp, state.replyEffort)
+                        val allowReplies = !state.translationMode && !state.waitingApproval && state.session.canOfferFollowUp()
+                        if (allowReplies && state.clarification != null) {
+                            VoiceClarificationPanel(state.clarification, state.session, questionHeight)
+                        } else {
+                            if (state.translationMode || state.textOnlyReply) {
+                                VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
+                            }
+                            if (allowReplies && state.quickReplies) {
+                                VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp, state.replyEffort)
+                            }
                         }
                         state.replyAvailabilityNotice?.let {
                             Text(it, Modifier.widthIn(max = 560.dp).testTag("voice_reply_availability"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
@@ -406,7 +405,7 @@ private fun VoiceConversationStatus(state: VoiceConversationUiState, actions: Vo
         }
         val content: @Composable () -> Unit = {
             val showingInput = state.session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) || state.session.hasDraft
-            if (!state.translationMode && (showingInput || state.captions && !state.textOnlyReply)) {
+            if (!state.translationMode && state.clarification == null && (showingInput || state.captions && !state.textOnlyReply)) {
                 VoiceLiveCaptions(state.session, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth(), state.captionCursor)
             }
             VoiceConversationSetup(state, actions)

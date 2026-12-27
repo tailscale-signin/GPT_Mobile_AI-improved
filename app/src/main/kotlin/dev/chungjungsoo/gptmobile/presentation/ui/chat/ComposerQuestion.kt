@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
+import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.model.ClarificationAnswer
@@ -24,15 +26,21 @@ internal class DraftQuestion(
     val chatId: Int,
     val draft: String,
     val preference: DraftClarification,
+    val voice: Boolean = false,
+    val beforeResearchReview: Boolean = false,
     val stillCurrent: () -> Boolean
-) : ComposerPrompt
+) : ComposerPrompt {
+    // Owned only by this draft. A private response is never serialized into the activity state.
+    val input = ClarificationInput()
+}
 
 internal class ReplyQuestion(
     val user: MessageV2,
     val answer: MessageV2,
     val prompt: ChatClarification,
     private val expanded: MutableState<Boolean>,
-    val input: ClarificationInput = ClarificationInput()
+    val input: ClarificationInput = ClarificationInput(),
+    val voice: Boolean = false
 ) : ComposerPrompt {
     var open by expanded
 }
@@ -60,6 +68,21 @@ internal fun ChatClarification.answerText(indices: List<Int>, custom: String = "
     return lead + selection
 }
 
+internal fun ChatRoomV2.ephemeralQuestions(): Boolean = isTemporary || privacyModeLocked || privacyModeEnabled
+
+/** Re-evaluate the route at display and at dispatch. Only the synthesis can address the whole team. */
+internal fun ChatRoomV2.acceptsClarification(
+    answer: MessageV2?,
+    active: Collection<String>,
+    disabled: Set<String>,
+    next: String?
+): Boolean {
+    val profile = answer?.platformType ?: return false
+    if (answer.chatId != id || active.none { it !in disabled }) return false
+    if (conversationMode == ConversationMode.COMBINED) return answer.isCombinedSynthesis()
+    return !answer.isCombinedSynthesis() && profile in active && profile !in disabled && (next == null || next == profile)
+}
+
 internal fun clarificationSource(
     user: MessageV2?,
     replies: List<MessageV2>,
@@ -71,6 +94,7 @@ internal fun clarificationSource(
     val answer = (if (combined) replies.singleOrNull { it.isCombinedSynthesis() } else replies.getOrNull(tab)) ?: return null
     if (user.platformType != null ||
         user.id <= 0 ||
+        user.timeline.any { it.voiceResponsePolicy?.translationOnly == true } ||
         answer.id <= 0 ||
         answer.chatId != user.chatId ||
         answer.platformType == null ||
@@ -78,7 +102,13 @@ internal fun clarificationSource(
         answer.content.length !in 10..4300 ||
         answer.attachments.isNotEmpty() ||
         answer.combinedManifest != null ||
-        answer.timeline.any { it.runError != null || it.profileFailure != null || it.taskVerificationFailure != null || it.privacyProtection != null } ||
+        answer.timeline.any {
+            it.runError != null ||
+                it.profileFailure != null ||
+                it.taskVerificationFailure != null ||
+                it.privacyProtection != null ||
+                it.voiceResponsePolicy?.translationOnly == true
+        } ||
         answer.linkedMessageId != user.id &&
         (answer.linkedMessageId != 0 || answer.currentRunId == null)
     ) {
@@ -94,21 +124,33 @@ internal fun clarificationSource(
     return answer
 }
 
+/** Use only visible, complete answer text. Combined recovery excerpts must never supply choices. */
+internal fun actionableClarification(text: String, combined: Boolean = false): ChatClarification? {
+    val visible = if (combined) combinedVisibleAnswer(text, debugMode = false) else text
+    return parseChatClarification(ConversationSubject.withoutMetadata(visible))?.takeIf { prompt ->
+        prompt.options.all { ChatResponseActionParser.answerRequest(it.label) == it.label }
+    }
+}
+
 @Composable
-internal fun rememberReplyQuestion(user: MessageV2?, answer: MessageV2?, visible: Boolean): ReplyQuestion? {
+internal fun rememberReplyQuestion(
+    user: MessageV2?,
+    answer: MessageV2?,
+    visible: Boolean,
+    voice: Boolean = false,
+    ephemeral: Boolean = false
+): ReplyQuestion? {
     if (answer == null || user == null) return null
-    return key(user.chatId, user.id, answer.id, answer.currentRunId, answer.platformType, answer.content.hashCode()) {
+    return key(user.chatId, user.id, answer.id, answer.currentRunId, answer.ownershipFence, answer.platformType, answer.content.hashCode(), voice, ephemeral) {
         var parsed by remember(answer.content) { mutableStateOf<ChatClarification?>(null) }
         LaunchedEffect(answer.content) {
             parsed = withContext(Dispatchers.Default) {
-                parseChatClarification(ConversationSubject.withoutMetadata(answer.content))?.takeIf { prompt ->
-                    prompt.options.all { ChatResponseActionParser.answerRequest(it.label) == it.label }
-                }
+                actionableClarification(answer.content, answer.isCombinedSynthesis())
             }
         }
-        val expanded = rememberSaveable { mutableStateOf(true) }
-        val input = rememberClarificationInput(answer.content)
-        val offer = remember(user, answer, parsed) { parsed?.let { ReplyQuestion(user, answer, it, expanded, input) } }
+        val expanded = if (ephemeral) remember { mutableStateOf(true) } else rememberSaveable { mutableStateOf(true) }
+        val input = if (ephemeral) remember(answer.content) { ClarificationInput() } else rememberClarificationInput(answer.content)
+        val offer = remember(user, answer, parsed) { parsed?.let { ReplyQuestion(user, answer, it, expanded, input, voice) } }
         offer.takeIf { visible }
     }
 }

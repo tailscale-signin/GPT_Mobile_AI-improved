@@ -998,7 +998,8 @@ private fun ChatScreenContent(
         isLoaded &&
         !hasNewerHistory &&
         latestTurn?.chatId == chatRoom.id &&
-        voiceControls == null &&
+        (voiceControls == null || !chatViewModel.voiceReplyPolicy.translationOnly) &&
+        chatToolConfig.voiceResponsePolicy?.translationOnly != true &&
         !inspectingCombinedSource &&
         !awaitingGitHubTurn &&
         activeAgentRuns.values.none { it.chatId == chatRoom.id }
@@ -1016,6 +1017,8 @@ private fun ChatScreenContent(
     val replyQuestion = rememberReplyQuestion(
         latestTurn,
         questionSource,
+        voice = voiceControls != null,
+        ephemeral = chatRoom.ephemeralQuestions(),
         visible = entryPositioned &&
             !startup.visible &&
             canUseChat &&
@@ -1031,12 +1034,7 @@ private fun ChatScreenContent(
             freeToolConsent == null &&
             visibleGitHubDecisions.isEmpty() &&
             delegationRecoveryRequests.none { it.chatId == chatRoom.id } &&
-            (
-                combinedChat ||
-                    questionSource?.platformType in activePlatformUidSet &&
-                    questionSource?.platformType !in disabledPlatformUids &&
-                    (nextMessageProfileUid == null || nextMessageProfileUid == questionSource?.platformType)
-                )
+            chatRoom.acceptsClarification(questionSource, activePlatformUidSet, disabledPlatformUids, nextMessageProfileUid)
     )
     val deeperTarget = if (effortEnabled &&
         replyQuestion == null &&
@@ -1148,24 +1146,26 @@ private fun ChatScreenContent(
                 val draft = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection()
                 val options = draft.forResearchEditor(chatToolConfig.intelligenceEffort)
                 ResearchTheme {
-                    ResearchLauncher(
-                        model = chatViewModel,
-                        startup = startup,
-                        selection = options,
-                        features = featureSettings,
-                        profiles = appAllPlatforms,
-                        participants = if (startup.visible) startup.selection.profileUids else activePlatformUids,
-                        canSend = canUseChat && (!startup.visible || startup.canSubmit),
-                        gatewayBlocker = gatewayWriteBlocker,
-                        onMeshes = studios.onMeshes,
-                        meshPanel = studios.meshPanel,
-                        meshShortcut = studios.meshShortcut,
-                        privateMode = privateImages,
-                        onSubmit = ::reviewOrSend,
-                        onManageProfiles = onManageProfiles,
-                        onProfileSettings = onProfileSettings,
-                        modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())
-                    )
+                    ResearchQuestionHost(chatViewModel, chatRoom.id, featureSettings.responseAnimation, ::reviewOrSend) { beginReview ->
+                        ResearchLauncher(
+                            model = chatViewModel,
+                            startup = startup,
+                            selection = options,
+                            features = featureSettings,
+                            profiles = appAllPlatforms,
+                            participants = if (startup.visible) startup.selection.profileUids else activePlatformUids,
+                            canSend = canUseChat && (!startup.visible || startup.canSubmit),
+                            gatewayBlocker = gatewayWriteBlocker,
+                            onMeshes = studios.onMeshes,
+                            meshPanel = studios.meshPanel,
+                            meshShortcut = studios.meshShortcut,
+                            privateMode = privateImages,
+                            onSubmit = beginReview,
+                            onManageProfiles = onManageProfiles,
+                            onProfileSettings = onProfileSettings,
+                            modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())
+                        )
+                    }
                 }
                 return@GlassBackdropBox
             }
@@ -1837,6 +1837,7 @@ private fun ChatScreenContent(
                         chatId = chatRoom.id,
                         prompts = pendingPrompts,
                         replyQuestion = replyQuestion,
+                        pauseVoice = voiceControls?.pauseCapture,
                         progress = followUpProgress,
                         receiptFor = { if (githubPromptMode) gitHubCommitDecisionBubble(it.text, nativeDecisions) else null },
                         expanded = queueOpen,

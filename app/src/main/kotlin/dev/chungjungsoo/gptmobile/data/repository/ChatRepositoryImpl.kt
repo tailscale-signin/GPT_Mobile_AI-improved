@@ -110,6 +110,7 @@ import dev.chungjungsoo.gptmobile.data.localmodel.resolveLocalModelSelection
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.ClarificationAnswer
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
@@ -5126,19 +5127,18 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             dev.chungjungsoo.gptmobile.data.agent.UiDemoGeneration.instruction(requestedTask, promptContextTokens, initialContextTurns)
         }
-        // Only ordinary prose can carry an optional question section. Compact writers,
-        // contributor handoffs, reports and spoken answers can still use local ranking.
-        val optionalProse = demoGuidance.isEmpty() &&
+        val ordinaryTurn = demoGuidance.isEmpty() &&
             !synthesisRun &&
             chatToolConfig?.combined == null &&
-            chatToolConfig?.voiceResponsePolicy == null &&
+            chatToolConfig?.voiceResponsePolicy?.translationOnly != true &&
             chatToolConfig?.research?.researchToggle != true &&
             input.stage == null &&
             !input.verificationOnlyRequested &&
             !reviewedPreparationUnavailable &&
-            requestedTask.length <= 8192 &&
-            dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(requestedTask)
-        val quickRepliesEnabled = responseFeatures.smartSuggestions && optionalProse
+            requestedTask.length <= 8192
+        val optionalProse = ordinaryTurn && dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(requestedTask)
+        // Spoken answers may ask for clarification, but never append suggested questions.
+        val quickRepliesEnabled = responseFeatures.smartSuggestions && optionalProse && chatToolConfig?.voiceResponsePolicy == null
         val photoCount = contextTurns.lastOrNull { it.isCurrentTurn }?.userMessage?.attachments.orEmpty().count { FileUtils.isImage(it.mimeType) }
         val photoGuidance = when {
             input.stage != null || synthesisRun || chatToolConfig?.voiceResponsePolicy?.translationOnly == true -> ""
@@ -5157,12 +5157,21 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             ""
         }
+        // A selected label such as "Android only" can look like an output constraint.
+        // Keep just the no-repeat hint for an answered question in that case.
+        val questionRequest = latestUser?.content.orEmpty()
+        val answered = ordinaryTurn && ClarificationAnswer.provided(questionRequest)
         val questionGuidance = chartGuidance + if (photoGuidance.isNotEmpty()) {
             "\n\n$photoGuidance"
-        } else if (!optionalProse || taskRecovery != null || savedRecovery != null || input.continuingAcceptedTask) {
+        } else if ((!optionalProse && !answered) || taskRecovery != null || savedRecovery != null || input.continuingAcceptedTask) {
             ""
         } else {
-            responseFeatures.questionFrequency.instruction(promptContextTokens, latestUser?.content.orEmpty())
+            responseFeatures.questionFrequency.instruction(
+                contextTokens = promptContextTokens,
+                request = questionRequest,
+                effort = chatToolConfig?.intelligenceEffort,
+                voice = chatToolConfig?.voiceResponsePolicy != null
+            )
         }
         val simpleWriter = demoGuidance.isEmpty() &&
             chatToolConfig?.intelligenceEffort != null &&

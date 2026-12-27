@@ -153,6 +153,51 @@ class ChatPromptQueueTest {
         assertEquals(listOf(updated), submissions.map { it.userMessage.content })
     }
 
+    @Test fun researchChoiceRefinesThePlanBeforeReviewAndCannotSubmitDirectly() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        messages.value = emptyList()
+        runs.value = emptyList()
+        activeRuns.value = emptyMap()
+        runCurrent()
+        model.setConversationResearch(dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(researchToggle = true, depth = 50))
+        val original = "Research the fastest smartphones"
+        model.question.setTextAndPlaceCursorAtEnd(original)
+        assertTrue(model.offerDraftQuestion(voice = false, beforeResearchReview = true))
+        val offer = requireNotNull(model.draftQuestion.value)
+        val reviews = mutableListOf<String>()
+        model.chooseDraftQuestion(offer, listOf(1))
+        assertEquals(original, model.question.text.toString())
+        repeat(2) {
+            model.chooseDraftQuestion(offer, listOf(1)) { reviews.add(model.question.text.toString()) }
+        }
+        runCurrent()
+        assertEquals(listOf("$original\n\nComparison scope: Android only"), reviews)
+        assertEquals(null, model.draftQuestion.value)
+        assertTrue(submissions.isEmpty())
+        assertTrue(!model.offerDraftQuestion(voice = false))
+    }
+
+    @Test fun changingToTranslationInvalidatesTheVoiceOfferWithoutLosingTheDraft() = runTest(dispatcher) {
+        val model = createViewModel()
+        runCurrent()
+        completePersistedRuns()
+        activeRuns.value = emptyMap()
+        runCurrent()
+        val original = "Design a settings screen"
+        model.question.setTextAndPlaceCursorAtEnd(original)
+        model.requestComposerSend(voice = true)
+        val offer = requireNotNull(model.draftQuestion.value)
+        assertTrue(offer.voice)
+        model.voiceReplyPolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy.TRANSLATE_FRENCH
+        model.chooseDraftQuestion(offer, listOf(0))
+        runCurrent()
+        assertTrue(submissions.isEmpty())
+        assertEquals(original, model.question.text.toString())
+        assertEquals(null, model.draftQuestion.value)
+        assertTrue(!model.offerDraftQuestion(voice = true))
+    }
+
     @Test fun replyQuestionRechecksTheAnswerAndDraftBeforeSubmitting() = runTest(dispatcher) {
         val model = createViewModel()
         runCurrent()
@@ -173,6 +218,13 @@ class ChatPromptQueueTest {
         assertEquals("Keep this draft", model.question.text.toString())
         model.question.setTextAndPlaceCursorAtEnd("")
         val stale = ReplyQuestion(offer.user, offer.answer.copy(content = "Revised"), offer.prompt, androidx.compose.runtime.mutableStateOf(true))
+        model.bindGitHubApprovalPending(true)
+        model.answerClarification(offer, listOf(0))
+        assertTrue(offer.open)
+        assertTrue(!model.canAnswerVoiceQuestion(offer.user))
+        model.bindGitHubApprovalPending(false)
+        val altered = offer.prompt.copy(question = "A different question?")
+        model.answerClarification(ReplyQuestion(offer.user, offer.answer, altered, androidx.compose.runtime.mutableStateOf(true)), listOf(0))
         model.answerClarification(stale, listOf(0))
         model.answerClarification(offer, listOf(0, 1))
         assertTrue(submissions.isEmpty())
@@ -716,7 +768,7 @@ class ChatPromptQueueTest {
             context = ApplicationProvider.getApplicationContext(),
             chatRepository = repository,
             settingRepository = settings,
-            delegationRecoveryInteractions = mockk(relaxed = true),
+            delegationRecoveryInteractions = dev.chungjungsoo.gptmobile.data.agent.tool.DelegationRecoveryInteractions(mockk(relaxed = true)),
             attachmentUploadCoordinator = mockk(relaxed = true),
             agentRunCoordinator = coordinator,
             toolConnectionRepository = tools,

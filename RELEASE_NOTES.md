@@ -7,7 +7,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Review and adjust a Research plan, follow its progress, then read, compare or export saved report revisions.
 - Read text from photos and chart images with a bundled offline reader. The download also stores Vulkan shaders more compactly and checks every shader against its original.
 - Review multiple photos offline and keep the intended caption when sending through Gateway. GitHub conversations recheck whether their evidence is current.
-- Choose one or several answers, add details or type your own reply above the message box. More offers early choices for open-ended designs, phone comparisons and plans. The popup also recognises Spanish and Portuguese choice prompts.
+- Choose one or several answers and add details in chat or Voice. With question frequency set to More, narrow a design, comparison, plan or GitHub review before starting. Research shows your choice before plan review. All six intelligence levels adjust how choices are presented. Spanish and Portuguese prompts are also supported.
 - Retry eligible page reads without discarding other sources. Answer corrections check which draft is on screen before replacing it.
 - Review and reuse chat photos, see who will receive them, or insert locally extracted text before sending.
 - Nexus AI opens a new chat without loading your conversation history screen first. Local model names load when you open the model picker.

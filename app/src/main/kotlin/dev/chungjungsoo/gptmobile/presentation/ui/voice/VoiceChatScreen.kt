@@ -189,6 +189,7 @@ internal class VoiceChatSessionSavedState(
     val retainedMessageId: MutableIntState,
     val retainedRunId: MutableState<String>,
     val retainedRevision: MutableIntState,
+    val retainedFence: MutableState<Long?>,
     val chatView: MutableState<Boolean>,
     val retainedTranscript: MutableState<String>,
     val retainedTranslationSource: MutableState<String?>,
@@ -233,6 +234,7 @@ private fun rememberVoiceChatSessionState(initialChatView: Boolean, stores: Voic
     retainedMessageId = rememberSaveable { mutableIntStateOf(0) },
     retainedRunId = rememberSaveable { mutableStateOf("") },
     retainedRevision = rememberSaveable { mutableIntStateOf(-1) },
+    retainedFence = rememberSaveable { mutableStateOf<Long?>(null) },
     chatView = rememberSaveable { mutableStateOf(initialChatView) },
     retainedTranscript = rememberSaveable { mutableStateOf("") },
     retainedTranslationSource = rememberSaveable { mutableStateOf<String?>(null) },
@@ -395,6 +397,7 @@ private fun VoiceChatSessionScreen(
         retainedMessageId = identity.messageId
         retainedRunId = identity.runId
         retainedRevision = identity.revision
+        savedState.retainedFence.value = model.agentRunsById.value[identity.runId]?.ownershipFence
     }
     fun playbackReceiptOwner(identity: VoiceMessageIdentity): dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackOwner? =
         model.groupedMessages.value.assistantMessages.asSequence().flatten()
@@ -1651,6 +1654,11 @@ private fun VoiceChatSessionScreen(
                     captions = captions,
                     responseAnimation = features.responseAnimation,
                     quickReplies = quickReplies && retainedRunId != ASSISTANT_SPEECH_PREFIX,
+                    clarification = if (foregroundVoice && voiceReady && preferencesApplied && !waitingApproval && !translationMode && retainedRunId != ASSISTANT_SPEECH_PREFIX) {
+                        rememberVoiceClarification(model, observations, savedState, session, state)
+                    } else {
+                        null
+                    },
                     replyEffort = chatTools.intelligenceEffort?.availableWhen(features.ultraIntelligenceEnabled),
                     translationTextSize = translationTextSize,
                     bilingualTranslation = bilingualTranslation,

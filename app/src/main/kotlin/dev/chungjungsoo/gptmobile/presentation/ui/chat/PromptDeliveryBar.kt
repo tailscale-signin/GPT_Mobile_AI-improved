@@ -10,12 +10,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
@@ -59,14 +63,89 @@ internal fun PromptDeliveryBar(
     onOpen: () -> Unit,
     onClose: () -> Unit,
     replyQuestion: ReplyQuestion? = null,
+    pauseVoice: (() -> Unit)? = null,
     composer: @Composable () -> Unit
 ) {
     val choice by model.promptDelivery.collectAsStateWithLifecycle()
     val draftQuestion by model.draftQuestion.collectAsStateWithLifecycle()
     val offer: ComposerPrompt? = choice?.takeIf { it.chatId == chatId }
-        ?: draftQuestion?.takeIf { it.chatId == chatId }
+        ?: draftQuestion?.takeIf { it.chatId == chatId && !it.beforeResearchReview }
         ?: replyQuestion?.takeIf { it.open && it.user.chatId == chatId }
+    LaunchedEffect(choice, draftQuestion, chatId) {
+        choice?.takeIf { it.chatId != chatId }?.let(model::dismissPromptDelivery)
+        draftQuestion?.takeIf { it.chatId != chatId || it.beforeResearchReview }?.let(model::dismissDraftQuestion)
+    }
+    ComposerPopup(model, chatId, offer, animate, maxHeight * 1.35f, onClose, pauseVoice)
+    MessageQueueDrawer(
+        chatId = chatId,
+        count = prompts.size,
+        expanded = expanded,
+        animate = animate,
+        maxHeight = maxHeight,
+        enabled = offer == null,
+        draft = model.question,
+        onExpandedChange = { if (it) onOpen() else onClose() },
+        composer = composer
+    ) {
+        QueueManagement(
+            prompts = prompts,
+            progress = progress,
+            receiptFor = receiptFor,
+            onEdit = model::editQueuedPrompt,
+            onRemove = model::removeQueuedPrompt,
+            onMove = model::moveQueuedPrompt,
+            onPause = model::pauseQueuedPrompt,
+            onDelete = { model.clearQueuedPrompts(chatId, it) },
+            onMoveToEdge = model::moveQueuedPromptToEdge,
+            onSetPaused = { ids, paused -> model.setQueuedPromptsPaused(chatId, ids, paused) },
+            onClose = onClose,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
+}
+
+/** The research launcher has its own composer and returns before the normal delivery bar. */
+@Composable
+internal fun ResearchQuestionHost(
+    model: ChatViewModel,
+    chatId: Int,
+    animate: Boolean,
+    onReview: () -> Unit,
+    content: @Composable (() -> Unit) -> Unit
+) {
+    val draft by model.draftQuestion.collectAsStateWithLifecycle()
+    val active = draft?.takeIf { it.chatId == chatId && it.beforeResearchReview }
+    LaunchedEffect(draft, active) {
+        if (active == null) draft?.let(model::dismissDraftQuestion)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val questionHeight = maxHeight * 0.80f
+        content {
+            if (!model.offerDraftQuestion(voice = false, beforeResearchReview = true)) onReview()
+        }
+        Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 620.dp).padding(bottom = 8.dp)) {
+            ComposerPopup(model, chatId, active, animate, questionHeight, onClose = {}, pauseVoice = null, onReview = onReview)
+        }
+    }
+}
+
+@Composable
+private fun ComposerPopup(
+    model: ChatViewModel,
+    chatId: Int,
+    offer: ComposerPrompt?,
+    animate: Boolean,
+    maxHeight: Dp,
+    onClose: () -> Unit,
+    pauseVoice: (() -> Unit)?,
+    onReview: (() -> Unit)? = null
+) {
     val currentOffer by rememberUpdatedState(offer)
+    val draftQuestion = offer as? DraftQuestion
+    val choice = offer as? PromptDelivery
+    LaunchedEffect(offer) {
+        if (offer is ReplyQuestion || offer is DraftQuestion) pauseVoice?.invoke()
+    }
     val focus = LocalFocusManager.current
     LaunchedEffect(draftQuestion, chatId) {
         val current = draftQuestion ?: return@LaunchedEffect
@@ -114,16 +193,19 @@ internal fun PromptDeliveryBar(
             is DraftQuestion -> key(chatId, displayedChoice.draft.hashCode()) {
                 ChatClarificationCard(
                     prompt = displayedChoice.preference.prompt,
-                    maxHeight = maxHeight * 1.35f,
-                    onSend = { indices, detail -> model.chooseDraftQuestion(displayedChoice, indices, detail) },
+                    input = displayedChoice.input,
+                    maxHeight = maxHeight,
+                    onSend = { indices, detail ->
+                        if (currentOffer === displayedChoice) model.chooseDraftQuestion(displayedChoice, indices, detail, onReview)
+                    },
                     onDismiss = { dismiss(displayedChoice) },
-                    onSendOriginal = { model.chooseDraftQuestion(displayedChoice, null) }
+                    onSendOriginal = { if (currentOffer === displayedChoice) model.chooseDraftQuestion(displayedChoice, null, onReview = onReview) }
                 )
             }
             is ReplyQuestion -> key(chatId, displayedChoice.answer.id, displayedChoice.answer.currentRunId, displayedChoice.prompt.hashCode()) {
                 ChatClarificationCard(
                     prompt = displayedChoice.prompt,
-                    maxHeight = maxHeight * 1.35f,
+                    maxHeight = maxHeight,
                     input = displayedChoice.input,
                     onSend = { indices, detail ->
                         if (currentOffer === displayedChoice) model.answerClarification(displayedChoice, indices, detail)
@@ -133,32 +215,6 @@ internal fun PromptDeliveryBar(
             }
             null -> Unit
         }
-    }
-    MessageQueueDrawer(
-        chatId = chatId,
-        count = prompts.size,
-        expanded = expanded,
-        animate = animate,
-        maxHeight = maxHeight,
-        enabled = offer == null,
-        draft = model.question,
-        onExpandedChange = { if (it) onOpen() else onClose() },
-        composer = composer
-    ) {
-        QueueManagement(
-            prompts = prompts,
-            progress = progress,
-            receiptFor = receiptFor,
-            onEdit = model::editQueuedPrompt,
-            onRemove = model::removeQueuedPrompt,
-            onMove = model::moveQueuedPrompt,
-            onPause = model::pauseQueuedPrompt,
-            onDelete = { model.clearQueuedPrompts(chatId, it) },
-            onMoveToEdge = model::moveQueuedPromptToEdge,
-            onSetPaused = { ids, paused -> model.setQueuedPromptsPaused(chatId, ids, paused) },
-            onClose = onClose,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
     }
 }
 

@@ -392,7 +392,8 @@ class ChatViewModel @Inject constructor(
             recordAnswer(request.previewQuestion(), if (value == null) "Decline" else "Submit")
         }
     }
-    val pendingToolApprovals get() = toolApprovals?.pending ?: flowOf(emptyList())
+    val pendingToolApprovals = (toolApprovals?.pending ?: flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private var gitHubApprovalPending = false
 
     internal fun bindGitHubApprovalPending(pending: Boolean) {
@@ -1752,15 +1753,74 @@ class ChatViewModel @Inject constructor(
         _draftQuestion.compareAndSet(offer, null)
     }
 
-    internal fun chooseDraftQuestion(offer: DraftQuestion, indices: List<Int>?, custom: String = "") {
-        val choice = if (indices == null) null else offer.preference.prompt.choiceText(indices, custom) ?: return
+    private fun questionBlocked(): Boolean {
+        val chatId = _chatRoom.value.id
+        return gitHubApprovalPending ||
+            _pendingFreeToolConsent.value != null ||
+            pendingDelegationRecovery.value.any { it.chatId == chatId } ||
+            pendingToolApprovals.value.any { _agentRunsById.value[it.runId]?.chatId == chatId } ||
+            mcpInteractions?.pending?.value?.any { request -> request.runId?.let { _agentRunsById.value[it]?.chatId } == chatId } == true ||
+            gitHubDecisions?.decisions?.value?.any { it.chatId == chatId && (it.requiresAnswer || it.awaitingDelivery) } == true ||
+            agentRunCoordinator.activeRuns.value.values.any { it.chatId == chatId } ||
+            pendingPrompts.value.isNotEmpty()
+    }
+
+    /** Research must resolve the original brief before the plan is reviewed and approved. */
+    internal fun offerDraftQuestion(voice: Boolean, beforeResearchReview: Boolean = false): Boolean {
+        val config = _chatToolConfig.value
+        val research = config.research?.researchToggle == true
+        if (research != beforeResearchReview ||
+            _sendPreparation.value.isNotEmpty() ||
+            _selectedAttachments.value.isNotEmpty() ||
+            _promptDelivery.value != null ||
+            _queuedPromptCount.value != 0 ||
+            _gatewayQueueState.value != null ||
+            newerHistoryAvailable.value ||
+            isGenerationBusy() ||
+            questionBlocked() ||
+            (voice && voiceReplyPolicy.translationOnly) ||
+            config.voiceResponsePolicy?.translationOnly == true ||
+            config.photoTextOnly ||
+            config.githubDraftRepair != null ||
+            pendingResearchContinuation != null ||
+            savedStateHandle.get<Boolean>("photoTextOnly") == true
+        ) {
+            return false
+        }
+        val text = question.text.toString()
+        val frequency = featureSettings.value.questionFrequency
+        val preference = draftClarification(
+            text,
+            frequency,
+            firstTurn = _groupedMessages.value.userMessages.isEmpty(),
+            workspace = config.github != null,
+            research = research
+        ) ?: return false
+        if (_draftQuestion.value?.let { it.voice == voice && it.draft == text && it.stillCurrent() } == true) return true
+        val selection = captureSendSelection()
+        val previous = _groupedMessages.value.userMessages.lastOrNull()
+        val spokenPolicy = voiceReplyPolicy
+        _draftQuestion.value = DraftQuestion(_chatRoom.value.id, text, preference, voice, beforeResearchReview) {
+            selection() &&
+                (!voice || voiceReplyPolicy == spokenPolicy) &&
+                pendingResearchContinuation == null &&
+                featureSettings.value.questionFrequency == frequency &&
+                _groupedMessages.value.userMessages.lastOrNull() == previous &&
+                !newerHistoryAvailable.value
+        }
+        return true
+    }
+
+    internal fun chooseDraftQuestion(offer: DraftQuestion, indices: List<Int>?, custom: String = "", onReview: (() -> Unit)? = null) {
+        if (offer.beforeResearchReview != (onReview != null)) return
+        val choice = indices?.let { offer.preference.prompt.choiceText(it, custom) ?: return }
         if (!_draftQuestion.compareAndSet(offer, null)) return
         if (!offer.stillCurrent() ||
             isGenerationBusy() ||
             _gatewayQueueState.value != null ||
             _queuedPromptCount.value != 0 ||
             _sendPreparation.value.isNotEmpty() ||
-            gitHubApprovalPending
+            questionBlocked()
         ) {
             _attachmentNotice.value = "Your draft or chat settings changed. Review and send again."
             return
@@ -1768,7 +1828,12 @@ class ChatViewModel @Inject constructor(
         if (choice != null) {
             question.edit { append("\n\n${offer.preference.field}: $choice") }
         }
-        askQuestion()
+        if (onReview != null) {
+            onReview()
+            return
+        }
+        // A preference can refine the prompt, never stand in for a native GitHub design command.
+        submitComposer(if (offer.voice) voiceReplyPolicy else null, fromSuggestion = choice != null)
     }
 
     /** Typed sends (including the IME and accessibility actions) all enter here after permissions. */
@@ -1780,36 +1845,7 @@ class ChatViewModel @Inject constructor(
         val control = attachments.isEmpty() && ConversationSteering.from(text) in setOf(ConversationSteering.STATUS, ConversationSteering.CANCEL)
         if (control || !isGenerationBusy() && _gatewayQueueState.value?.state != GatewayQueuedState.RUNNING) {
             _promptDelivery.value = null
-            val config = _chatToolConfig.value
-            val frequency = featureSettings.value.questionFrequency
-            val preference = if (!voice &&
-                !control &&
-                attachments.isEmpty() &&
-                !gitHubApprovalPending &&
-                config.github == null &&
-                config.voiceResponsePolicy == null &&
-                config.research?.researchToggle != true &&
-                _queuedPromptCount.value == 0 &&
-                _gatewayQueueState.value == null &&
-                !newerHistoryAvailable.value &&
-                savedStateHandle.get<Boolean>("photoTextOnly") != true
-            ) {
-                draftClarification(text, frequency, firstTurn = _groupedMessages.value.userMessages.isEmpty())
-            } else {
-                null
-            }
-            if (preference != null) {
-                if (_draftQuestion.value?.let { it.draft == text && it.stillCurrent() } == true) return
-                val selection = captureSendSelection()
-                val previous = _groupedMessages.value.userMessages.lastOrNull()
-                _draftQuestion.value = DraftQuestion(_chatRoom.value.id, text, preference) {
-                    selection() &&
-                        featureSettings.value.questionFrequency == frequency &&
-                        _groupedMessages.value.userMessages.lastOrNull() == previous &&
-                        !newerHistoryAvailable.value
-                }
-                return
-            }
+            if (!control && offerDraftQuestion(voice)) return
             _draftQuestion.value = null
             if (voice) askVoiceQuestion() else askQuestion()
             return
@@ -2972,6 +3008,15 @@ class ChatViewModel @Inject constructor(
             !gitHubApprovalPending &&
             !isGenerationBusy()
 
+    internal fun canAnswerVoiceQuestion(user: MessageV2): Boolean =
+        !leavingConversation &&
+            canSendReply(user) &&
+            !questionBlocked() &&
+            !voiceReplyPolicy.translationOnly &&
+            _chatToolConfig.value.voiceResponsePolicy?.translationOnly != true &&
+            _promptDelivery.value == null &&
+            _draftQuestion.value == null
+
     private fun submitReply(request: String, expectedTurn: MessageV2, voice: Boolean) {
         if (leavingConversation || !canSendReply(expectedTurn) || (voice && voiceReplyPolicy.translationOnly)) return
         // Reuse privacy, room readiness and durable admission checks. A blocked send
@@ -2981,7 +3026,8 @@ class ChatViewModel @Inject constructor(
     }
 
     internal fun answerClarification(offer: ReplyQuestion, indices: List<Int>, custom: String = "") {
-        if (!offer.open || !canSendReply(offer.user) || leavingConversation) return
+        if (!offer.open || !canSendReply(offer.user) || leavingConversation || questionBlocked()) return
+        if (offer.voice && voiceReplyPolicy.translationOnly || _chatToolConfig.value.voiceResponsePolicy?.translationOnly == true) return
         val messages = _groupedMessages.value
         val tab = _indexStates.value.getOrElse(messages.userMessages.lastIndex) { 0 }
         val combined = _chatRoom.value.conversationMode == ConversationMode.COMBINED
@@ -2995,22 +3041,15 @@ class ChatViewModel @Inject constructor(
         if (current == null || current != offer.answer || _promptDelivery.value != null || _draftQuestion.value != null) return
         // A clarification belongs to the answering profile. Never forward its text to other tabs.
         val uid = current.platformType ?: return
-        if (!combined &&
-            (
-                uid !in _activePlatformUids.value ||
-                    uid in _disabledPlatformUids.value ||
-                    nextMessageProfileUid.value?.let { it != uid } == true
-                )
-        ) {
-            return
-        }
+        if (!_chatRoom.value.acceptsClarification(current, _activePlatformUids.value, _disabledPlatformUids.value, nextMessageProfileUid.value)) return
+        if (actionableClarification(current.content, combined) != offer.prompt) return
         val request = offer.prompt.answerText(indices, custom) ?: return
         if (!combined && _activePlatformUids.value.size > 1) {
             selectNextMessageProfile(uid)
             if (nextMessageProfileUid.value != uid) return
         }
         offer.open = false
-        submitReply(request, offer.user, voice = false)
+        submitReply(request, offer.user, voice = offer.voice)
     }
 
     fun sendContinueResponse(expectedTurn: MessageV2, resumeReview: Boolean, voice: Boolean = false) {

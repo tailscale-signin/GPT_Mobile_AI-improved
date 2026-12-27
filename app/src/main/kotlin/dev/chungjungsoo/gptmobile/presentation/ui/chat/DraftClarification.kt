@@ -15,13 +15,41 @@ private val planRequest = Regex(
     """(?i)(?:(?:can|could) you )?(?:please )?(?:help me )?(?:make|create|draft|build|write|give me) (?:a |an |my )?(?:new )?(study|project|workshop) plan"""
 )
 
+private val repositoryReview = Regex(
+    """(?i)(?:(?:can|could) you )?(?:please )?(?:review|audit|inspect) (?:this|the|my|our) (?:repo(?:sitory)?|codebase|pull request|pr)"""
+)
+private val phoneResearch = Regex(
+    """(?i)(?:please )?(?:research|investigate) (?:the )?(?:(?:best|fastest|latest|top|flagship) )?(?:smart ?phones|phones)(?: benchmarks?)?"""
+)
+
 /** Match whole, open briefs only. Never infer the scope of a follow-up from keywords. */
-internal fun draftClarification(draft: String, frequency: QuestionFrequency, firstTurn: Boolean): DraftClarification? {
+internal fun draftClarification(
+    draft: String,
+    frequency: QuestionFrequency,
+    firstTurn: Boolean,
+    workspace: Boolean = false,
+    research: Boolean = false
+): DraftClarification? {
     if (frequency != QuestionFrequency.MORE || draft.length !in 6..240) return null
     designClarification(draft, frequency)?.let { return DraftClarification(ClarificationAnswer.DESIGN, it) }
     if (!firstTurn) return null
     val brief = draft.trim().trimEnd('.', '?', '!')
-    if (phoneComparison.matches(brief)) {
+    if (workspace && repositoryReview.matches(brief)) {
+        return DraftClarification(
+            ClarificationAnswer.REVIEW,
+            ChatClarification(
+                question = "What should the review focus on?",
+                options = listOf(
+                    ClarificationOption("Correctness", "Look for bugs and regressions."),
+                    ClarificationOption("Test coverage", "Find missing checks for important behaviour."),
+                    ClarificationOption("Performance", "Identify slow paths and unnecessary work."),
+                    ClarificationOption("Maintainability", "Point out confusing or duplicated code.")
+                ),
+                multiple = true
+            )
+        )
+    }
+    if (phoneComparison.matches(brief) || research && phoneResearch.matches(brief)) {
         return DraftClarification(
             ClarificationAnswer.COMPARISON,
             ChatClarification(

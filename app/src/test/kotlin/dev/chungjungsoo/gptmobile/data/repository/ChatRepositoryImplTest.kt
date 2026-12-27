@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapter
@@ -72,6 +73,7 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
 import dev.chungjungsoo.gptmobile.data.model.GeminiSafetySettings
+import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
 import dev.chungjungsoo.gptmobile.data.network.AnthropicAPI
 import dev.chungjungsoo.gptmobile.data.network.GoogleAPI
 import dev.chungjungsoo.gptmobile.data.network.GroqAPI
@@ -1151,19 +1153,20 @@ class ChatRepositoryImplTest {
     @Test fun latestQuestionFrequencyReachesTheNextProviderRequest() = runBlocking {
         val platform = customPlatform().copy(enabled = true, maxTokens = 8192, disableAllTools = true)
         val response = flowOf(ChatCompletionChunk(choices = listOf(Choice(0, Delta(content = "Which scope?"), finishReason = "stop"))))
-        val policies = dev.chungjungsoo.gptmobile.data.model.QuestionFrequency.entries
-        val api = RecordingOpenAIAPI(ArrayDeque(List(policies.size * 3) { response }))
+        val policies = QuestionFrequency.entries
+        val api = RecordingOpenAIAPI(ArrayDeque(List(policies.size * 3 + 2) { response }))
         val settings = mockk<SettingRepository>(relaxed = true)
         coEvery { settings.fetchPlatformV2s() } returns listOf(platform)
         val repository = createRepository(openAIAPI = api, settingsOverride = settings)
 
-        suspend fun systemPrompt(request: String, runId: String): String {
+        suspend fun systemPrompt(request: String, runId: String, config: ChatMcpToolConfig? = null): String {
             val previous = api.requests.size
             val states = repository.completeChat(
                 listOf(MessageV2(id = previous + 1, chatId = 1, platformType = null, content = request)),
                 emptyList(),
                 platform,
-                runId
+                runId,
+                config
             ).toList()
             assertTrue(states.toString(), states.none { it is ApiState.Error })
             assertEquals(runId, previous + 1, api.requests.size)
@@ -1194,6 +1197,22 @@ class ChatRepositoryImplTest {
             assertTrue(policy.name, demo.contains("```nexus-ui"))
             assertFalse(policy.name, policies.any { demo.contains(it.instruction().trim()) })
         }
+
+        coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+            smartSuggestions = false,
+            questionFrequency = QuestionFrequency.MORE
+        )
+        val instant = systemPrompt(
+            "Help design a new workshop.",
+            "instant-clarification",
+            ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.INSTANT)
+        )
+        assertTrue(instant.contains(QuestionFrequency.MORE.instruction(effort = IntelligenceEffort.INSTANT).trim()))
+        assertFalse(instant.contains("URLs and follow-up questions"))
+
+        val scope = systemPrompt("Compare phones\n\nComparison scope: Android only", "chosen-phone-scope")
+        assertTrue(scope.contains("Do not repeat the question"))
+        assertFalse(scope.contains("Select one or more:"))
     }
 
     @Test fun oneThousandTokenContextUsesTheSameOutputAllowanceForAdmissionWireAndAccounting() = runBlocking {
@@ -2547,7 +2566,10 @@ class ChatRepositoryImplTest {
             val result = repository.completeChat(listOf(turn), listOf(emptyList()), groqPlatform(false, "qwen/qwen3-32b").copy(disableAllTools = true), "language-$tag").toList()
             assertTrue(result.toString(), result.any { it is ApiState.Success })
             val wire = requireNotNull(api.lastRequest)
-            assertTrue(wire.messages.first().content.toString().contains(policy.instruction()))
+            val prompt = wire.messages.first().content.toString()
+            assertTrue(prompt.contains(policy.instruction()))
+            assertTrue(prompt.contains("two brief numbered choices"))
+            assertFalse(prompt.contains("Next questions:"))
             assertTrue(wire.messages.last().content.toString().contains(question.content))
         }
         assertEquals(3, api.streamCalls)
@@ -2574,6 +2596,7 @@ class ChatRepositoryImplTest {
             val wire = requireNotNull(api.lastRequest)
             assertTrue(wire.tools.isNullOrEmpty())
             assertTrue(wire.messages.first().content.toString().contains(policy.instruction()))
+            assertFalse(wire.messages.first().content.toString().contains("Choose one:"))
             assertFalse(wire.messages.toString().contains(prior.content))
             assertFalse(wire.messages.toString().contains(priorAnswer.content))
             assertFalse(wire.messages.toString().contains("Stored source metadata"))

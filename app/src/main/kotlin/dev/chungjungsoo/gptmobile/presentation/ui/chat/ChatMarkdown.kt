@@ -708,7 +708,7 @@ private fun ChatMarkdownContent(
                             Column {
                                 AnswerDatasetCard(dataset)
                                 if (!visualFence || cleanLang == "mermaid") {
-                                    var showSource by remember(code) { mutableStateOf(false) }
+                                    var showSource by rememberHighlightSourceExpanded(code, it.node.startOffset)
                                     TextButton(onClick = { showSource = !showSource }) { Text(if (showSource) "Hide source" else "Show source") }
                                     if (showSource) {
                                         CodeBlockWithCopy(code, language, copyCodeToClipboard) {
@@ -718,7 +718,7 @@ private fun ChatMarkdownContent(
                                 }
                             }
                         } else if (visualFence) {
-                            var showOriginal by remember(code) { mutableStateOf(false) }
+                            var showOriginal by rememberHighlightSourceExpanded(code, it.node.startOffset)
                             val fallback = remember(code, unfinished) {
                                 if (unfinished) null else dev.chungjungsoo.gptmobile.data.model.VisualFenceAdapter.tableFallback(code)
                             }

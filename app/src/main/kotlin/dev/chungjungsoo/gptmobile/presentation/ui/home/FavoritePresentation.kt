@@ -14,7 +14,9 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist
+import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechText
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.INLINE_RESPONSE_RENDER_CHARACTERS
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedVisibleAnswer
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedVisibleTimeline
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.gitHubResponsePresentation
@@ -23,8 +25,31 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.sourceMessage
 internal data class FavoritePreview(
     val message: MessageV2,
     val persistHighlights: Boolean,
-    val originalSource: CombinedOriginalSourceReader? = null
+    val originalSource: CombinedOriginalSourceReader? = null,
+    val voiceDetails: FavoriteVoiceDetails? = null
 )
+
+internal data class FavoriteVoiceDetails(val text: String, val allowOriginal: Boolean)
+
+/** Voice transcripts render rich details as a single cleaned answer, even across tool calls. */
+internal fun MessageV2.favoriteVoiceDetails(): FavoriteVoiceDetails? {
+    if (effectiveCombinedManifest() != null || effectiveCombinedSources().isNotEmpty() || effectiveRunId()?.startsWith("combined-synthesis:") == true) return null
+    val raw = ConversationSubject.withoutMetadata(effectiveContent())
+    val rich = VoiceSpeechText.richDetails(raw)
+    if (rich.isBlank()) return if (raw.isBlank()) null else FavoriteVoiceDetails("", false)
+    val parts = effectiveTimeline().filter { it.type == AssistantTimelineItemType.TEXT }
+    if (rich == raw && (parts.isEmpty() || parts.singleOrNull()?.content == raw)) return null
+    // Earlier readers annotated the original timeline. Only retry that layout
+    // when its entire text is verified and no hidden reasoning can reappear.
+    val allowOriginal = raw.length <= INLINE_RESPONSE_RENDER_CHARACTERS &&
+        raw == VoiceSpeechText.withoutReasoning(raw) &&
+        (parts.isEmpty() || parts.sumOf { it.content.length.toLong() } == raw.length.toLong() && parts.joinToString("") { it.content } == raw)
+    return FavoriteVoiceDetails(rich, allowOriginal)
+}
+
+/** The visible page is rechecked for privacy and ownership while the reader is open. */
+internal fun FavoritePreview.isCurrentFavorite(request: MessageV2, visible: List<MessageV2>): Boolean =
+    request.isFavorite && message.isFavorite && message.matchesFavoriteVersion(request) && request in visible
 
 /** A retry can replace the latest run without changing its message ID or selected index. */
 internal fun MessageV2.matchesFavoriteVersion(request: MessageV2): Boolean =
@@ -41,7 +66,10 @@ internal data class FavoritePresentation(
     val timeline: List<AssistantTimelineItem>,
     val combined: Boolean,
     val manifest: CombinedManifestReference?
-)
+) {
+    val hasHighlightableContent: Boolean
+        get() = text.isNotBlank() || timeline.any { it.content.isNotBlank() } || manifest != null
+}
 
 /** Mirror the saved answer shown by ChatScreen and ChatBubble before Markdown offsets are computed. */
 internal fun MessageV2.favoritePresentation(github: Boolean): FavoritePresentation {

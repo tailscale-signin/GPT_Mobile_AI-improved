@@ -1014,7 +1014,12 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimitControls.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraTeamMembers.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/DelegationSettingsContentTest.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimitControlsTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraLimitControlsTest.kt",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/FavoriteVoiceJumpTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatConversation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatNavigation.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/FavoriteVoiceDetailsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubChatNavigationTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

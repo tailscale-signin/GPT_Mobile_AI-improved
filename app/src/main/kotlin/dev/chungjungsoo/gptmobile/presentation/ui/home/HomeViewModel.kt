@@ -18,11 +18,14 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedManifest
 import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
+import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.domain.usecase.ManagePlatformsUseCase
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.combinedInspectionLoader
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRoomIdentity
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceRoomPresentationStore
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -34,6 +37,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -95,7 +100,8 @@ class HomeViewModel @Inject constructor(
     gatewayPreparation: GatewayModelPreparationRepository? = null,
     private val conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null,
     private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null,
-    gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue? = null
+    gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue? = null,
+    private val voiceRooms: VoiceRoomPresentationStore? = null
 ) : ViewModel() {
     private val favoritePreviewDispatcher = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(2)
 
@@ -109,7 +115,14 @@ class HomeViewModel @Inject constructor(
             val full = chatRepository.completionMessage(message.chatId, message.id)?.takeIf { it.matchesFavorite(message) }
                 ?: return@withContext null
             val source = if (room.conversationMode == ConversationMode.COMBINED) favoriteSourceReader(full) else null
-            FavoritePreview(full, !room.privacyModeLocked && !room.privacyModeEnabled, source)
+            val persistent = !room.privacyModeLocked && !room.privacyModeEnabled
+            val identity = VoiceRoomIdentity.persistent(room.id, room.createdAt, room.isTemporary)
+            val voice = persistent &&
+                identity != null &&
+                room.conversationMode != ConversationMode.COMBINED &&
+                identity in voiceRooms?.rooms?.filterNotNull()?.first().orEmpty() &&
+                full.effectivePrivacyProtectedValues().isEmpty()
+            FavoritePreview(full, persistent, source, if (voice) full.favoriteVoiceDetails() else null)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {

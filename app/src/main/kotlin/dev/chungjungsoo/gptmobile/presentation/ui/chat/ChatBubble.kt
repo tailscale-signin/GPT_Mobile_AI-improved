@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -513,8 +514,13 @@ fun OpponentChatBubble(
                         }
                     ) {
                         if (onShowQuestionText != null) {
-                            TextButton(onClick = onShowQuestionText) { Text("View question as text") }
-                            return@ChatReplyPresentation
+                            if (LocalResponseHighlights.current?.editing != true) {
+                                TextButton(onClick = onShowQuestionText) { Text("View question as text") }
+                                return@ChatReplyPresentation
+                            }
+                            // Use the same transition as “View question as text” so the
+                            // edited passage stays visible when the user presses Done.
+                            LaunchedEffect(contentIdentity) { onShowQuestionText() }
                         }
                         dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                             text = displayedText,

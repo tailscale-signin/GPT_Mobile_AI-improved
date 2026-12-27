@@ -509,6 +509,7 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                 connection = connection,
                 onDismiss = { navController.navigateUp() },
                 initialChatId = chatId,
+                initialTargetMessageId = it.arguments?.getInt("targetMessageId", -1) ?: -1,
                 initialProfileUid = githubContext.mainProfileUid,
                 initialContext = githubContext,
                 onOpenConversation = { id -> navController.navigate("chat_room/$id") },

@@ -144,6 +144,21 @@ class FavoritePresentationTest {
         assertTrue(answer.timeline.isEmpty())
     }
 
+    @Test fun aReaderOrPendingOpenMustStillOwnTheVisibleSavedVersion() {
+        val room = ChatRoomV2(id = saved.chatId, title = "Attached")
+        val snippet = saved.copy(content = "First")
+        val reply = FavoritePreview(saved, true)
+        val page = listOf(snippet)
+        assertTrue(reply.isCurrentFavorite(snippet, page))
+        val locked = page.visibleFavorites(setOf(room.id), listOf(room.copy(privacyModeLocked = true)))
+        assertFalse(reply.isCurrentFavorite(snippet, locked))
+        assertFalse(reply.isCurrentFavorite(snippet, emptyList()))
+        assertFalse(reply.isCurrentFavorite(snippet, listOf(snippet.copy(currentRunId = "retry"))))
+        assertFalse(reply.isCurrentFavorite(snippet, listOf(snippet.copy(activeRevisionIndex = 0))))
+        assertFalse(reply.isCurrentFavorite(snippet, listOf(snippet.copy(content = "Edited"))))
+        assertFalse(FavoritePreview(saved.copy(currentRunId = "retry"), true).isCurrentFavorite(snippet, page))
+    }
+
     @Test fun explicitlyStarredGatewayRepliesKeepTheirOrderAndHidePrivateOrMissingRooms() {
         val room = ChatRoomV2(id = saved.chatId, title = "Attached")
         val second = saved.copy(id = 16, chatId = 6)

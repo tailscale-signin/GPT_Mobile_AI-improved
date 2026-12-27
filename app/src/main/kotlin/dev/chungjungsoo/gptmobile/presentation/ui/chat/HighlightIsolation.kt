@@ -125,8 +125,25 @@ internal class HighlightIsolation {
         private set
     val shade = Animatable(0f)
 
-    fun enter(value: Int) {
+    // Only the active editor is retained. An isolated passage may scroll out
+    // of composition, so keep just its opaque token until isolation ends.
+    private var editor: ResponseHighlights? = null
+    private var source: Any? = null
+
+    fun focusEditor(reply: ResponseHighlights?) {
+        if (editor === reply) return
+        editor?.editing = false
+        editor = reply
+    }
+
+    fun releaseEditor(reply: ResponseHighlights) {
+        if (editor === reply) editor = null
+    }
+
+    fun enter(value: Int, owner: Any? = null) {
         if (color != null) return
+        focusEditor(null)
+        source = owner
         feedback.currentSnackbarData?.dismiss()
         color = value
     }
@@ -135,16 +152,28 @@ internal class HighlightIsolation {
         if (color != null) exiting = true
     }
 
+    fun revoke(owner: Any) {
+        if (source !== owner) return
+        source = null
+        color = null
+        exiting = false
+    }
+
     suspend fun animate(motion: Boolean) {
-        if (color == null) return
-        val target = if (exiting) 0f else HIGHLIGHT_DIM
+        if (color == null) {
+            if (shade.value != 0f) shade.snapTo(0f)
+            return
+        }
+        val leaving = exiting
+        val target = if (leaving) 0f else HIGHLIGHT_DIM
         if (motion) {
             shade.animateTo(target, tween(HIGHLIGHT_FADE_MS, easing = Easing { it * it * (3f - 2f * it) }))
         } else {
             shade.snapTo(target)
         }
         // Never fill the holes while the outgoing shade is still visible.
-        if (exiting) {
+        if (leaving && exiting) {
+            source = null
             color = null
             exiting = false
         }
@@ -194,7 +223,7 @@ internal fun HighlightIsolationHost(sessionKey: Any? = Unit, content: @Composabl
             .drawWithContent {
                 drawContent()
                 val alpha = state.shade.value
-                if (alpha > 0f) {
+                if (alpha > 0f && state.color != null) {
                     clipPath(state.holes(origin, highlightRadius()), ClipOp.Difference) {
                         drawRect(Color.Black, alpha = alpha)
                     }

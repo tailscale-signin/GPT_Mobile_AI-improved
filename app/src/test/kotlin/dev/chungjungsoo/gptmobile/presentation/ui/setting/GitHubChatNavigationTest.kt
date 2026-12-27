@@ -35,6 +35,20 @@ import org.robolectric.annotation.Config
 class GitHubChatNavigationTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun openingAFavouritePassesItsReplyToTheNestedChatEntry() {
+        lateinit var entry: NavBackStackEntry
+        compose.setContent {
+            GitHubChatNavigation(9, "profile", 0.dp, targetMessageId = 42) {
+                val current = LocalViewModelStoreOwner.current as NavBackStackEntry
+                SideEffect { entry = current }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(9, requireNotNull(entry.arguments).getInt("chatRoomId"))
+            assertEquals(42, requireNotNull(entry.arguments).getInt("targetMessageId"))
+        }
+    }
+
     @Test fun measuredExpansionAndCollapseReachTheSameRetainedConversation() {
         var measuredHeader by mutableStateOf(48.dp)
         var binding by mutableStateOf("original")
@@ -64,6 +78,7 @@ class GitHubChatNavigationTest {
         compose.waitForIdle()
         val original = projection
         assertEquals(9, requireNotNull(original.entry.arguments).getInt("chatRoomId"))
+        assertEquals(-1, requireNotNull(original.entry.arguments).getInt("targetMessageId"))
         assertEquals("profile", original.entry.arguments?.getString("enabledPlatforms"))
         assertEquals("STANDARD", original.entry.arguments?.getString("conversationMode"))
         for (height in listOf(48.dp, 96.dp, 144.dp, 96.dp, 48.dp)) {

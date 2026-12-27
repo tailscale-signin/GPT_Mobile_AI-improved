@@ -212,6 +212,7 @@ class LatestFeatureAcceptanceReceiptsTest(unittest.TestCase):
         'highlight-editor-instrumentation.txt': 'presentation/ui/chat/HighlightEditorInstrumentedTest',
         'highlight-isolation-instrumentation.txt': 'presentation/ui/chat/HighlightIsolationInstrumentedTest',
         'voice-highlight-instrumentation.txt': 'presentation/ui/chat/VoiceHighlightInstrumentedTest',
+        'favorite-voice-jump-instrumentation.txt': 'presentation/ui/home/FavoriteVoiceJumpTest',
         'mesh-chat-instrumentation.txt': 'presentation/ui/chat/MeshChatEntryInstrumentedTest',
         'github-workspace-isolation-instrumentation.txt': 'presentation/ui/setting/GitHubWorkspaceIsolationInstrumentedTest',
         'interactive-response-instrumentation.txt': 'presentation/ui/chat/InteractiveResponseInstrumentedTest',

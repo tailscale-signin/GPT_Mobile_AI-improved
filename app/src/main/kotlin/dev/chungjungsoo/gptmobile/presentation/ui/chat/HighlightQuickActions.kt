@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
+import java.text.BreakIterator
 import kotlin.math.roundToInt
 
 // Read-only fields normally place a collapsed caret on a short tap. In highlighter
@@ -76,11 +77,14 @@ internal fun Modifier.selectHighlightWord(layout: () -> TextLayoutResult?, selec
 private fun TextLayoutResult.wordAt(position: Offset): TextRange? {
     val text = layoutInput.text.text
     val caret = getOffsetForPosition(position)
-    // The second half of a glyph maps to the next caret, including at line end.
-    val offset = listOf(caret, caret - 1).firstOrNull {
+    // A trailing-edge tap returns the next caret. Step back a whole character,
+    // since the last UTF-16 unit of an emoji may have no bounds of its own.
+    val characters = BreakIterator.getCharacterInstance().apply { setText(text) }
+    val offset = listOf(caret, characters.preceding(caret)).firstOrNull {
         it in text.indices && !text[it].isWhitespace() && position in getBoundingBox(it)
     } ?: return null
-    return getWordBoundary(offset).takeUnless { it.collapsed }
+    val word = getWordBoundary(offset)
+    return if (offset in word) word else TextRange(offset, characters.following(offset))
 }
 
 private data class HighlightMenuPosition(val top: Int, val bottom: Int, val handleGap: Int, val edge: Int) : PopupPositionProvider {

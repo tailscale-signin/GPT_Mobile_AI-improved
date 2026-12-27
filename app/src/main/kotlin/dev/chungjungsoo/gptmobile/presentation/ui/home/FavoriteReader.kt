@@ -50,7 +50,9 @@ import dev.chungjungsoo.gptmobile.data.privacy.effectivePrivacyProtectedValues
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.AssistantChronologicalContent
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedOriginalSourceReader
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedWordingPresentation
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalResponseHighlights
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.LocalUiDemoHost
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.MessageFileThumbnailRow
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ResponseActionHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.UiDemoHost
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatRenderCacheRetentionAllowed
@@ -58,6 +60,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.friendlyToolActivity
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.SavedSpokenHighlights
 import dev.chungjungsoo.gptmobile.util.SafeClipboard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -99,11 +102,13 @@ internal fun FavoriteReplyContent(
     settings: AppFeatureSettings,
     originalSource: CombinedOriginalSourceReader?,
     loadCombinedBlocks: suspend (CombinedManifestReference, Int, Int) -> List<CombinedDocumentBlock>,
-    initialIsolationColor: Int? = null
+    initialIsolationColor: Int? = null,
+    voiceDetails: FavoriteVoiceDetails? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val presentation = rememberFavoritePresentation(message, settings)
+    val canHighlight = originalSource != null || (voiceDetails?.text?.isNotBlank() ?: presentation.hasHighlightableContent)
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
     val identity = message.favoriteResponseIdentity()
     val scroll = rememberScrollState()
@@ -116,11 +121,13 @@ internal fun FavoriteReplyContent(
         persistentChatId = message.chatId.takeIf {
             persistent && it > 0 && message.id > 0 && protectedValues.isEmpty() && chatRenderCacheRetentionAllowed()
         },
-        allowHighlight = presentation.text.isNotBlank() || presentation.timeline.any { it.content.isNotBlank() } || presentation.manifest != null || originalSource != null,
+        allowHighlight = canHighlight,
         startHighlight = startHighlight,
         initialIsolationColor = initialIsolationColor,
         pinnedTools = {
-            FavoriteCopyButton { markdown -> scope.launch { copyFavorite(context, message, markdown) } }
+            if (message.effectiveContent().isNotBlank()) {
+                FavoriteCopyButton { markdown -> scope.launch { copyFavorite(context, message, markdown) } }
+            }
             FilledTonalIconToggleButton(
                 checked = showTools,
                 onCheckedChange = { visible ->
@@ -161,7 +168,14 @@ internal fun FavoriteReplyContent(
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalUiDemoHost provides UiDemoHost(eligible = false, complete = message.isFavorite && message.platformType != null, privateMode = !persistent, saved = true)
             ) {
-                FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks)
+                if (canHighlight) {
+                    FavoriteAnswer(message, presentation, settings, identity, protectedValues, originalSource, loadCombinedBlocks, voiceDetails)
+                }
+                MessageFileThumbnailRow(
+                    files = message.attachments,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    usePrimaryColors = false
+                )
             }
         }
     }
@@ -175,7 +189,8 @@ internal fun FavoriteCardPreview(
     settings: AppFeatureSettings = AppFeatureSettings(),
     load: suspend (MessageV2) -> FavoritePreview?
 ) {
-    val preview = (highlights ?: rememberFavoriteHighlights(listOf(message), load)[message.id])?.preview
+    val summary = highlights ?: rememberFavoriteHighlights(listOf(message), load)[message.id]
+    val preview = summary?.preview
     var snippet by remember(message) { mutableStateOf(UiDemoProjection.readable(message.content.take(240))) }
     LaunchedEffect(message) {
         snippet = withContext(Dispatchers.Default) { favoritePlainText(UiDemoProjection.readable(message.content.take(18000)).take(240)) }
@@ -183,12 +198,12 @@ internal fun FavoriteCardPreview(
     if (preview == null) {
         Text(snippet.ifBlank { "Open saved reply" }, style = MaterialTheme.typography.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
     } else {
-        FavoriteHighlightedPreview(preview, settings, onIsolate)
+        FavoriteHighlightedPreview(preview, settings, onIsolate, summary.voiceDetails)
     }
 }
 
 @Composable
-private fun FavoriteHighlightedPreview(message: MessageV2, settings: AppFeatureSettings, onIsolate: ((Int) -> Unit)?) {
+private fun FavoriteHighlightedPreview(message: MessageV2, settings: AppFeatureSettings, onIsolate: ((Int) -> Unit)?, voiceDetails: FavoriteVoiceDetails?) {
     val protectedValues = remember(message) { message.effectivePrivacyProtectedValues() }
     val identity = message.favoriteResponseIdentity()
     ResponseActionHost(
@@ -210,7 +225,7 @@ private fun FavoriteHighlightedPreview(message: MessageV2, settings: AppFeatureS
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalUiDemoHost provides UiDemoHost(eligible = false, complete = true, privateMode = protectedValues.isNotEmpty())
             ) {
-                FavoriteAnswer(message, rememberFavoritePresentation(message, settings), settings, identity, protectedValues)
+                FavoriteAnswer(message, rememberFavoritePresentation(message, settings), settings, identity, protectedValues, voiceDetails = voiceDetails)
             }
         }
     }
@@ -230,7 +245,8 @@ private fun FavoriteAnswer(
     identity: String,
     protectedValues: List<String>,
     originalSource: CombinedOriginalSourceReader? = null,
-    loadCombinedBlocks: suspend (CombinedManifestReference, Int, Int) -> List<CombinedDocumentBlock> = { _, _, _ -> emptyList() }
+    loadCombinedBlocks: suspend (CombinedManifestReference, Int, Int) -> List<CombinedDocumentBlock> = { _, _, _ -> emptyList() },
+    voiceDetails: FavoriteVoiceDetails? = null
 ) {
     // Inline Combined answers retain source lists. Use neutral prose in the saved
     // reader so attribution links do not replace the highlight tap targets.
@@ -238,10 +254,12 @@ private fun FavoriteAnswer(
         if (presentation.combined && presentation.manifest == null) CombinedWordingPresentation(emptyList(), emptyMap()) else null
     }
     SavedSpokenHighlights(message.effectiveContent(), identity, protectedValues) {
+        val details = voiceDetails?.takeUnless { presentation.combined || originalSource != null || message.chatId in settings.conversationGitHub }
+        val voiceText = if (details != null && !useOriginalVoiceLayout(details)) details.text else null
         AssistantChronologicalContent(
-            timeline = presentation.timeline,
+            timeline = if (voiceText != null) emptyList() else presentation.timeline,
             toolEvents = emptyList(),
-            fallbackText = presentation.text,
+            fallbackText = voiceText ?: presentation.text,
             fallbackThoughts = "",
             contentIdentity = identity,
             isLoading = false,
@@ -258,4 +276,20 @@ private fun FavoriteAnswer(
             loadCombinedBlocks = loadCombinedBlocks
         )
     }
+}
+
+/** Retry the other layout only for an unresolved jump. Keep exactly one answer on screen. */
+@Composable
+internal fun useOriginalVoiceLayout(details: FavoriteVoiceDetails): Boolean {
+    val highlights = LocalResponseHighlights.current ?: return false
+    if (!details.allowOriginal || highlights.readOnly) return false
+    var original by remember(highlights, details) { mutableStateOf(false) }
+    val targets = highlights.requestedMarks
+    LaunchedEffect(highlights, details, targets, highlights.editing) {
+        if (highlights.editing || targets.isEmpty() || targets.any { it.block >= 0 }) return@LaunchedEffect
+        // Leave time in the existing bounded jump for the replacement paragraphs to mount.
+        delay(1_500L)
+        if (highlights.pages.none { page -> page.marks.any { it in targets } }) original = !original
+    }
+    return original
 }

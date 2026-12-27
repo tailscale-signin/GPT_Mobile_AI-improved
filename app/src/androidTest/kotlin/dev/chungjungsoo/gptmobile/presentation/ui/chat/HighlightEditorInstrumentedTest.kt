@@ -2,14 +2,23 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +28,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import org.junit.After
@@ -88,6 +102,45 @@ class HighlightEditorInstrumentedTest {
         // At large font scales the list may not have composed this passage yet.
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
         control("${action}_$index").assertIsDisplayed().performClick()
+    }
+
+    private fun tapFirstGlyph(text: String, scroll: ScrollState = ScrollState(0)) {
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost("palette", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                    ResponseDocument("palette") {
+                        Box(Modifier.width(220.dp).horizontalScroll(scroll).width(560.dp)) {
+                            ResponsePage("body", AnnotatedString(text), MaterialTheme.typography.bodyLarge) { value, ink, report ->
+                                Text(value, ink, onTextLayout = report)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val layouts = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
+        val glyph = layouts.single().getBoundingBox(0)
+        field.performTouchInput { click(Offset(glyph.left + glyph.width * .75f, glyph.center.y)) }
+    }
+
+    @Test fun tapSelectsWholeSupplementaryCharacter() {
+        tapFirstGlyph("💝 Smile")
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        assertEquals(TextRange(0, 2), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        compose.onNodeWithTag("highlight_quick_actions").assertIsDisplayed()
+    }
+
+    @Test fun paletteTracksSelectionAcrossHorizontalScroll() {
+        val scroll = ScrollState(0)
+        tapFirstGlyph("Word followed by more text in a wide cell", scroll)
+        val palette = compose.onNodeWithTag("highlight_quick_actions")
+        palette.assertIsDisplayed()
+        compose.runOnIdle { scroll.dispatchRawDelta(scroll.maxValue.toFloat()) }
+        palette.assertDoesNotExist()
+        compose.runOnIdle { scroll.dispatchRawDelta(-scroll.maxValue.toFloat()) }
+        palette.assertIsDisplayed()
     }
 
     @Test fun penAndOpacityOnlyAffectMatchingColourWhenScopeIsEnabled() {

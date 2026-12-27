@@ -31,7 +31,8 @@ internal data class FavoriteInk(val color: Int, val label: String, val count: In
 
 internal data class FavoriteHighlights(
     val inks: List<FavoriteInk> = emptyList(),
-    val preview: MessageV2? = null
+    val preview: MessageV2? = null,
+    val voiceDetails: FavoriteVoiceDetails? = null
 ) {
     fun includes(color: Int?): Boolean = color == null || inks.any { it.color == color }
 }
@@ -72,7 +73,7 @@ internal fun summarizeFavoriteHighlights(
         full.effectiveContent().length <= INLINE_RESPONSE_RENDER_CHARACTERS &&
         timeline.size <= 32 &&
         timeline.sumOf { it.content.length.toLong() } <= INLINE_RESPONSE_RENDER_CHARACTERS
-    return FavoriteHighlights(inks, full.takeIf { withinPreviewBudget })
+    return FavoriteHighlights(inks, full.takeIf { withinPreviewBudget }, reply.voiceDetails.takeIf { withinPreviewBudget })
 }
 
 private val favoriteInkDispatcher = Dispatchers.IO.limitedParallelism(2)

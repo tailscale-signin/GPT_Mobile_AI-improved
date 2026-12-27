@@ -21,7 +21,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
+import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -97,6 +101,63 @@ class FavoritesTabTest {
         compose.onNodeWithText("Work").performClick()
         compose.onNodeWithContentDescription("Remove from favorites").performClick()
         compose.runOnIdle { assertEquals(listOf("open", "highlight", "highlight", "tools", "text", "markdown", "Work", "remove"), calls) }
+    }
+
+    @Test fun blankSnippetsEnableHighlightOnlyForReadableAnswers() {
+        val snippet = MessageV2(chatId = 193, id = 271, content = "", platformType = "one", isFavorite = true)
+        val file = ChatAttachment("", "", "Notes.pdf", "application/pdf", 12L)
+        var request by mutableStateOf(snippet)
+        compose.setContent {
+            MaterialTheme {
+                FavoriteReplyCard(
+                    message = request,
+                    platform = "Profile",
+                    group = null,
+                    groups = listOf("All"),
+                    highlights = FavoriteHighlights(),
+                    loadPreview = { message ->
+                        val text = AssistantTimelineItem(AssistantTimelineItemType.TEXT, "Answer")
+                        val full = if (message.id == snippet.id) message.copy(attachments = listOf(file)) else message.copy(timeline = listOf(text))
+                        FavoritePreview(full, true)
+                    },
+                    onOpen = {},
+                    onHighlight = {},
+                    onTools = {},
+                    onCopy = {},
+                    onRemove = {},
+                    onAssign = {},
+                    onCreate = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Highlight").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Highlight").assertDoesNotExist()
+        compose.onNodeWithTag("favorite_copy").assertDoesNotExist()
+        compose.runOnIdle { request = snippet.copy(id = 272) }
+        compose.onNodeWithText("Highlight").assertIsDisplayed()
+    }
+
+    @Test fun fileOnlyReaderShowsTheAttachmentWithoutEmptyTextActions() {
+        val file = ChatAttachment("", "", "Notes.pdf", "application/pdf", 12L)
+        val reply = MessageV2(chatId = 193, id = 271, content = "", platformType = "one", isFavorite = true, attachments = listOf(file))
+        compose.setContent {
+            MaterialTheme {
+                FavoriteReplyContent(
+                    message = reply,
+                    persistent = true,
+                    tools = emptyList(),
+                    startHighlight = true,
+                    startTools = false,
+                    settings = AppFeatureSettings(),
+                    originalSource = null,
+                    loadCombinedBlocks = { _, _, _ -> emptyList() }
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Notes.pdf").assertIsDisplayed()
+        compose.onNodeWithTag("response_highlight_start").assertDoesNotExist()
+        compose.onNodeWithTag("favorite_copy").assertDoesNotExist()
+        compose.onNodeWithTag("favorite_tool_highlighter").assertIsDisplayed()
     }
 
     @Test fun customSwatchesOpenTheCorrectColourAndFiltersCanBeCleared() {

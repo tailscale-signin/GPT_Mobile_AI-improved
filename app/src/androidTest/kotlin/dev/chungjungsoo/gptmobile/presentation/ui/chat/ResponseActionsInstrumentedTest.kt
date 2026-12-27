@@ -11,7 +11,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,8 +45,11 @@ import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteCardPreview
 import dev.chungjungsoo.gptmobile.presentation.ui.home.FavoritePreview
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -392,5 +397,130 @@ class ResponseActionsInstrumentedTest {
         compose.runOnIdle { assertTrue(state.marks.isEmpty()) }
         compose.onNodeWithTag("undo_body").assertTextEquals("Green word")
         compose.onNodeWithText("Undo").assertDoesNotExist()
+    }
+
+    @Test fun switchingRepliesClosesTheOldPaletteAndSelection() {
+        val replies = arrayOfNulls<ResponseHighlights>(2)
+        compose.setContent {
+            MaterialTheme {
+                HighlightIsolationHost {
+                    Column {
+                        repeat(2) { index ->
+                            ResponseActionHost(
+                                "reply-$index",
+                                emptyList(),
+                                persistentChatId = null,
+                                allowHighlight = true,
+                                startHighlight = index == 0,
+                                pinRevisions = true
+                            ) {
+                                replies[index] = checkNotNull(LocalResponseHighlights.current)
+                                ResponseDocument("reply-$index") {
+                                    ResponsePage("body", AnnotatedString("Word $index"), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                        Text(text, ink.fillMaxWidth(), onTextLayout = report)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val editor = compose.onNodeWithTag("response_highlight_editor")
+        editor.selectHighlightRange(0, 4)
+        compose.onNodeWithContentDescription("Highlight in Green").assertIsDisplayed()
+        compose.onNodeWithTag("response_highlight_start").performClick()
+        compose.runOnIdle {
+            assertTrue(replies[0]?.editing == false)
+            assertTrue(replies[0]?.selectionOwner == null)
+            assertTrue(replies[1]?.editing == true)
+        }
+        compose.onNodeWithContentDescription("Highlight in Green").assertDoesNotExist()
+        editor.selectHighlightRange(0, 4)
+        compose.onNodeWithContentDescription("Highlight in Blue").performClick()
+        compose.runOnIdle {
+            assertTrue(checkNotNull(replies[0]).marks.isEmpty())
+            assertEquals("Blue", checkNotNull(replies[1]).marks.single().label)
+        }
+    }
+
+    @Test fun revokingTheOpenReplyClearsItsInkAndIsolation() {
+        val root = InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir
+        val chat = kotlin.random.Random.nextInt(1_000_000_000, Int.MAX_VALUE)
+        val mark = ResponseMark(sharedHighlightPageKey("body", "Saved text"), 0, 5)
+        val store = ResponseHighlightStore.forResponse(root, chat, "saved")
+        store.save(emptyList(), listOf(mark))
+        lateinit var state: ResponseHighlights
+        lateinit var isolation: HighlightIsolation
+        try {
+            compose.setContent {
+                MaterialTheme {
+                    HighlightIsolationHost {
+                        isolation = checkNotNull(LocalHighlightIsolation.current)
+                        ResponseActionHost("saved", emptyList(), persistentChatId = chat, allowHighlight = true, initialIsolationColor = mark.color) {
+                            state = checkNotNull(LocalResponseHighlights.current)
+                            ResponseDocument("saved") {
+                                ResponsePage("body", AnnotatedString("Saved text"), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                    Text(text, ink.testTag("saved_body"), onTextLayout = report)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            compose.waitUntil(10_000) { isolation.color == mark.color }
+            compose.waitForIdle()
+            assertTrue(ResponseHighlightStore.deleteChat(root, chat))
+            compose.waitUntil(10_000) { state.store == null }
+            compose.runOnIdle {
+                assertTrue(state.marks.isEmpty())
+                assertTrue(state.sheet == null && !state.editing)
+                assertTrue(isolation.color == null && isolation.shade.value == 0f)
+            }
+            val rendered = compose.onNodeWithTag("saved_body").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+            assertTrue(rendered.spanStyles.isEmpty())
+        } finally {
+            ResponseHighlightStore.deleteChat(root, chat)
+        }
+    }
+
+    @Test fun savedSourceExpandsOnlyTheMatchingPartAndReopensOnJump() {
+        val code = "graph TD"
+        val state = ResponseHighlights(false)
+        val mark = ResponseMark(textPartPageKey(1, "code:104", code), 0, 5, block = 3)
+        val expanded = arrayOfNulls<MutableState<Boolean>>(2)
+        lateinit var scope: CoroutineScope
+        compose.setContent {
+            MaterialTheme {
+                scope = rememberCoroutineScope()
+                CompositionLocalProvider(LocalResponseHighlights provides state, LocalHighlightBlock provides 3, LocalHighlightStart provides 100) {
+                    ResponseDocument("reader") {
+                        Column {
+                            repeat(2) { part ->
+                                CompositionLocalProvider(LocalHighlightPart provides part) {
+                                    val show = rememberHighlightSourceExpanded(code, 4)
+                                    expanded[part] = show
+                                    if (show.value) {
+                                        MarkdownResponsePage({ start -> "code:${start + 4}" }, AnnotatedString(code), MaterialTheme.typography.bodyLarge) { text, ink, report ->
+                                            Text(text, ink.testTag("source_$part"), onTextLayout = report)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { state.marks = listOf(mark) }
+        compose.onNodeWithTag("source_0").assertDoesNotExist()
+        compose.onNodeWithTag("source_1").assertIsDisplayed()
+        compose.runOnIdle { checkNotNull(expanded[1]).value = false }
+        compose.onNodeWithTag("source_1").assertDoesNotExist()
+        val found = AtomicBoolean(false)
+        compose.runOnIdle { scope.launch { found.set(state.jump(listOf(mark))) } }
+        compose.waitUntil(10_000) { found.get() }
+        compose.onNodeWithTag("source_0").assertDoesNotExist()
+        compose.onNodeWithTag("source_1").assertIsDisplayed()
     }
 }

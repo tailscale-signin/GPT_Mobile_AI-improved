@@ -10,6 +10,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -64,6 +66,38 @@ internal fun MarkdownResponsePage(
     ResponsePage(address(0), text, style, address(LocalHighlightStart.current), render)
 }
 
+private data class PageKeys(val current: String, val previous: String, val legacy: String) {
+    fun matches(mark: ResponseMark, text: String, block: Int) =
+        (mark.block == -1 || mark.block == block) &&
+            (mark.matches(current, text) || mark.matches(previous, text) || mark.matches(legacy, text))
+}
+
+@Composable
+private fun rememberPageKeys(document: String, page: String, sourcePage: String, text: String): PageKeys {
+    val part = LocalHighlightPart.current
+    return remember(document, page, sourcePage, text, part) {
+        val previous = sharedHighlightPageKey(page, text)
+        val current = if (part == null) previous else textPartPageKey(part, sourcePage, text)
+        PageKeys(current, previous, responsePageKey(document, page, text))
+    }
+}
+
+/** A saved mark inside a collapsed visual source needs a layout before it can be revealed. */
+@Composable
+internal fun rememberHighlightSourceExpanded(code: String, offset: Int): MutableState<Boolean> {
+    val state = LocalResponseHighlights.current
+    val document = LocalResponseDocument.current
+    val block = LocalHighlightBlock.current
+    val expanded = remember(state, code, offset, block) { mutableStateOf(false) }
+    if (state == null || document == null || state.readOnly || state.marks.isEmpty()) return expanded
+    val keys = rememberPageKeys(document, "code:$offset", "code:${LocalHighlightStart.current + offset}", code)
+    val marked = remember(keys, block, state.marks) { state.marks.any { keys.matches(it, code, block) } }
+    val requested = state.requestedMarks.any { keys.matches(it, code, block) }
+    // Preserve manual collapse until the user explicitly jumps to the source.
+    if (marked) LaunchedEffect(keys, requested) { expanded.value = true }
+    return expanded
+}
+
 /** The modifier belongs directly on the final text, inside any padding and horizontal scroll. */
 @Composable
 internal fun ResponsePage(
@@ -80,14 +114,10 @@ internal fun ResponsePage(
         return
     }
     val block = LocalHighlightBlock.current
-    val part = LocalHighlightPart.current
-    val previous = remember(page, text.text) { sharedHighlightPageKey(page, text.text) }
-    val pageKey = remember(part, sourcePage, previous) {
-        if (part == null) previous else textPartPageKey(part, sourcePage, text.text)
-    }
-    val legacy = remember(document, page, text.text) { responsePageKey(document, page, text.text) }
-    val marks = remember(state.marks, pageKey, previous, legacy, block) {
-        state.marks.filter { (it.block == -1 || it.block == block) && (it.matches(pageKey, text.text) || it.matches(previous, text.text) || it.matches(legacy, text.text)) }
+    val keys = rememberPageKeys(document, page, sourcePage, text.text)
+    val (pageKey, previous, legacy) = keys
+    val marks = remember(state.marks, keys, block) {
+        state.marks.filter { keys.matches(it, text.text, block) }
     }
     if (marks.isEmpty() && !state.editing) {
         render(text, Modifier, {})
@@ -161,7 +191,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                     labels.forEach { (color, label) ->
                         add(
                             CustomAccessibilityAction(label) {
-                                if (state.readOnly) state.previewTap?.invoke(color) else overlay?.enter(color)
+                                if (state.readOnly) state.previewTap?.invoke(color) else overlay?.enter(color, state.owner)
                                 true
                             }
                         )
@@ -189,7 +219,7 @@ private fun highlightGestures(state: ResponseHighlights, drawing: HighlightPage,
                             return@withTimeoutOrNull false
                         }
                         if (change.uptimeMillis - down.uptimeMillis < timeout && overlay != null) {
-                            overlay.enter(mark.color)
+                            overlay.enter(mark.color, state.owner)
                             return@withTimeoutOrNull false
                         }
                         break
@@ -254,6 +284,12 @@ private fun SelectionEditor(
                 measured.getBoundingBox(active.max - 1).bottom <= clip.top ||
                 measured.getBoundingBox(active.min).top >= clip.bottom
             ) {
+                return@Box
+            }
+            // Code and table cells can pan sideways. Test actual glyphs because
+            // wrapped or bidirectional selections may have gaps between their ends.
+            val clippedHorizontally = clip.left > 0f || clip.right < measured.size.width
+            if (clippedHorizontally && (active.min until active.max).none { measured.getBoundingBox(it).overlaps(clip) }) {
                 return@Box
             }
             val range = HighlightSelection(pageKey, legacy, marked.text, active.min, active.max, block, previous)

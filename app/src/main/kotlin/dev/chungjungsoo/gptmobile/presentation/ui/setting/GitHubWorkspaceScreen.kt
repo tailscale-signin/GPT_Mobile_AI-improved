@@ -111,6 +111,7 @@ fun GitHubWorkspaceScreen(
     programmer: GitHubProgrammerViewModel = hiltViewModel(),
     initialProfileUid: String? = null,
     initialChatId: Int? = null,
+    initialTargetMessageId: Int = -1,
     initialContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null,
     newConversation: Boolean = false,
     privacyModeLocked: Boolean = false,
@@ -510,6 +511,7 @@ fun GitHubWorkspaceScreen(
                                         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                                             GitHubChatConversation(
                                                 chatId = chatId,
+                                                targetMessageId = if (chatId == initialChatId) initialTargetMessageId else -1,
                                                 headerHeight = if (overlayChatHeader) padding.calculateTopPadding() else 0.dp,
                                                 headerExpanded = headerExpanded,
                                                 fadeProfile = fadeProfile,

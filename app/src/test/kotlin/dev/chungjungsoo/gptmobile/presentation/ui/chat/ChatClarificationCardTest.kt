@@ -2,6 +2,10 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -10,6 +14,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,7 +23,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.QuestionFrequency
+import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
+import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +38,29 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class ChatClarificationCardTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun highlightingAnOpenClarificationRevealsEditableQuestionText() {
+        var choicesOpen by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalReadingComfort provides ReadingComfortSettings(alwaysShowActions = true, reduceDecorativeEffects = true)) {
+                    OpponentChatBubble(
+                        canRetry = false,
+                        isLoading = false,
+                        text = "Which phones?",
+                        onShowQuestionText = if (choicesOpen) ({ choicesOpen = false }) else null
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("View question as text").assertExists()
+        compose.onNodeWithTag("response_highlight_start").performClick()
+        compose.runOnIdle { assertFalse(choicesOpen) }
+        compose.onNodeWithText("View question as text").assertDoesNotExist()
+        compose.waitUntil(5_000L) {
+            compose.onAllNodesWithTag("response_highlight_editor").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     @Test fun choosingAndroidReplacesTheRecommendationAndWaitsForSend() {
         val question = requireNotNull(

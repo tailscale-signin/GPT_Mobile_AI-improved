@@ -57,6 +57,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,7 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveRunId
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.FavoriteFolders
@@ -141,7 +143,7 @@ internal fun FavoritesTopBar(query: String, onQuery: (String) -> Unit, onSetting
 }
 
 private enum class FavoriteAction { OPEN, HIGHLIGHT, TOOLS, COPY_TEXT, COPY_MARKDOWN }
-private data class FavoriteDetail(val reply: FavoritePreview, val action: FavoriteAction, val isolationColor: Int?)
+private data class FavoriteDetail(val request: MessageV2, val reply: FavoritePreview, val action: FavoriteAction, val isolationColor: Int?)
 
 @Composable
 internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onChat: (ChatRoomV2, Int?) -> Unit) {
@@ -179,9 +181,10 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
         pending?.cancel()
         pending = scope.launch {
             val full = model.openFavorite(message) ?: return@launch
+            if (!full.isCurrentFavorite(message, model.favoriteState.value.page.messages)) return@launch
             when (action) {
                 FavoriteAction.COPY_TEXT, FavoriteAction.COPY_MARKDOWN -> copyFavorite(context, full.message, action == FavoriteAction.COPY_MARKDOWN)
-                else -> detail = FavoriteDetail(full, action, color?.takeIf { full.persistHighlights && full.message.activeRevisionIndex == message.activeRevisionIndex })
+                else -> detail = FavoriteDetail(message, full, action, color?.takeIf { full.persistHighlights })
             }
         }
     }
@@ -253,6 +256,11 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
     }
 
     detail?.let { opened ->
+        if (!opened.reply.isCurrentFavorite(opened.request, messages)) {
+            // Dispose the dialog and its tools stream immediately on deletion, retry or a privacy change.
+            SideEffect { detail = null }
+            return@let
+        }
         val message = opened.reply.message
         val runId = message.effectiveRunId()
         val tools = if (opened.reply.persistHighlights && !runId.isNullOrBlank()) {
@@ -270,7 +278,7 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                             FavoriteFolderButton(groups, assignments[message.id], { model.assignFavoriteMessageGroup(message.id, it) }, { creatingFor = message.id })
                             IconButton(onClick = {
                                 model.getChatRoom(message.chatId) { room ->
-                                    if (room != null && detail == opened) {
+                                    if (room != null && detail == opened && opened.reply.isCurrentFavorite(opened.request, model.favoriteState.value.page.messages)) {
                                         detail = null
                                         onChat(room, message.id)
                                     }
@@ -284,6 +292,7 @@ internal fun FavoritesTab(model: HomeViewModel, profiles: List<PlatformV2>, onCh
                             persistent = opened.reply.persistHighlights,
                             settings = settings,
                             originalSource = opened.reply.originalSource,
+                            voiceDetails = opened.reply.voiceDetails,
                             loadCombinedBlocks = model::favoriteDocumentBlocks,
                             tools = tools,
                             startHighlight = opened.action == FavoriteAction.HIGHLIGHT,
@@ -450,6 +459,16 @@ internal fun FavoriteReplyCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val info = highlights ?: rememberFavoriteHighlights(listOf(message), loadPreview)[message.id] ?: FavoriteHighlights()
+    val hasText = message.effectiveContent().isNotBlank()
+    val github = message.chatId in settings.conversationGitHub
+    var canHighlight by remember(message, github) { mutableStateOf(hasText) }
+    if (!hasText) {
+        // Search snippets omit attachments, timeline text and Combined source documents.
+        LaunchedEffect(message, github) {
+            val full = loadPreview(message) ?: return@LaunchedEffect
+            canHighlight = full.originalSource != null || full.message.favoritePresentation(github).hasHighlightableContent
+        }
+    }
     val date = remember(message.createdAt) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(message.createdAt * 1000L)) }
     Card(
         onClick = onOpen,
@@ -480,20 +499,22 @@ internal fun FavoriteReplyCard(
             FavoriteInkRow(message.id, info.inks) { color -> onIsolate?.invoke(color) ?: onOpen() }
             HorizontalDivider(Modifier.padding(top = if (info.inks.isEmpty()) 14.dp else 2.dp), color = colors.outlineVariant.copy(alpha = .28f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                // Reserve the other three touch targets before measuring the label.
-                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-                    val label = stringResource(R.string.response_highlight)
-                    if (maxWidth >= 48.dp + 80.dp * LocalDensity.current.fontScale) {
-                        FilledTonalButton(onClick = onHighlight, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            Icon(Icons.Rounded.Highlight, null, Modifier.size(18.dp))
-                            Text(label, Modifier.padding(start = 6.dp), maxLines = 1)
+                if (canHighlight) {
+                    // Reserve the other touch targets before measuring the label.
+                    BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                        val label = stringResource(R.string.response_highlight)
+                        if (maxWidth >= 48.dp + 80.dp * LocalDensity.current.fontScale) {
+                            FilledTonalButton(onClick = onHighlight, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                Icon(Icons.Rounded.Highlight, null, Modifier.size(18.dp))
+                                Text(label, Modifier.padding(start = 6.dp), maxLines = 1)
+                            }
+                        } else {
+                            FilledTonalIconButton(onClick = onHighlight) { Icon(Icons.Rounded.Highlight, label) }
                         }
-                    } else {
-                        FilledTonalIconButton(onClick = onHighlight) { Icon(Icons.Rounded.Highlight, label) }
                     }
                 }
                 IconButton(onClick = onTools) { Icon(Icons.Rounded.Build, stringResource(R.string.highlighter_tool_activity), tint = colors.primary) }
-                FavoriteCopyButton(onCopy)
+                if (hasText) FavoriteCopyButton(onCopy)
                 FavoriteFolderButton(groups, group, onAssign, onCreate)
             }
         }

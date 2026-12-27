@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -20,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.conversation.editSelection
 import dev.chungjungsoo.gptmobile.data.conversation.paintSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,14 +68,29 @@ internal data class HighlightRequest(
     }
 }
 
-internal class ResponseHighlights(val readOnly: Boolean) {
+internal class ResponseHighlights(val readOnly: Boolean, private val overlay: HighlightIsolation? = null) {
+    val owner = Any()
     var selectionOwner by mutableStateOf<Any?>(null)
     var requestedBlock by mutableStateOf<Int?>(null)
+    var requestedMarks by mutableStateOf(emptyList<ResponseMark>())
+        private set
     var otherPassage: (ResponseMark) -> String = { it.label }
     var previewTap: ((Int) -> Unit)? = null
     var marks by mutableStateOf(emptyList<ResponseMark>())
     val pages = mutableStateListOf<HighlightPage>()
-    var editing by mutableStateOf(false)
+    private var selecting by mutableStateOf(false)
+    var editing: Boolean
+        get() = selecting
+        set(value) {
+            if (value) {
+                if (readOnly || overlay?.color != null) return
+                overlay?.focusEditor(this)
+            } else {
+                overlay?.releaseEditor(this)
+                selectionOwner = null
+            }
+            selecting = value
+        }
     var saving by mutableStateOf(false)
     var error by mutableStateOf<Int?>(null)
     var store by mutableStateOf<ResponseHighlightStore?>(null)
@@ -91,6 +108,7 @@ internal class ResponseHighlights(val readOnly: Boolean) {
         val deferred = marks.filterNot(known::contains).map { HighlightEntry(it, otherPassage(it)) }
         val entries = (rendered + deferred).sortedBy { it.mark.block }
         if (entries.isEmpty()) return
+        overlay?.focusEditor(null)
         sheet = HighlightRequest(entries, marks, entries.indexOfFirst { it.mark == mark }.coerceAtLeast(0), showList)
     }
 
@@ -103,6 +121,7 @@ internal class ResponseHighlights(val readOnly: Boolean) {
                 page.fragments.firstOrNull { it.mark in targets && (section == null || it.mark.block == section) }?.let { page to it }
             }
         return try {
+            requestedMarks = targets
             // One bounded wait for the entire jump. An obsolete first mark must
             // not hide a later passage of the same colour in another section.
             withTimeoutOrNull(5_000L) {
@@ -119,6 +138,7 @@ internal class ResponseHighlights(val readOnly: Boolean) {
                 false
             } ?: false
         } finally {
+            requestedMarks = emptyList()
             requestedBlock = null
         }
     }
@@ -143,8 +163,11 @@ internal fun rememberResponseHighlights(
     runId: String? = null,
     editIndex: Int? = null
 ): ResponseHighlights {
-    val state = remember(identity, runId, editIndex, chatId, enabled, readOnly) { ResponseHighlights(readOnly) }
     val overlay = LocalHighlightIsolation.current
+    val state = remember(identity, runId, editIndex, chatId, enabled, readOnly, overlay) { ResponseHighlights(readOnly, overlay) }
+    DisposableEffect(state) {
+        onDispose { overlay?.releaseEditor(state) }
+    }
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     // A pending undo belongs to the visible reply, even when a retry reuses this composition.
@@ -173,14 +196,24 @@ internal fun rememberResponseHighlights(
                     loaded = withContext(Dispatchers.IO) { store.load() }
                 } while (state.saving || version != store.changes.value)
                 if (state.store == null) state.editing = startHighlight && initialColor == null && !readOnly
-                if (state.marks != loaded) state.sheet = null
+                if (state.marks != loaded) {
+                    state.sheet = null
+                    if (loaded.none { it.color == overlay?.color }) overlay?.revoke(state.owner)
+                }
                 state.store = store
                 state.marks = loaded
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            // A deleted or newly private chat revokes every open store.
+            undoScope.cancel()
             state.store = null
+            state.sheet = null
+            state.editing = false
+            state.marks = emptyList()
+            state.requestedBlock = null
+            overlay?.revoke(state.owner)
             state.error = R.string.response_highlights_load_failed
         }
     }
@@ -191,15 +224,17 @@ internal fun rememberResponseHighlights(
             if (opening.isEmpty()) return@LaunchedEffect
             // A saved response can lose its layout after an edit or a renderer
             // change. Never leave a reader dimmed with no matching passage.
-            if (state.jump(opening)) {
-                overlay?.enter(initialColor)
+            val found = state.jump(opening)
+            if (state.store == null || state.marks.none { it in opening }) return@LaunchedEffect
+            if (found) {
+                overlay?.enter(initialColor, state.owner)
             } else {
                 overlay?.feedback?.showSnackbar(context.getString(R.string.highlight_scroll_to_find))
             }
         }
     }
     fun save(next: List<ResponseMark>, removed: Int, offerUndo: Boolean) {
-        if (state.saving || readOnly || !enabled) return
+        if (state.saving || readOnly || !enabled || (chatId != null && state.store == null)) return
         if (next.size > ResponseHighlightStore.MAX_MARKS) {
             state.error = R.string.response_highlights_limit
             return
@@ -231,7 +266,7 @@ internal fun rememberResponseHighlights(
             } finally {
                 state.saving = false
             }
-            if (offerUndo && overlay != null) {
+            if (offerUndo && overlay != null && overlay.color == null) {
                 undoScope.launch {
                     val message = when {
                         removed == 1 -> context.getString(R.string.highlight_erased)

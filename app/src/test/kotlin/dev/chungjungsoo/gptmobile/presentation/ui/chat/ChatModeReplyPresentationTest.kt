@@ -24,7 +24,12 @@ class ChatModeReplyPresentationTest {
 
     @Test fun finishedRepliesReturnToPromptAndSweepAcrossAllModes() = ChatModeReplyScenarios(compose).finishedRepliesReturnToPromptAndSweepAcrossAllModes()
 
-    @Test fun singleReplyUsesItsRunAndTimeline() = ChatModeReplyScenarios(compose).singleReplyUsesItsRunAndTimeline()
+    // Real taps briefly open the Android magnifier. Supply Robolectric's missing SDK 34
+    // surface and bitmap lifecycle only for those taps. The sweep still reads native pixels.
+    @Config(shadows = [ComposerSurfaceQueueShadow::class, ComposerBitmapShadow::class])
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    @Test
+    fun singleReplyUsesItsRunAndTimeline() = ChatModeReplyScenarios(compose).singleReplyUsesItsRunAndTimeline()
 
     @Test fun standaloneGitHubUsesWorkspaceStepNotices() = ChatModeReplyScenarios(compose).standaloneGitHubUsesWorkspaceStepNotices()
 
@@ -32,13 +37,22 @@ class ChatModeReplyPresentationTest {
 
     @Test fun privateReplyMasksCredentialsInLiveAndSavedSummaries() = ChatModeReplyScenarios(compose).privateReplyMasksCredentialsInLiveAndSavedSummaries()
 
-    @Test fun researchKeepsToolOutputOutOfTheReplyAndPreview() = ChatModeReplyScenarios(compose).researchKeepsToolOutputOutOfTheReplyAndPreview()
+    @Config(shadows = [ComposerSurfaceQueueShadow::class, ComposerBitmapShadow::class])
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    @Test
+    fun researchKeepsToolOutputOutOfTheReplyAndPreview() = ChatModeReplyScenarios(compose).researchKeepsToolOutputOutOfTheReplyAndPreview()
 
-    @Test fun savedGatewayWaitDoesNotPanAndResumesIntoTheSameReply() = ChatModeReplyScenarios(compose).savedGatewayWaitDoesNotPanAndResumesIntoTheSameReply()
+    @Config(shadows = [ComposerSurfaceQueueShadow::class, ComposerBitmapShadow::class])
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    @Test
+    fun savedGatewayWaitDoesNotPanAndResumesIntoTheSameReply() = ChatModeReplyScenarios(compose).savedGatewayWaitDoesNotPanAndResumesIntoTheSameReply()
 
     @Test fun voiceTranscriptSeparatesPlaybackFromTiming() = ChatModeReplyScenarios(compose).voiceTranscriptSeparatesPlaybackFromTiming()
 
-    @Test fun multiChatUsesTheSelectedProfileRunAndTimeline() = ChatModeReplyScenarios(compose).multiChatUsesTheSelectedProfileRunAndTimeline()
+    @Config(shadows = [ComposerSurfaceQueueShadow::class, ComposerBitmapShadow::class])
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    @Test
+    fun multiChatUsesTheSelectedProfileRunAndTimeline() = ChatModeReplyScenarios(compose).multiChatUsesTheSelectedProfileRunAndTimeline()
 
     @Test fun combinedReplyUsesWorkersAndSynthesis() = ChatModeReplyScenarios(compose).combinedReplyUsesWorkersAndSynthesis()
 }

@@ -114,11 +114,31 @@ class GitHubReadOnlyAcceptanceTest {
                 json("""{"pull_requests":[{"number":17,"state":"open","head_sha":"$other"}],"has_more":false}""")
             )
             val observed = records(available)
-            for (history in listOf(observed, observed + ("unselected-pr" to listed))) {
-                val read = requireNotNull(GitHubTestChecklist.nextCall(sample, available, history, 32))
-                assertEquals(name, read.name)
-                assertEquals(JsonPrimitive(action), read.arguments["action"])
-                assertEquals(JsonPrimitive(sha), read.arguments["commit_sha"])
+            val stalePage = json("""{"tool":"$name","arguments":{"action":"$action","commit_sha":"$other","page":2}}""")
+            val stale = record(
+                "old-head",
+                available.single { it.name == name },
+                json("""{"action":"$action","commit_sha":"$other"}"""),
+                json("""{"commit_sha":"$other","has_more":true,"continuation_call":$stalePage}""")
+            )
+            for (mode in GitHubIntegrationExecutionMode.entries) {
+                val request = mode.prompt(sample)
+                val history = observed + ("unselected-pr" to listed) + ("old-head" to stale)
+                val row = GitHubTestChecklist.rows(history, available, request).single { it.jsonObject["id"] == JsonPrimitive("$name:$action") }.jsonObject
+                assertFalse(row["status"] == JsonPrimitive("PASSED"))
+                assertFalse(GitHubPaginationConformance.required(request, stalePage, history.values.toList()))
+                for (read in listOf(
+                    GitHubTestChecklist.nextCall(request, available, observed, 32),
+                    GitHubTestChecklist.nextIndependentRead(request, available, history, 32),
+                    GitHubTestChecklist.schedule(request, available, available, history, 32).read
+                )) {
+                    requireNotNull(read) { "Expected $name:$action in $mode" }
+                    assertEquals(name, read.name)
+                    assertEquals(JsonPrimitive(action), read.arguments["action"])
+                    assertEquals(JsonPrimitive(sha), read.arguments["commit_sha"])
+                    assertFalse("page" in read.arguments)
+                }
+                assertEquals(null, GitHubTestChecklist.nextCall(request, available, history, 0))
             }
         }
     }

@@ -24,6 +24,19 @@ Each decision uses the existing task binding, selected connection, revision and 
 5. **Choose a recovery action from the recorded cause.** A pre-dispatch DNS failure uses the host cooldown. An interrupted stream may permit a new generation from saved work. A provider wait remains a separate scheduling decision. An exhausted output budget can produce a partial answer without changing the task's acceptance criteria.
 6. **Verify before reporting.** A selector, a local schema, a shared page and a partial comparison grant no new remote execution credit. Keep failed and unverified criteria visible.
 
+## Effort and recovery
+
+The Android request creates one GitHubIntelligencePlan. It classifies the task once and records both the selected slider setting and the effective reasoning effort. With no selection the saved GitHub level remains in force. The request leaves tool grants, the account, and the profile's limits unchanged.
+
+| Slider | Simple lookup | Investigation or engineering |
+| --- | --- | --- |
+| Instant, Fast | Instant | Intelligent |
+| High (BALANCED) | Intelligent | Intelligent |
+| Extra High (DEEP) | Intelligent | Deep Engineering |
+| PRO, Ultra | Intelligent | Maximum Intelligence |
+
+GitHubIntelligencePlanTest checks each row against all four saved levels. GitHubExecutionStageTest checks the visible answer reserve and the review path. Execution and text-only readers share the original draft and continuation allowance. When a separate review is required, a revised answer needs its own verdict. A saved-page reference also requires a unique call and result in retained history. Conflicting scopes, sources or range coordinates block reuse.
+
 ## Issue trace
 
 | Report | Change on the Android path | Regression coverage |
@@ -44,7 +57,7 @@ Run `bash scripts/validate-local.sh fast` for repository checks. On a configured
 bash gradlew :app:testDebugUnitTest \
   --tests '*GitHub*' --tests '*PhoneRepositoryGraphSessionTest' \
   --tests '*ProviderContinuationConnectivityTest' --tests '*ProviderLimitDecisionTest' \
-  --tests '*ToolCatalogSelectorRecoveryTest' --tests '*ToolPrecheckIssueReportTest'
+  --tests '*ToolCatalogSelectorRecoveryTest' --tests '*ToolPrecheckIssueReportTest' --tests '*ToolReportIncidentProjectionTest'
 ```
 
 For device qualification, repeat the read-only preset on a pinned revision with a truncated tree and two known Kotlin files. Expect one completed named selection, a targeted range read and no repeated terminal cursor. Repeat with a missing file and require incomplete coverage. Interrupt a multi-directory comparison and verify that the same revision resumes, then change the head and verify that its old progress is rejected. Exercise the DNS cooldown, an interrupted accepted stream, a refused wait after earlier tool activity and an output limit after a reader change. Verify the terminal result, continuation count and remote operation receipts across process restart.

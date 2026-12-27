@@ -1,5 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.network.ProviderContinuationConnectivity
+import dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision
+import dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate
+import java.net.UnknownHostException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -37,6 +42,70 @@ class GitHubExecutionRecoveryTest {
 
     private fun session(vararg events: ProviderEvent) = object : AgentProviderSession {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(*events)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun unsentDnsGateAfterToolsUsesOneLiveRecoveryWithoutReplayingTheTurn() = runTest {
+        val gate = ResearchConnectivityGate { testScheduler.currentTime }
+        val network = ProviderContinuationConnectivity { testScheduler.currentTime }
+        val host = "provider.example"
+        gate.failed(host, UnknownHostException())
+        network.networkChanged("wifi", "VALIDATED")
+        val context = buildJsonObject {
+            put("profile_uid", "profile")
+            put("model", "model")
+            put("task_binding", "a".repeat(64))
+        }
+        val details = buildJsonObject {
+            put("failed_stage", "provider_admission")
+            put("dispatch_state", "PRECHECK_REJECTED")
+            put("waiting_for_connectivity", true)
+            put("dispatched", false)
+            put("remote_acceptance", "NO")
+            put("generation_completed", false)
+            put("partial_output_preserved", false)
+            put("visible_output_preserved", false)
+            put("request_replay_allowed", false)
+            put("logical_continuation_allowed", true)
+            put("retryable", false)
+            put("retry_after_ms", 15000)
+        }
+        val wait = ProviderLimitDecision("TEST", "profile", "model", 15000, "scope", "DNS_RESOLUTION_FAILED", true, retrySource = "CONNECTIVITY_BACKOFF")
+        val blocked = ProviderEvent.Failed("DNS unavailable", errorCode = wait.category, providerLimit = wait, failureDetails = details)
+        var opened = 0
+        var saved: JsonObject? = null
+        val owner = GitHubOutputContinuationSession(
+            session(),
+            checkpointContext = context,
+            saveCheckpoint = { saved = it },
+            awaitConnectivity = { network.awaitUsable(host, it, gate) }
+        ) { draft, retained, _ ->
+            opened++
+            assertEquals("", draft)
+            assertEquals(listOf(receipt), retained)
+            assertEquals(15000L, testScheduler.currentTime)
+            session(ProviderEvent.TextDelta("Result from saved evidence."), ProviderEvent.Completed)
+        }
+        val reader = owner.executionStage(session(blocked))
+        val failure = reader.streamRound(listOf(read), listOf(receipt)).toList().last() as ProviderEvent.Failed
+        assertNull(failure.providerLimit)
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive("INTERRUPTED"), saved?.get("state"))
+        assertNull(GitHubTaskRecovery.delayMillis(failure, 1))
+        assertNull(GitHubTaskRecovery.delayMillis(failure, 0, hasUnknownOutcome = true))
+        delay(requireNotNull(GitHubTaskRecovery.delayMillis(failure, 0)))
+        assertTrue(reader.awaitRecoveryReady(30_000))
+        assertEquals(ProviderEvent.Completed, reader.streamRound(listOf(read), listOf(receipt)).toList().last())
+        assertEquals(1, opened)
+        assertEquals(JsonPrimitive(1), saved?.get("transport_recoveries"))
+        for (key in listOf("dispatched", "logical_continuation_allowed", "request_replay_allowed", "generation_completed", "visible_output_preserved")) {
+            val changed = blocked.copy(failureDetails = JsonObject(details + (key to JsonPrimitive(details[key] != JsonPrimitive(true)))))
+            assertEquals(changed, GitHubTaskRecovery.afterToolDnsPreflight(changed, context))
+        }
+        assertEquals(blocked, GitHubTaskRecovery.afterToolDnsPreflight(blocked, JsonObject(emptyMap())))
+        val initial = GitHubOutputContinuationSession(session(blocked), checkpointContext = context) { _, _, _ -> error("No initial retry") }
+        assertEquals(blocked, initial.streamRound(listOf(read), emptyList()).toList().last())
     }
 
     @Test fun acceptedStreamWithNoHttpRetryCanContinueOnceFromItsSettledReceipts() = runTest {
@@ -147,6 +216,39 @@ class GitHubExecutionRecoveryTest {
         assertEquals("OUTPUT_CONTINUATION_PENDING_TOOLS", failure.errorCode)
         assertEquals("BLOCKED", failure.taskOutcome)
         assertEquals(0, owner.continuationAttemptsUsed())
+    }
+
+    @Test fun onlyAnUnsentExecutionPlanCanSwitchToANoToolsSynthesis() = runTest {
+        for (veto in listOf(false, true)) {
+            val admission = ProviderEvent.Failed(
+                "The prepared request is too large",
+                errorCode = "INPUT_CAPACITY_EXCEEDED",
+                failureDetails = buildJsonObject {
+                    put("attempt_dispatch_state", "NOT_DISPATCHED")
+                    put("dispatched", false)
+                    put("remote_acceptance", "NO")
+                    put("failure_origin", "APPLICATION")
+                    put("request_replay_allowed", false)
+                    put("retryable", false)
+                    put("prompt_tokens", 8000)
+                    put("safety_tokens", 2000)
+                    put("capacity_tokens", 8192)
+                    if (veto) put("logical_continuation_allowed", false)
+                }
+            )
+            val owner = GitHubOutputContinuationSession(session()) { _, _, _ -> error("No request replay") }
+            val first = owner.executionStage(session(admission)).streamRound(listOf(read), listOf(receipt)).toList()
+            assertEquals(admission, first.last())
+            val fresh = owner.executionStage(session(ProviderEvent.TextDelta("Smaller assessment"), ProviderEvent.Completed))
+            val events = fresh.streamRound(emptyList(), listOf(receipt)).toList()
+            if (veto) {
+                assertEquals("BLOCKED", (events.single() as ProviderEvent.Failed).taskOutcome)
+            } else {
+                assertEquals(ProviderEvent.Completed, events.last())
+                assertEquals("Smaller assessment", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            }
+            assertEquals(0, owner.continuationAttemptsUsed())
+        }
     }
 
     @Test fun executionReplanCannotDispatchUnfinishedCallsOrResetTheContinuationCounter() = runTest {

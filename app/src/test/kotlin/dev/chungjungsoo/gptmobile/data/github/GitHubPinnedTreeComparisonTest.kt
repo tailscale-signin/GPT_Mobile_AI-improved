@@ -1,6 +1,11 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubPaginationBoundary
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -184,6 +189,14 @@ class GitHubPinnedTreeComparisonTest {
     }
 
     @Test fun pairedWalkSkipsUnchangedSubtreesAndResumesBeforeAnyLargeRequest() = runTest {
+        for (effort in IntelligenceEffort.entries) {
+            withContext(AcceptedIntelligenceEffortScope(effort)) {
+                resumePairedWalk()
+            }
+        }
+    }
+
+    private suspend fun resumePairedWalk() {
         val requests = mutableListOf<String>()
         val client = session { path ->
             requests += path
@@ -201,7 +214,23 @@ class GitHubPinnedTreeComparisonTest {
                 }
             }
         }
-        val first = client.execute("changed_since", "owner", "repo", args).jsonObject
+        val tool = "github_context_inspect__connection"
+        val pagination = GitHubPaginationBoundary()
+        suspend fun observe(request: JsonObject): JsonObject {
+            val native = requireNotNull(GitHubOperationTool.nativeArguments(tool, request))
+            val token = pagination.preparePage("github_context", native)
+            val body = client.execute(native.getValue("action").jsonPrimitive.content, "owner", "repo", native).jsonObject
+            val page = pagination.assessPage("github_context", native, body, token.observation)
+            assertEquals(null, page.errorCode)
+            return page.data
+        }
+        val initial = buildJsonObject {
+            put("action", "changes")
+            put("base_sha", base)
+            put("ref", head)
+            put("include_patches", true)
+        }
+        val first = observe(initial)
         assertEquals(JsonPrimitive("IN_PROGRESS"), first.getValue("tree_walk").jsonObject["status"])
         assertEquals(JsonPrimitive(false), first["file_inventory_complete"])
         assertEquals(JsonPrimitive(3), first["files_observed"])
@@ -211,7 +240,26 @@ class GitHubPinnedTreeComparisonTest {
         assertFalse("files_total" in first)
         assertFalse("has_more" in first)
         assertFalse("continuation" in first)
-        val next = client.execute("changed_since", "owner", "repo", JsonObject(args + mapOf("include_patches" to JsonPrimitive(false), "verify_live" to JsonPrimitive(true)))).jsonObject
+        val pair = GitHubAdaptiveReview.PairScope("owner/repo", "task", "connection", base, head)
+        fun receipt(request: JsonObject, body: JsonObject) = buildJsonObject {
+            put("repository", pair.repository)
+            put("binding", "task")
+            put("tool", tool)
+            put("trusted", true)
+            put("dispatched", true)
+            put("success", true)
+            put("arguments", request)
+            put("result", body)
+        }
+        val started = receipt(initial, first)
+        val advance = requireNotNull(GitHubAdaptiveReview.advance(pair, listOf(started)))
+        assertEquals(tool, advance.tool)
+        assertEquals(JsonPrimitive(head), advance.arguments["commit_sha"])
+        assertEquals(JsonPrimitive(false), advance.arguments["include_patches"])
+        assertEquals(JsonPrimitive(true), advance.arguments["verify_live"])
+        val next = observe(advance.arguments)
+        assertEquals(JsonPrimitive(true), next.getValue("pagination_progress").jsonObject["complete"])
+        assertEquals(null, GitHubAdaptiveReview.advance(pair, listOf(started, receipt(advance.arguments, next))))
         assertEquals(JsonPrimitive("COMPLETE"), next.getValue("tree_walk").jsonObject["status"])
         assertEquals(JsonPrimitive(5), next["files_total"])
         assertFalse("files_confirmed" in next || "resume" in next)

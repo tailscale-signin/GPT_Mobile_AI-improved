@@ -534,7 +534,11 @@ internal class GitHubPaginationBoundary(
         if (operation == "github_pr" && args["action"] == JsonPrimitive("pr_context")) {
             return assessPrContextFilePage(args, result)
         }
-        if (!numberedRemotePage(operation, args) || "has_more" !in result) {
+        // An in-progress directory walk has no numbered page yet. Its pins
+        // still have to match before the caller can retain or resume it.
+        val comparison = operation == "github_context" && args["action"] == JsonPrimitive("changed_since")
+        val mismatch = comparison && GitHubComparisonPage.conflictingPins(args, result)
+        if (!numberedRemotePage(operation, args) || "has_more" !in result && !mismatch) {
             cancelPage(observation)
             return Assessment(result)
         }
@@ -545,11 +549,9 @@ internal class GitHubPaginationBoundary(
         }
         if (observation != null && dispatched == null) return superseded(args, observation)
         if (observation != null) dispatched?.pending?.remove(observation.id)
-        val comparison = operation == "github_context" && args["action"] == JsonPrimitive("changed_since")
         if (comparison) {
             // A partial tree describes a lower bound, not a new page of the file inventory.
             // Never let that sample replace a finished page or poison its generation.
-            val mismatch = GitHubComparisonPage.conflictingPins(args, result)
             val partial = result["files_total_scope"] == JsonPrimitive("CONFIRMED_DIFFERENCES_ONLY")
             if (mismatch || partial) {
                 val retained = if (mismatch) emptyMap() else result - setOf("continuation", "continuation_call", "remote_continuations", "next_page")

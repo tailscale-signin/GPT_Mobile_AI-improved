@@ -65,6 +65,10 @@ internal class GitHubOutputContinuationSession(
     // metadata and terminal receipt reporting never carry private model text.
     private var exhaustedBoundary: ProviderEvent.Failed? = null
 
+    // A locally rejected request with tools may be replanned once without
+    // schemas by the review wave. This is not a durable replay permission.
+    private var rejectedExecutionPlan: JsonObject? = null
+
     fun takeExhaustedDraft(failure: ProviderEvent.Failed): String? {
         if (failure !== exhaustedBoundary) return null
         exhaustedBoundary = null
@@ -334,7 +338,8 @@ internal class GitHubOutputContinuationSession(
     /** Restore and validate retained evidence before entering the provider loop. */
     private suspend fun FlowCollector<ProviderEvent>.prepareContinuationRound(
         exchanges: List<AgentToolExchange>,
-        executionPlan: Boolean
+        executionPlan: Boolean,
+        textOnly: Boolean
     ): PreparedContinuationRound? {
         val evidence = continuationEvidenceDigests(exchanges)
         val evidenceDigest = evidence.full
@@ -360,13 +365,17 @@ internal class GitHubOutputContinuationSession(
             maxContinuations > 0 &&
             continuationCount(previous) == maxContinuations &&
             GitHubSynthesisPlan.canResume(requireNotNull(previous), checkpointContext)
-        if (stopAtSavedCheckpoint(previous, sameEvidence, revised && (!exhausted || largerWindow), handoff, loaded.handoffEvidence)) return null
+        val smallerPlan = executionPlan && textOnly && sameEvidence && !revised && previous != null && previous == rejectedExecutionPlan
+        rejectedExecutionPlan = null
+        if (!smallerPlan && stopAtSavedCheckpoint(previous, sameEvidence, revised && (!exhausted || largerWindow), handoff, loaded.handoffEvidence)) return null
 
         // A normal first tool round has no answer draft to continue. Its next
         // round must still use the original session with the now-confirmed results.
         // A handoff made by an interrupted continuation can be reasoning-only;
         // retain its explicit origin even when its visible draft is empty.
-        val restored = if (handoff != null) {
+        val restored = if (smallerPlan) {
+            null
+        } else if (handoff != null) {
             // An ordinary preamble stays in the primary session when the
             // provider still has the results. Evicted or reconciled results
             // are supplied through the saved task context.
@@ -444,7 +453,7 @@ internal class GitHubOutputContinuationSession(
             return@flow
         }
         exhaustedBoundary = null
-        val prepared = prepareContinuationRound(exchanges, executionPlan = initial !== delegate) ?: return@flow
+        val prepared = prepareContinuationRound(exchanges, executionPlan = initial !== delegate, textOnly = tools.isEmpty()) ?: return@flow
         val evidenceDigest = prepared.evidenceDigest
         val providerEvidenceDigest = prepared.providerEvidenceDigest
         var draft = prepared.draft
@@ -607,8 +616,22 @@ internal class GitHubOutputContinuationSession(
             val calls = generated.calls
             val completed = generated.completed
             val finishReason = generated.finishReason
-            val failure = generated.failure?.let { if (it.invocationId == null && generated.invocationId != null) it.copy(invocationId = generated.invocationId) else it }
             val receivedToolResult = generated.receivedToolResult
+            val failure = generated.failure?.let {
+                val observed = if (it.invocationId == null && generated.invocationId != null) it.copy(invocationId = generated.invocationId) else it
+                if (!needsContinuation &&
+                    receiptBoundary.isNotEmpty() &&
+                    calls.isEmpty() &&
+                    !receivedToolResult &&
+                    !completed &&
+                    generated.text.isEmpty() &&
+                    generated.reasoningBytes == 0L
+                ) {
+                    GitHubTaskRecovery.afterToolDnsPreflight(observed, checkpointContext)
+                } else {
+                    observed
+                }
+            }
             val novel = if (needsContinuation) continuationSuffix(draft, generated.text) else generated.text
             if (novel.isNotEmpty()) draftLineage.append(generated.lineage)
             draft += novel
@@ -686,7 +709,26 @@ internal class GitHubOutputContinuationSession(
                 }
                 if (!limited || !continuationPermitted) claimContinuation = false
                 val interruption = failure ?: ProviderEvent.Failed("The GitHub draft did not reach a complete response boundary. Saved text and receipts remain available.", errorCode = if (limited) "OUTPUT_LIMIT" else "INCOMPLETE_PROVIDER_STREAM")
-                save(if (limited && safeBoundary) "OUTPUT_LIMIT" else "INTERRUPTED", resumable = mayResumeText, failure = interruption)
+                val saved = save(if (limited && safeBoundary) "OUTPUT_LIMIT" else "INTERRUPTED", resumable = mayResumeText, failure = interruption)
+                if (initial !== delegate &&
+                    !needsContinuation &&
+                    tools.isNotEmpty() &&
+                    !completed &&
+                    !receivedToolResult &&
+                    draft.isEmpty() &&
+                    calls.isEmpty() &&
+                    limit == null &&
+                    !interruption.transportComplete &&
+                    interruption.errorCode in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED") &&
+                    interruption.failureDetails?.get("resume_allowed") != JsonPrimitive(false) &&
+                    interruption.failureDetails?.get("user_input_required") != JsonPrimitive(true) &&
+                    interruption.taskOutcome !in setOf("BLOCKED", "CONFIGURATION_INVALIDATED", "WAITING_FOR_APPROVAL")
+                ) {
+                    val replay = ToolExchangeCompactor.estimateTokens(exchanges)
+                    if (UnsentCapacityReplan.plan(interruption.errorCode, interruption.failureDetails, replay.toLong(), replay) != null) {
+                        rejectedExecutionPlan = saved
+                    }
+                }
                 // Incomplete frames stay with the runner's protocol repair; no buffered call is dispatched.
                 emit(interruption)
                 return@flow

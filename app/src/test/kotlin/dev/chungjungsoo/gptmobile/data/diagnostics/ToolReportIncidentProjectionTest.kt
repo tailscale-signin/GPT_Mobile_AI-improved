@@ -424,6 +424,10 @@ class ToolReportIncidentProjectionTest {
             """{"names":null}""" to "NAMES_NULL",
             """{"action":"search","names":"private-tool"}""" to "NAMES_NOT_ARRAY",
             """{"action":"search","names":[]}""" to "ACTION_REQUIRES_ONE_NAME",
+            """{"action":"search","names":["private-a","private-b"]}""" to "ACTION_REQUIRES_ONE_NAME",
+            """{"action":"saved_query","names":["private-a","private-b"]}""" to "OTHER_SCHEMA_CONSTRAINT",
+            """{"action":"saved_query","names":["private-a","private-b"],"catalog_only":false}""" to "OTHER_SCHEMA_CONSTRAINT",
+            """{"action":"saved_query","names":["private-a",null]}""" to "NAMES_CONTAIN_NON_STRING",
             """{"action":"search","names":[123]}""" to "NAMES_CONTAIN_NON_STRING",
             """{"action":false,"names":["private-tool"]}""" to "ACTION_NOT_STRING",
             """{"query":"private term","inventory_cursor":2}""" to "MIXED_INVENTORY_SELECTORS"

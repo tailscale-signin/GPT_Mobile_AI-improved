@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.GitHubSavedQuerySelection
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ToolInventoryPaginationEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool
@@ -489,7 +490,9 @@ internal object ToolReportDiagnostics {
                         names == kotlinx.serialization.json.JsonNull -> "NAMES_NULL"
                         names != null && names !is JsonArray -> "NAMES_NOT_ARRAY"
                         names is JsonArray && names.any { (it as? JsonPrimitive)?.isString != true } -> "NAMES_CONTAIN_NON_STRING"
-                        "action" in arguments && names is JsonArray && names.size != 1 -> "ACTION_REQUIRES_ONE_NAME"
+                        // Multiple saved-query names can be valid. A persisted call cannot prove
+                        // which connection, capability or live contract caused the rejection.
+                        action != null && action != GitHubSavedQuerySelection.ACTION && names is JsonArray && names.size != 1 -> "ACTION_REQUIRES_ONE_NAME"
                         else -> "OTHER_SCHEMA_CONSTRAINT"
                     }
                     put("catalog_selector_state", selector)

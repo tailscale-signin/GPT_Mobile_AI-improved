@@ -48,7 +48,7 @@ def digest(value):
 
 base = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/"
 owners = [base + name + ".kt" for name in (
-    "GitHubChecklistSchedule", "GitHubEvidencePhase", "GitHubTransportRecovery", "GitHubReceiptLedger",
+    "GitHubChecklistSchedule", "GitHubReadFrontier", "GitHubEvidencePhase", "GitHubTransportRecovery", "GitHubReceiptLedger",
     "GitHubConformanceAdmissionDiagnostics", "GitHubIntegrationBudgetView", "GitHubRepresentativeScope", "GitHubRetainedProofRecovery", "GitHubSelfTestGraph", "GitHubCriterionBlocker", "GitHubSelfTestWorkflowJobs", "GitHubObservedWorkflowRuns"
 )] + ["app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/" + name + ".kt" for name in (
     "GitHubChecklistGraphScheduleTest", "GitHubChecklistScheduleTest", "GitHubChecklistCompositeBudgetTest", "GitHubDiagnosticScopeTest", "GitHubOperativeBudgetCeilingsTest", "GitHubSelfTestGraphTest", "GitHubSelfTestWorkflowJobsTest", "GitHubSelfTestReadDependenciesTest"

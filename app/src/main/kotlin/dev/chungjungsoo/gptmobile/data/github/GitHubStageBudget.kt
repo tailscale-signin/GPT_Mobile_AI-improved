@@ -14,7 +14,7 @@ internal object GitHubStageBudget {
     data class Allowance(val input: Int, val output: Int, val visibleOutput: Int = 0)
 
     fun visibleOutputReserve(output: Int, role: String?): Int = when (role) {
-        CONTINUATION_ROLE -> minOf(4096, output.coerceAtLeast(0) / 2)
+        CONTINUATION_ROLE, "github-execution-continuation", "github-task-resume",
         VISIBLE_OUTPUT_REPAIR_ROLE, "github-claim-extraction" -> minOf(4096, output.coerceAtLeast(0) / 2)
         else -> 0
     }

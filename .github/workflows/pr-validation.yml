@@ -311,6 +311,27 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalogRecoveryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibrationTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedPageResizeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubExecutionRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedQuerySelectionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolCatalogSelectorRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsStressTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.ToolPrecheckIssueReportTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportIncidentProjectionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicyTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistFairnessTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubChecklistScheduleTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubComparisonRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubDiagnosticScopeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubExactSourceLocationsTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubExecutionStageTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubFailurePresentationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubInspectionPlanTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubIntelligencePlanTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubPinnedTreeComparisonTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubReadOnlyAcceptanceTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.github.PhoneRepositoryGraphSessionTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.ProviderContinuationConnectivityTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecisionTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.AgentRunnerSavedPageResizeTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubSavedViewRecoveryTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryProjectionTest' \

@@ -1257,12 +1257,14 @@ class ProgressiveToolCatalog(
                 null
             }
             if (batch == null || batch != names) {
-                return@synchronized AgentToolResult(
+                // Use the same call-bound precheck as schema failures. Do not
+                // split this selection across accounts or pick a working subset.
+                return@synchronized ToolArgumentValidator.rejection(
                     callId,
-                    ToolResultContent.Text("Use one exact tool name for an action. For local saved_query, choose visible tools on the same connection with captured-record support. Inspect unknown names with catalog_only=true and no action."),
-                    true,
-                    errorCode = "INVALID_ARGUMENTS",
-                    dispatched = false
+                    definition.name,
+                    arguments,
+                    definition.inputSchema,
+                    listOf("The requested tools cannot share a local saved-query selection.")
                 )
             }
             for (name in batch) actionSelections[name] = contractFingerprint(candidates.getValue(name)) to GitHubSavedQuerySelection.ACTION

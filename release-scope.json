@@ -775,7 +775,19 @@
     "gateway/desktop/native/tests/Program.cs",
     "gateway/desktop/native/tests/demo-fixtures.json",
     "gateway/tests/test_gateway_desktop_conversations.py",
-    "gateway/tests/test_gateway_desktop_interactive_replies.py"
+    "gateway/tests/test_gateway_desktop_interactive_replies.py",
+    ".github/workflows/pr-validation.yml",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligenceLevel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligencePlan.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPaginationConformance.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewedSession.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStageBudget.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosticScopeTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionStageTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntelligencePlanTest.kt",
+    "scripts/tests/test_ci_modernization.py",
+    "scripts/validation/diagnostic_scheduling_host.py",
+    "scripts/validation/github_self_test_dependencies_host.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",

@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.network.ProviderRetryPolicy
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
@@ -54,6 +56,46 @@ internal object GitHubTaskRecovery {
             limit == null &&
             details["logical_continuation_allowed"] == JsonPrimitive(true) &&
             details["request_replay_allowed"] == JsonPrimitive(false)
+    }
+
+    /**
+     * The durable connectivity wait only owns a fresh turn. A local DNS gate
+     * encountered after settled tool results may use the runner's one live
+     * connection recovery instead. Keep the wire veto and the full deadline.
+     */
+    fun afterToolDnsPreflight(failure: ProviderEvent.Failed, context: JsonObject): ProviderEvent.Failed {
+        val wait = failure.providerLimit ?: return failure
+        val details = failure.failureDetails ?: return failure
+        if (wait.retrySource != "CONNECTIVITY_BACKOFF" ||
+            !wait.knownNotAccepted ||
+            wait.checkpointContinuationAllowed ||
+            wait.category != "DNS_RESOLUTION_FAILED" ||
+            failure.errorCode != wait.category ||
+            context["profile_uid"] != JsonPrimitive(wait.profileUid) ||
+            context["model"] != JsonPrimitive(wait.model) ||
+            details["failed_stage"] != JsonPrimitive("provider_admission") ||
+            details["dispatch_state"] != JsonPrimitive("PRECHECK_REJECTED") ||
+            details["waiting_for_connectivity"] != JsonPrimitive(true) ||
+            details["dispatched"] != JsonPrimitive(false) ||
+            details["remote_acceptance"] != JsonPrimitive("NO") ||
+            details["generation_completed"] != JsonPrimitive(false) ||
+            details["partial_output_preserved"] != JsonPrimitive(false) ||
+            details["visible_output_preserved"] != JsonPrimitive(false) ||
+            details["logical_continuation_allowed"] != JsonPrimitive(true) ||
+            details["request_replay_allowed"] != JsonPrimitive(false) ||
+            details["retryable"] != JsonPrimitive(false) ||
+            "http_status" in details
+        ) {
+            return failure
+        }
+        val delay = (details["retry_after_ms"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return failure
+        val remaining = ProviderRetryPolicy.remainingMillis(wait.retryAt, System.currentTimeMillis())
+        if (delay !in 0..60_000L || remaining > 60_000L) return failure
+        val live = failure.copy(
+            providerLimit = null,
+            failureDetails = JsonObject(details + ("retry_after_ms" to JsonPrimitive(maxOf(delay, remaining))))
+        )
+        return live.takeIf(::permitsContinuation) ?: failure
     }
 
     /** Permission to continue saved work is independent from permission to repeat its HTTP request. */

@@ -52,6 +52,37 @@ internal object GitHubRepresentativeScope {
         return GitHubInspectionPlan.includesPull(operations, GitHubReviewComparison.latestPullRequested(task))
     }
 
+    /** A previous PR's successful read or next page does not answer this branch's sample. */
+    class BranchSample(private val selected: GitHubSelfTestPrerequisites.Selected) {
+        private val connection = (selected.source["tool"] as JsonPrimitive).content.substringAfter("__", "")
+
+        fun acceptsConnection(tool: String): Boolean = tool.substringAfter("__", "") == connection
+
+        fun accepts(tool: String, args: JsonObject, row: JsonObject? = null): Boolean {
+            val family = tool.githubOperationFamily()
+            val checks = family == "github_context" && args["action"] == JsonPrimitive("checks")
+            val runs = family == "github_ci" && args["action"] == JsonPrimitive("runs")
+            if (!checks && !runs) return true
+            if (!acceptsConnection(tool)) return false
+            if (row != null) {
+                if (row["binding"] != null && row["binding"] != selected.source["binding"]) return false
+                if (row["repository"] != null && row["repository"] != selected.source["repository"]) return false
+                if (row["repository_role"] == JsonPrimitive("READ_SOURCE")) return false
+            }
+            val selector = args["commit_sha"] ?: if (runs) args["head_sha"] else args["ref"]
+            return GitHubInventoryQuery.commitSha(selector) == GitHubInventoryQuery.commitSha(selected.head)
+        }
+
+        fun accepts(row: JsonObject): Boolean {
+            val args = row["arguments"] as? JsonObject ?: return true
+            val tool = (row["tool"] as? JsonPrimitive)?.content ?: return true
+            return accepts(tool, args, row)
+        }
+    }
+
+    fun branchSample(task: String, observations: List<JsonObject>): BranchSample? =
+        if (includesPull(task)) null else GitHubSelfTestPrerequisites.selected(observations)?.let(::BranchSample)
+
     fun includes(task: String, family: String, action: String): Boolean = operations(task)?.contains("$family:$action") ?: true
 
     /** Continue uses the saved selection. An older accepted contract is never downgraded by a new marker. */

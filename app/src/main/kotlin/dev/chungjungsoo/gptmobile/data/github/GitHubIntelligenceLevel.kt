@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
 import kotlinx.serialization.Serializable
 
@@ -12,29 +13,27 @@ enum class GitHubIntelligenceLevel(val title: String, val description: String) {
     MAXIMUM_INTELLIGENCE("Maximum Intelligence", "Compare approaches and inspect broader regression risks within your budget.");
 
     /** Resolve the control policy even for tasks whose execution can use a shorter path. */
-    internal fun forControls(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?): GitHubIntelligenceLevel = when (effort) {
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> INSTANT
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> INTELLIGENT
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> DEEP_ENGINEERING
-        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> MAXIMUM_INTELLIGENCE
+    internal fun forControls(effort: IntelligenceEffort?): GitHubIntelligenceLevel = when (effort) {
+        IntelligenceEffort.INSTANT -> INSTANT
+        IntelligenceEffort.FAST,
+        IntelligenceEffort.BALANCED -> INTELLIGENT
+        IntelligenceEffort.DEEP -> DEEP_ENGINEERING
+        IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> MAXIMUM_INTELLIGENCE
         null -> this
     }
 
     /** A request-local selection, without changing grants or saved profile settings. */
-    internal fun forEffort(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?, task: String): GitHubIntelligenceLevel {
+    internal fun forEffort(effort: IntelligenceEffort?, task: String): GitHubIntelligenceLevel {
         if (effort == null || task.isBlank()) return this
-        val complexity = GitHubEngineeringStrategy.predict(this, task).complexity
+        return forEffort(effort, GitHubEngineeringStrategy.predict(this, task).complexity)
+    }
+
+    internal fun forEffort(effort: IntelligenceEffort, complexity: GitHubTaskComplexity): GitHubIntelligenceLevel {
         if (complexity == GitHubTaskComplexity.LOOKUP) {
-            return if (effort.ordinal < dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED.ordinal) INSTANT else INTELLIGENT
+            return if (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST) INSTANT else INTELLIGENT
         }
-        return when (effort) {
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST,
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> INTELLIGENT
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> DEEP_ENGINEERING
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> MAXIMUM_INTELLIGENCE
-        }
+        // Required investigation and engineering work must survive a short-answer preference.
+        return if (effort == IntelligenceEffort.INSTANT) INTELLIGENT else forControls(effort)
     }
 }
 
@@ -45,16 +44,16 @@ internal enum class GitHubTaskComplexity { LOOKUP, INVESTIGATION, ENGINEERING }
 internal data class GitHubEngineeringStrategy(
     val level: GitHubIntelligenceLevel,
     val complexity: GitHubTaskComplexity,
-    val selectedEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val selectedEffort: IntelligenceEffort? = null
 ) {
     val effort: GitHubReasoningEffort
         get() = if (selectedEffort != null && complexity != GitHubTaskComplexity.ENGINEERING) {
             when (selectedEffort) {
-                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
-                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
-                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> GitHubReasoningEffort.MEDIUM
-                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
-                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM
+                IntelligenceEffort.INSTANT,
+                IntelligenceEffort.FAST -> GitHubReasoningEffort.LOW
+                IntelligenceEffort.BALANCED -> GitHubReasoningEffort.MEDIUM
+                IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
+                IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> GitHubReasoningEffort.MAXIMUM
             }
         } else {
             when (level) {

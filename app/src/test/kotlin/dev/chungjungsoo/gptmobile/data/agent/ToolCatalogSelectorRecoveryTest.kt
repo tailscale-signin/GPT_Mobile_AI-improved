@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViews
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -169,8 +170,74 @@ class ToolCatalogSelectorRecoveryTest {
             val rejected = catalog.execute("invalid-batch-$index", arguments)
             assertTrue(rejected.isError)
             assertFalse(rejected.dispatched)
+            val receipt = requireNotNull(rejected.executionReceipt)
+            assertEquals(JsonPrimitive(rejected.callId), receipt["argument_validation_call_id"])
+            assertEquals(JsonPrimitive(if (index == 0) "TOOL_ARGUMENT_CONSTRAINT_REJECTED" else "TOOL_ARGUMENT_SCHEMA_REJECTED"), receipt["reason_code"])
+            val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+            assertTrue(body.getValue("message").toString().contains("one connection"))
+            if (index == 0) {
+                val proposal = body.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
+                assertEquals(JsonObject(arguments - "action" + ("catalog_only" to JsonPrimitive(true))), proposal)
+            } else {
+                assertFalse("correction_call" in body)
+            }
+            assertFalse("correction_calls" in body)
         }
         assertEquals(0, coldCalls)
+    }
+
+    @Test fun issuedQueriesSettleIndependentlyWithinEveryEffortBudget() = runTest {
+        val backend = object : AgentTool {
+            override val definition = reader("github")
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Local queries must not reach the remote backend")
+        }
+        for (effort in IntelligenceEffort.entries + null) {
+            withContext(AcceptedIntelligenceEffortScope(effort)) {
+                val scope = "saved-${effort?.name ?: "legacy"}"
+                val views = GitHubResultViews()
+                val tools = listOf("github_pr", "github_search").map { GitHubOperationTool(it, backend, scope, "${it}__selected", views) }
+                val definitions = tools.map { it.definition }
+                val limits = AgentRunLimits(
+                    maxToolCalls = effort?.ordinaryToolCalls ?: AgentRunLimits.DEFAULT_MAX_TOOL_CALLS,
+                    contextTokens = effort?.budget?.context ?: Int.MAX_VALUE,
+                    githubMode = true
+                )
+                val budget = ToolExecutionBudget(limits)
+                val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, contextCeilingTokens = limits.contextTokens)
+                val selection = Json.parseToJsonElement(
+                    """{"names":["github_pr__selected","github_search__selected"],"action":"saved_query","repository_hint":{"symbols":["Reader"]}}"""
+                ).jsonObject
+                val discovery = budget.bind(catalog.withRunContext(scope)).execute("discover-$scope", selection)
+                assertFalse("$scope $discovery", discovery.isError)
+                assertFalse(discovery.dispatched)
+                val allowed = definitions + catalog.definition
+                for ((index, tool) in tools.withIndex()) {
+                    val name = tool.definition.name
+                    val selected = catalog.selected(allowed)
+                    assertEquals(scope, name, catalog.focusedOperation(selected))
+                    val projected = selected.single { it.name == name }
+                    assertEquals(scope, GitHubActionSchema.project(tool.definition, "saved_query"), projected)
+                    val source = ToolResultContent.Json(JsonArray(List(index + 1) { JsonPrimitive(it) }))
+                    val saved = views.present(scope, tool.operation, name, AgentToolResult("source-$index", source, false))
+                    val page = (saved.content as ToolResultContent.Json).value.jsonObject
+                    val cursor = page.getValue("recovery_call").jsonObject.getValue("arguments").jsonObject
+                    val query = buildJsonObject {
+                        put("path", "")
+                        put("count_only", true)
+                    }
+                    val arguments = JsonObject(cursor + ("view_query" to query))
+                    val result = budget.bindPresented(tool, projected).execute("read-$scope-$index", arguments)
+                    assertFalse("$scope $result", result.isError)
+                    assertTrue(result.sharedResult)
+                    assertFalse(result.dispatched)
+                    val observation = (result.content as ToolResultContent.Json).value.jsonObject.getValue("query_result").jsonObject
+                    assertEquals(scope, JsonPrimitive(index + 1), observation["matched_records"])
+                    catalog.recordObservation(name, result, arguments = arguments)
+                }
+                assertEquals(scope, null, catalog.focusedOperation(allowed))
+                assertTrue(scope, budget.usedCalls() <= limits.maxToolCalls)
+            }
+        }
     }
 
     @Test fun splitOneSupportedLocalActionAcrossExactNamesWithoutDispatchingAnyRepositoryOperation() = runTest {

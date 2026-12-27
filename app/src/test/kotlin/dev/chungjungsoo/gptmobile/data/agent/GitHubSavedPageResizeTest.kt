@@ -360,6 +360,25 @@ class GitHubSavedPageResizeTest {
         assertNull(GitHubDeliveredPage.reuse(resolved, listOf(exchange.copy(results = listOf(expired))), proof))
     }
 
+    @Test fun smallerPageCannotUseAnAmbiguousCallOrAChangedView() {
+        val original = page("prior", 27, 86, 8192, total = 86)
+        val request = original.calls.single().copy(
+            callId = "smaller",
+            localReadReason = "ALREADY_DELIVERED_RANGE",
+            arguments = recipe(27, 1536).getValue("arguments").jsonObject
+        )
+        fun reuse(vararg history: AgentToolExchange): AgentToolResult? =
+            GitHubDeliveredPage.reuse(request, history.toList(), ToolResultDeliveryProof.capture(history.flatMap { it.results }))
+
+        assertNull(reuse(original, original))
+        assertNull(reuse(original, original.copy(calls = emptyList())))
+        assertNull(reuse(original, original.copy(results = emptyList())))
+        assertNull(reuse(original, page("other", 27, 86, 8192, scope = "d".repeat(64), total = 86)))
+        assertNull(reuse(page("other", 0, 27, 8192, source = "b".repeat(64), total = 86), original))
+        assertNull(reuse(original, page("other", 0, 27, 8192, total = 87)))
+        assertEquals("smaller", reuse(page("first", 0, 27, 8192, total = 86), original)?.callId)
+    }
+
     private fun page(id: String, start: Int, end: Int, capacity: Int, bodyBytes: Int = 3000, source: String = "a".repeat(64), scope: String = "c".repeat(64), total: Int = 1303): AgentToolExchange {
         fun body(padding: String) = buildJsonObject {
             put("schema", "github.operation.v1")

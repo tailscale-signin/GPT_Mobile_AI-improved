@@ -105,6 +105,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubReadReference
 import dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult
 import dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryReadSession
 import dev.chungjungsoo.gptmobile.data.github.githubDecisionMode
+import dev.chungjungsoo.gptmobile.data.github.githubExecutionStage
 import dev.chungjungsoo.gptmobile.data.localmodel.resolveLocalModelSelection
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
@@ -7805,7 +7806,7 @@ class ChatRepositoryImpl @Inject constructor(
         val githubPreferences = taskScope.planningPreferences(features.githubProfileOverrides[platform.uid])
             ?.takeIf { chatToolConfig?.github?.mainProfileUid?.let { uid -> uid == platform.uid } != false }
         val intelligencePlan = githubPreferences?.let {
-            GitHubIntelligencePlan(it.copy(intelligenceLevel = it.intelligenceLevel.forEffort(chatToolConfig?.intelligenceEffort, acceptanceRequest)), acceptanceRequest, chatToolConfig?.intelligenceEffort)
+            GitHubIntelligencePlan(it, acceptanceRequest, chatToolConfig?.intelligenceEffort)
         }
         val githubStrategy = intelligencePlan?.strategy
         val requestConstraints = RequestConstraints(
@@ -10240,11 +10241,12 @@ class ChatRepositoryImpl @Inject constructor(
                                         dispatchAuthority.validate()
                                         check(validateSavedEvidence()) { "Saved evidence permission changed before source synthesis." }
                                         continuationBudget(textOnly = true).requireFits(prompt)
-                                        openPrimarySession(
+                                        val reader = openPrimarySession(
                                             listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
                                             "github-execution-continuation",
                                             textOnly = true
                                         )
+                                        reviewedSession.githubExecutionStage(reader)
                                     },
                                     delegate = reviewedSession,
                                     evidence = verifiedEvidence,
@@ -10312,7 +10314,7 @@ class ChatRepositoryImpl @Inject constructor(
                                         val turns = listOf(ConversationTurn(user.copy(content = content, attachments = emptyList()), null, true))
                                         val primary = openPrimarySession(turns, "github-execution-continuation", textOnly = false)
                                         val reader = recoveryReadSession(primary, dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.unresolvedCriterion(verifiedEvidence.diagnostic(), githubEffectiveTask))
-                                        (reviewedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)?.executionStage(reader) ?: reader
+                                        reviewedSession.githubExecutionStage(reader)
                                     },
                                     authorizedTools = (canonicalEvidenceDefinitions + listOfNotNull(evidenceCatalog?.definition)).filter { it.modelVisible }.distinctBy { it.name },
                                     inputLimit = { (githubStageBudget("github-claim-extraction").input - dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION)).coerceAtLeast(0) },

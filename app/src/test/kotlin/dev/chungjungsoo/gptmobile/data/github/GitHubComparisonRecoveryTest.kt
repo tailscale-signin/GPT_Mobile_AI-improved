@@ -96,10 +96,13 @@ class GitHubComparisonRecoveryTest {
         val boundary = GitHubPaginationBoundary()
         for (field in listOf("base_sha", "head_sha")) {
             val foreign = JsonObject(complete + (field to JsonPrimitive(other)))
-            val result = boundary.assessPage(operation, alias, foreign, boundary.preparePage(operation, alias).observation)
-            assertEquals("GITHUB_PAGINATION_INCOMPLETE", result.errorCode)
-            assertEquals(JsonPrimitive("COMPARISON_TARGET_MISMATCH"), result.data["reason"])
-            assertFalse("files" in result.data)
+            val discovery = JsonObject(foreign - "has_more" + json("""{"tree_complete":false,"tree_walk":{"status":"IN_PROGRESS"}}"""))
+            for (body in listOf(foreign, discovery)) {
+                val result = boundary.assessPage(operation, alias, body, boundary.preparePage(operation, alias).observation)
+                assertEquals("GITHUB_PAGINATION_INCOMPLETE", result.errorCode)
+                assertEquals(JsonPrimitive("COMPARISON_TARGET_MISMATCH"), result.data["reason"])
+                assertFalse("files" in result.data || "tree_walk" in result.data)
+            }
         }
         val limited = JsonObject(complete + json("""{"owner":"o","repo":"r","effective_per_page":1,"files_total":1000}"""))
         val different = JsonObject(alias + ("ref" to JsonPrimitive(other)))

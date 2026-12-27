@@ -4,11 +4,13 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound
 import dev.chungjungsoo.gptmobile.data.agent.SavedPageReading
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -157,6 +159,13 @@ internal class GitHubReviewEvidence(private val maxBytes: Int = 16 * 1024 * 1024
     }
 }
 
+/** Change the request prompt without changing the task's writer or its review requirements. */
+internal fun AgentProviderSession.githubExecutionStage(reader: AgentProviderSession): AgentProviderSession = when (this) {
+    is GitHubReviewedSession -> executionStage(reader)
+    is GitHubOutputContinuationSession -> executionStage(reader)
+    else -> reader
+}
+
 /** Llama answers stay private until a separate tools-disabled request has reviewed every retained result. */
 internal class GitHubReviewedSession(
     private val delegate: AgentProviderSession,
@@ -181,23 +190,53 @@ internal class GitHubReviewedSession(
 ) : AgentProviderSession by delegate {
     private val repositoryEvidenceFailure = AtomicReference<ProviderEvent.Failed?>()
 
-    /** Only this collection's exact local refusal can hand acquisition back to the runner. */
-    fun consumeRepositoryEvidenceFailure(failure: ProviderEvent.Failed): Boolean = repositoryEvidenceFailure.compareAndSet(failure, null)
+    private val acquisitionRequested = AtomicBoolean()
 
-    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+    /** Only this collection's exact local refusal can hand acquisition back to the runner. */
+    fun consumeRepositoryEvidenceFailure(failure: ProviderEvent.Failed): Boolean {
+        if (!repositoryEvidenceFailure.compareAndSet(failure, null)) return false
+        acquisitionRequested.set(true)
+        return true
+    }
+
+    fun executionStage(reader: AgentProviderSession): AgentProviderSession {
+        val source = delegate.githubExecutionStage(reader)
+        return object : AgentProviderSession by source {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) =
+                streamReviewed(source, tools, exchanges)
+        }
+    }
+
+    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = streamReviewed(delegate, tools, exchanges)
+
+    private fun streamReviewed(source: AgentProviderSession, tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         repositoryEvidenceFailure.set(null)
+        val acquire = acquisitionRequested.getAndSet(false)
         if (currentCoroutineContext()[SavedPageDeliveryRound] != null) {
             validatePublication()
             require(tools.isEmpty()) { "Saved-page reads cannot advertise tools." }
             // A saved/reviewed draft is not a fresh model request receiving these pages.
-            guardDraft(delegate.streamRound(emptyList(), exchanges)).collect { emit(it) }
+            guardDraft(source.streamRound(emptyList(), exchanges)).collect { emit(it) }
             return@flow
         }
         exchanges.forEach { exchange -> exchange.results.forEach { result -> exchange.calls.firstOrNull { it.callId == result.callId }?.let { evidence.observe(it, result) } } }
         val saved = try {
             // Legacy review records do not bind the mandatory reading context. Validate
             // the record, but obtain and review a fresh draft when that context is present.
-            checkpoint?.load()?.takeUnless { SavedPageReading.present(exchanges) }
+            val previous = checkpoint?.load()
+            // A replan follows a reviewed answer or a locally confirmed
+            // missing-evidence handoff. Neither old draft can answer the new
+            // prompt. Pending verdicts and all other blockers still take priority.
+            if (source !== delegate &&
+                previous != null &&
+                (previous.reviewed || acquire && previous.blockedReason == "GITHUB_REVIEW_BLOCKED" && previous.receipts.isEmpty() && previous.draft == evidence.privateCandidate())
+            ) {
+                validatePublication()
+                checkpoint.completed()
+                null
+            } else {
+                previous?.takeUnless { SavedPageReading.present(exchanges) }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -279,7 +318,7 @@ internal class GitHubReviewedSession(
         var completed = false
         var failed = false
         var failureEmitted = false
-        guardDraft(delegate.streamRound(tools, exchanges)).transformWhile { event ->
+        guardDraft(source.streamRound(tools, exchanges)).transformWhile { event ->
             if (event is ProviderEvent.TextDelta && draft.length.toLong() + event.text.length > maxDraftCharacters) {
                 emit(ProviderEvent.Failed("The private draft exceeded the bounded review allowance.", errorCode = "GITHUB_REVIEW_REQUIRED"))
                 false

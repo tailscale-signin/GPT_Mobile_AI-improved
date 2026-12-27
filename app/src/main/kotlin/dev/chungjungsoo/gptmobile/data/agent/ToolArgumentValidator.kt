@@ -35,10 +35,16 @@ internal object ToolArgumentValidator {
     /** Give the model the failed constraint, never a second copy of the whole tool catalog. */
     fun repairMessage(toolName: String, errors: List<String>, schema: JsonObject, arguments: JsonObject? = null): String {
         val guidance = when (toolName.githubOperationFamily()) {
-            ProgressiveToolCatalog.NAME ->
+            ProgressiveToolCatalog.NAME -> if (arguments?.get("action") == JsonPrimitive(GitHubSavedQuerySelection.ACTION) &&
+                GitHubSavedQuerySelection.alternative in (schema["anyOf"] as? JsonArray).orEmpty()
+            ) {
+                "Use saved_query with an array of exact visible tool names from one connection. Each must support captured records. " +
+                    "Inspect local contracts with catalog_only=true and no action. Each query still requires its own issued view_cursor. "
+            } else {
                 "Search with {\"query\":\"GitHub pull requests\",\"catalog_only\":true} or use {} for the first inventory page. " +
                     "Only inspect an action with names:[one exact returned tool name] and a string action. A names string or action by itself is invalid. " +
                     "For later pages copy continuation_call exactly, including its inventory version. "
+            }
             "github_write" ->
                 "Each files item must contain its own non-empty repository-relative path. " +
                     "For a replacement supply path and complete content; for a deletion supply path, delete=true and the observed expected_blob_sha. " +
@@ -497,8 +503,9 @@ internal object ToolArgumentValidator {
             return candidate.takeIf { it != arguments && errors(it, schema).isEmpty() }
         }
         if (toolName == ProgressiveToolCatalog.NAME &&
-            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only") } &&
-            arguments["catalog_only"] in setOf(null, JsonPrimitive(true))
+            arguments.keys.all { it in setOf("query", "names", "action", "catalog_only", "repository_hint") } &&
+            arguments["catalog_only"] in setOf(null, JsonPrimitive(true)) &&
+            ("repository_hint" !in arguments || arguments["action"] == JsonPrimitive(GitHubSavedQuerySelection.ACTION) && RepositoryToolHint.parse(arguments) != null)
         ) {
             val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() && it.content.length <= 160 }
             val names = arguments["names"] as? JsonArray

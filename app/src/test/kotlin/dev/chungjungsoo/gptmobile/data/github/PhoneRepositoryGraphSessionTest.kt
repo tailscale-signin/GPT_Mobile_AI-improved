@@ -615,7 +615,34 @@ class PhoneRepositoryGraphSessionTest {
         truncated = true
         val status = session().repositoryMap("owner", "repo", arguments("status"))
         assertEquals(JsonPrimitive(false), status["index_required_for_targeted_read"])
-        val paths = status.getValue("qualification_candidate_paths")
+        val paths = status.getValue("qualification_candidate_paths") as JsonArray
+        assertEquals(0, blobs)
+        val source = session().execute(
+            "read_ranges",
+            "owner",
+            "repo",
+            buildJsonObject {
+                put("commit_sha", head)
+                put(
+                    "ranges",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("path", paths.first())
+                                put("start_line", 1)
+                                put("max_lines", 128)
+                            }
+                        )
+                    }
+                )
+            }
+        ).jsonObject
+        assertEquals(JsonPrimitive(head), source["commit_sha"])
+        assertEquals(JsonPrimitive(true), source["all_ranges_resolved"])
+        val item = (source.getValue("items") as JsonArray).single().jsonObject
+        assertEquals(paths.first(), item["path"])
+        assertTrue(item.getValue("content").jsonPrimitive.content.contains("fun useful()"))
+        assertEquals(1, blobs)
         val options = mapOf("qualification_scope" to JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE), "paths" to paths)
         val sample = session().repositoryMap("owner", "repo", JsonObject(arguments("index") + options))
         assertEquals(JsonPrimitive(false), sample["has_more"])

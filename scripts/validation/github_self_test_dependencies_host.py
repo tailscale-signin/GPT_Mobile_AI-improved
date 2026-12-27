@@ -95,6 +95,7 @@ for name in [
     "github/GitHubInventoryObservation", "github/GitHubActionIdentity", "github/GitHubOperationFamily",
     "github/GitHubEvidenceOrigin", "github/GitHubRepositoryInput", "github/GitHubWorkflowSelector",
     "github/GitHubPullRequestQuery", "github/GitHubRequestMaterial", "github/GitHubChecklistScope",
+    "github/GitHubInspectionPlan", "github/GitHubRepresentativeScope", "github/GitHubCapabilityRequest",
     "agent/GitHubActionSchema", "agent/tool/GitHubOperationArguments", "agent/CompiledToolContract",
     "agent/ToolContractFingerprint", "agent/ReplayUtf8", "agent/ReplayJsonBytes", "context/ToolSchemaDocumentation"
 ]:
@@ -114,7 +115,25 @@ partial(path, header("agent") + block(read(path), "data class AgentContractVersi
 obj("agent", "ToolArgumentValidator", [lambda s: line(s, "fun errors(arguments:"), lambda s: between(s, "    private fun validate(", "\n}")])
 obj("github", "GitHubEvidenceBook", [lambda s: line(s, "fun digest(value:")], "import dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8\n")
 obj("github", "GitHubInventoryQuery", [lambda s: between(s, "    private val fullSha =", "    /** These endpoints")], "import java.util.Locale\n")
-obj("github", "GitHubTaskContinuity", [lambda s: line(s, "private val workspaceHeader ="), lambda s: line(s, "fun request(text:")])
+obj("github", "GitHubTaskContinuity", [lambda s: line(s, "private val workspaceHeader ="), lambda s: line(s, "fun request(text:"), lambda s: line(s, "fun offlineEvidence(")])
+# Scope selection must use the same request projection and explicit PR selector as the live planner.
+obj("github", "GitHubReviewComparison", [
+    lambda s: between(s, "    private val baselineSelector =", "    private val resolutionFailureCodes ="),
+    lambda s: block(s, "private fun request(task:"),
+    lambda s: between(s, "    private enum class PullSelector", "    fun matches(task:")
+])
+obj("github", "GitHubRequestCompletion", [
+    lambda s: line(s, "private const val POLITE ="), lambda s: line(s, "private val advisoryReview ="),
+    lambda s: block(s, "fun intentText("), lambda s: line(s, "private fun reviewIntent(")
+])
+obj("github", "GitHubIntegrationRunContext", [
+    lambda s: line(s, "const val SCHEMA ="), lambda s: line(s, "private val sha ="),
+    lambda s: between(s, "    fun valid(context:", "    fun snapshot("),
+    lambda s: line(s, "private fun JsonObject.text("), lambda s: line(s, "private fun digest(")
+], "import java.security.MessageDigest\n")
+path = base + "github/GitHubIntegrationExecutionMode.kt"
+value = read(path)
+partial(path, header("github") + between(value, "internal enum class GitHubIntegrationExecutionMode", "    /** The native LiteRT") + line(value, "fun prompt(task:") + "\n    companion object {\n" + block(value, "fun from(task:") + "\n    }\n}\n")
 path = base + "github/GitHubIntegrationTestMode.kt"
 partial(path, header("github") + between(read(path), "internal enum class GitHubIntegrationTestMode", "        /** Called only when accepting") + "\n}\n}\n")
 obj("github", "GitHubPaginationConformance", [lambda s: block(s, "fun collection("), lambda s: line(s, "private fun JsonObject.text(")])
@@ -123,7 +142,7 @@ obj("github", "GitHubIssueManagement", [lambda s: between(s, "    val nativeActi
 obj("github", "GitHubCiFixture", [lambda s: "\n".join(line(s, marker) for marker in ["const val PATH =", "const val DEFINITION_SHA256 =", "const val DEFINITION_BLOB_SHA ="]), lambda s: block(s, "fun planSchema()")])
 obj("github", "GitHubOwnedFixtures", [lambda s: line(s, "const val PLAN =")])
 obj("github", "GitHubInspection", [lambda s: line(s, "val actions ="), lambda s: line(s, "val issueSearchQualifier =")])
-obj("github", "GitHubBoundedCheckWait", [lambda s: line(s, "const val MAX_SECONDS =")])
+obj("github", "GitHubBoundedCheckWait", [lambda s: line(s, "const val MAX_SECONDS ="), lambda s: line(s, "const val CHECKLIST_SECONDS =")])
 obj("github", "GitHubRepositoryLifecycle", [lambda s: line(s, "val writes ="), lambda s: line(s, "val actions =")])
 obj("agent.tool", "GitHubSavedEvidenceQuery", [lambda s: line(s, "private const val MAX_POINTER_CHARACTERS ="), lambda s: between(s, "    fun schema()", "    fun execute(")])
 obj("agent.tool", "GitHubResultViews", [lambda s: line(s, "val QUERY_OPERATIONS =")])

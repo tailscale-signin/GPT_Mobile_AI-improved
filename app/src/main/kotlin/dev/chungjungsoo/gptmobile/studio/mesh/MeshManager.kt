@@ -138,13 +138,23 @@ internal suspend fun <T> meshCandidates(profiles: List<T>, probe: suspend (T) ->
 
 private const val SOURCE_CHANGED = "3D · This Image Studio view is no longer available for upload. Choose a current view from a regular chat."
 
-/** Resolve local files against the public journal, including the single-image Make 3D shortcut. */
-internal fun tripoSources(inputs: List<MeshInput>, root: File, jobs: List<StudioJob>): List<TripoSource> {
-    val library = root.canonicalFile
-    return inputs.mapNotNull { input ->
-        if (input.uri != null || input.path.isBlank()) return@mapNotNull null
-        val file = File(input.path).canonicalFile
-        if (!file.path.startsWith(library.path + File.separator)) return@mapNotNull null
+private class StudioSourceChanged : IllegalStateException(SOURCE_CHANGED)
+
+/** Keep the original serialized field name so existing Tripo jobs survive upgrades. */
+internal fun MeshRecord.trackStudioSources(inputs: List<MeshInput>, root: File, privateRoot: File, jobs: List<StudioJob>): MeshRecord {
+    require(operation == "generate" && phase == "queued" && remote.isEmpty() && inputs.size == refs)
+    val library = root.canonicalPath + File.separator
+    val privatePath = privateRoot.canonicalPath + File.separator
+    val sources = inputs.mapNotNull { input ->
+        val uri = input.uri
+        val path = when {
+            uri == null -> input.path
+            uri.scheme == "file" -> checkNotNull(uri.path) { SOURCE_CHANGED }
+            else -> return@mapNotNull null
+        }
+        val file = File(path).canonicalFile
+        check(!file.path.startsWith(privatePath)) { SOURCE_CHANGED }
+        if (!file.path.startsWith(library)) return@mapNotNull null
         val job = checkNotNull(jobs.singleOrNull { it.id == file.parentFile?.name && it.stage == StudioStage.COMPLETE }) { SOURCE_CHANGED }
         val image = job.images.singleOrNull {
             it.jobId == job.id && it.roomId == job.roomId && it.id.isNotBlank() && File(it.path).canonicalFile == file
@@ -152,18 +162,50 @@ internal fun tripoSources(inputs: List<MeshInput>, root: File, jobs: List<Studio
         checkNotNull(image) { SOURCE_CHANGED }
         TripoSource(job.id, image.id, job.roomId, job.roomCreated)
     }
+    return copy(tripoSources = sources)
 }
 
-internal suspend fun MeshRecord.checkTripoSources(jobs: List<StudioJob>, lookup: suspend (Int) -> ChatRoomV2?) {
-    check(tripoSources.size <= refs)
+private fun MeshRecord.requireCurrentImages(jobs: List<StudioJob>) {
     for (source in tripoSources) {
         val job = jobs.singleOrNull { it.id == source.jobId && it.stage == StudioStage.COMPLETE }
-        check(job != null && job.roomId == source.roomId && job.roomCreated == source.roomCreated) { SOURCE_CHANGED }
-        check(job.images.any { it.id == source.imageId && it.jobId == job.id && it.roomId == job.roomId }) { SOURCE_CHANGED }
+        if (job == null ||
+            job.roomId != source.roomId ||
+            job.roomCreated != source.roomCreated ||
+            job.images.none { it.id == source.imageId && it.jobId == job.id && it.roomId == job.roomId }
+        ) {
+            throw StudioSourceChanged()
+        }
+    }
+}
+
+/** Check the current journal after the room lookups, which can suspend while the user deletes a view. */
+internal suspend fun MeshRecord.checkStudioSources(jobs: () -> List<StudioJob>, lookup: suspend (Int) -> ChatRoomV2?) {
+    if (remote.isNotEmpty() || tripoSources.isEmpty()) return
+    check(operation == "generate" && tripoSources.size <= refs)
+    for (source in tripoSources.distinctBy { it.roomId to it.roomCreated }) {
         if (source.roomId == 0 && source.roomCreated == 0L) continue
         val room = if (source.roomId > 0) lookup(source.roomId) else null
-        check(room != null && room.id == source.roomId && room.createdAt == source.roomCreated && !room.privateStudio) { SOURCE_CHANGED }
+        if (room == null || room.id != source.roomId || room.createdAt != source.roomCreated || room.privateStudio) {
+            throw StudioSourceChanged()
+        }
     }
+    requireCurrentImages(jobs())
+}
+
+/** Called after Gateway signing, before the first POST. A reserved UUID is not an accepted job. */
+internal fun MeshRecord.confirmPhotoUpload(live: MeshRecord?, jobs: List<StudioJob>) {
+    if (live == null ||
+        live.id != id ||
+        live.phase != "sending" ||
+        live.engine != engine ||
+        live.roomId != roomId ||
+        live.roomCreated != roomCreated ||
+        live.tripoSources != tripoSources ||
+        live.remote != (if (engine?.cloud == true) "" else id)
+    ) {
+        throw StudioSourceChanged()
+    }
+    requireCurrentImages(jobs)
 }
 
 /** Verify the destination and, before upload, the GLB's original chat (which may differ). */
@@ -311,9 +353,7 @@ class MeshManager @Inject constructor(
         owner(row)
         val key = checkNotNull(tripo.key(row)) { TRIPO_CHANGED }
         if (row.remote.isEmpty() && row.tripoSources.isNotEmpty()) {
-            val studio = StudioLibrary.get(context)
-            studio.load()
-            row.checkTripoSources(studio.jobs.value, rooms::getChatRoom)
+            row.requireCurrentImages(StudioLibrary.get(context).jobs.value)
         }
         return key
     }
@@ -324,7 +364,7 @@ class MeshManager @Inject constructor(
             "3D · Tracking changed. Open the job again."
         }
         val key = checkTripoAccess(live)
-        check(library.records.value.any { it.id == row.id && it.active && it.remote == row.remote && it.engine == row.engine }) {
+        check(library.records.value.any { it.id == row.id && it.active && it.remote == row.remote && it.engine == row.engine && it.tripoSources == row.tripoSources }) {
             "3D · Tracking changed. Open the job again."
         }
         if (live.remote.isBlank()) requireEnabled()
@@ -362,7 +402,15 @@ class MeshManager @Inject constructor(
         found
     }
 
-    private suspend fun owner(row: MeshRecord) = row.checkMeshAccess(privacy.state.value.enabled, library.records.value, rooms::getChatRoom)
+    private suspend fun owner(row: MeshRecord): MeshRecord? {
+        val parent = row.checkMeshAccess(privacy.state.value.enabled, library.records.value, rooms::getChatRoom)
+        if (row.remote.isEmpty() && row.tripoSources.isNotEmpty()) {
+            val studio = StudioLibrary.get(context)
+            studio.load()
+            row.checkStudioSources({ studio.jobs.value }, rooms::getChatRoom)
+        }
+        return parent
+    }
 
     private suspend fun selectedProfile(engine: MeshEngine): PlatformV2 =
         profiles(engine.cloud).singleOrNull { it.uid == engine.uid }
@@ -401,7 +449,12 @@ class MeshManager @Inject constructor(
             profile,
             route(engine.cloud),
             beforePost = {
-                if (row.phase == "queued" && !StudioPreferences.read(context).meshEnabled) throw MeshUploadDisabled()
+                if (row.phase == "queued") {
+                    if (!StudioPreferences.read(context).meshEnabled) throw MeshUploadDisabled()
+                    if (row.tripoSources.isNotEmpty()) {
+                        row.confirmPhotoUpload(library.records.value.singleOrNull { it.id == row.id }, StudioLibrary.get(context).jobs.value)
+                    }
+                }
             },
             authorize = { authorize(row, policy) }
         )
@@ -416,12 +469,10 @@ class MeshManager @Inject constructor(
         check(inputs.size == row.refs && row.refs <= 4)
         require(row.options.validFor(engine, row.operation)) { "3D · Review the input and selected engine settings before sending." }
         if (row.operation == "smoke") require(!engine.cloud && inputs.isEmpty() && "smoke" in engine.operations)
-        val staged = if (engine.tripo && inputs.isNotEmpty()) {
+        val staged = if (row.operation == "generate" && inputs.isNotEmpty()) {
             val studio = StudioLibrary.get(context)
             studio.load()
-            val privateRoot = File(context.cacheDir, "studio-private").canonicalPath + File.separator
-            check(inputs.none { it.path.isNotBlank() && File(it.path).canonicalPath.startsWith(privateRoot) }) { SOURCE_CHANGED }
-            row.copy(tripoSources = tripoSources(inputs, studio.root, studio.jobs.value))
+            row.trackStudioSources(inputs, studio.root, File(context.cacheDir, "studio-private"), studio.jobs.value)
         } else {
             row
         }
@@ -432,11 +483,11 @@ class MeshManager @Inject constructor(
             null
         } else if (engine.cloud) {
             require(row.operation == "generate")
-            bind(row).second
+            bind(staged).second
         } else {
             null
         }
-        val parent = if (engine.cloud) null else owner(row)
+        val parent = if (engine.cloud) null else owner(staged)
         val dir = library.directory(row.id)
         requireStudioSpace(dir, 96 * STUDIO_MIB, mesh = true)
         check(dir.mkdirs())
@@ -454,9 +505,9 @@ class MeshManager @Inject constructor(
             if (engine.tripo) {
                 checkTripoAccess(staged)
             } else if (reviewed != null && inputs.isNotEmpty()) {
-                confirmMeshRouting(reviewed, bind(row).second)
+                confirmMeshRouting(reviewed, bind(staged).second)
             } else {
-                owner(row)
+                owner(staged)
             }
             currentCoroutineContext().ensureActive()
             requireEnabled()
@@ -471,7 +522,11 @@ class MeshManager @Inject constructor(
     internal suspend fun resume(id: String) = withContext(Dispatchers.IO) {
         library.records.value.singleOrNull { it.id == id }?.let {
             if (it.remote.isEmpty()) requireEnabled()
-            if (it.engine?.tripo == true) checkTripoAccess(it)
+            if (it.engine?.tripo == true) {
+                checkTripoAccess(it)
+            } else if (it.remote.isEmpty() && it.tripoSources.isNotEmpty()) {
+                owner(it)
+            }
         }
         val row = library.change(id) {
             require(it.canResume)
@@ -651,6 +706,11 @@ class MeshManager @Inject constructor(
             if (e is CancellationException && e !is TimeoutCancellationException) throw e
             currentCoroutineContext().ensureActive()
             if (library.records.value.none { it.id == id && it.active }) return true
+            if (e is StudioSourceChanged) {
+                // The transport refused to send. A reserved Gateway ID cannot be polled or retried.
+                active(id) { it.copy(phase = "failed", remote = "", status = meshError(e)) }
+                return true
+            }
             val code = (e as? StudioHttpFailure)?.code ?: (e as? TripoRejected)?.httpCode
             val interrupted = e is IOException || e is TimeoutCancellationException
             finished = !active(id) { it.afterFailure(code, interrupted, attempt, meshError(e)) }.active

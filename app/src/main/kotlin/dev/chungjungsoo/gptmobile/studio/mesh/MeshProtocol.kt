@@ -46,14 +46,25 @@ internal val meshExtensions = mapOf(
     "stl" to "stl", "3mf" to "3mf", "usdz" to "usdz"
 )
 private val meshTerms = Regex("""(?i)(?:^/3d\b|\b(?:3[ -]?d|mesh|retopolog\w*|low[ -]?poly|high[ -]?poly|game asset|blender (?:asset|model)|model this|sculpt|glb|gltf|fbx|stl|usdz)\b)""")
-private val meshRequest = Regex("""(?i)^\s*(?:(?:please|can you|could you)\s+)?(?:create|make|build|generate|convert|model|sculpt|turn|design)\b""")
+private val meshRequest = Regex("""(?i)^\s*(?:(?:please|can you|could you|would you)\s+)*(?:create|make|build|generate|convert|model|sculpt|turn|design)\b""")
+private val meshQuestion = Regex("""(?i)^(?:please\s+)?(?:can|could|would)\s+you\s+""")
+private val stillImageRequest = Regex(
+    """(?i)(?:^/image(?:\s|$)|\b3[ -]?d\s+(?:images?|photo|picture|illustration|renders?|poster|artwork|icon|wallpaper|portrait)\b|\b(?:photo|picture|illustration|render|poster|image|portrait|wallpaper)\s+(?:of|depicting|showing)\b)"""
+)
+private val meshTextTask = Regex("""(?i)\b(?:tutorials?|guides?|plugins?|apis?|viewers?|generators?|prompts?|instructions?|documentation|settings|code examples?)\b""")
+private val photoToModel = Regex("""(?i)\b(?:turn|convert)\s+.{1,280}?\s+(?:in)?to\s+(?:an?\s+)?(?:3[ -]?d(?:\s+(?:model|mesh|object|asset))?|mesh|glb|fbx|stl)(?:[.?!,]|$|\s+(?:with|for|using)\b)""")
 
 internal fun tripoCommand(text: String): Boolean {
     val prompt = text.trimStart()
     return prompt.startsWith("/tripo", ignoreCase = true) && (prompt.length == 6 || prompt[6].isWhitespace())
 }
 
-internal fun meshHint(text: String) = tripoCommand(text) || meshTerms.containsMatchIn(text.take(4000))
+internal fun meshHint(text: String): Boolean {
+    if (tripoCommand(text) || explicitMeshCommand(text)) return true
+    val draft = text.trimStart().take(4000)
+    if (!meshTerms.containsMatchIn(draft) || meshTextTask.containsMatchIn(draft)) return false
+    return !stillImageRequest.containsMatchIn(draft) || (!draft.startsWith('/') && photoToModel.containsMatchIn(draft))
+}
 internal fun explicitMeshCommand(text: String): Boolean {
     val prompt = text.trimStart()
     return prompt.startsWith("/3d", ignoreCase = true) && (prompt.length == 3 || prompt[3].isWhitespace())
@@ -64,9 +75,7 @@ internal fun meshCommand(text: String): Boolean {
     if (explicitMeshCommand(prompt)) return true
     return meshRequest.containsMatchIn(prompt) &&
         meshHint(prompt) &&
-        (!prompt.endsWith('?') || Regex("(?i)^(?:can|could) you ").containsMatchIn(prompt)) &&
-        !Regex("""(?i)\b3[ -]?d\s+(?:image|photo|picture|illustration|render|poster|artwork)\b""").containsMatchIn(prompt) &&
-        !Regex("""(?i)\b(?:image|photo|picture|illustration|render) of\b""").containsMatchIn(prompt)
+        (!prompt.endsWith('?') || meshQuestion.containsMatchIn(prompt))
 }
 
 @Serializable

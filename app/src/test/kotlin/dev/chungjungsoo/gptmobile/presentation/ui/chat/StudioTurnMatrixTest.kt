@@ -2,15 +2,21 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSource
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChatDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.studio.StudioConversation
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioReceipt
+import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
+import dev.chungjungsoo.gptmobile.studio.StudioStage
 import dev.chungjungsoo.gptmobile.studio.freeModels
 import dev.chungjungsoo.gptmobile.studio.freeSource
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
@@ -56,6 +62,53 @@ class StudioTurnMatrixTest(private val mode: String, private val depth: String) 
         StudioPolicy.validate(form.request(model), offline)
         draft.configure(form.copy(quality = StudioQuality.FAST))
         assertEquals(StudioQuality.FAST, turn.image(draft, "/image New scene", emptyList(), null, false)?.quality)
+    }
+
+    @Test fun photoToModelRequiresAnUnambiguousLiveSourceOrAnExplicitChoice() {
+        val defaults = StudioDefaults(mesh = MeshOptions(faces = 45000, seed = 5))
+        val turn = StudioTurn(StudioSurface.valueOf(mode), IntelligenceEffort.valueOf(depth), defaults)
+        val image = StudioRequest(StudioModel(StudioRoute.DEVICE, "device", "Device"), "Lighthouse")
+        val job = StudioJob(roomId = 12, roomCreated = 601L, afterTurn = 3, request = image, stage = StudioStage.COMPLETE)
+        val first = StudioImage("one", 12, "one.png", image, StudioReceipt("device", "test"), 32, 32, 512, 123, jobId = job.id)
+        val second = first.copy(id = "two", path = "two.png")
+        val single = job.copy(images = listOf(first))
+        val group = job.copy(images = listOf(first, second))
+        val prompt = "Please could you turn this photo into a 3D model?"
+        val attachment = MeshInput(path = "new.png")
+        fun draft(row: StudioJob?, command: String = prompt, attached: Boolean = false, photos: List<MeshInput> = emptyList(), chosen: String = "") =
+            turn.meshDraft(command, photos, attached, row, 3) { it.id == chosen }
+        assertTrue(meshCommand(prompt))
+        val disabled = StudioTurn(turn.surface, turn.effort, defaults.copy(meshEnabled = false))
+        assertNull(disabled.meshDraft(prompt, emptyList(), false, single, 3) { true })
+        if (mode == "PRIVATE" || mode == "TEMPORARY") {
+            assertNull(draft(single))
+            assertNull(draft(group, chosen = "two"))
+            assertNull(draft(single, attached = true, photos = listOf(attachment)))
+            return
+        }
+        val result = requireNotNull(draft(single))
+        assertEquals(prompt, result.original)
+        assertEquals(defaults.mesh, result.options)
+        assertEquals(listOf(MeshInput(path = first.path)), result.photos)
+        assertEquals(listOf(MeshInput(path = second.path)), draft(group, chosen = "two")?.photos)
+        assertEquals(listOf(attachment), draft(group, attached = true, photos = listOf(attachment), chosen = "two")?.photos)
+        assertEquals(MeshSource.TEXT, draft(single, "/3d a new sailboat")?.mode)
+        assertEquals(MeshSource.TEXT, draft(single, "Create a 3D model of a compass")?.mode)
+        assertEquals(MeshSource.IMAGE, draft(single, "/tripo the last image")?.mode)
+        listOf(
+            draft(null),
+            draft(group),
+            draft(single, attached = true),
+            draft(single.copy(afterTurn = 2)),
+            draft(single.copy(stage = StudioStage.FAILED)),
+            draft(single.copy(id = "replaced")),
+            draft(single.copy(roomId = 7))
+        ).forEach {
+            val missing = requireNotNull(it)
+            assertEquals(MeshSource.IMAGE, missing.mode)
+            assertFalse(missing.sourceReady)
+            assertFalse(missing.canSubmit(MeshEngine("cloud", "id", "paid", true, listOf("generate"), textPrice = "1")))
+        }
     }
 
     @Test fun savedOptionsPrivacyAndIndependentGatesReachReview() {

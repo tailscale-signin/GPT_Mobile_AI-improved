@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.studio
 
+import dev.chungjungsoo.gptmobile.studio.mesh.meshCommand
+import dev.chungjungsoo.gptmobile.studio.mesh.meshHint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +9,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StudioIntentTest {
+    @Test fun theComposerAndSendChooseTheSameStudioFor3dArtworkAndPhotoConversions() {
+        listOf("/image low poly arch", "Create a 3D render", "Make a 3D poster", "Create a portrait of a 3D knight").forEach {
+            assertFalse(it, meshHint(it))
+            assertFalse(it, meshCommand(it))
+            assertEquals(it, StudioOperation.CREATE, StudioPolicy.intent(it, false))
+        }
+        listOf("Build a 3D viewer", "Create a 3D modelling tutorial", "Design a 3D plugin").forEach {
+            assertFalse(it, meshCommand(it))
+            assertNull(it, StudioPolicy.intent(it, false))
+        }
+        listOf("/3d a 3D render", "Turn this image of a lighthouse into a 3D model", "Would you please create a 3D model?").forEach {
+            assertTrue(it, meshHint(it))
+            assertTrue(it, meshCommand(it))
+        }
+    }
+
     @Test fun settingsRecogniseVisualTermsAnywhereInTheDraft() {
         listOf(
             "IMAGE", "Make a picture.", "Photo", "Concept!", "Photo-realistic", "Can you illustrate this?",

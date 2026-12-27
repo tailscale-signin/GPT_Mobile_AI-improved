@@ -18,6 +18,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FreeImageProvidersTest {
+    @Test
+    fun onlyOneExplicitlyDeclinedAnonymousPreviewCanWaitForTheSharedNetwork() {
+        val source = freeSource("pollinations")
+        val refusal = """{"status":402,"success":false,"error":{"code":"FREE_LIMIT"}}""".encodeToByteArray()
+        assertEquals(3L, source.previewWait(402, 0, 2, refusal))
+        assertNull(source.previewWait(402, 1, 2, refusal))
+        assertNull(source.previewWait(429, 0, 2, refusal))
+        assertNull(source.previewWait(402, 0, null, refusal))
+        listOf(-1L, 0L, 46L, Long.MAX_VALUE).forEach { assertNull(source.previewWait(402, 0, it, refusal)) }
+        assertNull(source.previewWait(402, 0, 2, ByteArray(8193)))
+        listOf("oops", "[]", "{}", """{"success":true,"error":{"code":"FREE_LIMIT"}}""", """{"success":false,"error":{"code":"PAYMENT_REQUIRED"}}""").forEach {
+            assertNull(source.previewWait(402, 0, 2, it.encodeToByteArray()))
+        }
+        freeSources.filter { it.id != source.id }.forEach { assertNull(it.previewWait(402, 0, 2, refusal)) }
+    }
+
     private val png = byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13)
     private val encoded = Base64.getEncoder().encodeToString(png)
     private val day = Instant.parse("2026-01-30T23:59:50Z").toEpochMilli()

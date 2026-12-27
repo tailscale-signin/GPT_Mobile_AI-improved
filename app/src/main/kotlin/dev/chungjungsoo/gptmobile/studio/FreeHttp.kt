@@ -13,6 +13,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.RequestBody
 import okio.Buffer
@@ -23,6 +26,21 @@ internal interface FreeHttp {
     suspend fun call(url: String, body: RequestBody? = null, headers: Map<String, String> = emptyMap()): ByteArray
     suspend fun delete(url: String, headers: Map<String, String>): ByteArray
     suspend fun download(url: String): ByteArray
+}
+
+// A shared-IP limit can outlast the on-device timer. Only a definite rejection of
+// the anonymous preview is safe to repeat. Never replay a paid or ambiguous request.
+internal fun FreeSource.previewWait(status: Int, attempt: Int, retryAfter: Long?, body: ByteArray): Long? {
+    if (id != "pollinations" || !keyless || metered || status != 402 || attempt != 0) return null
+    if (retryAfter == null || retryAfter !in 1L..45L || body.size !in 1..8192) return null
+    val response = try {
+        Json.parseToJsonElement(body.decodeToString()) as? JsonObject
+    } catch (_: IllegalArgumentException) {
+        null
+    } ?: return null
+    val error = response["error"] as? JsonObject ?: return null
+    if (response["success"] != JsonPrimitive(false) || error["code"] != JsonPrimitive("FREE_LIMIT")) return null
+    return retryAfter + 1L
 }
 
 /** A credential stays on the selected vendor's origins. Untrusted result links always use an unsigned GET. */
@@ -48,7 +66,7 @@ internal class FreeTransport(
         require(StudioDownloads.allowed(url) && source.permits(url.toHttpUrl().host, account)) { "Unexpected image service address." }
         val encoded = body?.let { Buffer().apply { it.writeTo(this) }.readByteArray() }
         require(encoded == null || encoded.size <= STUDIO_JSON_LIMIT)
-        repeat(30) {
+        repeat(30) { attempt ->
             currentCoroutineContext().ensureActive()
             authorize()
             PrivacyModeStore.requireUnprotectedTransport()
@@ -67,7 +85,15 @@ internal class FreeTransport(
                     }
                 }.execute { response ->
                     val status = response.status.value
-                    val retry = response.headers["Retry-After"]?.toLongOrNull()?.coerceAtLeast(1)
+                    val seconds = response.headers["Retry-After"]?.toLongOrNull()
+                    val retry = seconds?.coerceAtLeast(1)
+                    if (verb == HttpMethod.Get && source.id == "pollinations" && status == 402 && attempt == 0 && seconds != null) {
+                        val pause = source.previewWait(status, attempt, seconds, response.studioBytes(8192))
+                        if (pause != null) {
+                            wait = pause
+                            return@execute null
+                        }
+                    }
                     if (status == 429 || status == 402) {
                         val retryText = retry?.let { " Retry after $it seconds." }.orEmpty()
                         error("Image quota or rate limit reached.$retryText Choose another profile or wait for reset.")

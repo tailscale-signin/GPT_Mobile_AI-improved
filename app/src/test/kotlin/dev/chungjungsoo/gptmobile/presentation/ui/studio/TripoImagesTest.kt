@@ -14,15 +14,18 @@ import dev.chungjungsoo.gptmobile.studio.StudioReceipt
 import dev.chungjungsoo.gptmobile.studio.StudioRequest
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.StudioStage
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshRecord
 import dev.chungjungsoo.gptmobile.studio.mesh.arr
-import dev.chungjungsoo.gptmobile.studio.mesh.checkTripoSources
+import dev.chungjungsoo.gptmobile.studio.mesh.checkStudioSources
+import dev.chungjungsoo.gptmobile.studio.mesh.confirmPhotoUpload
+import dev.chungjungsoo.gptmobile.studio.mesh.payload
 import dev.chungjungsoo.gptmobile.studio.mesh.str
+import dev.chungjungsoo.gptmobile.studio.mesh.trackStudioSources
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoBody
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand
 import dev.chungjungsoo.gptmobile.studio.mesh.tripoEngine
-import dev.chungjungsoo.gptmobile.studio.mesh.tripoSources
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -65,17 +68,17 @@ class TripoImagesTest {
         val image = images.first().copy(path = File(root, "origin/scene.png").path)
         val current = job.copy(images = listOf(image))
         val chosen = listOf(MeshInput(image.path), MeshInput("photo.png"))
-        val sources = tripoSources(chosen, root, listOf(current))
-        assertEquals(1, sources.size)
-        assertThrows(IllegalStateException::class.java) { tripoSources(chosen, root, emptyList()) }
-        val staged = MeshRecord(title = "Object", engine = engine, operation = "generate", refs = 2, tripoSources = sources)
+        val draft = MeshRecord(title = "Object", engine = engine, operation = "generate", refs = 2)
+        val staged = draft.trackStudioSources(chosen, root, File("private"), listOf(current))
+        assertEquals(1, staged.tripoSources.size)
+        assertThrows(IllegalStateException::class.java) { draft.trackStudioSources(chosen, root, File("private"), emptyList()) }
         val saved = Json.encodeToString(MeshRecord.serializer(), staged)
         assertFalse(saved.contains("scene.png") || saved.contains(request.prompt))
         val restored = Json.decodeFromString(MeshRecord.serializer(), saved)
         assertEquals(staged.copy(tripoSources = emptyList()).tripoBody(listOf("a", "b")), restored.tripoBody(listOf("a", "b")))
         val room = ChatRoomV2(id = 7, title = "Source", createdAt = 87L)
         fun verify(chat: ChatRoomV2?, live: StudioJob = current) = runBlocking {
-            restored.checkTripoSources(listOf(live)) { chat }
+            restored.checkStudioSources({ listOf(live) }) { chat }
         }
         verify(room)
         val invalidRooms = listOf(
@@ -92,8 +95,53 @@ class TripoImagesTest {
         assertThrows(IllegalStateException::class.java) { verify(room, current.copy(images = emptyList())) }
         assertThrows(IllegalStateException::class.java) { verify(room, current.copy(stage = StudioStage.STOPPED)) }
         val home = current.copy(roomId = 0, roomCreated = 0L, images = listOf(image.copy(roomId = 0)))
-        val local = staged.copy(tripoSources = tripoSources(chosen, root, listOf(home)))
-        runBlocking { local.checkTripoSources(listOf(home)) { error("Home has no source room") } }
+        val local = draft.trackStudioSources(chosen, root, File("private"), listOf(home))
+        runBlocking { local.checkStudioSources({ listOf(home) }) { error("Home has no source room") } }
+    }
+
+    @Test
+    fun everyEngineChecksSavedPhotosUntilSubmissionButNeverReuploadsAcceptedJobs() {
+        val root = File("image-studio/library")
+        val privateRoot = File("cache/studio-private")
+        val image = images.first().copy(path = File(root, "origin/scene.png").path)
+        val current = job.copy(images = listOf(image))
+        val room = ChatRoomV2(id = 7, title = "Source", createdAt = 87L)
+        val gateway = MeshEngine("pc", "paired", "Gateway", false, listOf("generate"))
+        val router = MeshEngine("router", "profile", "Cloud", true, listOf("generate"), imagePrice = "1.00")
+        for (target in listOf(gateway, router, engine)) {
+            val draft = MeshRecord(title = "Object", roomId = 9, roomCreated = 99, engine = target, operation = "generate", refs = 1)
+            fun stage(path: String) = draft.trackStudioSources(listOf(MeshInput(path)), root, privateRoot, listOf(current))
+            assertThrows(IllegalStateException::class.java) { stage(File(privateRoot, "other/secret.png").path) }
+            assertTrue(stage("device/photo.png").tripoSources.isEmpty())
+            val saved = Json.encodeToString(MeshRecord.serializer(), stage(image.path))
+            val row = Json.decodeFromString(MeshRecord.serializer(), saved)
+            assertEquals(1, row.tripoSources.size)
+            if (!target.tripo) assertEquals(draft.payload(listOf("photo")), row.payload(listOf("photo")))
+            var photos = listOf(current)
+            fun checkSource(chat: ChatRoomV2?, deleteDuringLookup: Boolean = false) = runBlocking {
+                row.checkStudioSources({ photos }) {
+                    assertEquals(room.id, it)
+                    if (deleteDuringLookup) photos = emptyList()
+                    chat
+                }
+            }
+            checkSource(room)
+            assertThrows(IllegalStateException::class.java) { checkSource(null) }
+            assertThrows(IllegalStateException::class.java) { checkSource(room.copy(isTemporary = true)) }
+            assertThrows(IllegalStateException::class.java) { checkSource(room.copy(privacyModeEnabled = true)) }
+            assertThrows(IllegalStateException::class.java) { checkSource(room, deleteDuringLookup = true) }
+            val accepted = row.copy(phase = "running", remote = if (target.cloud) "accepted" else row.id)
+            runBlocking {
+                accepted.checkStudioSources({ error("No second upload") }) { error("Polling needs only the destination") }
+            }
+            if (!target.tripo) {
+                val sending = row.copy(phase = "sending", remote = if (target.cloud) "" else row.id)
+                row.confirmPhotoUpload(sending, listOf(current))
+                assertThrows(IllegalStateException::class.java) { row.confirmPhotoUpload(sending, emptyList()) }
+                assertThrows(IllegalStateException::class.java) { row.confirmPhotoUpload(sending.copy(phase = "paused"), listOf(current)) }
+                assertThrows(IllegalStateException::class.java) { row.confirmPhotoUpload(sending.copy(tripoSources = emptyList()), listOf(current)) }
+            }
+        }
     }
 
     @Test

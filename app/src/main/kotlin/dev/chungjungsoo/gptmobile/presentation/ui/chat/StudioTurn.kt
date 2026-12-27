@@ -1,11 +1,28 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSource
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChatDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.StudioImage
+import dev.chungjungsoo.gptmobile.studio.StudioJob
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
+import dev.chungjungsoo.gptmobile.studio.StudioStage
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
+import dev.chungjungsoo.gptmobile.studio.mesh.explicitMeshCommand
+import dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand
+
+private val previousPicture = Regex(
+    """(?i)\b(?:(?:this|that|the last|the latest|the previous|the selected|the above)\s+(?:generated\s+)?(?:image|picture|photo|render|illustration)|(?:turn|convert)\s+(?:it|this|that)\s+(?:in)?to)\b"""
+)
+
+internal fun meshPrompt(text: String): String = when {
+    tripoCommand(text) -> text.trimStart().drop(6).trim()
+    explicitMeshCommand(text) -> text.trimStart().drop(3).trim()
+    else -> text.trim()
+}
 
 internal fun spokenStudioIntent(text: String): Boolean =
     dev.chungjungsoo.gptmobile.studio.mesh.tripoCommand(text) ||
@@ -41,6 +58,32 @@ internal class StudioTurn(val surface: StudioSurface, val effort: IntelligenceEf
     val privateMode = surface == StudioSurface.PRIVATE || surface == StudioSurface.TEMPORARY
     val canGenerateModel get() = defaults.meshEnabled && !privateMode
     val meshOptions get() = defaults.mesh.takeIf { canGenerateModel }
+
+    /** Only the latest result in this room and turn can supply an implicit photo.
+     * Ambiguous or unavailable images must be picked in review, never sent as a text job.
+     */
+    fun meshDraft(
+        text: String,
+        photos: List<MeshInput>,
+        hasAttachments: Boolean,
+        latest: StudioJob?,
+        afterTurn: Int,
+        selected: (StudioImage) -> Boolean
+    ): MeshDraft? {
+        if (!canGenerateModel || text.isBlank() && photos.isEmpty() && !hasAttachments) return null
+        val prompt = meshPrompt(text)
+        val form = MeshDraft(text = prompt, photos = photos, composer = true, original = text, options = defaults.mesh)
+        if (photos.isNotEmpty()) return form
+        if (hasAttachments) return form.switchSource(MeshSource.IMAGE)
+        if (!previousPicture.containsMatchIn(prompt.take(4000))) return form
+        val job = latest?.takeIf { it.stage == StudioStage.COMPLETE && it.afterTurn == afterTurn && it.roomId > 0 }
+        val picture = job?.images?.let { it.singleOrNull() ?: it.singleOrNull(selected) }
+        return if (picture != null && picture.jobId == job.id && picture.roomId == job.roomId && picture.path.isNotBlank() && picture.id.isNotBlank()) {
+            form.copy(photos = listOf(MeshInput(path = picture.path)))
+        } else {
+            form.switchSource(MeshSource.IMAGE)
+        }
+    }
 
     fun image(
         draft: StudioChatDraft,

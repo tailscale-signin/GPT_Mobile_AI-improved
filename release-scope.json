@@ -547,6 +547,9 @@
       "ResponseActionsInstrumentedTest.kt",
       "VoiceHighlightInstrumentedTest.kt"
     ],
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio": [
+      "StudioInteractionInstrumentedTest.kt"
+    ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile": [
       "RuntimePlugin.kt"
     ],

@@ -15,7 +15,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshCard
-import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshDraft
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshReview
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshStudio
@@ -57,12 +56,6 @@ internal fun List<ChatAttachmentDraft>.meshPhotos(eligible: List<String>): Map<S
 // Private sessions can inspect files but have no generation form or send-as-text action.
 internal fun reviewMeshInChat(text: String, privateMode: Boolean): Boolean =
     tripoCommand(text) || if (privateMode) explicitMeshCommand(text) else meshCommand(text)
-
-internal fun meshPrompt(text: String): String = when {
-    tripoCommand(text) -> text.trimStart().drop(6).trim()
-    explicitMeshCommand(text) -> text.trimStart().drop(3).trim()
-    else -> text.trim()
-}
 
 internal class ChatStudios(
     val studio: StudioSession,
@@ -185,13 +178,15 @@ internal fun chatStudios(
     val meshPhotos = remember(selectedAttachments, imageFiles) { selectedAttachments.meshPhotos(imageFiles) }
     fun reviewMesh(target: MeshReview) {
         val text = chatViewModel.question.text.toString()
-        val form = MeshDraft(
-            text = meshPrompt(text),
-            photos = meshPhotos.values.toList(),
-            composer = true,
-            original = text
+        val form = turn.meshDraft(
+            text,
+            meshPhotos.values.toList(),
+            selectedAttachments.isNotEmpty(),
+            chatImages.firstOrNull()?.takeIf { studio.publicLibrary },
+            imageTurn,
+            imageSelection::expanded
         )
-        mesh.review(form.takeIf { text.isNotBlank() || imageFiles.isNotEmpty() }, target)
+        mesh.review(form, target)
         if (imageFiles.size > 4 || selectedAttachments.size != imageFiles.size) mesh.error = "Only the first four eligible photos are included. Local-only photos and other attachments stay in the chat draft."
     }
     // Reading an older page must never drop a slash command or route it to the text model.

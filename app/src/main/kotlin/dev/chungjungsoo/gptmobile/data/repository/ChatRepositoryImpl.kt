@@ -4648,7 +4648,14 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             null
         }
-        val searchStageTools = if (crawlStage != null && !enabled) boundedTools.filterNot { candidate -> selectedCrawlers.any { it.selectionId() == candidate.selectionId() } } else boundedTools
+        // Without discovery, retain authorized readers for direct links. They still validate each URL.
+        val webTurn = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
+        val directRead = webTurn?.pagesAllowed == true && !webTurn.searchAllowed
+        val searchStageTools = if (crawlStage != null && !enabled && !directRead) {
+            boundedTools.filterNot { candidate -> selectedCrawlers.any { it.selectionId() == candidate.selectionId() } }
+        } else {
+            boundedTools
+        }
         val aggregate = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(
             searchStageTools, true, true,
             afterSearch = if (enabled) null else crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources, query) } },

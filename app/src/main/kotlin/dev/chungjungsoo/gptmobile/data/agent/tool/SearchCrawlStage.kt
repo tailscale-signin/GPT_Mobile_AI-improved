@@ -63,7 +63,10 @@ internal class SearchCrawlStage(
 
     suspend fun execute(callId: String, sources: List<JsonObject>, query: String = ""): JsonObject = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
-        val allowed = effort == null || effort.searchAllowed && effort.pagesAllowed
+        // A links-only turn can read its exact seeds without acquiring new search results.
+        val allowed = effort == null ||
+            effort.pagesAllowed &&
+            (effort.searchAllowed || !effort.rules.allowedLinks.isNullOrEmpty())
         val effectivePages = if (allowed) minOf(pageLimit, effort?.pages ?: pageLimit) else 0
         val effectiveWorkers = minOf(workers, effort?.parallelism ?: workers, effectivePages)
         val urls = rankPageCandidates(query, sources).mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }

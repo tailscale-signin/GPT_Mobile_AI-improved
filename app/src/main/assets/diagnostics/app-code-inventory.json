@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f840bf130ba5c42c6458a004f2cba9fde4a65dc652e846a2d8f659dc8d406a7c",
+  "source_digest": "321d7daeb2830afef274a8fdab6014f362f55d870a52bd18bd343788021b7d5f",
   "file_count": 4578,
-  "indexed_line_count": 813860,
+  "indexed_line_count": 813870,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 398,
-      "indexed_line_count": 78562
+      "indexed_line_count": 78569
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 150,
-      "indexed_line_count": 35439
+      "indexed_line_count": 35442
     },
     {
       "id": "mcp_plugins",
@@ -4504,8 +4504,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStage.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "e455cfd58d0b8dd5c57e0c1d8b9b4468cd9baabd5ec60b83318a5fd0517cd1a3",
-      "indexed_lines": 342
+      "sha256": "1a17eb103ed8307e9623f898f51bd9afafd743799fabb35dea744593265c6148",
+      "indexed_lines": 345
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEngineShare.kt",
@@ -16572,8 +16572,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "842fcf88a11cded114581b7a58bee7c6b2a54e741070f32cf97aba2c29dbda25",
-      "indexed_lines": 12580
+      "sha256": "e1c172a903a7cbf33b7b336588147820462b6f0c67f6ebaeeea41cbdc8248836",
+      "indexed_lines": 12587
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

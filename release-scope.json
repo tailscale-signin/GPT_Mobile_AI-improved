@@ -916,6 +916,7 @@
       "KokoroModelVariant.kt",
       "KokoroVoiceOutput.kt",
       "VoiceAdmissionFailureDiagnostics.kt",
+      "VoicePluginAudio.kt",
       "VoiceSession.kt",
       "VoiceSpeechBuffer.kt",
       "VoiceSpeechText.kt",
@@ -942,6 +943,8 @@
       "ReplyPredictionStore.kt",
       "ReplyPredictionVault.kt",
       "VirtualAssist.kt",
+      "VoiceHighlightNarration.kt",
+      "VoiceHighlights.kt",
       "VoiceReminderParser.kt",
       "VoiceReminders.kt",
       "WorkspaceRepository.kt"
@@ -1107,7 +1110,11 @@
       "HomeViewModel.kt",
       "NewChatProfileScreen.kt",
       "NewChatTypeScreen.kt",
-      "NewChatViewModel.kt"
+      "NewChatViewModel.kt",
+      "VoiceHighlightAlert.kt",
+      "VoiceHighlightDetail.kt",
+      "VoiceHighlightHost.kt",
+      "VoiceHighlightMini.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
       "MeshCreateViewport.kt",
@@ -1229,6 +1236,7 @@
       "UltraTeamMembers.kt",
       "VirtualAssistPanel.kt",
       "VirtualAssistViewModel.kt",
+      "VoiceHighlightSettings.kt",
       "WebMessageLimits.kt",
       "WebSearchEditor.kt",
       "WebSearchEditorInput.kt"
@@ -1282,6 +1290,10 @@
       "VoiceClarification.kt",
       "VoiceConversationContent.kt",
       "VoiceEntryViewModel.kt",
+      "VoiceHighlightOutput.kt",
+      "VoiceHighlightPlayer.kt",
+      "VoiceHighlightRoute.kt",
+      "VoiceHighlightTimeline.kt",
       "VoiceListeningEntry.kt",
       "VoiceLiveCaptions.kt",
       "VoiceMessageControls.kt",
@@ -1346,7 +1358,9 @@
       "GatewayPhotoBudget.kt",
       "NotificationManager.kt",
       "OfflinePhotoOcr.kt",
-      "OnDevicePhotoText.kt"
+      "OnDevicePhotoText.kt",
+      "VoiceHighlightOverlay.kt",
+      "VoiceHighlightTap.kt"
     ],
     "app/src/playDelivery/kotlin/dev/chungjungsoo/gptmobile": [
       "PlayPluginDelivery.kt"
@@ -1574,6 +1588,8 @@
       "ReplyPredictionSourcesTest.kt",
       "ReplyPredictionVaultTest.kt",
       "VirtualAssistPersistenceTest.kt",
+      "VoiceHighlightPersistenceTest.kt",
+      "VoiceHighlightPolicyTest.kt",
       "VoiceReminderParserTest.kt",
       "VoiceRemindersTest.kt"
     ],
@@ -1663,7 +1679,8 @@
       "FavoriteVoiceDetailsTest.kt",
       "FavoritesTabTest.kt",
       "HomeSearchRefreshTest.kt",
-      "SharedMultiChatCreationTest.kt"
+      "SharedMultiChatCreationTest.kt",
+      "VoiceHighlightUiTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
       "MeshCreateViewportTest.kt",
@@ -1734,6 +1751,8 @@
       "VoiceClarificationPanelTest.kt",
       "VoiceClarificationTest.kt",
       "VoiceEntryViewModelTest.kt",
+      "VoiceHighlightRouteTest.kt",
+      "VoiceHighlightTimelineTest.kt",
       "VoiceListeningEntryTest.kt",
       "VoiceQuickReplyTest.kt",
       "VoiceRoomIdentityTest.kt",
@@ -1922,6 +1941,15 @@
     "unreal/NexusLink/Tests": [
       "NexusHandoff.cpp",
       "NexusRecipe.cpp"
+    ],
+    "app/src/main": [
+      "AndroidManifest.xml"
+    ],
+    "app/src/main/res/drawable-nodpi": [
+      "voice_highlight_willow.png"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/util": [
+      "VoiceHighlightTapTest.kt"
     ]
   }
 }

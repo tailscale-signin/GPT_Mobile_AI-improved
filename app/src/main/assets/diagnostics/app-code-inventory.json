@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b7848fceed897b31538f0d5c2d700d6cc93d1a3ee989db9cc7382d0b19131e3a",
+  "source_digest": "18781c8b02086941bf7bc222f90d87d00364542dfd63c695bf65bfff28d2b186",
   "file_count": 4520,
-  "indexed_line_count": 800677,
+  "indexed_line_count": 800707,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -187,7 +187,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 450,
-      "indexed_line_count": 134897
+      "indexed_line_count": 134927
     },
     {
       "id": "authentication_service",
@@ -28878,8 +28878,8 @@
       "path": "gateway/desktop/native/MainWindow.Marketplace.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "3ee3709af8a14c8f0036b945e3ff107d19f5e58724f96441183fd847bc83710d",
-      "indexed_lines": 595
+      "sha256": "9eaaede41776ea64bdb4dd8669eedc7cf620b328c44164f2afd1386f50eb1bde",
+      "indexed_lines": 617
     },
     {
       "path": "gateway/desktop/native/MainWindow.MeshStudio.cs",
@@ -28969,8 +28969,8 @@
       "path": "gateway/desktop/native/MainWindow.cs",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "8897a760e5e52a945167093b48522fb0e62b253c7a76af1672d5f99ee1effe52",
-      "indexed_lines": 642
+      "sha256": "b425ebb664e21afac0ba83cf08615bbff0d5b515a4bf65b06e1ddc1b6bc43120",
+      "indexed_lines": 650
     },
     {
       "path": "gateway/desktop/native/Ui.cs",

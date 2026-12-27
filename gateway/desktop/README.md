@@ -32,9 +32,11 @@ The first eligible automatic Nexus AI owner can link an enabled public connectio
 
 In Windows, press **Ctrl+K**, search for **Word counter** and press Enter. Install it if needed and try its example. Run it to see the word, character, line and byte counts. Choose **Add to chat draft** to append the result to your current Windows conversation. Check the text and model before sending. For game assets, search for **Texture memory**, install the tool and try `4096 4096 4`. The result includes each uncompressed mip level. To reuse output on Android, choose **Use in another tool** and pick an enabled offline tool. Review the input before running it.
 
+On Android, choose **Review in chat** above a result to open Nexus AI’s conversation picker. Review the text, choose a new or existing conversation, then open the draft. The result is appended to any existing draft. Sending is a separate step. For a public search, the draft uses the displayed summary with its sources. Choose **View JSON** first to use the full reply. If the result and its title exceed 16,000 characters, select a shorter passage to copy.
+
 - Installation, disable, enable and removal apply across the PC and its authorized phones. Installing a pack preserves your disabled tools.
 - In Marketplace, choose **Run** or **Search provider** to send your input to Gateway. Keep inputs within 16 KiB and results within 64 KiB.
-- The open marketplace checks for changes from the other device. Use **Refresh** to check immediately or after an interrupted reply. Existing Docker downloads remain under **Marketplace → Web & PDF**.
+- The open marketplace checks for changes from the other device. If an install reply is interrupted, Gateway checks the saved state without repeating the change. Use **Refresh** to check immediately. Disabling or removing a tool clears its editor and result. Existing Docker downloads remain under **Marketplace → Web & PDF**.
 
 ### Automatic Gateway and web tools
 
@@ -53,7 +55,7 @@ Use **Test installed tools** on Windows or **Test** next to a tool on the phone 
 **Ctrl+K** searches pages, plugins and packs on this PC. Enter a name such as *Models*, *Schedules*, *GitHub*, *Reports* or *Appearance*. Use the arrow keys and Enter to open a result. **Settings → Appearance → Reduce motion** turns off page transitions. Home reports model readiness separately from Gateway connectivity. An unavailable reading means the PC has no current measurement.
 
 - **Image Studio** checks the managed renderer or your local ComfyUI installation. Review the download and disk requirements before enabling the managed renderer. Once the PC reports a compatible model, open Nexus AI on your phone, choose Gateway in Image Studio and send the prompt.
-- **3D Studio** shows only the tools supported by the local engines. With Blender installed, select **Render**, choose a still or turntable and open a GLB. For PNG-to-GLB generation, start ComfyUI with TRELLIS.2 and run the sample GPU test first. Select a completed job and choose **Save result** within 24 hours. A saved PNG still includes a preview and you can copy the local file path. Copies in Documents / NexusAI-3D survive job removal.
+- **3D Studio** shows only the tools supported by the local engines. With Blender installed, select **Render**, choose a still or turntable and open a GLB. For PNG-to-GLB generation, start ComfyUI with TRELLIS.2 and run the sample GPU test first. Select a completed job and choose **Save result** within 24 hours. A saved PNG still includes a preview and you can copy the local file path. Copies in Documents / NexusAI-3D survive job removal. If the queue reports a storage pause, check free space and write access on the PC. Gateway retries saving the job status automatically. If the render failed, start it again after storage recovers.
 - **Marketplace → Starter packs → Rendering** adds eight local calculators and checks. Try *Missing frame finder* to find gaps and duplicates in a sequence, or *VR pixel budget* to compare per-eye resolutions.
 
 ## Use llama.cpp with Android and Windows

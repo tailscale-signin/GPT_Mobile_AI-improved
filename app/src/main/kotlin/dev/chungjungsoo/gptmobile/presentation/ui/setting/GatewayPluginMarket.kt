@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -69,6 +71,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +93,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginRequest
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginResponse
 import dev.chungjungsoo.gptmobile.data.network.gateway.PLUGIN_INPUT_BYTES
 import dev.chungjungsoo.gptmobile.data.network.gateway.offersInstallAndEnable
+import dev.chungjungsoo.gptmobile.presentation.ui.main.ShareIncomingActivity
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -828,6 +832,41 @@ private fun GatewayPublicSearch(
 }
 
 @Composable
+private fun GatewayResultActions(plugin: GatewayPlugin, visible: String, ready: Boolean, carry: (() -> Unit)?) {
+    val context = LocalContext.current
+    // Match ShareInbox's character limit, including attribution. Never trim a result silently.
+    val draft = "Gateway result · ${plugin.title}\n$visible"
+    val fits = draft.length <= 16_000
+    var unavailable by remember(visible) { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (fits) {
+            Button({
+                val review = Intent(context, ShareIncomingActivity::class.java).apply {
+                    action = Intent.ACTION_SEND
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, draft)
+                }
+                try {
+                    context.startActivity(review)
+                    unavailable = false
+                } catch (_: ActivityNotFoundException) {
+                    unavailable = true
+                } catch (_: SecurityException) {
+                    unavailable = true
+                }
+            }, enabled = ready) { Text("Review in chat") }
+        }
+        if (carry != null) OutlinedButton(carry, enabled = ready) { Text("Use in another tool") }
+    }
+    if (!fits || unavailable) {
+        Text(
+            if (!fits) "This result is too long for a chat draft. Select a shorter passage to copy." else "Couldn’t open the draft. Select the result to copy it.",
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
 private fun PluginWorkbench(
     plugin: GatewayPlugin,
     instant: Boolean,
@@ -945,9 +984,10 @@ private fun PluginWorkbench(
                 focus.clearFocus()
                 anchor.bringIntoView()
             }
-            Column(Modifier.fillMaxWidth().bringIntoViewRequester(anchor), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (result.failed) "Lookup failed" else "Result",
+                    modifier = Modifier.bringIntoViewRequester(anchor),
                     style = MaterialTheme.typography.titleMedium,
                     color = if (result.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 )
@@ -956,10 +996,10 @@ private fun PluginWorkbench(
                     TextButton({ raw = !raw }) { Text(if (raw) "View summary" else "View JSON") }
                 }
                 val visible = if (raw) result.text else result.summary ?: result.text
-                SelectionContainer { Text(visible.ifEmpty { "Empty result" }) }
-                if (!result.failed && result.text.isNotBlank() && '\u0000' !in result.text && result.text.toByteArray().size <= PLUGIN_INPUT_BYTES) {
-                    OutlinedButton(carry, enabled = ready) { Text("Use in another tool") }
+                if (!result.failed && result.text.isNotBlank() && '\u0000' !in result.text && visible.isNotBlank() && '\u0000' !in visible) {
+                    GatewayResultActions(plugin, visible, ready, carry.takeIf { result.text.toByteArray().size <= PLUGIN_INPUT_BYTES })
                 }
+                SelectionContainer { Text(visible.ifEmpty { "Empty result" }) }
             }
         }
         if (enabled) {

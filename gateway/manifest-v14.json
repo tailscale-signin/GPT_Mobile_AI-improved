@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.8",
   "schemaVersion": 1,
-  "sourceCommit": "50ee3da9cd44bf4b74ef671752072be5b7ec237e",
+  "sourceCommit": "d08fe44745a0e41efe16f92ab351c3e9c673c25a",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -123,7 +123,7 @@
     "crawler_worker/worker.py": "1d0020cb112dfa71fbad99a41eab38984fe2b8dcc0367b8e9fa2b9bbb1c65b89",
     "desktop/Firewall.ps1": "5ef2e18253ae2371596dc6c7edfccaa4168b2c7116f1665e034037a7759bc3a1",
     "desktop/Inspect-Connection.ps1": "53aea1bef72611a0128e1ddc5dd1e42ea358cb02ccd53b3f17986524602a5af0",
-    "desktop/README.md": "385f8c86d87e3e601ff361cb5dd6e81d6f4c043fd7d72245194034974b884c72",
+    "desktop/README.md": "5abfcff39d856688ee33794bef1b4b3269b83e8deb2b5852a2882d2379edb803",
     "desktop/Register-GatewayService.ps1": "e6a2ef3d8a71475d00552530708225ea0af16183ccd85b50b2d398b1acc14046",
     "desktop/Start-Gateway.ps1": "1b047f77d568839fab14dcfa34aeb9ffd1f7c6b21e54b2e09177b202127c3001",
     "desktop/Update-GatewayService.ps1": "aef0ef1b63db6d947f00dc811491fa1c924bc15a9c4a46e9c4b72e56acd798b6",

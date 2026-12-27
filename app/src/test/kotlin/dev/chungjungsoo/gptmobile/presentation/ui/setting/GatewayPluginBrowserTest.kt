@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.content.Intent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPlugin
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginCatalog
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginOutput
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPluginPack
+import dev.chungjungsoo.gptmobile.presentation.ui.main.ShareIncomingActivity
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -33,6 +35,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -464,8 +468,45 @@ class GatewayPluginBrowserTest {
         compose.runOnIdle { plugin = plugin.copy(state = "disabled") }
         refresh.performClick()
         result.assertDoesNotExist()
+        compose.onNodeWithText("Review in chat").assertDoesNotExist()
         compose.onNodeWithText("Run on PC").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(listOf("run"), commands) }
+    }
+
+    @Test fun offlineDraftIncludesOnlyTheResultAndNeverTruncatesAnOversizeReply() {
+        val plugin = offline.copy(state = "enabled")
+        val prefix = "Gateway result · ${plugin.title}\n"
+        val limit = "w".repeat(16_000 - prefix.length)
+        compose.setContent {
+            MaterialTheme {
+                GatewayPluginBrowser("Studio", true, true, {}) { request ->
+                    if (request == null) {
+                        GatewayPluginCatalog(1, listOf(plugin), emptyList())
+                    } else {
+                        commands += request.action
+                        GatewayPluginOutput(1, plugin.id, if (commands.size == 1) limit else limit + "x")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Open").performClick()
+        val run = compose.onNodeWithText("Run on PC")
+        run.performScrollTo().performClick()
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        compose.runOnIdle { assertEquals(null, app.peekNextStartedActivity()) }
+        val review = compose.onNodeWithText("Review in chat")
+        review.performScrollTo().performClick()
+        compose.runOnIdle {
+            val intent = requireNotNull(app.nextStartedActivity)
+            assertEquals(ShareIncomingActivity::class.java.name, intent.component?.className)
+            assertEquals(Intent.ACTION_SEND, intent.action)
+            assertEquals("text/plain", intent.type)
+            assertEquals(prefix + limit, intent.getStringExtra(Intent.EXTRA_TEXT))
+            assertEquals(listOf("run"), commands)
+        }
+        run.performScrollTo().performClick()
+        review.assertDoesNotExist()
+        compose.onNodeWithText("too long for a chat draft", substring = true).assertExists()
     }
 
     @Test fun noMatchesCanBeClearedAndEmptyInstalledOpensPacks() {
@@ -511,6 +552,7 @@ class GatewayPluginBrowserTest {
         compose.runOnIdle { assertEquals(emptyList<String>(), commands) }
         search.performScrollTo().performClick()
         compose.onNodeWithText("Lookup failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Review in chat").assertDoesNotExist()
         compose.onNodeWithText("Use in another tool").assertDoesNotExist()
         compose.onNodeWithText("Advanced JSON").performScrollTo().performClick()
         compose.onNodeWithText("Run via Gateway").assertExists()
@@ -641,10 +683,17 @@ class GatewayPluginBrowserTest {
         compose.onNodeWithTag("gateway_public_query").performScrollTo().performTextReplacement("pebbles")
         compose.runOnIdle { assertEquals(listOf("run"), commands) }
         compose.onNodeWithText("Search provider").performScrollTo().performClick()
-        val summary = compose.onNodeWithText("Poly Haven\nCC0\n\nPebble\nid · stone\nhttps://polyhaven.com/a/stone")
+        val formatted = "Poly Haven\nCC0\n\nPebble\nid · stone\nhttps://polyhaven.com/a/stone"
+        val summary = compose.onNodeWithText(formatted)
         summary.performScrollTo().assertIsDisplayed()
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        val review = compose.onNodeWithText("Review in chat")
+        review.performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("Gateway result · Poly Haven\n$formatted", app.nextStartedActivity?.getStringExtra(Intent.EXTRA_TEXT)) }
         compose.onNodeWithText("View JSON").performScrollTo().performClick()
         compose.onNodeWithText(response).assertExists()
+        review.performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("Gateway result · Poly Haven\n$response", app.nextStartedActivity?.getStringExtra(Intent.EXTRA_TEXT)) }
         compose.onNodeWithText("View summary").performScrollTo().performClick()
         summary.assertExists()
         compose.runOnIdle { assertEquals(listOf("run", "run"), commands) }

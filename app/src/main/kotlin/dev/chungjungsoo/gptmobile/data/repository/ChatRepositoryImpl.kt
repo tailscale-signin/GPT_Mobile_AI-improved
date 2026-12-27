@@ -8697,6 +8697,74 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }.let { dev.chungjungsoo.gptmobile.data.diagnostics.withProviderFailureReceipts(it, runId, invocationPlatform, kind) }
         }
+
+        // Separate call boundaries keep the large request policy copies and
+        // context accounting out of the session opener's DEX method.
+        suspend fun primaryInvocationConstraints(
+            kind: String,
+            textOnly: Boolean,
+            passCombined: dev.chungjungsoo.gptmobile.data.agent.CombinedExecutionContext?,
+            preparedContext: dev.chungjungsoo.gptmobile.data.context.ContextPlan,
+            objectiveScope: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope,
+            passOutputTokens: Int?,
+            continuationPrefixDigest: String?,
+            responseSchemaJson: String?,
+            gatewayHandoff: RestoredGatewayHandoff?,
+            lockCorrectionRoute: Boolean
+        ): RequestConstraints {
+            val privateJson = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.requiresJson(kind, responseSchemaJson != null)
+            return (if (textOnly) requestConstraints.withoutTools() else requestConstraints)
+                .copy(
+                    combined = passCombined,
+                    nextToolResultReserveTokens = dev.chungjungsoo.gptmobile.data.context.ToolResultReservation.forRequest(preparedContext.toolResultBytes / 3, !textOnly && requestConstraints.allowTools, preparedContext.tools.any { it.modelVisible }, kind, kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null).toInt(),
+                    continuationPrefixDigest = continuationPrefixDigest,
+                    finalResponseSchemaJson = if (privateJson) responseSchemaJson else responseSchemaJson ?: requestConstraints.finalResponseSchemaJson,
+                    structuredOutputCompatibilityKey = requestConstraints.structuredOutputCompatibilityKey.takeUnless { privateJson },
+                    structuredOutputCompatibilityResolver = requestConstraints.structuredOutputCompatibilityResolver.takeUnless { privateJson },
+                    structuredOutputProbe = requestConstraints.structuredOutputProbe && !privateJson,
+                    lockSelectedRoute = requestConstraints.lockSelectedRoute || lockCorrectionRoute || kind.startsWith("ultra-advisor-"),
+                    restoredGatewayJob = if (gatewayHandoff != null) gatewayHandoff.waiting else requestConstraints.restoredGatewayJob,
+                    gatewayNewStageAfterTerminal = gatewayHandoff?.verifiedTerminal ?: requestConstraints.gatewayNewStageAfterTerminal
+                )
+                .forTaskObjective(objectiveScope)
+                .forRole(kind)
+                .let { original ->
+                    if (passOutputTokens != null) {
+                        original.copy(maxOutputTokens = minOf(original.maxOutputTokens ?: passOutputTokens, passOutputTokens))
+                    } else {
+                        original
+                    }
+                }
+        }
+
+        suspend fun recordPrimaryInputBudget(
+            turns: List<ConversationTurn>,
+            kind: String,
+            textOnly: Boolean,
+            invocationPlatform: PlatformV2,
+            preparedContext: dev.chungjungsoo.gptmobile.data.context.ContextPlan,
+            preparedProtocol: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange>,
+            advertisedTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>,
+            constraints: RequestConstraints,
+            privateTurn: Boolean
+        ): Int {
+            val costs = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(turns, invocationPlatform.systemPrompt.orEmpty(), advertisedTools)
+            val protocolTokens = dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor.estimateTokens(preparedProtocol)
+            val preparedPromptTokens = (costs.total.toLong() + protocolTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            if (!privateTurn) {
+                workspace?.recordContext(latestUser?.chatId ?: 0, runId, invocationPlatform, preparedContext.copy(turns = turns, system = invocationPlatform.systemPrompt.orEmpty(), tools = advertisedTools, toolResultBytes = constraints.nextToolResultReserveTokens * 3, outputTokens = constraints.outputLimit(platform.maxTokens), promptTokens = preparedPromptTokens), turns, recalled, documentContext, chatToolConfig?.reasoning, localResearch)
+                try {
+                    workspace?.recordDebugRequest(latestUser?.chatId ?: 0, runId, kind, invocationPlatform, turns, advertisedTools, constraints)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    AppLogRecorder.record("Debug", "Request snapshot unavailable · parentRunId=$runId · requestKind=$kind", "W")
+                }
+            }
+            AppLogRecorder.record("Context", "REQUEST_BUDGET · runId=$runId · requestKind=$kind · phase=initial_advertisement · authorizedTools=${if (textOnly) 0 else preparedContext.authorizedTools.size} · advertisedSchema=see_WIRE_SCHEMA · pendingProtocolTokens=$protocolTokens · preparedPromptTokens=$preparedPromptTokens · nextToolResultReserveTokens=${constraints.nextToolResultReserveTokens} · ${costs.diagnostic()}", if (preparedPromptTokens > 131_072) "W" else "I")
+            return preparedPromptTokens
+        }
+
         suspend fun openPrimarySession(
             turns: List<dev.chungjungsoo.gptmobile.data.context.ConversationTurn>,
             kind: String = if (runId.startsWith("combined-synthesis:")) "synthesis" else "primary",
@@ -8725,45 +8793,15 @@ class ChatRepositoryImpl @Inject constructor(
             val passCombined = prepareCombinedDeliveryWork(combinedOverride ?: chatToolConfig?.combined, kind, runId, platform.uid, turns, invocationPlatform.systemPrompt.orEmpty(), listOfNotNull(passOutputTokens, requestConstraints.maxOutputTokens).minOrNull())
             val objectiveScope = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]
                 ?.takeIf { it.lineage.rootId == acceptedObjective.rootId } ?: acceptedObjectiveScope
-            val privateJson = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.requiresJson(kind, responseSchemaJson != null)
-            val constraints = (if (textOnly) requestConstraints.withoutTools() else requestConstraints)
-                .copy(
-                    combined = passCombined,
-                    nextToolResultReserveTokens = dev.chungjungsoo.gptmobile.data.context.ToolResultReservation.forRequest(preparedContext.toolResultBytes / 3, !textOnly && requestConstraints.allowTools, preparedContext.tools.any { it.modelVisible }, kind, kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.SavedPageDeliveryRound] != null).toInt(),
-                    continuationPrefixDigest = continuationPrefixDigest,
-                    finalResponseSchemaJson = if (privateJson) responseSchemaJson else responseSchemaJson ?: requestConstraints.finalResponseSchemaJson,
-                    structuredOutputCompatibilityKey = requestConstraints.structuredOutputCompatibilityKey.takeUnless { privateJson },
-                    structuredOutputCompatibilityResolver = requestConstraints.structuredOutputCompatibilityResolver.takeUnless { privateJson },
-                    structuredOutputProbe = requestConstraints.structuredOutputProbe && !privateJson,
-                    lockSelectedRoute = requestConstraints.lockSelectedRoute || lockCorrectionRoute || kind.startsWith("ultra-advisor-"),
-                    restoredGatewayJob = if (gatewayHandoff != null) gatewayHandoff.waiting else requestConstraints.restoredGatewayJob,
-                    gatewayNewStageAfterTerminal = gatewayHandoff?.verifiedTerminal ?: requestConstraints.gatewayNewStageAfterTerminal
-                )
-                .forTaskObjective(objectiveScope)
-                .forRole(kind)
-                .let { original ->
-                    if (passOutputTokens != null) {
-                        original.copy(maxOutputTokens = minOf(original.maxOutputTokens ?: passOutputTokens, passOutputTokens))
-                    } else {
-                        original
-                    }
-                }
+            val constraints = primaryInvocationConstraints(
+                kind, textOnly, passCombined, preparedContext, objectiveScope,
+                passOutputTokens, continuationPrefixDigest, responseSchemaJson, gatewayHandoff, lockCorrectionRoute
+            )
             val advertisedTools = if (!constraints.allowTools) emptyList() else preparedContext.tools.filter(objectiveScope::permits)
-            val costs = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.breakdown(turns, invocationPlatform.systemPrompt.orEmpty(), advertisedTools)
-            val protocolTokens = dev.chungjungsoo.gptmobile.data.agent.ToolExchangeCompactor.estimateTokens(preparedProtocol)
-            val preparedPromptTokens = (costs.total.toLong() + protocolTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
-            if (!privateTurn) {
-                workspace?.recordContext(latestUser?.chatId ?: 0, runId, invocationPlatform, preparedContext.copy(turns = turns, system = invocationPlatform.systemPrompt.orEmpty(), tools = advertisedTools, toolResultBytes = constraints.nextToolResultReserveTokens * 3, outputTokens = constraints.outputLimit(platform.maxTokens), promptTokens = preparedPromptTokens), turns, recalled, documentContext, chatToolConfig?.reasoning, localResearch)
-                try {
-                    workspace?.recordDebugRequest(latestUser?.chatId ?: 0, runId, kind, invocationPlatform, turns, advertisedTools, constraints)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    AppLogRecorder.record("Debug", "Request snapshot unavailable · parentRunId=$runId · requestKind=$kind", "W")
-                }
-            }
-            AppLogRecorder.record("Context", "REQUEST_BUDGET · runId=$runId · requestKind=$kind · phase=initial_advertisement · authorizedTools=${if (textOnly) 0 else preparedContext.authorizedTools.size} · advertisedSchema=see_WIRE_SCHEMA · pendingProtocolTokens=$protocolTokens · preparedPromptTokens=$preparedPromptTokens · nextToolResultReserveTokens=${constraints.nextToolResultReserveTokens} · ${costs.diagnostic()}", if (preparedPromptTokens > 131_072) "W" else "I")
+            val preparedPromptTokens = recordPrimaryInputBudget(
+                turns, kind, textOnly, invocationPlatform, preparedContext, preparedProtocol, advertisedTools, constraints, privateTurn
+            )
             val search = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
             val checked = openPrimarySessionRoute(turns, kind, textOnly, invocationPlatform, constraints, objectiveScope, advertisedTools, privateTurn)
                 .withCheckedLinks(kind, turns, search, acceptanceRequest)

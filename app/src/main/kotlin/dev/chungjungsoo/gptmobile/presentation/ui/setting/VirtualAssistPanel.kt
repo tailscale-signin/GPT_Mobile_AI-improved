@@ -258,7 +258,12 @@ private fun AssistOverview(vm: VirtualAssistViewModel, options: AssistOptions, f
         AssistLink(
             Icons.Rounded.VolumeUp,
             AssistPage.VOICE.title,
-            if (p.voiceHighlights && p.showHighlights && p.showBubbles) "Tap to listen · Up to ${p.voiceDailyLimit} a day" else "Right-edge alerts off"
+            when {
+                !p.voiceHighlights -> "Off"
+                !p.showHighlights -> "Home highlights are off"
+                !p.voicePopups || !p.showBubbles -> "On demand in Today’s brief"
+                else -> "Tap to listen · Up to ${p.voiceDailyLimit} a day"
+            }
         ) { navigate(AssistPage.VOICE) }
         AssistLink(Icons.Rounded.Schedule, AssistPage.TASKS.title, "${items.count { !it.task.completed && !it.task.paused }} scheduled") { navigate(AssistPage.TASKS) }
         AssistLink(Icons.Rounded.Notifications, AssistPage.DELIVERY.title, if (options.notifications) "Notifications on" else "Home only") { navigate(AssistPage.DELIVERY) }

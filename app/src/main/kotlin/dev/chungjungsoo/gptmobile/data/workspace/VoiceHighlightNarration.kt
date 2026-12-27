@@ -70,7 +70,7 @@ internal object VoiceHighlightNarration {
             else -> host
         }
         val excerpt = AssistBriefing.plain(item.detail)
-        val accepted = if (item.aiWritten) AssistPublicBriefing.checked(item.briefing, item).orEmpty() else ""
+        val accepted = if (item.aiWritten) AssistPublicBriefing.checked(item.briefing, item)?.takeIf(VoiceHighlights::safeSpeech).orEmpty() else ""
         val evidence = listOf(accepted, excerpt).firstOrNull {
             it.isNotBlank() && !it.endsWith("...") && !it.endsWith("…") && normalized(it) != normalized(title)
         }.orEmpty()
@@ -100,10 +100,12 @@ internal object VoiceHighlightNarration {
         val explanation = buildString {
             append(if (follow == null) item.why else AssistFeedRules.why(follow))
             when {
+                p.learning && follow != null && feed.preferredInterest.isNotBlank() && follow.name.equals(feed.preferredInterest, true) ->
+                    append(" You selected this as your top interest.")
                 follow?.boosted == true -> append(" You asked for more updates like this.")
                 p.learning && follow?.interest?.any { it.chat > 0 } == true -> append(" Recent questions raised this topic’s priority.")
-                p.learning && feed.voiceHistory.any { it.followId == item.followId && it.feedback > 0 } ->
-                    append(" You’ve listened to highlights on this topic.")
+                p.learning && follow != null && feed.voiceHistory.any { it.key != item.deliveryKey && it.followId == follow.id && it.feedback > 0 } ->
+                    append(" You’ve opened highlights on this topic.")
             }
             if (item.publishedDate.isEmpty() && item.kind in setOf("topic", "news")) append(" The publisher didn’t provide a publication date.")
             append(" The suggestion is from Nexus AI.")

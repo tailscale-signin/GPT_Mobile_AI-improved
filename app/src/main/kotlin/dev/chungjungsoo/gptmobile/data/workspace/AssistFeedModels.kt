@@ -54,7 +54,8 @@ data class AssistPreferences(
     val voiceIntervalMinutes: Int = 45,
     val voiceQuietStart: Int = 22,
     val voiceQuietEnd: Int = 8,
-    val voiceMuted: List<String> = emptyList()
+    val voiceMuted: List<String> = emptyList(),
+    val voicePopups: Boolean = true
 )
 
 @Serializable

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -156,7 +157,7 @@ internal fun VoiceHighlightAlert(
                         CustomAccessibilityAction("Move down") { reposition(.15f) }
                     )
                 }
-                .pointerInput(travelPx) {
+                .pointerInput(travelPx, verticalPosition) {
                     val threshold = 24.dp.toPx()
                     detectDragGestures(
                         onDragStart = { dragging = true },
@@ -187,7 +188,7 @@ internal fun VoiceHighlightAlert(
                 ) {
                     Row(
                         Modifier.fillMaxSize().graphicsLayer { alpha = expanded.value * expanded.value }
-                            .padding(start = 15.dp, end = 68.dp),
+                            .absolutePadding(left = 15.dp, right = 68.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {

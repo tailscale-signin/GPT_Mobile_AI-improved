@@ -61,6 +61,26 @@ class VoiceHighlightPersistenceTest {
         assertEquals(listOf(story.deliveryKey), restored.opened)
         assertTrue(restored.voiceHistory.single().saved)
         assertFalse(restarted.voiceEvent(story, VoiceHighlightEvent.SHOWN, memory))
+        // A bookmark survives incoming cards at both the count and encrypted byte limits.
+        for (bytes in listOf(20, 3500)) {
+            val incoming = List(26) { index ->
+                story.copy(
+                    id = "story$index",
+                    deliveryId = "delivery$index",
+                    title = "Blender releases material tools revision $index",
+                    url = "https://www.blender.org/news/tools-$index",
+                    at = story.at + index + 1,
+                    why = "x".repeat(bytes)
+                )
+            }
+            val (revision, live) = restarted.read()
+            assertTrue(restarted.publish(revision, 0, live.copy(highlights = incoming), memory))
+            val persisted = store().read().second
+            assertEquals(story, persisted.highlights.last())
+            assertEquals(incoming.last().id, persisted.highlights.first().id)
+            if (bytes == 20) assertEquals(24, persisted.highlights.size) else assertTrue(persisted.highlights.size < 24)
+            assertTrue(persisted.voiceHistory.single().saved)
+        }
         policy = PrivacyModeState(enabled = true, revision = 1)
         assertFalse(restarted.voiceEvent(story, VoiceHighlightEvent.UNSAVED, memory))
         assertTrue(restarted.read().second.voiceHistory.single().saved)

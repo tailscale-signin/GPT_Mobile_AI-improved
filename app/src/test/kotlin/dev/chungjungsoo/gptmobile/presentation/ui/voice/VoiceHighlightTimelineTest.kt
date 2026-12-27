@@ -114,4 +114,79 @@ class VoiceHighlightTimelineTest {
         clip.finish()
         assertEquals(2_900L, clip.state.positionMs)
     }
+
+    @Test
+    fun resumedSegmentKeepsItsRenderedEndEvenWhenTheLastClockTickArrivesEarly() {
+        val clip = VoiceHighlightTimeline("The new willow is here")
+        clip.started()
+        clip.observe(850, 2_400, .3f)
+        clip.caption(0, clip.text, 8..13, 700, 1_200)
+        clip.reposition()
+        assertEquals("willow is here", clip.suffix)
+        assertEquals(700L, clip.state.positionMs)
+        clip.prepare(1f)
+        clip.started()
+        clip.observe(1_488, 1_520, .2f)
+        clip.finish()
+        assertEquals(2_220L, clip.state.durationMs)
+        assertEquals(2_220L, clip.state.positionMs)
+        clip.reposition(0f)
+        clip.started()
+        clip.observe(2_100, null, null)
+        clip.finish()
+        assertEquals(2_100L, clip.state.durationMs)
+    }
+
+    @Test
+    fun oldSegmentRetractionCannotEraseTheCurrentCaption() {
+        val clip = VoiceHighlightTimeline("Watch this. Watch this.")
+        clip.caption(0, "Watch this.", 0..4)
+        clip.caption(1, "Watch this.", 0..4)
+        clip.caption(0, "Watch this.", null)
+        assertEquals(12..16, clip.state.word)
+        clip.caption(1, "Watch this.", null)
+        assertNull(clip.state.word)
+    }
+
+    @Test
+    fun malformedCaptionCannotResumeInsideASurrogatePair() {
+        val clip = VoiceHighlightTimeline("A 🌳 is here")
+        clip.started()
+        clip.observe(500, 2_000, null)
+        clip.caption(0, clip.text, 3..3)
+        assertNull(clip.state.word)
+        clip.reposition()
+        assertEquals("🌳 is here", clip.suffix)
+    }
+
+    @Test
+    fun interruptionPreservesTheSpokenWordAndASecondFailureBeforeAudioKeepsThatPosition() {
+        val clip = VoiceHighlightTimeline("The updated engine is here")
+        clip.started()
+        clip.observe(1_250, 3_000, .5f)
+        clip.caption(0, clip.text, 12..17, 1_150, 1_520)
+        clip.pause()
+        assertEquals(1_150L, clip.state.positionMs)
+        assertEquals("engine is here", clip.suffix)
+        clip.prepare(1f)
+        clip.pause()
+        assertFalse(clip.state.preparing)
+        assertEquals("engine is here", clip.suffix)
+        clip.prepare(1f)
+        clip.started()
+        clip.caption(0, clip.suffix, 7..8)
+        assertEquals(19..20, clip.state.word)
+    }
+
+    @Test
+    fun completionBeforeFirstClockSampleRetainsTheEstimate() {
+        val clip = VoiceHighlightTimeline("A short announcement")
+        val estimate = clip.state.durationMs
+        clip.started()
+        clip.finish()
+        assertEquals(estimate, clip.state.durationMs)
+        assertEquals(estimate, clip.state.positionMs)
+        assertTrue(clip.state.estimatedDuration)
+        assertTrue(clip.state.complete)
+    }
 }

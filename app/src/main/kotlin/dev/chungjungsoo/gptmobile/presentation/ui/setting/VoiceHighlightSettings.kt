@@ -35,9 +35,15 @@ import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
 internal fun AssistPreferences.voiceAlerts(enabled: Boolean) = copy(
     voiceHighlights = enabled,
     showHighlights = enabled || showHighlights,
-    showBubbles = enabled || showBubbles,
+    showBubbles = enabled && voicePopups || showBubbles,
     voiceOverlay = enabled && voiceOverlay,
     voiceRemoteSpeech = enabled && voiceRemoteSpeech
+)
+
+internal fun AssistPreferences.voicePopupDelivery(enabled: Boolean) = copy(
+    voicePopups = enabled,
+    showBubbles = enabled || showBubbles,
+    voiceOverlay = enabled && voiceOverlay
 )
 
 internal fun AssistPreferences.voiceTopic(id: String, enabled: Boolean) = copy(
@@ -47,15 +53,26 @@ internal fun AssistPreferences.voiceTopic(id: String, enabled: Boolean) = copy(
 @Composable
 internal fun VoiceHighlightSettings(vm: VirtualAssistViewModel, feed: AssistFeedState, options: AssistOptions, topic: String? = null, done: (() -> Unit)? = null) {
     val p = feed.preferences
-    val active = p.voiceHighlights && p.showBubbles && p.showHighlights
+    val active = p.voiceHighlights && p.voicePopups && p.showBubbles && p.showHighlights
     var advanced by rememberSaveable { mutableStateOf(false) }
     AssistGroup("Virtual Assistant") {
         AssistToggle(
-            "Right-edge alerts",
-            if (p.voiceOverlay) "In Nexus AI and over other apps" else "Only inside Nexus AI",
-            active
+            "Voice highlights",
+            "Listen to short updates from Today’s brief",
+            p.voiceHighlights
         ) { on -> vm.preferences { it.voiceAlerts(on) } }
         if (p.voiceHighlights) {
+            if (!p.showHighlights) {
+                AssistToggle("Home highlights", "Show Today’s brief on Home", false) { on ->
+                    vm.preferences { it.copy(showHighlights = on) }
+                }
+            }
+            AssistToggle(
+                "Right-edge alerts",
+                if (active) "Show a silent Nexus logo for new stories" else "Listen on demand in Today’s brief",
+                active,
+                p.showHighlights
+            ) { on -> vm.preferences { it.voicePopupDelivery(on) } }
             AssistToggle("Auto-play summary", "Use your Voice Chat voice on the next page", p.voiceAutoPlay) { on ->
                 vm.preferences { it.copy(voiceAutoPlay = on) }
             }
@@ -69,7 +86,7 @@ internal fun VoiceHighlightSettings(vm: VirtualAssistViewModel, feed: AssistFeed
             }
         }
     }
-    AssistNote("Updates arrive silently. Tap the logo to listen or open Today’s brief to replay a missed clip.")
+    if (active) AssistNote("Tap the logo to listen or open Today’s brief to replay a missed clip.")
     if (p.voiceHighlights) {
         if (feed.follows.isEmpty() || !p.publicChecks) {
             AssistNote("For fresh stories, follow a topic, choose a reply profile and enable public checks in Virtual Assistant.")
@@ -144,7 +161,7 @@ private fun VoiceHighlightPermissions(vm: VirtualAssistViewModel, p: AssistPrefe
     val overlay = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         granted = Settings.canDrawOverlays(context)
         if (granted && vm.options.value.enabled && !vm.privateMode.value) {
-            vm.preferences { it.copy(voiceOverlay = it.voiceHighlights && it.showBubbles && it.showHighlights) }
+            vm.preferences { it.copy(voiceOverlay = it.voiceHighlights && it.voicePopups && it.showBubbles && it.showHighlights) }
         }
     }
     AssistGroup("Optional access") {
@@ -163,7 +180,7 @@ private fun VoiceHighlightPermissions(vm: VirtualAssistViewModel, p: AssistPrefe
                     Toast.makeText(context, "Android blocked overlay access.", Toast.LENGTH_SHORT).show()
                 }
             } else {
-                vm.preferences { it.copy(voiceOverlay = on) }
+                vm.preferences { it.copy(voiceOverlay = on && it.voiceHighlights && it.voicePopups && it.showBubbles && it.showHighlights) }
             }
         }
         AssistToggle(

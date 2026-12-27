@@ -331,6 +331,7 @@ fun HomeScreen(
     val voiceTap by dev.chungjungsoo.gptmobile.util.VoiceHighlightTap.pending.collectAsStateWithLifecycle()
     LaunchedEffect(voiceTap) {
         if (voiceTap != null && dev.chungjungsoo.gptmobile.util.VoiceHighlightTap.fresh(voiceTap)) {
+            if (chatListState.isSearchMode) homeViewModel.disableSearchMode()
             homeViewModel.selectTab(HomeTab.CHATS)
         }
     }

@@ -1,14 +1,21 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.home
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +26,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
@@ -160,11 +169,12 @@ class VoiceHighlightUiTest {
     @Test
     fun occupiedVoiceEngineHasAnAccessibleTranscriptAndNoPlayAction() {
         var closed = false
+        val playback = mutableStateOf(VoiceHighlightPlaybackState(busy = true, durationMs = 9000))
         compose.setContent {
             MaterialTheme {
                 VoiceHighlightMini(
                     brief,
-                    VoiceHighlightPlaybackState(busy = true),
+                    playback.value,
                     false,
                     {},
                     { error("Unexpected audio") },
@@ -175,8 +185,77 @@ class VoiceHighlightUiTest {
             }
         }
         node("toggle").assertIsNotEnabled()
+        node("seek").assertIsNotEnabled()
         node("captions").assertTextEquals(brief.teaser)
+        compose.runOnIdle { playback.value = VoiceHighlightPlaybackState(preparing = true, durationMs = 9000) }
+        node("seek").assertIsNotEnabled()
+        compose.runOnIdle { playback.value = VoiceHighlightPlaybackState() }
+        node("seek").assertIsNotEnabled()
+        node("toggle").assertIsEnabled()
+        compose.runOnIdle { playback.value = VoiceHighlightPlaybackState(durationMs = 9000) }
+        node("seek").assertIsEnabled()
         node("close").performClick()
         compose.runOnIdle { assertTrue(closed) }
+    }
+
+    @Test
+    fun compactPlayerKeepsScrubbingSeparateFromDismissalAtLargeTextSize() {
+        val details = mutableStateOf(false)
+        val frames = mutableListOf<Float>()
+        var asked = false
+        compose.setContent {
+            val state = VoiceHighlightPlaybackState(durationMs = 61000L, positionMs = 31000L)
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MaterialTheme {
+                    Box(Modifier.size(260.dp, 480.dp)) {
+                        if (details.value) {
+                            VoiceHighlightDetail(
+                                brief, state, true, false, {}, {}, { frames += it }, {}, {}, {}, {}, { asked = true }
+                            )
+                        } else {
+                            VoiceHighlightMini(
+                                brief,
+                                state,
+                                true,
+                                {},
+                                {},
+                                { frames += it },
+                                { details.value = true },
+                                { error("Scrubbing must not dismiss the highlight") }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        node("seek").performScrollTo().assertWidthIsAtLeast(48.dp).performTouchInput { swipeRight() }
+        node("more").performScrollTo().assertIsDisplayed().performClick()
+        node("seek").performScrollTo().assertWidthIsAtLeast(48.dp).performTouchInput { swipeRight() }
+        node("ask").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertTrue(asked)
+            assertEquals(2, frames.size)
+            assertTrue(frames.all { it > .75f })
+        }
+    }
+
+    @Test
+    fun consecutiveDragsKeepTheNewPositionAfterSettingsPersist() {
+        val saved = mutableStateOf(1f)
+        compose.setContent {
+            MaterialTheme {
+                VoiceHighlightAlert("A new topic", 9, 10, saved.value, { saved.value = it }, { error("Unexpected audio") }, { error("Unexpected dismissal") })
+            }
+        }
+        node("alert").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val first = saved.value
+        node("alert").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val second = saved.value
+        assertTrue(second < first)
+        compose.runOnIdle { saved.value = .2f }
+        node("alert").performTouchInput { swipeUp() }
+        compose.runOnIdle { assertTrue(saved.value < .2f) }
     }
 }

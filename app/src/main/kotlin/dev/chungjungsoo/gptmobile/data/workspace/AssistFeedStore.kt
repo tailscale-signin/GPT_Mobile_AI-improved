@@ -95,14 +95,24 @@ class AssistFeedStore @Inject constructor(
         val now = System.currentTimeMillis()
         val reset = next.clearedAt > data.value.clearedAt
         val patterns = if (reset) emptyList() else AssistPersonalizationPolicy.retained(next, now)
+        val history = if (reset) emptyList() else VoiceHighlights.retained(next, now)
+        val saved = history.filter { it.saved }.mapTo(hashSetOf()) { it.key }
+        // Apply both vault limits to ordinary cards first. Preserve chronological
+        // order so a saved item never becomes the worker’s newest notification.
+        val cards = next.highlights.filter { it.expires > now }.distinctBy { it.id }.sortedByDescending { it.at }
+        val kept = if (cards.size > 24 && saved.isNotEmpty()) {
+            cards.sortedByDescending { it.deliveryKey in saved }.take(24).sortedByDescending { it.at }
+        } else {
+            cards.take(24)
+        }
         var snapshot = next.copy(
             patterns = patterns,
-            voiceHistory = if (reset) emptyList() else VoiceHighlights.retained(next, now),
+            voiceHistory = history,
             declinedPatterns = next.declinedPatterns.toList().takeLast(100).toSet(),
             preferredInterest = next.preferredInterest.take(100),
             dismissed = next.dismissed.distinct().takeLast(80),
             opened = next.opened.distinct().takeLast(48),
-            highlights = next.highlights.filter { it.expires > now }.distinctBy { it.id }.sortedByDescending { it.at }.take(24)
+            highlights = kept
         )
         if (data.value == snapshot) return
         // Preserve permissions, muted topics and counters even if many long public URLs fill the vault.
@@ -119,7 +129,16 @@ class AssistFeedStore @Inject constructor(
                         val oldest = snapshot.voiceHistory.first { !it.saved && now - it.shownAt > ASSIST_DAY }
                         snapshot.copy(voiceHistory = snapshot.voiceHistory - oldest)
                     }
-                    snapshot.highlights.isNotEmpty() -> snapshot.copy(highlights = snapshot.highlights.dropLast(1))
+                    snapshot.highlights.isNotEmpty() -> {
+                        val cardsByTime = snapshot.highlights
+                        val remove = cardsByTime.lastOrNull { it.deliveryKey !in saved } ?: cardsByTime.last()
+                        snapshot.copy(
+                            highlights = cardsByTime - remove,
+                            voiceHistory = snapshot.voiceHistory.map {
+                                if (it.saved && it.key == remove.deliveryKey) it.copy(saved = false) else it
+                            }
+                        )
+                    }
                     else -> error("Remove an older follow before saving.")
                 }
             } finally {

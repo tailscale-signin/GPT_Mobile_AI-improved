@@ -22,6 +22,7 @@ internal class VoiceHighlightTimeline(val text: String) {
     private val measured = mutableMapOf<Int, LongRange>()
     private var start = 0
     private var originMs = 0L
+    private var renderedEndMs: Long? = null
     private var chunk = -1
     private var chunkStart = 0
     private var chunkEnd = 0
@@ -48,12 +49,12 @@ internal class VoiceHighlightTimeline(val text: String) {
     fun observe(elapsedMs: Long, durationMs: Long?, level: Float?) {
         if (!state.playing) return
         val position = maxOf(state.positionMs, originMs + elapsedMs.coerceAtLeast(0))
-        val total = durationMs?.takeIf { it > 0 }?.let { originMs + it }
-        val duration = maxOf(position, total ?: state.durationMs)
+        if (durationMs != null && durationMs > 0) renderedEndMs = originMs + durationMs
+        val duration = maxOf(position, renderedEndMs ?: state.durationMs)
         state = state.copy(
             positionMs = position,
             durationMs = duration,
-            estimatedDuration = total == null || originMs != 0L,
+            estimatedDuration = renderedEndMs == null || originMs != 0L,
             progress = (position.toFloat() / duration).coerceIn(0f, .99f),
             level = level?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
         )
@@ -61,11 +62,17 @@ internal class VoiceHighlightTimeline(val text: String) {
 
     /** Native engine offsets refer to a display segment. Android TTS can split the same text into chunks. */
     fun caption(index: Int, segment: String, range: IntRange?, startMs: Long? = null, endMs: Long? = null) {
-        if (range == null || range.isEmpty() || range.first < 0 || range.last >= segment.length) {
+        if (index < chunk) return
+        if (range == null ||
+            range.isEmpty() ||
+            range.first < 0 ||
+            range.last >= segment.length ||
+            segment[range.first].isLowSurrogate() ||
+            segment[range.last].isHighSurrogate()
+        ) {
             state = state.copy(word = null)
             return
         }
-        if (index < chunk) return
         if (index != chunk) {
             val found = text.indexOf(segment, maxOf(start, chunkEnd))
             if (found < 0) return
@@ -82,6 +89,11 @@ internal class VoiceHighlightTimeline(val text: String) {
         }
     }
 
+    /** Retain a retry point after interruption, including when the new output has not started yet. */
+    fun pause() {
+        if (state.playing) reposition() else state = state.copy(preparing = false)
+    }
+
     /** Resume at the currently spoken word, or the nearest word when a route has no word timing. */
     fun reposition(fraction: Float? = null) {
         val requested = fraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: state.progress
@@ -96,6 +108,7 @@ internal class VoiceHighlightTimeline(val text: String) {
         }
         // Seeking restarts at a word boundary, never in the middle of a phoneme.
         originMs = measured[start]?.first?.takeIf { requested > 0f && requested < 1f && it <= target } ?: target
+        renderedEndMs = null
         measured.keys.removeAll { it >= start }
         chunk = -1
         chunkEnd = start
@@ -112,7 +125,9 @@ internal class VoiceHighlightTimeline(val text: String) {
     }
 
     fun finish() {
-        val total = if (state.estimatedDuration) state.positionMs.coerceAtLeast(1) else state.durationMs
+        // Completion can arrive between clock ticks. Keep the measured suffix end, even if
+        // the part before a seek was an estimate. A fast Android TTS callback may have no ticks.
+        val total = maxOf(state.positionMs, renderedEndMs ?: state.positionMs.takeIf { it > originMs } ?: state.durationMs)
         state = state.copy(playing = false, preparing = false, complete = true, positionMs = total, durationMs = total, progress = 1f, level = null)
     }
 }

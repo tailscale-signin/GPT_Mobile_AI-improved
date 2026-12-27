@@ -108,7 +108,7 @@ internal class VoiceHighlightPlayer(
         when {
             state.playing || state.preparing -> {
                 retire()
-                clip.reposition()
+                clip.pause()
                 state = clip.state
                 releaseLater()
             }
@@ -275,6 +275,10 @@ internal class VoiceHighlightPlayer(
     private fun fail() {
         retire()
         closeOutput()
+        timeline?.let { clip ->
+            clip.pause()
+            state = clip.state
+        }
         val busy = environment.busy()
         val message = if (busy) "Voice is busy. Tap play to try again." else "Audio unavailable. Check your voice settings or read the highlight."
         state = state.copy(playing = false, preparing = false, busy = busy, error = message.takeIf { timeline != null }, level = null)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -97,7 +99,7 @@ internal fun VoiceHighlightMini(
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = entry.value }
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.52f), Color.Black.copy(.6f))))
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+                .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Dismiss voice highlight", role = Role.Button, onClick = onDismiss)
         )
         val bottom = (maxHeight - 460.dp).coerceIn(12.dp, 133.dp)
         Column(
@@ -155,10 +157,10 @@ internal fun VoiceHighlightMini(
             Spacer(Modifier.height(9.dp))
             VoiceHighlightControls(brief.teaser, brief.clipSeconds, state, captions, onToggle, onSeek)
             HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.onSurface.copy(.18f))
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 CaptionButton(captions, onCaptions, label = true)
                 Row(
@@ -216,7 +218,8 @@ internal fun VoiceHighlightControls(
         state.playing -> "Pause"
         else -> "Play"
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+    // Keep a usable scrub target. Let the timer and captions wrap before crowding it out.
+    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         IconButton(
             onClick = onToggle,
             enabled = !state.busy && !state.preparing,
@@ -235,7 +238,7 @@ internal fun VoiceHighlightControls(
                 }
             }
         }
-        VoiceHighlightWaveform(transcript, state, onSeek, Modifier.weight(1f))
+        VoiceHighlightWaveform(transcript, state, onSeek, Modifier.weight(1f).widthIn(min = 80.dp))
         Text(
             "${elapsed(state.positionMs)} / ${elapsed(duration)}",
             color = colors.onSurface,
@@ -274,7 +277,7 @@ private fun VoiceHighlightWaveform(
     val tint = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.onSurface.copy(.37f)
     val seek by rememberUpdatedState(onSeek)
-    val enabled = !state.busy && !state.preparing
+    val enabled = state.durationMs > 0 && !state.busy && !state.preparing
     var scrub by remember(transcript, enabled) { mutableFloatStateOf(-1f) }
     val progress = if (scrub >= 0) scrub else state.progress.coerceIn(0f, 1f)
     // Streaming synthesis has no samples ahead of the playhead. Give each word a stable visual beat.
@@ -292,15 +295,18 @@ private fun VoiceHighlightWaveform(
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
                 if (enabled) {
                     setProgress {
+                        if (!it.isFinite()) return@setProgress false
                         seek(it.coerceIn(0f, 1f))
                         true
                     }
+                } else {
+                    disabled()
                 }
             }
-            .pointerInput(enabled) {
+            .pointerInput(transcript, enabled) {
                 if (enabled) detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) }
             }
-            .pointerInput(enabled) {
+            .pointerInput(transcript, enabled) {
                 if (enabled) {
                     detectHorizontalDragGestures(
                         onDragCancel = { scrub = -1f },

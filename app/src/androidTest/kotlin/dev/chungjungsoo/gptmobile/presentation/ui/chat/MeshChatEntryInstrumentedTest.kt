@@ -84,7 +84,7 @@ class MeshChatEntryInstrumentedTest {
         }
         val mode = if (gateway) ConversationMode.GATEWAY else type.executionMode(profiles.size)
         val ready = AtomicReference<Pair<ChatViewModel, MeshSession>>()
-        val main = compose.runOnIdle { ViewModelProvider(compose.activity)[MainViewModel::class.java] }
+        val main = compose.runOnUiThread { ViewModelProvider(compose.activity)[MainViewModel::class.java] }
         compose.waitUntil(30000) { main.isReady.value }
         compose.waitForIdle()
         // Retain the application's Hilt owner, replacing only the navigation destination.
@@ -143,10 +143,13 @@ class MeshChatEntryInstrumentedTest {
         if (voice) compose.onNodeWithTag("voice_chat_transcript").assertIsDisplayed()
         if (landing) compose.onNodeWithTag("research_launcher").assertExists()
         compose.onNodeWithTag("mesh.open").assertDoesNotExist()
-        compose.onNodeWithTag("chat_attach").assertIsEnabled().performClick()
+        // On the compact, large-font emulator the Research form can be taller than the window.
+        val attach = compose.onNodeWithTag("chat_attach")
+        if (landing) attach.performScrollTo()
+        attach.assertIsEnabled().performClick()
         compose.onNodeWithText("3D Studio Alpha").performClick()
         compose.onNodeWithTag("mesh.studio").assertIsDisplayed()
-        compose.onNodeWithTag("mesh.import").assertIsDisplayed()
+        compose.onNodeWithTag("mesh.import").performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(mode, model.chatRoom.value.conversationMode)
             assertEquals(profiles.map { it.uid }, model.activePlatformUids.value)
@@ -161,7 +164,9 @@ class MeshChatEntryInstrumentedTest {
         compose.onNodeWithTag("mesh.open").assertDoesNotExist()
         val hint = "A low-poly game asset"
         input.performTextReplacement(hint)
-        compose.onNodeWithTag("mesh.open").assertIsDisplayed().performClick()
+        val shortcut = compose.onNodeWithTag("mesh.open")
+        if (landing) shortcut.performScrollTo()
+        shortcut.assertIsDisplayed().performClick()
         verifyReview(mesh, hint, hint, privateChat)
         closeStudio()
         val command = if (landing) "/3D\nbrass camera" else "/3d brass camera"
@@ -202,6 +207,10 @@ class MeshChatEntryInstrumentedTest {
             assertEquals(model.chatRoom.value.id, row.roomId)
             assertEquals(model.chatRoom.value.createdAt, row.roomCreated)
             compose.onNodeWithText("Imported on device", substring = true).assertExists()
+            // Decoding inserts controls above the tools. Let the preview or explicit ES fallback
+            // replace its loading placeholder before scrolling to a tool.
+            val loaded = hasTestTag("mesh.view.Front") or hasText("3D preview requires OpenGL ES", substring = true)
+            compose.waitUntil(10000) { compose.onAllNodes(loaded).fetchSemanticsNodes().isNotEmpty() }
             for (operation in meshOps.keys - setOf("generate", "smoke")) {
                 val button = compose.onNodeWithTag("mesh.tool.$operation")
                 if (privateChat) button.assertDoesNotExist() else button.assertIsEnabled()

@@ -439,6 +439,7 @@ internal object GitHubSemanticSummary {
                     }
                 }.distinct().take(GitHubCiLogPage.signalCategories.size)
                 if (locations.isNotEmpty()) put("failure_signal_locations", JsonArray(locations))
+                GitHubCiException.from(data["failed_step_exception"] as? JsonObject, total)?.let { put("failed_step_exception", it.toJson()) }
             }
             put("failure_cause_verified", false)
             put("scope", "CAPTURED_LOG_ONLY")

@@ -63,17 +63,25 @@ internal object GitHubPartialReport {
             val log = row.getValue("ci_log_observation") as JsonObject
             val identity = "run ${log.text("run_id")}, attempt ${log.text("run_attempt")}, job ${log.text("job_id")}, commit `${log.text("head_sha")}`"
             lines += "Captured CI log: $identity. Root cause and repair remain unverified" + cite(row)
+            val raised = observed.firstNotNullOfOrNull { fact ->
+                val details = fact.getValue("ci_log_observation") as JsonObject
+                GitHubCiException.from(details["failed_step_exception"] as? JsonObject, details.text("captured_total_lines").toIntOrNull() ?: 0)?.let { it to fact }
+            }
+            raised?.let { (exception, fact) ->
+                val place = exception.path?.let { ", in `${safe(it)}` line ${exception.sourceLine}" }.orEmpty()
+                lines += "The failed step stopped with ${safe(exception.type)} at line ${exception.line}$place ($identity; captured log only, not a proven cause)" + cite(fact)
+            }
             observed.flatMap { fact ->
                 val details = fact.getValue("ci_log_observation") as JsonObject
                 (details["failure_signal_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }
-            }.distinctBy { it.first }.take(GitHubCiLogPage.signalCategories.size).forEach { (signal, fact) ->
+            }.filter { (signal, _) -> raised == null || signal.text("category") != "UNKNOWN" }.distinctBy { it.first }.take(GitHubCiLogPage.signalCategories.size).forEach { (signal, fact) ->
                 lines += "Diagnostic signal ${safe(signal.text("category"))} at line ${safe(signal.text("line"))} ($identity; captured log only, not a proven cause)" + cite(fact)
             }
             observed.flatMap { fact ->
                 (fact["diagnostic_excerpts"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map { it to fact }
-            }.distinctBy { it.first }.take(4).forEach { (excerpt, fact) ->
+            }.filter { (excerpt, _) -> raised == null || !GitHubCiException.namesOnlyTheExitCode(excerpt.text("text")) }.distinctBy { it.first }.take(4).forEach { (excerpt, fact) ->
                 val line = excerpt.text("line").toIntOrNull()?.takeIf { it > 0 } ?: return@forEach
-                lines += "Job log line $line: ${safe(excerpt.text("text"))} ($identity)" + cite(fact)
+                lines += "Job log line $line: ${safe(GitHubCiException.withoutTimestamp(excerpt.text("text")))} ($identity)" + cite(fact)
             }
         }
         facts.lastOrNull { it["diagnostic_excerpts"] is JsonArray && "ci_log_observation" !in it }?.let { row ->

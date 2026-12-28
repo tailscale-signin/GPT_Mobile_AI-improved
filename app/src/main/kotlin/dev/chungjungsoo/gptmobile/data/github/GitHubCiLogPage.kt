@@ -132,6 +132,10 @@ internal object GitHubCiLogPage {
         put("basis", "LINES_PRINTED_BY_THE_FAILED_STEP_BEFORE_ITS_ERROR_MARKER")
     }
 
+    private fun namedException(lines: List<String>, failedSteps: List<IntRange>, window: IntRange): GitHubCiException.Named? =
+        failedSteps.firstNotNullOfOrNull { step -> failureOutput(lines, step)?.let { output -> GitHubCiException.find(output.map { it to lines[it - 1] }) } }
+            ?.takeIf { it.line in window }
+
     /** Failed-step signals are admitted before headers, with exact original coordinates. */
     private fun diagnosticExcerpts(view: GitHubCiLogSanitizer.View, first: Int, last: Int, budget: Int, failedSteps: List<IntRange>): List<JsonObject> {
         if (budget < 256 || first > last) return emptyList()
@@ -144,6 +148,8 @@ internal object GitHubCiLogPage {
                 selected.add(index)
             }
         }
+        // The exception that ended the step is the first thing to keep. The exit code after it names no cause.
+        namedException(lines, failedSteps, first..last)?.let { selected.add(it.line) }
         for (range in failedSteps) {
             val eligible = maxOf(first, range.first)..minOf(last, range.last)
             addSignals(eligible)
@@ -221,6 +227,10 @@ internal object GitHubCiLogPage {
                 failedSteps.firstNotNullOfOrNull { failureOutput(lines, it) }?.let { output ->
                     put("failure_output", failureOutputLocation(output))
                 }
+                // Its text is among the excerpts below. A frame of this repository is the source to read next.
+                namedException(lines, failedSteps, (if (offset > 0) start + 1 else start)..diagnosticEnd)
+                    ?.takeIf { named -> highlights.any { it["line"] == JsonPrimitive(named.line) } }
+                    ?.let { put("failed_step_exception", it.toJson()) }
             }
             put("status", if (rows.isEmpty()) "empty_range" else "available")
             args["job_id"]?.let { put("job_id", it) }

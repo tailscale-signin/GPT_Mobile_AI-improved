@@ -2963,12 +2963,16 @@ class GitHubWorkspaceClient(
         } else {
             "ATTEMPT_UNVERIFIED" to emptyList()
         }
-        val located = (annotations.second + junit.second).map { row ->
+        fun linked(row: JsonObject): JsonObject {
             val path = (row["source_path"] as? JsonPrimitive)?.content
-            val sourceSha = ((row["tested_sha"] ?: row["check_head_sha"]) as? JsonPrimitive)?.content
-            if (path == null || sourceSha == null) return@map row
-            val url = GitHubEvidenceLink.sourceUrl(webRoot, path, sourceSha, (row["start_line"] as? JsonPrimitive)?.intOrNull, (row["end_line"] as? JsonPrimitive)?.intOrNull) ?: return@map row
-            JsonObject(row + ("source_url" to JsonPrimitive(url)))
+            val sourceSha = ((row["tested_sha"] ?: row["check_head_sha"] ?: row["head_sha"].takeIf { "exception_type" in row }) as? JsonPrimitive)?.content
+            if (path == null || sourceSha == null) return row
+            val url = GitHubEvidenceLink.sourceUrl(webRoot, path, sourceSha, (row["start_line"] as? JsonPrimitive)?.intOrNull, (row["end_line"] as? JsonPrimitive)?.intOrNull) ?: return row
+            return JsonObject(row + ("source_url" to JsonPrimitive(url)))
+        }
+        // GitHub adds a note about the exit code to every failed job. It comes after everything that names a problem.
+        val (exitNotes, located) = (annotations.second + junit.second).map(::linked).partition { row ->
+            "source_path" !in row && GitHubCiException.namesOnlyTheExitCode((row["excerpt"] as? JsonPrimitive)?.content.orEmpty())
         }
         return buildJsonObject {
             val fullViewDelivered = selected.size == lines.size &&
@@ -2979,7 +2983,9 @@ class GitHubWorkspaceClient(
             safeLog.coverage(excerpts, fullViewDelivered).forEach { (key, value) -> put(key, value) }
             sizeGate?.let { put("apk_size_failure", it) }
             val printed = failureOutput?.let { output -> excerpts.filter { it["line"]!!.jsonPrimitive.content.toInt() in output } }.orEmpty()
-            put("diagnosis", JsonArray(located + GitHubCiDiagnosis.group(excerpts.filterNot { it["line"]!!.jsonPrimitive.content.toInt() - 1 in headers }, changedPaths, identity, printed)))
+            val fromLog = GitHubCiDiagnosis.group(excerpts.filterNot { it["line"]!!.jsonPrimitive.content.toInt() - 1 in headers }, changedPaths, identity, printed)
+                .filterIsInstance<JsonObject>().map(::linked)
+            put("diagnosis", JsonArray(located + fromLog + exitNotes))
             put("annotation_evidence", annotations.first)
             put("junit_evidence", junit.first)
             put("changed_file_scope", "First page of the exact commit's changed files; absence of a match is not proof of no relationship")

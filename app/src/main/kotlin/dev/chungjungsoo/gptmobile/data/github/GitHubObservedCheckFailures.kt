@@ -33,7 +33,9 @@ internal object GitHubObservedCheckFailures {
                 "github_pr" to "context" -> root.child("qualification_snapshot")?.child("feeds")?.child("checks")?.rows("rows")
                 "github_ci" to "failure" -> {
                     // A check run of GitHub Actions and its job share one number.
-                    root.rows("diagnosis").firstNotNullOfOrNull { row -> (row["step_output"] as? JsonArray)?.lastOrNull() as? JsonPrimitive }
+                    val rows = root.rows("diagnosis")
+                    val named = rows.firstOrNull { "exception_type" in it }?.get("excerpt") as? JsonPrimitive
+                    (named ?: rows.firstNotNullOfOrNull { row -> (row["step_output"] as? JsonArray)?.lastOrNull() as? JsonPrimitive })
                         ?.contentOrNull?.let { outputs[root.text("job_id")] = it }
                     null
                 }

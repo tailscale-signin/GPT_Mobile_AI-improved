@@ -6,8 +6,9 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 - GitHub tasks show every finished answer. A chart that cannot be drawn becomes a table or a short note, and a read that GitHub refuses appears as one named gap instead of a failed task.
 - GitHub chat finds files in large repositories, starts from the pull request your app was built from and continues with other tools when one stops helping. A resumed task keeps the issue and file texts it has already read.
+- When a GitHub check fails, the app names the exception that stopped it and the source line to read next. The exit code no longer comes first.
 - Chat can offer to enable a plugin or open the marketplace when your message needs one. Your draft stays in place until you send it.
-- Missing permissions, refused GitHub reads and unknown model prices stay in the conversation and are no longer filed as issues automatically.
+- Missing permissions, refused GitHub reads, unknown model prices, lost connections and models that are not downloaded stay in the conversation and are no longer filed as issues automatically.
 - Combined answers start with the direct answer. A repeated sentence or a missing comparison table stays a layout note and no longer fails the answer. When a draft needs a correction, the chat names the reason and offers Fix answer. If a provider filters one reply, the merge continues with the others.
 - Virtual Assist resumes checks that are due after a restart, uses the first AI profile that can search, retries a failed source soon and can offer a new-chat draft about a topic you follow.
 - Kokoro voices download from fixed, verified publisher files. Voices you already installed stay in place.

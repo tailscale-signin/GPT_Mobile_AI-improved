@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -32,7 +33,7 @@ internal object IssueReportAutomaticPolicy {
 
     /**
      * A site that needs a login or payment, a search engine that refuses a request, a phone without a
-     * connection, a model that its provider retired, a Gateway program that is not running, a pull request
+     * connection, a model that its provider retired or that was not downloaded yet, a Gateway program that is not running, a pull request
      * that moved while it was read, a permission that GitHub or Android did not grant, a model without a known
      * price and a task that waits for the person's choice or setting are ordinary outcomes. The app
      * handles them in the conversation and keeps their local diagnostics; only a person decides whether one
@@ -65,6 +66,21 @@ internal object IssueReportAutomaticPolicy {
             context.stage == "tool_precheck" &&
             context.dispatched == false &&
             observed("tool_permission_scope")?.startsWith("ANDROID_") == true
+
+    /**
+     * #4348: the model asked for an action that the named tool does not have. The answer listed the actions it
+     * has, and nothing was sent. The same mistake in the call of a tool itself stays a report.
+     */
+    private fun correctedToolLookup(report: IssueReport, context: IssueReportContext): Boolean {
+        val values = context.diagnostics?.values ?: return false
+        return report.errorCode == "INVALID_ARGUMENTS" &&
+            context.stage == "tool_precheck" &&
+            context.dispatched == false &&
+            values["catalog_selector_state"] == JsonPrimitive("OTHER_SCHEMA_CONSTRAINT") &&
+            values["catalog_selector_count"] == JsonPrimitive(1) &&
+            values["invalid_field_classes"] == JsonArray(listOf(JsonPrimitive("INVALID_ENUM"))) &&
+            values["validation_field_names"] == JsonArray(listOf(JsonPrimitive("action")))
+    }
 
     private fun answeredRepeat(values: Map<String, kotlinx.serialization.json.JsonElement>): Boolean {
         fun texts(key: String) = (values[key] as? kotlinx.serialization.json.JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
@@ -139,6 +155,9 @@ internal object IssueReportAutomaticPolicy {
                     context.stage == "model_invocation" &&
                         context.httpStatus in setOf(400, 402) &&
                         observed("provider_rejection_category") == "BILLING_UNAVAILABLE"
+                // #4354: the profile uses a model on this phone that is not downloaded. Every other local start failure stays a report.
+                "LOCAL_INITIALIZATION_FAILED" ->
+                    context.stage == "backend_admission" && context.dispatched == false && observed("local_readiness_failure") == "MISSING_MODEL"
                 // The app remembers a refusal that only a changed profile can end, and sends nothing.
                 "PROVIDER_INVOCATION_FAILED" -> context.stage == "provider_admission" && context.dispatched == false
                 // Nothing listened at the address of the Gateway, so no request left the phone.
@@ -150,7 +169,7 @@ internal object IssueReportAutomaticPolicy {
         if (context.source != "TOOL_RESULT") return false
         // The app stopped the model from asking the same again after it had been answered. Nothing was sent and nothing failed.
         if (context.stage == "tool_precheck" && context.dispatched == false && answeredRepeat(context.diagnostics?.values.orEmpty())) return true
-        if (refusedRead(report, context, ::observed) || ungrantedPhonePermission(report, context, ::observed)) return true
+        if (refusedRead(report, context, ::observed) || ungrantedPhonePermission(report, context, ::observed) || correctedToolLookup(report, context)) return true
         return when (context.operation) {
             // A page that arrives after the answer has all the text it can hold is kept locally. The limit worked as intended.
             "read_url" ->
@@ -160,7 +179,8 @@ internal object IssueReportAutomaticPolicy {
             "web_search" -> when (observed("search_failure_observation")) {
                 "UPSTREAM_CHALLENGE" -> report.errorCode == "SOURCE_ACCESS_BLOCKED"
                 "NO_ENGINE_SUCCEEDED" -> report.errorCode == "SOURCE_UNAVAILABLE"
-                else -> false
+                // #4355: the phone could not look up any address, so no search left it.
+                else -> report.errorCode == "DNS_RESOLUTION_FAILED" && context.dispatched == false && context.retryable == true
             }
             // Someone pushed while the pull request was read. The task reads the new revision.
             "github_pr" -> report.errorCode == "GITHUB_PR_HEAD_CHANGED" && observed("pr_context_revision_changed") == "true" || lostConnection(report, context, ::observed)

@@ -151,6 +151,25 @@ class IssueReportAutomaticPolicyTest {
         }
     }
 
+    /** #4348, #4354, #4355: a wrong action name that was corrected, a model that is not downloaded and a phone without a connection. */
+    @Test fun aCorrectedLookupAMissingDownloadAndALostConnectionAreNotFiled() {
+        fun lookup(field: String = "action", kind: String = "INVALID_ENUM", count: Int = 1, dispatched: Boolean = false) = report(
+            "discover_available_tools",
+            "INVALID_ARGUMENTS",
+            "dispatched" to dispatched,
+            "failed_stage" to "tool_precheck",
+            "catalog_selector_state" to "OTHER_SCHEMA_CONSTRAINT",
+            "catalog_selector_count" to count,
+            "invalid_field_classes" to listOf(kind),
+            "validation_field_names" to listOf(field)
+        )
+        fun model(readiness: String?) = chatFailure("LOCAL_INITIALIZATION_FAILED", "backend_admission", fields = listOfNotNull(readiness?.let { "local_readiness_failure" to it }).toTypedArray())
+        fun search(dispatched: Boolean) = report("web_search", "DNS_RESOLUTION_FAILED", "dispatched" to dispatched, "retryable" to true)
+        listOf(lookup(), model("MISSING_MODEL"), search(false)).forEach { assertTrue("${it.errorCode} ${it.context}", IssueReportAutomaticPolicy.external(it)) }
+        listOf(lookup(field = "names"), lookup(kind = "WRONG_TYPE"), lookup(count = 2), lookup(dispatched = true), model("INCOMPATIBLE_MODEL"), model(null), search(true))
+            .forEach { assertFalse("${it.errorCode} ${it.context}", IssueReportAutomaticPolicy.external(it)) }
+    }
+
     @Test fun explicitQuotaRefusalsStayLocalButAmbiguousAndPartialGenerationsRemainReportable() {
         val values = buildJsonObject {
             put("provider_failure_kind", JsonPrimitive("BUDGET"))

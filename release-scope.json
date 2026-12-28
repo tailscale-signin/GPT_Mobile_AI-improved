@@ -2214,6 +2214,7 @@
       "test_gateway_automatic.py",
       "test_gateway_capabilities.py",
       "test_gateway_control_tls.py",
+      "test_gateway_desktop.py",
       "test_gateway_desktop_3d_studio.py",
       "test_gateway_desktop_conversations.py",
       "test_gateway_desktop_image_studio.py",

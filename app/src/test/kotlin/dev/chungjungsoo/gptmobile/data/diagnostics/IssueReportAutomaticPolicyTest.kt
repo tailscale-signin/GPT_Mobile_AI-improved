@@ -134,7 +134,7 @@ class IssueReportAutomaticPolicyTest {
             report(operation, code, "http_status" to status, "tool_dispatch_phase" to phase)
         fun phone(scope: String?, dispatched: Boolean = false) =
             report("device_location", "PERMISSION_DENIED", "dispatched" to dispatched, "failed_stage" to "tool_precheck", *listOfNotNull(scope?.let { "tool_permission_scope" to it }).toTypedArray())
-        fun research(criterion: String, searches: Int) = chatFailure("RESEARCH_PARTIAL", "delivery", fields = arrayOf("diagnostic_area" to "RESEARCH", "research_delivery_criterion" to criterion, "research_searches" to searches))
+        fun research(criterion: String, searches: Int) = chatFailure("RESEARCH_PARTIAL", "delivery", fields = arrayOf("research_delivery_criterion" to criterion, "research_searches" to searches))
         assertTrue(IssueReportAutomaticPolicy.external(read("GITHUB_FORBIDDEN_UNKNOWN", 403)))
         assertTrue(IssueReportAutomaticPolicy.external(phone("ANDROID_LOCATION")))
         assertTrue(IssueReportAutomaticPolicy.external(research("RESEARCH_COMPLETION_PRICE_UNKNOWN", 0)))

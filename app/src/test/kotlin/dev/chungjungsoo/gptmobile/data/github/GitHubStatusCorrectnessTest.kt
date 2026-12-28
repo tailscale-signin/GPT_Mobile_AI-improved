@@ -1,13 +1,17 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -701,6 +705,68 @@ class GitHubStatusCorrectnessTest {
             assertFalse(checkpoint.containsKey("next_read"))
             assertFalse(checkpoint.toString().contains("untrusted server detail"))
         }
+    }
+
+    /** Build 155 ended this finished report as a failed run and filed #4344, because GitHub refused one of its reads. */
+    @Test fun aFinishedStatusReportWithOneRefusedReadCompletesAndNamesTheGap() = runBlocking {
+        fun refused(status: Int) = JsonObject(
+            policy() + mapOf(
+                "policy" to buildJsonObject {
+                    put("required_checks_state", "UNKNOWN")
+                    put("required_checks_complete", false)
+                },
+                "protection" to buildJsonObject {
+                    put("available", false)
+                    put("http_status", status)
+                },
+                "rules" to buildJsonObject {
+                    put("available", true)
+                    put("http_status", 200)
+                    put("data", JsonArray(emptyList()))
+                }
+            )
+        )
+        suspend fun events(status: Int): List<ProviderEvent> {
+            val records = base() + mapOf(
+                "checks" to receipt("github_context", args("checks"), checks(1, 1, 1)),
+                "policy" to receipt(
+                    "github_context",
+                    buildJsonObject {
+                        put("action", "branch")
+                        put("branch", "main")
+                    },
+                    refused(status)
+                ),
+                "failures" to receipt(
+                    "github_ci",
+                    buildJsonObject {
+                        put("action", "runs")
+                        put("branch", "main")
+                        put("status", "failure")
+                    },
+                    buildJsonObject { put("workflow_runs", JsonArray(emptyList())) }
+                )
+            )
+            val saved = mutableMapOf<String, JsonObject>()
+            val book = GitHubEvidenceBook("status-$status", "owner/repo", "main", setOf("github_context", "github_pr", "github_ci"), now = { now }, save = { key, value -> saved[key] = value }, load = { saved[it] })
+            for ((id, row) in records) {
+                book.observe(
+                    ProviderEvent.ToolCall(id, row.getValue("tool").jsonPrimitive.content, row.getValue("arguments").jsonObject),
+                    AgentToolResult(id, ToolResultContent.Json(row.getValue("result")), false, dispatched = true)
+                )
+            }
+            val silent = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf<ProviderEvent>(ProviderEvent.Completed)
+            }
+            return GitHubVerifiedSession(silent, book, health, { 8192 }, { silent }, {}, {}, now = { now }).streamRound(emptyList(), emptyList()).toList()
+        }
+        val finished = events(403)
+        val report = finished.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
+        assertTrue(report, report.contains("HTTP 403"))
+        assertEquals(ProviderEvent.Completed, finished.last())
+        assertTrue(finished.filterIsInstance<ProviderEvent.Notice>().any { it.message.startsWith("Done, with 1 gap: Required-check policy.") })
+        // A server error is not an answer. The task stays unfinished.
+        assertTrue(events(500).last() is ProviderEvent.Failed)
     }
 
     @Test fun reviewDecisionsMustMatchEveryOpenPullRequestHeadAndBase() {

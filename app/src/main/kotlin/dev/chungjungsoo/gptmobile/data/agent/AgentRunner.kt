@@ -1903,20 +1903,22 @@ class AgentRunner(
      * use the rest. The same guard still ends the task if the remaining tools add nothing either.
      */
     private fun pauseStalledTools(state: LoopState, exchanges: MutableList<AgentToolExchange>, consumedCallIds: MutableSet<String>): String? = with(state) {
-        if (pausedTools.isNotEmpty() || pendingInvestigationSchema != null || pendingIssueRead != null) return@with null
+        if (pausedTools.isNotEmpty() || pendingIssueRead != null) return@with null
         val stalled = exchanges.takeLast(STALLED_ROUNDS).flatMap { it.calls }.mapTo(linkedSetOf()) { it.name }
         val remaining = exposedDefinitions.filter { it.modelVisible && it.name in executableToolByName && it.name !in stalled && ProgressiveToolCatalog.isGitHubTool(it) }
         val last = exchanges.lastOrNull()
         val result = last?.results?.lastOrNull()
         if (stalled.isEmpty() || remaining.isEmpty() || result == null) return@with null
         pausedTools = stalled
+        // The earlier replan pinned one action. The model did not use it, so every remaining tool is offered in full.
+        pendingInvestigationSchema = null
         investigation.resume()
         val instruction = "Paused for the rest of this task, because the last $STALLED_ROUNDS rounds added nothing new: ${stalled.joinToString()}. " +
             "GitHub is still connected and these tools still work: ${remaining.joinToString { it.name }}. " +
             "Use them for what is still missing, or answer with the saved results and name what is missing."
         exchanges[exchanges.lastIndex] = last.copy(results = last.results.dropLast(1) + appendInstruction(result, instruction))
         consumedCallIds.remove(result.callId)
-        "The last steps added nothing new. Continuing with ${remaining.size} other GitHub tools."
+        "The last steps added nothing new. Continuing with the other GitHub tools."
     }
 
     private data class AutomaticRead(val call: ProviderEvent.ToolCall, val notice: String)

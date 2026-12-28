@@ -12,8 +12,9 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_jvm_call_index import diagnostic_path, main, write_bounded_json, write_index
+from build_jvm_call_index import create, diagnostic_path, git_blob, main, write_bounded_json, write_index
 from v14.code_graph.jvm_impact import CompilerEvidence, Index, Unavailable
+from v14.code_graph.jvm_index_limits import MAX_SOURCE_FILES
 from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
 from v14.code_graph import jvm_index_wire
 
@@ -39,6 +40,32 @@ def snapshot(data):
 
 
 class CompactIndexTest(unittest.TestCase):
+    def test_combined_source_bound_at_writer_and_gateway(self):
+        # PR 4296 exceeded 16k only after adding generated Kotlin and Java.
+        self.assertEqual(24_000, MAX_SOURCE_FILES)
+        data = fixture()
+        data['files'].extend([f'src/Source{i}.kt', 'c' * 40, 1] for i in range(2, MAX_SOURCE_FILES))
+        packed = encode_index(data)
+        self.assertEqual(MAX_SOURCE_FILES, len(Index(packed, snapshot(data)).visible_files))
+        data['files'].append(['src/Overflow.kt', 'c' * 40, 1])
+        with self.assertRaisesRegex(Unavailable, 'INVALID_INDEX_BOUNDS'):
+            Index(encode_index(data), {'manifest': {}})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'A.kt').write_bytes(b'')
+            blob = git_blob(b'')
+            tree = f'100644 blob {blob}\tA.kt\0'.encode()
+            generated = {'build/B.kt': (b'', {}), 'build/C.java': (b'', {})}
+            with patch('build_jvm_call_index.git', side_effect=[b'a' * 40, b'b' * 40, tree] * 2), \
+                    patch('build_jvm_call_index.generated_sources', return_value=(generated, {})), \
+                    patch('build_jvm_call_index.MAX_SOURCE_FILES', 2):
+                with self.assertRaisesRegex(ValueError, '1 tracked .* 2 generated > 2'):
+                    create(root, [], None)
+                generated.pop('build/C.java')
+                with self.assertRaisesRegex(ValueError, 'No compiler output directory'):
+                    create(root, [], None)
+
     def test_large_index_preserves_fingerprints_and_room_for_runtime_lines(self):
         data = fixture()
         data['methods'][0][3] = bytes(range(32)).hex()

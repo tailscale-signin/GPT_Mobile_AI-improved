@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,8 @@ class ChatReplyInteractionInstrumentedTest {
     )
 
     private var delivered by mutableStateOf(false)
+    private var checking by mutableStateOf(false)
+    private var replyCanvas by mutableStateOf(Color.Black)
 
     private fun showReply(reducedMotion: Boolean = false) {
         val started = System.currentTimeMillis() / 1000L - 8L
@@ -63,10 +66,11 @@ class ChatReplyInteractionInstrumentedTest {
         )
         // A delivered reply can retain the last live projection as its history.
         val feed = PreviewTaskFeed(listOf(checked, thinking))
+        val initial = PreviewTaskFeed(listOf(thinking.copy(id = checked.id, title = "Checking results", activeText = "Checking results")))
         val reading = ReadingComfortSettings(reduceDecorativeEffects = reducedMotion)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color.Cyan, background = Color.Black)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color.Cyan, background = replyCanvas)) {
                 CompositionLocalProvider(LocalReadingComfort provides reading) {
                     AppSceneBackground {
                         ResponseActionHost("run", emptyList(), null, allowHighlight = false, timestamp = "12:00", reserveToolbar = true) {
@@ -81,7 +85,7 @@ class ChatReplyInteractionInstrumentedTest {
                                         active = !delivered,
                                         answerVisible = delivered
                                     ),
-                                    combined = feed,
+                                    combined = if (checking) initial else feed,
                                     events = emptyList(),
                                     timing = GenerationTiming(started, if (delivered) started + 8L else null),
                                     delivered = delivered,
@@ -172,6 +176,48 @@ class ChatReplyInteractionInstrumentedTest {
             assertInk(glyphs, Color.White)
             assertTrue("Expected opaque white in $tag", glyphs.any { it == android.graphics.Color.WHITE })
         }
+    }
+
+    private fun nextFrame(change: () -> Unit) {
+        compose.runOnIdle {
+            change()
+            Snapshot.sendApplyNotifications()
+        }
+        advance(1)
+    }
+
+    @Test fun incomingSummaryIsWhiteBetweenRowsOnItsFirstFrame() {
+        checking = true
+        showReply()
+        advance(200)
+        node("preview_task_text").assertTextEquals("Checking results")
+        node("preview_task_summary").assertDoesNotExist()
+
+        nextFrame { checking = false }
+        val rows = compose.onAllNodesWithTag("preview_task_row", useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(2, rows.size)
+        node("preview_task_summary").assertIsDisplayed().assertTextEquals("All checks passed.")
+        val paragraph = bounds("preview_task_summary")
+        assertTrue("The finding must follow the completed row", rows.first().boundsInRoot.bottom <= paragraph.top)
+        assertTrue("The finding must precede the live row", paragraph.bottom <= rows.last().boundsInRoot.top)
+        val first = pixels("preview_task_summary")
+        assertInk(first, Color.White)
+        assertTrue("The first frame must contain opaque white text", first.count { it == android.graphics.Color.WHITE } > 5)
+        assertTrue("The paragraph must remain on the dark canvas", first.count { it == android.graphics.Color.BLACK } > first.size / 2)
+
+        // Only the task labels may animate as the previous row settles.
+        advance(700)
+        assertArrayEquals(first, pixels("preview_task_summary"))
+        advance(500)
+        assertArrayEquals(first, pixels("preview_task_summary"))
+
+        // Keep the dark scheme and the same reply. Only the painted canvas changes.
+        nextFrame { replyCanvas = Color(0xFFFFFBF3) }
+        val light = pixels("preview_task_summary")
+        assertTrue("The light canvas must be visible", light.count { it == 0xFFFFFBF3.toInt() } > light.size / 2)
+        assertTrue("Text must switch to black on the first light frame", light.count { it == android.graphics.Color.BLACK } > 5)
+        nextFrame { replyCanvas = Color.Black }
+        assertArrayEquals(first, pixels("preview_task_summary"))
     }
 
     @Test fun onlyActiveTextMovesAndSummaryTapDoesNotToggleActions() {

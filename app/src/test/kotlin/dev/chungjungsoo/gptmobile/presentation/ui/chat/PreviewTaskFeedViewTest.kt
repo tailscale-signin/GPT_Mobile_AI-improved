@@ -38,6 +38,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.event
 import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.finding
@@ -472,6 +474,58 @@ class PreviewTaskFeedViewTest {
         assertTrue("Expected green near $expectedGreen, got $darkestGreen", darkestGreen in (expectedGreen - 3)..(expectedGreen + 12))
         compose.mainClock.advanceTimeBy(700)
         assertTrue("A settled row is still", settled.sameAs(pixels()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun liveAndSavedSummariesTrackThePaintedCanvasAcrossAllPresets() {
+        compose.mainClock.autoAdvance = false
+        var profile by mutableStateOf(NexusPalettes.dark.first())
+        var history by mutableStateOf(false)
+        val finding = PreviewSummary("finding", "check", "Recovery works offline. Both checks passed.", emptyList(), "finding")
+        val opening = finding.copy(id = "opening", text = "I’ll check recovery. Then I’ll verify the backup.")
+        val checked = PreviewTaskGroup(
+            "check",
+            "run",
+            "Checked results",
+            null,
+            PreviewOperation.THINKING,
+            null,
+            PreviewTaskState.COMPLETED,
+            emptyList(),
+            summary = finding
+        )
+        val active = checked.copy(id = "next", title = "Checking recovery", state = PreviewTaskState.ACTIVE, summary = null, live = true)
+        val groups = listOf(checked, active)
+        compose.setContent {
+            GPTMobileTheme(themeMode = profile.mode, customPalette = profile.palette) {
+                SettingsGlassBackdropHost(settings = false) {
+                    PreviewTaskGroups(groups, emptyList(), animate = true, opening = opening, history = history)
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(80)
+        // Retain both summary IDs while switching the palette and reopening history.
+        for (restored in listOf(false, true)) {
+            for (preset in ThemePresets.profiles) {
+                publishBeforeFrame {
+                    profile = preset
+                    history = restored
+                }
+                compose.mainClock.advanceTimeByFrame()
+                val summaries = compose.onAllNodesWithTag("preview_task_summary", useUnmergedTree = true)
+                summaries.assertCountEquals(2)
+                val expected = if (preset.mode == ThemeMode.DARK) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                for (index in 0..1) {
+                    val image = summaries[index].assertIsDisplayed().captureToImage()
+                    val pixels = IntArray(image.width * image.height)
+                    image.readPixels(pixels)
+                    val label = "${preset.name} history=$restored paragraph=$index"
+                    assertTrue("Wrong canvas on $label", pixels.count { it == preset.palette.background.toInt() } > pixels.size / 2)
+                    assertTrue("Missing opaque glyphs on $label", pixels.count { it == expected } > 5)
+                }
+            }
+        }
     }
 
     @Test

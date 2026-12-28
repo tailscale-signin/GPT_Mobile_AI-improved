@@ -635,6 +635,7 @@ for test in (
     'finishedRepliesReturnToPromptAndSweepAcrossAllModes',
     'quietStarsFollowSavedRepliesAcrossAllModes',
     'plainAndRichFindingsStayWhiteOnTintedDarkSurfaces',
+    'incomingSummaryIsWhiteBetweenRowsOnItsFirstFrame',
     'onlyActiveTextMovesAndSummaryTapDoesNotToggleActions',
     'answerTapRaisesAndReversesTheDurationWithoutMovingTheReply',
     'reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration',

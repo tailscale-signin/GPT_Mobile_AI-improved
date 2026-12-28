@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b9685388f5daebef46ce79bcb22762dce92317220ec4c97138e9ab710fce1b71",
+  "source_digest": "de30cf40c9e7ba85cb9ac6e9bc972ba151bb759cf4d8bf2fdfc47fadcea43740",
   "file_count": 4752,
-  "indexed_line_count": 852650,
+  "indexed_line_count": 853190,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 990,
-      "indexed_line_count": 191032
+      "indexed_line_count": 191046
     },
     {
       "id": "accessibility_and_localization",
@@ -73,13 +73,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 403,
-      "indexed_line_count": 80413
+      "indexed_line_count": 80420
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 150,
-      "indexed_line_count": 36485
+      "indexed_line_count": 36615
     },
     {
       "id": "mcp_plugins",
@@ -133,7 +133,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 191,
-      "indexed_line_count": 26955
+      "indexed_line_count": 27344
     },
     {
       "id": "memory_and_rag",
@@ -2635,8 +2635,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchAcquisitionContext.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "0f123e691e45ec7e25a4c71aaafecef87d65c63cfdebfcf03c5e8ca51f5f21bc",
-      "indexed_lines": 28
+      "sha256": "63ff5e3fed87204c2cef123b7e8d5d3de8d56744e3ac9cf2caefe67d9fd63f4b",
+      "indexed_lines": 35
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchAcquisitionLimits.kt",
@@ -3643,8 +3643,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "23a4f81759bfe2e0b81ae1f9fd15761197cc027cd69e4beec0dec3994379b1a1",
-      "indexed_lines": 1935
+      "sha256": "5e0de8fddda010e1557929afa8369b5d7850c0ecbce83412b51ccefb40b52817",
+      "indexed_lines": 2039
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/BraveSearchParameters.kt",
@@ -3720,8 +3720,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "979c8d7191bc63dea4a1cc156038d7470bf29725e5bb96d43a1afe1bf78d5085",
-      "indexed_lines": 341
+      "sha256": "d22ec53349a9ca541431401c6b1781acba994ebc1a8d06390efd9a2762c017c4",
+      "indexed_lines": 344
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegateOutcome.kt",
@@ -4259,8 +4259,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "7aa3bb1b2b83820bf5889795cb4f96c3cdf28c092b8815cdd10ef43f92e321a9",
-      "indexed_lines": 1382
+      "sha256": "ee7bfa64ed6f64934e29bfccaf33b3a6792468c52f432df38add9a5fb1308a0d",
+      "indexed_lines": 1405
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NativeMarketplaceRecoveryAccess.kt",
@@ -16894,7 +16894,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ResearchProviderSessions.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "09f29d6752d2f8d403c8d08dd7da156b39cdf31c14359a0d3fadd883677609c0",
+      "sha256": "6a27e0ad796b2e445d533d770bb777918cb0645be4ef5cfb6ef2da7fb95f8c9e",
       "indexed_lines": 101
     },
     {
@@ -17034,8 +17034,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "ce14f2737ac1540cf421f50fcac9e7b81640226456408a5748f1ebe8f49bd624",
-      "indexed_lines": 69
+      "sha256": "208ee0f366f181bf7b18bf0ddc70d8fe0c8ce46c7f85f02be5a2f1dbf3abaed5",
+      "indexed_lines": 99
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAssistanceHandoff.kt",
@@ -17055,8 +17055,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "865044b61a677f81d645d472835be3780727307acb8c8b718d1f37066a38af98",
-      "indexed_lines": 204
+      "sha256": "f168f2a842233987cc300114df41a73ef702f5d82d1332d3a7ffee193cdb86e2",
+      "indexed_lines": 207
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchBackgroundRuns.kt",
@@ -17090,8 +17090,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchClaimFact.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "8261adef640fc3a7e56d6ee4bf1cbf7985a656d2d1ec62f2d8e63cf2a6255c0f",
-      "indexed_lines": 122
+      "sha256": "c5ffa73d49d27d49e066586c9f9bbf1350a9fab7a17be7d5fd3b95513c4c717b",
+      "indexed_lines": 125
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchClaimVerification.kt",
@@ -17118,8 +17118,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchContinuationLeads.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "0570dde72f70405f92f1803e1f03df66b880806a5003a1067731de0868ea5045",
-      "indexed_lines": 42
+      "sha256": "1e410f05753ecb78e0176f6d6400c15fdab40439e416fc66d0bbd3d9c2465af0",
+      "indexed_lines": 43
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt",
@@ -17167,8 +17167,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "6aa6ce04d18bff9b54ae41c61e9e50b70bfa6c80387926d99fdd2a387b7d7dc1",
-      "indexed_lines": 535
+      "sha256": "5331f96bc45f46534052ccbbac75c8d310118c1066e42d05a21320d3ff1993e2",
+      "indexed_lines": 571
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceBodyFiles.kt",
@@ -17209,8 +17209,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchExtractionPacket.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "4a878cbabd91f868f573cbed86d7b06b4e009e10b868c7e99a9c575f7b41fb90",
-      "indexed_lines": 126
+      "sha256": "836d1d22fdf9f9f1f7f4b5180a710b0ce8dab28f0f7647bd1c39b4658ff4674d",
+      "indexed_lines": 177
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchImplementationArtifact.kt",
@@ -17244,8 +17244,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchJournal.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "284c57197c038183d808722ef96e126d7bbb6356587e0c4dc81e62dbd2b83bf0",
-      "indexed_lines": 35
+      "sha256": "5ee3bcc2344bc059733fdfcf46c44fb103eeba72dca5e00da1998f80512cc684",
+      "indexed_lines": 36
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchLiveActivity.kt",
@@ -17314,8 +17314,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProviderBudget.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "dfa080592f99cdcb253a385b5a68fce6d7e33dfd62e92ebb39f9681eaafa214e",
-      "indexed_lines": 131
+      "sha256": "2d404d8d79a96bf3051568152e166216475f109df21f2e267ea9c78fddaaefcb",
+      "indexed_lines": 137
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchProviderDeferred.kt",
@@ -17384,7 +17384,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReportProjection.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "c8f4852a9979843665e7333415957ed88b105321d7648b7648e98f3879bd4cef",
+      "sha256": "5c2831f690b54e0872c8b09fb1ebd11f0121f02900e7ba3a2436f3db4dd68062",
       "indexed_lines": 75
     },
     {
@@ -17433,8 +17433,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRuntimeFactory.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "961f4b81b4770e04e4a894586690b2cb81262d53a899b395d1ac5a96ee86416a",
-      "indexed_lines": 237
+      "sha256": "b44b3a57ab8ec56ece13f3244fdbd5d36d45f29503d37dd994005c08d568a422",
+      "indexed_lines": 244
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt",
@@ -17461,29 +17461,29 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "b5e12f0412e1bf28544396bfe46326b1305dd440f749b387ad02cdc2d5a635c9",
-      "indexed_lines": 1482
+      "sha256": "cf61fa2a72e8170de691cfe4266cb2b3208b26b2fec374ba52dbce53371abe3c",
+      "indexed_lines": 1501
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "eb10fdd11d317ffcf99b343946075e7d630eee92ae33fd681f33b26ce7bcae61",
-      "indexed_lines": 260
+      "sha256": "f31b769d30307ffa2e0f68446367b36ecaf52c86e8e50d8af202929d96457b10",
+      "indexed_lines": 262
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceIndexer.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "41f3801a12f9a747a659cac8ba7b4dbc045ec6244f09c45d898ae1fc58449c30",
-      "indexed_lines": 145
+      "sha256": "c9589ff7b6fccf828580b49a9085914e843edafb6513eaa3516553cfc1240d79",
+      "indexed_lines": 149
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "9f6b69e30384276be404c455f83bfffad5170f882d1c44f36f81931cb72d049a",
-      "indexed_lines": 51
+      "sha256": "42b4d94e473f4c8832291c2bcfc2ebae43ea596b823939943be31f96455879c0",
+      "indexed_lines": 61
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt",
@@ -17587,7 +17587,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SharedResearchSources.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "8deeb02aa67d79574c5644df3729d1e12d206107ddefa7066b6e55d4af62eea5",
+      "sha256": "7b8bb324d5c132b47f6b9893b3277cb4f0723ad7db45aeb9019f83b62ba8e3f9",
       "indexed_lines": 123
     },
     {
@@ -17622,8 +17622,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/academic/AcademicNativeClient.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "38c531cd83a3bafd34f4ce28f3e8900ffff1ab332dead8c02f82455ded5b43f9",
-      "indexed_lines": 818
+      "sha256": "d635766a26f237c1d312488ff539ec00a9a158bf86bccbc9d65a4fbc41dcc809",
+      "indexed_lines": 832
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/academic/AcademicPublicationStatus.kt",
@@ -17671,8 +17671,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "3b88f6e778295a4b65cf84dff388f570da7a7000d3625e71027b5b99a3548e4b",
-      "indexed_lines": 551
+      "sha256": "aa120019f9d7d90f5f2f76a3a8cd5b21b4516b3199e93be9b825d5bc97d78691",
+      "indexed_lines": 585
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryReceipt.kt",
@@ -17685,15 +17685,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliverySession.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "331b97b2374a4c8d67a69c1e2eec6aefefbdb1e4f415ee38c1291c5f775b7b3d",
-      "indexed_lines": 644
+      "sha256": "0b8b415e3a9795ce49ae5df0f7e0f4d8b92af53c7d3fbddfd0628f0077ca376b",
+      "indexed_lines": 705
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryValidator.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "3ec5d4cb5e3d937652e3f6cfb4be422ddf0975d9515d2e990408e6ec4351df6d",
-      "indexed_lines": 312
+      "sha256": "b85159219e8c109562ca0709fa06789b123d2ff075204b6acfa0f0f46d491a53",
+      "indexed_lines": 349
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchNumericalGrounding.kt",
@@ -17734,8 +17734,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportRepair.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "d9903b47ef1736d2a74d3d8412c258ae69ebae7f8f6a4e7c0f21abaf26ae1980",
-      "indexed_lines": 128
+      "sha256": "1f0f0e407315d6b3e7c4a84a7f2a5e71bd6b66f70678a21aec970baf56fc6d74",
+      "indexed_lines": 141
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchReportReviewStatus.kt",
@@ -17748,8 +17748,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchStatusReport.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "b76729c89a781cdca7466d2f4ab19e0e90030b107936f0611f7c928fec074690",
-      "indexed_lines": 70
+      "sha256": "24298107dcd05def135d398a69261b28dfb39411f5e704d16e9a28435899f3d7",
+      "indexed_lines": 71
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/engine/ResearchEngineRegistry.kt",
@@ -17776,8 +17776,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ArticleExaminationCoordinator.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "28ff8fb299cdbc7cca3a0ec33fc48033a03c1e278408f64a6257ec1f9e16ef44",
-      "indexed_lines": 1223
+      "sha256": "3e04db47942c301697a9f98e0abf67fa1550022647a2f7ae3c9590bfc4cdb6ec",
+      "indexed_lines": 1250
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ChunkedStudyReview.kt",
@@ -17818,8 +17818,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ExaminationFailure.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "c4aa47e93503d318bfa8b173855dedfa3d7b0c6b5bc02339bd2594c8fd6c3bf0",
-      "indexed_lines": 70
+      "sha256": "0d97fe6fb192b409bf960cc6e93e6a3c58a57b8b3b7ed5c9f9351a9ff8067b08",
+      "indexed_lines": 84
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature/ExaminationFieldRepair.kt",
@@ -18084,8 +18084,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/work/ResearchExaminationWorker.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "a34c124531f43eb0f8d17f556344878c3ac1254eff2d572210c6591a3fc9aed5",
-      "indexed_lines": 353
+      "sha256": "f4a8828621dd7d0ced2cb0e8e7d5b32bd3f2476b8831c9d5fcfe5b20e919ffbf",
+      "indexed_lines": 368
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalBudget.kt",
@@ -22767,8 +22767,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchAttemptProgressCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4555b6fa6e38ee1b7a4d7a11914de2bb98fb3d3996fa0ae313dcc9017eda8231",
-      "indexed_lines": 248
+      "sha256": "04b7dd915294b084243b4ae0c75964c07abfce640f38e99a66029197fe73df3d",
+      "indexed_lines": 249
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchDeliveryRestore.kt",
@@ -22837,8 +22837,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4e1b6f75eb33fedd511d8dda11931ffb5eadabcf46b40443eccb87073448f70d",
-      "indexed_lines": 283
+      "sha256": "4e42dd8ba491504023297f77a0ff6ae53ae77b3692105a2bdc277efb974ffb45",
+      "indexed_lines": 284
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressCounts.kt",
@@ -22900,8 +22900,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchRunProjection.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2c0f054c3df38dc18b8afdd830aef44b70722ec483f7b5430b88cbbb4dbab256",
-      "indexed_lines": 167
+      "sha256": "2af0c6a628d5abdc2c4daf3d5bd0cb5dd623057bfe987a8322eccb3700832ed1",
+      "indexed_lines": 179
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt",

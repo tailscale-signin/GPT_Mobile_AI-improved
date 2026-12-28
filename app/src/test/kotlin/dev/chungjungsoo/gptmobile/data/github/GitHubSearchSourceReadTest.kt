@@ -1,8 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.providerInvocation
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -74,6 +78,48 @@ class GitHubSearchSourceReadTest {
             )
         }
     )
+
+    @Test fun missingPinRequiresAnExactUnconsumedSearchOnTheAcceptedHead() = runBlocking {
+        val search = GitHubOperationTool.definition("github_search", "github_search__selected")
+        val reader = GitHubOperationTool.definition("github_read", "github_read__selected")
+        val tools = listOf(search, reader)
+        val saved = mutableMapOf<String, JsonObject>()
+        val book = GitHubEvidenceBook(
+            "task",
+            "owner/repo",
+            "main",
+            tools.map { it.name }.toSet(),
+            load = { saved[it] },
+            save = { key, row -> saved[key] = row },
+            currentToolContracts = tools.associate { it.name to it.inputSchema }
+        )
+        book.retainTaskContract("Inspect the engineering instructions", 1, tools, 32, acceptedHeadSha = head)
+        val recipe = requireNotNull(GitHubSearchSourceRead.recipe(reader.name, sourceArguments, source))
+        val pinned = recipe.getValue("arguments").jsonObject
+        val request = ProviderEvent.ToolCall("reopen", reader.name, JsonObject(pinned - "commit_sha"))
+        assertEquals(request, book.repairSourceRead(request))
+        val searchCall = ProviderEvent.ToolCall("find", search.name, sourceArguments)
+        val data = JsonObject(source + ("source_read_call" to recipe))
+        book.observe(searchCall, AgentToolResult(searchCall.callId, ToolResultContent.Json(data), false, dispatched = true))
+
+        val repaired = book.repairSourceRead(request)
+        assertEquals(request.callId, repaired.callId)
+        assertEquals(request.providerInvocation(), repaired.providerInvocation())
+        assertEquals(pinned, repaired.arguments)
+        val range = request.arguments.getValue("ranges").jsonArray.single().jsonObject
+        val changed = JsonObject(range + ("start_line" to JsonPrimitive(7)))
+        val others = listOf(
+            request.copy(name = "github_read__other"),
+            request.copy(arguments = JsonObject(request.arguments + ("ranges" to JsonArray(listOf(changed))))),
+            request.copy(arguments = JsonObject(request.arguments + ("repo" to JsonPrimitive("other")))),
+            request.copy(arguments = JsonObject(request.arguments + ("commit_sha" to JsonPrimitive(blob))))
+        )
+        for (other in others) {
+            assertEquals(other, book.repairSourceRead(other))
+        }
+        book.observe(repaired, AgentToolResult(repaired.callId, ToolResultContent.Json(source), false, dispatched = true))
+        assertEquals(request, book.repairSourceRead(request))
+    }
 
     @Test fun trustedSearchReceiptReopensExactRequestedSourceAtItsObservedRevision() {
         val request = read()

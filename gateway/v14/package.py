@@ -84,6 +84,8 @@ REQUIRED.update({
     'desktop/native/MainWindow.Setup.cs',
     'desktop/native/MainWindow.RenderStudio.cs',
     'desktop/native/MainWindow.MeshStudio.cs',
+    'desktop/native/MainWindow.RouterMesh.cs',
+    'desktop/native/Core/RouterMesh.cs',
     'desktop/native/Core/RenderStudio.cs',
     'desktop/native/Core/GatewayHomePresentation.cs',
     'desktop/native/MainWindow.Marketplace.cs',

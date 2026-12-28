@@ -17,6 +17,7 @@ tracked = subprocess.check_output(["git", "ls-files", "--cached", "--others", "-
 paths = sorted({root.parent / name for name in tracked if (root.parent / name).is_file()
     and ((name.startswith('gateway/crawler_worker/') and ((root.parent / name).name == 'Dockerfile'
           or (root.parent / name).suffix in {'.lock', '.in', '.cjs'}))
+         or name in {"gateway/photo_search/compose.yaml", "gateway/photo_search/settings.yml"}
          or (root.parent / name).suffix in {".py", ".md", ".ps1", ".json", ".js", ".mjs", ".iss", ".png", ".ico", ".bmp", ".cs", ".xaml", ".csproj", ".props"} or (root.parent / name).name in {"requirements.txt", "requirements.in", "requirements-build.txt", "requirements-voice.txt"})
     and (root.parent / name).name not in {"manifest-v14.json", "gateway_settings.json", "llama-server.json", "settings.json", "mcp_config.json"}})
 

@@ -12,6 +12,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubExecutionContinuationFindingTest {
+    @Test fun activeRequirementAndItsPrerequisiteSurviveNewerUnrelatedReads() {
+        val task = "Inspect the parser, its tests and the workflow."
+        val report = Json.parseToJsonElement(
+            """{"completion_verified":false,"acceptance_ledger":{"requirements":[
+                {"id":"done","state":"PASS","receipt_ids":["ev_1"]},
+                {"id":"tests","state":"NOT_TESTED","criterion":"Inspect tests"},
+                {"id":"ci","state":"BLOCKED","criterion":"Inspect workflow"},
+                {"id":"parser","state":"NOT_TESTED","criterion":"Inspect parser","receipt_ids":["ev_2"],
+                "criterion_contract":{"evidence_producer":"SOURCE_OBSERVATION","depends_on":["done"]}}
+            ]},"next_action_decision":{"schema":"github.next-action.v1","mode":"ACTIVE","action":"ACQUIRE",
+            "criterion_digest":"${GitHubEvidenceBook.digest("parser")}"}}"""
+        ) as JsonObject
+        val records = (1..80).associate { "ev_$it" to buildJsonObject { put("tool", "github_read") } }
+        val prompt = GitHubExecutionContinuation.prompt(task, task, records, report)
+        val line = prompt.lineSequence().first { it.startsWith("{\"retained_receipt_count\"") }
+        val ledger = Json.parseToJsonElement(line) as JsonObject
+        assertEquals(JsonPrimitive("parser"), ledger["selected_requirement_id"])
+        assertEquals(JsonPrimitive("parser"), (ledger["remaining_requirement_ids"] as JsonArray).first())
+        assertEquals(JsonPrimitive(3), ledger["remaining_requirement_count"])
+        assertEquals(JsonPrimitive(false), ledger["task_completion_verified"])
+        val ids = (ledger["receipts"] as JsonArray).map { (it as JsonObject)["id"] }.toSet()
+        assertEquals(64, ids.size)
+        assertTrue(ids.containsAll(listOf(JsonPrimitive("ev_1"), JsonPrimitive("ev_2"), JsonPrimitive("ev_80"))))
+        assertFalse(JsonPrimitive("ev_3") in ids)
+        val decision = report["next_action_decision"] as JsonObject
+        val wait = JsonObject(decision + ("action" to JsonPrimitive("WAIT")))
+        val paused = GitHubAcceptanceWork.recoveryPlan(JsonObject(report + ("next_action_decision" to wait)))
+        assertEquals(null, paused.selected)
+        assertTrue(paused.linkedReceipts.isEmpty())
+    }
+
     @Test fun missingReadOnlyProofTargetsAnUnfinishedCriterionInsteadOfAnEmptyRefreshList() {
         val task = "Explain the parser and verify its source."
         val report = Json.parseToJsonElement(

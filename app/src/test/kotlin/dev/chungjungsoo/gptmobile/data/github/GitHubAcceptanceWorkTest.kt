@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,6 +13,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceWorkTest {
+    @Test fun genericMissingObservationCanOnlyRecoverReadOnlyProof() {
+        val missing = JsonObject(
+            row("source", producer = "SOURCE_OBSERVATION") + mapOf(
+                "acceptance_evaluator_branch" to JsonPrimitive("INFORMATIONAL_CLAIMS"),
+                "acceptance_mismatch" to JsonPrimitive("NO_MATCHING_CLAIMS"),
+                "eligible_receipt_count" to JsonPrimitive(0),
+                "blocker_code" to JsonPrimitive("REQUIRED_OPERATION_BLOCKED")
+            )
+        )
+        assertTrue(GitHubAcceptanceWork.readOnlyGap(missing))
+        assertEquals(listOf("github_search", "github_read"), GitHubAcceptanceWork.step(missing)?.tools)
+        val report = buildJsonObject { put("requirements", JsonArray(listOf(missing))) }
+        val decision = GitHubNextActionPolicy.decide(report) { operation, _ -> operation == "github_read" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals(listOf("github_read"), decision.focus?.operations)
+        val uncertain = JsonObject(report + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+        val reconcile = GitHubNextActionPolicy.decide(uncertain) { _, _ -> true }
+        assertEquals(GitHubNextActionPolicy.Action.RECONCILE, reconcile.action)
+        val blocked = listOf(
+            "eligible_receipt_count" to JsonPrimitive(1),
+            "eligible_receipt_count" to JsonPrimitive("0"),
+            "blocker_code" to JsonPrimitive("APPROVAL_REQUIRED"),
+            "evaluation_state" to JsonPrimitive("INVALIDATED"),
+            "waiting_for_approval" to JsonPrimitive(true),
+            "pending_dependencies" to JsonArray(listOf(JsonPrimitive("earlier"))),
+            "criterion_contract" to buildJsonObject { put("evidence_producer", "REVISION_AND_TESTS") },
+            "proof_obligations" to JsonArray(listOf(buildJsonObject { put("state", "BLOCKED") }))
+        )
+        for (change in blocked) {
+            assertFalse(change.first, GitHubAcceptanceWork.readOnlyGap(JsonObject(missing + change)))
+        }
+    }
+
     @Test fun missingCiClaimsWithZeroEligibleReceiptsSelectReadOnlyProofAcquisition() {
         val missing = JsonObject(
             row("ci") + mapOf(

@@ -15,10 +15,9 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway'))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect_app_audit_qualification import MAX_COVERAGE_REPORT_BYTES
 from v14.code_graph.jvm_index_limits import JSON_LIMIT, MAX_SOURCE_FILES
 from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
+from collect_app_audit_qualification import MAX_COVERAGE_REPORT_BYTES
 
 
 MAX_DECODED_CALL_BYTES = 2 * 1024 * 1024 * 1024

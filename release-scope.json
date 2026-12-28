@@ -1638,6 +1638,7 @@
       "GitHubExecutionRecoveryTest.kt",
       "GitHubIncompletePathRecoveryTest.kt",
       "GitHubIntegrationStopReasonTest.kt",
+      "GitHubInvestigationRecoveryRunnerTest.kt",
       "GitHubLogicalContinuationRunnerTest.kt",
       "GitHubReadContractRecoveryTest.kt",
       "GitHubRequirementToolFocusTest.kt",
@@ -2278,7 +2279,8 @@
     "scripts/tests": [
       "test_changed_behavior_coverage.py",
       "test_github_issue_metrics.py",
-      "test_photo_live.py"
+      "test_photo_live.py",
+      "test_jvm_provenance.py"
     ],
     "scripts/validation": [
       "check_photo_live.py",

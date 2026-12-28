@@ -128,8 +128,11 @@ class ProgressiveToolCatalog(
         stableNames + active.filter { name -> name in liveVisibleNames && candidates[name]?.let(::isGitHubTool) != true }
     }
 
-    private fun stableContract(tool: AgentToolDefinition): AgentToolDefinition =
-        if (actionSelections[tool.name]?.second == GitHubSavedQuerySelection.ACTION) presented(tool) else tool
+    private fun stableContract(tool: AgentToolDefinition): AgentToolDefinition {
+        val action = actionSelections[tool.name]?.second ?: return tool
+        val graph = tool.name.substringBefore("__") == "repository_graph"
+        return if (graph || action == GitHubSavedQuerySelection.ACTION) presented(tool) else tool
+    }
 
     private fun advertised(tool: AgentToolDefinition): AgentToolDefinition =
         if (tool.name in stableNames && isGitHubTool(tool)) stableContract(tool) else presented(tool)
@@ -528,7 +531,7 @@ class ProgressiveToolCatalog(
         if (!githubUpfront || reconciliationOnly || stagedRequiredOperations.isNotEmpty()) return null
         val available = hardSchemaRoom ?: contextCeilingTokens?.let { contextSchemaAllowance(it).toLong() } ?: return null
         // Keep the entire authorized GitHub contract stable across objective and evidence
-        // changes. Local saved queries retain their explicitly requested cursor contract.
+        // changes. Explicit graph actions and local saved queries retain their selected contracts.
         val github = definitions.filter {
             isGitHubTool(it) && !taskFeatureSelection.declined(it) && namedProducts?.excludes(it) != true
         }.map(::stableContract)

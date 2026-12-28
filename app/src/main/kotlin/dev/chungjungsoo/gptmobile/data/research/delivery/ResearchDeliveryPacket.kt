@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion
 import dev.chungjungsoo.gptmobile.data.research.currentReviewRecord
 import dev.chungjungsoo.gptmobile.data.research.hasPublicCaptureProjection
+import dev.chungjungsoo.gptmobile.data.research.isPublicCaptureProjectionCandidate
 import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus
@@ -400,7 +401,9 @@ data class ResearchDeliveryPacket(
             // Evidence attached to a reviewed question can be expressed entirely in
             // different words. Require a live capture and an in-scope question.
             fun priority(source: ResearchSource): Int {
-                val text = if (source.hasPublicCaptureProjection()) source.passage else source.title + " " + source.passage
+                val projected = source.hasPublicCaptureProjection()
+                if (!projected && source.isPublicCaptureProjectionCandidate()) return 0
+                val text = if (projected) source.passage else source.title + " " + source.passage
                 val terms = topicTerms(text)
                 val query = score(taskTerms, terms)
                 val question = questionTerms.maxOfOrNull { score(it, terms) } ?: 0

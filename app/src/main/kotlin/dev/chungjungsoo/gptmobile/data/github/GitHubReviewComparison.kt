@@ -45,7 +45,7 @@ internal object GitHubReviewComparison {
     /** The preset compares the default branch with the state before its latest change, because it has no other base. */
     const val PRESET_PARENT = "PRESET_PARENT_OF_HEAD"
     private const val REVIEW_PRESET = "[github-workflow-preset:review_branch]"
-    const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default, honor $PRESET_PARENT when the preset selected the observed first parent. Ask only if unresolved. Never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
+    const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use observed matching PR base or default-branch SHA for a non-default selection. Honor observed first-parent preset $PRESET_PARENT. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
     const val DETAIL_INSTRUCTION = "Resolve every commit, tag or branch to an exact SHA. Never infer an empty diff by comparing a branch to itself. Start with short changed implementation and matching test ranges around affected symbols. Consult source coverage before subsequent reads. Keep guidance in a separate bounded request. Checks and branch inventories do not constitute a source review."
     const val INSTRUCTION = CORE_INSTRUCTION + " " + DETAIL_INSTRUCTION
     data class Plan(val checkpoint: JsonObject, val nextCall: ProviderEvent.ToolCall?, val nextCalls: List<ProviderEvent.ToolCall> = listOfNotNull(nextCall))
@@ -84,7 +84,8 @@ internal object GitHubReviewComparison {
     }
 
     private fun baseline(task: String): BaselineSelection {
-        val request = request(task)
+        // A comparison checklist can say "head and base revisions" without selecting a ref named revisions.
+        val request = request(task).lineSequence().filterNot(::comparisonOnly).joinToString("\n")
         val labelled = labelledBase.findAll(request).toList()
         // A labelled field owns its complete line. Extra tokens, missing values
         // and unsupported literals require correction rather than a guessed ref.

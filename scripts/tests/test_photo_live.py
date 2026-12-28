@@ -24,6 +24,24 @@ class PhotoLiveVerificationTest(unittest.TestCase):
             with self.subTest(engines=invalid), self.assertRaises(ValueError):
                 verify(invalid)
 
+    def test_gateway_requires_provider_identity_and_real_preview_bytes(self):
+        verify = probe["verify_gateway_previews"]
+        engine = "bing images"
+        row = {"preview": "YWJj"}
+        valid = {"engine": engine, "results": [row]}
+
+        def matches(mime, data):
+            return mime == "image/png" and data == b"abc"
+
+        self.assertEqual(verify(engine, valid, matches), 1)
+        self.assertEqual(verify(engine, dict(valid, results=[row, row]), matches), 2)
+        with self.assertRaises(ValueError):
+            verify("brave.images", valid, matches)
+        for rows in ([], None, [row] * 3, [{}], [row, None], [{"preview": "!"}],
+                     [{"preview": "YQ=="}], [{"preview": "A" * 409601}]):
+            with self.subTest(count=len(rows) if rows else 0), self.assertRaises(ValueError):
+                verify(engine, dict(valid, results=rows), matches)
+
     def test_complete(self):
         probe["verify"](self.report())
 

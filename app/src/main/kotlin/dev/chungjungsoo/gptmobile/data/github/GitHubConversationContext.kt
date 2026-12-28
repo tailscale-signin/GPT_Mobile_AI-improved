@@ -90,7 +90,7 @@ data class GitHubConversationContext(
                 append("Testing acceptance: track operations, receipts, branch/PR/SHA and pending pages. Report passes, failures, blockers, untested actions, measured coverage and fixes. Verify isolated writes and cleanup separately. Reading tests is only inspection.\n")
             }
             if (GitHubWorkflowPreset.implementation(request)) {
-                append("Resolve prerequisites, select an evidenced defect and a disconfirming test. Stage with github_stage_patch, run the regression and review. Retain separate commit, check and draft PR receipts when requested.\n")
+                append("Check prerequisites and defect. Use github_stage_patch, run a disconfirming test and review. Keep requested commit, check and draft PR receipts.\n")
             }
             // Optional fields are admitted as complete sections in priority order. Commit subjects are untrusted data.
             fun includeIfFits(section: String) {

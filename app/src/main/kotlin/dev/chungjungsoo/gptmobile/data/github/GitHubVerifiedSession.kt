@@ -3149,6 +3149,7 @@ internal class GitHubVerifiedSession(
                 "fallback" !in report &&
                 "test_checklist" !in report &&
                 report["task_outcome"] !in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("WAITING_FOR_APPROVAL"), JsonPrimitive("REJECTED")) &&
+                !pendingPackagingRepair(report) &&
                 GitHubAnswerPresentation.canShowDraft(retained.values) &&
                 !unsettledOperations(retained) &&
                 GitHubPendingApproval.snapshot(retained).isEmpty() ->

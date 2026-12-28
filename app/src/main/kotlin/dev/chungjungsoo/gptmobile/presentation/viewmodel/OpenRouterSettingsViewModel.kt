@@ -107,8 +107,8 @@ class OpenRouterSettingsViewModel @Inject constructor(
     private var preparation: Job? = null
     private val _researchDraft = MutableStateFlow<BatchResearchPlan?>(null)
     internal val researchDraft = _researchDraft.asStateFlow()
-    private val _preparing = MutableStateFlow<String?>(null)
-    internal val preparingSources = _preparing.asStateFlow()
+    private val _preparingSources = MutableStateFlow<String?>(null)
+    internal val preparingSources = _preparingSources.asStateFlow()
     private val _readyForReview = MutableStateFlow<String?>(null)
     internal val readyForReview = _readyForReview.asStateFlow()
     private var draftOwner: String? = null
@@ -678,7 +678,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         preparation = null
         acquisition = null
         _researchDraft.value = null
-        _preparing.value = null
+        _preparingSources.value = null
         _readyForReview.value = null
     }
 
@@ -702,17 +702,20 @@ class OpenRouterSettingsViewModel @Inject constructor(
         val before = _state.value
         val connection = before.connection ?: return
         val runner = batchRunner ?: return
-        if (draftOwner != revision || before.revision != revision || !before.canSubmitBatch ||
-            _batchText.value != text || preparation?.isActive == true || level !in 0..5
-        ) return
+        if (draftOwner != revision || before.revision != revision || !before.canSubmitBatch) return
+        if (_batchText.value != text || preparation?.isActive == true || level !in 0..5) return
         val plan = _researchDraft.value
         if (plan != null && (plan.level != level || plan.prompts() != text)) return
         val work = acquisition?.takeIf { it.level == level && (it.searchCount > 0 || it.pageAttempts > 0) } ?: BatchAcquisition(level, plan?.saved())
         val owner = attempt
-        fun live() = owner == attempt && _state.value.revision == revision && _state.value.unlocked &&
-            _state.value.connection?.uid == connection.uid && draftOwner == revision && _batchText.value == text
+        fun live() = owner == attempt &&
+            _state.value.revision == revision &&
+            _state.value.unlocked &&
+            _state.value.connection?.uid == connection.uid &&
+            draftOwner == revision &&
+            _batchText.value == text
         draftWrite?.cancel()
-        _preparing.value = "Preparing sources…"
+        _preparingSources.value = "Preparing sources…"
         _state.update { it.copy(batchLoading = true, batchError = false, batchNotice = null) }
         preparation = viewModelScope.launch {
             var notice = "Research stopped. Review your draft to resume."
@@ -725,7 +728,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 val prepared = runner.prepare(text, work, connection.uid) { snapshot, status ->
                     ensureActive()
                     check(live())
-                    _preparing.value = status
+                    _preparingSources.value = status
                     val previous = acquisition
                     acquisition = snapshot
                     if (previous != snapshot) storage.save(revision, checkpoint())
@@ -752,7 +755,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 notice = "Couldn’t prepare sources. Check your AI profile, tool permissions and connection. Nothing was submitted."
             } finally {
                 if (owner == attempt && _state.value.revision == revision) {
-                    _preparing.value = null
+                    _preparingSources.value = null
                     _state.update { it.copy(batchLoading = false, batchError = failed, batchNotice = notice) }
                 }
             }

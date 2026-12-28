@@ -399,8 +399,10 @@ internal fun BatchModeComposer(
                                 modifier = Modifier.testTag("batch_undo")
                             ) { Text("Undo") }
                         }
-                        if (research == null) TextButton(onClick = { editor = rows.size }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_add_prompt")) {
-                            Text("+ Add prompt")
+                        if (research == null) {
+                            TextButton(onClick = { editor = rows.size }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_add_prompt")) {
+                                Text("+ Add prompt")
+                            }
                         }
                     }
                     if (!state.batchLoading && research == null) {

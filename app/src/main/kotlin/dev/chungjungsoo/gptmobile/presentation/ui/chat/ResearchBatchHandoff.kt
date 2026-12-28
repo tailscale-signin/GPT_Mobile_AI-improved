@@ -71,8 +71,11 @@ internal fun ResearchReviewDraft.toBatchResearchPlan(
     require(open && valid && matchesQuestion(currentQuestion)) { "Review the current question and its tasks." }
     require(selection.researchToggle && selection.depth > 0 && profileUid.isNotBlank()) { "Select a research profile." }
     require(
-        !config.allToolsDisabled && config.maxTools != 0 && config.maxToolCalls != 0 &&
-            config.github == null && config.voiceResponsePolicy?.translationOnly != true
+        !config.allToolsDisabled &&
+            config.maxTools != 0 &&
+            config.maxToolCalls != 0 &&
+            config.github == null &&
+            config.voiceResponsePolicy?.translationOnly != true
     ) {
         "Check this chat’s tool permissions."
     }
@@ -112,13 +115,18 @@ internal fun ChatViewModel.prepareResearchBatch(
     val tools = chatToolConfig.value
     val settings = featureSettings.value
     require(
-        room.acceptsBatchDraft() && !PrivacyModeStore.active() &&
+        room.acceptsBatchDraft() &&
+            !PrivacyModeStore.active() &&
             (!startup || current.ready && !current.updating && !current.privacySelected) &&
-            settings.batchResearchEnabled() && !settings.spendBudget.enforced
+            settings.batchResearchEnabled() &&
+            !settings.spendBudget.enforced
     ) { "Check privacy and Batch Mode settings." }
     require(
-        isLoaded.value && roomLoadError.value == null && !pendingResearchEffort.value &&
-            sendPreparation.value.isEmpty() && selectedAttachments.value.isEmpty()
+        isLoaded.value &&
+            roomLoadError.value == null &&
+            !pendingResearchEffort.value &&
+            sendPreparation.value.isEmpty() &&
+            selectedAttachments.value.isEmpty()
     ) { "Finish preparing this question and remove any attachments." }
     val ultra = settings.ultraIntelligenceEnabled
     val latest = tools.research?.forResearchEditor(tools.intelligenceEffort?.availableWhen(ultra))?.availableForReview(ultra)

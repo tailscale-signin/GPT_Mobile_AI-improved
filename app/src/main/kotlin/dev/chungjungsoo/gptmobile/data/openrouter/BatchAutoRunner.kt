@@ -42,8 +42,14 @@ class BatchAutoRunner @Inject internal constructor(
         val remaining = duration - (System.currentTimeMillis() - current.startedAt).coerceIn(0L, duration)
         withTimeoutOrNull(remaining) {
             val session = tools.open(
-                plan?.profileUid, current.runId, limits.workers, limits.pages,
-                plan?.selection, connectionUid, plan?.config ?: ChatMcpToolConfig(intelligenceEffort = level), current.usage
+                plan?.profileUid,
+                current.runId,
+                limits.workers,
+                limits.pages,
+                plan?.selection,
+                connectionUid,
+                plan?.config ?: ChatMcpToolConfig(intelligenceEffort = level),
+                current.usage
             )
             try {
                 val prepared = acquireBatch(text, current, session) { saved, message ->

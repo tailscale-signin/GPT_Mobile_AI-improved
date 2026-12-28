@@ -53,9 +53,8 @@ private fun permittedLink(value: String): String? {
     val uri = runCatching { URI(url) }.getOrNull() ?: return null
     val domain = uri.host?.lowercase() ?: return null
     if (!uri.scheme.equals("https", true) || uri.userInfo != null || uri.port !in listOf(-1, 443)) return null
-    if ('.' !in domain || ':' in domain || domain.all { it.isDigit() || it == '.' } ||
-        domain.endsWith(".local") || domain.endsWith(".localhost") || domain.endsWith(".internal")
-    ) return null
+    if ('.' !in domain || ':' in domain || domain.all { it.isDigit() || it == '.' }) return null
+    if (domain.endsWith(".local") || domain.endsWith(".localhost") || domain.endsWith(".internal")) return null
     if (Regex("""(?i)[?&](?:key|token|auth|code|signature|access_token|api_key|x-amz-[^=]*)=""").containsMatchIn(url)) return null
     return url
 }

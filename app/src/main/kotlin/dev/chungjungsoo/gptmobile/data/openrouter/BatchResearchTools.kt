@@ -207,17 +207,23 @@ internal class BatchToolAccess(
     private fun enabled(id: String) = features.isToolPluginEnabledForProfile(uid, id) && config.isToolEnabled(id)
 
     fun webAllowed() = selection.scope != ResearchContentScope.PAPERS_ONLY &&
-        options.mode != WebSearchMode.LINKS_ONLY && enabled(ToolPluginId.WEB_SEARCH) &&
+        options.mode != WebSearchMode.LINKS_ONLY &&
+        enabled(ToolPluginId.WEB_SEARCH) &&
         options.avoidEngines.none { it.lowercase().removePrefix(":") in setOf("web_search", "auto", "builtin-duckduckgo", "duckduckgo", "duckduckgo html", "duckduckgo lite") }
 
-    fun papersAllowed(operation: String) = profile != null && options.mode != WebSearchMode.LINKS_ONLY &&
-        enabled(ToolPluginId.DEEP_RESEARCH) && config.isToolEnabled("deep_research_$operation") &&
+    fun papersAllowed(operation: String) = profile != null &&
+        options.mode != WebSearchMode.LINKS_ONLY &&
+        enabled(ToolPluginId.DEEP_RESEARCH) &&
+        config.isToolEnabled("deep_research_$operation") &&
         (selection.gatewayConnectionUid == null || selection.allowNativeFallback) &&
         academicUnlockReason(selection, features, uid, true) == null
 
     val canRead = selection.scope != ResearchContentScope.PAPERS_ONLY && enabled(ToolPluginId.READ_URL)
-    val useCrawler = canRead && enabled(ToolPluginId.CRAWLERS) && config.isToolEnabled("crawler") &&
-        plugin(ToolPluginId.CRAWLERS).crawlerNative && ":read_url" in behavior?.crawlerToolIds.orEmpty()
+    val useCrawler = canRead &&
+        enabled(ToolPluginId.CRAWLERS) &&
+        config.isToolEnabled("crawler") &&
+        plugin(ToolPluginId.CRAWLERS).crawlerNative &&
+        ":read_url" in behavior?.crawlerToolIds.orEmpty()
     val crawlerLimits = features.crawlerIntelligenceFor(uid)
 
     fun rules(limited: Boolean): WebTurnRules {

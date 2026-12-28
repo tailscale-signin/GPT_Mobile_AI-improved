@@ -85,7 +85,8 @@ class BatchAcquisitionTest {
                     val sku = if (privateJob) "studio/test" else "studio/test:batch"
                     val catalog = listOf(
                         OpenRouterModelItem(
-                            sku, pricing = OpenRouterPricing("0.000001", "0.000002"),
+                            sku,
+                            pricing = OpenRouterPricing("0.000001", "0.000002"),
                             architecture = Json.parseToJsonElement("""{"input_modalities":["text"],"output_modalities":["text"]}""").jsonObject
                         )
                     )

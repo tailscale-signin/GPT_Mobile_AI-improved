@@ -30,8 +30,13 @@ class IntelligenceRestoreInstrumentedTest {
             assertTrue(FreePhotoPlan.topics(task, effort, reviewedQuery = "Kyoto").isEmpty())
             assertEquals("a python", FreePhotoPlan.topics("Show pictures of a python", effort).single().query)
             fun route(combined: Boolean, research: Boolean) = FreePhotoRoute.resolve(
-                "Find pictures of Rome", effort, profiles, { WebSearchOptions() },
-                enabled = true, combined = combined, research = research
+                "Find pictures of Rome",
+                effort,
+                profiles,
+                { WebSearchOptions() },
+                enabled = true,
+                combined = combined,
+                research = research
             )
             assertEquals(profiles, requireNotNull(route(false, false)).recipients)
             assertTrue(route(true, false) == null)

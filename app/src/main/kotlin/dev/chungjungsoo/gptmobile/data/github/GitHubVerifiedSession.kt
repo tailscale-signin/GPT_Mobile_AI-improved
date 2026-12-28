@@ -1893,8 +1893,13 @@ internal class GitHubVerifiedSession(
         receipts: Map<String, JsonObject>,
         reserve: Int
     ): ProviderEvent.ToolCall? {
-        if (!issueRepair || readOnlyEvidenceRecovery || initiallyVerifiedComplete || receipts.isEmpty() || tools.isEmpty() ||
-            GitHubTaskContinuity.offlineEvidence(task) || !evidence.complete()
+        if (!issueRepair ||
+            readOnlyEvidenceRecovery ||
+            initiallyVerifiedComplete ||
+            receipts.isEmpty() ||
+            tools.isEmpty() ||
+            GitHubTaskContinuity.offlineEvidence(task) ||
+            !evidence.complete()
         ) {
             return null
         }

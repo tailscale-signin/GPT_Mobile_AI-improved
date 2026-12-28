@@ -219,9 +219,14 @@ class FreePhotoDeliveryTest {
     fun gatewayRoutingCannotOverridePrivateOrProtectedTurns() {
         for (mode in listOf(WebPhotoMode.AUTO, WebPhotoMode.PHOTOS)) {
             fun route(privateChat: Boolean = false, protected: Boolean = false) = FreePhotoRoute.resolve(
-                "Pictures of Mars", IntelligenceEffort.INSTANT, listOf("one"),
-                { WebSearchOptions(photoMode = mode) }, enabled = true, privateChat = privateChat,
-                gatewayOnly = true, protectedWorkflow = protected
+                "Pictures of Mars",
+                IntelligenceEffort.INSTANT,
+                listOf("one"),
+                { WebSearchOptions(photoMode = mode) },
+                enabled = true,
+                privateChat = privateChat,
+                gatewayOnly = true,
+                protectedWorkflow = protected
             )
             val gateway = requireNotNull(route())
             assertTrue(gateway.gatewayOnly)
@@ -249,7 +254,11 @@ class FreePhotoDeliveryTest {
                 val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort, rules = rules))
                 val events = flow<ApiState> {
                     val delivered = collectFreePhotoResults(
-                        topics, PluginExecutionSettings(), rules, budget, budget.dispatches,
+                        topics,
+                        PluginExecutionSettings(),
+                        rules,
+                        budget,
+                        budget.dispatches,
                         permitted = { true },
                         search = { throw AssertionError("Dispatched a blocked source or fallback") },
                         preview = { throw AssertionError("Preview requested for a blocked source") }

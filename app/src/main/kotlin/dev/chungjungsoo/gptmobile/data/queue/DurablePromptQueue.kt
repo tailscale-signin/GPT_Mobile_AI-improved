@@ -518,8 +518,7 @@ class DurablePromptQueue @Inject constructor(
             val profileUid = gateway?.profileUid ?: return false
             return GatewayQueueModelAdmission.maySearchPhotos(observation, profileUid, now)
         }
-        return GatewayQueueModelAdmission.maySubmit(observation, now) ||
-            allowPreparation && GatewayQueueModelAdmission.mayPrepare(observation, now)
+        return GatewayQueueModelAdmission.maySubmit(observation, now) || allowPreparation && GatewayQueueModelAdmission.mayPrepare(observation, now)
     }
 
     private fun waitingState(observation: GatewayAvailability?, count: Int = 0, runId: String? = null, gallery: Boolean = false): GatewayQueuedChatState {

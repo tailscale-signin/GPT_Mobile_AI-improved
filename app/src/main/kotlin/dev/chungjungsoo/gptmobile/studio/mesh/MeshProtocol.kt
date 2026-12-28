@@ -382,8 +382,10 @@ internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
             title.length <= current.promptLimit
         } else {
             (refs == 1 || (current.multi && reviewed.multi)) &&
-                current.maxImageBytes == reviewed.maxImageBytes && current.maxTotalImageBytes == reviewed.maxTotalImageBytes &&
-                current.minImageSide == reviewed.minImageSide && current.maxImageSide == reviewed.maxImageSide
+                current.maxImageBytes == reviewed.maxImageBytes &&
+                current.maxTotalImageBytes == reviewed.maxTotalImageBytes &&
+                current.minImageSide == reviewed.minImageSide &&
+                current.maxImageSide == reviewed.maxImageSide
         }
         check(compatibleInput && current.pbr == reviewed.pbr && current.supportsFaces == reviewed.supportsFaces && current.explicitGlb == reviewed.explicitGlb) {
             "3D · The model options changed. Review your settings before sending."

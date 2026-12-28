@@ -411,8 +411,12 @@ internal object GitHubAcceptanceWork {
                     // Only quote an intact part of the accepted task. A retained receipt
                     // cannot introduce new instructions or grant permission to act.
                     val clause = proof.text("text")
-                    if (clause.isNotBlank() && clause.length <= 320 && clause in criterion && criterion in acceptedRequest &&
-                        proof["parent_criterion_id"] == row["id"] && proof["execution_authority"] == JsonPrimitive(false)
+                    if (clause.isNotBlank() &&
+                        clause.length <= 320 &&
+                        clause in criterion &&
+                        criterion in acceptedRequest &&
+                        proof["parent_criterion_id"] == row["id"] &&
+                        proof["execution_authority"] == JsonPrimitive(false)
                     ) {
                         put("proof_clause", clause)
                         put("execution_authority", false)

@@ -168,8 +168,12 @@ internal class FreePhotoSearch(
     private companion object {
         const val MAX_ATTEMPTS = 8
         val strictSources = setOf(
-            FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE, FreePhotoSource.BING,
-            FreePhotoSource.DUCKDUCKGO, FreePhotoSource.GOOGLE_CSE, FreePhotoSource.QWANT
+            FreePhotoSource.BRAVE,
+            FreePhotoSource.GOOGLE,
+            FreePhotoSource.BING,
+            FreePhotoSource.DUCKDUCKGO,
+            FreePhotoSource.GOOGLE_CSE,
+            FreePhotoSource.QWANT
         )
         fun identity(url: String): String = url.substringBefore('#').trimEnd('/')
     }

@@ -97,7 +97,8 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     fun AppFeatureSettings.allowsGallery(): Boolean {
         if (gateway != null) {
             val selection = gateway.selection ?: return false
-            return gatewayAutomatic && gatewayExclusiveChats[message.chatId] == key &&
+            return gatewayAutomatic &&
+                gatewayExclusiveChats[message.chatId] == key &&
                 conversationGateway[message.chatId] == selection &&
                 selection.validate(platform) == null &&
                 gatewayVerifiedConnections[key] != null &&
@@ -227,10 +228,13 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
         maxResults = minOf(config.searchTotalResults, budget.sources),
         parallelism = budget.parallelism,
         allowed = { provider ->
-            gateway?.available(provider) != false && rules.avoid.none {
-                it.equals(provider.name, true) || it.equals(provider.label, true) || it.equals(provider.engine, true) ||
-                    it.equals(provider.label.removeSuffix(" Images"), true)
-            }
+            gateway?.available(provider) != false &&
+                rules.avoid.none {
+                    it.equals(provider.name, true) ||
+                        it.equals(provider.label, true) ||
+                        it.equals(provider.engine, true) ||
+                        it.equals(provider.label.removeSuffix(" Images"), true)
+                }
         },
         accepts = { rules.acceptsLink(it) },
         reserve = {

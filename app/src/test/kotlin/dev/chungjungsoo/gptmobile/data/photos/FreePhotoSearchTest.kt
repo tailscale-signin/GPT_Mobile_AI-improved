@@ -180,7 +180,7 @@ class FreePhotoSearchTest {
     fun partialRowsUseRemainingReservationsAfterEveryTopicGetsItsTurn() = runBlocking {
         var reservations = 0
         val firstParis = FreePhotoSources.request(FreePhotoSource.BRAVE, "Paris")
-        val firstRome = FreePhotoSources.request(FreePhotoSource.BRAVE, "Rome")
+        val firstRome = FreePhotoSources.request(FreePhotoSource.GOOGLE, "Rome")
         val secondParis = FreePhotoSources.request(FreePhotoSource.GOOGLE, "Paris")
         val calls = mutableListOf<PhotoRequest>()
         val groups = mutableListOf<PhotoGroup>()
@@ -192,7 +192,7 @@ class FreePhotoSearchTest {
             calls.add(it)
             when (it) {
                 firstParis -> series(1, 1)
-                firstRome -> series(40)
+                firstRome -> series(40, source = FreePhotoSource.GOOGLE)
                 secondParis -> series(20, source = FreePhotoSource.GOOGLE)
                 else -> error("Unexpected subject or provider")
             }
@@ -270,7 +270,7 @@ class FreePhotoSearchTest {
         var reservations = 0
         var calls = 0
         val titles = mutableListOf<String>()
-        val search = engine(reserve = { ++reservations <= 2 }) { series(++calls * 10, 1) }
+        val search = engine(reserve = { ++reservations <= 2 }) { series(++calls * 10, 1, requireNotNull(it.source)) }
         assertEquals(2, search.collect(topics("A", "B", "C", "D", "E")) { titles.add(it.title) })
         assertEquals(3, reservations)
         assertEquals(2, calls)
@@ -292,10 +292,10 @@ class FreePhotoSearchTest {
                 }
             ) { request ->
                 peak = maxOf(peak, active.incrementAndGet())
-                val index = (1..4).single { request == FreePhotoSources.request(FreePhotoSource.BRAVE, it.toString()) }
+                val index = (1..4).single { request == FreePhotoSources.request(FreePhotoSource.entries[it - 1], it.toString()) }
                 delay(if (index == 1) 20L else 2L)
                 active.decrementAndGet()
-                series(index * 10)
+                series(index * 10, source = requireNotNull(request.source))
             }
             assertEquals(5, search.collect(topics("1", "2", "3", "4", "4")) { emit(it) })
         }.toList()
@@ -328,8 +328,8 @@ class FreePhotoSearchTest {
         }
         assertEquals(4, search.collect(topics("A", "B")) {})
         val capped = engine(limit = 100) { request ->
-            val index = (1..6).single { request == FreePhotoSources.request(FreePhotoSource.BRAVE, it.toString()) }
-            series(index * 12, 12)
+            val index = (1..6).single { request == FreePhotoSources.request(FreePhotoSource.entries[it - 1], it.toString()) }
+            series(index * 12, 12, requireNotNull(request.source))
         }
         assertEquals(24, capped.collect(topics("1", "2", "3", "4", "5", "6", "7")) { assertEquals(4, it.photos.size) })
         assertEquals(

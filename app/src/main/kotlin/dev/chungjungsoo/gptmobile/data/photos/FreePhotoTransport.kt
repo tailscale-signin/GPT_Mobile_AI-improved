@@ -50,12 +50,26 @@ internal class FreePhotoTransport(
     @Volatile var rateLimitEncountered = false
         private set
 
-    suspend fun search(request: PhotoRequest): String? {
+    suspend fun search(request: PhotoRequest, continuation: suspend () -> Boolean = { true }): String? {
         val source = request.source ?: return null
         if (request != FreePhotoSources.request(source, request.query)) return null
         val text = fetch(request, false)?.decodeToString() ?: return null
+        if (source == FreePhotoSource.QWANT) {
+            when (FreePhotoSources.qwantRefusal(text)) {
+                429 -> {
+                    rateLimitEncountered = true
+                    cooldowns.defer("api.qwant.com", null, true)
+                    return null
+                }
+                403 -> {
+                    refusedHosts.add("api.qwant.com")
+                    return null
+                }
+            }
+        }
         if (source != FreePhotoSource.DUCKDUCKGO && source != FreePhotoSource.GOOGLE_CSE) return text
         val next = FreePhotoSources.continueSearch(request, text) ?: return null
+        if (!continuation()) return null
         return fetch(next, false)?.decodeToString()
     }
 
@@ -93,7 +107,10 @@ internal class FreePhotoTransport(
                 header(HttpHeaders.Accept, if (image) "image/jpeg,image/png,image/webp" else "application/json,text/html,application/javascript,*/*")
                 header(HttpHeaders.UserAgent, FreePhotoSources.AGENT)
                 when (host) {
-                    "api.qwant.com" -> header("Referer", "https://www.qwant.com/")
+                    "api.qwant.com" -> {
+                        header("Origin", "https://www.qwant.com")
+                        header("Referer", "https://www.qwant.com/")
+                    }
                     "duckduckgo.com" -> header("Referer", "https://duckduckgo.com/")
                     "cse.google.com" -> header("Referer", "https://cse.google.com/")
                 }

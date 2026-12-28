@@ -107,6 +107,9 @@ jobs:
           ./gradlew :app:testDebugUnitTest --rerun --no-daemon --console=plain --max-workers=1 \
             --tests 'dev.chungjungsoo.gptmobile.data.photos.FreePhoto*Test' \
             --tests 'dev.chungjungsoo.gptmobile.data.repository.FreePhotoDeliveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueueModelPreparationTest.*Gallery*' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueueModelPreparationTest.gallery*' \
+            --tests 'dev.chungjungsoo.gptmobile.data.queue.GatewayQueueModelAdmissionTest.photoSearch*' \
             --tests 'dev.chungjungsoo.gptmobile.util.FreePhotoTimelineTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.FreePhotoGalleryTest' \
             --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.PhotoReplyPresentationTest' \

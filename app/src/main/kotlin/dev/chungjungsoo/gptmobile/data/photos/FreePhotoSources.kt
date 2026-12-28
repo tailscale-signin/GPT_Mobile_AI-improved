@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.photos
 
 import java.net.URI
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
 import kotlinx.serialization.json.Json
@@ -61,9 +62,7 @@ internal object FreePhotoSources {
 
     // The public search widgets issue transient values. Never evaluate received JavaScript,
     // follow a server-provided URL, log bootstrap data or retain it between searches.
-    private val vqd = Regex("""\bvqd\s*[:=]\s*["']?([a-zA-Z0-9_-]{5,200})""")
-    private val token = Regex(""""cse_token"\s*:\s*"([a-zA-Z0-9_.:-]{8,1024})"""")
-    private val version = Regex(""""cselibVersion"\s*:\s*"([a-zA-Z0-9_.-]{1,80})"""")
+    private val vqd = Regex("""\bvqd["']?\s*[:=]\s*["']?([a-zA-Z0-9_-]{5,200})""")
 
     fun continueSearch(first: PhotoRequest, text: String): PhotoRequest? {
         val q = encode(first.query)
@@ -73,10 +72,16 @@ internal object FreePhotoSources {
                 "https://duckduckgo.com/i.js?o=json&q=$q&u=bing&l=ca-en&bpia=1&vqd=$id&a=h_&ct=EN&p=1"
             }
             FreePhotoSource.GOOGLE_CSE -> {
-                val id = token.find(text)?.groupValues?.get(1) ?: return null
-                val library = version.find(text)?.groupValues?.get(1) ?: return null
+                val start = text.lastIndexOf("({")
+                val end = text.lastIndexOf("})")
+                if (start < 0 || end <= start || end - start > 256_000) return null
+                val widget = json(text.substring(start + 1, end + 1)) ?: return null
+                val id = widget.str("cse_token").takeIf { it.isNotBlank() && it.length <= 1024 } ?: return null
+                val library = widget.str("cselibVersion").take(100)
+                val experiments = (widget["exp"] as? JsonArray).orEmpty().take(32).filterIsInstance<JsonPrimitive>().joinToString(",") { it.content.take(48) }
                 "https://cse.google.com/cse/element/v1?rsz=filtered_cse&num=12&hl=en&cx=$CSE&q=$q&safe=active" +
-                    "&searchtype=image&cse_tok=" + encode(id) + "&cselibv=" + encode(library) + "&callback=_"
+                    "&searchtype=image&cse_tok=" + encode(id) + "&cselibv=" + encode(library) + "&callback=_" +
+                    if (experiments.isEmpty()) "" else "&exp=" + encode(experiments)
             }
             else -> return null
         }
@@ -108,8 +113,30 @@ internal object FreePhotoSources {
         return PhotoHit(clean, preview, landing, host, "Check image rights", landing, source.label, original = https(original).orEmpty())
     }
 
+    fun qwantRefusal(text: String): Int? {
+        val root = json(text) ?: return null
+        if (root.str("status") == "success") return null
+        if (root.obj("data")?.str("error_code") == "24") return 429
+        return if (root.str("url").isNotEmpty()) 403 else null
+    }
+
+    // Parse static links only. The search document never runs in a browser.
+    private fun googleLinks(text: String): List<PhotoHit> =
+        Jsoup.parse(text).select("a[href*=/imgres?]").take(36).mapNotNull { link ->
+            val image = link.selectFirst("img[src]") ?: return@mapNotNull null
+            val query = link.attr("href").substringAfter('?', "").take(8192).split('&', limit = 64)
+            fun value(key: String): String {
+                val raw = query.firstOrNull { it.startsWith("$key=") } ?: return ""
+                return runCatching { URLDecoder.decode(raw.substringAfter('='), "UTF-8") }.getOrDefault("")
+            }
+            hit(FreePhotoSource.GOOGLE, image.attr("alt"), value("imgrefurl"), image.attr("src"), value("imgurl"))
+        }
+
     fun parse(source: FreePhotoSource, text: String): List<PhotoHit> {
         if (text.length !in 2..2_000_000) return emptyList()
+        if (source == FreePhotoSource.GOOGLE && text.trimStart().startsWith('<')) {
+            return googleLinks(text).distinctBy { it.thumbnail }.take(12)
+        }
         val results = when (source) {
             FreePhotoSource.BING -> Jsoup.parse(text).select("a.iusc[m]").take(36).mapNotNull { link ->
                 val row = json(link.attr("m")) ?: return@mapNotNull null

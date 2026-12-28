@@ -37,7 +37,11 @@ internal class FreePhotoSearch(
         if (subjects.isEmpty()) return 0
         val rows = subjects.mapIndexed { index, topic ->
             val share = limit / subjects.size + if (index < limit % subjects.size) 1 else 0
-            Row(topic, providers(topic), minOf(4, share))
+            // Split broad tours across providers without spending extra search grants.
+            // An explicit engine still produces a one-entry list and has no fallback.
+            val sources = providers(topic)
+            val start = index % sources.size.coerceAtLeast(1)
+            Row(topic, sources.drop(start) + sources.take(start), minOf(4, share))
         }
         val seen = Seen()
         var published = 0

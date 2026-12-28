@@ -17,6 +17,8 @@ import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -32,6 +34,15 @@ class FreePhotoDeliveryTest {
     private val fixtures = FreePhotoSearchTest()
     private val nextId = AtomicInteger(1)
     private fun results() = fixtures.series(nextId.getAndAdd(4))
+
+    @Test
+    fun concurrentWidgetContinuationsCannotExceedTheAcceptedTransportCap() = runBlocking {
+        val budget = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        assertTrue(budget.reserveSearch())
+        val grants = PhotoContinuationBudget(budget, 2)
+        assertEquals(1, List(6) { async { grants.reserve() } }.awaitAll().count { it })
+        assertEquals(2, budget.usedSearches)
+    }
 
     @Test
     fun routesEachNamedSourceThroughTheAcceptedProfilesAndTheDeliveryFlow() = runBlocking {
@@ -167,7 +178,7 @@ class FreePhotoDeliveryTest {
                     budget,
                     budget.dispatches,
                     permitted = { true },
-                    search = { results() },
+                    search = { fixtures.series(nextId.getAndAdd(4), source = requireNotNull(it.source)) },
                     preview = { it.copy(thumbnail = "", previewId = it.page.substringAfterLast('/')) }
                 )
                 assertTrue(delivered)
@@ -175,6 +186,7 @@ class FreePhotoDeliveryTest {
             val rows = events.mapNotNull { it.photoGroup }
             assertEquals(topics.map { it.title }, rows.map { it.title })
             assertEquals(topics.size, budget.usedSearches)
+            assertEquals(FreePhotoSource.entries.take(topics.size).map { it.label }, rows.map { it.photos.first().provider })
             assertEquals(minOf(topics.size * 4, budget.sources), rows.sumOf { it.photos.size })
             assertTrue(events.all { it.lineage.origin == OutputOrigin.APPLICATION_REPORT })
             val answer = events.joinToString("") { it.textChunk }

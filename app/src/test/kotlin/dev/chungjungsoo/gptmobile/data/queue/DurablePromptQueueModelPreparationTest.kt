@@ -24,6 +24,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityRepository
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
@@ -170,6 +171,87 @@ class DurablePromptQueueModelPreparationTest {
             state = dispatcher.startGatewayTurn(lease, request, observation())
         }
         state
+    }
+
+    private val galleryTools = ChatMcpToolConfig(
+        galleryOnly = true,
+        profileReasoningPreferences = mapOf(profile.uid to ProfileReasoningPreference(ReasoningMode.ON)),
+        webSearch = WebSearchOptions(query = "Mars", maxCostMicrousd = 0L)
+    )
+
+    private fun observeGalleryGateway() {
+        every { settings.observeFeatureSettings() } returns flowOf(features)
+        every { settings.observePlatformV2s() } returns flowOf(listOf(profile))
+        every { availability.observe(any()) } answers {
+            val targets = firstArg<List<GatewayAvailabilityTarget>>()
+            val unavailable = observation(sleeping = true).copy(failureCode = "SELECTED_MODEL_NOT_AVAILABLE")
+            flowOf(targets.associate { it.profileUid to unavailable })
+        }
+    }
+
+    @Test fun queuedGalleryStartsOnceWithoutASelectedModelLoad() = runBlocking {
+        val room = ChatRoomV2(title = "Photo search", enabledPlatform = listOf(profile.uid), conversationMode = ConversationMode.GATEWAY)
+        val chatId = database.chatRoomDao().addChatRoom(room).toInt()
+        features = features.copy(conversationGateway = mapOf(chatId to selection))
+        val payload = PendingPromptPayload(
+            profileUids = listOf(profile.uid),
+            models = mapOf(profile.uid to profile.model),
+            tools = galleryTools,
+            gateway = selection
+        )
+        val text = "Show me pictures of Mars"
+        database.pendingPromptDao().enqueue(PendingPrompt("gallery", chatId, text, Json.encodeToString(payload), 1))
+        val chats = mockk<ChatRepository>()
+        coEvery { chats.fetchMessagesV2(chatId) } returns emptyList()
+        coEvery { chats.fetchChatPlatformModels(chatId) } returns payload.models
+        val dispatcher = DurablePromptQueue(database, chats, settings, coordinator, RuntimeEnvironment.getApplication(), store, availability, scopes, preparation, dagger.Lazy { mockk() })
+        observeGalleryGateway()
+        val observer = launch { dispatcher.observeDispatches() }
+        try {
+            withTimeout(10_000) { while (dispatched.isEmpty()) delay(10) }
+            val request = dispatched.single()
+            assertEquals(text, request.userMessages.last().content)
+            assertEquals(galleryTools, request.chatToolConfig)
+            val lease = database.gatewayJobDao().queuedDispatches().single()
+            assertEquals(request.runId, lease.runId)
+            assertEquals(GatewayQueuedState.SENDING, dispatcher.startGatewayTurn(lease, request, observation()).state)
+            assertEquals(listOf(request), dispatched)
+            assertEquals(0, discoveries + reads + loads)
+        } finally {
+            observer.cancelAndJoin()
+        }
+    }
+
+    @Test fun restoredGalleryKeepsItsLeaseAndWebRestrictionsWithoutPreparingInference() = runBlocking {
+        val (lease, original) = claim(galleryTools)
+        observeGalleryGateway()
+        val restarted = newQueue()
+        val observer = launch { restarted.observeDispatches() }
+        try {
+            withTimeout(10_000) { while (dispatched.isEmpty()) delay(10) }
+            assertEquals(listOf(original), dispatched)
+            assertEquals(galleryTools, dispatched.single().chatToolConfig)
+            assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
+            assertEquals(0, discoveries + reads + loads)
+        } finally {
+            observer.cancelAndJoin()
+        }
+    }
+
+    @Test fun galleryCannotDispatchWithStaleEvidenceChangedToolsOrAPausedProfile() = runBlocking {
+        val (lease, request) = claim(galleryTools)
+        val stale = observation()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(21))
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, queue.startGatewayTurn(lease, request, stale).state)
+        val foreign = observation().copy(gatewayProfileUid = "other")
+        assertEquals(GatewayQueuedState.WAITING_FOR_GATEWAY, queue.startGatewayTurn(lease, request, foreign).state)
+        val changed = request.copy(chatToolConfig = galleryTools.copy(galleryOnly = false))
+        assertEquals(GatewayQueuedState.BLOCKED, queue.startGatewayTurn(lease, changed, observation()).state)
+        RuntimeEnvironment.getApplication().getSharedPreferences("prompt_queue", Context.MODE_PRIVATE).edit().putStringSet("paused_${lease.chatId}", setOf(profile.uid)).commit()
+        assertEquals(GatewayQueuedState.BLOCKED, queue.startGatewayTurn(lease, request, observation()).state)
+        assertTrue(dispatched.isEmpty())
+        assertEquals(lease, database.gatewayJobDao().queuedDispatches().single())
+        assertEquals(0, discoveries + reads + loads)
     }
 
     @Test fun unrelatedSavedToolWaitDoesNotBlockModelPreparationOrCauseDuplicateDispatch() = runBlocking {

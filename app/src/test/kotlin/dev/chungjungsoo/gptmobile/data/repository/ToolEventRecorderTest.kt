@@ -556,6 +556,17 @@ class ToolEventRecorderTest {
             recorder.finishTool(other.eventId, missing, 40)
             assertEquals("E", logs.last().first)
             assertEquals("EVIDENCE_UNAVAILABLE", logs.last().second)
+
+            // A matching argument string or a trace copied from another call cannot silence an incident.
+            val malformed = recorder.startTool("ci", 2, "malformed", "github_read", read.definition.name, args, startedAt = 50)
+            val invalid = AgentToolResult(malformed.callId, ToolResultContent.Text("RUNNER_TEMP/job/inputs.json"), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
+            recorder.finishTool(malformed.eventId, invalid, 60)
+            assertEquals("E", logs.last().first)
+            assertEquals("INVALID_ARGUMENTS", logs.last().second)
+            val copied = recorder.startTool("ci", 3, "different-call", "github_read", read.definition.name, args, startedAt = 70)
+            recorder.finishTool(copied.eventId, rejected.copy(callId = copied.callId), 80)
+            assertEquals(4, logs.size)
+            assertEquals("E", logs.last().first)
         } finally {
             unmockkObject(AppLogRecorder)
         }

@@ -23,17 +23,29 @@ internal object GitHubReviewSourceHints {
         fun score(revision: String, path: String): Int = locations(revision, path).maxOfOrNull { it.score } ?: 0
     }
 
+    private val windowsRunner = Regex("[A-Z]:/a/_temp/.+", RegexOption.IGNORE_CASE)
+
     // CI logs can omit the leading dollar sign when a shell variable is rendered.
-    // Match a complete root segment so checked-in paths like src/RUNNER_TEMP remain eligible.
+    // Match complete root segments. Keep repository paths such as src/RUNNER_TEMP
+    // eligible and let ordinary validation reject traversal or malformed paths.
     fun runnerTempPath(path: String): Boolean {
+        if (path.length > 1024 || path.any(Char::isISOControl)) return false
         val normalized = path.trim().replace('\\', '/').removePrefix("./")
-        if ('/' !in normalized) return false
-        return when (normalized.substringBefore('/')) {
-            "RUNNER_TEMP", "\$RUNNER_TEMP", "\${RUNNER_TEMP}", "%RUNNER_TEMP%", "\$env:RUNNER_TEMP",
-            "\${{ runner.temp }}", "\${{runner.temp}}" -> true
-            else -> normalized.startsWith("/home/runner/work/_temp/") ||
+        val root = normalized.substringBefore('/')
+        val tail = normalized.substringAfter('/', "")
+        if (tail.isEmpty() || tail.split('/').any { it.isBlank() || it == "." || it == ".." }) return false
+        if (root.startsWith("\${{") && root.endsWith("}}")) {
+            val expression = root.drop(3).dropLast(2).trim()
+            return expression.equals("runner.temp", ignoreCase = true) || expression.equals("env.RUNNER_TEMP", ignoreCase = true)
+        }
+        return when (root) {
+            "RUNNER_TEMP", "\$RUNNER_TEMP", "\${RUNNER_TEMP}" -> true
+            else -> root.equals("%RUNNER_TEMP%", ignoreCase = true) ||
+                root.equals("\$env:RUNNER_TEMP", ignoreCase = true) ||
+                normalized.startsWith("/home/runner/work/_temp/") ||
                 normalized.startsWith("/Users/runner/work/_temp/") ||
-                normalized.startsWith("D:/a/_temp/", ignoreCase = true)
+                normalized.startsWith("/__w/_temp/") ||
+                windowsRunner.matches(normalized)
         }
     }
 

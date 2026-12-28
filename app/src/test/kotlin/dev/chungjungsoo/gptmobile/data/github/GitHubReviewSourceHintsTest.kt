@@ -186,10 +186,25 @@ class GitHubReviewSourceHintsTest {
         val paths = GitHubReviewSourceHints.exactSourceLocations(observed, ciObservation = true).map { it["path"] }
         assertEquals(listOf(JsonPrimitive("src/RUNNER_TEMP/inputs.json"), JsonPrimitive("scripts/check.py")), paths)
         assertTrue(GitHubReviewSourceHints.exactSourceLocations(buildJsonObject { put("text", "See $temporary") }).isEmpty())
-        for (root in listOf("RUNNER_TEMP", "\$RUNNER_TEMP", "\${RUNNER_TEMP}", "%RUNNER_TEMP%", "\$env:RUNNER_TEMP", "\${{ runner.temp }}", "/home/runner/work/_temp", "/Users/runner/work/_temp", "D:\\a\\_temp")) {
-            assertTrue(root, GitHubReviewSourceHints.runnerTempPath("$root/step/inputs.json"))
+        for (root in listOf(
+            "RUNNER_TEMP", "\$RUNNER_TEMP", "\${RUNNER_TEMP}", "%RUNNER_TEMP%", "\$env:RUNNER_TEMP", "\$Env:RUNNER_TEMP",
+            "\${{ runner.temp }}", "\${{runner.temp}}", "\${{  runner.temp  }}", "\${{ env.RUNNER_TEMP }}",
+            "/home/runner/work/_temp", "/Users/runner/work/_temp", "/__w/_temp", "D:\\a\\_temp"
+        )) {
+            val locator = "$root/step/inputs.json"
+            assertTrue(root, GitHubReviewSourceHints.runnerTempPath(locator))
+            val log = buildJsonObject {
+                put("script", "python scripts/check.py --input \"$locator\"")
+                put("source_path", locator)
+                put("line", 20)
+            }
+            val candidates = GitHubReviewSourceHints.exactSourceLocations(log, ciObservation = true)
+            assertEquals(root, listOf(JsonPrimitive("scripts/check.py")), candidates.map { it["path"] })
         }
-        for (input in listOf("RUNNER_TEMPORARY/inputs.json", "tmp/inputs.json", "runner_temp/inputs.json", "src/RUNNER_TEMP/inputs.json", ".github/workflows/build.yml")) {
+        for (input in listOf(
+            "RUNNER_TEMPORARY/inputs.json", "tmp/inputs.json", "runner_temp/inputs.json", "src/RUNNER_TEMP/inputs.json",
+            ".github/workflows/build.yml", "RUNNER_TEMP/../src/file.kt", "RUNNER_TEMP//file.kt", "\${{ runner.workspace }}/src/file.kt"
+        )) {
             assertFalse(input, GitHubReviewSourceHints.runnerTempPath(input))
         }
     }

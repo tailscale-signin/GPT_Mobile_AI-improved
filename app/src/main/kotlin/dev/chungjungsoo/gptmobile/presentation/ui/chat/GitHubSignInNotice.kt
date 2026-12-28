@@ -29,35 +29,43 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.presentation.common.AppGlassSurface
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
 
-internal class GitHubAttachmentReminder(val draft: String, val sendWithoutFile: () -> Unit)
+internal class GitHubAttachmentReminder(val draft: String, val attach: (android.net.Uri) -> Unit, val sendWithoutFile: () -> Unit)
 
 private val attachedFile = Regex(
-    """\b(?:the\s+)?(?:attached|uploaded|enclosed)\s+(?:(?:diagnostic|debug|crash|app|error|log)\s+){0,2}(?:logs?|files?|bundles?|archives?|screenshots?|images?|zips?|patch(?:es)?|reports?|diagnostics?)\b|\b(?:i(?:'ve| have)?|we(?:'ve| have)?)\s+(?:attached|uploaded)\b|\b(?:this|the)\s+attachment\b""",
+    """\b(?:the\s+)?(?:attached|uploaded|enclosed)\s+(?:(?:diagnostic|debug|crash|app|error|log)\s+){0,2}(?:logs?|files?|bundles?|archives?|screenshots?|images?|zips?|patch(?:es)?|reports?|diagnostics?)\b|\b(?:i(?:'ve| have)?|we(?:'ve| have)?)\s+(?:attached|uploaded)\b|\b(?:this|the)\s+attachment\b|\b(?:logs?|files?|bundles?|archives?|screenshots?|zips?|reports?|diagnostics?)\s+(?:(?:is|are)\s+)?attached\b""",
     RegexOption.IGNORE_CASE
 )
 private val thisFile = Regex(
-    """\b(?:analy[sz]e|inspect|check|read|review|open|examine|debug|look at|go through|unpack)\s+(?:this|these)\s+(?:(?:diagnostic|debug|crash|app|error|log)\s+){0,2}(?:logs?|files?|bundles?|archives?|screenshots?|zips?|diagnostics?)\b""",
+    """\b(?:analy[sz]e|inspect|check|read|review|open|examine|debug|look at|go through|unpack)\s+(?:this|these)\s+(?:(?:diagnostic|debug|crash|app|error|log)\s+){0,2}(?:logs?|files?|bundles?|archives?|screenshots?|zips?|reports?|diagnostics?)\b""",
     RegexOption.IGNORE_CASE
 )
 
-/** Only short references without inline evidence. A repository path or CI job is a valid input. */
+private val suppliedEvidence = Regex(
+    """\b(?:in|from|on|to)\s+(?:the\s+)?(?:issue|pr|pull request|previous|earlier|commit|repository|repo)\b|#\d+|\b(?:previous|earlier|above|pasted)\b|\bHTTP\s+\d{3}\b|\b\w+(?:Exception|Error)\b|:[ \t]*\S|\d{2}:\d{2}""",
+    RegexOption.IGNORE_CASE
+)
+private val otherSource = Regex(
+    """[/\\#=]|\b(?:ci|workflow|actions|job|run|commit|repository|repo|branch|pr|below)\b|\w+\.\w+""",
+    RegexOption.IGNORE_CASE
+)
+
+/** A short follow-up instruction can span lines. Ignore inline evidence and references to repository files. */
 internal fun mentionsMissingGitHubAttachment(draft: String): Boolean {
     if (draft.length > 600) return false
     val text = draft.trim()
-    if ('\n' in text || '\r' in text || "://" in text || "~~~" in text || '`' in text) return false
-    if (Regex("""\b(?:in|from|on|to)\s+(?:the\s+)?(?:issue|pr|pull request|previous|earlier|commit|repository|repo)\b|#\d+""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return false
+    if ("://" in text || "~~~" in text || '`' in text || suppliedEvidence.containsMatchIn(text)) return false
     if (attachedFile.containsMatchIn(text)) return true
-    if (!thisFile.containsMatchIn(text)) return false
-    return !Regex("""[/\\:#=]|\b(?:ci|workflow|actions|job|run|commit|repository|repo|branch|pr|previous|earlier|above|below|pasted)\b|\w+\.\w+""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    return thisFile.containsMatchIn(text) && !otherSource.containsMatchIn(text)
 }
 
 @Composable
-internal fun GitHubMissingAttachmentNotice(onKeep: () -> Unit, onSend: () -> Unit) {
+internal fun GitHubMissingAttachmentNotice(onAttach: () -> Unit, onKeep: () -> Unit, onSend: () -> Unit) {
     AppGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("github_missing_attachment")) {
         Column(Modifier.padding(12.dp)) {
             Text("No file attached", style = MaterialTheme.typography.titleSmall)
             Text("Attach the file or paste the relevant lines. Remove any secrets first.", style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onAttach) { Text("Attach file") }
                 TextButton(onClick = onKeep) { Text("Keep draft") }
                 TextButton(onClick = onSend) { Text("Send without file") }
             }
@@ -67,12 +75,12 @@ internal fun GitHubMissingAttachmentNotice(onKeep: () -> Unit, onSend: () -> Uni
 
 @Composable
 internal fun GitHubWriteNotice(conversation: ChatViewModel, workspace: GitHubConversationContext, onManage: () -> Unit) {
-    val origin by remember(conversation, workspace.connectionUid) {
-        conversation.gitHubWriteBlockOrigin(workspace.connectionUid)
+    val block by remember(conversation, workspace.connectionUid) {
+        conversation.gitHubWriteBlock(workspace.connectionUid)
     }.collectAsStateWithLifecycle(initialValue = null)
-    if (origin == null) return
+    val denied = block ?: return
     val browser = LocalUriHandler.current
-    GitHubWriteRecovery("${workspace.owner}/${workspace.repo}", workspace.ref, origin, onManage) { browser.openUri(it) }
+    GitHubWriteRecovery("${workspace.owner}/${workspace.repo}", workspace.ref, denied.origin, onManage, denied.reason) { browser.openUri(it) }
 }
 
 // No owner, ref, repository, token or other workspace input goes to the browser.
@@ -80,13 +88,13 @@ internal fun GitHubWriteNotice(conversation: ChatViewModel, workspace: GitHubCon
 private const val TOKEN_TEMPLATE = "https://github.com/settings/personal-access-tokens/new?name=Nexus+AI&contents=write&issues=write&pull_requests=write"
 
 @Composable
-internal fun GitHubWriteRecovery(repository: String, ref: String, origin: String?, onManage: () -> Unit, open: (String) -> Unit) {
+internal fun GitHubWriteRecovery(repository: String, ref: String, origin: String?, onManage: () -> Unit, reason: String, open: (String) -> Unit) {
     var browserFailed by remember(origin) { mutableStateOf(false) }
     AppGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("github_writes_paused")) {
         Column(Modifier.padding(12.dp)) {
             Text("GitHub writes paused · $ref", style = MaterialTheme.typography.titleSmall)
             Text(
-                "This sign-in has administrative or deletion permissions. Reading can continue. Create a fine-grained token for $repository only. Give Contents, Issues and Pull requests read and write access. Replace the token in Manage connections, verify access, then revoke the old token.",
+                "$reason Reading can continue. Create a fine-grained token for $repository only. Give Contents, Issues and Pull requests read and write access. Replace the token in Manage connections, verify access, then revoke the old token.",
                 style = MaterialTheme.typography.bodySmall
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

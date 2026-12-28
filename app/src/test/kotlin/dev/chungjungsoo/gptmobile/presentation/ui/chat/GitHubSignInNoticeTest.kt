@@ -31,10 +31,11 @@ class GitHubSignInNoticeTest {
         var opened: String? = null
         compose.setContent {
             MaterialTheme {
-                GitHubWriteRecovery("owner/private", "feature/branch", origin, { managed++ }) { opened = it }
+                GitHubWriteRecovery("owner/private", "feature/branch", origin, { managed++ }, "This sign-in can delete repositories.") { opened = it }
             }
         }
         compose.onNodeWithTag("github_writes_paused").assertIsDisplayed()
+        compose.onNodeWithText("This sign-in can delete repositories.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Create token on GitHub").assertDoesNotExist()
         compose.onNodeWithText("Manage connections").performClick()
         compose.runOnIdle {
@@ -50,14 +51,21 @@ class GitHubSignInNoticeTest {
     }
 
     @Test fun missingAttachmentOffersEditingAndSeparateTextOnlyDelivery() {
+        var picked = 0
         var kept = 0
         var sent = 0
         compose.setContent {
             MaterialTheme {
-                GitHubMissingAttachmentNotice(onKeep = { kept++ }, onSend = { sent++ })
+                GitHubMissingAttachmentNotice(onAttach = { picked++ }, onKeep = { kept++ }, onSend = { sent++ })
             }
         }
         compose.onNodeWithTag("github_missing_attachment").assertIsDisplayed()
+        compose.onNodeWithText("Attach file").performClick()
+        compose.runOnIdle {
+            assertEquals(1, picked)
+            assertEquals(0, kept)
+            assertEquals(0, sent)
+        }
         compose.onNodeWithText("Keep draft").performClick()
         compose.runOnIdle {
             assertEquals(1, kept)

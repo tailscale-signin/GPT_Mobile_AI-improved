@@ -260,11 +260,17 @@ internal class GitHubOperationTool(
 
     private fun runnerTempRejection(callId: String, arguments: JsonObject): AgentToolResult? {
         val ranges = arguments["ranges"] as? JsonArray ?: return null
-        val source = ranges.filterNot { range ->
+        val (temporary, source) = ranges.partition { range ->
             val path = ((range as? JsonObject)?.get("path") as? JsonPrimitive)?.content.orEmpty()
             GitHubReviewSourceHints.runnerTempPath(path)
         }
-        if (source.size == ranges.size) return null
+        if (temporary.isEmpty()) return null
+        // Absolute runner locators would otherwise fail the relative-path rule. Check
+        // every other constraint, including the original line windows and commit.
+        // This validation-only copy can never become a proposal or a dispatched read.
+        val checkRanges = source + temporary.map { JsonObject((it as JsonObject) + ("path" to JsonPrimitive("runner-file"))) }
+        val validation = JsonObject(arguments + ("ranges" to JsonArray(checkRanges)))
+        if (GitHubOperationArguments.errors(operation, validation).isNotEmpty()) return null
         // Preserve the rejected attempt. A mixed request gets a new, separately authorized proposal.
         return AgentToolResult(
             callId,
@@ -485,16 +491,15 @@ internal class GitHubOperationTool(
         if (operation in names) {
             val readRules = linkedSetOf<GitHubOperationArguments.ReadRule>()
             val ciRejections = linkedSetOf<GitHubOperationArguments.CiRejection>()
-            val errors = ToolArgumentValidator.errors(arguments, definition.inputSchema).ifEmpty {
-                GitHubOperationArguments.errors(operation, arguments, readRules, ciRejections)
-            }
+            val schemaErrors = ToolArgumentValidator.errors(arguments, definition.inputSchema)
+            if (operation == "github_read" && schemaErrors.isEmpty()) runnerTempRejection(callId, arguments)?.let { return it }
+            val errors = schemaErrors.ifEmpty { GitHubOperationArguments.errors(operation, arguments, readRules, ciRejections) }
             if (errors.isNotEmpty()) {
                 val budget = currentCoroutineContext()[ToolArgumentRepairScope]?.budget
                 return budget?.rejection(callId, definition, arguments, errors, readRules, ciRejections, searchValidationOwner)
                     ?: ToolArgumentValidator.rejection(callId, definition.name, arguments, definition.inputSchema, errors, readRules, ciRejections, searchValidationOwner)
             }
         }
-        if (operation == "github_read") runnerTempRejection(callId, arguments)?.let { return it }
         if (operation == "github_write") {
             val paths = mutableSetOf<String>()
             val invalid = (arguments["files"] as? JsonArray).orEmpty().mapIndexedNotNull { index, raw ->

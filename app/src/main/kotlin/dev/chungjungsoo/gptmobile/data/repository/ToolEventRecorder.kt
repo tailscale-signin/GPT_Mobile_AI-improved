@@ -96,7 +96,14 @@ class ToolEventRecorder @Inject constructor(
             return false
         }
         val receipt = result.executionReceipt ?: return false
-        return receipt["reason_code"] == JsonPrimitive(GitHubOperationTool.RUNNER_TEMP_PATH) &&
+        val trace = receipt["tool_trace"] as? JsonObject ?: return false
+        return trace["schema"] == JsonPrimitive("github.trace.v1") &&
+            trace["call_id"] == JsonPrimitive(event.callId) &&
+            trace["tool"] == JsonPrimitive("github_read") &&
+            trace["dispatched"] == JsonPrimitive(false) &&
+            trace["remote_read_requests"] == JsonPrimitive(0) &&
+            trace["error_code"] == JsonPrimitive(GitHubOperationTool.RUNNER_TEMP_PATH) &&
+            receipt["reason_code"] == JsonPrimitive(GitHubOperationTool.RUNNER_TEMP_PATH) &&
             receipt["phase"] == JsonPrimitive("PREFLIGHT_REJECTED") &&
             receipt["requires_reconciliation"] == JsonPrimitive(false) &&
             receipt["remote_acceptance"] !in setOf(JsonPrimitive("YES"), JsonPrimitive("UNKNOWN"))

@@ -6,6 +6,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AgentToolBinding
 import dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
+import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
+import dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope
 import dev.chungjungsoo.gptmobile.data.security.EndpointSecrets
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.nio.charset.StandardCharsets
@@ -37,13 +39,19 @@ class ToolConnectionRepository internal constructor(
 
     suspend fun getConnection(connectionUid: String): ToolConnection? = listConnections().firstOrNull { it.connectionUid == connectionUid }
 
-    /** Only expose a classification to approval code. The vault copy never leaves this method. */
-    internal suspend fun gitHubWriteRisk(connection: ToolConnection): dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk {
-        val bytes = connection.secretRef?.let { secretVault.read(it) }
-            ?: return dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk.UNCONFIRMED
+    internal suspend fun gitHubWriteRisk(connection: ToolConnection): GitHubCredentialScope.Risk =
+        inspectGitHubCredential(connection, GitHubCredentialScope::risk) ?: GitHubCredentialScope.Risk.UNCONFIRMED
+
+    internal suspend fun gitHubWriteBlock(connection: ToolConnection): GitHubCredentialScope.WriteBlock? {
+        val reason = inspectGitHubCredential(connection, GitHubCredentialScope::blockReason) ?: return null
+        return GitHubCredentialScope.WriteBlock(GitHubApiOrigins.fromEndpoint(connection.endpointUrl).authorization, reason)
+    }
+
+    /** Expose only a classification or a fixed permission description. Never return the vault copy. */
+    private suspend fun <T> inspectGitHubCredential(connection: ToolConnection, inspect: (String, ByteArray) -> T): T? {
+        val bytes = connection.secretRef?.let { secretVault.read(it) } ?: return null
         return try {
-            val host = dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(connection.endpointUrl).hostIdentity
-            dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.risk(host, bytes)
+            inspect(GitHubApiOrigins.fromEndpoint(connection.endpointUrl).hostIdentity, bytes)
         } finally {
             bytes.fill(0)
         }

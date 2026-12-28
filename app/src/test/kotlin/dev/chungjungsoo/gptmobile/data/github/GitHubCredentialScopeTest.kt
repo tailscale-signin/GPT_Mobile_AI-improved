@@ -43,6 +43,19 @@ class GitHubCredentialScopeTest {
         assertThrows(IllegalStateException::class.java) { GitHubCredentialScope.requireWritable(host, credential) }
     }
 
+    @Test fun pauseReasonUsesOnlyKnownRightsForThisHostAndSignIn() {
+        val host = "notice-${java.util.UUID.randomUUID()}.invalid"
+        val credential = "synthetic-message"
+        val bytes = credential.toByteArray()
+        GitHubCredentialScope.observe(host, credential, "admin:org, untrusted text, repo")
+        assertEquals("This sign-in can manage organizations and their members.", GitHubCredentialScope.blockReason(host, bytes))
+        GitHubCredentialScope.observe(host, credential, "DELETE_REPO, delete_repo")
+        GitHubCredentialScope.observe(host, credential, null)
+        assertEquals("This sign-in can delete repositories and manage organizations and their members.", GitHubCredentialScope.blockReason(host.uppercase(), bytes))
+        assertEquals(null, GitHubCredentialScope.blockReason(host, "replacement".toByteArray()))
+        assertEquals(null, GitHubCredentialScope.blockReason("other.invalid", bytes))
+    }
+
     @Test fun classicTokensNeedConfirmationAndOtherFormatsNeverConferAGrant() {
         assertEquals(GitHubCredentialScope.Risk.CLASSIC, GitHubCredentialScope.risk("example.invalid", "ghp_example".toByteArray()))
         assertEquals(GitHubCredentialScope.Risk.UNCONFIRMED, GitHubCredentialScope.risk("example.invalid", "github_pat_example".toByteArray()))

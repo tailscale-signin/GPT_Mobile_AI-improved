@@ -110,6 +110,22 @@ class GitHubAnswerPresentationTest {
         assertEquals(observed, GitHubAnswerPresentation.render(task, "All tests passed. I pushed the changes.", observed))
     }
 
+    @Test fun aProgressLineAndProposedFixCannotEraseTheCiDiagnosis() {
+        val cause = "The preflight check rejected a replacement model archive."
+        val repair = "This issue could be fixed by pinning the original archive."
+        val draft = "<progress_update>Checking CI</progress_update>\n$cause\n$repair\n[Compare the release sizes](https://example.org/release)"
+        val text = GitHubAnswerPresentation.render("Diagnose CI", draft, "# CI investigation\n\nRecorded failure")
+        assertTrue(text, text.contains(cause))
+        assertTrue(text, text.contains(repair))
+        assertTrue(text, text.contains("Compare the release sizes"))
+        assertTrue(text, text.contains("Recorded failure"))
+        assertFalse(text.contains("Checking CI"))
+        assertFalse(text.contains("example.org"))
+        for (prefix in listOf("<progress_update>unfinished", "<progress_update><think>incomplete</progress_update>", "<analysis>private</analysis>")) {
+            assertEquals("", GitHubAnswerPresentation.unverifiedDraft("", "$prefix\n$cause"))
+        }
+    }
+
     @Test fun unverifiedDraftRequiresUsableReceiptsAndHasABoundedPreview() {
         val receipt = receipt()
         assertFalse(GitHubAnswerPresentation.canShowDraft(emptyList()))

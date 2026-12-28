@@ -638,6 +638,51 @@ class GitHubOperationToolTest {
         assertEquals(corrected["ranges"], backend.calls.single()["ranges"])
     }
 
+    @Test fun budgetedReadsRecognizeAbsoluteAndVariableRunnerPathsBeforeRelativePathRejection() = runBlocking {
+        val backend = Backend()
+        val read = GitHubOperationTool("github_read", backend, "runner-paths", "github_read__selected")
+        val roots = listOf(
+            "\$RUNNER_TEMP", "\${RUNNER_TEMP}", "\${{ runner.temp }}", "\${{env.RUNNER_TEMP}}",
+            "/home/runner/work/_temp", "/Users/runner/work/_temp", "/__w/_temp", "D:\\a\\_temp"
+        )
+        val bound = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 16)).bind(read)
+        val source = args("""{"path":"scripts/check.py","start_line":2,"max_lines":12}""")
+        for ((index, root) in roots.withIndex()) {
+            val temporary = buildJsonObject {
+                put("path", if ('\\' in root) "$root\\step\\inputs.json" else "$root/step/inputs.json")
+                put("start_line", 1)
+                put("max_lines", 25)
+            }
+            val request = args("""{"commit_sha":"$sha","ranges":[$temporary,$source]}""")
+            val refused = bound.execute("mixed-$index", request)
+            assertEquals(root, "GITHUB_RUNNER_TEMP_PATH", refused.errorCode)
+            assertFalse(refused.dispatched)
+            val payload = (refused.retainedContent ?: refused.content) as ToolResultContent.Json
+            val corrected = payload.value.jsonObject.getValue("correction_call").jsonObject.getValue("arguments").jsonObject
+            assertEquals(JsonArray(listOf(source)), corrected["ranges"])
+            assertEquals(request["commit_sha"], corrected["commit_sha"])
+        }
+        assertTrue(backend.calls.isEmpty())
+    }
+
+    @Test fun unrelatedValidationErrorsStillSurfaceWhenTheBatchIncludesRunnerFiles() = runBlocking {
+        val backend = Backend()
+        val read = GitHubOperationTool("github_read", backend, "runner-errors", "github_read__selected")
+        val runner = "/home/runner/work/_temp/step/inputs.json"
+        for ((index, raw) in listOf(
+            """{"ranges":[{"path":"$runner"},{"path":"../src/private.kt"}]}""",
+            """{"ranges":[{"path":"$runner","start_line":25,"end_line":4}]}""",
+            """{"ranges":[{"path":"$runner","unknown":true}]}""",
+            """{"ranges":[{"path":"RUNNER_TEMP/../src/file.kt"}]}""",
+            """{"commit_sha":"${"0".repeat(40)}","ranges":[{"path":"$runner"}]}"""
+        ).withIndex()) {
+            val invalid = read.execute("malformed-$index", args(raw))
+            assertEquals(raw, "INVALID_ARGUMENTS", invalid.errorCode)
+            assertFalse(invalid.dispatched)
+        }
+        assertTrue(backend.calls.isEmpty())
+    }
+
     @Test fun nativeAndRestoredBatchReadsNormalizeBeforeDispatchAndKeepCallId() = runBlocking {
         val observed = mutableListOf<Pair<String, JsonObject>>()
         val backend = object : AgentTool {

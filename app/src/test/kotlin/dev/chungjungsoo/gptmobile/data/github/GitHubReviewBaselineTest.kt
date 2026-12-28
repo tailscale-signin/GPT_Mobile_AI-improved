@@ -342,15 +342,42 @@ class GitHubReviewBaselineTest {
         assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
         assertTrue(GitHubReviewComparison.CORE_INSTRUCTION.contains(GitHubReviewComparison.PRESET_PARENT))
         assertTrue(GitHubExecutionContinuation.prompt(preset, "Continue", observed, null).contains(note))
+        val compactBudget = GitHubContinuationBudget(4096, 512, "Review", emptyList(), 4096)
+        val compact = GitHubExecutionContinuation.prompt(preset, "Continue", observed, null, budget = compactBudget)
+        assertTrue(compact.contains("Retained receipts:"))
+        assertTrue(compact.contains(note))
         assertEquals("", GitHubReviewComparison.presetScope(review, observed))
         assertEquals("", GitHubReviewComparison.presetScope("$preset\nBaseline: release/stable", observed))
         assertEquals("", GitHubReviewComparison.presetScope(preset, observed - "commit"))
         for (invalid in listOf(
             JsonObject(commit + ("trusted" to JsonPrimitive(false))),
             JsonObject(commit + ("tool" to JsonPrimitive("github_context__other"))),
+            JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[{"sha":"${"0".repeat(40)}"}]}"""))),
+            JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[{"sha":"$head"}]}"""))),
             JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[]}""")))
         )) {
             assertEquals("", GitHubReviewComparison.presetScope(preset, observed + ("commit" to invalid)))
+        }
+    }
+
+    @Test fun quotedPresetAndDefaultHeadBaselineCannotStartAnImplicitComparison() {
+        val marker = "[github-workflow-preset:review_branch]"
+        val observed = mapOf(
+            "status" to context(),
+            "commit" to receipt("github_context", json("""{"action":"commit","ref":"main"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"}]}"""))
+        )
+        for (task in listOf(
+            "$review\nLog entry: `$marker`",
+            "$review\n> $marker",
+            "$review\nBaseline: $head",
+            "$review\nBaseline: main"
+        )) {
+            val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, observed))
+            assertEquals(task, JsonPrimitive("BASELINE_REQUIRED"), plan.checkpoint["state"])
+            assertEquals(task, JsonPrimitive(true), plan.checkpoint["user_input_required"])
+            assertEquals(task, "REVIEW_INPUT_REQUIRED", GitHubReviewComparison.blockedFailure(plan).errorCode)
+            assertNull(plan.nextCall)
+            assertEquals("", GitHubReviewComparison.presetScope(task, observed))
         }
     }
 

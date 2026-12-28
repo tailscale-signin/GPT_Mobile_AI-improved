@@ -412,7 +412,7 @@ private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, re
         results = null
     }
 
-    LifecycleStartEffect(owner) {
+    LifecycleStartEffect(uid, revision, lifecycleOwner = owner) {
         onStopOrDispose { lock() }
     }
 

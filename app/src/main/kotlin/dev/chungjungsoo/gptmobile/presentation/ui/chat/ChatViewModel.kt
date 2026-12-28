@@ -1870,13 +1870,16 @@ class ChatViewModel @Inject constructor(
         val draft = question.text.toString()
         if (!mentionsMissingGitHubAttachment(draft)) return null
         val current = captureSendSelection()
-        return GitHubAttachmentReminder(draft) {
-            if (current()) {
-                requestComposerSend(voice)
-            } else {
-                _attachmentNotice.value = "Your draft or chat settings changed. Review and send again."
-            }
+        fun stillCurrent(): Boolean {
+            if (current()) return true
+            _attachmentNotice.value = "Your draft or chat settings changed. Review and try again."
+            return false
         }
+        return GitHubAttachmentReminder(
+            draft = draft,
+            attach = { uri -> if (stillCurrent()) importChatFile(uri) },
+            sendWithoutFile = { if (stillCurrent()) requestComposerSend(voice) }
+        )
     }
 
     /** Typed sends (including the IME and accessibility actions) all enter here after permissions. */
@@ -6390,13 +6393,12 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    internal fun gitHubWriteBlockOrigin(connectionUid: String) = GitHubCredentialScope.changes.map {
+    internal fun gitHubWriteBlock(connectionUid: String) = GitHubCredentialScope.changes.map {
         withContext(Dispatchers.IO) {
             try {
                 val connection = toolConnectionRepository.getConnection(connectionUid)
                 if (connection?.type != ToolConnectionType.GITHUB) return@withContext null
-                if (toolConnectionRepository.gitHubWriteRisk(connection) != GitHubCredentialScope.Risk.EXCESSIVE) return@withContext null
-                dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(connection.endpointUrl).authorization
+                toolConnectionRepository.gitHubWriteBlock(connection)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

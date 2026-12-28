@@ -1756,15 +1756,30 @@ private fun ChatScreenContent(
                                 .testTag("github_action_notifications")
                         ) {
                             missingAttachment?.let { reminder ->
-                                GitHubMissingAttachmentNotice(
-                                    onKeep = { missingAttachment = null },
-                                    onSend = {
-                                        if (missingAttachment === reminder) {
+                                key(reminder) {
+                                    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                                        if (uri != null && missingAttachment === reminder) {
                                             missingAttachment = null
-                                            reminder.sendWithoutFile()
+                                            reminder.attach(uri)
                                         }
                                     }
-                                )
+                                    GitHubMissingAttachmentNotice(
+                                        onAttach = {
+                                            try {
+                                                picker.launch("*/*")
+                                            } catch (_: android.content.ActivityNotFoundException) {
+                                                Toast.makeText(context, "No file picker available. Paste the relevant lines instead.", Toast.LENGTH_LONG).show()
+                                            }
+                                        },
+                                        onKeep = { missingAttachment = null },
+                                        onSend = {
+                                            if (missingAttachment === reminder) {
+                                                missingAttachment = null
+                                                reminder.sendWithoutFile()
+                                            }
+                                        }
+                                    )
+                                }
                             }
                             chatToolConfig.github?.let { workspace ->
                                 key(workspace.connectionUid) {

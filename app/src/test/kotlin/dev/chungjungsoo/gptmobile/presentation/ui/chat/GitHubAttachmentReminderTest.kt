@@ -13,7 +13,12 @@ class GitHubAttachmentReminderTest {
             "Check the uploaded ZIP",
             "Open this file",
             "Look at this screenshot",
-            "I attached my crash report"
+            "I attached my crash report",
+            "Analyze this log:",
+            "Analyze this log\nFind the root cause.",
+            "Check this crash report.\nWhat failed?",
+            "See the logs attached",
+            "The ZIP is attached"
         ).forEach { assertTrue(it, mentionsMissingGitHubAttachment(it)) }
     }
 
@@ -28,7 +33,12 @@ class GitHubAttachmentReminderTest {
             "Check this log https://example.org/job",
             "Check this log from the previous message",
             "Open the latest PR and look for the error",
-            "Fix logging for attached devices"
+            "Fix logging for attached devices",
+            "Check this log\nHTTP 504",
+            "Analyze this log\nIllegalStateException",
+            "Inspect this log\n12:03:15 WARN retrying",
+            "Check the ZIP I attached earlier",
+            "Review the attached log in the previous message"
         ).forEach { assertFalse(it, mentionsMissingGitHubAttachment(it)) }
     }
 }

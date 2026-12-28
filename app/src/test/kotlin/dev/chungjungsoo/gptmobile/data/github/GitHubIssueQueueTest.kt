@@ -180,6 +180,16 @@ class GitHubIssueQueueTest {
     }
 
     @Test
+    fun standaloneAndPassiveSuccessClaimsCannotContradictTheReadOnlyCheckpoint() {
+        val observation = "The issue could be resolved by restoring the missing base revision."
+        val outcomes = listOf("Done.", "Merged PR #4336.", "Closed #4337.", "#4338 is resolved.", "CI is green.", "We have resolved every issue.", "I `pushed` the fix.")
+        val response = queue(receipt(4315)).stopped(outcomes.joinToString("\n") + "\n$observation")
+        assertTrue(response, response.contains("**Incomplete**"))
+        assertTrue(response, response.contains(observation))
+        outcomes.forEach { claim -> assertFalse(response, response.contains(claim)) }
+    }
+
+    @Test
     fun explicitLatestBranchAndPolicySurviveWorkspaceHeader() {
         val task = "GitHub workspace: owner/repo\nBranch: main\n\nExamine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved. Base it off the latest PR branch if available. All new changes and implementations need to be on the latest branch if available."
         assertTrue(GitHubIssueIntent.latestIssueBranch(task))

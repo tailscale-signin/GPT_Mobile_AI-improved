@@ -629,9 +629,7 @@ internal object GitHubExecutionContinuation {
         if ((progress["next_by_issue"] as? JsonObject)?.get(issue.toString()) != JsonPrimitive("DIAGNOSIS")) return null
         val group = work.groups.singleOrNull { it["issue_number"] == JsonPrimitive(issue) } ?: return null
         val prior = receipts.filterValues { (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_search" }
-        if (prior.isNotEmpty()) {
-            return pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)
-        }
+        pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
 
         // Leave a separate slot for the matching source lines, after the runner's proof reserve.
         if (slots < 2) return null
@@ -639,12 +637,45 @@ internal object GitHubExecutionContinuation {
         val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return null
         val code = IssueReportCodes.known(signal) ?: return null
         val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
-        val arguments = buildJsonObject {
-            put("owner", target[0])
-            put("repo", target[1])
-            put("commit_sha", currentHeadSha)
-            put("mode", "literal")
-            put("query", code)
+        val key = GitHubEvidenceBook.digest("$binding|$repository|$currentHeadSha|$code").take(24)
+        val callPrefix = "issue-source-$key"
+        val attempts = prior.filterValues { row ->
+            row["tool"] == JsonPrimitive(search.name) &&
+                (row["arguments"] as? JsonObject)?.get("query") == JsonPrimitive(code)
+        }
+        // A different search must not suppress this lookup. Once this query has run,
+        // only advance its exact native cursor, never start again at the first page.
+        val arguments = if (attempts.isEmpty()) {
+            buildJsonObject {
+                put("owner", target[0])
+                put("repo", target[1])
+                put("commit_sha", currentHeadSha)
+                put("mode", "literal")
+                put("query", code)
+            }
+        } else {
+            if (attempts.size >= 8) return null
+            val page = GitHubSearchFrontier.pending(attempts, binding, repository, currentHeadSha).singleOrNull() ?: return null
+            val next = page["arguments"] as? JsonObject ?: return null
+            if (page["tool"] != JsonPrimitive(search.name) ||
+                next["query"] != JsonPrimitive(code) ||
+                next["mode"] !in setOf(null, JsonPrimitive("literal")) ||
+                next["commit_sha"] != JsonPrimitive(currentHeadSha) ||
+                !target[0].equals((next["owner"] as? JsonPrimitive)?.content, true) ||
+                !target[1].equals((next["repo"] as? JsonPrimitive)?.content, true)
+            ) {
+                return null
+            }
+            val emptyPage = attempts.values.any { row ->
+                val frontier = (row["execution"] as? JsonObject)?.get("search_frontier") as? JsonObject ?: return@any false
+                frontier["continuation_call"] == page && frontier["returned"] == JsonPrimitive(0)
+            }
+            val repeated = attempts.values.any { row ->
+                val args = row["arguments"] as? JsonObject ?: return@any false
+                args["search_id"] == next["search_id"] && args["index_cursor"] == next["index_cursor"]
+            }
+            if (!emptyPage || repeated) return null
+            next
         }
         if (!GitHubOperationTool.immutableRead(search.name, arguments) ||
             !GitHubAuthorizationBoundary.isReplayableRead(search.name, arguments) ||
@@ -652,8 +683,9 @@ internal object GitHubExecutionContinuation {
         ) {
             return null
         }
-        val key = GitHubEvidenceBook.digest("$binding|$repository|$currentHeadSha|$code").take(24)
-        return ProviderEvent.ToolCall("issue-source-$key", search.name, arguments)
+        val callId = arguments["index_cursor"]?.let { "$callPrefix-$it" } ?: callPrefix
+        if (receipts.values.any { it["call_id"] == JsonPrimitive(callId) }) return null
+        return ProviderEvent.ToolCall(callId, search.name, arguments)
     }
 
     private val debugIssueTitle = Regex("""\[Debug\] [A-Za-z0-9_.-]{1,48} · ([A-Z][A-Z0-9_]{3,95}) · [A-Za-z0-9_.-]{1,64}""")

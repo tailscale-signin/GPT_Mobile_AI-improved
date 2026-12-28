@@ -47,6 +47,7 @@ internal object FreePhotoPlan {
     private val namedPhotos = Regex("""(\p{Lu}[\p{L}\p{M}’'-]*(?: \p{Lu}[\p{L}\p{M}’'-]*){1,5}) (?iu:photos|photographs|pictures|pics)""")
     private val shorthand = Regex("""(?iu)(.+?) (?:photos|photographs|pictures|pics|images)""")
     private val technicalImage = Regex("""(?iu)\b(?:docker|container|oci|podman|kubernetes|disk|iso|vm|virtual machine|boot|firmware|system|base|duplicate|broken|unused) images?\b""")
+
     // "Fetch images from a URL in Python" is a programming task. Match the operation
     // context so subjects such as "photos of a python" still reach the gallery.
     private val technicalTask = Regex(

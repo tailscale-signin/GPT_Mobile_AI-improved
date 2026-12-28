@@ -149,8 +149,15 @@ internal object GitHubAnswerPresentation {
 
     private const val DRAFT_LIMIT = 32_768
     private val internalMarkup = Regex("""(?i)</?(?:think(?:ing)?|reasoning|analysis|progress_update|tool_?(?:call|result)s?|function_call|system|assistant)\b|<\|(?:im_start|im_end|channel|start|end)\|>""")
-    private val outcomeClaim = Regex("""(?i)\b(?:(?:i|we)(?:['’]ve| have)?\s+(?:successfully\s+)?(?:merged|pushed|committed|published|closed|fixed|implemented|deployed|tested|ran|wrote|updated)|(?:issues?|pull requests?|PRs?|tests?|checks?|builds?|work|changes?|fixes?|tasks?|everything)\b[^.!?\n]{0,40}\b(?:done|completed|passed|succeeded|fixed|closed|merged|pushed|published|green))\b""")
-    private val link = Regex("""!?\[[^\]\n]{0,256}]\([^\s)]*\)|(?:https?://|www\.)\S+""", RegexOption.IGNORE_CASE)
+    private val outcomeClaim = Regex(
+        """(?i)\b(?:(?:i|we)(?:['’]ve| have)?\s+(?:successfully\s+)?(?:merged|pushed|committed|published|closed|fixed|resolved|implemented|deployed|tested|ran|wrote|updated)|(?:issues?|pull requests?|PRs?|CI|pipelines?|tests?|checks?|builds?|work|changes?|fixes?|tasks?|everything)\b[^.!?\n]{0,40}\b(?:done|complete|completed|passed|succeeded|fixed|resolved|closed|merged|pushed|published|green))\b"""
+    )
+    private val standaloneOutcome = Regex(
+        """(?i)^[\s*#>•\-✓✅]*(?:\d+[.)]\s+)?(?:(?:done|complete|completed|finished|all done|all fixed|all clear|ready to merge)\b|(?:successfully\s+)?(?:merged|closed|resolved|committed|pushed|published|deployed|implemented|fixed)\b(?:[.!,:]|\s+(?:PR|pull request|issue|#\d+|all|the|to|in)\b|$)|\d+\s+(?:(?:is|was|has been|now)\s+){0,2}(?:closed|resolved|fixed|merged)\b)"""
+    )
+    private val proposedRepair = Regex("""(?i)\b(?:can|could|may|might|should|must|would|needs? to)\s+be\s+(?:fixed|resolved|repaired)\b""")
+    private val openingProgress = Regex("""(?i)^<progress_update>[^<]*</progress_update>\s*""")
+    private val link = Regex("""!?\[([^\]\n]{0,256})]\([^\s)]*\)|(?:https?://|www\.)\S+""", RegexOption.IGNORE_CASE)
     private val credentialAssignment = Regex(
         """(?i)\b(?:authorization|proxy-authorization|password|passwd|secret|(?:access|refresh|session|auth|id)[_-]?token|token|api[_-]?key|client[_-]?secret|cookie|set-cookie)\b["']?\s*[:=]"""
     )
@@ -164,15 +171,22 @@ internal object GitHubAnswerPresentation {
     /** Only finished answer prose is eligible. It is never fed back into claim extraction or acceptance. */
     fun unverifiedDraft(task: String, draft: String, excluded: Set<String> = emptySet()): String {
         val bounded = draft.take(DRAFT_LIMIT).dropLastWhile { it.isHighSurrogate() }
-        val text = GitHubAssistantPresentation.candidate(bounded, task).trim()
+        // A provider can join its public progress block and final answer with a single newline.
+        val text = GitHubAssistantPresentation.candidate(bounded, task).trim().replaceFirst(openingProgress, "")
         if (text.isBlank() || internalMarkup.containsMatchIn(text) || text.startsWith('{') || text.startsWith("[{")) return ""
         // Force free-text redaction even if the first paragraph happens to look like embedded JSON.
         val clean = (redactChatDebugData(JsonPrimitive("Draft\n$text")) as JsonPrimitive).content.substringAfter('\n')
         val paragraphs = clean.lineSequence().filterNot { credentialAssignment.containsMatchIn(it) }.map { line ->
-            val plain = line.replace(link, "").replace("**", "").trim()
+            // Keep descriptive repair text inside Markdown links without activating any target.
+            val plain = line.replace(link) { match ->
+                val label = match.groupValues[1].trim()
+                label.takeIf { it.length >= 12 && !link.containsMatchIn(it) }.orEmpty()
+            }.replace("**", "").trim()
             plain.split(sentenceBreak).filterNot { sentence ->
+                val normalized = sentence.replace("`", "").replace("__", "").replace(proposedRepair, "needs repair")
                 sentence.lowercase().replace('’', '\'') in excluded ||
-                    outcomeClaim.containsMatchIn(sentence) ||
+                    standaloneOutcome.containsMatchIn(normalized) ||
+                    outcomeClaim.containsMatchIn(normalized) ||
                     runtimeClaim(sentence) &&
                     !repositoryRuntimeDiscussion(sentence)
             }.joinToString(" ")

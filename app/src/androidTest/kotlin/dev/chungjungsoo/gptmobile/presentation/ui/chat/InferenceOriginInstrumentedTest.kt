@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
@@ -50,13 +52,13 @@ class InferenceOriginInstrumentedTest {
         val control = compose.onNodeWithTag("gateway_local_inference")
         control.assertDoesNotExist()
         compose.onNodeWithText("Privacy").performClick()
-        control.assertIsOff().performClick()
+        control.performScrollTo().assertIsDisplayed().assertIsOff().performClick()
         control.assertIsOn()
         compose.onNodeWithText("Tools").performClick()
         control.assertDoesNotExist()
         compose.runOnIdle { busy.value = true }
         compose.onNodeWithText("Privacy").performClick()
-        control.assertIsOn().assertIsNotEnabled()
+        control.performScrollTo().assertIsDisplayed().assertIsOn().assertIsNotEnabled()
     }
 
     @Test fun turningDebugOffRemovesPreparationDetailsAndSpacingWithoutRestartingTheRun() {

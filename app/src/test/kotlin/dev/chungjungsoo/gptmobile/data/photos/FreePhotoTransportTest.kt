@@ -12,6 +12,9 @@ import io.ktor.utils.io.ByteReadChannel
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
@@ -79,14 +82,65 @@ class FreePhotoTransportTest {
         val starts = mutableListOf<Long>()
         val gate = PhotoRequestGate(3_100L, { now }, { now += it })
         repeat(3) {
-            val delivered = gate.run {
+            val delivered = gate.run({ true }, { true }) {
                 starts.add(now)
                 now += if (it == 0) 1_000L else 4_000L
                 false
             }
-            assertFalse(delivered)
+            assertEquals(false, delivered)
         }
         assertEquals(listOf(5L, 3_105L, 7_105L), starts)
+    }
+
+    @Test
+    fun refusedRequestsSkipTheQueueAndRecheckWhenThePreviousExchangeFinishes() = runBlocking {
+        var refused = false
+        val finish = CompletableDeferred<Unit>()
+        val gate = PhotoRequestGate(250L, { 0L }, { error("A refused thumbnail must not wait") })
+        val first = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.run({ true }, { true }) {
+                finish.await()
+                refused = true
+            }
+        }
+        val skipped = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.run({ false }, { error("Unavailable") }) { "unexpected" }
+        }
+        assertTrue(skipped.isCompleted)
+        assertNull(skipped.await())
+        val queued = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.run({ !refused }, { error("Refused while queued") }) { "unexpected" }
+        }
+        assertFalse(queued.isCompleted)
+        finish.complete(Unit)
+        first.await()
+        assertNull(queued.await())
+        repeat(4) { assertNull(gate.run({ !refused }, { true }) { "unexpected" }) }
+    }
+
+    @Test
+    fun cooldownBudgetAndRevocationSkipWithoutReservingTheNextStart() = runBlocking {
+        var now = 0L
+        val gate = PhotoRequestGate(3_100L, { now }, { now += it })
+        val first = gate.run({ true }, {
+            now += 200L
+            true
+        }) { now }
+        assertEquals(200L, first)
+        assertNull(gate.run({ false }, { true }) { now })
+        assertNull(gate.run({ true }, { false }) { now })
+        assertEquals(200L, now)
+        // Access is revoked during the wait. The next allowed request can still use this slot.
+        assertNull(gate.run({ true }, { now < 3_300L }) { now })
+        assertEquals(3_300L, gate.run({ true }, { true }) { now })
+        // A different host can consume the final bytes while this authorization is suspended.
+        var available = true
+        val exhausted = gate.run({ available }, {
+            if (now == 6_400L) available = false
+            true
+        }) { now }
+        assertNull(exhausted)
+        assertEquals(6_400L, gate.run({ true }, { true }) { now })
     }
 
     @Test

@@ -72,7 +72,13 @@ internal object FreePhotoPlan {
     /** A reviewed public query is a boundary. Never add subjects, split it or fall back to the prompt. */
     fun approved(query: String): List<PhotoTopic> = if (isPublicSubject(query)) listOf(PhotoTopic(query, query)) else emptyList()
 
-    fun topics(prompt: String, effort: IntelligenceEffort, explicit: Boolean = false, conserve: Boolean = false): List<PhotoTopic> {
+    fun topics(
+        prompt: String,
+        effort: IntelligenceEffort,
+        explicit: Boolean = false,
+        conserve: Boolean = false,
+        reviewedQuery: String? = null
+    ): List<PhotoTopic> {
         if (prompt.length !in 1..240 || prompt.any(Char::isISOControl)) return emptyList()
         val input = prompt.trim().trimEnd('?', '.', '!').replace(spaces, " ").replace(trailing, "")
         if (unrelated.containsMatchIn(input)) return emptyList()
@@ -80,10 +86,13 @@ internal object FreePhotoPlan {
         val source = phrase?.let { sources[it.groupValues[1].lowercase(Locale.ROOT)] ?: return emptyList() }
         val text = if (phrase == null) input else input.removeRange(phrase.range)
         if (source != null && sourcePhrases.any { it.containsMatchIn(text) }) return emptyList()
+        // The reviewed keywords replace even a private subject. Only local source and count choices carry over.
+        val onePhoto = single.containsMatchIn(text)
+        if (reviewedQuery != null) return approved(reviewedQuery).map { it.copy(single = onePhoto, source = source) }
         val match = request.matchEntire(text) ?: command.matchEntire(text) ?: translated.matchEntire(text) ?: suffix.matchEntire(text)
         val value = match?.groupValues?.get(1) ?: text.takeIf { explicit } ?: return emptyList()
         if (!isPublicSubject(value) || instruction.containsMatchIn(value)) return emptyList()
-        if (single.containsMatchIn(text)) return listOf(PhotoTopic(value, value, single = true, source = source))
+        if (onePhoto) return listOf(PhotoTopic(value, value, single = true, source = source))
 
         val rows = when (effort) {
             IntelligenceEffort.INSTANT -> 1

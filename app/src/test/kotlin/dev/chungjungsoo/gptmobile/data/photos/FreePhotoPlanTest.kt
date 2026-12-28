@@ -94,6 +94,32 @@ class FreePhotoPlanTest {
     }
 
     @Test
+    fun keywordReviewPreservesSourceAndCountWithoutUsingTheOriginalSubject() {
+        val query = "Paris and São Miguel"
+        for (source in FreePhotoSource.entries) {
+            val prompt = "Search ${source.label} for one photo of my trip"
+            assertTrue(FreePhotoPlan.topics(prompt, ultra, explicit = true).isEmpty())
+            val planned = FreePhotoPlan.topics(prompt, ultra, explicit = true, reviewedQuery = query)
+            assertEquals(listOf(PhotoTopic(query, query, single = true, source = source)), planned)
+        }
+        assertEquals(
+            listOf(PhotoTopic("France", "France", single = true, source = FreePhotoSource.NASA)),
+            FreePhotoPlan.topics("Show me one photo of Mars from NASA", ultra, reviewedQuery = "France")
+        )
+        val literal = "NASA photos of Canada"
+        assertEquals(listOf(PhotoTopic(literal, literal)), FreePhotoPlan.topics(tour, ultra, reviewedQuery = literal))
+    }
+
+    @Test
+    fun keywordReviewCannotWidenConflictingSourcesOrFallBackToTheOriginalPrompt() {
+        val conflicting = "NASA photos of Earth from Openverse"
+        assertTrue(FreePhotoPlan.topics(conflicting, ultra, explicit = true, reviewedQuery = "Mars").isEmpty())
+        for (query in listOf("", "my home", "Paris\nprivate notes", "https://example.org")) {
+            assertTrue(FreePhotoPlan.topics(tour, ultra, explicit = true, reviewedQuery = query).isEmpty())
+        }
+    }
+
+    @Test
     fun unrelatedConversationDoesNotTriggerPhotoTraffic() {
         for (prompt in listOf("France", "Explain pictures of flowers", "Who took the photos of the moon?", "How do I search for photos?", "Show me France", "Show me photos", "Show pictures", "Do you like sunset photos?", "Tell me about tourist photos", "Images of", "Analyze these photos", "I like pictures of France")) {
             assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra).isEmpty())

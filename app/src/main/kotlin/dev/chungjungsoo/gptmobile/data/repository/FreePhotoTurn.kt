@@ -104,11 +104,7 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         return stop(denied)
     }
     if (!rules.acceptsDate(null)) return stop("These photo sources lack reliable publication dates. Allow undated results to search them.")
-    val planned = FreePhotoPlan.topics(message.content, effort, explicit, rules.conserve)
-    val topics = rules.publicQuery?.let { query ->
-        // A reviewed query replaces the subject, never the explicit source restriction.
-        FreePhotoPlan.approved(query).map { it.copy(source = planned.firstOrNull()?.source) }
-    } ?: planned
+    val topics = FreePhotoPlan.topics(message.content, effort, explicit, rules.conserve, reviewedQuery = rules.publicQuery)
     if (topics.isEmpty()) return stop("Enter a short, public photo subject without private details or links.", "PHOTO_SUBJECT_REQUIRED")
 
     // Reuse the same native grant as web_search. Never execute a connected search tool.
@@ -154,7 +150,6 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
     fun remaining() = minOf(
         deadline.optionalMillis(),
         budget.remainingAcquisitionMillis(),
-        budget.timeoutMillis,
         turn[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE
     )
     val collector = FreePhotoSearch(
@@ -173,10 +168,13 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
         },
         search = { request ->
             val left = remaining()
-            val timeout = if (topics.size == 1 && topics[0].source == null && budget.usedSearches < callLimit) minOf(left, (left / 2).coerceAtLeast(1_000L)) else left
-            withTimeoutOrNull(timeout) { search(request) }
+            // A batch waits for all metadata before decoding previews. Keep a stalled subject
+            // from consuming the entire turn, even when the last search slot has been used.
+            val shared = topics.size > 1 || (topics.first().source == null && budget.usedSearches < callLimit)
+            val previewReserve = if (shared) left / 2 else minOf(left / 4, 1_500L)
+            withTimeoutOrNull(minOf(left - previewReserve, budget.timeoutMillis)) { search(request) }
         },
-        preview = { hit -> withTimeoutOrNull(remaining()) { preview(hit) } }
+        preview = { hit -> withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) { preview(hit) } }
     )
     val owner = OutputLineage(OutputOrigin.APPLICATION_REPORT)
     var rows = 0

@@ -17,9 +17,12 @@ import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,6 +129,41 @@ class FreePhotoDeliveryTest {
             assertFalse(answer.contains("http"))
             assertFalse(answer.contains("photographer"))
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun stalledSecondSubjectLeavesTimeForFirstSubjectsPreviews() = runTest {
+        val effort = IntelligenceEffort.FAST
+        val budget = AdaptiveWebSearch(
+            effort,
+            dispatches = 2,
+            pages = 0,
+            sources = 4,
+            timeoutMillis = 6_000,
+            nanoTime = { testScheduler.currentTime * 1_000_000L }
+        )
+        val topics = FreePhotoPlan.topics("Show me pictures of France", effort)
+        assertEquals(2, topics.size)
+        val events = flow<ApiState> {
+            val delivered = collectFreePhotoResults(
+                topics,
+                PluginExecutionSettings(),
+                budget.rules,
+                budget,
+                2,
+                permitted = { true },
+                search = { request ->
+                    if (request == FreePhotoSources.request(FreePhotoSource.OPENVERSE, topics[0].query)) results() else awaitCancellation()
+                },
+                preview = { it.copy(thumbnail = "", previewId = it.page) }
+            )
+            assertTrue(delivered)
+        }.toList().filterIsInstance<ApiState.Success>()
+        assertEquals(2, budget.usedSearches)
+        assertEquals(topics.first().title, events.mapNotNull { it.photoGroup }.single().title)
+        assertTrue(events.last().textChunk.contains("1 of 2 topics"))
+        assertTrue(testScheduler.currentTime in 1L until budget.acquisitionTimeoutMillis)
     }
 
     @Test

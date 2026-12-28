@@ -65,23 +65,26 @@ internal class FreePhotoTransport(
             host == "www.artic.edu" -> artworkImages
             else -> null
         }
-        return if (gate == null) {
-            exchange(request, image, host)
-        } else {
-            gate.run { exchange(request, image, host) }
+        if (gate != null) {
+            return gate.run({ available(host) }, permitted) { exchange(request, image, host) }
         }
+        currentCoroutineContext().ensureActive()
+        if (!available(host) || !permitted() || !available(host)) return null
+        currentCoroutineContext().ensureActive()
+        return exchange(request, image, host)
+    }
+
+    private fun available(host: String): Boolean {
+        if (host in refusedHosts) return false
+        if (rateLimited(host)) {
+            rateLimitEncountered = true
+            return false
+        }
+        return budget.available()
     }
 
     private suspend fun exchange(request: PhotoRequest, image: Boolean, host: String): ByteArray? {
-        if (host in refusedHosts) return null
-        if (rateLimited(host)) {
-            rateLimitEncountered = true
-            return null
-        }
-        if (!budget.available()) return null
         val limit = if (image) MAX_PREVIEW else MAX_METADATA
-        currentCoroutineContext().ensureActive()
-        if (!permitted()) return null
         return try {
             // Block-form execute streams the body and cancels unread bytes on early return.
             networkClient.searchClient().prepareRequest(request.url) {
@@ -177,12 +180,24 @@ internal class PhotoRequestGate(
     private val mutex = Mutex()
     private var nextStart: Long? = null
 
-    suspend fun <T> run(operation: suspend () -> T): T = mutex.withLock {
-        val remaining = (nextStart ?: clock()) - clock()
-        if (remaining > 0L) waitFor(remaining)
+    suspend fun <T> run(available: () -> Boolean, permitted: suspend () -> Boolean, operation: suspend () -> T): T? {
         currentCoroutineContext().ensureActive()
-        nextStart = clock() + intervalMillis
-        operation()
+        if (!available()) return null
+        return mutex.withLock {
+            // The preceding exchange can refuse the host or consume the last bytes while we queue.
+            if (!available()) return@withLock null
+            val earliest = nextStart
+            if (earliest != null && earliest > clock()) {
+                if (!permitted() || !available()) return@withLock null
+                val remaining = earliest - clock()
+                if (remaining > 0L) waitFor(remaining)
+            }
+            currentCoroutineContext().ensureActive()
+            if (!available() || !permitted() || !available()) return@withLock null
+            currentCoroutineContext().ensureActive()
+            nextStart = clock() + intervalMillis
+            operation()
+        }
     }
 }
 

@@ -270,11 +270,13 @@ private fun WebLimitNotice(options: WebSearchOptions, draft: String?, level: Int
     }
     if (options.photoMode == WebPhotoMode.PHOTOS) {
         val topics = remember(draft, options.query, level, conserving) {
-            if (options.query.isNotBlank()) {
-                dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan.approved(options.query)
-            } else {
-                dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan.topics(draft, level, explicit = true, conserve = conserving)
-            }
+            dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan.topics(
+                draft,
+                level,
+                explicit = true,
+                conserve = conserving,
+                reviewedQuery = options.query.takeIf { it.isNotBlank() }
+            )
         }
         val summary = when {
             limits.searches == 0 -> "This message excludes web searches."

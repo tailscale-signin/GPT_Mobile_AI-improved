@@ -1,19 +1,30 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import android.app.Application
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -36,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34, 36], qualifiers = "w390dp-h844dp-mdpi")
@@ -52,6 +64,48 @@ class StudioControlsTest {
     @After
     fun reset() {
         runBlocking { StudioPreferences.update(context) { StudioDefaults() } }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun behaviorStudiosMatchStandardRowsAndOpenOnlyEnabledEditors() {
+        var defaults by mutableStateOf(StudioDefaults())
+        var dark by mutableStateOf(false)
+        val opened = mutableListOf<StudioKind>()
+        compose.setContent {
+            val colors = if (dark) darkColorScheme(primary = Color(0xFFFFB74D)) else lightColorScheme(primary = Color(0xFF1565C0))
+            MaterialTheme(colorScheme = colors) {
+                SettingsTypographyScope {
+                    Column(Modifier.background(colors.surfaceContainerLow)) {
+                        StudioMenuDestinations(defaults) { opened.add(it) }
+                        SettingsDestination(Icons.Rounded.Image, "Image Studio", {}, Modifier.testTag("reference.image-studio"))
+                        SettingsDestination(Icons.Rounded.ViewInAr, "3D Studio", {}, Modifier.testTag("reference.3d-studio"))
+                    }
+                }
+            }
+        }
+
+        fun checkRows() {
+            for (kind in StudioKind.entries) {
+                val row = compose.onNodeWithTag("studio.defaults.${kind.entry.key}")
+                row.assertTextEquals(kind.entry.title)
+                val reference = compose.onNodeWithTag("reference.${kind.entry.key}").captureToImage().asAndroidBitmap()
+                assertTrue("${kind.entry.title} must match the Settings row", reference.sameAs(row.captureToImage().asAndroidBitmap()))
+            }
+        }
+
+        checkRows()
+        compose.runOnIdle { dark = true }
+        checkRows()
+        compose.onNodeWithTag("studio.defaults.image-studio").performClick()
+        compose.runOnIdle { defaults = defaults.copy(imageEnabled = false) }
+        compose.onNodeWithTag("studio.defaults.image-studio").assertDoesNotExist()
+        compose.onNodeWithTag("studio.defaults.3d-studio").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(StudioKind.IMAGE, StudioKind.MESH), opened)
+            defaults = defaults.copy(meshEnabled = false)
+        }
+        compose.onNodeWithTag("studio.defaults.3d-studio").assertDoesNotExist()
     }
 
     @Test

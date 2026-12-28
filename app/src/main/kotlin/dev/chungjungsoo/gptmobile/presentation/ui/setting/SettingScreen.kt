@@ -72,6 +72,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.backSlideFadeExit
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeEnter
 import dev.chungjungsoo.gptmobile.presentation.common.forwardSlideFadeExit
 import dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable
+import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -262,11 +263,13 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Behavior", "Tools, memory and recommended service options", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.Build, "Plugins & Tools", onNavigateToToolConnections)
-                                StudioDestinations(studios) { studioEditor = it }
+                                StudioMenuDestinations(studios) { studioEditor = it }
                                 if (assistOptions.enabled) {
-                                    SettingsDestination(Icons.Rounded.AutoAwesome, virtualAssistEntry.title) {
-                                        onSearchDestination(virtualAssistEntry.destination.name, virtualAssistEntry.focus)
-                                    }
+                                    SettingsDestination(
+                                        Icons.Rounded.AutoAwesome,
+                                        virtualAssistEntry.title,
+                                        onClick = { onSearchDestination(virtualAssistEntry.destination.name, virtualAssistEntry.focus) }
+                                    )
                                 }
                                 SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
                                 SettingsDestination(Icons.Rounded.Psychology, researchEntry.title, openResearch)
@@ -337,13 +340,28 @@ private fun SettingsCategory(title: String, detail: String, initiallyExpanded: B
 }
 
 @Composable
-private fun SettingsDestination(
+internal fun StudioMenuDestinations(defaults: StudioDefaults, onOpen: (StudioKind) -> Unit) {
+    for (kind in StudioKind.entries) {
+        if (kind.enabled(defaults)) {
+            SettingsDestination(
+                icon = kind.icon,
+                title = kind.entry.title,
+                onClick = { onOpen(kind) },
+                modifier = Modifier.testTag("studio.defaults.${kind.entry.key}")
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SettingsDestination(
     icon: ImageVector,
     title: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

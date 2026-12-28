@@ -754,7 +754,7 @@ private fun BatchReviewSheet(
             if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Jobs.")
             Text(
                 if (execution == BatchExecution.PRIVATE) {
-                    "Each request asks OpenRouter for zero data retention and denies provider data collection. Caching is off. To exclude Safety Retention endpoints, choose ZDR only in OpenRouter privacy settings. Results and retry history are encrypted on this device."
+                    "Each request asks OpenRouter for zero data retention and denies provider data collection. Caching is off. To exclude Safety Retention endpoints, choose ZDR only in OpenRouter privacy settings. Results and retry history stay encrypted only on this device until you delete them. You can keep up to $MAX_BATCH_JOBS private jobs per connection. Export important results before changing keys, clearing app data or uninstalling."
                 } else {
                     "Only this submission relaxes the three connection privacy settings. OpenRouter account rules still apply. OpenRouter may store data for 30 days. After verifying a complete download, the app requests deletion and keeps encrypted results on this device."
                 },

@@ -35,6 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidents
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.SettingsHelpIcon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -125,8 +126,28 @@ internal fun ChatExportDialog(
                 if (debugMode) {
                     if (!restrictedDiagnostics) {
                         val recording by AppLogRecorder.enabled.collectAsStateWithLifecycle()
-                        diagnosticRecordingWarning(recording, AppLogRecorder.privateSessionActive)?.let { warning ->
+                        val privateSession by IssueReportIncidents.privateSession.collectAsStateWithLifecycle()
+                        val paused = privateSession || AppLogRecorder.privateSessionActive
+                        diagnosticRecordingWarning(recording, paused)?.let { warning ->
                             Text(warning, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("diagnostic_recording_warning"))
+                        }
+                        if (!paused) {
+                            Text(
+                                if (recording) {
+                                    "Recording is on. Reproduce the issue, then export a fresh diagnostic summary."
+                                } else {
+                                    "Recording starts with future events. Logs may include request details. Review them before sharing."
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            TextButton(
+                                onClick = {
+                                    if (!IssueReportIncidents.privateSession.value && !AppLogRecorder.privateSessionActive) AppLogRecorder.setEnabled(!recording)
+                                },
+                                modifier = Modifier.testTag("diagnostic_recording_toggle")
+                            ) {
+                                Text(if (recording) "Stop recording app logs" else "Capture application logs for future troubleshooting")
+                            }
                         }
                     }
                     diagnosticNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

@@ -27,7 +27,9 @@ import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelsResponse
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
+import dev.chungjungsoo.gptmobile.data.openrouter.PreviousBatchAccess
 import dev.chungjungsoo.gptmobile.data.openrouter.PrivateBatchQueue
+import dev.chungjungsoo.gptmobile.data.openrouter.PrivateJob
 import dev.chungjungsoo.gptmobile.data.openrouter.account.AccountFailure
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccess
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccountClient
@@ -1023,6 +1025,9 @@ class OpenRouterSettingsViewModel @Inject constructor(
             fun current() = _state.value.revision == review.revision && _state.value.connection?.uid == connection.uid
             try {
                 val discounted = review.execution == BatchExecution.DISCOUNTED
+                if (!discounted) {
+                    withContext(Dispatchers.IO) { checkNotNull(privateQueue).store.requireSpace(review.revision, review.jobs, connection.uid) }
+                }
                 if (discounted && followUp?.canTrackDiscounted(review.revision, review.jobs) != true) {
                     if (current()) _state.update { it.finishBatchSubmission("No room for these results. Delete old discounted jobs or use Private Batch.") }
                     return@launch
@@ -1153,6 +1158,39 @@ class OpenRouterSettingsViewModel @Inject constructor(
             } finally {
                 dispatch?.let { workspace?.endDispatch(it) }
             }
+        }
+    }
+
+    private fun checkArchive(access: PreviousBatchAccess): PrivateBatchQueue {
+        val state = _state.value
+        check(access.valid && state.unlocked && access.uid == state.connection?.uid && access.revision == state.revision)
+        return checkNotNull(privateQueue)
+    }
+
+    internal suspend fun previousPrivateJobs(access: PreviousBatchAccess): List<PrivateJob> = withContext(Dispatchers.IO) {
+        checkArchive(access).store.previousJobs(access.uid, access.revision).also { checkArchive(access) }
+    }
+
+    internal suspend fun previousPrivateResults(access: PreviousBatchAccess, job: PrivateJob): Pair<String, BatchHistory> = withContext(Dispatchers.IO) {
+        val store = checkArchive(access).store
+        check(job.done && job in store.previousJobs(access.uid, access.revision))
+        val json = checkNotNull(store.export(job.revision, job.id))
+        val history = store.history(job.revision, job.id)
+        val restored = workspace?.recoverPrivateRows(job.revision, job.id, json, history) ?: (json to history)
+        checkArchive(access)
+        restored
+    }
+
+    internal suspend fun removePreviousPrivateJob(access: PreviousBatchAccess, job: PrivateJob) = withContext(Dispatchers.IO) {
+        val queue = checkArchive(access)
+        check(job in queue.store.previousJobs(access.uid, access.revision))
+        checkArchive(access)
+        if (job.done) {
+            workspace?.forget(job.revision, job.id)
+            queue.store.forget(job.revision, job.id)
+        } else {
+            // Preserve completed answers and ambiguous charges for review before any deletion.
+            queue.cancel(job.revision, job.id)
         }
     }
 

@@ -53,13 +53,16 @@ import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchHistory
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchMeta
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRun
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunExport
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
+import dev.chungjungsoo.gptmobile.data.openrouter.PrivateBatchStore
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccess
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeRequests
 import dev.chungjungsoo.gptmobile.data.openrouter.forBatch
+import dev.chungjungsoo.gptmobile.data.security.AndroidSecretVault
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.theme.rememberThemeColorScheme
@@ -67,8 +70,12 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.OpponentChatBubble
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.UserChatBubble
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
 import java.io.File
+import java.security.KeyStore
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +85,57 @@ import org.junit.Test
 
 class BatchExplorerInstrumentedTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun interruptedPrivateBatchReopensFromAndroidKeystoreWithoutReplayingPaidRows() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val alias = "private-batch-test-" + UUID.randomUUID()
+        fun vault() = AndroidSecretVault(context, alias, alias)
+        val sent = mutableListOf<String>()
+        val send: suspend (String) -> String = { prompt ->
+            sent.add(prompt)
+            if (prompt == "interrupted") throw CancellationException()
+            """{"choices":[{"message":{"content":"answer"}}]}"""
+        }
+        try {
+            val review = BatchModeReview("original", 1L, BatchModeModel("studio/text", "Studio", "4", "8"))
+            val original = PrivateBatchStore(vault())
+            val job = original.create(review, "first\ninterrupted\nlast", "account")
+            val blocked = requireNotNull(original.execute(job.id, beforeDispatch = { false }) { send })
+            assertTrue(blocked.meta().backgroundBlocked)
+            assertTrue(sent.isEmpty())
+            requireNotNull(original.resumeJob(review.revision, job.id))
+            try {
+                original.execute(job.id) { send }
+                error("Expected a durable in-flight marker")
+            } catch (_: CancellationException) {
+                assertTrue(requireNotNull(original.get(job.id)).inFlight)
+            }
+
+            val reopened = PrivateBatchStore(vault())
+            val paused = requireNotNull(reopened.execute(job.id) { error("Wait for Resume") })
+            assertTrue(paused.paused && paused.meta().backgroundBlocked)
+            assertEquals(1, paused.meta().uncertainRequests)
+            requireNotNull(reopened.resumeJob(review.revision, job.id))
+            assertTrue(requireNotNull(reopened.execute(job.id) { send }).done)
+            assertEquals(listOf("first", "interrupted", "last"), sent)
+
+            val rotated = PrivateBatchStore(vault())
+            assertTrue(rotated.previousJobs("other", "replacement").isEmpty())
+            val saved = rotated.previousJobs("account", "replacement").single()
+            assertEquals(job.id, saved.id)
+            val rows = JSONObject(requireNotNull(rotated.export(saved.revision, saved.id))).getJSONArray("results")
+            assertEquals(3, rows.length())
+            assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
+            rotated.forget(saved.revision, saved.id)
+            assertTrue(vault().references().isEmpty())
+        } finally {
+            val isolated = vault()
+            isolated.references().forEach { isolated.delete(it) }
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+            File(context.noBackupFilesDir, alias).delete()
+        }
+    }
 
     @Test
     fun privateAndDiscountedRequestsKeepPrivacyScopedToBatch() {

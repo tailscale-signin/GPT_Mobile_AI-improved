@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import java.security.MessageDigest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Denials only. Neither a missing scope header nor a token prefix establishes a grant. */
 internal object GitHubCredentialScope {
@@ -22,7 +24,17 @@ internal object GitHubCredentialScope {
 
     enum class Risk { UNCONFIRMED, CLASSIC, EXCESSIVE }
 
-    private val blocked = mutableSetOf<String>()
+    // UI observers must recheck only their own connection. No credential or digest is published.
+    private val revision = MutableStateFlow(0L)
+    val changes = revision.asStateFlow()
+
+    @Synchronized
+    fun connectionChanged() {
+        revision.value++
+    }
+
+    // Only retain keys from broadScopes. Raw headers may include untrusted text.
+    private val blocked = mutableMapOf<String, Set<String>>()
     private const val MAX_DENIALS = 256
     private val classicPrefix = "ghp_".toByteArray()
 
@@ -33,10 +45,17 @@ internal object GitHubCredentialScope {
 
     @Synchronized
     fun observe(host: String, token: String, reported: String?) {
-        if (token.isBlank() || !excessive(reported) || blocked.size >= MAX_DENIALS) return
+        if (token.isBlank() || reported == null || blocked.size >= MAX_DENIALS) return
+        val grants = reported.splitToSequence(',').map { it.trim().lowercase() }.filter { it in broadScopes }.toSet()
+        if (grants.isEmpty()) return
         val bytes = token.toByteArray()
         try {
-            blocked += digest(host, bytes)
+            val key = digest(host, bytes)
+            val previous = blocked[key].orEmpty()
+            if (!previous.containsAll(grants)) {
+                blocked[key] = previous + grants
+                connectionChanged()
+            }
         } finally {
             bytes.fill(0)
         }
@@ -47,6 +66,18 @@ internal object GitHubCredentialScope {
         blocked.size >= MAX_DENIALS || digest(host, token) in blocked -> Risk.EXCESSIVE
         classicPrefix.indices.all { token.getOrNull(it) == classicPrefix[it] } -> Risk.CLASSIC
         else -> Risk.UNCONFIRMED
+    }
+
+    data class WriteBlock(val origin: String, val reason: String)
+
+    @Synchronized
+    fun blockReason(host: String, token: ByteArray): String? {
+        val grants = blocked[digest(host, token)]
+        if (grants == null) {
+            return if (blocked.size >= MAX_DENIALS) "Permission checks need to be refreshed. Restart Nexus AI and check this connection again." else null
+        }
+        val rights = broadScopes.filterKeys { it in grants }.values.take(2)
+        return "This sign-in can ${rights.joinToString(" and ")}."
     }
 
     @Synchronized

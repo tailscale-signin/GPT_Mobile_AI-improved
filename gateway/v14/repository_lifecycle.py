@@ -194,13 +194,17 @@ class SafeGit:
         if shutil.disk_usage(root).free < MIN_FREE_BYTES:
             raise RepositoryLifecycleError('REPOSITORY_DISK_LIMIT', 'The gateway host needs more free disk space before this repository operation.')
 
-    def run(self, args, cwd, token, *, timeout=300, maximum=4 * 1024 * 1024, input_bytes=None, lfs_url=None):
+    def run(self, args, cwd, token, *, timeout=300, maximum=4 * 1024 * 1024, input_bytes=None, lfs_url=None, offline=False):
         from v14.github_credential_use import require_managed_github_credential_use
         require_managed_github_credential_use()
         if not self.executable:
             raise RepositoryLifecycleError('REPOSITORY_GIT_REQUIRED', 'Install Git on the gateway host before using repository operations.', 412)
         self.disk_budget(cwd)
         env = self.environment(token, lfs_url)
+        if offline:
+            # Git 2.43 rejects the newer --no-lazy-fetch flag. Deny all
+            # transports even on Git versions that ignore GIT_NO_LAZY_FETCH.
+            env.update(GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
         relative = Path(cwd).resolve().relative_to(self.root.resolve())
         workspace = self.root / relative.parts[0] if relative.parts else self.root
         index = int(env['GIT_CONFIG_COUNT'])
@@ -697,9 +701,8 @@ class RepositoryLifecycle:
         self._git(row, ['checkout', '--detach', sha, '--'], checkout, token)
         self._save(row, clone_mode='blobless', sparse_directories=directories, initial_deferred_objects=missing)
 
-    def _verify_partial(self, row, checkout, token):
-        def read(*args):
-            return self._git(row, ['--no-lazy-fetch', *args], checkout, token)
+    @staticmethod
+    def _verify_partial(row, read):
         directories = row['request'].get('sparse_directories', [])
         if (row.get('clone_mode') != 'blobless' or row.get('sparse_directories') != directories
                 or not row.get('initial_deferred_objects')
@@ -798,17 +801,20 @@ class RepositoryLifecycle:
 
     def _verify_clone(self, row, token):
         checkout = self._workspace(row['operation_id']) / 'checkout'
-        actual = self._git(row, ['rev-parse', 'HEAD'], checkout, token).decode().strip()
-        remote = self._git(row, ['remote', 'get-url', 'origin'], checkout, token).decode().strip()
+        partial = row['request'].get('clone_mode') == 'blobless'
+
+        def read(*args):
+            return self._git(row, list(args), checkout, token, offline=partial)
+
+        actual = read('rev-parse', 'HEAD').decode().strip()
+        remote = read('remote', 'get-url', 'origin').decode().strip()
         if actual != row['source_commit_sha'] or remote != self._url(row['source_repository']):
             raise RepositoryLifecycleError('REPOSITORY_CLONE_UNVERIFIED', 'The saved checkout does not match the approved source.')
-        partial = row['request'].get('clone_mode') == 'blobless'
         if partial:
-            self._verify_partial(row, checkout, token)
-        options = ['--no-lazy-fetch'] if partial else []
-        changes = self._git(row, [*options, 'diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', 'HEAD', '--'], checkout, token)
+            self._verify_partial(row, read)
+        changes = read('diff', '--name-only', '-z', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', 'HEAD', '--')
         if changes:
-            tree = self._git(row, ['ls-tree', '-r', '-z', 'HEAD'], checkout, token)
+            tree = read('ls-tree', '-r', '-z', 'HEAD')
             entries = {}
             for entry in tree.split(b'\0'):
                 if entry:

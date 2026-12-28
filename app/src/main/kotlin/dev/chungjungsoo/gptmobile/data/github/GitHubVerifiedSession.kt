@@ -39,7 +39,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** All providers keep drafts private. Only code-rendered receipt facts and labeled interpretations are published. */
+/** Keep in-flight drafts private. Completed findings can accompany the immutable verdict as unverified text. */
 internal class GitHubVerifiedSession(
     private val delegate: AgentProviderSession,
     private val evidence: GitHubEvidenceBook,
@@ -2802,7 +2802,10 @@ internal class GitHubVerifiedSession(
                 !unsettledOperations(receipts) &&
                 GitHubPendingApproval.snapshot(receipts).isEmpty()
             ) {
-                readOnlyIssuePublication(draft, receipts, epoch)
+                val candidate = draft.takeIf {
+                    entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && GitHubAnswerPresentation.canShowDraft(receipts.values)
+                }
+                readOnlyIssuePublication(candidate.orEmpty(), receipts, epoch)
             } else {
                 null
             }
@@ -3125,10 +3128,32 @@ internal class GitHubVerifiedSession(
         if (resumeBeforePublication(publication, report, retained, internalFault, draft, entry, originalFailure, continuationTools, continuationExchanges, resumeAcceptance)) return
         val finalOutput = GitHubFinalOutput.project(evidence.acceptedFinalOutput(), report, retained, publication.epoch, draft, canonicalText)
         val explanation = if (finalOutput.diagnostic == null && report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT")) finalExplanation(publication, report) else ExplanationPublication()
-        val composed = GitHubCompoundAnalysis.compose(canonicalText, report, conversationDiagnostic, explanation.suffix.length)
+        // Compose the diagnostic report after adding eligible prose so its digest covers
+        // the same text the user sees. Never change a structured output or a recovery candidate.
+        val presented = when {
+            finalOutput.text == null &&
+                finalOutput.diagnostic == null &&
+                !draft.isNullOrBlank() &&
+                entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT &&
+                originalFailure == null &&
+                !internalFault &&
+                publication.extractionFailure == null &&
+                report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT") &&
+                report["evidence_retention_complete"] == JsonPrimitive(true) &&
+                report["owned_descendants_settled"] == JsonPrimitive(true) &&
+                "fallback" !in report &&
+                "test_checklist" !in report &&
+                report["task_outcome"] !in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("WAITING_FOR_APPROVAL"), JsonPrimitive("REJECTED")) &&
+                GitHubAnswerPresentation.canShowDraft(retained.values) &&
+                !unsettledOperations(retained) &&
+                GitHubPendingApproval.snapshot(retained).isEmpty() ->
+                GitHubAnswerPresentation.render(task, draft, canonicalText)
+            else -> canonicalText
+        }
+        val composed = GitHubCompoundAnalysis.compose(presented, report, conversationDiagnostic, explanation.suffix.length)
         val integrationMode = GitHubIntegrationExecutionMode.from(task).takeIf { GitHubTestChecklist.integration(task) }
         val participationNotice = integrationMode?.let { GitHubIntegrationParticipation.notice(it, explanation.diagnostic) }.orEmpty()
-        val displayedCanonical = if (finalOutput.text != null) finalOutput.text else participationNotice + composed.text
+        val displayedCanonical = finalOutput.text ?: (participationNotice + composed.text)
         report = composed.report
         finalOutput.diagnostic?.let { diagnostic ->
             report = JsonObject(

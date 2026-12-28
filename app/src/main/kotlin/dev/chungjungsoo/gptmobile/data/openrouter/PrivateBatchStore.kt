@@ -4,10 +4,11 @@ import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -48,7 +49,9 @@ internal data class PrivateJob(
     val paused: Boolean = false,
     val rateLimits: Int = 0,
     val retryAtMillis: Long? = null,
-    val finishedAt: Long? = null
+    val finishedAt: Long? = null,
+    val backgroundBlocked: Boolean = false,
+    val connectionId: String? = null
 ) {
     val done get() = rows.size == count
 
@@ -85,10 +88,13 @@ internal data class PrivateJob(
             rejectedRequests = rows.count { it.rejected },
             uncertainRequests = rows.count { needsReview(it) && !it.retryable },
             retryAtMillis = retryAtMillis,
-            chargedUsd = reportedCost()
+            chargedUsd = reportedCost(),
+            backgroundBlocked = paused && backgroundBlocked
         )
     }
 }
+
+internal class PrivateBatchCapacityExceeded : IllegalStateException()
 
 /** All records live in a dedicated Android keystore vault outside backups. The header commits last. */
 internal class PrivateBatchStore(private val vault: SecretVault, private val now: () -> Long = System::currentTimeMillis) {
@@ -147,31 +153,50 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
         vault.references().filter { it.startsWith("${id}_") }.forEach { vault.delete(it) }
     }
 
-    private suspend fun retained(reserve: Int = 0): List<PrivateJob> {
-        val refs = vault.references()
-        val jobs = refs.filter { it.startsWith("private-") && '_' !in it }.mapNotNull { read(it) }
-        val cutoff = now() - TimeUnit.DAYS.toMillis(30)
-        val (active, finished) = jobs.partition { !it.done }
-        val keep = active + finished.filter { (it.finishedAt ?: it.created) >= cutoff }
-            .sortedByDescending { it.finishedAt ?: it.created }
-            .take((MAX_BATCH_JOBS - reserve - active.size).coerceAtLeast(0))
-        val ids = keep.mapTo(hashSetOf()) { it.id }
-        for (ref in refs) if (ref.startsWith("private-") && ref.substringBefore('_') !in ids) vault.delete(ref)
-        return keep
+    // The encrypted header is the commit record. Listing or resuming jobs must never evict results.
+    private suspend fun savedJobs(refs: Set<String>): List<PrivateJob> =
+        refs.filter { it.startsWith("private-") && '_' !in it }.mapNotNull { read(it) }
+
+    private suspend fun requireSpace(revision: String, count: Int, connectionId: String?, refs: Set<String>) {
+        require(count in 1..MAX_BATCH_JOBS)
+        val used = savedJobs(refs).count { it.revision == revision || (connectionId != null && it.connectionId == connectionId) }
+        if (used > MAX_BATCH_JOBS - count) throw PrivateBatchCapacityExceeded()
     }
 
-    suspend fun create(review: BatchModeReview, text: String): PrivateJob = lock.withLock {
+    /** Check the whole plan before the first paid job. Each create rechecks under the same lock. */
+    suspend fun requireSpace(revision: String, count: Int, connectionId: String? = null) = lock.withLock {
+        requireSpace(revision, count, connectionId, vault.references())
+    }
+
+    suspend fun create(review: BatchModeReview, text: String, connectionId: String? = null): PrivateJob = lock.withLock {
         require(review.execution == BatchExecution.PRIVATE && review.level in 0..5)
         val count = batchOriginals(text).size
         require(count in 1..100 && text.length <= BATCH_MODE_MAX_CHARS)
-        check(retained(1).size < MAX_BATCH_JOBS)
+        val refs = vault.references()
+        requireSpace(review.revision, 1, connectionId, refs)
+        // Only reclaim orphaned pieces left by an interrupted write or explicit deletion.
+        for (ref in refs) {
+            if (ref.startsWith("private-") && '_' in ref && ref.substringBefore('_') !in refs) vault.delete(ref)
+        }
         val id = "private-" + UUID.randomUUID()
         val prompts = writePieces("${id}_input", encodeBatchHistory(text, review))
-        save(PrivateJob(id, review.revision, review.settingsRevision, review.model.id, review.level, review.alerts, now(), prompts, count))
+        save(PrivateJob(id, review.revision, review.settingsRevision, review.model.id, review.level, review.alerts, now(), prompts, count, connectionId = connectionId))
     }
 
     suspend fun jobs(revision: String): List<BatchMeta> = lock.withLock {
-        retained().filter { it.revision == revision }.map { it.meta() }
+        savedJobs(vault.references()).filter { it.revision == revision }.sortedByDescending { it.finishedAt ?: it.created }.map { it.meta() }
+    }
+
+    // Only the device-authenticated recovery view can list prior revisions. Legacy encrypted
+    // headers have no connection ID, so those are identified as device-only records in the UI.
+    suspend fun previousJobs(connectionId: String, currentRevision: String): List<PrivateJob> = lock.withLock {
+        require(connectionId.isNotBlank() && currentRevision.isNotBlank())
+        savedJobs(vault.references())
+            .filter { job ->
+                val legacy = job.connectionId == null && (job.done || (job.paused && !job.inFlight))
+                job.revision != currentRevision && (job.connectionId == connectionId || legacy)
+            }
+            .sortedByDescending { it.finishedAt ?: it.created }
     }
 
     suspend fun get(id: String): PrivateJob? = lock.withLock { read(id) }
@@ -189,14 +214,14 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
     }
 
     // Pause changes only the control flag. A row already dispatched still owns its result slot.
-    suspend fun pause(revision: String, id: String): PrivateJob? = lock.withLock {
+    suspend fun pause(revision: String, id: String, backgroundBlocked: Boolean = false): PrivateJob? = lock.withLock {
         val job = read(id)?.takeIf { it.revision == revision && !it.done } ?: return@withLock null
-        if (job.paused) job else save(job.copy(paused = true))
+        if (job.paused) job else save(job.copy(paused = true, backgroundBlocked = backgroundBlocked))
     }
 
     suspend fun resumeJob(revision: String, id: String): PrivateJob? = lock.withLock {
         val job = read(id)?.takeIf { it.revision == revision && it.paused && !it.done && !it.inFlight } ?: return@withLock null
-        save(job.copy(paused = false))
+        save(job.copy(paused = false, backgroundBlocked = false))
     }
 
     suspend fun stop(revision: String, id: String, reason: String): PrivateJob? = lock.withLock {
@@ -215,28 +240,67 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
     /** An overlapping worker must never mistake a live request for interrupted work. */
     suspend fun execute(
         id: String,
+        beforeDispatch: suspend () -> Boolean = { true },
+        onInterrupted: (suspend (PrivateJob) -> Unit)? = null,
         prepare: suspend (PrivateJob) -> (suspend (String) -> String)?
     ): PrivateJob? {
         if (!synchronized(running) { running.add(id) }) return null
         return try {
-            runJob(id, prepare)
+            runJob(id, beforeDispatch, prepare)
+        } catch (cancelled: CancellationException) {
+            // Commit the stop before releasing the slot, even if Android
+            // interrupted preparation between requests.
+            if (onInterrupted != null) {
+                withContext(NonCancellable) {
+                    try {
+                        recordWorkerStop(id)?.let { onInterrupted(it) }
+                    } catch (_: Exception) {
+                        // On a failed vault write the original in-flight marker still protects recovery.
+                    }
+                }
+            }
+            throw cancelled
         } finally {
             synchronized(running) { running.remove(id) }
         }
     }
 
+    private suspend fun recordWorkerStop(id: String): PrivateJob? = lock.withLock {
+        val job = read(id)?.takeUnless { it.done } ?: return@withLock null
+        if (!job.inFlight) {
+            // Keep explicit pauses and scheduled rate-limit waits intact.
+            if (job.paused || (job.retryAtMillis ?: 0L) > now()) return@withLock null
+            return@withLock save(job.copy(paused = true, backgroundBlocked = true))
+        }
+        val rows = job.rows + PrivateRow(error = UNCERTAIN)
+        val remaining = rows.size < job.count
+        save(
+            job.copy(
+                rows = rows,
+                inFlight = false,
+                paused = remaining,
+                backgroundBlocked = remaining && !job.paused,
+                rateLimits = 0,
+                retryAtMillis = null,
+                finishedAt = if (remaining) null else now()
+            )
+        )
+    }
+
     /** Persist the dispatch boundary before HTTP. A restarted worker never replays an ambiguous charge. */
     private suspend fun runJob(
         id: String,
+        beforeDispatch: suspend () -> Boolean,
         prepare: suspend (PrivateJob) -> (suspend (String) -> String)?
     ): PrivateJob? {
         val initial = get(id) ?: return null
         if (initial.done) return initial
+        // A process kill skips the cancellation handler. Recover the same way as
+        // a stopped worker before preparing credentials or sending another row.
+        if (initial.inFlight) return recordWorkerStop(id)
         var job = initial
-        if (job.inFlight) {
-            job = finishRow(job, null, UNCERTAIN) ?: return null
-        }
-        if (job.done || job.paused || (job.retryAtMillis ?: 0L) > now()) return job
+        if (job.paused || (job.retryAtMillis ?: 0L) > now()) return job
+        if (!beforeDispatch()) return pause(job.revision, id, backgroundBlocked = true)
         val prompts = history(initial.revision, id).prompts.values.toList()
         check(prompts.size == initial.count)
         while (!job.done && !job.paused) {

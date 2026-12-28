@@ -82,6 +82,25 @@ class ChatExportDialogPrivacyTest {
         compose.onNodeWithTag("confirm_forensic_export").assertIsNotEnabled()
     }
 
+    @Test fun changingCaptureDoesNotStartAnExport() {
+        val recorder = dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
+        val previous = recorder.enabled.value
+        try {
+            recorder.setEnabled(false)
+            compose.setContent {
+                MaterialTheme {
+                    ChatExportDialog(onDismiss = {}, debugMode = true, onExport = { error("Unexpected export") })
+                }
+            }
+            clickVisibleExportOption("Capture application logs for future troubleshooting")
+            compose.runOnIdle { assertTrue(recorder.enabled.value) }
+            clickVisibleExportOption("Stop recording app logs")
+            compose.runOnIdle { assertEquals(false, recorder.enabled.value) }
+        } finally {
+            recorder.setEnabled(previous)
+        }
+    }
+
     @Test fun privateAndTemporaryChatsOnlyOfferMetadataOrAnExplicitForensicReview() {
         var exports = 0
         compose.setContent {
@@ -98,6 +117,7 @@ class ChatExportDialogPrivacyTest {
                 )
             }
         }
+        compose.onNodeWithTag("diagnostic_recording_toggle").assertDoesNotExist()
         compose.onNodeWithText("Full diagnostic history", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Low-memory diagnostics", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Resume redacted", substring = true).assertDoesNotExist()

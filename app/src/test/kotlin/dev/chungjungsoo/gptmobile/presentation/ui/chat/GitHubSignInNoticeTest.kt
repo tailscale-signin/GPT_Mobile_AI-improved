@@ -25,6 +25,56 @@ import org.robolectric.annotation.Config
 class GitHubSignInNoticeTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun pausedWritesOfferAUserControlledTemplateOnlyForGitHubDotCom() {
+        var origin by mutableStateOf("https://enterprise.example")
+        var managed = 0
+        var opened: String? = null
+        compose.setContent {
+            MaterialTheme {
+                GitHubWriteRecovery("owner/private", "feature/branch", origin, { managed++ }, "This sign-in can delete repositories.") { opened = it }
+            }
+        }
+        compose.onNodeWithTag("github_writes_paused").assertIsDisplayed()
+        compose.onNodeWithText("This sign-in can delete repositories.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Create token on GitHub").assertDoesNotExist()
+        compose.onNodeWithText("Manage connections").performClick()
+        compose.runOnIdle {
+            assertEquals(1, managed)
+            origin = "https://github.com"
+        }
+        compose.onNodeWithText("Create token on GitHub").assertIsDisplayed()
+        compose.runOnIdle { assertNull(opened) }
+        compose.onNodeWithText("Create token on GitHub").performClick()
+        compose.runOnIdle {
+            assertEquals("https://github.com/settings/personal-access-tokens/new?name=Nexus+AI&contents=write&issues=write&pull_requests=write", opened)
+        }
+    }
+
+    @Test fun missingAttachmentOffersEditingAndSeparateTextOnlyDelivery() {
+        var picked = 0
+        var kept = 0
+        var sent = 0
+        compose.setContent {
+            MaterialTheme {
+                GitHubMissingAttachmentNotice(onAttach = { picked++ }, onKeep = { kept++ }, onSend = { sent++ })
+            }
+        }
+        compose.onNodeWithTag("github_missing_attachment").assertIsDisplayed()
+        compose.onNodeWithText("Attach file").performClick()
+        compose.runOnIdle {
+            assertEquals(1, picked)
+            assertEquals(0, kept)
+            assertEquals(0, sent)
+        }
+        compose.onNodeWithText("Keep draft").performClick()
+        compose.runOnIdle {
+            assertEquals(1, kept)
+            assertEquals(0, sent)
+        }
+        compose.onNodeWithText("Send without file").performClick()
+        compose.runOnIdle { assertEquals(1, sent) }
+    }
+
     private val limit = "GITHUB_PRIMARY_RATE_LIMITED · GitHub HTTP 403"
 
     private fun event(

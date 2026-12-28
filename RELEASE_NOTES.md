@@ -4,6 +4,11 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Private Batch saves encrypted results on this device until you delete them. If Android interrupts a job, go to Jobs to resume unsent prompts. Check OpenRouter usage before retrying any prompt marked uncertain. Unlock Results from previous keys with your screen lock or biometrics.
+- Photo search keeps programming requests such as comparing Docker images in chat. If an automatic photo search finds nothing, the selected model can still answer.
+- GitHub chat shows why writes are paused and identifies findings that still need verification.
+- Revoking microphone permission stops an automatic voice submission in progress. You can still type a translation.
+
 - Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.
 - Encrypted backups can include finished Studio images, 3D results and reply highlights. Private sessions, pending jobs and original input photos stay out. Chat deletion waits for the database before clearing media.
 - The Gateway retries interrupted storage writes and renderer downloads. Each public MCP plugin has a daily request limit. Batch Mode shows an estimated cost range.

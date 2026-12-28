@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.GitHubAssistantPresentation
+import dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -143,6 +145,69 @@ internal object GitHubAnswerPresentation {
             if (remaining.size > selected.size) append("\n${remaining.size - selected.size} additional ${if (answerCoverage) "answer items" else "criteria"} remain in the saved ledger.\n")
             append("\nOpen Activity → Details for the full acceptance ledger and recovery controls.")
         }
+    }
+
+    private const val DRAFT_LIMIT = 32_768
+    private val internalMarkup = Regex("""(?i)</?(?:think(?:ing)?|reasoning|analysis|progress_update|tool_?(?:call|result)s?|function_call|system|assistant)\b|<\|(?:im_start|im_end|channel|start|end)\|>""")
+    private val outcomeClaim = Regex(
+        """(?i)\b(?:(?:i|we)(?:['’]ve| have)?\s+(?:successfully\s+)?(?:merged|pushed|committed|published|closed|fixed|resolved|implemented|deployed|tested|ran|wrote|updated)|(?:issues?|pull requests?|PRs?|CI|pipelines?|tests?|checks?|builds?|work|changes?|fixes?|tasks?|everything)\b[^.!?\n]{0,40}\b(?:done|complete|completed|passed|succeeded|fixed|resolved|closed|merged|pushed|published|green))\b"""
+    )
+    private val standaloneOutcome = Regex(
+        """(?i)^[\s*#>•\-✓✅]*(?:\d+[.)]\s+)?(?:(?:done|complete|completed|finished|all done|all fixed|all clear|ready to merge)\b|(?:successfully\s+)?(?:merged|closed|resolved|committed|pushed|published|deployed|implemented|fixed)\b(?:[.!,:]|\s+(?:PR|pull request|issue|#\d+|all|the|to|in)\b|$)|\d+\s+(?:(?:is|was|has been|now)\s+){0,2}(?:closed|resolved|fixed|merged)\b)"""
+    )
+    private val proposedRepair = Regex("""(?i)\b(?:can|could|may|might|should|must|would|needs? to)\s+be\s+(?:fixed|resolved|repaired)\b""")
+    private val openingProgress = Regex("""(?i)^<progress_update>[^<]*</progress_update>\s*""")
+    private val link = Regex("""!?\[([^\]\n]{0,256})]\([^\s)]*\)|(?:https?://|www\.)\S+""", RegexOption.IGNORE_CASE)
+    private val credentialAssignment = Regex(
+        """(?i)\b(?:authorization|proxy-authorization|password|passwd|secret|(?:access|refresh|session|auth|id)[_-]?token|token|api[_-]?key|client[_-]?secret|cookie|set-cookie)\b["']?\s*[:=]"""
+    )
+    private val sentenceBreak = Regex("""(?<=[.!?])\s+""")
+
+    /** Never surface a draft that could contain data from a revoked or foreign read. */
+    fun canShowDraft(receipts: Collection<JsonObject>): Boolean =
+        receipts.any { it["success"] == JsonPrimitive(true) } &&
+            receipts.all { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
+
+    /** Only finished answer prose is eligible. It is never fed back into claim extraction or acceptance. */
+    fun unverifiedDraft(task: String, draft: String, excluded: Set<String> = emptySet()): String {
+        val bounded = draft.take(DRAFT_LIMIT).dropLastWhile { it.isHighSurrogate() }
+        // A provider can join its public progress block and final answer with a single newline.
+        val text = GitHubAssistantPresentation.candidate(bounded, task).trim().replaceFirst(openingProgress, "")
+        if (text.isBlank() || internalMarkup.containsMatchIn(text) || text.startsWith('{') || text.startsWith("[{")) return ""
+        // Force free-text redaction even if the first paragraph happens to look like embedded JSON.
+        val clean = (redactChatDebugData(JsonPrimitive("Draft\n$text")) as JsonPrimitive).content.substringAfter('\n')
+        val paragraphs = clean.lineSequence().filterNot { credentialAssignment.containsMatchIn(it) }.map { line ->
+            // Keep descriptive repair text inside Markdown links without activating any target.
+            val plain = line.replace(link) { match ->
+                val label = match.groupValues[1].trim()
+                label.takeIf { it.length >= 12 && !link.containsMatchIn(it) }.orEmpty()
+            }.replace("**", "").trim()
+            plain.split(sentenceBreak).filterNot { sentence ->
+                val normalized = sentence.replace("`", "").replace("__", "").replace(proposedRepair, "needs repair")
+                sentence.lowercase().replace('’', '\'') in excluded ||
+                    standaloneOutcome.containsMatchIn(normalized) ||
+                    outcomeClaim.containsMatchIn(normalized) ||
+                    runtimeClaim(sentence) &&
+                    !repositoryRuntimeDiscussion(sentence)
+            }.joinToString(" ")
+        }.joinToString("\n").trim()
+        if (paragraphs.none(Char::isLetter) || paragraphs.length < 24 && paragraphs.none { it in ".!?" }) return ""
+        val quoted = paragraphs.replace(Regex("""[\p{Cntrl}&&[^\n]]|[\u202A-\u202E\u2066-\u2069]"""), " ")
+            .replace('<', '‹').replace('>', '›').replace('[', '(').replace(']', ')')
+            .replace("```", "'''").replace("~~~", "---")
+            .lineSequence().joinToString("\n") { "> $it" }
+        val limit = if (draft.length > DRAFT_LIMIT) "\n\n*Draft shortened for display.*" else ""
+        return "## Unverified AI draft\n\n$quoted$limit"
+    }
+
+    /** Compose only after verification and structured-output selection, keeping receipts distinct. */
+    fun render(task: String, draft: String, observations: String): String {
+        val section = unverifiedDraft(task, draft)
+        if (section.isEmpty() || draft.length <= DRAFT_LIMIT && draft.trim() in observations) return observations
+        val heading = observations.substringBefore('\n').takeIf { it.startsWith("# ") }
+        val body = if (heading == null) "## Recorded observations\n\n$observations" else observations.substringAfter('\n', "").trimStart()
+        val composed = heading?.let { "$it\n\n" }.orEmpty() + section + "\n\n" + body
+        return if (composed.length <= 1_000_000) composed else observations
     }
 
     fun render(task: String, facts: List<String>, notes: List<String>, excerpts: List<String>, questions: List<String>): String = buildString {

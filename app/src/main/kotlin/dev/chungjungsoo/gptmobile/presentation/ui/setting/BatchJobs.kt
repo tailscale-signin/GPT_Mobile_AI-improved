@@ -1,14 +1,20 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -43,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -54,6 +61,8 @@ import dev.chungjungsoo.gptmobile.data.openrouter.BatchPart
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRun
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunCollector
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunExport
+import dev.chungjungsoo.gptmobile.data.openrouter.PreviousBatchAccess
+import dev.chungjungsoo.gptmobile.data.openrouter.PrivateJob
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
 import dev.chungjungsoo.gptmobile.data.openrouter.batchNotificationKey
 import dev.chungjungsoo.gptmobile.data.openrouter.batchRefreshDelay
@@ -298,6 +307,14 @@ internal fun BatchJobs(
                         Text("Refresh")
                     }
                 }
+                if (state.batches.any { it.privateBatch }) {
+                    Text("Private results stay on this device until you delete them. Export a copy before deleting a job or clearing app data.", style = MaterialTheme.typography.bodySmall)
+                }
+                if (!resultsTab && state.unlocked) {
+                    state.connection?.uid?.let { uid ->
+                        key(uid, revision) { PreviousPrivateJobs(vm, uid, revision, !reading && !state.batchLoading) }
+                    }
+                }
                 if (reading) Text("Verifying results…")
                 if (visible.any { it.completedForChat }) {
                     Text("Opening a completed batch saves it in Chats.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -335,7 +352,7 @@ internal fun BatchJobs(
                     when {
                         !job.finished && !job.privateBatch -> "OpenRouter cancellation depends on your account and provider. Completed work may still be billed."
                         !job.finished -> "Completed work may still be billed. Remaining prompts will be cancelled."
-                        job.privateBatch -> "This removes the encrypted job and retry history from this device. Saved chats are kept."
+                        job.privateBatch -> "This permanently deletes the encrypted results and retry history from this device. Export a copy first if you need it. Saved chats are kept."
                         else -> "This removes the job, any remaining remote results and local retry history. Saved chats are kept."
                     }
                 )
@@ -444,6 +461,184 @@ internal fun BatchJobActions(run: BatchRun, enabled: Boolean, expanded: Boolean,
     }
 }
 
+private class RecoveredPrivateResults(val json: String, val prompts: Map<String, String>, val rows: List<BatchOutput>)
+
+@Composable
+private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, revision: String, enabled: Boolean) {
+    val activity = LocalActivity.current ?: return
+    val owner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var access by remember { mutableStateOf<PreviousBatchAccess?>(null) }
+    var jobs by remember { mutableStateOf(emptyList<PrivateJob>()) }
+    var selected by remember { mutableStateOf<PrivateJob?>(null) }
+    var results by remember { mutableStateOf<RecoveredPrivateResults?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun lock() {
+        access?.close()
+        access = null
+        jobs = emptyList()
+        selected = null
+        results = null
+    }
+
+    LifecycleStartEffect(uid, revision, lifecycleOwner = owner) {
+        onStopOrDispose { lock() }
+    }
+
+    fun perform(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        message = null
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                lock()
+                message = "Couldn’t open the private archive. Check your device lock and try again."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    // Only the explicitly requested export survives the document picker leaving the app.
+    var pendingExport by retain(uid, revision) { mutableStateOf<String?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val json = pendingExport
+        pendingExport = null
+        if (uri != null && json == null) {
+            message = "Export interrupted. Open the previous results and export again."
+        } else if (uri != null && json != null) {
+            perform {
+                withContext(Dispatchers.IO) {
+                    checkNotNull(activity.contentResolver.openOutputStream(uri, "wt")).use { it.write(json.encodeToByteArray()) }
+                }
+                message = "Saved private results."
+            }
+        }
+    }
+
+    TextButton(
+        enabled = enabled && !busy,
+        modifier = Modifier.testTag("batch_previous_keys"),
+        onClick = {
+            perform {
+                val grant = PreviousBatchAccess.unlock(activity, uid, revision)
+                if (grant == null) {
+                    message = "Use your screen lock or biometrics to view previous results."
+                } else if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    access = grant
+                    val loaded = vm.previousPrivateJobs(grant)
+                    if (grant.valid && access === grant) jobs = loaded
+                } else {
+                    grant.close()
+                }
+            }
+        }
+    ) { Text("Results from previous keys") }
+    message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    val grant = access ?: return
+    val job = selected
+    val output = results
+    if (output != null) {
+        FadingAlertDialog(
+            onDismissRequest = { results = null },
+            title = { Text("Previous private results") },
+            text = {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(output.rows, key = { it.id }) { row ->
+                        SelectionContainer {
+                            Column {
+                                Text(row.id, style = MaterialTheme.typography.labelSmall)
+                                output.prompts[row.id]?.let { Text(it, fontWeight = FontWeight.Bold) }
+                                if (!row.ready) Text(row.status, color = MaterialTheme.colorScheme.error)
+                                Text(row.text)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        pendingExport = output.json
+                        save.launch("private-batch.json")
+                    } catch (_: ActivityNotFoundException) {
+                        pendingExport = null
+                        lock()
+                        message = "Install a document picker to export results."
+                    }
+                }) { Text("Export JSON") }
+            },
+            dismissButton = { TextButton(onClick = { results = null }) { Text("Back") } }
+        )
+    } else if (job != null) {
+        FadingAlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(if (job.done) "Delete this private job?" else "Cancel remaining prompts?") },
+            text = {
+                Text(
+                    if (job.done) {
+                        "This permanently deletes its local prompts, results and retry history."
+                    } else {
+                        "Completed answers stay on this device. A prompt already sent may have been billed."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    perform {
+                        vm.removePreviousPrivateJob(grant, job)
+                        selected = null
+                        val loaded = vm.previousPrivateJobs(grant)
+                        if (grant.valid && access === grant) jobs = loaded
+                    }
+                }) { Text(if (job.done) "Delete" else "Cancel job") }
+            },
+            dismissButton = { TextButton(onClick = { selected = null }) { Text("Keep job") } }
+        )
+    } else {
+        FadingAlertDialog(
+            onDismissRequest = { lock() },
+            title = { Text("Previous private jobs") },
+            text = {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (jobs.isEmpty()) item { Text(if (busy) "Loading…" else "No previous jobs on this device.") }
+                    items(jobs, key = { it.id }) { item ->
+                        Text(item.model, fontWeight = FontWeight.Bold)
+                        val summary = item.meta()
+                        Text(DateFormat.getDateTimeInstance().format(Date(item.created)), style = MaterialTheme.typography.bodySmall)
+                        Text("${summary.completedRequests} of ${item.count} answered", style = MaterialTheme.typography.bodySmall)
+                        if (summary.uncertainRequests > 0) {
+                            Text("Check OpenRouter usage for ${summary.uncertainRequests} uncertain requests.", color = MaterialTheme.colorScheme.error)
+                        }
+                        if (item.connectionId == null) Text("Legacy device record · connection unknown", style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            if (item.done) {
+                                TextButton(enabled = !busy, onClick = {
+                                    perform {
+                                        val (json, history) = vm.previousPrivateResults(grant, item)
+                                        val rows = withContext(Dispatchers.Default) { batchOutputs(json) }
+                                        if (grant.valid && access === grant) results = RecoveredPrivateResults(json, history.prompts, rows)
+                                    }
+                                }) { Text("Open") }
+                            }
+                            TextButton(enabled = !busy, onClick = { selected = item }) { Text(if (item.done) "Delete" else "Cancel job") }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { lock() }) { Text("Lock") } }
+        )
+    }
+}
+
 @Composable
 private fun BatchRunCard(
     run: BatchRun,
@@ -459,6 +654,9 @@ private fun BatchRunCard(
     val pausing = run.active.any { it.status == "pausing" }
     BatchPanel {
         BatchJobSummary(run, enabled, openChat, tools = { open(run.reviewable) })
+        if (run.active.any { it.backgroundBlocked }) {
+            Text("Background processing stopped. Check any interrupted charges, then resume unsent prompts while the app is open.", color = MaterialTheme.colorScheme.error)
+        }
         if (run.first.privateBatch && run.active.isNotEmpty()) {
             BatchQueueControl(paused, pausing, enabled, canResume) {
                 vm.controlPrivateBatch(run.active.mapTo(mutableSetOf()) { it.id }, paused)

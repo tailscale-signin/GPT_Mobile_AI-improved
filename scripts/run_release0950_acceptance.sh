@@ -509,7 +509,8 @@ check_instrumentation(folder / 'performance-instrumentation.txt', 'dev.chungjung
 for test in ('encryptedCutoverPreservesIdentityAndRejectsStaleWrites', 'portableRestoreUsesNewKeyAndCannotResurrectDeletedFacts', 'assistantReopensEncryptedFactsAtEveryLevelAndHonoursRevocation'):
     check_instrumentation(folder / 'memory-durability-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.memory.MemoryDurabilityInstrumentedTest', test)
 check_instrumentation(folder / 'tool-budget-fence-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetFenceInstrumentedTest', 'privateFilesystemFenceSurvivesPayloadLossAndRejectsDeletedChatWrites')
-for test in ('restoredTurnsKeepDepthAndRespectRevokedTools', 'translationOnlyDoesNotInheritSearchOrReasoningDepth'):
+for test in ('restoredTurnsKeepDepthAndRespectRevokedTools', 'translationOnlyDoesNotInheritSearchOrReasoningDepth',
+             'automaticPhotosPreserveReviewedQueriesAndWorkflowOnAndroid'):
     check_instrumentation(folder / 'intelligence-restore-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceRestoreInstrumentedTest', test)
 for test in (
     'catalogAndPullRequestChecksStayBoundToTheRequest',
@@ -790,6 +791,7 @@ for test in (
 ):
     check_instrumentation(folder / 'batch-research-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchResearchPickerInstrumentedTest', test)
 for test in (
+    'interruptedPrivateBatchReopensFromAndroidKeystoreWithoutReplayingPaidRows',
     'privateAndDiscountedRequestsKeepPrivacyScopedToBatch',
     'reviewOnlyStagesExplicitlyConfirmedFailuresAtAllSixLevels',
     'longAnswersProduceReadableMultiplePdfPages',

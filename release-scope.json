@@ -64,7 +64,9 @@
     "Prevent a Combined answer from crashing the reader when the display requests an invalid page size.",
     "Open charts in Overview, inspect a value in Spotlight or compare two rows in Head to head. Your selection follows you between views.",
     "Coordinate Android build 155, Windows Gateway 18.1.8 and the six independent 1.0.1 plugins. The stable Android build remains the Latest release.",
-    "Prepare and review split Batch Mode jobs at six intelligence levels, import selected Research findings, compare results and retry failed requests."
+    "Prepare and review split Batch Mode jobs at six intelligence levels, import selected Research findings, compare results and retry failed requests.",
+    "Keep unverified GitHub findings separate from the verdict, show failing checks and paused writes, and warn about missing attachments. Use the selected review baseline and keep temporary runner files out of repository reads.",
+    "Keep programming requests and automatic photo suggestions in the intended chat workflow. Show interrupted Private Batch work, protect uncertain charges and provide device-authenticated access to previous-key results. Offer GitHub token setup and support offline partial clone checks on older Git."
   ],
   "limitations": [
     "Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.",
@@ -822,6 +824,7 @@
       "GitHubAcceptanceReportDiagnostics.kt",
       "GitHubAcceptanceWork.kt",
       "GitHubAdaptiveReview.kt",
+      "GitHubAnswerPresentation.kt",
       "GitHubApiContract.kt",
       "GitHubCapabilityConformance.kt",
       "GitHubChatPolicy.kt",
@@ -831,6 +834,7 @@
       "GitHubDesignChecklist.kt",
       "GitHubEffectiveRecovery.kt",
       "GitHubEvidenceBook.kt",
+      "GitHubEvidencePolicy.kt",
       "GitHubExecutionContinuation.kt",
       "GitHubFailurePresentation.kt",
       "GitHubInspectionPlan.kt",
@@ -996,6 +1000,7 @@
       "SettingRepository.kt",
       "SettingRepositoryImpl.kt",
       "ToolConnectionRepository.kt",
+      "ToolEventRecorder.kt",
       "UltraSearchEvidence.kt",
       "WebTurnBindings.kt"
     ],
@@ -1129,6 +1134,7 @@
       "ChatCompletionTracker.kt",
       "ChatDialogs.kt",
       "ChatExportContent.kt",
+      "ChatExportDialog.kt",
       "ChatMarkdown.kt",
       "ChatPhotoDestination.kt",
       "ChatPhotoOptions.kt",
@@ -1680,6 +1686,7 @@
       "GitHubAcceptanceCompactionTest.kt",
       "GitHubAcceptanceReportDiagnosticsTest.kt",
       "GitHubAcceptanceWorkTest.kt",
+      "GitHubAnswerPresentationTest.kt",
       "GitHubComparisonRecoveryTest.kt",
       "GitHubCredentialScopeTest.kt",
       "GitHubDesignChecklistTest.kt",
@@ -1707,6 +1714,7 @@
       "GitHubSearchTraversalTest.kt",
       "GitHubSelectedProfileIdentityTest.kt",
       "GitHubSelfTestGraphTest.kt",
+      "GitHubStatusCorrectnessTest.kt",
       "GitHubVerifiedSessionTest.kt",
       "PhoneRepositoryGraphSessionTest.kt"
     ],
@@ -1789,6 +1797,7 @@
       "SearchTaskRecoveryTest.kt",
       "SettingRepositoryConfigBackupTest.kt",
       "SettingRepositorySecretMigrationTest.kt",
+      "ToolEventRecorderTest.kt",
       "WebSearchDeliveryTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research": [
@@ -1860,6 +1869,7 @@
       "ChatClarificationCardTest.kt",
       "ChatClarificationTest.kt",
       "ChatCompletionSignalTest.kt",
+      "ChatExportDialogPrivacyTest.kt",
       "ChatMarkdownWordingTest.kt",
       "ChatModeReplyPresentationTest.kt",
       "ChatPhotoWorkflowTest.kt",
@@ -1886,9 +1896,11 @@
       "GhostRevealTest.kt",
       "GhostScrollTest.kt",
       "GhostWriterTest.kt",
+      "GitHubAttachmentReminderTest.kt",
       "GitHubCompletionMotionTest.kt",
       "GitHubLineAutoScrollerTest.kt",
       "GitHubLinePacingQueueTest.kt",
+      "GitHubSignInNoticeTest.kt",
       "HighlightEditingTest.kt",
       "InferenceOriginTest.kt",
       "IntelligenceSliderTest.kt",
@@ -2133,7 +2145,10 @@
       "test_gateway_exclusive_vision.py",
       "test_gateway_package_runtime.py",
       "test_gateway_pairing_notifications.py",
+      "test_gateway_photo_search.py",
       "test_gateway_plugins.py",
+      "test_gateway_sparse_checkout.py",
+      "test_gateway_unreal_link.py",
       "test_gateway_v14.py",
       "test_gateway_workspace_profiles.py",
       "test_mesh_blender.py",
@@ -2141,9 +2156,7 @@
       "test_paired_mcp.py",
       "test_paired_plugins.py",
       "test_web_crawl_auto.py",
-      "test_web_intelligence.py",
-      "test_gateway_unreal_link.py",
-      "test_gateway_photo_search.py"
+      "test_web_intelligence.py"
     ],
     "gateway/v14": [
       "__init__.py",
@@ -2169,17 +2182,18 @@
       "paired_catalog.py",
       "paired_mcp.py",
       "paired_plugins.py",
+      "photo_search.py",
+      "repository_lifecycle.py",
       "research.py",
       "service.py",
+      "unreal_jobs.py",
+      "unreal_mcp.py",
+      "unreal_routes.py",
       "web_crawl_policy.py",
       "web_discovery.py",
       "web_filters.py",
       "web_intelligence.py",
-      "web_intelligence_routes.py",
-      "unreal_jobs.py",
-      "unreal_mcp.py",
-      "unreal_routes.py",
-      "photo_search.py"
+      "web_intelligence_routes.py"
     ],
     "scripts/tests": [
       "test_github_issue_metrics.py",

@@ -5,8 +5,12 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoRoute
 import dev.chungjungsoo.gptmobile.data.repository.SearchAnswerGuidance
+import dev.chungjungsoo.gptmobile.data.repository.acceptsPhotoDelivery
 import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -18,6 +22,33 @@ import org.junit.Test
 /** Exercise packaged serialization, restoration and writer policies without a provider credential. */
 class IntelligenceRestoreInstrumentedTest {
     private val task = "Is Orion Example dead?"
+
+    @Test fun automaticPhotosPreserveReviewedQueriesAndWorkflowOnAndroid() {
+        val profiles = listOf("one", "two")
+        for (effort in IntelligenceEffort.entries) {
+            val task = "Fetch images from a URL in Python"
+            assertTrue(FreePhotoPlan.topics(task, effort, reviewedQuery = "Kyoto").isEmpty())
+            assertEquals("a python", FreePhotoPlan.topics("Show pictures of a python", effort).single().query)
+            fun route(combined: Boolean, research: Boolean) = FreePhotoRoute.resolve(
+                "Find pictures of Rome", effort, profiles, { WebSearchOptions() },
+                enabled = true, combined = combined, research = research
+            )
+            assertEquals(profiles, requireNotNull(route(false, false)).recipients)
+            assertTrue(route(true, false) == null)
+            assertTrue(route(false, true) == null)
+        }
+
+        val reviewed = WebSearchOptions(query = "Kyoto")
+        val auto = ChatMcpToolConfig(autoGallery = true, webSearch = reviewed)
+        val accepted = requireNotNull(AcceptedIntelligenceSettings.decode(AcceptedIntelligenceSettings.capture(auto).json()))
+        val changed = ChatMcpToolConfig(webSearch = WebSearchOptions(query = "Rome"))
+        val fallback = accepted.applyTo(changed)
+        assertEquals(reviewed, fallback.webSearch)
+        assertFalse(acceptsPhotoDelivery(fallback))
+        val gallery = accepted.applyTo(changed, galleryRetry = true)
+        assertEquals(reviewed, gallery.webSearch)
+        assertTrue(gallery.galleryOnly && acceptsPhotoDelivery(gallery))
+    }
 
     @Test fun restoredTurnsKeepDepthAndRespectRevokedTools() {
         val github = GitHubConversationContext("fixture", "owner", "repo", "main", "a".repeat(40), "first")

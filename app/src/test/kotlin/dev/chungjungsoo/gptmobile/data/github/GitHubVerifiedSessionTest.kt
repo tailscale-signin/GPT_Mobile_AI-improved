@@ -2995,6 +2995,37 @@ class GitHubVerifiedSessionTest {
         assertTrue(failure.failureDetails.toString().contains("java.io.IOException"))
     }
 
+    @Test fun partialVerificationSavesTheCompletedDiagnosisSeparatelyFromTheVerdict() = runBlocking {
+        val saved = mutableMapOf<String, JsonObject>()
+        val book = GitHubEvidenceBook(
+            "diagnosis",
+            "o/r",
+            "main",
+            setOf("github_context"),
+            now = { 1000L },
+            save = { key, value -> saved[key] = value },
+            load = { saved[it] }
+        )
+        book.observe(
+            ProviderEvent.ToolCall("read", "github_context", buildJsonObject { put("action", "checks") }),
+            AgentToolResult("read", ToolResultContent.Json(buildJsonObject { put("checks", 1) }), false, dispatched = true)
+        )
+        val id = book.snapshot().first.keys.single()
+        val draft = "The upstream archive may have been replaced. Compare the file size with the pinned copy."
+        val session = GitHubVerifiedSession(answer(draft), book, "Fix the source code", { 8192 }, {
+            answer("""{"claims":[{"kind":"fact","receipt_id":"$id","pointer":"/checks","value":1}]}""")
+        }, {}, {}, now = { 1000L })
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        val message = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertTrue(message, message.contains("## Unverified AI draft"))
+        assertTrue(message, message.contains(draft))
+        val (retained, verdict) = requireNotNull(book.retainedAnswer())
+        assertEquals(message, retained)
+        assertFalse(verdict.getValue("claims").toString().contains(draft))
+        assertEquals(JsonPrimitive(false), verdict["completion_verified"])
+        assertTrue(events.last() is ProviderEvent.Failed)
+    }
+
     @Test fun extractionFailureCannotOpenCorrectiveExecutionForResumableAcceptance() = runBlocking {
         val stored = mutableMapOf<String, JsonObject>()
         val book = GitHubEvidenceBook("b", "o/r", "main", setOf("github_context"), now = { 1000 }, save = { key, value -> stored[key] = value })

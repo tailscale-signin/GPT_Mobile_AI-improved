@@ -21,9 +21,13 @@ data class AcceptedIntelligenceSettings(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val galleryOnly: Boolean = false,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val galleryOptions: WebSearchOptions? = null
+    val galleryOptions: WebSearchOptions? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val autoGallery: Boolean = false
 ) {
-    fun applyTo(current: ChatMcpToolConfig): ChatMcpToolConfig = current.copy(
+    val isPhotoTurn: Boolean get() = galleryOnly || autoGallery
+
+    fun applyTo(current: ChatMcpToolConfig, galleryRetry: Boolean = false): ChatMcpToolConfig = current.copy(
         intelligenceEffort = effort,
         // Older accepted records omitted this field. Preserve their neutral length
         // instead of applying today's automatic defaults to a retry.
@@ -32,7 +36,15 @@ data class AcceptedIntelligenceSettings(
         profileReasoningPreferences = profileReasoningPreferences?.toMap()
     ).let { restored ->
         // A gallery retry cannot become a model request or a new research/synthesis workflow.
-        if (!galleryOnly) restored else restored.copy(galleryOnly = true, webSearch = galleryOptions, research = null, combined = null)
+        if (galleryOnly || galleryRetry && autoGallery) {
+            restored.copy(galleryOnly = true, autoGallery = false, webSearch = galleryOptions, research = null, combined = null)
+        } else if (autoGallery) {
+            // A model fallback retry keeps the reviewed public query and never
+            // reinterprets the original message as a fresh photo search.
+            restored.copy(galleryOnly = false, autoGallery = false, webSearch = galleryOptions)
+        } else {
+            restored
+        }
     }
 
     fun json(): JsonObject = codec.encodeToJsonElement(serializer(), this) as JsonObject
@@ -59,7 +71,8 @@ data class AcceptedIntelligenceSettings(
             conversationReasoning = config.reasoning,
             profileReasoningPreferences = config.profileReasoningPreferences?.toMap(),
             galleryOnly = config.galleryOnly,
-            galleryOptions = config.webSearch.takeIf { config.galleryOnly }
+            galleryOptions = config.webSearch.takeIf { config.isPhotoTurn },
+            autoGallery = config.autoGallery
         )
 
         fun decode(value: JsonObject?): AcceptedIntelligenceSettings? {

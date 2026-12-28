@@ -1,12 +1,15 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.WebPhotoMode
+import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoRoute
@@ -69,19 +72,28 @@ class FreePhotoDeliveryTest {
             for (effort in IntelligenceEffort.entries) {
                 for (source in FreePhotoSource.entries) {
                     val prompt = "Search ${source.label} for pictures of Mars"
-                    val route = requireNotNull(
-                        FreePhotoRoute.resolve(
-                            prompt, effort, members, { WebSearchOptions() }, enabled = true,
-                            privateChat = mode == "Private", gatewayOnly = mode == "Gateway", combined = mode == "Combined", owner = "two"
-                        )
+                    fun resolveRoute(modeChoice: WebPhotoMode) = FreePhotoRoute.resolve(
+                        prompt, effort, members, { WebSearchOptions(photoMode = modeChoice) }, enabled = true,
+                        privateChat = mode == "Private", gatewayOnly = mode == "Gateway", combined = mode == "Combined", owner = "two",
+                        research = mode == "Research"
                     )
                     cases++
                     val case = "$mode $effort $source"
-                    assertEquals(case, mode == "Private", route.blocked != null)
-                    if (route.blocked != null) {
+                    if (mode == "Private") {
+                        assertTrue(case, resolveRoute(WebPhotoMode.AUTO) == null)
+                        assertTrue(case, resolveRoute(WebPhotoMode.PHOTOS)?.blocked != null)
                         blocked++
                         continue
                     }
+                    val keepWorkflow = mode == "Combined" || mode == "Research"
+                    val route = if (keepWorkflow) {
+                        assertTrue(case, resolveRoute(WebPhotoMode.AUTO) == null)
+                        requireNotNull(resolveRoute(WebPhotoMode.PHOTOS))
+                    } else {
+                        requireNotNull(resolveRoute(WebPhotoMode.AUTO))
+                    }
+                    assertTrue(case, route.blocked == null)
+                    assertEquals(case, keepWorkflow, route.explicit)
                     assertEquals(case, mode == "Gateway", route.gatewayOnly)
                     if (route.gatewayOnly) gatewayCases++
                     assertEquals(if (mode == "Combined") listOf("two") else members, route.recipients)
@@ -120,6 +132,71 @@ class FreePhotoDeliveryTest {
     }
 
     @Test
+    fun automaticSuggestionsRespectWebRestrictionsForEveryRecipient() {
+        fun route(options: WebSearchOptions, allowed: Boolean = true) = FreePhotoRoute.resolve(
+            "Find pictures of Kyoto",
+            IntelligenceEffort.FAST,
+            listOf("one", "two"),
+            { options },
+            enabled = true,
+            canSearch = { uid -> uid != "two" || allowed }
+        )
+        assertTrue(route(WebSearchOptions(mode = WebSearchMode.OFF)) == null)
+        assertTrue(route(WebSearchOptions(mode = WebSearchMode.LINKS_ONLY)) == null)
+        assertTrue(route(WebSearchOptions(includeUndated = false)) == null)
+        assertTrue(route(WebSearchOptions(), allowed = false) == null)
+        assertTrue(route(WebSearchOptions(photoMode = WebPhotoMode.PHOTOS), allowed = false)?.explicit == true)
+        assertEquals(listOf("one", "two"), route(WebSearchOptions())?.recipients)
+    }
+
+    @Test
+    fun automaticPhotoRequestsLeaveCombinedAndResearchInControlBeforeAnySearch() {
+        for ((combined, research) in listOf(true to false, false to true, true to true)) {
+            fun route(choice: WebPhotoMode) = FreePhotoRoute.resolve(
+                "Find pictures of Kyoto", IntelligenceEffort.FAST,
+                listOf("one", "two"), { WebSearchOptions(photoMode = choice) },
+                enabled = true, combined = combined, owner = "two", research = research,
+                canSearch = { error("An automatic suggestion must not start a separate photo turn") }
+            )
+            assertTrue(route(WebPhotoMode.AUTO) == null)
+            val selected = requireNotNull(route(WebPhotoMode.PHOTOS))
+            assertTrue(selected.explicit)
+            assertTrue(selected.blocked == null)
+            assertEquals(if (combined) listOf("two") else listOf("one", "two"), selected.recipients)
+        }
+    }
+
+    @Test
+    fun unavailableAutoSearchReturnsToTheModelWithoutAnErrorButExplicitGalleriesStayLocal() = runBlocking {
+        val auto = ChatMcpToolConfig(autoGallery = true, webSearch = WebSearchOptions(query = "Kyoto"))
+        val accepted = requireNotNull(AcceptedIntelligenceSettings.decode(AcceptedIntelligenceSettings.capture(auto).json()))
+        val retry = accepted.applyTo(ChatMcpToolConfig(), galleryRetry = true)
+        assertTrue(retry.galleryOnly)
+        assertFalse(retry.autoGallery)
+        assertEquals(auto.webSearch, retry.webSearch)
+        val fallback = accepted.applyTo(ChatMcpToolConfig(webSearch = WebSearchOptions(query = "Rome")))
+        assertEquals(auto.webSearch, fallback.webSearch)
+        assertFalse(fallback.isPhotoTurn)
+        assertFalse(acceptsPhotoDelivery(fallback))
+        assertFalse(acceptsPhotoDelivery(null))
+        assertFalse(acceptsPhotoDelivery(ChatMcpToolConfig()))
+        assertTrue(acceptsPhotoDelivery(auto))
+        assertTrue(acceptsPhotoDelivery(retry))
+        val explicit = ChatMcpToolConfig(webSearch = WebSearchOptions(photoMode = WebPhotoMode.PHOTOS))
+        assertTrue(acceptsPhotoDelivery(explicit))
+        for (tools in listOf(null, ChatMcpToolConfig(), auto, fallback, explicit, retry)) {
+            val events = flow<ApiState> {
+                if (!photoUnavailable(tools, "No grant")) emit(ApiState.Done)
+            }.toList()
+            if (tools == explicit || tools == retry) {
+                assertTrue(events.single() is ApiState.Error)
+            } else {
+                assertEquals(ApiState.Done, events.single())
+            }
+        }
+    }
+
+    @Test
     fun protectedWorkflowsAndPerProfileOptOutRemainInForce() {
         fun route(mode: WebPhotoMode, translation: Boolean = false, protected: Boolean = false, text: Boolean = false) = FreePhotoRoute.resolve(
             "Pictures of Mars",
@@ -149,9 +226,15 @@ class FreePhotoDeliveryTest {
             val gateway = requireNotNull(route())
             assertTrue(gateway.gatewayOnly)
             assertTrue(gateway.blocked == null)
-            assertTrue(route(privateChat = true)?.blocked != null)
+            val privateRoute = route(privateChat = true)
             val protectedRoute = route(protected = true)
-            assertTrue(protectedRoute == null || protectedRoute.blocked != null)
+            if (mode == WebPhotoMode.AUTO) {
+                assertTrue(privateRoute == null)
+                assertTrue(protectedRoute == null)
+            } else {
+                assertTrue(privateRoute?.blocked != null)
+                assertTrue(protectedRoute?.blocked != null)
+            }
         }
     }
 

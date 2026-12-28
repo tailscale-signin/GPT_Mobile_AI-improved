@@ -51,7 +51,7 @@ internal fun BatchRunExport.chatTurns(expected: Int): List<BatchChatTurn>? {
     if (partial) return null
     val outputs = batchOutputs(json)
     if (expected > 0 && outputs.size != expected || history.prompts.size != outputs.size) return null
-    return outputs.map { row ->
+    val turns = outputs.map { row ->
         val prompt = history.prompts[row.id]?.let(::batchPromptText) ?: return null
         if (prompt.isBlank() || row.failed || row.text.isBlank()) return null
         // Do not interpret arbitrary provider output as a local archive or create an unreadable Room row.
@@ -60,6 +60,7 @@ internal fun BatchRunExport.chatTurns(expected: Int): List<BatchChatTurn>? {
         if (answer.encodeToByteArray().size > 1_000_000) return null
         BatchChatTurn(prompt, answer)
     }
+    return turns.withResearchReport(outputs, sources)
 }
 
 internal fun batchChatProfile(profiles: List<PlatformV2>, connectionUid: String, model: String?): PlatformV2? {

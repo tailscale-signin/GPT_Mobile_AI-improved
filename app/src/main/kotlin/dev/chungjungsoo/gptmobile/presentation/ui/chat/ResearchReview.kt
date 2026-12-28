@@ -61,6 +61,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
@@ -70,6 +71,7 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.minimumResearchMinutes
 import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.ResearchOutputFormat
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDialog
@@ -78,7 +80,10 @@ import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchAction
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.LocalBatchController
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ResearchIntelligenceSettingsPanel
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.batchResearchEnabled
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.openResearchBatch
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.retrievalProfileLabel
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceMotionEnabled
 import dev.chungjungsoo.gptmobile.util.PERMISSION_ACCESS_LOCAL_NETWORK
@@ -270,11 +275,25 @@ internal fun ResearchPlanReview(
         val p = active.singleOrNull { it.uid == uid } ?: return@mapNotNull "Choose an available profile."
         researchReadinessReason(selection, features, uid, !p.disableAllTools && !p.disableRemoteTools)?.let { "${p.name} · $it" }
     }
-    val routeProblem = policy.researchRouteIssue(profiles)
+    val batchNav = LocalBatchController.current
+    val startup by model.startupSelection.collectAsStateWithLifecycle()
+    val accepted by model.startupFirstTurnAccepted.collectAsStateWithLifecycle()
+    var batch by rememberSaveable(model.researchReviewOwnerId, draft.prompt) { mutableStateOf(false) }
+    var batchError by remember(draft, selection, participants, features, batch) { mutableStateOf<String?>(null) }
+    val batchBlock = when {
+        batchNav == null || !features.batchResearchEnabled() -> "Enable Research Mode and Batch Mode in Plugins & Tools."
+        temporary || privateSession || LocalPrivateChat.current || PrivacyModeStore.active() -> "Batch Mode requires a regular chat."
+        model.startupDestination && !accepted && startup.privacySelected ->
+            "Batch Mode requires a regular chat."
+        attachmentCount > 0 -> "Remove attachments to create a text batch."
+        features.spendBudget.enforced -> "Batch Mode cannot enforce your app spending limits."
+        else -> null
+    }
+    val routeProblem = if (batch) null else policy.researchRouteIssue(profiles)
     val participantsLabel = active.joinToString { it.name }.ifBlank { "Choose a profile" }
     val route = retrievalProfileLabel(policy.defaultProfile, choices)
     val writer = policy.writerProfile?.takeUnless { it.mode == RetrievalProfileMode.ACTIVE_CHAT }?.let { retrievalProfileLabel(it, choices) } ?: participantsLabel
-    val usesGateway = policy.enabled && policy.researchGatewayRoute() != null
+    val usesGateway = !batch && policy.enabled && policy.researchGatewayRoute() != null
     val context = LocalContext.current
     fun needsPermission() = usesGateway &&
         Build.VERSION.SDK_INT >= 37 &&
@@ -342,6 +361,9 @@ internal fun ResearchPlanReview(
                         }
                     }
                     QuestionRows(draft, change)
+                    if (batch || batchNav != null && features.openRouterBatchProcessing) {
+                        ResearchBatchChoice(batch, draft.selected.size, batchBlock) { batch = it }
+                    }
                     ResearchOptionRow("Deliverable", draft.format.label, Icons.Rounded.Description, "research_output", true) { sheet = "output" }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Run settings", Modifier.weight(1f), style = type.titleMedium)
@@ -352,7 +374,7 @@ internal fun ResearchPlanReview(
                     Text("$depth · ${selection.presetSourceTarget} sources · ${selection.scope.displayName()}$time", style = type.bodyMedium)
                     val fallback = policy.fallbackProfile?.let { "Fallback to ${retrievalProfileLabel(it, choices)}" } ?: "No fallback"
                     val cost = policy.takeIf { it.enabled }?.let { " · US$${it.cloudBudgetUsd()} cloud limit" }.orEmpty()
-                    Text("$writer via $route$cost · $fallback", style = type.bodySmall, color = colors.onSurfaceVariant)
+                    if (!batch) Text("$writer via $route$cost · $fallback", style = type.bodySmall, color = colors.onSurfaceVariant)
                     if (attachmentCount > 0) Text("Attached items · $attachmentCount", style = type.bodySmall)
                     if (temporary) {
                         Text("Temporary chat. Keep it open. Saving and export are unavailable.", style = type.bodySmall)
@@ -363,25 +385,49 @@ internal fun ResearchPlanReview(
                         when {
                             checking -> "Checking Gateway availability…"
                             needsSetup -> "Review the outstanding permissions or settings."
+                            batch && batchBlock != null -> "Batch Mode unavailable"
+                            batch -> "Review Private or Discounted Batch next"
                             else -> "Ready to start · One target across all profiles"
                         },
                         style = type.labelMedium,
                         color = if (needsSetup) colors.error else colors.secondary
                     )
                 }
+                batchError?.let {
+                    Text(it, Modifier.padding(horizontal = 20.dp), style = type.bodySmall, color = colors.error)
+                }
                 ResearchAction(
                     onClick = {
                         if (needsSetup) {
                             sheet = "setup"
+                        } else if (batch) {
+                            if (!checking && batchBlock == null && batchNav != null) {
+                                try {
+                                    val plan = model.prepareResearchBatch(draft, selection, participants, features)
+                                    if (batchNav.openResearchBatch(model, plan)) {
+                                        close()
+                                    } else {
+                                        batchError = "Return to the current chat and review the plan again."
+                                    }
+                                } catch (invalid: IllegalArgumentException) {
+                                    batchError = invalid.message ?: "Review the research questions."
+                                }
+                            }
                         } else if (!checking && draft.valid && model.approveResearchPlan(draft.prompt, draft.selected, draft.format.label)) {
                             close()
                             onSubmit()
                         }
                     },
-                    enabled = !checking && draft.valid,
+                    enabled = !checking && draft.valid && (!batch || batchBlock == null),
                     modifier = Modifier.widthIn(max = 620.dp).padding(horizontal = 20.dp, vertical = 12.dp).testTag("research_accept_plan")
                 ) {
-                    Text(if (needsSetup) "Review setup (${issueCount.coerceAtLeast(1)})" else "Start research")
+                    Text(
+                        when {
+                            needsSetup -> "Review setup (${issueCount.coerceAtLeast(1)})"
+                            batch -> "Review batch prompts"
+                            else -> "Start research"
+                        }
+                    )
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(start = 8.dp).size(18.dp))
                 }
             }

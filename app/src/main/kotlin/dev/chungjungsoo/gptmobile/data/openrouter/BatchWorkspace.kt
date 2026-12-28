@@ -30,7 +30,8 @@ internal data class BatchCheckpoint(
     val info: BatchDraftInfo,
     val sources: Map<String, String> = emptyMap(),
     val pending: Int = 0,
-    val planner: Boolean = false
+    val planner: Boolean = false,
+    val acquisition: BatchAcquisition? = null
 )
 
 @Serializable

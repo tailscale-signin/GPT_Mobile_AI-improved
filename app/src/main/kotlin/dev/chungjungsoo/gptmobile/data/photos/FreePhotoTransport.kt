@@ -6,10 +6,8 @@ import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
-import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
@@ -29,12 +27,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val MAX_METADATA = 768 * 1024
+private const val MAX_METADATA = 1_900_000
 private const val MAX_PREVIEW = 1024 * 1024
 private const val MAX_TURN = 14 * MAX_PREVIEW
 private const val MAX_EDGE = 1024
 private const val MAX_PIXELS = 512_000
-private val libraryHosts = setOf("www.loc.gov", "tile.loc.gov", "cdn.loc.gov")
 private val imageTypes = setOf("image/jpeg", "image/png", "image/webp")
 
 /** A new instance owns each accepted turn. No profile headers, automatic retries or redirect hops. */
@@ -53,7 +50,14 @@ internal class FreePhotoTransport(
     @Volatile var rateLimitEncountered = false
         private set
 
-    suspend fun search(request: PhotoRequest): String? = fetch(request, false)?.decodeToString()
+    suspend fun search(request: PhotoRequest): String? {
+        val source = request.source ?: return null
+        if (request != FreePhotoSources.request(source, request.query)) return null
+        val text = fetch(request, false)?.decodeToString() ?: return null
+        if (source != FreePhotoSource.DUCKDUCKGO && source != FreePhotoSource.GOOGLE_CSE) return text
+        val next = FreePhotoSources.continueSearch(request, text) ?: return null
+        return fetch(next, false)?.decodeToString()
+    }
 
     suspend fun preview(hit: PhotoHit): PhotoHit? {
         val bytes = fetch(PhotoRequest(hit.thumbnail), true) ?: return null
@@ -62,14 +66,8 @@ internal class FreePhotoTransport(
 
     private suspend fun fetch(request: PhotoRequest, image: Boolean): ByteArray? {
         val host = request.approvedHost(image) ?: return null
-        val gate = when {
-            host in libraryHosts -> if (image) libraryImages else librarySearch
-            host == "api.tavily.com" -> keylessSearch
-            host == "commons.wikimedia.org" -> commonsSearch
-            host == "www.artic.edu" -> artworkImages
-            else -> null
-        }
-        if (gate != null) {
+        if (!image) {
+            val gate = searchGates.getValue(host)
             return gate.run({ available(host) }, permitted) { exchange(request, image, host) }
         }
         currentCoroutineContext().ensureActive()
@@ -92,16 +90,17 @@ internal class FreePhotoTransport(
         return try {
             // Block-form execute streams the body and cancels unread bytes on early return.
             networkClient.searchClient().prepareRequest(request.url) {
-                method = if (request.body == null) HttpMethod.Get else HttpMethod.Post
-                header(HttpHeaders.Accept, if (image) "image/jpeg,image/png,image/webp" else "application/json")
-                if (HttpHeaders.UserAgent !in request.headers) header(HttpHeaders.UserAgent, FreePhotoSources.AGENT)
-                if (image && host == "www.artic.edu") header("AIC-User-Agent", FreePhotoSources.AGENT)
-                request.headers.forEach { (name, value) -> header(name, value) }
-                request.body?.let { setBody(it) }
+                header(HttpHeaders.Accept, if (image) "image/jpeg,image/png,image/webp" else "application/json,text/html,application/javascript,*/*")
+                header(HttpHeaders.UserAgent, FreePhotoSources.AGENT)
+                when (host) {
+                    "api.qwant.com" -> header("Referer", "https://www.qwant.com/")
+                    "duckduckgo.com" -> header("Referer", "https://duckduckgo.com/")
+                    "cse.google.com" -> header("Referer", "https://cse.google.com/")
+                }
                 timeout {
                     requestTimeoutMillis = if (image) 6_000L else 9_000L
                     connectTimeoutMillis = 4_000L
-                    socketTimeoutMillis = if (host in libraryHosts) 8_000L else 5_000L
+                    socketTimeoutMillis = 5_000L
                 }
             }.execute { response ->
                 val code = response.status.value
@@ -109,9 +108,7 @@ internal class FreePhotoTransport(
                     refusedHosts.add(host)
                     return@execute null
                 }
-                val overloaded = host == "commons.wikimedia.org" &&
-                    response.headers["MediaWiki-API-Error"]?.split(',')?.any { it.trim() == "cirrussearch-too-busy-error" } == true
-                if (code == 429 || code == 503 || overloaded) {
+                if (code == 429 || code == 503) {
                     rateLimitEncountered = true
                     cooldowns.defer(host, response.headers[HttpHeaders.RetryAfter], code == 429)
                     return@execute null
@@ -122,7 +119,7 @@ internal class FreePhotoTransport(
                 val type = response.headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()?.lowercase().orEmpty()
                 if (image) {
                     if (type !in imageTypes) return@execute null
-                } else if (type != "application/json" && !type.endsWith("+json") && type != "text/plain" && type != "text/json") {
+                } else if (!type.endsWith("+json") && type !in metadataTypes) {
                     return@execute null
                 }
                 budget.read(response.bodyAsChannel(), limit)?.takeIf { length == null || it.size.toLong() == length }
@@ -141,24 +138,12 @@ internal class FreePhotoTransport(
         val host = uri.host ?: return null
         if (uri.rawAuthority != host || uri.rawFragment != null) return null
         if (image) return host.takeIf { it in FreePhotoSources.previewHosts }
-        if (host !in FreePhotoSources.searchHosts) return null
-        if (host == "api.tavily.com") {
-            if (url != "https://api.tavily.com/search" || body.isNullOrBlank() || headers["X-Tavily-Access-Mode"] != "keyless") return null
-            if (headers.keys.any { it != "X-Tavily-Access-Mode" && it != HttpHeaders.ContentType }) return null
-        } else if (body != null || headers.keys.any { it != HttpHeaders.UserAgent && it != "AIC-User-Agent" }) {
-            return null
-        }
-        return host
+        return host.takeIf { it in FreePhotoSources.searchHosts }
     }
 
     private companion object {
-        // Keys are restricted to the fixed endpoint and thumbnail sets, never a user query.
-        // The Library of Congress allows 20 metadata and 150 image requests per minute.
-        private val librarySearch = PhotoRequestGate(3_100L)
-        private val libraryImages = PhotoRequestGate(410L)
-        private val keylessSearch = PhotoRequestGate(1_000L)
-        private val commonsSearch = PhotoRequestGate(500L)
-        private val artworkImages = PhotoRequestGate(250L)
+        private val metadataTypes = setOf("application/json", "text/json", "application/javascript", "text/javascript", "text/plain", "text/html", "application/x-javascript")
+        private val searchGates = FreePhotoSources.searchHosts.associateWith { PhotoRequestGate(350L) }
         private val sharedCooldowns = PhotoHostCooldowns()
     }
 }
@@ -173,9 +158,8 @@ internal class PhotoHostCooldowns(private val clock: () -> Long = System::curren
         val seconds = header?.toLongOrNull() ?: header?.let {
             runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() - now / 1000 }.getOrNull()
         } ?: 60L
-        val library = limited && host in libraryHosts
-        val until = now + seconds.coerceIn(if (library) 3_600L else 1L, 86_400L) * 1_000L
-        for (target in if (library) libraryHosts else setOf(host)) blockedUntil.merge(target, until, ::maxOf)
+        val until = now + seconds.coerceIn(if (limited) 5L else 1L, 86_400L) * 1_000L
+        blockedUntil.merge(host, until, ::maxOf)
     }
 }
 
@@ -249,7 +233,7 @@ internal class PhotoPreviewSession {
             decodePreview(bytes)?.recycle() ?: return null
             PhotoPreviewCache.put(key, bytes)
         }
-        return hit.copy(thumbnail = "", previewId = key)
+        return hit.copy(thumbnail = "", original = "", previewId = key)
     }
 }
 

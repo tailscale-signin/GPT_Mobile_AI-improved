@@ -70,6 +70,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPriceLifetimeMs
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
+import dev.chungjungsoo.gptmobile.data.openrouter.batchReadIntent
 import dev.chungjungsoo.gptmobile.data.openrouter.executionBlock
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.data.openrouter.missingBatchVariants
@@ -112,12 +113,17 @@ internal fun BatchModeComposer(
     val revision = state.revision ?: return
     val draft by vm.batchDraft.collectAsStateWithLifecycle()
     if (!batchDraftReady(revision, vm::restoreBatchDraft)) return
+    val research by vm.researchDraft.collectAsStateWithLifecycle()
+    val progress by vm.preparingSources.collectAsStateWithLifecycle()
+    val ready by vm.readyForReview.collectAsStateWithLifecycle()
     val execution = state.batchExecution
     val connectionBlock = remember(state.settings, execution) { executionBlock(state.settings, execution) }
     val prerequisite = when {
         features == null -> "Checking plugin settings…"
         features?.openRouterBatchProcessing != true -> "Turn on Batch Mode in Plugins & Tools to submit new jobs."
         features?.spendBudget?.enforced == true -> "Batch cannot enforce your app spending limits. Use a regular chat."
+        research != null && features?.batchResearchEnabled() != true -> "Enable Research and Batch Mode to continue."
+        research?.level == 5 && features?.ultraIntelligenceEnabled != true -> "Enable Ultra or review a new Research plan."
         hasDraft -> "Save or discard changes to your OpenRouter connection first."
         state.stale || state.snapshot?.expired != false -> "Validate your OpenRouter key again."
         else -> null
@@ -158,6 +164,7 @@ internal fun BatchModeComposer(
     val needsRefresh = expired || state.catalogError || batchPriceLifetimeMs(state.catalogAt) == 0L
     val busy = state.catalogLoading || state.batchLoading || state.loading || state.validating || state.saving
     val rows = remember(prompts) { if (prompts.isEmpty()) emptyList() else prompts.lines() }
+    val auto = remember(research, rows) { research != null || rows.any { batchReadIntent(it) != null } }
     val count = remember(rows) { rows.count { it.isNotBlank() } }
     val limit = state.settings.batchSize.coerceIn(1, if (execution == BatchExecution.PRIVATE) 100 else 1000)
     val parts = (count + limit - 1) / limit
@@ -179,6 +186,24 @@ internal fun BatchModeComposer(
     }
     val flags = remember(checks, prompts) { rows.indices.filter { rows[it].isNotBlank() && checks?.issueAt(it + 1) != null } }
     val canReview = canSend && !overflow && count in 1..MAX_BATCH_DRAFT_ROWS && parts <= MAX_BATCH_JOBS && checks != null
+    ReceiveResearchPlan(vm, revision, prompts, !busy && !state.batchUnconfirmed && prerequisite == null && features?.batchResearchEnabled() == true) {
+        page = BatchWorkspaceTab.CREATE
+        undo = null
+        replacement = null
+        review = null
+        editor = null
+        overflow = false
+    }
+    LaunchedEffect(ready, prompts, canReview, busy, needsRefresh) {
+        if (ready != null && ready == prompts && !busy) {
+            if (canReview) {
+                vm.consumeAutoReview()
+                review = BatchRequestPreview(prompts, false)
+            } else if (needsRefresh && !state.catalogError) {
+                vm.refreshCatalog()
+            }
+        }
+    }
     val scroll = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
     fun replace(next: String, fromResults: Boolean = false): Boolean {
@@ -234,7 +259,14 @@ internal fun BatchModeComposer(
     Column(Modifier.fillMaxSize().imePadding()) {
         BatchWorkspaceTabs(page, active) { page = it }
         if (state.batchLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (page != BatchWorkspaceTab.CREATE) {
+        if (progress != null) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Preparing batch", style = MaterialTheme.typography.titleLarge)
+                Text(progress.orEmpty(), Modifier.testTag("batch_auto_progress"))
+                Text("No model request has been sent. You can resume from this draft.")
+                TextButton(onClick = vm::cancelAcquisition, modifier = Modifier.testTag("batch_stop_research")) { Text("Stop and keep draft") }
+            }
+        } else if (page != BatchWorkspaceTab.CREATE) {
             BatchJobs(
                 state,
                 vm,
@@ -261,6 +293,9 @@ internal fun BatchModeComposer(
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                 options()
                 Text(blocked, Modifier.padding(top = 12.dp))
+                if (research != null && !busy && !state.batchUnconfirmed) {
+                    TextButton(onClick = { if (vm.editBatchText("", prompts, revision)) configure(name = "") }) { Text("Clear research draft") }
+                }
                 if (prerequisite == null && connectionBlock?.reviewRouting == true) {
                     TextButton(onClick = reviewRouting, modifier = Modifier.testTag("batch_review_routing")) { Text("Review routing settings") }
                 }
@@ -287,6 +322,12 @@ internal fun BatchModeComposer(
                     BatchRunHeader(title, summary) { if (!state.batchLoading) rename = true }
                 }
                 item { options() }
+                if (state.batchError && auto && !busy) {
+                    item {
+                        Text(state.batchNotice.orEmpty(), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { vm.resetBatchSearch(revision) }) { Text("Reset search progress") }
+                    }
+                }
                 item {
                     BatchModelControl(
                         visibleModel?.title ?: draft.modelId,
@@ -310,7 +351,15 @@ internal fun BatchModeComposer(
                         privateBatch = { vm.selectBatchExecution(BatchExecution.PRIVATE) }
                     )
                 }
-                if (!state.batchLoading) {
+                item {
+                    BatchAutoLabel(research, auto) {
+                        if (vm.editBatchText("", prompts, revision)) {
+                            undo = null
+                            configure(name = "")
+                        }
+                    }
+                }
+                if (!state.batchLoading && research == null) {
                     item {
                         BatchAssist(
                             prompts,
@@ -336,7 +385,7 @@ internal fun BatchModeComposer(
                 item {
                     Row(Modifier.fillMaxWidth().testTag("batch_prompts"), verticalAlignment = Alignment.CenterVertically) {
                         Text("Prompts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        if (history != null) {
+                        if (history != null && research == null) {
                             TextButton(
                                 onClick = {
                                     if (vm.editBatchText(history.text, prompts, revision)) {
@@ -350,11 +399,13 @@ internal fun BatchModeComposer(
                                 modifier = Modifier.testTag("batch_undo")
                             ) { Text("Undo") }
                         }
-                        TextButton(onClick = { editor = rows.size }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_add_prompt")) {
-                            Text("+ Add prompt")
+                        if (research == null) {
+                            TextButton(onClick = { editor = rows.size }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_add_prompt")) {
+                                Text("+ Add prompt")
+                            }
                         }
                     }
-                    if (!state.batchLoading) {
+                    if (!state.batchLoading && research == null) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             TextButton(onClick = { editor = -1 }) { Text(if (rows.isEmpty()) "Paste list" else "Edit list") }
                             BatchFileImport(stage)
@@ -364,19 +415,18 @@ internal fun BatchModeComposer(
                             if (rows.size > 4) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show fewer" else "All ${rows.size}") }
                         }
                     }
-                    if (flags.isNotEmpty()) {
+                    if (flags.isNotEmpty() && research == null) {
                         TextButton(onClick = { editor = flags.first() }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_first_flag")) {
                             Text("${flags.size} to check · Go to prompt ${flags.first() + 1}")
                         }
                     }
                 }
                 items(if (expanded) rows.size else minOf(4, rows.size)) { index ->
-                    BatchPromptLine(index, rows[index], checks?.issueAt(index + 1), !state.batchLoading) { editor = index }
+                    BatchPromptLine(index, rows[index], checks?.issueAt(index + 1), !state.batchLoading && research == null) { editor = index }
                 }
                 item {
                     if (rows.size > 4 && !expanded) TextButton(onClick = { expanded = true }) { Text("View all ${rows.size} lines") }
-                    Text("Each prompt runs separately, without chat history.", style = MaterialTheme.typography.bodySmall)
-                    state.batchNotice?.let { Text(it, color = batchAccent()) }
+                    if (!state.batchError || !auto) state.batchNotice?.let { Text(it, color = batchAccent()) }
                 }
             }
             if (parts > MAX_BATCH_JOBS) {
@@ -396,8 +446,12 @@ internal fun BatchModeComposer(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 54.dp)
                 ) { Text(if (draft.modelId != null) "Choose a compatible model" else "Choose model") }
             } else {
-                BatchReviewAction(count, needsRefresh, busy, canReview, vm::refreshCatalog) {
-                    if (batchPriceLifetimeMs(state.catalogAt) == 0L) vm.refreshCatalog() else review = BatchRequestPreview(prompts, false)
+                BatchReviewAction(count, needsRefresh, busy, canReview, vm::refreshCatalog, searchFirst = auto) {
+                    when {
+                        batchPriceLifetimeMs(state.catalogAt) == 0L -> vm.refreshCatalog()
+                        auto -> vm.prepareBatchEvidence(prompts, level, revision)
+                        else -> review = BatchRequestPreview(prompts, false)
+                    }
                 }
             }
         }
@@ -426,6 +480,7 @@ internal fun BatchModeComposer(
         val jobs = if (pending.planner) 1 else parts
         val runName = if (pending.planner) "Plan · $title".take(80) else title
         BatchReviewSheet(
+            acquisition = state.batchNotice?.takeIf { !pending.planner && " | Sources: [" in pending.text },
             connection = state.connection?.name.orEmpty(),
             name = runName,
             tokens = tokens,
@@ -613,6 +668,7 @@ private fun BatchPromptEditor(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BatchReviewSheet(
+    acquisition: String?,
     connection: String,
     name: String,
     tokens: Int,
@@ -640,6 +696,8 @@ private fun BatchReviewSheet(
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (planner) "Review planning request" else "Review ${execution.title}", style = MaterialTheme.typography.headlineSmall)
             BatchRunHeader(name, "$connection · $count " + (if (count == 1) "prompt" else "prompts") + " · $jobs " + if (jobs == 1) "job" else "jobs")
+            if (acquisition != null) Text(acquisition, Modifier.testTag("batch_auto_summary"), color = batchAccent())
+            if (!planner && " | Sources: [" in prompts) BatchEvidenceDisclosure(prompts)
             if (planner) {
                 Text("One billable ${execution.title} request. Your draft stays unchanged.")
                 Text(batchPromptText(prompts), style = MaterialTheme.typography.bodySmall)
@@ -763,6 +821,7 @@ internal fun BatchReviewAction(
     busy: Boolean,
     canReview: Boolean,
     refresh: () -> Unit,
+    searchFirst: Boolean = false,
     review: () -> Unit
 ) {
     Button(
@@ -775,6 +834,7 @@ internal fun BatchReviewAction(
     ) {
         val label = when {
             needsRefresh -> "Refresh model prices"
+            searchFirst -> "Search and review  →"
             count == 1 -> "Review 1 prompt  →"
             else -> "Review $count prompts  →"
         }

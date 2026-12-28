@@ -1,10 +1,10 @@
-"""Validate that the opt-in Android probe actually decoded all seven previews."""
+"""Validate that the opt-in Android probe actually decoded all six previews."""
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
 REPORT = Path("app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.photos.FreePhotoLiveTest.xml")
-SOURCES = {"OPENVERSE", "WORDPRESS", "COMMONS", "NASA", "ART_INSTITUTE", "LIBRARY_OF_CONGRESS", "TAVILY"}
+SOURCES = {"BRAVE", "GOOGLE", "BING", "DUCKDUCKGO", "GOOGLE_CSE", "QWANT"}
 
 
 def verify(root):
@@ -19,9 +19,9 @@ def verify(root):
         re.MULTILINE,
     )
     if sorted(statuses) != sorted(SOURCES):
-        raise ValueError("All seven sources must return one decoded preview each.")
+        raise ValueError("All six sources must return one decoded preview each.")
 
 
 if __name__ == "__main__":
     verify(ET.parse(REPORT).getroot())
-    print("Verified live thumbnail delivery for all seven free photo sources.")
+    print("Verified live thumbnail delivery for all six free photo sources.")

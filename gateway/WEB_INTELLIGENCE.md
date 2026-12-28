@@ -246,3 +246,45 @@ admission and includes any pauses. The first useful time records the earliest
 successful page acquired, or null when no page was retrieved. Duplicate rate is the
 share of captured pages marked exact or near duplicates. Repeated status polls
 preserve the same measurements. No additional search or crawl is launched.
+
+## Photo search on the PC
+
+Use the existing local SearXNG service or start the included Compose service
+on a PC with Docker. Run these commands from the Gateway directory in PowerShell.
+The secret belongs to the local SearXNG instance. No search API key is needed.
+
+```powershell
+$env:SEARXNG_SECRET = python -c "import secrets; print(secrets.token_hex(32))"
+docker compose -f photo_search/compose.yaml up -d
+$env:WEB_INTELLIGENCE_SEARXNG = "http://127.0.0.1:8787"
+(Invoke-RestMethod "$env:WEB_INTELLIGENCE_SEARXNG/config").engines |
+    Where-Object { $_.enabled -and $_.safesearch -and $_.categories -contains "images" } |
+    Select-Object name
+```
+
+Start the Gateway from that same session. If it runs as a service, set
+`WEB_INTELLIGENCE_SEARXNG` in its own environment and restart it. Leave
+automatic mode and Web Intelligence enabled. The Compose service binds to
+loopback only. It runs separately from the offline crawler workers and needs
+outbound Internet access. Compose uses the upstream latest image by default.
+Set `SEARXNG_VERSION` to a tested tag to keep that version across reinstalls.
+Use `docker compose -f photo_search/compose.yaml down` to stop the service.
+Keep the generated secret in the session when running Compose commands.
+
+The included settings enable JSON output, Brave Images, Google Images, Bing
+Images, DuckDuckGo Images, Google CSE Images and Qwant Images. They also keep
+ordinary web search available. For a custom instance, enable JSON and each
+wanted engine in its settings. The verified Web Intelligence capabilities
+response lists `photoSearchEngines` and sets `photoSearchV1` only when the
+local registry reports an eligible engine. That check sends no subject to
+a search provider and cannot guarantee a particular engine will return photos.
+
+A foreground application action can submit a `photo_search` operation to
+the signed Web Intelligence execute route with the installation and principal
+headers, schema version 1, a UUID operation ID, one listed engine and a short
+public query. The Gateway sends that subject only to the selected engine via
+SearXNG with strict SafeSearch requested. Providers can see the query and IP.
+The Gateway accepts previews only from known HTTPS thumbnail hosts, never
+downloads the original from the publisher and discards this operation's results
+after sending the response. Provider blocks or unsupported thumbnail formats
+can leave a search empty. The code does not infer any rights to reuse photos.

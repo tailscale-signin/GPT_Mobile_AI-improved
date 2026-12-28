@@ -2529,8 +2529,8 @@ class ChatViewModel @Inject constructor(
                     config.copy(
                         combined = null,
                         research = null,
-                        galleryOnly = gallery.explicit,
-                        autoGallery = !gallery.explicit,
+                        galleryOnly = gallery.explicit || gallery.gatewayOnly,
+                        autoGallery = !gallery.explicit && !gallery.gatewayOnly,
                         intelligenceEffort = selection?.let { it.effortPreset ?: researchPresetForDepth(it.depth) } ?: config.intelligenceEffort
                     )
                 }

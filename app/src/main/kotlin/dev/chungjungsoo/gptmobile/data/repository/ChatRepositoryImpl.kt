@@ -2551,8 +2551,7 @@ class ChatRepositoryImpl @Inject constructor(
         val localOnly = gatewaySettings.localOnlyGatewayProfiles[platform.uid]
         if ((acceptedTools?.galleryOnly == true || acceptedTools?.webSearch?.photoMode == dev.chungjungsoo.gptmobile.data.model.WebPhotoMode.PHOTOS) &&
             (
-                exclusive ||
-                    localOnly != null ||
+                (localOnly != null && !exclusive) ||
                     room?.privacyModeLocked == true ||
                     stage != null ||
                     acceptedTools.combined != null ||
@@ -2613,6 +2612,17 @@ class ChatRepositoryImpl @Inject constructor(
         if (exclusive) {
             val level = tools?.intelligenceEffort.gatewayExclusiveLevel()
             val webTurn = WebTurnBindings.capture(context, gatewaySettings, platform.uid, acceptedTools, AppAssistedSearch.question(userMessages), userMessages.lastOrNull()?.content.orEmpty())
+            if (acceptedTools?.galleryOnly == true || acceptedTools?.webSearch?.photoMode == dev.chungjungsoo.gptmobile.data.model.WebPhotoMode.PHOTOS) {
+                // Retain the accepted Web grant only on the application-owned photo path.
+                // A failed lookup ends in a gallery error and never reaches inference.
+                val route = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(
+                    level,
+                    chatId?.let(gatewaySettings.conversationGateway::get),
+                    webFilters = webTurn.gateway(gatewaySettings)
+                )
+                emitAll(completeChatWithPrivacy(userMessages.takeLast(1), listOf(emptyList()), platform, runId, acceptedTools, null).flowOn(privacy + route))
+                return@flow
+            }
             // A photo grant covers this turn only. Keep the original messages in Room for explicit reuse.
             val photoCount = userMessages.lastOrNull()?.attachments.orEmpty().size
             val marketplace = if (photoCount == 0 && acceptedTools?.photoTextOnly != true && room?.privacyModeLocked == false) {

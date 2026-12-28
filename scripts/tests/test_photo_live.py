@@ -25,9 +25,9 @@ class PhotoLiveVerificationTest(unittest.TestCase):
             ET.SubElement(root[0], status)
             with self.assertRaises(ValueError):
                 probe["verify"](root)
-        for bad in ("", "NASA PASS 0 candidates, preview 1x1 ", "NASA PASS 1 candidates, preview 0x0 ",
-                    "NASA FAIL search", "OPENVERSE PASS 1 candidates, preview 2x2 "):
+        for bad in ("", "BRAVE PASS 0 candidates, preview 1x1 ", "BRAVE PASS 1 candidates, preview 0x0 ",
+                    "BRAVE FAIL search", "GOOGLE PASS 1 candidates, preview 2x2 "):
             root = self.report()
-            root[1].text = "\n".join(bad if line.startswith("NASA ") else line for line in root[1].text.splitlines())
+            root[1].text = "\n".join(bad if line.startswith("BRAVE ") else line for line in root[1].text.splitlines())
             with self.assertRaises(ValueError):
                 probe["verify"](root)

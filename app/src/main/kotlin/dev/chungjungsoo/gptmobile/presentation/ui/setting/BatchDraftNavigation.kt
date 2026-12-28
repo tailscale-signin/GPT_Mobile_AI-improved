@@ -24,6 +24,7 @@ import androidx.navigation.NavHostController
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchResearchPlan
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.presentation.common.Route
@@ -118,9 +119,30 @@ internal class BatchTransfer : ViewModel() {
 
     var pending by mutableStateOf<BatchChatDraft?>(null)
     var report by mutableStateOf<SavedResearchReport?>(null)
+    var researchPlan by mutableStateOf<BatchResearchPlan?>(null)
 }
 
 internal fun NavBackStackEntry.batchTransfer(): BatchTransfer = ViewModelProvider(this)[BatchTransfer::class.java]
+
+@Composable
+internal fun currentBatchTransfer(): BatchTransfer? {
+    val entry = LocalViewModelStoreOwner.current as? NavBackStackEntry ?: return null
+    if (entry.destination.route != Route.BATCH_MODE) return null
+    return remember(entry) { entry.batchTransfer() }
+}
+
+/** A second tap or a replaced chat must never place the plan on another back stack entry. */
+internal fun NavHostController.openResearchBatch(owner: ChatViewModel, plan: BatchResearchPlan): Boolean {
+    val source = currentBackStackEntry ?: return false
+    if (source.destination.route != Route.CHAT_ROOM || PrivacyModeStore.active()) return false
+    val transfer = source.batchTransfer()
+    if (transfer.owner?.get() !== owner || transfer.roomId != owner.chatRoom.value.id) return false
+    owner.checkpointComposer()
+    navigate(Route.BATCH_MODE)
+    val destination = currentBackStackEntry?.takeIf { it.destination.route == Route.BATCH_MODE } ?: return false
+    destination.batchTransfer().researchPlan = plan
+    return true
+}
 
 internal fun NavHostController.openBatchDraft(draft: BatchChatDraft, hasDraft: Boolean, context: android.content.Context) {
     if (currentDestination?.route != Route.BATCH_MODE || PrivacyModeStore.active()) return

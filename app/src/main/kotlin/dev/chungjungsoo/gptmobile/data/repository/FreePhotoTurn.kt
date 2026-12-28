@@ -36,6 +36,8 @@ import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -90,10 +92,10 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     val key = gatewayExclusiveConnectionKey(platform.uid, platform.apiUrl)
     fun AppFeatureSettings.allowsGallery(): Boolean {
         if (gateway != null) {
-            val selection = gateway.selection
+            val selection = gateway.selection ?: return false
             return gatewayAutomatic && gatewayExclusiveChats[message.chatId] == key &&
                 conversationGateway[message.chatId] == selection &&
-                selection?.validate(platform) == null &&
+                selection.validate(platform) == null &&
                 gatewayVerifiedConnections[key] != null &&
                 gatewayVerifiedConnections[key] == features.gatewayVerifiedConnections[key]
         }
@@ -125,6 +127,7 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     ) {
         return photoUnavailable(tools, denied)
     }
+    if (rules.allowedLinks != null) return photoUnavailable(tools, denied)
     if (!rules.acceptsDate(null)) return photoUnavailable(tools, "These photo sources lack reliable publication dates. Allow undated results to search them.")
     val topics = FreePhotoPlan.topics(message.content, effort, explicit, rules.conserve, reviewedQuery = rules.publicQuery)
     if (topics.isEmpty()) return photoUnavailable(tools, "Enter a short, public photo subject without private details or links.", "PHOTO_SUBJECT_REQUIRED")
@@ -154,7 +157,7 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         if (session == null || !GatewayPhotoTransport.supported(session, gateway.selection)) {
             return photoUnavailable(tools, "Enable photo search on the verified Gateway and start its SearXNG service.", "PHOTO_GATEWAY_UNAVAILABLE")
         }
-        val remote = GatewayPhotoTransport(session, ::permitted)
+        val remote = GatewayPhotoTransport(session, rules, ::permitted)
         if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, remote::search, remote::preview, voice, remote)) {
             if (!permitted()) return photoUnavailable(tools, denied)
             return photoUnavailable(tools, "No previews were available from the selected Gateway photo engines.", "PHOTO_GATEWAY_EMPTY")
@@ -162,13 +165,29 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         return true
     }
     val transport = resolver.freePhotoTransport(::permitted)
-    if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, transport::search, transport::preview, voice)) {
+    val requests = PhotoContinuationBudget(budget, callLimit)
+    val delivered = collectFreePhotoResults(
+        topics, config, rules, budget, callLimit, ::permitted,
+        search = { request -> transport.search(request) { requests.reserve() } },
+        preview = transport::preview,
+        voiceLanguage = voice
+    )
+    if (!delivered) {
         if (!permitted()) return photoUnavailable(tools, denied)
         if (transport.accessDenied) return photoUnavailable(tools, "The source declined access to these previews. Try a different photo source.", "PHOTO_PREVIEW_DENIED")
         if (transport.rateLimitEncountered) return photoUnavailable(tools, "A photo source is temporarily limiting requests. Wait before trying again or choose another source.", "PHOTO_SOURCE_LIMITED")
         return photoUnavailable(tools, "No pictures were available from the allowed free sources. Try a shorter subject or retry later.", "PHOTO_RESULTS_EMPTY")
     }
     return true
+}
+
+/** First requests are admitted on the parent. Continuations can race only with each other. */
+internal class PhotoContinuationBudget(private val budget: AdaptiveWebSearch, private val limit: Int) {
+    private val lock = Mutex()
+
+    suspend fun reserve(): Boolean = lock.withLock {
+        budget.usedSearches < limit && withContext(budget) { admitSearchTransport() }
+    }
 }
 
 internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
@@ -214,7 +233,12 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
             // A batch waits for all metadata before decoding previews. Keep a stalled subject
             // from consuming the entire turn, even when the last search slot has been used.
             val shared = topics.size > 1 || (topics.first().source == null && budget.usedSearches < callLimit)
-            val previewReserve = if (shared) left / 2 else minOf(left / 4, 1_500L)
+            // Gateway previews are already in the response. Leave only local decode time.
+            val previewReserve = when {
+                gateway != null -> minOf(left / 8, 300L)
+                shared -> left / 2
+                else -> minOf(left / 4, 1_500L)
+            }
             withTimeoutOrNull(minOf(left - previewReserve, budget.timeoutMillis)) { search(request) }
         },
         preview = { hit -> withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) { preview(hit) } },

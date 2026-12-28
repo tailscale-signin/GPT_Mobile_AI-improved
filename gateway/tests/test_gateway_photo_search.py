@@ -105,6 +105,16 @@ class PhotoSearchTests(unittest.TestCase):
                     photos.execute(payload(), never)
             self.assertTrue(all(len(c.args) == 3 for c in local.call_args_list))
 
+    def test_publisher_policy_applies_before_any_preview(self):
+        for fields in ({"excludeDomains": ["publisher.example"]}, {"includeDomains": ["different.example"]}):
+            with patch.object(photos, "_json", side_effect=[registry(), {"results": [row("brave.images")]}]), \
+                    patch.object(photos, "_preview") as preview:
+                self.assertEqual(photos.execute(payload(**fields), never)["results"], [])
+                preview.assert_not_called()
+        with patch.object(photos, "_json") as local, self.assertRaises(WebError):
+            photos.execute(payload(includeDomains="not a list"), never)
+        local.assert_not_called()
+
     def test_wrong_hosts_and_mixed_engines_do_not_reach_dns(self):
         entry = row("brave.images")
         urls = ("http://imgs.search.brave.com/a", "https://imgs.search.brave.com.phish.example/x",

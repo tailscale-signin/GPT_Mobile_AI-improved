@@ -93,7 +93,7 @@ def available(stop):
 
 
 def _validate(payload):
-    if (not isinstance(payload, dict) or set(payload) != _KEYS or payload["operation"] != "photo_search"
+    if (not isinstance(payload, dict) or set(payload) - {"includeDomains", "excludeDomains"} != _KEYS or payload["operation"] != "photo_search"
             or type(payload["schemaVersion"]) is not int or payload["schemaVersion"] != 1):
         raise WebError("INVALID_PHOTO_REQUEST")
     try:
@@ -109,7 +109,8 @@ def _validate(payload):
     if (not isinstance(query, str) or not 1 <= len(query.strip()) <= len(query) <= 240
             or not query.isprintable() or re.search(r"[!<>:@\\]|(?:^|\s)www\.", query, re.I)):
         raise WebError("INVALID_PHOTO_QUERY")
-    return engine, query.strip()
+    filters = web_filters.normalize({key: payload[key] for key in ("includeDomains", "excludeDomains") if key in payload})
+    return engine, query.strip(), filters
 
 
 def _url(value, hosts=None):
@@ -173,7 +174,7 @@ def _preview(url, stop, deadline):
         conn.close()
 
 
-def _collect(engine, rows, stop, deadline):
+def _collect(engine, rows, stop, deadline, filters):
     result = {"engine": engine, "results": []}
     seen, attempts = set(), 0
     for row in rows[:100]:
@@ -184,7 +185,7 @@ def _collect(engine, rows, stop, deadline):
             continue
         page = _url(row.get("url"))
         thumbnail = _url(row.get("thumbnail_src"), HOSTS[engine])
-        if not page or not thumbnail or thumbnail in seen or page in seen:
+        if not page or not thumbnail or thumbnail in seen or page in seen or not web_filters.site_allowed(page, filters):
             continue
         title = row.get("title")
         if not isinstance(title, str):
@@ -215,7 +216,7 @@ def _collect(engine, rows, stop, deadline):
 
 
 def execute(payload, stop):
-    engine, query = _validate(payload)
+    engine, query, filters = _validate(payload)
     endpoint = searxng_address()
     if not endpoint or not automatic_enabled() or not web_enabled():
         raise WebError("PHOTO_SEARCH_DISABLED")
@@ -233,7 +234,7 @@ def execute(payload, stop):
         }).get("results")
         if not isinstance(rows, list):
             raise WebError("INVALID_PHOTO_RESPONSE")
-        result = _collect(engine, rows, stop, deadline)
+        result = _collect(engine, rows, stop, deadline, filters)
         if stop() or searxng_address() != endpoint or not automatic_enabled() or not web_enabled():
             raise WebError("CANCELLED")
         return result

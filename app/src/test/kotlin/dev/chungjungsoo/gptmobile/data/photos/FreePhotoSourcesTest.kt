@@ -73,6 +73,22 @@ class FreePhotoSourcesTest {
     }
 
     @Test
+    fun handlesWidgetVariationsQwantRefusalsAndDirectImageLinks() {
+        val first = FreePhotoSources.request(FreePhotoSource.GOOGLE_CSE, "Paris")
+        val script = """init({"cse_token":"obsolete"});init({"cse_token":"current-123","exp":[1,2]});"""
+        val next = requireNotNull(FreePhotoSources.continueSearch(first, script))
+        assertTrue("current-123" in next.url && "obsolete" !in next.url && "exp=1%2C2" in next.url)
+        assertEquals(429, FreePhotoSources.qwantRefusal("""{"status":"error","data":{"error_code":24}}"""))
+        assertEquals(403, FreePhotoSources.qwantRefusal("""{"url":"https://example.org/challenge"}"""))
+        assertNull(FreePhotoSources.qwantRefusal(fixtures.fixture(FreePhotoSource.QWANT)))
+        val html = """<a href="/imgres?imgrefurl=https%3A%2F%2Fexample.org%2Flake&amp;imgurl=https%3A%2F%2Fexample.org%2Flake.jpg"><img alt="Lake" src="https://encrypted-tbn0.gstatic.com/images?q=123"></a>"""
+        val hit = FreePhotoSources.parse(FreePhotoSource.GOOGLE, html).single()
+        assertEquals("https://example.org/lake", hit.page)
+        assertEquals("https://example.org/lake.jpg", hit.original)
+        assertTrue(FreePhotoSources.parse(FreePhotoSource.GOOGLE, html.replace("encrypted-tbn0.gstatic.com", "localhost")).isEmpty())
+    }
+
+    @Test
     fun everyParserRejectsUnsafeSourcesAndHostilePreviews() {
         for (source in FreePhotoSource.entries) {
             val data = fixtures.fixture(source)

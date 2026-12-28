@@ -14,6 +14,27 @@ import kotlinx.coroutines.withContext
 
 /** Loading belongs to an accepted, undispatched queue lease, never a passive readiness probe. */
 internal object GatewayQueueModelAdmission {
+    /**
+     * A photo lookup needs the selected Gateway and conversation, but has no inference step.
+     * The web client independently verifies the owner and photo capability before sending a query.
+     */
+    fun maySearchPhotos(observation: GatewayAvailability?, profileUid: String, now: Long): Boolean {
+        if (profileUid.isBlank() ||
+            observation == null ||
+            observation.gatewayProfileUid != profileUid ||
+            !observation.conversationSyncSupported ||
+            observation.freshnessRemainingMillis(now) == 0L
+        ) {
+            return false
+        }
+        return when (observation.status) {
+            GatewayAvailabilityStatus.ONLINE, GatewayAvailabilityStatus.BUSY_QUEUE, GatewayAvailabilityStatus.MODEL_LOADING, GatewayAvailabilityStatus.MODEL_UNAVAILABLE -> true
+            GatewayAvailabilityStatus.NOT_READY ->
+                observation.failureCode in setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING", "SELECTED_MODEL_NOT_AVAILABLE")
+            else -> false
+        }
+    }
+
     fun maySubmit(observation: GatewayAvailability?, now: Long): Boolean = observation != null &&
         observation.conversationSyncSupported &&
         observation.freshnessRemainingMillis(now) > 0 &&

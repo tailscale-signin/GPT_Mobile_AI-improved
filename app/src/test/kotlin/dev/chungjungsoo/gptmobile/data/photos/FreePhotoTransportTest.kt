@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
@@ -123,6 +124,27 @@ class FreePhotoTransportTest {
             assertNull(GatewayPhotoTransport(session) { true }.search(FreePhotoSources.request(other, "Mars")))
             assertEquals(6, calls)
         }
+    }
+
+    @Test
+    fun gatewayLimitsUncertainReadsAndPassesPublisherFilters() = runBlocking {
+        val source = FreePhotoSource.BRAVE
+        val rules = WebTurnRules(include = listOf("example.org"), exclude = listOf("private.example.org"))
+        val caps = buildJsonObject {
+            put("photoSearchV1", true)
+            put("photoSearchEngines", JsonArray(listOf(JsonPrimitive(source.engine))))
+        }
+        var calls = 0
+        val session = GatewayWebSession("verified", filterCapabilities = caps) { request ->
+            calls++
+            assertEquals(JsonArray(listOf(JsonPrimitive("example.org"))), request["includeDomains"])
+            assertEquals(JsonArray(listOf(JsonPrimitive("private.example.org"))), request["excludeDomains"])
+            buildJsonObject { put("engine", "wrong engine") }
+        }
+        val transport = GatewayPhotoTransport(session, rules) { true }
+        repeat(12) { assertNull(transport.search(FreePhotoSources.request(source, "Paris"))) }
+        assertEquals(7, calls)
+        assertFalse(transport.available(source))
     }
 
     @Test

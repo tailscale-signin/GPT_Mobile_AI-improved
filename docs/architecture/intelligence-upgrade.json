@@ -214,13 +214,13 @@
       "result": "PASS",
       "receipt": "docs/repairs/evidence/memory-assistant-2026-12-27/delegation/receipt.json",
       "scope": "Nine JVM tests exercised DelegationStepContract and DelegationPlan with serialization and the extracted template role and research hash.",
-      "limitations": "The host suite omits the Android coordinator and live providers.",
+      "limitations": "The host suite omits the Android coordinator and live providers. The JVM run at 42612c44b42b490696aeb8d2a9c1d98dd0b41506 compiled only the extracted researchHash declaration from ResearchEvidence.kt. At c96935f087eea321de36c9d5a02e821b48c4b583 the full file changed outside that declaration. Both extracted sources and the other three compiler inputs match the recorded run byte for byte. This check did not rerun the JVM suite.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt": "4a417c900648e95350823d8b7ec1178e9a46c8bdf57b6a17056d614e32797480",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "01a85fe2c8ee2b68e8fcad35f78a0ccd58384a23413ecf026835dccf57463e43",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt": "3a15d1ec1791711f5fc4cb2f495097e34333872d9a5e50a50a68e3facff4a60e",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt": "c0e70c8d3d27e7e78e9f67ce7b124a90aa5fce71523daaa9c4cd92c06a341324",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "6eb6f0083472097d9758460b65e292378848165dc1476c0ca621c2b8bd616470"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "5331f96bc45f46534052ccbbac75c8d310118c1066e42d05a21320d3ff1993e2"
       }
     },
     "continuation-deletion-sql": {

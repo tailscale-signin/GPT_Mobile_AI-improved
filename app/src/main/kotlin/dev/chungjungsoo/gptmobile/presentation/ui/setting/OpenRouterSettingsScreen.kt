@@ -123,8 +123,22 @@ fun OpenRouterSettingsScreen(
     var disconnect by remember { mutableStateOf(false) }
     val batchText by viewModel.batchText.collectAsStateWithLifecycle()
     val hasDraft = state.hasConnectionDraft(key)
-    val hasBatchDraft = batchMode && batchText.isNotBlank()
-    val waitingForBatch = batchMode && state.batchLoading && hasBatchDraft
+    val hasBatchDraft = batchMode && (batchText.isNotBlank() || state.batchUnconfirmed)
+    val batchScope = androidx.compose.runtime.rememberCoroutineScope()
+    val batchTarget = if (batchMode) LocalBatchController.current?.currentBackStackEntry?.savedStateHandle?.get<String>("batch_target") else null
+    var leaving by remember { mutableStateOf(false) }
+    val waitingForBatch = batchMode && (state.batchLoading || leaving)
+    val closeBatch: () -> Unit = {
+        if (!hasBatchDraft) {
+            onNavigationClick()
+        } else if (!leaving) {
+            leaving = true
+            batchScope.launch {
+                if (viewModel.saveBatchDraft()) onNavigationClick()
+                leaving = false
+            }
+        }
+    }
     var page by rememberSaveable(state.revision, state.unlocked) { mutableStateOf("batch") }
     val showBatch = batchMode && state.unlocked && page == "batch"
     val overview = batchMode && state.unlocked && page == "connection"
@@ -134,7 +148,7 @@ fun OpenRouterSettingsScreen(
             when {
                 hasDraft -> discard = true
                 returnToWorkspace -> page = if (overview) "batch" else "connection"
-                hasBatchDraft -> discard = true
+                hasBatchDraft -> closeBatch()
                 else -> onNavigationClick()
             }
         }
@@ -169,7 +183,7 @@ fun OpenRouterSettingsScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (showBatch) {
                 batchHolder.SaveableStateProvider(requireNotNull(state.revision)) {
-                    BatchModeComposer(state, viewModel, hasDraft, editConnection = { page = "connection" }) {
+                    BatchModeComposer(state, viewModel, hasDraft, editConnection = { page = "connection" }, openRuns = batchTarget != null) {
                         viewModel.selectTab(OpenRouterTab.ROUTING)
                         page = "details"
                     }
@@ -216,7 +230,7 @@ fun OpenRouterSettingsScreen(
     if (discard) {
         AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.orw_unsaved)) }, text = {
             if (hasBatchDraft && !returnToWorkspace) {
-                Text("Leaving discards your unsent batch prompts and any unsaved settings.")
+                Text("Your batch draft stays encrypted on this device. Discard the unsaved connection settings?")
             } else {
                 Text(stringResource(R.string.orw_unsaved_detail))
             }
@@ -227,7 +241,7 @@ fun OpenRouterSettingsScreen(
                 if (returnToWorkspace) {
                     page = if (overview) "batch" else "connection"
                 } else {
-                    onNavigationClick()
+                    closeBatch()
                 }
             }) { Text(stringResource(R.string.orw_discard)) }
         }, dismissButton = { TextButton(onClick = { discard = false }) { Text(stringResource(R.string.orw_keep_editing)) } })

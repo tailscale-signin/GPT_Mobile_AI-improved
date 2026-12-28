@@ -69,7 +69,10 @@ internal fun OpenReportInBatch(report: SavedResearchReport, dismiss: () -> Unit)
 }
 
 @Composable
-internal fun batchResearchImportAction(change: (String, IntelligenceEffort?) -> Unit): (() -> Unit)? {
+internal fun batchResearchImportAction(
+    onSources: (Map<String, String>) -> Unit = {},
+    change: (String, IntelligenceEffort?) -> Unit
+): (() -> Unit)? {
     if (LocalBatchController.current == null || PrivacyModeStore.active()) return null
     val bridge: BatchBridgeViewModel = hiltViewModel()
     val transfer: BatchTransfer = viewModel()
@@ -82,8 +85,9 @@ internal fun batchResearchImportAction(change: (String, IntelligenceEffort?) -> 
         transfer.report = null
     }
     if (settings?.batchResearchEnabled() == true) {
-        BatchReportPicker(transfer.report, close) { text, effort ->
+        BatchReportSelection(transfer.report, close) { text, effort, sources ->
             if (!PrivacyModeStore.active() && settings?.batchResearchEnabled() == true) {
+                onSources(sources)
                 change(text, effort?.availableWhen(settings?.ultraIntelligenceEnabled == true))
                 close()
             }
@@ -101,6 +105,15 @@ internal fun batchResearchImportAction(change: (String, IntelligenceEffort?) -> 
 
 @Composable
 internal fun BatchReportPicker(initial: SavedResearchReport?, dismiss: () -> Unit, replace: (String, IntelligenceEffort?) -> Unit) {
+    BatchReportSelection(initial, dismiss) { text, effort, _ -> replace(text, effort) }
+}
+
+@Composable
+private fun BatchReportSelection(
+    initial: SavedResearchReport?,
+    dismiss: () -> Unit,
+    apply: (String, IntelligenceEffort?, Map<String, String>) -> Unit
+) {
     val context = LocalContext.current.applicationContext
     val library = remember(context) { ResearchReportLibrary(context) }
     var reportId by remember(initial?.id) { mutableStateOf(initial?.id) }
@@ -156,7 +169,7 @@ internal fun BatchReportPicker(initial: SavedResearchReport?, dismiss: () -> Uni
                     }
                     options == null -> item { Text("Reading report…") }
                     else -> {
-                        item { Text("Only selected rows replace your draft. Review them before sharing with OpenRouter.") }
+                        item { Text("Review the selected prompts before sending. The report reference stays with the draft on this device.") }
                         itemsIndexed(options.orEmpty()) { index, item ->
                             val checked = index in selected
                             Row(
@@ -179,11 +192,11 @@ internal fun BatchReportPicker(initial: SavedResearchReport?, dismiss: () -> Uni
         confirmButton = {
             if (reportId != null) {
                 Button(
-                    onClick = { replace(selectedText, effort) },
+                    onClick = { apply(selectedText, effort, options.orEmpty().selectedSources(selected)) },
                     enabled = selectedText.isNotBlank() && fits,
                     modifier = Modifier.testTag("batch_research_replace")
                 ) {
-                    Text(if (!fits) "Select fewer rows" else "Replace (${selected.size})")
+                    Text(if (!fits) "Select fewer rows" else "Review (${selected.size})")
                 }
             }
         },

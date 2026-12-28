@@ -21,7 +21,9 @@ import dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterSettingsRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.security.AndroidSecretVault
+import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,7 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class PrivateBatchQueue @Inject constructor(@ApplicationContext private val context: Context) {
+    internal val vault: SecretVault = AndroidSecretVault(context, "nexus-batch-workspace-v1", "batch-workspace")
     internal val store = PrivateBatchStore(AndroidSecretVault(context, "nexus-private-batch-v1", "private-batch"))
     internal val slots = Semaphore(2)
     private val work get() = WorkManager.getInstance(context)
@@ -50,18 +53,44 @@ class PrivateBatchQueue @Inject constructor(@ApplicationContext private val cont
         }
     }
 
-    private suspend fun schedule(uid: String, id: String) {
+    private suspend fun schedule(uid: String, id: String, retryAtMillis: Long? = null, append: Boolean = false) {
         // WorkManager's database only receives opaque identifiers. Prompts, results and keys stay out.
+        val delay = retryAtMillis?.let { (it - System.currentTimeMillis()).coerceAtLeast(0L) } ?: 0L
         val request = OneTimeWorkRequestBuilder<PrivateBatchWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .setInputData(workDataOf("connection" to uid, "job" to id))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        work.enqueueUniqueWork(id, ExistingWorkPolicy.KEEP, request).await()
+        // Resume can race the previous worker's exit. KEEP could discard the only wake-up.
+        val policy = if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+        work.enqueueUniqueWork(id, policy, request).await()
     }
 
     // Recover the gap between committing the encrypted job and handing it to WorkManager.
     internal suspend fun resume(uid: String, revision: String) = withContext(Dispatchers.IO) {
-        for (job in store.jobs(revision)) if (!job.finished) schedule(uid, job.id)
+        for (job in store.jobs(revision)) {
+            if (!job.finished && job.status != "paused") schedule(uid, job.id, job.retryAtMillis)
+        }
+    }
+
+    internal suspend fun pause(revision: String, id: String): Unit = withContext(Dispatchers.IO) {
+        store.pause(revision, id)
+        Unit
+    }
+
+    internal suspend fun resumeJob(uid: String, revision: String, id: String): Unit = withContext(Dispatchers.IO + NonCancellable) {
+        val job = store.resumeJob(revision, id) ?: return@withContext
+        try {
+            // An existing delayed worker already owns any cooldown. The store rechecks it on every wake.
+            schedule(uid, job.id, append = true)
+        } catch (failure: Exception) {
+            store.pause(revision, id)
+            throw failure
+        }
+    }
+
+    internal suspend fun continueAfterRateLimit(uid: String, job: PrivateJob) {
+        schedule(uid, job.id, checkNotNull(job.retryAtMillis), append = true)
     }
 
     internal suspend fun cancel(revision: String, id: String) = withContext(Dispatchers.IO) {
@@ -90,12 +119,18 @@ class PrivateBatchWorker @AssistedInject constructor(
         val id = inputData.getString("job") ?: return@withContext Result.failure()
         try {
             val job = queue.slots.withPermit {
+                // A resume appended while the previous worker was exiting may find the job complete.
+                if (queue.store.get(id)?.done != false) return@withPermit null
                 queue.store.execute(id) { current -> prepare(uid, current) }
             } ?: return@withContext Result.success()
+            if (!job.done) {
+                if (!job.paused && job.retryAtMillis != null) queue.continueAfterRateLimit(uid, job)
+                return@withContext Result.success()
+            }
             if (job.alerts && settings.getFeatureSettings().responseNotifications) {
                 val current = accounts.loadSettings(uid)
                 val key = ApiCredentialRotator.parseKeys(current.apiKey).firstOrNull()
-                if (key != null && job.matches(uid, key, current)) notifyBatchCompletion(applicationContext, job.meta(), id)
+                if (key != null && job.matches(uid, key, current)) notifyBatchCompletion(applicationContext, job.meta(), batchNotificationKey(job.revision, id))
             }
             Result.success()
         } catch (cancelled: CancellationException) {
@@ -103,7 +138,7 @@ class PrivateBatchWorker @AssistedInject constructor(
         } catch (_: Exception) {
             if (runAttemptCount < 3) return@withContext Result.retry()
             val current = queue.store.get(id)
-            if (current != null) queue.store.stop(current.revision, id, "Queue unavailable. Review the connection before retrying.")
+            if (current != null && !current.paused) queue.store.stop(current.revision, id, "Queue unavailable. Review the connection before retrying.")
             Result.failure()
         }
     }

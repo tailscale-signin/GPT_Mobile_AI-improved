@@ -19,8 +19,31 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-internal data class BatchOutput(val id: String, val text: String, val failed: Boolean, val checkUsage: Boolean = false) {
-    val status get() = if (failed) "Failed" else "Complete"
+internal data class BatchOutput(
+    val id: String,
+    val text: String,
+    val failed: Boolean,
+    val checkUsage: Boolean = false,
+    val incomplete: Boolean = false,
+    val source: String? = null,
+    val advice: String? = null,
+    val unsent: Boolean = false,
+    val rejected: Boolean = false,
+    val partialAnswer: String? = null
+) {
+    val status: String
+        get() = when {
+            incomplete -> "Incomplete"
+            checkUsage -> "Check usage"
+            unsent -> "Not sent"
+            rejected -> "Rejected"
+            failed -> "Failed"
+            advice != null -> "Review"
+            else -> "Ready"
+        }
+
+    val ready get() = !failed && advice == null
+    val notes get() = listOfNotNull(advice, source).joinToString(" · ")
 }
 
 private fun JsonElement.readable(): String = when (this) {
@@ -49,15 +72,39 @@ internal fun batchOutputs(raw: String): List<BatchOutput> {
         val failure = error ?: nested ?: envelope?.get("error")?.takeUnless { it == JsonNull }
         val choice = (body?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject
         val content = (choice?.get("message") as? JsonObject)?.get("content")?.takeUnless { it == JsonNull }
-            ?: choice?.get("text") ?: body?.get("output_text") ?: body?.get("content")
-        val issue = body?.let { batchAnswerIssue(it) }
-        val partial = if (issue != null || failure != null) body?.let { batchAnswerText(it) } else null
+            ?: choice?.get("text")?.takeUnless { it == JsonNull }
+            ?: body?.get("output_text")?.takeUnless { it == JsonNull }
+            ?: body?.get("content")?.takeUnless { it == JsonNull }
+        // A transport success can still be unfinished. Keep the original receipt and text intact.
+        val reason = (choice?.get("finish_reason") as? JsonPrimitive)?.content
+        val incomplete = reason == "length" || reason == "max_tokens" || (body?.get("status") as? JsonPrimitive)?.content == "incomplete"
+        val issue = when {
+            incomplete -> "Incomplete answer. Check usage before continuing."
+            body != null && failure == null && content == null -> batchAnswerIssue(body) ?: "No usable answer was returned."
+            failure == null && (content ?: response)?.readable()?.isBlank() == true -> "Empty answer."
+            else -> body?.let { batchAnswerIssue(it) }
+        }
+        val partial = if (issue != null || failure != null) {
+            body?.let { batchAnswerText(it) } ?: content?.readable()?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         val detail = (failure as? JsonObject)?.get("message") ?: failure
         val text = detail?.readable() ?: issue ?: (content ?: requireNotNull(response)).readable()
         val failed = error != null || batchResponseFailed(response) || issue != null
-        val checkUsage = issue != null || partial != null || row["check_usage"] == JsonPrimitive(true)
+        val status = (envelope?.get("status_code") as? JsonPrimitive)?.content?.toIntOrNull()
+        val checkUsage = issue != null || partial != null || row["check_usage"] == JsonPrimitive(true) || status == 408 || (status != null && status >= 500)
         val display = if (partial == null) text else "$text\n\nPartial answer\n$partial"
-        BatchOutput(id, display, failed, failed && checkUsage)
+        BatchOutput(
+            id,
+            display,
+            failed,
+            failed && checkUsage,
+            incomplete = incomplete,
+            unsent = failed && row["not_sent"] == JsonPrimitive(true),
+            rejected = failed && row["rejected"] == JsonPrimitive(true),
+            partialAnswer = partial.takeIf { incomplete }
+        )
     }.sortedBy { it.id.removePrefix("row-").toIntOrNull() ?: Int.MAX_VALUE }
 }
 
@@ -86,6 +133,27 @@ private fun csvCell(value: String): String {
 private fun safeMarkdown(value: String): String =
     value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
+/** A subset export must never include excluded rows or unrelated top-level provider metadata. */
+internal fun batchExportJson(raw: String, rows: List<BatchOutput>): String {
+    val envelope = Json.parseToJsonElement(raw) as JsonObject
+    val full = envelope.getValue("results") as JsonArray
+    val byId = full.associateBy { ((it as JsonObject).getValue("custom_id") as JsonPrimitive).content }
+    require(byId.size == full.size && rows.isNotEmpty() && rows.map { it.id }.toSet().size == rows.size)
+    require(rows.all { it.id in byId })
+    if (rows.size == full.size && rows.none { it.source != null || it.advice != null }) return raw
+    val selected = rows.map { row ->
+        val original = byId.getValue(row.id) as JsonObject
+        val fields = original.toMutableMap()
+        fields["nexus_status"] = JsonPrimitive(row.status)
+        row.source?.let { fields["nexus_research"] = JsonPrimitive(it) }
+        row.advice?.let { fields["nexus_review"] = JsonPrimitive(it) }
+        JsonObject(fields)
+    }
+    val result = if (rows.size == full.size) envelope.toMutableMap() else mutableMapOf<String, JsonElement>("partial" to JsonPrimitive(true))
+    result["results"] = JsonArray(selected)
+    return JsonObject(result).toString()
+}
+
 internal fun writeBatchOutputs(
     raw: String,
     rows: List<BatchOutput>,
@@ -93,12 +161,12 @@ internal fun writeBatchOutputs(
     output: OutputStream
 ) {
     when (format) {
-        BatchOutputFormat.JSON -> output.write(raw.toByteArray())
+        BatchOutputFormat.JSON -> output.write(batchExportJson(raw, rows).toByteArray())
         BatchOutputFormat.CSV -> {
             val writer = output.bufferedWriter()
-            writer.write("ID,Status,Result\r\n")
+            writer.write("ID,Status,Result,Research,Review\r\n")
             for (row in rows) {
-                writer.write("${csvCell(row.id)},${row.status},${csvCell(row.text)}\r\n")
+                writer.write("${csvCell(row.id)},${row.status},${csvCell(row.text)},${csvCell(row.source.orEmpty())},${csvCell(row.advice.orEmpty())}\r\n")
             }
             writer.flush()
         }
@@ -106,7 +174,9 @@ internal fun writeBatchOutputs(
             val writer = output.bufferedWriter()
             writer.write("# Batch results\n\n")
             for (row in rows) {
-                writer.write("## ${safeMarkdown(row.id)} · ${row.status}\n\n${safeMarkdown(row.text)}\n\n")
+                writer.write("## ${safeMarkdown(row.id)} · ${row.status}\n\n")
+                if (row.notes.isNotBlank()) writer.write("${safeMarkdown(row.notes)}\n\n")
+                writer.write("${safeMarkdown(row.text)}\n\n")
             }
             writer.flush()
         }
@@ -152,6 +222,7 @@ private fun writeBatchWord(rows: List<BatchOutput>, output: OutputStream) {
         paragraph("Batch results", true)
         for (row in rows) {
             paragraph("${row.id} · ${row.status}", true)
+            if (row.notes.isNotBlank()) paragraph(row.notes, false)
             row.text.lineSequence().forEach { paragraph(it, false) }
         }
         write("</w:body></w:document>")
@@ -208,6 +279,7 @@ private fun writeBatchPdf(rows: List<BatchOutput>, output: OutputStream) {
         try {
             for (row in rows) {
                 block("${row.id} · ${row.status}", heading)
+                if (row.notes.isNotBlank()) block(row.notes, body)
                 block(row.text, body)
             }
         } finally {

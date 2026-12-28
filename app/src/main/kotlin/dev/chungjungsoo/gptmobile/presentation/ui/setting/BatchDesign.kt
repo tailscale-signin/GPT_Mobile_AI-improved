@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Route
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,8 +67,7 @@ import java.util.Date
 import kotlin.math.roundToInt
 
 @Composable
-internal fun batchAccent(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() < 0.35f) Color(0xFF8EE8DD) else Color(0xFF006B62)
+internal fun batchAccent(): Color = MaterialTheme.colorScheme.primary
 
 @Composable
 internal fun BatchPanel(
@@ -76,13 +77,8 @@ internal fun BatchPanel(
 ) {
     val shape = RoundedCornerShape(21.dp)
     val scheme = MaterialTheme.colorScheme
-    val dark = scheme.surface.luminance() < 0.35f
-    val fill = if (dark) Color(0xFF0C171D) else scheme.surfaceContainer
-    val start = when {
-        !hero -> fill
-        dark -> Color(0xFF0F4044)
-        else -> Color(0xFFD7F5F0)
-    }
+    val fill = scheme.surfaceContainer
+    val start = if (hero) lerp(fill, scheme.primary, 0.12f) else fill
     Column(
         modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(start, fill)))
             .border(1.dp, if (hero) batchAccent().copy(alpha = 0.28f) else scheme.onSurface.copy(alpha = 0.12f), shape)
@@ -93,9 +89,10 @@ internal fun BatchPanel(
 
 @Composable
 internal fun BatchLayerArt() {
+    val palette = MaterialTheme.colorScheme
+    val tints = listOf(palette.tertiary, palette.secondary, palette.primary)
     Canvas(Modifier.size(84.dp)) {
         val edge = size.width * 0.685f
-        val tints = listOf(Color(0xFFB2A0FF), Color(0xFF42AAFF), Color(0xFF6AFFEB))
         tints.forEachIndexed { index, tint ->
             val center = Offset(size.width / 2, size.height * (0.70f - 0.20f * index))
             val topLeft = Offset(center.x - edge / 2, center.y - edge / 2)
@@ -106,11 +103,42 @@ internal fun BatchLayerArt() {
                 rotate(45f, center)
             }) {
                 drawRoundRect(tint.copy(alpha = 0.14f), topLeft, Size(edge, edge), radius, style = Stroke(7.dp.toPx()))
-                drawRoundRect(Brush.linearGradient(listOf(Color(0xFF0C2738), tint), topLeft, bottom), topLeft, Size(edge, edge), radius)
+                drawRoundRect(Brush.linearGradient(listOf(palette.surface, tint), topLeft, bottom), topLeft, Size(edge, edge), radius)
                 drawRoundRect(tint, topLeft, Size(edge, edge), radius, style = Stroke(2.dp.toPx()))
                 drawRoundRect(Color.White.copy(alpha = 0.45f), topLeft, Size(edge, edge), radius, style = Stroke(0.7.dp.toPx()))
             }
         }
+    }
+}
+
+@Composable
+internal fun BatchRunHeader(name: String, subtitle: String, onClick: (() -> Unit)? = null) {
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (scheme.surface.luminance() < 0.35f) Color.White else scheme.onSurface
+    val action = if (onClick == null) Modifier else Modifier.testTag("batch_rename").clickable(onClickLabel = "Name this run", onClick = onClick)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(lerp(scheme.surface, scheme.primary, 0.11f), scheme.surface)))
+            .then(action).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    name.ifBlank { "New batch" },
+                    Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = ink,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (onClick != null) Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp), tint = scheme.primary)
+            }
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = ink)
+        }
+        BatchLayerArt()
     }
 }
 
@@ -188,14 +216,14 @@ internal fun BatchConnectionPanel(
             BatchPanel {
                 (if (all) profiles else profiles.take(2)).forEach { item ->
                     Row(Modifier.fillMaxWidth().clickable { profile(item.uid) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(36.dp).background(if (item.isFavorite) Color(0xFF205997) else Color(0xFF55448F), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                            Text(item.name.take(1).uppercase(), fontWeight = FontWeight.Bold, color = Color.White)
+                        Box(Modifier.size(36.dp).background(if (item.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                            Text(item.name.take(1).uppercase(), fontWeight = FontWeight.Bold, color = if (item.isFavorite) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary)
                         }
                         Column(Modifier.weight(1f)) {
                             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                             Text(item.model, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (item.isFavorite) Icon(Icons.Rounded.Star, "Favourite", tint = Color(0xFFFFBE37))
+                        if (item.isFavorite) Icon(Icons.Rounded.Star, "Favourite", tint = accent)
                         Icon(Icons.Rounded.ChevronRight, null)
                     }
                     HorizontalDivider()

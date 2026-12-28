@@ -4,22 +4,22 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,9 +36,9 @@ import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -47,27 +47,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
-import dev.chungjungsoo.gptmobile.data.openrouter.BatchHistory
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchMeta
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchPart
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchRun
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunCollector
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunExport
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
+import dev.chungjungsoo.gptmobile.data.openrouter.batchNotificationKey
 import dev.chungjungsoo.gptmobile.data.openrouter.batchRefreshDelay
 import dev.chungjungsoo.gptmobile.data.openrouter.batchRetryModel
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
+import dev.chungjungsoo.gptmobile.data.openrouter.groupBatchRuns
 import dev.chungjungsoo.gptmobile.data.openrouter.processed
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
 import java.text.DateFormat
 import java.util.Date
-import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private class BatchResults(val json: String, val history: BatchHistory, val model: String?, val partial: Boolean)
+private class BatchResults(val export: BatchRunExport, val model: String?, val title: String)
 
 @Composable
 internal fun BatchJobs(
@@ -77,7 +85,8 @@ internal fun BatchJobs(
     enabled: Boolean,
     ultraEnabled: Boolean,
     stage: (String, BatchModeModel?, Int, Boolean) -> Unit,
-    create: () -> Unit
+    create: () -> Unit,
+    resultsTab: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
@@ -91,22 +100,53 @@ internal fun BatchJobs(
     var results by retain(revision) { mutableStateOf<BatchResults?>(null) }
     var pending by remember(revision) { mutableStateOf<BatchMeta?>(null) }
     val paused by rememberUpdatedState(reading || results != null || pending != null)
-    val active = state.batches.firstOrNull { !it.finished }
-    val failures = state.batches.firstOrNull { it.hasResults && it.failedRequests > 0 }
-    val explore: (BatchMeta) -> Unit = { job ->
-        if (!reading) {
+    val parts by vm.batchParts.collectAsStateWithLifecycle()
+    val runs = remember(state.batches, parts) { groupBatchRuns(state.batches, parts) }
+    val target = LocalBatchController.current?.currentBackStackEntry?.savedStateHandle?.get<String>("batch_target")
+    val preferred = remember(target, runs, revision) {
+        target?.let { hash ->
+            runs.firstOrNull { run -> run.jobs.any { job -> batchNotificationKey(revision, job.id) == hash } }
+        }
+    }
+    val visible = remember(runs, resultsTab, preferred) {
+        runs.filter { !resultsTab || it.reviewable.isNotEmpty() }.sortedByDescending { it == preferred }
+    }
+    val explore: (BatchRun, List<BatchMeta>) -> Unit = { run, jobs ->
+        if (!reading && jobs.isNotEmpty()) {
             reading = true
             unavailable = false
             scope.launch {
                 try {
-                    val json = vm.exportBatch(job.id)
-                    val history = if (json != null) vm.batchHistory(job.id) else BatchHistory()
-                    if (json != null && vm.state.value.revision == revision && vm.state.value.unlocked && job in vm.state.value.batches) {
-                        results = BatchResults(json, history, job.model, job.mayHavePartialResults)
+                    val collector = BatchRunCollector()
+                    var missing = run.missing > 0 || jobs.size < run.jobs.size
+                    var available = 0
+                    for (job in jobs) {
+                        val json = vm.exportBatch(job.id)
+                        if (json == null) {
+                            missing = true
+                            continue
+                        }
+                        val history = vm.batchHistory(job.id)
+                        withContext(Dispatchers.Default) {
+                            collector.add(json, history, parts[job.id], job.mayHavePartialResults)
+                        }
+                        available++
+                    }
+                    val snapshot = vm.state.value
+                    if (available > 0 && snapshot.revision == revision && snapshot.unlocked && snapshot.batches.containsAll(jobs)) {
+                        val export = withContext(Dispatchers.Default) { collector.finish(missing) }
+                        if (vm.state.value.revision == revision && vm.state.value.unlocked) {
+                            results = BatchResults(export, run.first.model, run.name)
+                        }
                     } else {
-                        partialUnavailable = job.mayHavePartialResults
+                        partialUnavailable = missing
                         unavailable = true
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    partialUnavailable = false
+                    unavailable = true
                 } finally {
                     reading = false
                 }
@@ -150,7 +190,7 @@ internal fun BatchJobs(
             item {
                 val message = when {
                     unavailable && partialUnavailable -> "No verified partial results are available. Check OpenRouter usage before retrying missing prompts."
-                    unavailable -> "Couldn’t verify the complete results. Check the job in OpenRouter or refresh Jobs."
+                    unavailable -> "Couldn’t verify the complete results. Try opening individual jobs or refresh Runs."
                     else -> "Couldn’t update jobs. Check your connection."
                 }
                 Text(message, color = MaterialTheme.colorScheme.error)
@@ -160,17 +200,16 @@ internal fun BatchJobs(
             item {
                 BatchPanel {
                     Text("Did the last job go through?", fontWeight = FontWeight.Bold)
-                    Text("Check OpenRouter for the first ${state.unconfirmedRequests} requests in your remaining list. Refreshing alone cannot confirm a charge.")
+                    Text(if (vm.pendingPlanner) "Check the planning request in OpenRouter. Your draft is unchanged." else "Check OpenRouter for the first ${state.unconfirmedRequests} requests in your remaining list. Refreshing alone cannot confirm a charge.")
                     Button(onClick = { resolving = true }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_resolve")) {
                         Text("Review submission")
                     }
                 }
             }
         }
-        if (active != null) item { BatchProgress(active) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Recent jobs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (resultsTab) "Results" else "Runs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 TextButton(onClick = {
                     unavailable = false
                     vm.refreshBatches()
@@ -179,51 +218,18 @@ internal fun BatchJobs(
                     Text("Refresh")
                 }
             }
-            Text("This device and OpenRouter" + (state.batchUpdatedAt?.let { " · " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) } ?: ""), style = MaterialTheme.typography.bodySmall)
             if (reading) Text("Verifying results…")
-            if (state.batches.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
-                Text("No jobs yet", Modifier.padding(top = 16.dp))
+            if (visible.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
+                Text(if (resultsTab) "Results appear as jobs finish." else "No runs yet", Modifier.padding(top = 16.dp))
                 Button(onClick = create) { Text("Create batch") }
             }
         }
-        if (failures != null) {
-            item {
-                OutlinedButton(onClick = { explore(failures) }, enabled = !reading && !state.batchLoading, modifier = Modifier.fillMaxWidth()) {
-                    Text("Review ${failures.failedRequests} failed requests  →")
-                }
-            }
-        }
-        items(state.batches, key = { it.id }) { job ->
-            BatchPanel {
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val warning = job.failedRequests > 0 || job.status in setOf("failed", "expired")
-                    Icon(
-                        when {
-                            warning -> Icons.Rounded.WarningAmber
-                            job.status == "completed" -> Icons.Rounded.CheckCircle
-                            else -> Icons.Rounded.Schedule
-                        },
-                        null,
-                        tint = if (warning) Color(0xFFE59E22) else batchAccent()
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(job.model ?: job.id, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (job.model != null) Text(job.id, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (job.privateBatch) "Private Batch · This device" else "OpenRouter Batch", style = MaterialTheme.typography.labelMedium, color = batchAccent())
-                        Text("${job.status.replace('_', ' ')} · ${job.completedRequests} complete · ${job.failedRequests} failed", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Row {
-                    if (job.hasResults || job.mayHavePartialResults) {
-                        TextButton(onClick = { explore(job) }, enabled = !reading && !state.batchLoading) {
-                            Text(if (job.mayHavePartialResults) "Check partial results" else "View results")
-                        }
-                    }
-                    if (job.finished || job.canRequestCancellation) {
-                        TextButton(onClick = { pending = job }, enabled = !reading && !state.batchLoading) { Text(if (job.finished) "Delete" else "Cancel job") }
-                    }
-                }
-            }
+        items(visible, key = { it.id }) { run ->
+            BatchRunCard(
+                run, resultsTab, !reading && !state.batchLoading, run == preferred || run == visible.first(), vm,
+                open = { explore(run, it) },
+                manage = { pending = it }
+            )
         }
     }
     pending?.let { job ->
@@ -254,13 +260,13 @@ internal fun BatchJobs(
         FadingAlertDialog(
             onDismissRequest = { resolving = false },
             title = { Text("Resolve the last submission") },
-            text = { Text("If OpenRouter accepted this job, skip its ${state.unconfirmedRequests} prompts to avoid paying twice. Otherwise keep them for review. Later prompts stay in your draft. Neither option submits a job.") },
+            text = { Text(if (vm.pendingPlanner) "Check the last planning request before trying again. Neither choice changes the draft." else "If OpenRouter accepted this job, skip its ${state.unconfirmedRequests} prompts to avoid paying twice. Otherwise keep them for review. Later prompts stay in your draft. Neither option submits a job.") },
             confirmButton = {
                 TextButton(enabled = !state.batchLoading, onClick = {
                     vm.resolveBatchSubmission(revision, alreadySubmitted = true)
                     resolving = false
                     create()
-                }) { Text("Accepted · skip prompts") }
+                }) { Text(if (vm.pendingPlanner) "Accepted" else "Accepted · skip prompts") }
             },
             dismissButton = {
                 TextButton(enabled = !state.batchLoading, onClick = {
@@ -272,15 +278,18 @@ internal fun BatchJobs(
         )
     }
     results?.let { value ->
-        val effort = (value.history.effort ?: batchEffort(level)).availableWhen(ultraEnabled).ordinal
+        val effort = (value.export.history.effort ?: batchEffort(level)).availableWhen(ultraEnabled).ordinal
         val model = remember(state.catalog, value) {
-            batchRetryModel(batchModeModels(state.catalog, BatchExecution.PRIVATE), value.history.modelId ?: value.model)
+            batchRetryModel(batchModeModels(state.catalog, BatchExecution.PRIVATE), value.export.history.modelId ?: value.model)
         }
         BatchExplorer(
-            value.json,
-            value.history.prompts,
+            value.export.json,
+            value.export.history.prompts,
             effort,
             retry = { text ->
+                vm.rememberBatchSources(value.export.sources.mapNotNull { (id, source) ->
+                    value.export.history.prompts[id]?.let { it to source }
+                }.toMap())
                 stage(text, model, effort, true)
                 results = null
             },
@@ -291,35 +300,157 @@ internal fun BatchJobs(
             },
             retryModel = model?.title,
             canStage = !state.batchUnconfirmed && !state.batchLoading,
-            partial = value.partial
+            partial = value.export.partial,
+            sources = value.export.sources,
+            runName = value.title
         )
     }
 }
 
 @Composable
-internal fun BatchProgress(job: BatchMeta) {
-    val accent = batchAccent()
-    val fraction = if (job.totalRequests == 0) 0f else job.processed.toFloat() / job.totalRequests
-    val progress by animateFloatAsState(fraction, tween(500), label = "Processed requests")
-    BatchPanel(hero = true) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (job.status == "in_progress") "Running" else job.status.replace('_', ' '), color = accent)
-            Text(job.model ?: job.id, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (job.totalRequests > 0) {
-                Box(Modifier.size(168.dp).padding(12.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(144.dp)) {
-                        val stroke = Stroke(11.dp.toPx(), cap = StrokeCap.Round)
-                        drawCircle(accent.copy(alpha = 0.13f), style = stroke)
-                        drawArc(accent.copy(alpha = 0.09f), -90f, progress * 360, false, style = Stroke(21.dp.toPx(), cap = StrokeCap.Round))
-                        drawArc(accent, -90f, progress * 360, false, style = stroke)
-                    }
-                    Text("${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+private fun BatchRunCard(
+    run: BatchRun,
+    resultsTab: Boolean,
+    enabled: Boolean,
+    expandedInitially: Boolean,
+    vm: OpenRouterSettingsViewModel,
+    open: (List<BatchMeta>) -> Unit,
+    manage: (BatchMeta) -> Unit
+) {
+    var expanded by remember(run.id, resultsTab, expandedInitially) { mutableStateOf(expandedInitially) }
+    val paused = run.active.any { it.status == "paused" }
+    val waiting = run.active.any { it.status == "waiting" }
+    val pausing = run.active.any { it.status == "pausing" }
+    val state = when {
+        pausing -> "Pausing"
+        paused -> "Paused"
+        waiting -> "Waiting for rate limit"
+        run.active.any { it.status == "validating" } -> "Validating"
+        run.active.any { it.status == "finalizing" } -> "Finalizing"
+        run.active.isNotEmpty() -> "Running"
+        run.missing > 0 || run.failed + run.uncertain + run.unsent > 0 || run.jobs.any { it.status != "completed" } -> "Needs review"
+        else -> "Finished"
+    }
+    val type = if (run.first.privateBatch) "Private Batch" else "Discounted Batch"
+    BatchPanel {
+        BatchRunHeader(run.name, "$type · $state")
+        if (run.total > 0) {
+            Text(
+                if (resultsTab) "${run.completed} completed" else "${run.processed} of ${run.total} processed",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            val fraction by animateFloatAsState((run.processed.toFloat() / run.total).coerceIn(0f, 1f), tween(300), label = "Run progress")
+            val accent = batchAccent()
+            val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+            Canvas(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp).height(12.dp)
+                    .progressSemantics(fraction).testTag("batch_run_progress")
+            ) {
+                val n = minOf(run.total, 32)
+                val gap = minOf(3.dp.toPx(), size.width / n / 3)
+                val width = (size.width + gap) / n - gap
+                repeat(n) { i ->
+                    val start = Offset(i * (width + gap), 0f)
+                    val radius = CornerRadius(2.dp.toPx())
+                    drawRoundRect(track, start, Size(width, size.height), radius)
+                    val filled = (fraction * n - i).coerceIn(0f, 1f)
+                    if (filled > 0f) drawRoundRect(accent, start, Size(width * filled, size.height), radius)
                 }
-                Text("${job.processed} of ${job.totalRequests} processed")
-            } else {
-                CircularProgressIndicator(color = accent)
-                Text("Waiting for request counts")
             }
+        } else {
+            Text("Waiting for request counts")
+        }
+        Text(
+            listOfNotNull(
+                "${run.completed} complete",
+                "${run.failed} failed".takeIf { run.failed > 0 },
+                "${run.unsent} not sent".takeIf { run.unsent > 0 },
+                "${run.uncertain} check usage".takeIf { run.uncertain > 0 },
+                "${run.missing} jobs unavailable".takeIf { run.missing > 0 }
+            ).joinToString(" · "),
+            color = if (state == "Needs review") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
+        run.first.model?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (run.estimate != null || run.charged != null) {
+            val estimate = run.estimate?.let { "Est. USD $it · " }.orEmpty()
+            Text(estimate + (run.charged?.let { "Reported USD $it" } ?: "Awaiting usage"), style = MaterialTheme.typography.bodySmall)
+        }
+        if (run.first.privateBatch && run.active.isNotEmpty()) {
+            OutlinedButton(
+                onClick = { vm.controlPrivateBatch(run.active.mapTo(mutableSetOf()) { it.id }, paused) },
+                enabled = enabled && !pausing,
+                modifier = Modifier.fillMaxWidth().testTag("batch_pause_resume")
+            ) {
+                Text(if (pausing) "Pausing…" else if (paused) "Resume unsent prompts" else "Pause after current prompt")
+            }
+        }
+        if (run.reviewable.isNotEmpty()) {
+            Button(
+                onClick = { open(run.reviewable) },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().testTag("batch_open_run")
+            ) {
+                Text(if (run.active.isEmpty() && run.missing == 0) "View results" else "Review available results")
+            }
+        }
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            Text((if (expanded) "Hide jobs" else "Show jobs") + " · ${run.jobs.size} of ${run.expectedJobs}")
+        }
+        if (expanded) {
+            for (job in run.jobs) {
+                BatchJobLine(job, run.parts[job.id], vm, enabled, { open(listOf(job)) }, { manage(job) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchJobLine(job: BatchMeta, part: BatchPart?, vm: OpenRouterSettingsViewModel, enabled: Boolean, open: () -> Unit, manage: () -> Unit) {
+    val range = part?.rows?.values?.map { it.removePrefix("row-") }.orEmpty()
+    val title = when (range.size) {
+        0 -> job.id
+        1 -> "Prompt ${range.first()}"
+        else -> "Prompts ${range.first()}–${range.last()}"
+    }
+    val warning = job.failedRequests > 0 || job.status in setOf("expired", "failed")
+    var deleted by remember(job.id) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(job.id, job.status, part) {
+        if (!job.privateBatch && job.hasResults && part != null) {
+            try {
+                deleted = vm.batchCleanup(job.id)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                deleted = null
+            }
+        }
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            when {
+                warning -> Icons.Rounded.WarningAmber
+                job.finished -> Icons.Rounded.CheckCircle
+                else -> Icons.Rounded.Schedule
+            },
+            null,
+            tint = if (warning) MaterialTheme.colorScheme.error else batchAccent()
+        )
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(job.status.replace('_', ' '), style = MaterialTheme.typography.bodySmall)
+        }
+        if (job.totalRequests > 0) Text("${job.processed - job.unsentRequests} / ${job.totalRequests}")
+    }
+    job.retryAtMillis?.let { Text("Next attempt after " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) }
+    deleted?.let { Text(if (it) "Remote copy deleted" else "Remote deletion pending", style = MaterialTheme.typography.bodySmall) }
+    Row {
+        if (job.hasResults || job.mayHavePartialResults) {
+            TextButton(onClick = open, enabled = enabled) { Text(if (job.hasResults) "Open job" else "Check partial results") }
+        }
+        if (job.finished || job.canRequestCancellation) {
+            TextButton(onClick = manage, enabled = enabled) { Text(if (job.finished) "Delete" else "Cancel job") }
         }
     }
 }

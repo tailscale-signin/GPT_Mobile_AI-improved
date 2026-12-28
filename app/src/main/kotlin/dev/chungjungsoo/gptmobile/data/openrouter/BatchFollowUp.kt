@@ -43,7 +43,9 @@ private const val PREFIX = "batch_rows_"
 private const val CHUNK = 60 * 1024
 private const val CHANNEL = "batch_completion"
 
-private fun identity(revision: String, id: String) = OpenRouterIdentity.digest("$revision|$id")
+internal fun batchNotificationKey(revision: String, id: String) = OpenRouterIdentity.digest("$revision|$id")
+
+private fun identity(revision: String, id: String) = batchNotificationKey(revision, id)
 
 /** The account revision binds retry material and downloaded results to the validated key and endpoint. */
 @Singleton
@@ -235,7 +237,9 @@ internal fun notifyBatchCompletion(context: Context, status: BatchMeta, token: S
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setAutoCancel(true)
     context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
-        notification.setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+        intent.putExtra("batch_target", token)
+        intent.action = "dev.chungjungsoo.gptmobile.OPEN_BATCH.$token"
+        notification.setContentIntent(PendingIntent.getActivity(context, token.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE))
     }
     manager.notify(token, 310, notification.build())
 }

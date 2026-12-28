@@ -20,11 +20,11 @@ class BatchPreparationTest {
             assertEquals(effort, batchEffort(i))
             val checks = checkBatch(text, i)
             assertEquals(6, checks.count)
-            assertEquals(i >= 1, checks.duplicates == listOf(2))
+            assertEquals(listOf(2), checks.duplicates)
             assertEquals(i >= 1, checks.similar == listOf(3))
             assertEquals(i >= 2, checks.example == "name")
-            assertEquals(i >= 3, checks.dependent == listOf(4))
-            assertEquals(i >= 4, checks.placeholders == listOf(5))
+            assertEquals(listOf(4), checks.dependent)
+            assertEquals(listOf(5), checks.placeholders)
             assertEquals(i >= 5, checks.unclear == listOf(6))
             val plan = requireNotNull(batchPlannerRequest("Compare caves\r\nand trees", 8, i))
             assertEquals(1, plan.lines().size)
@@ -39,6 +39,65 @@ class BatchPreparationTest {
         assertNull(batchPlannerRequest("empty", 0, 1))
         assertNull(batchPlannerRequest("  ", 3, 4))
         assertNull(batchPlannerRequest("oversize", 101, 2))
+    }
+
+    @Test fun everyLevelFlagsCommonErrorsAndKeepsPhysicalNumbersWhenBlankRowsArePresent() {
+        val text = "A full prompt\n\nA full prompt\nUse previous result\nReview {{material}}\n" + "x".repeat(8193)
+        for (level in 0..5) {
+            val checks = checkBatch(text, level)
+            assertEquals(5, checks.count)
+            assertNull(checks.issueAt(1))
+            assertNull(checks.issueAt(2))
+            assertEquals("Duplicate", checks.issueAt(3))
+            assertEquals("Needs context", checks.issueAt(4))
+            assertEquals("Missing value", checks.issueAt(5))
+            assertEquals("Check length", checks.issueAt(6))
+        }
+    }
+
+    @Test fun groupRelatedSubjectsEvenWhenTheirInstructionsDiffer() {
+        val input = "Check brick seams\nReview puddle normals\nInspect brick colour\nCompare puddle depth"
+        assertEquals("Check brick seams\nInspect brick colour\nReview puddle normals\nCompare puddle depth", groupBatch(input))
+        assertEquals(2, checkBatch(input, 2).groups)
+    }
+
+    @Test fun localAnswerChecksAreCumulativeAndNeverTurnWarningsIntoRetries() {
+        val rows = listOf(
+            "The driveway contains a yellow bollard.",
+            "The driveway contains a yellow bollard.",
+            "Review {subject}.",
+            "One line",
+            "The coast is clear.",
+            "The wall is reflective.",
+            "The wall is not reflective."
+        ).mapIndexed { i, text -> BatchOutput("row-$i", text, false) }
+        val prompts = mapOf(
+            "row-0" to "Describe the driveway",
+            "row-1" to "Describe the yellow bollard",
+            "row-3" to "Return exactly 2 lines",
+            "row-4" to "Review brick seams"
+        )
+        for (level in 0..5) {
+            val review = reviewBatchAnswers(rows, prompts, level)
+            assertEquals(level >= 1, review[1].advice?.contains("Same answer") == true)
+            assertEquals(level >= 2, review[2].advice?.contains("placeholder") == true)
+            assertEquals(level >= 3, review[3].advice?.contains("Expected 2 lines") == true)
+            assertEquals(level >= 4, review[4].advice?.contains("coverage") == true)
+            assertEquals(level >= 5, review[5].advice?.contains("conflict with row-6") == true)
+            assertEquals(level >= 5, review[6].advice?.contains("conflict with row-5") == true)
+            assertNull(failedBatchDraft(review, prompts))
+            assertEquals(rows.map { it.text }, review.map { it.text })
+        }
+    }
+
+    @Test fun requestedJsonValidityIsCheckedWithoutRewritingTheResponse() {
+        val prompts = mapOf("row-1" to "Return valid JSON", "row-2" to "JSON only")
+        val rows = listOf(BatchOutput("row-1", "{\"a\":1}", false), BatchOutput("row-2", "{broken", false))
+        val review = reviewBatchAnswers(rows, prompts, 3)
+        assertTrue(review[0].ready)
+        assertFalse(review[1].ready)
+        assertTrue(review[1].advice.orEmpty().contains("JSON"))
+        assertEquals("{broken", review[1].text)
     }
 
     @Test fun fuzzyAndCaseVariantsAreNeverDeletedAndGroupingPreservesOccurrences() {
@@ -71,6 +130,9 @@ class BatchPreparationTest {
         assertEquals("Estimate unavailable", batchForecast("x", invalid, 50))
         assertEquals("Estimate unavailable", batchForecast("x", m, 0))
         assertTrue(batchForecast("x", m.copy(inputPrice = "0", outputPrice = "0.01"), 1).contains("0.000001"))
+        val tiny = m.copy(inputPrice = "0", outputPrice = "0.01")
+        assertEquals("0.00000001", batchForecastAmount("x", tiny, 1)?.toPlainString())
+        assertNull(batchForecastAmount("x", invalid, 1))
         assertEquals(m, bestBatchRate("hi", list, 100))
         assertEquals(cheaperInput, bestBatchRate("hi", list, 1))
         assertNull(bestBatchRate(" ", list, 1))

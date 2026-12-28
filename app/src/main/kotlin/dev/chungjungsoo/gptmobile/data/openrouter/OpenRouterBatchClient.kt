@@ -34,10 +34,22 @@ class OpenRouterBatchClient(
     private val onRemoteResponse: suspend (String) -> Unit = {}
 ) {
 
+    private class RetryHint {
+        var delayMillis: Long? = null
+    }
+
     private val safeTimeoutMs = timeoutMs.coerceIn(1000, Int.MAX_VALUE.toLong())
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(safeTimeoutMs, TimeUnit.MILLISECONDS)
         .connectTimeout(safeTimeoutMs, TimeUnit.MILLISECONDS)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            chain.proceed(request).also { response ->
+                if (response.code == 429) {
+                    request.tag(RetryHint::class.java)?.delayMillis = batchRetryDelay(response.header("Retry-After"))
+                }
+            }
+        }
         .readTimeout(safeTimeoutMs, TimeUnit.MILLISECONDS)
         .writeTimeout(safeTimeoutMs, TimeUnit.MILLISECONDS)
         .build()
@@ -220,7 +232,8 @@ class OpenRouterBatchClient(
             completedRequests = count("completed"),
             failedRequests = count("failed"),
             reportedCounts = reported,
-            provider = json.opt("provider") as? String
+            provider = json.opt("provider") as? String,
+            chargedUsd = batchReportedCost(json.optJSONObject("usage")?.opt("cost")?.toString())
         )
     }
 
@@ -337,7 +350,9 @@ class OpenRouterBatchClient(
 
         val chatUrl = "${dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity.endpoint(baseUrl)}/chat/completions"
 
+        val hint = RetryHint()
         val requestObj = Request.Builder()
+            .tag(RetryHint::class.java, hint)
             .url(chatUrl)
             .post(requestBody)
             .addHeader("Authorization", "Bearer $apiKey")
@@ -347,7 +362,7 @@ class OpenRouterBatchClient(
 
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val response = client.newCall(requestObj).awaitBoundedText()
-        if (!response.successful) throw BatchHttpException(response.code)
+        if (!response.successful) throw BatchHttpException(response.code, hint.delayMillis)
         withContext(kotlinx.coroutines.NonCancellable) { runCatching { onRemoteResponse(response.text) } }
         return response.text
     }
@@ -369,12 +384,18 @@ data class BatchMeta(
     val failedRequests: Int = 0,
     private val reportedCounts: Set<String> = emptySet(),
     val privateBatch: Boolean = false,
-    val provider: String? = null
+    val provider: String? = null,
+    val unsentRequests: Int = 0,
+    val uncertainRequests: Int = 0,
+    val rejectedRequests: Int = 0,
+    val retryAtMillis: Long? = null,
+    val chargedUsd: String? = null
 ) {
     val hasResults: Boolean get() = status == "completed" || (privateBatch && status == "cancelled")
     val mayHavePartialResults: Boolean get() = !privateBatch && status in setOf("cancelled", "expired")
     val canRequestCancellation: Boolean
         get() {
+            if (privateBatch && status in setOf("paused", "pausing", "waiting")) return true
             if (status != "in_progress") return false
             if (privateBatch || provider.isNullOrBlank()) return true
             return provider.lowercase() in setOf("openai", "google", "google vertex", "google vertex ai", "google-vertex", "vertex")
@@ -482,6 +503,8 @@ data class BatchStatusResponse(
                                 row.response?.let { put("response", Json.parseToJsonElement(it)) }
                                 row.error?.let { put("error", Json.parseToJsonElement(it)) }
                                 if (meta.privateBatch && row.error != null && row.checkUsage) put("check_usage", JsonPrimitive(true))
+                                if (meta.privateBatch && row.error != null && row.notSent) put("not_sent", JsonPrimitive(true))
+                                if (meta.privateBatch && row.error != null && row.rejected) put("rejected", JsonPrimitive(true))
                             }
                         )
                     }
@@ -496,7 +519,25 @@ data class BatchResultEntry(
     val customId: String,
     val response: String? = null,
     val error: String? = null,
-    val checkUsage: Boolean = false
+    val checkUsage: Boolean = false,
+    val notSent: Boolean = false,
+    val rejected: Boolean = false
 )
 
-class BatchHttpException(val status: Int) : java.io.IOException("OpenRouter batch request failed: HTTP $status")
+internal fun batchRetryDelay(header: String?, now: Long = System.currentTimeMillis()): Long? {
+    val raw = header?.trim()?.takeIf { it.length in 1..80 } ?: return null
+    raw.toLongOrNull()?.let { seconds ->
+        return seconds.takeIf { it in 0..Long.MAX_VALUE / 1000 }?.times(1000)
+    }
+    return try {
+        val date = java.time.ZonedDateTime.parse(raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+        (date.toInstant().toEpochMilli() - now).coerceAtLeast(0)
+    } catch (_: java.time.DateTimeException) {
+        null
+    }
+}
+
+internal fun batchReportedCost(value: String?): String? = value?.takeIf { it.length in 1..48 }?.toBigDecimalOrNull()
+    ?.takeIf { it.signum() >= 0 && it.scale() in -18..18 && it.precision() <= 30 }?.stripTrailingZeros()?.toPlainString()
+
+class BatchHttpException(val status: Int, val retryAfterMs: Long? = null) : java.io.IOException("OpenRouter batch request failed: HTTP $status")

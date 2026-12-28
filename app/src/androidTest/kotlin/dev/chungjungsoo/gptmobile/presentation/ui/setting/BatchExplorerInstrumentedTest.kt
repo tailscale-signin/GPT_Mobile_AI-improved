@@ -2,26 +2,41 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeRequests
 import dev.chungjungsoo.gptmobile.data.openrouter.forBatch
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import dev.chungjungsoo.gptmobile.presentation.theme.rememberThemeColorScheme
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
 import java.io.File
 import org.json.JSONObject
@@ -143,6 +158,104 @@ class BatchExplorerInstrumentedTest {
         compose.runOnIdle {
             assertEquals(1, reviews)
             assertEquals(1, refreshes)
+        }
+    }
+
+    @Test
+    fun everyNexusPaletteKeepsRunControlsReadableAndAllSixLevelsSelectable() {
+        val themes = NexusPalettes.profiles
+        assertTrue(themes.size >= 19)
+        val theme = mutableStateOf(themes.first())
+        val level = mutableIntStateOf(2)
+        val route = mutableStateOf(BatchExecution.PRIVATE)
+        val tab = mutableStateOf(BatchWorkspaceTab.CREATE)
+        val text = "Check UV seams\nCheck UV seams"
+        var edits = 0
+        compose.setContent {
+            val profile = theme.value
+            val colors = rememberThemeColorScheme(DynamicTheme.OFF, profile.mode == ThemeMode.DARK, profile.palette.primary, profile.palette)
+            MaterialTheme(colorScheme = colors) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BatchWorkspaceTabs(tab.value, 1) { tab.value = it }
+                    BatchRunHeader(profile.name, "2 prompts · 1 job")
+                    BatchExecutionSelector(route.value, true) { route.value = it }
+                    BatchAssist(text, level.intValue, { level.intValue = it }, emptyList(), null, { edits++ }, { edits++ }, true)
+                    BatchPromptLine(1, "Check UV seams", checkBatch(text, level.intValue).issueAt(2), true) { edits++ }
+                }
+            }
+        }
+        themes.forEach { profile ->
+            compose.runOnIdle { theme.value = profile }
+            compose.onNodeWithText(profile.name).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("batch_discounted").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithTag("batch_privacy_mode").assertIsOff().assertIsNotEnabled()
+            compose.onNodeWithTag("batch_private").performScrollTo().performClick().assertIsSelected()
+            IntelligenceEffort.entries.forEach { effort ->
+                compose.onNodeWithTag("batch_level_" + effort.name.lowercase()).performScrollTo().performClick().assertIsSelected()
+                compose.onNodeWithTag("batch_effort_title").assertTextEquals(effort.title)
+                compose.onNodeWithTag("batch_prompt_2").assertTextContains("Duplicate", substring = true)
+            }
+            compose.onNodeWithTag("batch_jobs").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithTag("batch_results").performClick().assertIsSelected()
+            compose.onNodeWithTag("batch_create").performClick().assertIsSelected()
+        }
+        compose.runOnIdle { assertEquals(0, edits) }
+    }
+
+    @Test
+    fun matchingOffersUseOneEstimateAndNeverSubstituteAnotherModel() {
+        val standard = BatchModeModel("studio/text", "Studio", "4", "8")
+        val discounted = BatchModeModel("studio/text:batch", "Studio", "2", "4")
+        val other = discounted.copy(id = "other/text:batch")
+        val both = matchingBatchOffers(standard.id, listOf(standard), listOf(other, discounted))
+        assertEquals(standard, both.standard)
+        assertEquals(discounted, both.discounted)
+        assertEquals(null, matchingBatchOffers(standard.id, listOf(standard), listOf(other)).discounted)
+        assertEquals(null, matchingBatchOffers("studio/text:free", listOf(standard), listOf(discounted)).discounted)
+        val rows = appendBatchRows("One\n", "Two")
+        assertEquals("One\nTwo", rows)
+        val tokens = mutableIntStateOf(512)
+        compose.setContent {
+            MaterialTheme {
+                BatchCostBar(rows, standard, tokens.intValue, both, false) { tokens.intValue = it }
+            }
+        }
+        compose.onNodeWithTag("batch_compare_prices").performClick()
+        compose.onNodeWithTag("batch_expected_tokens").performTextReplacement("0")
+        compose.onNodeWithTag("batch_use_tokens").assertIsNotEnabled()
+        compose.onNodeWithTag("batch_expected_tokens").performTextReplacement("1024")
+        compose.onNodeWithText("Discounted costs about", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("batch_use_tokens").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1024, tokens.intValue) }
+    }
+
+    @Test
+    fun planningReviewsOneSeparateRequestWithoutEditingTheOriginalRows() {
+        var staged: String? = null
+        val model = BatchModeModel("studio/text", "Studio", "4", "8")
+        compose.setContent {
+            MaterialTheme {
+                BatchAssist(
+                    text = "Sensitive draft\nDo not send this list",
+                    level = 2,
+                    setLevel = {},
+                    models = listOf(model),
+                    selected = model,
+                    change = { error("The planner replaced an existing draft") },
+                    choose = {},
+                    ultraEnabled = true,
+                    plan = { staged = it }
+                )
+            }
+        }
+        compose.onNodeWithTag("batch_ai").performClick()
+        compose.onNodeWithTag("batch_goal").performTextReplacement("Review scene lighting")
+        compose.onNodeWithTag("batch_prepare_plan").performScrollTo().performClick()
+        compose.runOnIdle {
+            val request = requireNotNull(staged)
+            assertTrue(request.contains("Review scene lighting"))
+            assertFalse(request.contains("Sensitive draft"))
+            assertEquals(1, request.lines().size)
         }
     }
 

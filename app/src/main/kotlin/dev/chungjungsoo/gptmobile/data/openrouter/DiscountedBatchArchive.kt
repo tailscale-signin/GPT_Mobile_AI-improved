@@ -32,7 +32,8 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
         val size: Int = 0,
         val digest: String = "",
         val deleted: Boolean = false,
-        val acceptedModel: String? = null
+        val acceptedModel: String? = null,
+        val chargedUsd: String? = null
     ) {
         fun meta() = BatchMeta(
             id = id,
@@ -41,7 +42,8 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
             createdAt = created,
             totalRequests = rowIds.size,
             completedRequests = completed,
-            failedRequests = rowIds.size - completed
+            failedRequests = rowIds.size - completed,
+            chargedUsd = chargedUsd
         )
     }
 
@@ -178,6 +180,7 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
             val saved = pending.copy(
                 created = meta.createdAt.takeIf { it > 0L } ?: pending.created,
                 completed = successes,
+                chargedUsd = meta.chargedUsd,
                 size = bytes.size,
                 digest = OpenRouterIdentity.digest(json)
             )

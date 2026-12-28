@@ -177,6 +177,11 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
     private fun handleNotificationIntent(intent: Intent?) {
         if (intent == null) return
         val eventId = intent.getStringExtra(EXTRA_NOTIFICATION_EVENT_ID)?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) } ?: java.util.UUID.randomUUID().toString()
+        intent.getStringExtra("batch_target")?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }?.let { token ->
+            startupLauncherEntryPending = false
+            mainViewModel.enqueueNavigation(Route.BATCH_MODE + "/" + token, eventId)
+            return
+        }
         if (intent.action == ACTION_ASSIST_HIGHLIGHTS) {
             dev.chungjungsoo.gptmobile.util.VoiceHighlightTap.accept(eventId)
             startupLauncherEntryPending = false
@@ -219,7 +224,12 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                             target
                         }
                         // A notification for another report needs its own SavedStateHandle and message owner.
-                        if (route != null) navigate(route) { launchSingleTop = "&researchReportId=" !in route }
+                        if (route != null && route.startsWith(Route.BATCH_MODE + "/")) {
+                            navigate(Route.BATCH_MODE)
+                            currentBackStackEntry?.savedStateHandle?.set("batch_target", route.substringAfter('/'))
+                        } else if (route != null) {
+                            navigate(route) { launchSingleTop = "&researchReportId=" !in route }
+                        }
                         mainViewModel.consumeNavigation(event)
                     }
                 }

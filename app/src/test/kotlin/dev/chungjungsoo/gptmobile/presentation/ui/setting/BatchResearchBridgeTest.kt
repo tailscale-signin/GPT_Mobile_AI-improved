@@ -64,6 +64,12 @@ class BatchResearchBridgeTest {
             val text = choices.selectedPrompts(setOf(2, 0))
             assertEquals(listOf(question, choices[2].prompt), text.lines())
             assertEquals(2, batchModeRequests(text, 2).size)
+            val references = choices.selectedSources(setOf(2, 0))
+            assertEquals(text.lines(), references.keys.toList())
+            assertTrue(references.values.all { it.contains("v1") })
+            assertFalse(references.values.any { it.contains("Unregistered claim") })
+            assertFalse(references.values.any { it.contains(body) })
+            assertFalse(text.contains("v1"))
             assertFalse(text.contains(body))
             assertTrue(choices.selectedPrompts(emptySet()).isEmpty())
         }

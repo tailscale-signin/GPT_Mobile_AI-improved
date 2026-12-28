@@ -206,7 +206,8 @@ class PrivateBatchTest {
             var sent = 0
             val send: suspend (String) -> String = {
                 sent++
-                throw BatchHttpException(status)
+                // An excessive Retry-After requires review, just like a permanent rejection.
+                throw BatchHttpException(status, retryAfterMs = if (status == 429) 86_400_001L else null)
             }
             store.execute(job.id) { send }
             assertEquals(1, sent)
@@ -229,5 +230,156 @@ class PrivateBatchTest {
         assertEquals("cancelled", store.jobs(revision).single().status)
         assertEquals(0, store.jobs(revision).single().completedRequests)
         assertEquals(2, store.jobs(revision).single().failedRequests)
+    }
+
+    @Test fun pauseCommitsCurrentAnswerAndResumeOnlySendsTheRemainingRows() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "first\n\nsecond\nthird")
+        val sent = mutableListOf<String>()
+        assertNull(store.pause("another", job.id))
+        val send: suspend (String) -> String = { prompt ->
+            sent += prompt
+            if (prompt == "first") {
+                assertNull(store.execute(job.id) { error("A second worker took the live row") })
+                assertEquals("pausing", store.pause(revision, job.id)?.meta()?.status)
+                assertNull(store.resumeJob(revision, job.id))
+            }
+            answer
+        }
+        val paused = requireNotNull(store.execute(job.id) { send })
+        assertEquals("paused", paused.meta().status)
+        assertEquals(1, paused.meta().completedRequests)
+        val restarted = PrivateBatchStore(vault)
+        assertEquals(paused, restarted.execute(job.id) { error("Woke paused job") })
+        assertNull(restarted.resumeJob("another", job.id))
+        assertNotNull(restarted.resumeJob(revision, job.id))
+        assertNull(restarted.resumeJob(revision, job.id))
+        val finished = requireNotNull(restarted.execute(job.id) { send })
+        assertEquals(listOf("first", "second", "third"), sent)
+        assertEquals("completed", finished.meta().status)
+        assertNull(restarted.pause(revision, job.id))
+        val rows = JSONObject(restarted.export(revision, job.id)!!).getJSONArray("results")
+        assertEquals("row-3", rows.getJSONObject(1).getString("custom_id"))
+    }
+
+    @Test fun pauseDuringPreflightStopsBeforeTheNetworkBoundary() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "first\nsecond")
+        val send: suspend (String) -> String = { error("Sent while paused") }
+        store.execute(job.id) {
+            store.pause(revision, job.id)
+            send
+        }
+        val paused = requireNotNull(store.get(job.id))
+        assertFalse(paused.inFlight)
+        assertEquals("paused", paused.meta().status)
+        assertTrue(paused.rows.isEmpty())
+        val cancelled = requireNotNull(store.stop(revision, job.id, "Cancelled before sending."))
+        assertEquals(2, cancelled.meta().unsentRequests)
+        assertNull(store.resumeJob(revision, job.id))
+    }
+
+    @Test fun recoverySeparatesInterruptedChargeFromNeverDispatchedRows() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "interrupted\nnext")
+        val send: suspend (String) -> String = {
+            store.pause(revision, job.id)
+            throw CancellationException()
+        }
+        try {
+            store.execute(job.id) { send }
+            error("Expected cancellation")
+        } catch (_: CancellationException) {
+            assertEquals("pausing", store.get(job.id)?.meta()?.status)
+        }
+        val restarted = PrivateBatchStore(vault)
+        val paused = requireNotNull(restarted.execute(job.id) { error("Must stay paused") })
+        assertEquals("paused", paused.meta().status)
+        assertEquals(1, paused.meta().uncertainRequests)
+        assertNull(paused.meta().chargedUsd)
+        restarted.resumeJob(revision, job.id)
+        val next: suspend (String) -> String = {
+            assertEquals("next", it)
+            answer
+        }
+        val result = requireNotNull(restarted.execute(job.id) { next })
+        assertEquals(1, result.meta().completedRequests)
+        assertEquals(1, result.meta().uncertainRequests)
+        assertEquals(0, result.meta().unsentRequests)
+    }
+
+    @Test fun rateLimitPersistsAcrossPauseAndRestartAndRetriesOnlyRejectedRow() = runBlocking {
+        var time = 1_000L
+        val store = PrivateBatchStore(vault) { time }
+        val job = store.create(review, "first\nsecond\nthird")
+        val sent = mutableListOf<String>()
+        val send: suspend (String) -> String = { prompt ->
+            sent += prompt
+            if (sent.size == 2) throw BatchHttpException(429, retryAfterMs = 75_000L)
+            answer
+        }
+        val waiting = requireNotNull(store.execute(job.id) { send })
+        assertEquals("waiting", waiting.meta().status)
+        assertEquals(1, waiting.meta().completedRequests)
+        assertEquals(0, waiting.meta().failedRequests)
+        assertEquals(time + 75_000L, requireNotNull(waiting.meta().retryAtMillis))
+        store.pause(revision, job.id)
+        val restarted = PrivateBatchStore(vault) { time }
+        time += 74_999L
+        assertEquals("paused", restarted.get(job.id)?.meta()?.status)
+        restarted.resumeJob(revision, job.id)
+        assertEquals(waiting, restarted.execute(job.id) { error("Too early") })
+        time++
+        val finished = requireNotNull(restarted.execute(job.id) { send })
+        assertEquals(listOf("first", "second", "second", "third"), sent)
+        assertEquals(3, finished.meta().completedRequests)
+        assertNull(finished.meta().retryAtMillis)
+        assertEquals(0, finished.rateLimits)
+    }
+
+    @Test fun repeatedRejectionsBackOffThenLeaveRemainingPromptsUnsent() = runBlocking {
+        var time = 1_000L
+        val store = PrivateBatchStore(vault) { time }
+        val job = store.create(review, "first\nsecond")
+        var calls = 0
+        val reject: suspend (String) -> String = {
+            assertEquals("first", it)
+            calls++
+            throw BatchHttpException(429)
+        }
+        for (wait in listOf(30_000L, 60_000L, 120_000L)) {
+            val waiting = requireNotNull(store.execute(job.id) { reject })
+            assertEquals(time + wait, requireNotNull(waiting.retryAtMillis))
+            time += wait
+        }
+        val stopped = requireNotNull(store.execute(job.id) { reject })
+        assertEquals(4, calls)
+        assertEquals(1, stopped.meta().rejectedRequests)
+        assertEquals(1, stopped.meta().unsentRequests)
+        assertEquals(0, stopped.meta().uncertainRequests)
+        val rows = JSONObject(store.export(revision, job.id)!!).getJSONArray("results")
+        assertTrue(rows.getJSONObject(0).getBoolean("rejected"))
+        assertTrue(rows.getJSONObject(1).getBoolean("not_sent"))
+        assertFalse(rows.getJSONObject(0).has("check_usage"))
+        assertFalse(rows.getJSONObject(1).has("check_usage"))
+    }
+
+    @Test fun reportedCostRequiresEveryPotentiallyBillableReceipt() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val send: suspend (String) -> String = { prompt ->
+            when (prompt) {
+                "rejected" -> throw BatchHttpException(400)
+                "missing" -> answer
+                "interrupted" -> throw BatchHttpException(408)
+                else -> """{"usage":{"cost":$prompt},"choices":[{"message":{"content":"ok"}}]}"""
+            }
+        }
+        val priced = store.create(review, "0.00021\nrejected\n0.00032")
+        store.execute(priced.id) { send }
+        assertEquals("0.00053", PrivateBatchStore(vault).get(priced.id)?.meta()?.chargedUsd)
+        for (prompt in listOf("missing", "interrupted")) {
+            val unknown = store.create(review, "0.1\n$prompt")
+            assertNull(requireNotNull(store.execute(unknown.id) { send }).meta().chargedUsd)
+        }
     }
 }

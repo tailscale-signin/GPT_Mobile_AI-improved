@@ -12,7 +12,10 @@ internal data class BatchModeReview(
     val jobs: Int = 1,
     val alerts: Boolean = false,
     val level: Int = 0,
-    val execution: BatchExecution = BatchExecution.PRIVATE
+    val execution: BatchExecution = BatchExecution.PRIVATE,
+    val name: String = "",
+    val outputTokens: Int = 512,
+    val planner: Boolean = false
 )
 
 internal suspend fun submitReviewedBatch(

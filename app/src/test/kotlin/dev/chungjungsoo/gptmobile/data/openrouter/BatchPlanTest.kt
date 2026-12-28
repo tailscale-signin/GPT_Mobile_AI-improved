@@ -209,4 +209,98 @@ class BatchPlanTest {
         assertEquals(60000L, batchRefreshDelay(80, false))
         assertEquals(90000L, batchRefreshDelay(2, true))
     }
+
+    @Test
+    fun journalRestoresLargeUnicodeDraftAndKeepsLastCompleteGeneration() = runBlocking {
+        val files = mutableMapOf<String, ByteArray>()
+        var interrupt = false
+        val vault = object : SecretVault {
+            override suspend fun put(secretRef: String, secret: ByteArray) {
+                require(secretRef.matches(Regex("[A-Za-z0-9_-]{1,128}")) && secret.size <= 65536)
+                if (interrupt && secretRef.endsWith("_1")) error("Power loss")
+                files[secretRef] = secret.copyOf()
+            }
+            override suspend fun read(secretRef: String) = files[secretRef]?.copyOf()
+            override suspend fun references() = files.keys.toSet()
+            override suspend fun delete(secretRef: String) {
+                files.remove(secretRef)
+            }
+        }
+        val vaultA = BatchWorkspace(vault)
+        val long = "材質".repeat(24_000)
+        val saved = BatchCheckpoint(long, BatchDraftInfo("Alley", "studio/demo", 5, 768), pending = 1)
+        vaultA.save("account-A", saved)
+        assertEquals(null, vaultA.restore("account-B"))
+        interrupt = true
+        assertTrue(runCatching { vaultA.save("account-A", saved.copy(text = long + "!")) }.isFailure)
+        val reopened = BatchWorkspace(vault)
+        assertEquals(saved, reopened.restore("account-A"))
+        interrupt = false
+        val plan = BatchRunPlan(review, draft, mapOf("third" to "Study v2 · source 4"))
+        val part = plan.receipt("job-1", 1, batchParts(draft, 2).first())
+        reopened.record("account-A", part)
+        assertEquals(part, vaultA.parts("account-A")["job-1"])
+        assertTrue(vaultA.parts("account-B").isEmpty())
+        vaultA.forget("account-A", "job-1")
+        vaultA.save("account-A", saved.copy(text = "", pending = 0))
+        assertEquals(null, reopened.restore("account-A"))
+        assertTrue(files.isEmpty())
+    }
+
+    @Test
+    fun splitRunReassemblesOutOfOrderWithoutChangingOriginalIdsAtEveryEffort() {
+        for (effort in IntelligenceEffort.entries) {
+            val approved = review.copy(name = "Alley", level = effort.ordinal)
+            val plan = BatchRunPlan(approved, draft, mapOf("third" to "Study v2 · source 4"))
+            val chunks = batchParts(draft, 2)
+            val first = plan.receipt("a", 1, chunks.first())
+            val second = plan.receipt("b", 2, chunks.last())
+            assertEquals(first.runId, second.runId)
+            assertEquals(mapOf("row-1" to "row-4"), second.rows)
+            val a = BatchMeta("a", "completed", totalRequests = 2, completedRequests = 2, chargedUsd = "0.01")
+            val b = BatchMeta("b", "completed", totalRequests = 1, failedRequests = 1, chargedUsd = "0.02")
+            val mapping = mapOf("a" to first, "b" to second)
+            val run = groupBatchRuns(listOf(b, a), mapping).single()
+            assertEquals("Alley", run.name)
+            assertEquals(listOf(a, b), run.jobs)
+            assertEquals(3, run.processed)
+            assertEquals(1, run.failed)
+            assertEquals("0.03", run.charged)
+            assertEquals(null, groupBatchRuns(listOf(b), mapping).single().charged)
+            val collector = BatchRunCollector()
+            fun history(text: String) = BatchHistory(batchOriginals(text), "studio/demo", effort)
+            collector.add(
+                """{"results":[{"custom_id":"row-1","error":"interrupted","check_usage":true}]}""",
+                history(chunks.last()), second, false
+            )
+            collector.add(
+                """{"results":[{"custom_id":"row-3","response":"B"},{"custom_id":"row-1","response":"A"}]}""",
+                history(chunks.first()), first, false
+            )
+            val export = collector.finish(false)
+            assertFalse(export.partial)
+            assertEquals(effort, export.history.effort)
+            assertEquals(batchOriginals(draft), export.history.prompts)
+            assertEquals("Study v2 · source 4", export.sources["row-4"])
+            assertTrue(export.json.contains(""""custom_id":"row-4","error":"interrupted","check_usage":true"""))
+            assertThrows(IllegalArgumentException::class.java) {
+                collector.add("""{"results":[{"custom_id":"row-1","response":"second"}]}""", history(chunks.last()), second, false)
+            }
+        }
+    }
+
+    @Test
+    fun rateHintsCostsAndPrivateControlStatesAreBounded() {
+        assertEquals(120_000L, batchRetryDelay("120"))
+        assertEquals(60_000L, batchRetryDelay("Thu, 1 Jan 1970 00:01:00 GMT", 0L))
+        assertEquals(null, batchRetryDelay("9223372036854775807"))
+        assertEquals(null, batchRetryDelay("-2"))
+        assertEquals(null, batchReportedCost("1e1000000"))
+        assertEquals(null, batchReportedCost("-0.1"))
+        assertEquals("0.01", batchReportedCost("0.010"))
+        for (status in listOf("waiting", "paused", "pausing")) {
+            assertTrue(BatchMeta("local", status, privateBatch = true).canRequestCancellation)
+            assertFalse(BatchMeta("remote", status).canRequestCancellation)
+        }
+    }
 }

@@ -59,6 +59,60 @@ class BatchFileExchangeTest {
     }
 
     @Test
+    fun incompleteAndUnknownAnswersDoNotEnterBulkRetryOrReadyExports() {
+        val data = """{"results":[
+            {"custom_id":"row-1","response":{"choices":[{"message":{"content":"Half an answer"},"finish_reason":"length"}]}},
+            {"custom_id":"row-2","response":{"body":{"status":"incomplete","output_text":"Also partial"}}},
+            {"custom_id":"row-3","error":"Rate limit","rejected":true},
+            {"custom_id":"row-4","error":"Never dispatched","not_sent":true},
+            {"custom_id":"row-5","response":{"output_text":"Complete"}},
+            {"custom_id":"row-6","response":{"output_text":"  "}},
+            {"custom_id":"row-7","error":"Interrupted","check_usage":true}
+        ]}"""
+        val rows = batchOutputs(data)
+        assertEquals(listOf("Incomplete", "Incomplete", "Rejected", "Not sent", "Ready", "Check usage", "Check usage"), rows.map { it.status })
+        assertEquals("Half an answer", rows[0].partialAnswer)
+        assertEquals("Also partial", rows[1].partialAnswer)
+        assertEquals("row-3\nrow-4", failedBatchDraft(rows, rows.associate { it.id to it.id }))
+        assertEquals(listOf("row-5"), rows.filter { it.ready }.map { it.id })
+    }
+
+    @Test
+    fun filteredExportsKeepOnlyRequestedRowsAndTheirOwnResearchReferences() {
+        val raw = """{"id":"job","debug":"private metadata","results":[
+          {"custom_id":"row-1","response":"Keep this result"},
+          {"custom_id":"row-2","error":"Do not export this"}
+        ]}"""
+        val sources = mapOf("row-1" to "Walls · v3 · https://example.org/brick", "row-2" to "Unrelated report")
+        val selected = reviewBatchAnswers(batchOutputs(raw), emptyMap(), 0, sources).filter { it.ready }
+        for (format in listOf(BatchOutputFormat.CSV, BatchOutputFormat.Markdown, BatchOutputFormat.JSON)) {
+            val bytes = ByteArrayOutputStream()
+            writeBatchOutputs(raw, selected, format, bytes)
+            val saved = bytes.toByteArray().decodeToString()
+            assertTrue(saved.contains("Keep this result"))
+            assertTrue(saved.contains("https://example.org/brick"))
+            assertFalse(saved.contains("Unrelated report"))
+            assertFalse(saved.contains("Do not export"))
+            assertFalse(saved.contains("private metadata"))
+        }
+        assertTrue(runCatching { batchExportJson(raw, selected + selected) }.isFailure)
+        assertTrue(runCatching { batchExportJson(raw, listOf(selected.single().copy(id = "missing"))) }.isFailure)
+    }
+
+    @Test
+    fun ambiguousHttpOutcomesAndTruncatedResponsesNeverGetSilentlyResubmitted() {
+        val raw = """{"results":[
+          {"custom_id":"row-1","response":{"status_code":408,"body":{"error":{"message":"Request timed out"}}}},
+          {"custom_id":"row-2","response":{"status_code":503,"body":{"error":{"message":"Gateway unavailable"}}}},
+          {"custom_id":"row-3","response":{"status_code":200,"body":{"choices":[{"finish_reason":"length","message":{"content":"A retained fragment"}}]}}}
+        ]}"""
+        val rows = batchOutputs(raw)
+        assertTrue(rows.all { it.checkUsage && !it.ready })
+        assertTrue(rows.last().text.contains("A retained fragment"))
+        assertNull(failedBatchDraft(rows, rows.associate { it.id to "Retry" }))
+    }
+
+    @Test
     fun plainStringsAndWrappedHttpErrorsStayDistinct() {
         val rows = batchOutputs(
             """{"results":[{"custom_id":"row-1","response":"null"},{"custom_id":"row-2","response":{"status_code":429,"body":{"error":{"message":"Rate limited"}}}}]}"""

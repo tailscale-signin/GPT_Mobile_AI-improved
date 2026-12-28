@@ -8,18 +8,19 @@ import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlinx.serialization.json.Json
 
 // Effort controls local preparation and the explicit planner request. Never change raw prompts or destinations here.
 internal fun batchEffort(level: Int) = IntelligenceEffort.entries[level.coerceIn(0, IntelligenceEffort.entries.lastIndex)]
 
 internal val IntelligenceEffort.batchGuidance: String
     get() = when (this) {
-        IntelligenceEffort.INSTANT -> "Validate the prompt list"
-        IntelligenceEffort.FAST -> "Clean up spacing and flag repeated prompts"
+        IntelligenceEffort.INSTANT -> "Check duplicates, missing values and dependencies"
+        IntelligenceEffort.FAST -> "Preview cleanup and flag similar wording"
         IntelligenceEffort.BALANCED -> "Group similar prompts and suggest a template"
-        IntelligenceEffort.DEEP -> "Clarify constraints and flag dependencies"
+        IntelligenceEffort.DEEP -> "Check standalone context and expected output format"
         IntelligenceEffort.PRO -> "Plan, check coverage, compare costs and analyse results"
-        IntelligenceEffort.ULTRA -> "Compare plans, test edge cases and audit results"
+        IntelligenceEffort.ULTRA -> "Compare plans, test edge cases and flag conflicting answers"
     }
 
 internal fun batchPlannerRequest(goal: String, count: Int, level: Int): String? {
@@ -69,8 +70,19 @@ internal data class BatchChecks(
     val example: String?,
     val dependent: List<Int>,
     val placeholders: List<Int>,
-    val unclear: List<Int>
+    val unclear: List<Int>,
+    val longRows: List<Int> = emptyList()
 )
+
+internal fun BatchChecks.issueAt(line: Int): String? = when (line) {
+    in placeholders -> "Missing value"
+    in dependent -> "Needs context"
+    in duplicates -> "Duplicate"
+    in longRows -> "Check length"
+    in similar -> "Similar wording"
+    in unclear -> "Check details"
+    else -> null
+}
 
 /** Only identical rows can be dropped. Fuzzy matches and dependencies remain advisory. */
 internal fun checkBatch(text: String, level: Int): BatchChecks {
@@ -84,47 +96,70 @@ internal fun checkBatch(text: String, level: Int): BatchChecks {
     val dependent = mutableListOf<Int>()
     val placeholders = mutableListOf<Int>()
     val unclear = mutableListOf<Int>()
+    val longRows = mutableListOf<Int>()
     var count = 0
     text.lineSequence().forEachIndexed { index, raw ->
         val row = raw.trim()
         if (row.isEmpty()) return@forEachIndexed
         count++
         val id = index + 1
-        if (effort >= IntelligenceEffort.FAST) {
-            if (!seen.add(raw)) {
-                repeated.add(id)
-            } else {
-                val key = terms.findAll(row.lowercase()).joinToString(" ") { it.value }
-                val words = key.split(' ')
-                val near = if (words.size in 6..160) {
-                    val start = "first:" + words.take(3).joinToString(" ")
-                    val end = "last:" + words.takeLast(3).joinToString(" ")
-                    val a = partial.put(start, key)
-                    val b = partial.put(end, key)
-                    listOfNotNull(a, b).any { prior ->
-                        val other = prior.split(' ')
-                        words.size == other.size && words.indices.count { words[it] != other[it] } <= 1
-                    }
-                } else {
-                    false
+        if (!seen.add(raw)) {
+            repeated.add(id)
+        } else if (effort >= IntelligenceEffort.FAST) {
+            val key = terms.findAll(row.lowercase()).joinToString(" ") { it.value }
+            val words = key.split(' ')
+            val near = if (words.size in 6..160) {
+                val start = "first:" + words.take(3).joinToString(" ")
+                val end = "last:" + words.takeLast(3).joinToString(" ")
+                val a = partial.put(start, key)
+                val b = partial.put(end, key)
+                listOfNotNull(a, b).any { prior ->
+                    val other = prior.split(' ')
+                    words.size == other.size && words.indices.count { words[it] != other[it] } <= 1
                 }
-                if (key.isNotEmpty() && (!formatted.add(key) || near)) similar.add(id)
+            } else {
+                false
             }
+            if (key.isNotEmpty() && (!formatted.add(key) || near)) similar.add(id)
         }
         if (effort >= IntelligenceEffort.BALANCED) {
             val stem = row.substringBefore(' ').lowercase()
             stems[stem] = (stems[stem] ?: 0) + 1
         }
-        if (effort >= IntelligenceEffort.DEEP && linkage.containsMatchIn(row)) dependent.add(id)
-        if (effort.isProOrUltra && unfinished.containsMatchIn(row)) placeholders.add(id)
+        if (linkage.containsMatchIn(row)) dependent.add(id)
+        if (unfinished.containsMatchIn(row)) placeholders.add(id)
+        if (row.length > 8192) longRows.add(id)
         if (effort == IntelligenceEffort.ULTRA && row.length < 8) unclear.add(id)
     }
     val common = stems.maxByOrNull { it.value }?.takeIf { it.value > 1 }?.key
-    return BatchChecks(count, repeated, similar, stems.size, common, dependent, placeholders, unclear)
+    val groups = if (effort >= IntelligenceEffort.BALANCED) batchTopics(text).size else 0
+    return BatchChecks(count, repeated, similar, groups, common, dependent, placeholders, unclear, longRows)
 }
 
-internal fun groupBatch(text: String): String = text.lineSequence().filter { it.isNotBlank() }
-    .groupBy { it.trim().substringBefore(' ').lowercase() }.values.flatten().joinToString("\n")
+private val instructionWords = setOf(
+    "what", "how", "for", "with", "from", "into", "about", "the", "and", "this", "that", "these", "each", "are", "can",
+    "check", "write", "find", "name", "explain", "review", "compare", "inspect", "answer", "give", "show", "list", "make",
+    "return", "only", "please", "should", "using", "json", "format", "table", "create", "provide", "summarize", "describe"
+)
+
+private fun subjectTerms(text: String): Set<String> = terms.findAll(text.lowercase()).map { it.value }
+    .filter { it.length in 3..64 && it !in instructionWords }.take(32).toSet()
+
+/** Prefer shared subject words across different instructions. Keep each occurrence and stable group order. */
+private fun batchTopics(text: String): Map<String, List<String>> {
+    val rows = text.lineSequence().filter { it.isNotBlank() }.toList()
+    val subjects = rows.map { subjectTerms(it) }
+    val counts = subjects.flatten().groupingBy { it }.eachCount()
+    val topics = linkedMapOf<String, MutableList<String>>()
+    rows.forEachIndexed { index, row ->
+        val shared = subjects[index].filter { counts.getValue(it) > 1 }
+        val topic = shared.maxByOrNull { counts.getValue(it) } ?: row.trim().substringBefore(' ').lowercase()
+        topics.getOrPut(topic) { mutableListOf() }.add(row)
+    }
+    return topics
+}
+
+internal fun groupBatch(text: String): String = batchTopics(text).values.flatten().joinToString("\n")
 
 internal fun cleanBatch(text: String, deduplicate: Boolean): String {
     val rows = text.lineSequence().filter { it.isNotBlank() }
@@ -168,6 +203,9 @@ private fun BatchModeModel.price(tokens: BatchTokens): BigDecimal? {
     return (input * tokens.input.toBigDecimal() + output * tokens.output.toBigDecimal()).movePointLeft(6)
 }
 
+internal fun batchForecastAmount(text: String, model: BatchModeModel, outputPerPrompt: Int): BigDecimal? =
+    batchTokens(text, outputPerPrompt)?.let { model.price(it) }
+
 internal fun batchForecast(text: String, model: BatchModeModel, outputPerPrompt: Int): String {
     val tokens = batchTokens(text, outputPerPrompt) ?: return "Estimate unavailable"
     val price = model.price(tokens) ?: return "Estimate unavailable"
@@ -204,7 +242,74 @@ internal fun batchResultInsights(results: List<String>, level: Int): String {
     return notes.joinToString(" · ")
 }
 
-internal class BatchDraftReview(input: String, val title: String, val useAsPrompts: Boolean = false) {
+private val jsonRequest = Regex("""\b(json only|(?:return|output|respond with|produce|as|in)\s+(?:valid\s+)?json)\b""", RegexOption.IGNORE_CASE)
+private val lineRequest = Regex("""\bexactly\s+(\d{1,4})\s+(?:separate\s+)?lines\b""", RegexOption.IGNORE_CASE)
+private val negation = setOf("no", "never", "not", "cannot")
+private val statementEnd = Regex("""[.!?\n]+""")
+
+/** Advisory checks only. Never change the provider counts, draft text or retry eligibility. */
+internal fun reviewBatchAnswers(
+    rows: List<BatchOutput>,
+    prompts: Map<String, String>,
+    level: Int,
+    sources: Map<String, String> = emptyMap()
+): List<BatchOutput> {
+    val effort = batchEffort(level)
+    val notes = mutableMapOf<String, MutableSet<String>>()
+    val statements = mutableMapOf<String, Pair<String, Boolean>>()
+    val seen = mutableMapOf<String, String>()
+    fun flag(id: String, issue: String) {
+        val issues = notes.getOrPut(id) { linkedSetOf() }
+        if (issues.size < 4) issues.add(issue)
+    }
+    for (row in rows) {
+        if (row.failed) continue
+        val answer = row.text.trim()
+        val prompt = prompts[row.id].orEmpty()
+        if (effort >= IntelligenceEffort.FAST && answer.length >= 24) {
+            val other = seen.putIfAbsent(answer, row.id)
+            if (other != null && prompt != prompts[other]) flag(row.id, "Same answer as $other")
+        }
+        if (effort >= IntelligenceEffort.BALANCED && unfinished.containsMatchIn(answer)) flag(row.id, "Unfilled placeholder")
+        if (effort >= IntelligenceEffort.DEEP) {
+            val lines = lineRequest.find(prompt)?.groupValues?.get(1)?.toIntOrNull()
+            if (lines != null && answer.lineSequence().count { it.isNotBlank() } != lines) flag(row.id, "Expected $lines lines")
+            if (jsonRequest.containsMatchIn(prompt) && answer.length <= BATCH_MODE_MAX_CHARS) {
+                try {
+                    Json.parseToJsonElement(answer)
+                } catch (_: IllegalArgumentException) {
+                    flag(row.id, "Check requested JSON format")
+                }
+            }
+        }
+        if (effort.isProOrUltra) {
+            val topics = subjectTerms(prompt)
+            val words = subjectTerms(answer.take(4096))
+            if (topics.size >= 2 && words.none { it in topics }) flag(row.id, "Check topic coverage")
+        }
+        if (effort == IntelligenceEffort.ULTRA) {
+            // Bound the index and require an otherwise identical assertion. Negation alone is weak evidence.
+            val sentences = statementEnd.split(answer.take(2048), limit = 9)
+            for (sentence in sentences.take(8)) {
+                val words = terms.findAll(sentence.lowercase()).map { it.value }.take(33).toList()
+                if (words.size !in 3..32) continue
+                val core = words.filterNot { it in negation }
+                if (core.size < 3 || core.size < words.size - 1) continue
+                val negative = core.size != words.size
+                val other = statements.putIfAbsent(core.joinToString(" "), row.id to negative)
+                if (other != null && other.first != row.id && other.second != negative) {
+                    flag(row.id, "Possible conflict with " + other.first)
+                    flag(other.first, "Possible conflict with " + row.id)
+                }
+            }
+        }
+    }
+    return rows.map { row ->
+        row.copy(source = sources[row.id], advice = notes[row.id]?.joinToString(" · "))
+    }
+}
+
+internal class BatchDraftReview(input: String, val title: String, val useAsPrompts: Boolean = false, val checkUsage: Boolean = false) {
     val content = if (useAsPrompts && input.length <= BATCH_MODE_MAX_CHARS) batchPastedRows(input) else input
     val count = content.lineSequence().filter { it.isNotBlank() }.take(MAX_BATCH_DRAFT_ROWS + 1).count()
     val fits = count in 1..MAX_BATCH_DRAFT_ROWS && content.length <= BATCH_MODE_MAX_CHARS

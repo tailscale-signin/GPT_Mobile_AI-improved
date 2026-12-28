@@ -114,7 +114,7 @@ internal fun BatchFileImport(change: (String) -> Unit) {
                         Checkbox(checked = header, onCheckedChange = { header = it })
                         Text("Skip header row")
                     }
-                    Text("${selected.size} prompts · replaces the current draft")
+                    Text("${selected.size} prompts · review before adding to your draft")
                     if (!fits) Text("Choose a column with 1–1,000 prompts and up to 65,536 characters.")
                     selected.take(4).forEach { Text(it.take(160)) }
                 }

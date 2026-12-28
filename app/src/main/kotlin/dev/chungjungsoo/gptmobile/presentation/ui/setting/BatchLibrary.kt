@@ -26,7 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-private fun rememberShelf(): BatchShelf {
+internal fun rememberShelf(): BatchShelf {
     val app = LocalContext.current.applicationContext
     return remember(app) {
         BatchShelf(AndroidSecretVault(app, "nexus-batch-library-v1", "batch-library-v1"))

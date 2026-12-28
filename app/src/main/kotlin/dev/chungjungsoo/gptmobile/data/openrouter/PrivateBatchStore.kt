@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.openrouter
 
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -14,10 +15,19 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private const val PIECE_BYTES = 60 * 1024
 private const val MAX_JOB_BYTES = 8 * 1024 * 1024
+private const val MAX_RATE_RETRIES = 3
+private const val MAX_RATE_WAIT_MS = 86_400_000L
 private const val UNCERTAIN = "Response interrupted. Check usage before retrying this prompt."
 
 @Serializable
-internal data class PrivateRow(val pieces: Int = 0, val error: String? = null, val retryable: Boolean = false)
+internal data class PrivateRow(
+    val pieces: Int = 0,
+    val error: String? = null,
+    val retryable: Boolean = false,
+    val notSent: Boolean = false,
+    val rejected: Boolean = false,
+    val chargedUsd: String? = null
+)
 
 @Serializable
 internal data class PrivateJob(
@@ -33,34 +43,53 @@ internal data class PrivateJob(
     val rows: List<PrivateRow> = emptyList(),
     val inFlight: Boolean = false,
     val cancelled: Boolean = false,
-    val bytes: Int = 0
+    val bytes: Int = 0,
+    val paused: Boolean = false,
+    val rateLimits: Int = 0,
+    val retryAtMillis: Long? = null
 ) {
     val done get() = rows.size == count
+
+    // Never turn a missing receipt, a legacy row or a lost response into a zero-dollar charge.
+    private fun reportedCost(): String? {
+        val billable = rows.filterNot { it.retryable }
+        if (billable.isEmpty() || inFlight) return null
+        var total = BigDecimal.ZERO
+        for (row in billable) total += row.chargedUsd?.toBigDecimalOrNull() ?: return null
+        return total.stripTrailingZeros().toPlainString()
+    }
 
     fun meta(): BatchMeta {
         val failed = rows.count { it.error != null }
         return BatchMeta(
             id,
-            if (cancelled) {
-                "cancelled"
-            } else if (done) {
-                "completed"
-            } else {
-                "in_progress"
+            when {
+                cancelled -> "cancelled"
+                done -> "completed"
+                paused && inFlight -> "pausing"
+                paused -> "paused"
+                retryAtMillis != null -> "waiting"
+                else -> "in_progress"
             },
             model = model,
             createdAt = created / 1000,
             totalRequests = count,
             completedRequests = rows.size - failed,
             failedRequests = failed,
-            privateBatch = true
+            privateBatch = true,
+            unsentRequests = rows.count { it.notSent },
+            rejectedRequests = rows.count { it.rejected },
+            uncertainRequests = rows.count { it.error != null && !it.retryable },
+            retryAtMillis = retryAtMillis,
+            chargedUsd = reportedCost()
         )
     }
 }
 
 /** All records live in a dedicated Android keystore vault outside backups. The header commits last. */
-internal class PrivateBatchStore(private val vault: SecretVault) {
+internal class PrivateBatchStore(private val vault: SecretVault, private val now: () -> Long = System::currentTimeMillis) {
     private val lock = Mutex()
+    private val running = mutableSetOf<String>()
 
     private suspend fun read(id: String): PrivateJob? {
         val bytes = vault.read(id) ?: return null
@@ -117,7 +146,7 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
     private suspend fun retained(reserve: Int = 0): List<PrivateJob> {
         val refs = vault.references()
         val jobs = refs.filter { it.startsWith("private-") && '_' !in it }.mapNotNull { read(it) }
-        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30)
+        val cutoff = now() - TimeUnit.DAYS.toMillis(30)
         val (active, finished) = jobs.partition { !it.done }
         val keep = active + finished.filter { it.created >= cutoff }.sortedByDescending { it.created }
             .take((MAX_BATCH_JOBS - reserve - active.size).coerceAtLeast(0))
@@ -133,7 +162,7 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
         check(retained(1).size < MAX_BATCH_JOBS)
         val id = "private-" + UUID.randomUUID()
         val prompts = writePieces("${id}_input", encodeBatchHistory(text, review))
-        save(PrivateJob(id, review.revision, review.settingsRevision, review.model.id, review.level, review.alerts, System.currentTimeMillis(), prompts, count))
+        save(PrivateJob(id, review.revision, review.settingsRevision, review.model.id, review.level, review.alerts, now(), prompts, count))
     }
 
     suspend fun jobs(revision: String): List<BatchMeta> = lock.withLock {
@@ -154,41 +183,75 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
         remove(id)
     }
 
+    // Pause changes only the control flag. A row already dispatched still owns its result slot.
+    suspend fun pause(revision: String, id: String): PrivateJob? = lock.withLock {
+        val job = read(id)?.takeIf { it.revision == revision && !it.done } ?: return@withLock null
+        if (job.paused) job else save(job.copy(paused = true))
+    }
+
+    suspend fun resumeJob(revision: String, id: String): PrivateJob? = lock.withLock {
+        val job = read(id)?.takeIf { it.revision == revision && it.paused && !it.done && !it.inFlight } ?: return@withLock null
+        save(job.copy(paused = false))
+    }
+
     suspend fun stop(revision: String, id: String, reason: String): PrivateJob? = lock.withLock {
         val job = read(id)?.takeIf { it.revision == revision } ?: return@withLock null
-        if (job.done) return@withLock job
+        stopLocked(job, reason)
+    }
+
+    private suspend fun stopLocked(job: PrivateJob, reason: String): PrivateJob {
+        if (job.done) return job
         val unsent = List(job.count - job.rows.size) {
-            if (it == 0 && job.inFlight) PrivateRow(error = UNCERTAIN) else PrivateRow(error = reason, retryable = true)
+            if (it == 0 && job.inFlight) PrivateRow(error = UNCERTAIN) else PrivateRow(error = reason, retryable = true, notSent = true)
         }
-        save(job.copy(rows = job.rows + unsent, cancelled = true, inFlight = false))
+        return save(job.copy(rows = job.rows + unsent, cancelled = true, inFlight = false, paused = false, retryAtMillis = null))
+    }
+
+    /** An overlapping worker must never mistake a live request for interrupted work. */
+    suspend fun execute(
+        id: String,
+        prepare: suspend (PrivateJob) -> (suspend (String) -> String)?
+    ): PrivateJob? {
+        if (!synchronized(running) { running.add(id) }) return null
+        return try {
+            runJob(id, prepare)
+        } finally {
+            synchronized(running) { running.remove(id) }
+        }
     }
 
     /** Persist the dispatch boundary before HTTP. A restarted worker never replays an ambiguous charge. */
-    suspend fun execute(
+    private suspend fun runJob(
         id: String,
         prepare: suspend (PrivateJob) -> (suspend (String) -> String)?
     ): PrivateJob? {
         val initial = get(id) ?: return null
         if (initial.done) return initial
-        val prompts = history(initial.revision, id).prompts.values.toList()
-        check(prompts.size == initial.count)
         var job = initial
         if (job.inFlight) {
             job = finishRow(job, null, UNCERTAIN) ?: return null
         }
-        while (!job.done) {
-            val send = prepare(job) ?: return stop(job.revision, id, "Not sent. Recheck the connection and Batch settings.")
+        if (job.done || job.paused || (job.retryAtMillis ?: 0L) > now()) return job
+        val prompts = history(initial.revision, id).prompts.values.toList()
+        check(prompts.size == initial.count)
+        while (!job.done && !job.paused) {
+            val send = prepare(job) ?: return lock.withLock {
+                if (read(id) == job) stopLocked(job, "Not sent. Recheck the connection and Batch settings.") else null
+            }
             val row = job.rows.size
             job = lock.withLock {
                 if (read(id) != job) return null
-                save(job.copy(inFlight = true))
+                save(job.copy(inFlight = true, retryAtMillis = null))
             }
             var error: String? = null
+            var chargedUsd: String? = null
             var halt = false
             var retryable = false
             val response = try {
                 val raw = send(batchPromptText(prompts[row]))
                 val body = Json.parseToJsonElement(raw) as? JsonObject
+                val usage = body?.get("usage") as? JsonObject
+                chargedUsd = batchReportedCost((usage?.get("cost") as? JsonPrimitive)?.content)
                 val answer = body?.let { batchAnswerText(it) }
                 error = when {
                     body == null || batchResponseFailed(body) -> "OpenRouter returned a generation error."
@@ -199,6 +262,12 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: BatchHttpException) {
+                // Retry only an explicit rate-limit rejection. A timeout or lost response may have been billed.
+                val requested = failure.retryAfterMs ?: 0L
+                if (failure.status == 429 && job.rateLimits < MAX_RATE_RETRIES && requested in 0L..MAX_RATE_WAIT_MS) {
+                    val backoff = 30_000L shl job.rateLimits.coerceIn(0, MAX_RATE_RETRIES - 1)
+                    return deferRow(job, maxOf(requested, backoff))
+                }
                 retryable = failure.status in 400..499 && failure.status != 408
                 halt = !retryable || failure.status in setOf(401, 402, 403, 404, 429)
                 error = "OpenRouter returned HTTP ${failure.status}."
@@ -208,22 +277,37 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
                 halt = true
                 null
             }
-            job = finishRow(job, response, error, retryable) ?: return null
+            job = finishRow(job, response, error, retryable, chargedUsd) ?: return null
             if (halt || job.bytes >= MAX_JOB_BYTES) return stop(job.revision, id, "Not sent. Review the previous row before retrying.")
         }
         return job
     }
 
-    private suspend fun finishRow(job: PrivateJob, response: String?, error: String?, retryable: Boolean = false): PrivateJob? = lock.withLock {
-        if (read(job.id) != job) return@withLock null
+    // A pause may race the HTTP response. Any other change, including cancellation, invalidates the write.
+    private suspend fun currentFlight(job: PrivateJob): PrivateJob? =
+        read(job.id)?.takeIf { it.inFlight && it.copy(paused = job.paused) == job }
+
+    private suspend fun deferRow(job: PrivateJob, waitMs: Long): PrivateJob? = lock.withLock {
+        val current = currentFlight(job) ?: return@withLock null
+        save(current.copy(inFlight = false, rateLimits = current.rateLimits + 1, retryAtMillis = now() + waitMs))
+    }
+
+    private suspend fun finishRow(
+        job: PrivateJob,
+        response: String?,
+        error: String?,
+        retryable: Boolean = false,
+        chargedUsd: String? = null
+    ): PrivateJob? = lock.withLock {
+        val current = currentFlight(job) ?: return@withLock null
         val bytes = response?.encodeToByteArray()
         val total = job.bytes + (bytes?.size ?: 0)
         val result = when {
-            bytes == null -> PrivateRow(error = requireNotNull(error), retryable = retryable)
+            bytes == null -> PrivateRow(error = requireNotNull(error), retryable = retryable, rejected = retryable)
             total > MAX_JOB_BYTES -> PrivateRow(error = "Result exceeded device storage limit. Check usage before retrying.")
             else -> PrivateRow(pieces = writePieces("${job.id}_${job.rows.size}", bytes), error = error)
         }
-        save(job.copy(inFlight = false, rows = job.rows + result, bytes = total))
+        save(current.copy(inFlight = false, rows = job.rows + result.copy(chargedUsd = chargedUsd), bytes = total, rateLimits = 0))
     }
 
     suspend fun export(revision: String, id: String): String? = lock.withLock {
@@ -240,7 +324,13 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
                 } else {
                     row.error + "\n\nPartial answer\n" + readPieces("${id}_$index", row.pieces)
                 }
-                BatchResultEntry(ids[index], error = JsonPrimitive(detail).toString(), checkUsage = !row.retryable)
+                BatchResultEntry(
+                    ids[index],
+                    error = JsonPrimitive(detail).toString(),
+                    checkUsage = !row.retryable,
+                    notSent = row.notSent,
+                    rejected = row.rejected
+                )
             }
         }
         BatchStatusResponse(job.meta(), results).exportJson(job.meta())

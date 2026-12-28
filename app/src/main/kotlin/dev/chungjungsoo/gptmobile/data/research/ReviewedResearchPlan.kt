@@ -12,15 +12,36 @@ enum class ResearchOutputFormat(val label: String, val instruction: String) {
     COMPARISON_TABLE("Comparison table", "Lead with a Markdown comparison table. Compare options against the same criteria, cite each evidence row and mark missing values unknown. Follow with the key tradeoff, limitations and references.")
 }
 
+/** Search only the local authorized archive. Bounded terms keep long prompts from issuing unbounded DAO requests. */
+internal fun archiveResearchTerms(task: String): List<String> {
+    val filler = setOf("the", "and", "for", "from", "into", "are", "how", "why", "with", "please", "what", "about", "this", "give", "compare", "research", "which", "where", "when", "does", "that", "can", "find", "their", "have", "evidence", "sources")
+    val terms = Regex("""[\p{L}\p{N}][\p{L}\p{N}.-]*""").findAll(task)
+        .map { it.value.trimEnd('.', '-').lowercase() }
+        .filter { it.length in 2..64 && it !in filler }
+        .distinct().toList()
+    if (terms.size <= 8) return terms
+    return (0..7).map { terms[(it.toLong() * terms.lastIndex / 7).toInt()] }
+}
+
 /** Local, editable suggestions only. No model, tool, attachment or previous chat is consulted. */
 fun suggestResearchQuestions(prompt: String): List<ResearchQuestion> {
-    val subject = prompt.trim().replace(Regex("\\s+"), " ").take(300).trimEnd { it.isHighSurrogate() || it in ".!? " }
+    val request = prompt.trim().replace(Regex("\\s+"), " ").trimEnd { it.isHighSurrogate() || it in ".!? " }
+    val subject = if (request.length <= 360) request else {
+        val anchors = archiveResearchTerms(request).joinToString(" ").take(100).trimEnd { it.isHighSurrogate() }
+        val first = request.take(125).trimEnd { it.isHighSurrogate() }
+        val last = request.takeLast(125).trimStart { it.isLowSurrogate() }
+        "$first … $anchors … $last"
+    }
     if (subject.isEmpty()) return emptyList()
-    val comparison = Regex("(?i)\\b(compare|comparison|versus|vs|between|better|which)\\b").containsMatchIn(subject)
-    val cause = Regex("(?i)\\b(why|cause|causes|failure|spike|debug)\\b").containsMatchIn(subject)
+    val comparison = Regex("(?i)\\b(compare|comparison|versus|vs|between|better|which)\\b").containsMatchIn(request)
+    val cause = Regex("(?i)\\b(why|cause|causes|failure|spike|debug)\\b").containsMatchIn(request)
     val angles = when {
         comparison -> listOf("Which criteria matter most?", "How do the options compare on those criteria?", "When would the recommendation change?")
         cause -> listOf("What observations explain the problem?", "Which alternative causes fit the evidence?", "What test would distinguish them?")
+        Regex("(?i)\\b(cost|budget|price|pricing|free|license|licensing)\\b").containsMatchIn(request) ->
+            listOf("What costs and usage limits are documented?", "Which restrictions or exceptions apply?", "What changes the total cost under the requested conditions?")
+        Regex("(?i)\\b(latency|speed|performance|benchmark|fps|memory)\\b").containsMatchIn(request) ->
+            listOf("Which measurements match the requested conditions?", "How were the results measured?", "What bottlenecks or conflicting results affect the conclusion?")
         else -> listOf("What does the strongest evidence show?", "Where do sources disagree?", "Which limits or gaps could change the conclusion?")
     }
     return angles.mapIndexed { index, angle -> ResearchQuestion("Q${index + 1}", "$subject — $angle") }

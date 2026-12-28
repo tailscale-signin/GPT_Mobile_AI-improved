@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
+import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement
 import dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask
@@ -138,6 +139,28 @@ class ResearchRunProjectionTest {
         val unknown = accepted.transition(id, 0, ResearchAttemptState.FAILED_NO_EVIDENCE, 12L, reason = "private provider text")
         assertNull(unknown.deliveryGuidance())
         assertFalse(requireNotNull(unknown.runNotice(false, 13L)).contains("private provider text"))
+    }
+
+    @Test fun writingRetryKeepsTheAcceptedScopeAndGoalAtEveryLevel() {
+        assertEquals(3, ResearchContentScope.entries.size)
+        for (scope in ResearchContentScope.entries) {
+            for (effort in IntelligenceEffort.entries) {
+                val goal = requireNotNull(MultiSearchResearchSelection().withEffortPreset(effort).presetSourceTarget)
+                val accepted = task.copy(sourceScope = scope.name, effortPreset = effort, targetSources = goal)
+                val original = ResearchExecutionRecord.accept(accepted)
+                val id = original.attempt.attemptId
+                val partial = original.transition(id, 0, ResearchAttemptState.PARTIAL, 20, reason = "RESEARCH_RETRY_WRITING_AVAILABLE", checkpointId = "report", readableSources = 1)
+                assertEquals(dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RETRY_DELIVERY, partial.attempt.nextAction)
+                val retry = partial.resume("research-write-retry:$id", 30)
+                assertEquals(accepted, retry.accepted)
+                assertEquals("report", retry.attempt.checkpointId)
+                assertTrue(requireNotNull(retry.runNotice(false, 31)).contains("saved evidence"))
+                assertTrue(requireNotNull(retry.runNotice(true, 32)).contains("deadline"))
+                val waiting = retry.transition(retry.attempt.attemptId, 1, ResearchAttemptState.WAITING_PROVIDER_LIMIT, 33)
+                assertTrue(requireNotNull(waiting.runNotice(false, 34)).contains("provider"))
+                assertEquals(30L, waiting.writingRetryAtMillis())
+            }
+        }
     }
 
     @Test fun restoredNumericalPartialTargetsTheOriginalWriterOnly() {

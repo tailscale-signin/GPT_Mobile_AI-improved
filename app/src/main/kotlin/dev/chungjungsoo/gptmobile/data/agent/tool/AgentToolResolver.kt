@@ -941,7 +941,10 @@ class AgentToolResolver @Inject constructor(
             .filter { it.connection?.type == ToolConnectionType.MCP }
             .filter { examinationRunKey == null || it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
             .filter { pluginEnabledForBinding(featureSettings, profileUid, it) }
-            .filter { it.connection?.alias != "deep_research" || academicAllowed && it.connection?.connectionUid == researchSelection.gatewayConnectionUid }
+            .filter {
+                it.connection?.alias != "deep_research" ||
+                    academicAllowed && (examinationRunKey != null || researchSelection.effortPreset == null) && it.connection?.connectionUid == researchSelection.gatewayConnectionUid
+            }
             .groupBy { requireNotNull(it.connection).connectionUid }
             .toSortedMap()
             .values
@@ -978,8 +981,11 @@ class AgentToolResolver @Inject constructor(
                 researchSessions?.journal("academic:${examinationRunKey ?: "${message.chatId}:${message.id}"}", message.chatId, persistentAcademicEvidence, examinationRunKey ?: "${message.chatId}:${message.id}")?.goalBudget(academicPlan)
             }
             val academicBudget = AcademicRunBudget(shared = sharedTurnBudget ?: dev.chungjungsoo.gptmobile.data.agent.ResearchBudget(1, ledger = dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger(academicPlan.fingerprint, academicPlan.limits)), goalDriven = true)
+            // Managed readers must account for each physical operation. The current
+            // remote facade cannot do that. Never enter its network path on a preset.
+            val managed = researchSelection.effortPreset != null && examinationRunKey == null
             DeepResearchTool.OPERATIONS.forEach { operation ->
-                val remote = academicRemote.singleOrNull {
+                val remote = if (managed) null else academicRemote.singleOrNull {
                     it.connectionUid == researchSelection.gatewayConnectionUid && it.shareableReadOnly && it.realToolName.endsWith("deep_research_$operation")
                 }
                 val liveAccess: suspend () -> Boolean = {
@@ -1006,6 +1012,7 @@ class AgentToolResolver @Inject constructor(
                     academicBudget,
                     persistentEvidence = persistentAcademicEvidence,
                     peerReviewedOnly = featureSettings.researchFeature.peerReviewedOnly,
+                    targetedCrawl = featureSettings.researchFeature.targetedCrawl,
                     runKey = examinationRunKey ?: userMessage?.let { "${it.chatId}:${it.id}" }.orEmpty(),
                     remoteCapability = {
                         val statusTool = academicRemote.singleOrNull { it.connectionUid == researchSelection.gatewayConnectionUid && it.realToolName.endsWith("deep_research_status") && it.shareableReadOnly }

@@ -56,7 +56,7 @@ internal fun ResearchExecutionRecord.runNotice(paused: Boolean, now: Long): Stri
     }
     deliveryGuidance() != null -> deliveryGuidance()
     attempt.state == ResearchAttemptState.FAILED_DELIVERY ->
-        "Writing stopped. Retained evidence is available for another writing attempt."
+        "Writing stopped. Retry writing starts a fresh time window with saved evidence and the remaining budget."
     attempt.state == ResearchAttemptState.FAILED_NO_EVIDENCE ->
         "No readable evidence was found. Try a narrower question or check source access."
     attempt.state == ResearchAttemptState.PARTIAL ->
@@ -64,6 +64,8 @@ internal fun ResearchExecutionRecord.runNotice(paused: Boolean, now: Long): Stri
     paused && !attempt.state.terminal -> "Current requests can finish. Pausing does not extend the deadline."
     attempt.state == ResearchAttemptState.WAITING_RESOURCE -> "Waiting for the shared resource to become available."
     attempt.state == ResearchAttemptState.WAITING_PROVIDER_LIMIT -> "Waiting for the provider limit to reset. The time limit still applies."
+    !attempt.state.terminal && writingRetryAtMillis() != null ->
+        "Writing from saved evidence. No new searches will run."
     attempt.state == ResearchAttemptState.COMPLETED -> null
     else -> researchFailureAction(attempt.blockedReason)
 }

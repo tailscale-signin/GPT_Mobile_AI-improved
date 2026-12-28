@@ -122,7 +122,14 @@ fun researchStartBlockReason(selection: MultiSearchResearchSelection, settings: 
 fun researchReadinessReason(selection: MultiSearchResearchSelection, settings: AppFeatureSettings, profileUid: String, networkAllowed: Boolean): String? =
     researchStartBlockReason(selection, settings, profileUid, networkAllowed)
         ?: (selection.intelligence ?: settings.researchFeature.intelligence)?.takeIf { selection.effortPreset != null }?.durationIssue()
-        ?: if (selection.scope != ResearchContentScope.WEB_ONLY && !settings.delegationFor(profileUid).deepResearch.academicSources) "Enable Papers and studies consent" else null
+        ?: when {
+            selection.scope != ResearchContentScope.WEB_ONLY && !settings.delegationFor(profileUid).deepResearch.academicSources -> "Enable Papers and studies consent"
+            selection.needsNativePaperRoute() && selection.scope == ResearchContentScope.PAPERS_ONLY -> "Select the built-in paper reader or enable native fallback. The connected reader cannot report per-request costs."
+            else -> null
+        }
+
+internal fun MultiSearchResearchSelection.needsNativePaperRoute() =
+    researchToggle && effortPreset != null && scope != ResearchContentScope.WEB_ONLY && gatewayConnectionUid != null && !allowNativeFallback
 
 /** Academic execution remains blocked in Web only, even when web research is ready. */
 fun academicUnlockReason(selection: MultiSearchResearchSelection, settings: AppFeatureSettings, profileUid: String, networkAllowed: Boolean): String? =

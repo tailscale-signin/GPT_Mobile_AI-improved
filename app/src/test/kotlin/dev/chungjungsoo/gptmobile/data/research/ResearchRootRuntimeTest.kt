@@ -20,6 +20,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -82,6 +83,90 @@ class ResearchRootRuntimeTest {
         val runtime = ResearchRootRuntime(policy, initial(policy), {}, { policy.deadlineAtMillis })
         val expired = runtime.limitToDeadline(flow { emit("unexpected dispatch") }, { false }) { "expired" }
         assertEquals(listOf("expired"), expired.toList())
+    }
+
+    @Test fun writingRetryUsesTheActionClockOnlyForWritingAndKeepsTheRootDebt() = runBlocking {
+        val policy = policy(64)
+        var clock = policy.acceptedAtMillis
+        var saved = initial(policy)
+        val runtime = ResearchRootRuntime(policy, saved, { saved = it }, { clock })
+        val worker = scope(runtime)
+        withContext(worker) { PhysicalAttemptBoundary.dispatch(receipt()) }
+        worker.finish()
+        assertEquals(32L, saved.budget.chargedCloudMicros)
+        clock = policy.deadlineAtMillis + 1
+        val authorized = clock
+        val writing = runtime.writingWindow(authorized)
+        val timed = runtime.limitToDeadline(flow { emit("report") }, { false }) { "expired" }
+        assertEquals(listOf("expired"), timed.toList())
+        assertEquals(listOf("report"), timed.flowOn(writing).toList())
+        withContext(writing) {
+            for (page in listOf(false, true)) {
+                val denial = runCatching { runtime.reserveAcquisition(page) }.exceptionOrNull()
+                assertEquals("RESEARCH_WRITING_ONLY", (denial as? PhysicalAttemptRejected)?.reason)
+            }
+            val rejected = scope(runtime, "research-extract")
+            try {
+                val denial = runCatching { withContext(rejected) { PhysicalAttemptBoundary.dispatch(receipt()) } }.exceptionOrNull()
+                assertEquals("RESEARCH_WRITING_ONLY", (denial as? PhysicalAttemptRejected)?.reason)
+            } finally {
+                rejected.finish()
+            }
+            val writer = scope(runtime, "research-report-initial")
+            try {
+                withContext(writer) { PhysicalAttemptBoundary.dispatch(receipt()) }
+            } finally {
+                writer.finish()
+            }
+            val extra = scope(runtime, "research-report-repair")
+            try {
+                val denial = runCatching { withContext(extra) { PhysicalAttemptBoundary.dispatch(receipt()) } }.exceptionOrNull()
+                assertEquals("RETRIEVAL_CLOUD_BUDGET_EXHAUSTED", (denial as? RetrievalBudgetRejected)?.code)
+            } finally {
+                extra.finish()
+            }
+        }
+        assertEquals(64L, saved.budget.chargedCloudMicros)
+        assertEquals(2, saved.budget.physicalAttempts)
+        assertEquals(0, saved.budget.pagesReserved)
+        assertEquals(policy.deadlineAtMillis, saved.deadlineAtMillis)
+        clock = authorized + (policy.deadlineAtMillis - policy.acceptedAtMillis)
+        assertEquals(listOf("expired"), timed.flowOn(runtime.writingWindow(authorized)).toList())
+        val late = runCatching { withContext(writing) { runtime.awaitAdmission(completion = true) } }.exceptionOrNull()
+        assertEquals("RESEARCH_DEADLINE_REACHED", (late as? PhysicalAttemptRejected)?.reason)
+    }
+
+    @Test fun missingWriterAllowsOnlySourceCollectionWithinTheExistingReserve() = runBlocking {
+        val policy = policy()
+        var clock = policy.acceptedAtMillis
+        val runtime = ResearchRootRuntime(policy, initial(policy), {}, { clock })
+        runtime.protectCompletion(ResearchCompletionFeasibility(policyDigest = policy.digest(), blocker = "RESEARCH_WRITER_UNAVAILABLE", completionWindowMillis = 90_000L))
+        runtime.reserveAcquisition(true)
+        assertEquals(1, runtime.snapshot().budget.pagesReserved)
+        for (completion in listOf(false, true)) {
+            val denial = runCatching { runtime.awaitAdmission(completion, model = true) }.exceptionOrNull()
+            assertEquals("RESEARCH_WRITER_UNAVAILABLE", (denial as? PhysicalAttemptRejected)?.reason)
+        }
+        clock = policy.deadlineAtMillis - 1L
+        val denied = runCatching { runtime.reserveAcquisition(true) }.exceptionOrNull()
+        assertEquals("RESEARCH_COMPLETION_RESERVE_REACHED", (denied as? PhysicalAttemptRejected)?.reason)
+        assertEquals(1, runtime.snapshot().budget.pagesReserved)
+    }
+
+    @Test fun writingWindowPreservesControlAndCompletionDenials() = runBlocking {
+        val policy = policy()
+        val now = policy.deadlineAtMillis + 1L
+        for (blocker in listOf("RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_COMPLETION_BUDGET_UNFUNDED", "RESEARCH_WORKER_UNAVAILABLE", "RESEARCH_WRITER_UNAVAILABLE", "RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE")) {
+            val runtime = ResearchRootRuntime(policy, initial(policy), {}, { now })
+            runtime.protectCompletion(ResearchCompletionFeasibility(policyDigest = policy.digest(), blocker = blocker))
+            val denied = runCatching { withContext(runtime.writingWindow(now)) { runtime.awaitAdmission(completion = true) } }.exceptionOrNull()
+            assertEquals(blocker, (denied as? PhysicalAttemptRejected)?.reason)
+        }
+        val runtime = ResearchRootRuntime(policy, initial(policy), {}, { now })
+        val writing = runtime.writingWindow(now)
+        assertTrue(runtime.control(0, "stop", ResearchRootControl.STOPPED))
+        val denied = runCatching { withContext(writing) { runtime.awaitAdmission(completion = true) } }.exceptionOrNull()
+        assertEquals("RESEARCH_CANCELLED", (denied as? PhysicalAttemptRejected)?.reason)
     }
 
     @Test fun deliveredPartialReportStopsTheProducerWithoutAnExtraTimeoutEvent() = runBlocking {

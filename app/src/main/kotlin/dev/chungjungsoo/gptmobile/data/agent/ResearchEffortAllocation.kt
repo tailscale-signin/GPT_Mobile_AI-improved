@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
+
 /** Adaptive guidance for a fresh research run. Explicit limits and grants remain authoritative. */
 internal data class ResearchIntelligenceGuidance(
     val suggestedSources: IntRange,
@@ -24,6 +26,15 @@ internal data class ResearchEffortAllocation(
     val readerConcurrency: Int,
     val gapAnalysisCalls: Int?
 ) {
+    /** Strategy affects optional gap planning only. Mandatory checks and hard limits stay unchanged. */
+    fun withStrategy(strategy: RetrievalStrategy?) = copy(
+        gapAnalysisCalls = when (strategy) {
+            RetrievalStrategy.FAST -> 0
+            RetrievalStrategy.DEEP -> maxOf(gapAnalysisCalls ?: 0, 8)
+            RetrievalStrategy.ADAPTIVE, null -> gapAnalysisCalls
+        }
+    )
+
     companion object {
         fun useDeterministicPlan(effort: IntelligenceEffort?, hasPendingStage: Boolean): Boolean =
             effort == IntelligenceEffort.INSTANT && !hasPendingStage

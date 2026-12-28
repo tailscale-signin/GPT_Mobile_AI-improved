@@ -64,6 +64,13 @@ class ResearchSourceReservationsTest {
     }
 
     @Test
+    fun retractedWorkCannotFillTheOnlyOrdinarySourceSlot() {
+        val slots = ResearchSourceReservations(1, false)
+        assertEquals(0, slots.checkpoint("worker", listOf(first.copy(isRetracted = true))))
+        assertTrue(slots.claim("worker", "other"))
+    }
+
+    @Test
     fun peerReviewRequirementExcludesUnconfirmedAndRetractedSources() {
         val slots = ResearchSourceReservations(1, true)
         slots.checkpoint("worker", listOf(first, first.copy(reviewStatus = "peer_reviewed", isRetracted = true)))

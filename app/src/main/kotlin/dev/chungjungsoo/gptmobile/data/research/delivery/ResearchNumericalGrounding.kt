@@ -6,15 +6,21 @@ import java.util.Locale
 /** Literal quantity and relation checks. These never establish entailment or independent scientific validity. */
 internal object ResearchNumericalGrounding {
     private const val NUMBER = "[-+]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:[eE][-+]?\\d+)?"
-    private val quantity = Regex("(?i)(?<![\\p{L}\\p{N}])($NUMBER)\\s*(%|participants?|patients?|subjects?|volunteers?|points?|mg|kg|g|ml|litres?|liters?|mmhg|hours?|days?|weeks?|months?|years?)(?![\\p{L}\\p{N}])")
+    private val quantity = Regex("(?i)(?<![\\p{L}\\p{N}])($NUMBER)\\s*(%|participants?|patients?|subjects?|volunteers?|points?|mg|kg|g|ml|litres?|liters?|mmhg|hours?|days?|weeks?|months?|years?|ms|milliseconds?|s|seconds?|minutes?|requests?|kb|mb|gb|tb|kib|mib|gib|tib|mhz|ghz|hz|fps|watts?|w|kw|kwh|mah|km|cm|mm|m|°c|°f|usd|cad|eur|gbps|mbps|gb/s|mb/s)(?![\\p{L}\\p{N}])")
+    private val currency = Regex("(?i)(?<![\\p{L}\\p{N}])((?:US|CA)?[$]|€|£)\\s*($NUMBER)")
     private val comparator = Regex("(?i)(?<![\\p{L}\\p{N}])($NUMBER)\\s*(?:versus|vs\\.?)\\s*($NUMBER)(?![\\p{L}\\p{N}])")
     private fun number(value: String): String = value.replace(",", "").toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: value
-    private fun unit(value: String): String = when (val normalized = value.lowercase(Locale.ROOT).removeSuffix("s")) {
+    private val fixedUnits = setOf("ms", "s", "fps", "gbps", "mbps", "gb/s", "mb/s")
+    private fun unit(value: String): String = when (val normalized = value.lowercase(Locale.ROOT).let { if (it in fixedUnits) it else it.removeSuffix("s") }) {
+        "second" -> "s"
+        "millisecond" -> "ms"
+        "watt" -> "w"
         "patient", "participant", "subject", "volunteer" -> "participant"
         "liter", "litre" -> "litre"
         else -> normalized
     }
-    private fun quantities(text: String) = quantity.findAll(text).map { number(it.groupValues[1]) to unit(it.groupValues[2]) }.toSet()
+    private fun quantities(text: String) = quantity.findAll(text).map { number(it.groupValues[1]) to unit(it.groupValues[2]) }.toSet() +
+        currency.findAll(text).map { number(it.groupValues[2]) to unit(it.groupValues[1]) }.toSet()
     private fun comparisons(text: String) = comparator.findAll(text).map { number(it.groupValues[1]) to number(it.groupValues[2]) }.toSet()
 
     private val populationFamilies = listOf(

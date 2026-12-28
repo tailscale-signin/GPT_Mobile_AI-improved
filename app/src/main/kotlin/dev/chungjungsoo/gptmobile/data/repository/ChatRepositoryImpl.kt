@@ -3918,7 +3918,9 @@ class ChatRepositoryImpl @Inject constructor(
                                 if (includedPackets.size < research.assistPackets.size) emit(ApiState.Notice("Some complete Local Assist evidence packets exceed the remaining writer context. Original sources and claims remain in Research history; inclusion is recorded separately.", persistent = false))
                                 if (research.pagesRead == 0) {
                                     appendPreparedEvidence("Research acquisition returned no readable source text. Discovery metadata or search snippets are not full-text evidence. Do not claim that research completed or that sources were read. Explain the missing evidence.")
-                                    emit(ApiState.Notice("Research returned no readable sources. Check the engine status and connection credentials in Plugins & Tools; any discovery leads remain in Research history.", persistent = true))
+                                    if (!research.completionReason.startsWith("RESEARCH_")) {
+                                        emit(ApiState.Notice("No readable sources were saved. Review the search and page outcomes in Research activity.", persistent = true))
+                                    }
                                 }
                                 AppLogRecorder.record("Research", "ACQUISITION_FINISHED · pagesRead=${research.pagesRead} · reviewedClaims=${research.reviewedClaims} · independentReviewClaims=${research.independentReviewClaims} · complete=$preparedEvidenceComplete · stopReason=${research.completionReason} · status=${if (research.pagesRead > 0) "EVIDENCE_AVAILABLE" else "NO_READABLE_SOURCES"}", if (research.pagesRead > 0) "I" else "W")
                                 emit(ApiState.Notice("Deep Research retained ${research.pagesRead}/${directConfig.deepResearch.maxPages} readable sources; ${research.reviewedClaims} claims passage-reviewed, ${research.independentReviewClaims} independently reviewed. ${research.completionReason}; see remaining source coverage.", persistent = false))
@@ -4179,6 +4181,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 recoveredInvestigationExchanges = recovery?.investigationExchanges().orEmpty(),
                                 restoreGatewayHandoffRequested = taskRecovery != null && !synthesisRun && taskRecovery.action != dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RESUME_VERIFICATION,
                                 verificationOnlyRequested = verificationOnlyRequested,
+                                researchWritingRetry = taskRecovery?.action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING && chatToolConfig?.research?.researchToggle == true,
                                 validateSavedEvidence = {
                                     validateDocuments()
                                     val allowed = recovery?.isAuthorized() != false && researchMemory.validate() && inheritedEvidence?.validateInherited() != false
@@ -4966,11 +4969,13 @@ class ChatRepositoryImpl @Inject constructor(
                     fallback = { completionRoute(frozenPolicy.fallback) }
                 )
                 useFallbackWorker = worker != null && worker.profile.uid != frozenPolicy.worker.profileUid
+                if (useFallbackWorker) emit(ApiState.Notice("Research will use the approved fallback processing profile.", persistent = false))
                 val writer = completionRoute(frozenPolicy.writer)
                 val reviewer = if (frozenPolicy.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT) completionRoute(frozenPolicy.reviewer) else null
                 val preflight = dev.chungjungsoo.gptmobile.data.research.ResearchCompletionPlanner.assess(
                     frozenPolicy, researchTask, worker?.profile, writer, reviewer, runFeatures.tokenBudget,
-                    directConfig.deepResearch.reportDetail.packetTokens, runtime.budget.snapshot().remainingCloudMicros, System.currentTimeMillis()
+                    directConfig.deepResearch.reportDetail.packetTokens, runtime.budget.snapshot().remainingCloudMicros, System.currentTimeMillis(),
+                    reportOutputTarget = directConfig.deepResearch.reportDetail.requestedOutputTokens
                 ).let { result ->
                     if (result.blocker == null && worker != null && !worker.priced(System.currentTimeMillis())) result.copy(blocker = "RESEARCH_WORKER_PRICE_UNKNOWN") else result
                 }.copy(attemptId = cacheAttempt?.attemptId, attemptGeneration = cacheAttempt?.generation ?: 0L)
@@ -4980,6 +4985,7 @@ class ChatRepositoryImpl @Inject constructor(
                 completionBlocker = runtime.snapshot().completionFeasibility?.blocker
             }
             completionBlocker?.let { reason ->
+                emit(ApiState.Notice(dev.chungjungsoo.gptmobile.data.research.delivery.ResearchStatusReport.explanation(reason), persistent = true))
                 researchJournal?.let { journal ->
                     val retained = journal.load(researchTask) ?: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot(researchTask, targetSources = frozenPolicy.sourceGoal)
                     journal.save(retained.copy(phase = "Completion needs attention", complete = false, notes = (retained.notes + reason).distinct()))
@@ -5023,14 +5029,16 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }
         )
-        val research = if (completionBlocker != null) {
+        val collectOnly = completionBlocker == "RESEARCH_WRITER_UNAVAILABLE" && researchJournal != null && researchAllowed()
+        if (collectOnly) emit(ApiState.Notice("Collecting permitted sources without model calls. You can write from saved evidence when the writer is available.", persistent = true))
+        val research = if (completionBlocker != null && !collectOnly) {
             dev.chungjungsoo.gptmobile.data.agent.tool.LocalResearchResult("", 0, 0, 0, dev.chungjungsoo.gptmobile.data.agent.tool.LocalResearchOutcome.NO_USEFUL_OUTPUT, completionReason = requireNotNull(completionBlocker))
         } else {
             dev.chungjungsoo.gptmobile.data.agent.tool.AndroidResearchWorkflow(
                 directConfig,
                 delegatedTools,
                 generate = { _, _ -> null }, // The typed stage coordinator owns every model invocation.
-                modelCoordinator = modelWorker,
+                modelCoordinator = if (collectOnly) dev.chungjungsoo.gptmobile.data.research.ResearchModelCoordinator(emptyList()) else modelWorker,
                 journal = researchJournal,
                 stillEnabled = ::researchAllowed
             ).run(researchTask, "$runId:research-acquisition")
@@ -8697,6 +8705,7 @@ class ChatRepositoryImpl @Inject constructor(
         recoveredInvestigationExchanges: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange> = emptyList(),
         restoreGatewayHandoffRequested: Boolean = false,
         verificationOnlyRequested: Boolean = false,
+        researchWritingRetry: Boolean = false,
         helperConversationTurns: List<ConversationTurn>? = null,
         validateSavedEvidence: suspend () -> Boolean = { true }
     ): Flow<ApiState> = channelFlow {
@@ -9659,7 +9668,7 @@ class ChatRepositoryImpl @Inject constructor(
             } else {
                 continuedSession
             }
-            val researchPersistentForDelivery = latestUser?.chatId?.let { agentPersistenceDao.getChatRoom(it)?.isTemporary == false } == true
+            val researchPersistentForDelivery = latestUser?.chatId?.let { researchPersistenceAllowed(it) } == true
             suspend fun prepareInitialSession(): AgentProviderSession {
                 return if (comprehensiveEditorial) {
                     val frozen = requireNotNull(frozenResume) { "Combined delivery requires the frozen input snapshot." }
@@ -9931,6 +9940,12 @@ class ChatRepositoryImpl @Inject constructor(
                 val frozenResearchPolicy = acceptedResearchForDelivery?.researchIntelligencePolicyJson?.let(dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy::decode)
                     ?.takeUnless { it.provenance == dev.chungjungsoo.gptmobile.data.model.ResearchPolicyProvenance.LEGACY_UNKNOWN }
                 val researchAttemptForDelivery = researchSessions?.execution(turnKey, researchPersistentForDelivery)?.attempt
+                val approvedOutput = if (frozenResearchPolicy?.enabled == true) {
+                    researchSessions?.rootRuntime(turnKey, researchPersistentForDelivery)?.snapshot()?.completionFeasibility?.writerOutputTarget
+                } else {
+                    null
+                }
+                val researchWriterOutput = minOf(resolvedOutputCap, approvedOutput ?: 2048)
                 var publicationForDelivery = researchSessions?.reportPublication(turnKey, researchPersistentForDelivery)
                 val researchContributor = chatToolConfig?.combined?.role == dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR
 
@@ -9939,6 +9954,9 @@ class ChatRepositoryImpl @Inject constructor(
                     if (researchContributor) return "RESEARCH_SHARED_EVIDENCE_BRIEF"
                     if (!policy.enabled) return "RESEARCH_INTELLIGENCE_DISABLED"
                     val runtime = researchSessions?.rootRuntime(turnKey, researchPersistentForDelivery) ?: return "RESEARCH_ROOT_UNAVAILABLE"
+                    if (researchWritingRetry && researchAttemptForDelivery != null) {
+                        researchRuntimeFactory?.recheckWriter(runtime, researchAttemptForDelivery, originalUserRequest)
+                    }
                     try {
                         runtime.awaitAdmission(completion = true)
                     } catch (cancelled: CancellationException) {
@@ -9996,7 +10014,7 @@ class ChatRepositoryImpl @Inject constructor(
                         val envelope = dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.compileReport(
                             target,
                             prompt,
-                            minOf(resolvedOutputCap ?: 2048, 2048),
+                            researchWriterOutput,
                             settingRepository.getFeatureSettings().tokenBudget,
                             observed = researchProvider.capacity(target)
                         )
@@ -10097,7 +10115,7 @@ class ChatRepositoryImpl @Inject constructor(
                                             originalUserRequest,
                                             if (researchContributor) "" else reportPresentation(),
                                             writerProfile,
-                                            minOf(resolvedOutputCap ?: 2048, 2048),
+                                            researchWriterOutput,
                                             settingRepository.getFeatureSettings().tokenBudget,
                                             researchProvider.capacity(writerProfile)
                                         )
@@ -10110,6 +10128,7 @@ class ChatRepositoryImpl @Inject constructor(
                             outputCap = resolvedOutputCap,
                             expectResearch = chatToolConfig?.research?.researchToggle == true && !dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(latestUser?.content.orEmpty()),
                             inferenceBlocker = ::researchWriterBlocker,
+                            writingRetry = researchWritingRetry,
                             savePublication = { text, receipt ->
                                 if (!researchContributor && frozenResearchPolicy != null && researchAttemptForDelivery != null) {
                                     dispatchAuthority.validate()
@@ -10127,11 +10146,17 @@ class ChatRepositoryImpl @Inject constructor(
                             },
                             loadSections = { digest ->
                                 dispatchAuthority.validate()
-                                researchSessions?.reportSections(latestUser?.chatId ?: 0, "$turnKey:${platform.uid}:delivery", digest).orEmpty()
+                                if (researchPersistentForDelivery) {
+                                    researchSessions?.reportSections(latestUser?.chatId ?: 0, "$turnKey:${platform.uid}:delivery", digest).orEmpty()
+                                } else {
+                                    emptyMap()
+                                }
                             },
                             saveSection = { digest, heading, body ->
                                 dispatchAuthority.validate()
-                                researchSessions?.saveReportSection(latestUser?.chatId ?: 0, "$turnKey:${platform.uid}:delivery", digest, heading, body)
+                                if (researchPersistentForDelivery) {
+                                    researchSessions?.saveReportSection(latestUser?.chatId ?: 0, "$turnKey:${platform.uid}:delivery", digest, heading, body)
+                                }
                             },
                             replaceDraft = { digest, text ->
                                 dispatchAuthority.validate()

@@ -113,6 +113,31 @@ private data class ResearchReportBody(
     val snapshot: JsonObject
 )
 
+/** Only opaque, in-process IDs are used for the transient archive warning. */
+internal object ResearchArchiveWrites {
+    private val failedIds = MutableStateFlow<List<String>>(emptyList())
+    val failures = failedIds.asStateFlow()
+
+    suspend fun save(id: String, write: suspend () -> Boolean): Boolean {
+        repeat(3) { attempt ->
+            try {
+                val saved = write()
+                failedIds.update { it - id }
+                return saved
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure !is java.io.IOException || attempt == 2) {
+                    failedIds.update { ((it - id) + id).takeLast(32) }
+                    throw failure
+                }
+                kotlinx.coroutines.delay(150L * (attempt + 1))
+            }
+        }
+        return false
+    }
+}
+
 /** Keep report versions separate from the replaceable study cache and the task outbox.
  * Readers load only index rows until a particular report is opened. Body first, index last.
  */
@@ -188,6 +213,7 @@ class ResearchReportLibrary internal constructor(private val directory: File, pr
         val evidence = report.snapshot.copy(
             sources = report.snapshot.sources.map { it.copy(accessUrl = "", bodyChunks = emptyList()) },
             frontierCursors = emptyMap(),
+            pendingQueries = emptyList(),
             delegationPlan = null,
             toolEvents = emptyList(),
             modelEvents = emptyList()

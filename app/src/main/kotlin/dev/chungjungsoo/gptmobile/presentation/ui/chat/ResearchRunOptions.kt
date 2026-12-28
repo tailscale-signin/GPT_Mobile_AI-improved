@@ -188,8 +188,18 @@ internal fun ResearchRunOptions(
         ResearchOptionRow("Processing", label, processingIcon, "research_profile", editable) {
             picker = ResearchPicker.PROFILE
         }
+        if (count != null && settings.pageAttemptLimit <= count) {
+            Text("The ${settings.pageAttemptLimit} page attempts include retries. Failed pages may leave fewer than $count readable sources. Adjust page attempts in Research settings.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (current.effortPreset != null && current.scope != ResearchContentScope.WEB_ONLY && current.gatewayConnectionUid != null) {
+            val note = if (current.allowNativeFallback) "This run uses the permitted built-in paper reader for request accounting." else "The connected paper reader lacks request accounting. Select the built-in reader or allow native fallback for papers."
+            Text(note, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { onChange(current.copy(gatewayConnectionUid = null)) }, enabled = editable) {
+                Text("Use built-in paper reader")
+            }
+        }
         if (effort.isProOrUltra) {
-            val speed = if (effort == IntelligenceEffort.ULTRA) "Ultra can read more pages in parallel. " else ""
+            val speed = if (effort == IntelligenceEffort.ULTRA) "Ultra targets gaps and conflicting evidence in parallel. " else ""
             Text("${speed}One target across all profiles. Failed reads and duplicates can leave a gap.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         action?.invoke()

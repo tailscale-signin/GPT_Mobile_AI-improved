@@ -85,10 +85,16 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             while (transientReports.size > 6) transientReports.remove(transientReports.keys.first())
         }
         if (!lifecycle.persistent) return@withContext
-        val room = chats?.chatRoomDao()?.getChatRoomsByIds(listOf(task.chatId))?.singleOrNull()
-        val privacyActive = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() || room?.privacyModeEnabled == true
-        if (!canArchiveResearchReport(lifecycle.persistent, privacyActive, room?.isTemporary, room?.privacyModeLocked)) return@withContext
-        if (reportLibrary.retain(report, parentId) { task.chatId !in deletedChats && !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() }) {
+        val saved = ResearchArchiveWrites.save(report.id) {
+            val room = chats?.chatRoomDao()?.getChatRoomsByIds(listOf(task.chatId))?.singleOrNull()
+            val privacyActive = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() || room?.privacyModeEnabled == true
+            if (!canArchiveResearchReport(lifecycle.persistent, privacyActive, room?.isTemporary, room?.privacyModeLocked)) return@save false
+            fun eligible() = task.chatId !in deletedChats &&
+                !dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active() &&
+                synchronized(transientReports) { transientReports[key] === report }
+            reportLibrary.retain(report, parentId, ::eligible)
+        }
+        if (saved) {
             synchronized(transientReports) {
                 if (transientReports[key] === report) transientReports.remove(key)
             }
@@ -357,15 +363,29 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val database = featureDatabase ?: return emptyList()
             if (!features.researchFeature.archivePreflight || !sharedSourceIndexAllowed(chatId)) return emptyList()
             val dao = database.research()
-            val words = task.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length in 3..80 }.distinct().take(5)
-            return words.flatMap { dao.page(it, "", features.researchFeature.peerReviewedOnly, 12, 0) }.distinctBy { it.workId }.filter { row -> dao.version(row.latestVersionId)?.let { it.publicSource || it.authority == authority } == true }.take(30).map { row ->
-                val aliases = dao.aliases(row.workId).map { it.alias.substringAfter('|') }
-                fun id(kind: String) = aliases.firstOrNull { it.startsWith("$kind:") }?.substringAfter(':').orEmpty()
-                ResearchSource(
-                    "lead", row.canonicalUrl, row.title, status = "Discovered", engines = listOf("archive-preflight"), doi = id("doi"), pmid = id("pmid"), pmcid = id("pmcid"), publicationYear = row.publicationYear,
-                    paperId = aliases.firstOrNull { it.startsWith("doi:") || it.startsWith("pmid:") || it.startsWith("pmcid:") || it.startsWith("arxiv:") }.orEmpty()
+            if (selection?.intelligence?.caching == false || rootRuntime()?.policy?.caching == false) return emptyList()
+            val words = archiveResearchTerms(task)
+            val now = System.currentTimeMillis()
+            val freshness = researchFreshnessWindowMillis(task)
+            return words.flatMap { dao.page(it, "", features.researchFeature.peerReviewedOnly, 12, 0) }
+                .distinctBy { it.workId }
+                .filter { row -> row.retracted != true && row.retrievedAt in 1..now && dao.version(row.latestVersionId)?.let { it.publicSource || it.authority == authority } == true }
+                .map { row -> row to words.intersect(archiveResearchTerms(row.title).toSet()).size }
+                .filter { it.second > 0 }
+                .sortedWith(
+                    compareByDescending<Pair<dev.chungjungsoo.gptmobile.data.research.feature.ArchiveRow, Int>> { now - it.first.retrievedAt <= freshness }
+                        .thenByDescending { it.second }
+                        .thenByDescending { it.first.retrievedAt }
                 )
-            }
+                .take(30)
+                .map { (row, _) ->
+                    val aliases = dao.aliases(row.workId).map { it.alias.substringAfter('|') }
+                    fun id(kind: String) = aliases.firstOrNull { it.startsWith("$kind:") }?.substringAfter(':').orEmpty()
+                    ResearchSource(
+                        "lead", row.canonicalUrl, row.title, status = "Discovered", engines = listOf("archive-preflight"), doi = id("doi"), pmid = id("pmid"), pmcid = id("pmcid"), publicationYear = row.publicationYear,
+                        paperId = aliases.firstOrNull { it.startsWith("doi:") || it.startsWith("pmid:") || it.startsWith("pmcid:") || it.startsWith("arxiv:") }.orEmpty()
+                    )
+                }
         }
         override fun attributeSource(source: ResearchSource, discovered: Boolean, read: Boolean): ResearchSource = source.copy(
             discoveredByProfiles = source.discoveredByProfiles + if (discovered) setOf(ownerScope) else emptySet(),

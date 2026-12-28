@@ -38,7 +38,8 @@ internal class DeepResearchTool(
     private val persistentEvidence: Boolean = false,
     private val remoteCapability: suspend () -> Boolean = { false },
     private val runKey: String = "",
-    private val peerReviewedOnly: Boolean = false
+    private val peerReviewedOnly: Boolean = false,
+    private val targetedCrawl: Boolean = false
 ) : AgentTool {
     override val coordinatesChildWork = operation !in setOf("status", "verify_evidence")
     override val definition = AgentToolDefinition(
@@ -244,7 +245,7 @@ internal class DeepResearchTool(
                 if (operation == "get_paper") {
                     json.encodeToJsonElement(paper).jsonObject
                 } else {
-                    val evidence = client.read(paper, permitted, policy, persistent = persistentEvidence)
+                    val evidence = client.read(paper, permitted, policy, persistent = persistentEvidence, targetedCrawl = targetedCrawl)
                     json.encodeToJsonElement(evidence).jsonObject
                 }
             }

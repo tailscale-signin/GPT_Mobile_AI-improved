@@ -34,6 +34,8 @@ class ResearchRuntimeFactory @Inject constructor(
     private val prices: ProviderPricingRepository,
     private val sessions: ResearchSessionStore
 ) {
+    private val pricingGate = kotlinx.coroutines.sync.Mutex()
+    private var lastPriceRefreshMillis = 0L
     private val acceptanceGate = kotlinx.coroutines.sync.Mutex()
     private val acceptanceCapabilities = linkedMapOf<String, Pair<Long, String>>()
 
@@ -138,9 +140,39 @@ class ResearchRuntimeFactory @Inject constructor(
         }
     }
 
+    /** Only an explicit new writing attempt can replace an unavailable-writer receipt. */
+    internal suspend fun recheckWriter(runtime: ResearchRootRuntime, attempt: ResearchAttempt, task: String) {
+        val previous = runtime.snapshot().completionFeasibility ?: return
+        if (previous.blocker != "RESEARCH_WRITER_UNAVAILABLE" || previous.attemptGeneration >= attempt.generation) return
+        val window = kotlinx.coroutines.currentCoroutineContext()[ResearchWritingWindow] ?: return
+        if (window.owner !== runtime || attempt.state.terminal) return
+        val accepted = runtime.policy
+        val profiles = settings.fetchPlatformV2s()
+        val features = settings.getFeatureSettings()
+        suspend fun route(bound: ResearchAcceptedRoute?): ResearchCompletionRoute? {
+            val profile = bound?.currentProfile(profiles) ?: return null
+            val verified = bound.localOnlyRequired && verifyGateway(profile, bound.capabilityRevision)
+            if (bound.localOnlyRequired && !verified) return null
+            val local = verified || profile.compatibleType == ClientType.LITERT_LM
+            if (!local && accepted.privateSourcesOnly) return null
+            return ResearchCompletionRoute(profile, local, completionQuote(profile, local, 2048))
+        }
+        val writer = route(accepted.writer) ?: return
+        val worker = ResearchCompletionPlanner.selectWorker(route(accepted.worker), fallback = { route(accepted.fallback) })
+        val reviewer = if (accepted.reviewRequirement == ResearchReviewRequirement.REQUIRED_INDEPENDENT) route(accepted.reviewer) else null
+        val check = ResearchCompletionPlanner.assess(
+            accepted, task, worker?.profile, writer, reviewer, features.tokenBudget, 2048,
+            runtime.budget.snapshot().remainingCloudMicros, System.currentTimeMillis(), retryWindow = window
+        )
+        if (check.blocker == null && worker?.priced(System.currentTimeMillis()) == true) {
+            runtime.protectCompletion(check.copy(attemptId = attempt.attemptId, attemptGeneration = attempt.generation))
+        }
+    }
+
     internal suspend fun completionQuote(target: PlatformV2, local: Boolean, outputTokens: Int): ModelPrice? {
         if (outputTokens <= 0) return null
-        return quote(target, local, outputTokens.toLong()) ?: routerLimit(target, refresh = true)?.price
+        val direct = quote(target, local, outputTokens.toLong())
+        return direct ?: routerLimit(target, refresh = true)?.price
     }
 
     internal suspend fun stageContext(root: String, persistent: Boolean, target: PlatformV2, outputTokens: Int): kotlin.coroutines.CoroutineContext? {
@@ -154,14 +186,21 @@ class ResearchRuntimeFactory @Inject constructor(
         if (dev.chungjungsoo.gptmobile.data.pricing.billingProvider(target) != "OPENROUTER") return null
         val features = settings.getFeatureSettings()
         fun reference(now: Long) = resolveProfilePrice(target, features.manualPrices, prices.state.value.entries, now)
-        var now = System.currentTimeMillis()
-        var current = reference(now)
-        if (current == null && refresh && features.providerModelDiscovery) {
-            prices.refresh(listOf(target))
-            now = System.currentTimeMillis()
-            current = reference(now)
+        fun usable(now: Long): ResearchOpenRouterLimit? = reference(now)
+            ?.let { ResearchOpenRouterLimit.from(target, it, now) }
+            ?.takeIf { it.matches(target, now) }
+        usable(System.currentTimeMillis())?.let { return it }
+        if (!refresh || !features.providerModelDiscovery || target.batchMode) return null
+        // A single model catalogue is shared by the worker, fallback and writer.
+        // Do not repeatedly fetch it when the requested tariff is unsupported.
+        return pricingGate.withLock {
+            val now = System.currentTimeMillis()
+            usable(now)?.let { return@withLock it }
+            if (now - lastPriceRefreshMillis in 0L..30_000L || !settings.getFeatureSettings().providerModelDiscovery) return@withLock null
+            lastPriceRefreshMillis = now
+            kotlinx.coroutines.withTimeoutOrNull(8_000L) { prices.refresh(listOf(target), force = true) }
+            usable(System.currentTimeMillis())
         }
-        return current?.let { ResearchOpenRouterLimit.from(target, it, now) }
     }
 
     private suspend fun quote(target: PlatformV2, local: Boolean, outputTokens: Long?): ModelPrice? {

@@ -375,7 +375,7 @@ internal data class IssueReportDiagnostics(
         private val webSearchPolicyFields = setOf("profileBehavior.webSearch", "profileBehavior.webSearchPresets")
         private val crawlerPolicyFields = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         private val policySelectionFields = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
-        internal val researchCriteria = setOf("WRITER_INCOMPLETE", "NO_ACQUISITION_PACKET", "NO_READABLE_SOURCES", "DELIVERY_VERIFICATION", "EMPTY_REPORT", "UNKNOWN_CITATION", "PARTIAL_COVERAGE_NOT_DISCLOSED", "REVIEW_STATUS_NOT_DISCLOSED", "MISSING_SECTION", "OMITTED_LEADING_STUDY", "OMITTED_UNREAD_LEAD", "UNSOURCED_SCIENTIFIC_PARAGRAPH", "METADATA_PRESENTED_AS_READ", "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE", "UNREGISTERED_REFERENCE_URL", "DIRECT_REFERENCE_MISSING", "QUESTION_EVIDENCE_NOT_CITED", "QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED", "EVIDENCE_CLAIM_NOT_COVERED", "COUNTEREVIDENCE_NOT_DISCLOSED")
+        internal val researchCriteria = setOf("WRITER_INCOMPLETE", "NO_ACQUISITION_PACKET", "NO_READABLE_SOURCES", "DELIVERY_VERIFICATION", "EMPTY_REPORT", "UNKNOWN_CITATION", "PARTIAL_COVERAGE_NOT_DISCLOSED", "REVIEW_STATUS_NOT_DISCLOSED", "MISSING_SECTION", "OMITTED_LEADING_STUDY", "OMITTED_UNREAD_LEAD", "UNSOURCED_SCIENTIFIC_PARAGRAPH", "METADATA_PRESENTED_AS_READ", "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE", "UNREGISTERED_REFERENCE_URL", "DIRECT_REFERENCE_MISSING", "QUESTION_EVIDENCE_NOT_CITED", "QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED", "EVIDENCE_CLAIM_NOT_COVERED", "COUNTEREVIDENCE_NOT_DISCLOSED", "CITATION_TARGET_MISMATCH", "NUMERICAL_OUTCOME_UNIT_MISMATCH", "UNSOURCED_FACTUAL_PARAGRAPH", "CLAIM_DIRECTION_MISMATCH", "QUESTION_EVIDENCE_EXCLUDED_BY_BUDGET", "UNSOURCED_RESEARCH_VISUAL", "NO_WRITER_EVIDENCE", "SECTION_INCOMPLETE")
 
         // Admission and restore outcomes are separate from the validator's report criteria.
         internal val researchDeliveryBlockers = setOf(
@@ -387,9 +387,9 @@ internal data class IssueReportDiagnostics(
             "RESEARCH_DEADLINE_REACHED", "RESEARCH_PAGE_ATTEMPT_LIMIT", "RESEARCH_SEARCH_DISPATCH_LIMIT",
             "RESEARCH_CLOUD_PRICE_UNKNOWN", "RESEARCH_PRICE_CEILING_MISSING", "RESEARCH_WORKER_PRICE_UNKNOWN",
             "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_OVERFLOW", "RESEARCH_COMPLETION_BUDGET_UNFUNDED",
-            "RESEARCH_COMPLETION_DEADLINE_UNFUNDED", "RESEARCH_COMPLETION_CONTEXT_UNFUNDED"
+            "RESEARCH_COMPLETION_DEADLINE_UNFUNDED", "RESEARCH_COMPLETION_CONTEXT_UNFUNDED", "RESEARCH_REMOTE_BUDGET_CONTRACT_UNAVAILABLE"
         )
-        private val researchAcquisitionCounts = setOf("research_searches", "research_attempts", "research_discovered_sources", "research_readable_sources", "research_cited_sources")
+        private val researchAcquisitionCounts = setOf("research_searches", "research_attempts", "research_discovered_sources", "research_readable_sources", "research_cited_sources", "research_writer_sources")
         private val researchAcquisitionFields = researchAcquisitionCounts + "research_output_origin"
         private val researchEvidenceFields = researchAcquisitionFields + setOf("research_delivery_criterion", "research_unread_sources", "research_read_sources", "research_blocked_sources", "research_blocker_receipt_hash")
         private val recoveryReportFields = researchEvidenceFields + setOf("catalog_rejected_call_hashes", "catalog_revision_hash", "catalog_rejection_count", "catalog_selector_count", "failure_boundary", "stream_answer_state", "anr_trace_state", "anr_frame_count")

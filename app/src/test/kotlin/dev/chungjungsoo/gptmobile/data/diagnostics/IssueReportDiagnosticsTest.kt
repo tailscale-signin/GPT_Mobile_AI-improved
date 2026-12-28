@@ -14,6 +14,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportDiagnosticsTest {
+    @Test fun researchFailuresHaveClosedNonContentCriteria() {
+        val criteria = IssueReportDiagnostics.researchCriteria + IssueReportDiagnostics.researchDeliveryBlockers
+        assertTrue(criteria.containsAll(listOf("RESEARCH_COMPLETION_CONTEXT_UNFUNDED", "RESEARCH_WRITER_UNAVAILABLE", "NO_WRITER_EVIDENCE", "CLAIM_DIRECTION_MISMATCH", "SECTION_INCOMPLETE")))
+        assertFalse("RESEARCH_WRITER_UNAVAILABLE original user message" in criteria)
+    }
+
     @Test fun permissionIdentityAndSilencedCausesNegotiateObservedAndOmittedContracts() {
         val feature = IssueReportCodes.CAUSAL_IDENTITY_FEATURE
         val base = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", mapOf("diagnostic_area" to "TOOL", "causal_failure_code" to "INVALID_ARGUMENTS"), 1_000L))

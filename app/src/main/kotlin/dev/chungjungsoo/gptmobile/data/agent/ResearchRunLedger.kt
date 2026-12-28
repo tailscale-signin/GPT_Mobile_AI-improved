@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.model.ResearchUserLimits
+import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
 import kotlinx.serialization.Serializable
 
 /** Long accounting with absent limits represented explicitly, never by a numeric sentinel. */
@@ -29,7 +30,8 @@ class ResearchRunLedger(
         val intelligenceEffortBound: Boolean = false,
         val intelligenceEffort: IntelligenceEffort? = null,
         val optionalPlanningAttempts: Set<String> = emptySet(),
-        val legacyOptionalPlanningClosed: Boolean = false
+        val legacyOptionalPlanningClosed: Boolean = false,
+        val planningStrategy: RetrievalStrategy? = null
     )
     private var state = State(fingerprint = fingerprint, limits = limits)
     private var durable = state
@@ -180,8 +182,8 @@ class ResearchRunLedger(
             require(reserved <= available) { "Research acquisition reservations exceed lane accounting" }
             unsettledByLane[lane] = available - reserved
         }
-        require(saved.intelligenceEffortBound || saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
-        val optionalLimit = ResearchEffortAllocation.forEffort(saved.intelligenceEffort, 1).gapAnalysisCalls
+        require(saved.intelligenceEffortBound || saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty() && saved.planningStrategy == null)
+        val optionalLimit = ResearchEffortAllocation.forEffort(saved.intelligenceEffort, 1).withStrategy(saved.planningStrategy).gapAnalysisCalls
         require(saved.optionalPlanningAttempts.size <= (optionalLimit ?: 0))
         require(saved.optionalPlanningAttempts.all { it.matches(Regex("[a-f0-9]{64}")) })
         require(saved.version >= 6 || !saved.intelligenceEffortBound && saved.intelligenceEffort == null && saved.optionalPlanningAttempts.isEmpty())
@@ -222,7 +224,7 @@ class ResearchRunLedger(
         ) { "Research restore cannot refund delegated work" }
         // Rehydrating an existing owner must never refund its accepted optional work.
         if (state.intelligenceEffortBound) {
-            require(saved.intelligenceEffortBound && saved.intelligenceEffort == state.intelligenceEffort) {
+            require(saved.intelligenceEffortBound && saved.intelligenceEffort == state.intelligenceEffort && saved.planningStrategy == state.planningStrategy) {
                 "Research restore cannot replace the accepted effort"
             }
             require(saved.optionalPlanningAttempts.containsAll(state.optionalPlanningAttempts)) {
@@ -237,15 +239,17 @@ class ResearchRunLedger(
     }
 
     /** Bind once to the accepted root's effort; a resumed composer cannot grant another allowance. */
-    @Synchronized fun bindIntelligenceEffort(effort: IntelligenceEffort?) {
+    @Synchronized fun bindIntelligenceEffort(effort: IntelligenceEffort?, strategy: RetrievalStrategy? = null) {
         if (state.intelligenceEffortBound) {
             check(state.intelligenceEffort == effort) { "Research effort changed; resume requires the original accepted effort" }
+            // Previously saved runs without a strategy retain their original allowance.
+            check(state.planningStrategy == null || strategy == null || state.planningStrategy == strategy) { "Research planning strategy changed" }
             return
         }
-        val reserved = durable.copy(intelligenceEffortBound = true, intelligenceEffort = effort)
+        val reserved = durable.copy(intelligenceEffortBound = true, intelligenceEffort = effort, planningStrategy = strategy)
         persist(reserved)
         durable = reserved
-        state = state.copy(intelligenceEffortBound = true, intelligenceEffort = effort)
+        state = state.copy(intelligenceEffortBound = true, intelligenceEffort = effort, planningStrategy = strategy)
     }
 
     /**
@@ -257,7 +261,7 @@ class ResearchRunLedger(
         require(attemptId.matches(Regex("[a-f0-9]{64}")))
         check(state.intelligenceEffortBound) { "Research optional effort has not been accepted" }
         if (state.limitReason != null) return false
-        val limit = ResearchEffortAllocation.forEffort(state.intelligenceEffort, 1).gapAnalysisCalls ?: return true
+        val limit = ResearchEffortAllocation.forEffort(state.intelligenceEffort, 1).withStrategy(state.planningStrategy).gapAnalysisCalls ?: return true
         if (state.legacyOptionalPlanningClosed || attemptId in state.optionalPlanningAttempts || state.optionalPlanningAttempts.size >= limit) return false
         val attempts = state.optionalPlanningAttempts + attemptId
         val reserved = durable.copy(optionalPlanningAttempts = attempts)

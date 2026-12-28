@@ -47,6 +47,12 @@ data class ResearchDeliveryPacket(
     val sections: List<String> get() = contract.sections
     val searchDate: String get() = Instant.ofEpochMilli(snapshot.updatedAt).atZone(ZoneOffset.UTC).toLocalDate().toString()
     fun claimsFor(source: ResearchSource): List<ResearchClaim> = claims.filter { researchClaimMatchesCapture(it, source) }
+    internal fun verifiedIndependentReview(claim: ResearchClaim): Boolean =
+        claim.exactQuoteVerified && claim.relevance != "Irrelevant" &&
+            claim.verdict in setOf("Supported", "Contradicted", "Insufficient") &&
+            researchIndependentReviewStatus(claim) == ResearchVerificationState.VERIFIED &&
+            studies.any { it.isRetracted != true && researchClaimMatchesCapture(claim, it) }
+
     fun studyFieldsFor(source: ResearchSource): JsonObject = studyFields["${source.id}:${capturedResearchVersion(source)}"]?.takeIf { it.text("sourceVersion") == capturedResearchVersion(source) && it.text("passageHash") == researchHash(source.passage) }
         ?: studyFields[source.id]?.takeIf { it.text("sourceVersion") == capturedResearchVersion(source) && it.text("passageHash") == researchHash(source.passage) }
         ?: JsonObject(emptyMap())
@@ -71,14 +77,7 @@ data class ResearchDeliveryPacket(
         put("discovered", snapshot.sources.size)
         put("readable", snapshot.sources.count { it.readable })
         put("reviewedClaims", claims.count { it.verdict != "Unreviewed" && it.exactQuoteVerified })
-        put(
-            "independentReviewClaims",
-            claims.count { claim ->
-                claim.exactQuoteVerified &&
-                    researchIndependentReviewStatus(claim) == ResearchVerificationState.VERIFIED &&
-                    studies.any { it.isRetracted != true && researchClaimMatchesCapture(claim, it) }
-            }
-        )
+        put("independentReviewClaims", claims.count { verifiedIndependentReview(it) })
         put("semanticCoverageVerified", false)
         if (snapshot.numericalFactBindingRequired) put("numericalFactBindingRequired", true)
         put("handoffReviewStatus", snapshot.currentReviewRecord()?.status ?: "UNKNOWN_OR_STALE")
@@ -231,13 +230,63 @@ data class ResearchDeliveryPacket(
     companion object {
         val SECTIONS = listOf("Executive findings", "Scientific background", "Leading studies", "Latest papers", "Comparison of evidence", "Safety and limitations", "Research gaps and outlook", "References")
         private val stopWords = setOf("the", "and", "are", "for", "how", "check", "research", "latest", "benefits", "effects", "studies", "study", "findings", "current", "about", "with", "what", "does", "this", "that", "have", "from", "report", "please", "give", "comprehensive", "detailed", "scientific", "evidence")
-        fun relevance(task: String, title: String, abstract: String = ""): Int {
-            val terms = Regex("[\\p{L}\\p{N}]{3,}").findAll(task.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stopWords }.map { if (it.length > 4) it.removeSuffix("s") else it }.toSet()
-            if (terms.isEmpty()) return 1
-            val content = (title + " " + abstract).lowercase(Locale.ROOT)
-            val matches = terms.count { term -> Regex("(?iu)\\b${Regex.escape(term)}s?\\b").containsMatchIn(content) }
-            return matches.takeIf { it >= minOf(2, terms.size) } ?: 0
+        private val words = Regex("[\\p{L}\\p{N}]{2,}")
+        private val accents = Regex("\\p{M}+")
+        private val phrases = listOf(
+            Regex("\\b(?:virtual reality|realidade virtual|realidad virtual|realite virtuelle)\\b") to "vr",
+            Regex("\\b(?:head[ -]mounted displays?|vr headsets?)\\b") to "vr headset",
+            Regex("\\b(?:response time|tempo de resposta|tiempo de respuesta|temps de reponse)\\b") to "latency",
+            Regex("\\b(?:artificial intelligence|inteligencia artificial|intelligence artificielle)\\b") to "ai"
+        )
+        private val concepts = listOf(
+            "headset hmd visor capacete casque",
+            "latency delay lag latencia latence retraso atraso",
+            "price cost pricing preco custo precio coste costo prix cout",
+            "performance desempenho rendimiento",
+            "memory memoria memoire",
+            "energy energia energie",
+            "battery bateria batterie",
+            "safety seguranca seguridad securite",
+            "efficacy effectiveness eficacia efficacite",
+            "risk risco riesgo risque",
+            "sideeffect adverse indesejado adverso",
+            "benefit beneficio avantage",
+            "sleep sono sueno sommeil",
+            "hydrogen hidrogenio hidrogeno hydrogene",
+            "inhalation inalacao inhalacion",
+            "treatment therapy tratamento tratamiento traitement",
+            "child children crianca nino enfant",
+            "car automobile vehicle carro coche voiture",
+            "durability longevity durabilidade durabilidad durabilite",
+            "support compatibility suporte compatibilidade compatibilidad compatibilite"
+        ).flatMap { line -> line.split(' ').map { it to line.substringBefore(' ') } }.toMap()
+        private val shortTerms = setOf("vr", "ar", "ai", "ml", "3d", "5g")
+        private val queryNoise = stopWords + setOf(
+            "compare", "versus", "differences", "comparison", "find", "explain", "using", "which", "did", "can",
+            "que", "quais", "qual", "como", "para", "com", "dos", "das", "los", "las", "del", "con", "des", "les", "sur", "une", "est"
+        )
+
+        /** Bounded local concept matching complements model-assessed question relevance.
+         * Translations are a retrieval hint only. They never alter capture text or prove a finding. */
+        private fun topicTerms(text: String): Set<String> {
+            val folded = accents.replace(java.text.Normalizer.normalize(text.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD), "")
+            val normalized = phrases.fold(folded) { value, (pattern, key) -> pattern.replace(value, key) }
+            return words.findAll(normalized).map { it.value }.filter {
+                it !in queryNoise && (it.length > 2 || it in shortTerms)
+            }.map { token ->
+                val base = if (token.length > 4 && !token.endsWith("ss") && !token.endsWith("is")) token.removeSuffix("s") else token
+                concepts[base] ?: base
+            }.toSet()
         }
+
+        private fun score(query: Set<String>, body: Set<String>): Int {
+            if (query.isEmpty()) return 1
+            val matches = query.count(body::contains)
+            return if (matches >= minOf(2, query.size)) matches else 0
+        }
+
+        fun relevance(task: String, title: String, abstract: String = ""): Int =
+            score(topicTerms(task), topicTerms(title + " " + abstract))
 
         fun bibliography(source: ResearchSource): JsonObject {
             val raw = runCatching { Json.parseToJsonElement(source.bibliographyJson) as? JsonObject }.getOrNull() ?: return JsonObject(emptyMap())
@@ -272,7 +321,7 @@ data class ResearchDeliveryPacket(
             val supported = if (covered.size == questions.size) covered else assessResearchCoverage(questions, snapshot.claims, snapshot.sources).coveredQuestionIds
             // Only trade optional output for a missing source, claim or supported question.
             // Fixed and reasoning routes can decline every smaller reservation.
-            for (output in listOf(1536, 1024, 512)) {
+            for (output in listOf(4096, 3072, 2048, 1536, 1024, 512)) {
                 if (output >= initial.outputTokens) continue
                 val missingSource = best.studies.isEmpty() && best.omitted.getValue("readableByBudget") > 0
                 val missingClaim = best.claims.isEmpty() && best.omitted.getValue("claimsByBudget") > 0
@@ -328,7 +377,23 @@ data class ResearchDeliveryPacket(
             fun identityOf(claim: ResearchClaim) = Triple(claim.questionId, claim.verdict, claim.quote.trim().replace(spaces, " "))
             val reviewed = snapshot.claims.filter { it.exactQuoteVerified && it.relevance != "Irrelevant" && it.verdict in setOf("Supported", "Contradicted", "Insufficient") }.groupBy { it.sourceId }
             fun retainedReview(source: ResearchSource) = reviewed[source.id].orEmpty().asSequence().filter { researchClaimMatchesCapture(it, source) }.distinctBy(::identityOf).count()
-            val relevant = snapshot.sources.filter { identity(it) !in retracted && relevance(relevanceTask, it.title, it.passage) > 0 }
+            val taskTerms = topicTerms(relevanceTask)
+            val questionTerms = snapshot.questionPlan.map { topicTerms(it.text) }.filter { it.isNotEmpty() }
+            val bound = reviewed.mapValues { (_, items) ->
+                items.filter { it.questionId in activeQuestions && it.relevance == "Relevant" }
+            }
+            // Evidence attached to a reviewed question can be expressed entirely in
+            // different words. Require a live capture and an in-scope question.
+            fun priority(source: ResearchSource): Int {
+                val text = if (source.hasPublicCaptureProjection()) source.passage else source.title + " " + source.passage
+                val terms = topicTerms(text)
+                val query = score(taskTerms, terms)
+                val question = questionTerms.maxOfOrNull { score(it, terms) } ?: 0
+                val anchored = bound[source.id].orEmpty().any { researchClaimMatchesCapture(it, source) }
+                return maxOf(query, question) + if (anchored) 4 else 0
+            }
+            val priorities = snapshot.sources.associateWith(::priority)
+            val relevant = snapshot.sources.filter { identity(it) !in retracted && priorities.getValue(it) > 0 }
                 .sortedWith(compareByDescending<ResearchSource> { it.readable }.thenByDescending(::retainedReview).thenByDescending { it.retrievalQuality == "FULL_TEXT" }.thenByDescending { it.retrievedAt })
                 .distinctBy(::identity)
             val valid = snapshot.claims.filter { claim ->
@@ -341,25 +406,22 @@ data class ResearchDeliveryPacket(
             // snapshot and omitted-claim accounting remain intact.
             val findings = valid.groupBy { it.sourceId }
                 .mapValues { (_, claims) -> claims.distinctBy(::identityOf) }
-            val rank = compareByDescending<ResearchSource> { relevance(relevanceTask, it.title) }
+            val rank = compareByDescending<ResearchSource> { priorities.getValue(it) }
                 .thenByDescending { Regex("(?i)randomi[sz]|trial|systematic|meta.analysis").containsMatchIn(it.title + it.publicationType) }
                 .thenByDescending { publicationDate(it) }
                 .thenByDescending { source -> findings[source.id].orEmpty().count { it.verdict in setOf("Supported", "Contradicted", "Insufficient") } }
-            val ranked = relevant.filter { source ->
-                if (!source.readable) return@filter false
-                // Cross-authority excerpts intentionally have no inherited title.
-                // The receipt/body binding permits their public text to establish
-                // relevance without changing admission for ordinary source records.
-                val taskRelevance = if (source.hasPublicCaptureProjection()) relevance(relevanceTask, "", source.passage) else relevance(relevanceTask, source.title)
-                taskRelevance > 0 || valid.any { it.sourceId == source.id }
-            }.sortedWith(rank)
+            val ranked = relevant.filter { it.readable }.sortedWith(rank)
             // Reserve representation for recent and mixed/negative findings, independent of positive claim volume.
             val recent = ranked.sortedByDescending(::publicationDate).take(2)
             val mixed = ranked.filter { source -> valid.any { it.sourceId == source.id && it.verdict == "Contradicted" } || Regex("(?i)no significant|not significant|adverse|no benefit|null result").containsMatchIn(source.passage) }.take(2)
-            val questionEvidence = snapshot.questionPlan.flatMap { question ->
-                val matching = valid.filter { it.questionId == question.id }
-                listOfNotNull(matching.firstOrNull { it.verdict == "Contradicted" }, matching.firstOrNull()).mapNotNull { claim -> ranked.firstOrNull { it.id == claim.sourceId } }
+            val supported = assessResearchCoverage(snapshot.questionPlan, valid, ranked).relevantClaims.toSet()
+            val anchors = snapshot.questionPlan.mapNotNull { question ->
+                valid.firstOrNull { it.questionId == question.id && it in supported }
             }
+            val contrary = snapshot.questionPlan.mapNotNull { question ->
+                valid.firstOrNull { it.questionId == question.id && it.verdict == "Contradicted" && it.exactQuoteVerified }
+            }
+            val questionEvidence = (anchors + contrary).mapNotNull { claim -> ranked.firstOrNull { it.id == claim.sourceId } }
             val candidates = (questionEvidence + ranked.take(3) + recent + mixed + ranked).distinctBy { it.id }
             val unreadCandidates = relevant.filterNot { it.readable }.sortedWith(rank)
             val failedRecent = unreadCandidates.filter { it.status == "Failed" }.sortedByDescending(::publicationDate).take(3)
@@ -367,8 +429,66 @@ data class ResearchDeliveryPacket(
             val budget = tokenBudget.coerceIn(512, detail.packetTokens).toLong() * 3
             fun accounted(packet: ResearchDeliveryPacket) = packet.copy(omitted = mapOf("irrelevantOrRetracted" to (snapshot.sources.size - relevant.size), "readableWithoutTaskSupport" to (relevant.count { it.readable } - candidates.size), "readableByBudget" to (candidates.size - packet.studies.size), "claimsByBudget" to (valid.size - packet.claims.size), "unreadLeads" to (unreadCandidates.size - packet.unread.size)))
             var packet = accounted(ResearchDeliveryPacket(snapshot, detail, emptyList(), emptyList(), emptyList(), emptyMap(), compactMetadata = budget < 8192, minimalMetadata = budget < MINIMAL_METADATA_BYTES))
+            fun fits(value: ResearchDeliveryPacket) = value.json().toString().toByteArray(Charsets.UTF_8).size <= budget
+            // With several questions, reserve a supported claim per question before
+            // spending space on surrounding prose, secondary findings or unread leads.
+            // Keep the full version-bound quotes atomic even for short-context writers.
+            if (anchors.size > 1 || anchors.isNotEmpty() && contrary.isNotEmpty()) {
+                val reserve = (anchors + contrary).distinct()
+                fun plan(seed: ResearchDeliveryPacket): ResearchDeliveryPacket {
+                    var planned = seed
+                    for (claim in reserve) {
+                        val source = questionEvidence.firstOrNull { it.id == claim.sourceId } ?: continue
+                        val included = source in planned.studies
+                        if (!included && planned.studies.size >= detail.studyLimit) continue
+                        val updated = accounted(
+                            planned.copy(
+                                studies = if (included) planned.studies else planned.studies + source,
+                                claims = planned.claims + claim,
+                                passageExcerpts = if (included) planned.passageExcerpts else planned.passageExcerpts + (source.id to claim.quote)
+                            )
+                        )
+                        if (fits(updated)) planned = updated
+                    }
+                    return planned
+                }
+                val standard = plan(packet)
+                val compact = if (standard.claims.size < reserve.size && !packet.minimalMetadata) {
+                    plan(packet.copy(compactMetadata = true, minimalMetadata = true))
+                } else {
+                    standard
+                }
+                packet = if (compact.claims.count { it in supported } > standard.claims.count { it in supported } ||
+                    compact.claims.containsAll(standard.claims) && compact.claims.size > standard.claims.size
+                ) {
+                    compact
+                } else {
+                    standard
+                }
+                // Expand only after the coverage floor is fixed.
+                for (source in packet.studies) {
+                    val fields = studyFields["${source.id}:${capturedResearchVersion(source)}"] ?: studyFields[source.id]
+                    if (!packet.minimalMetadata && fields != null) {
+                        val updated = packet.copy(studyFields = packet.studyFields + (source.id to fields))
+                        if (updated.studyFieldsFor(source).isNotEmpty() && fits(updated)) packet = updated
+                    }
+                    val extras = findings[source.id].orEmpty().filterNot { it in packet.claims }
+                        .take((6 - packet.claims.count { it.sourceId == source.id }).coerceAtLeast(0))
+                    for (extra in extras) {
+                        val updated = accounted(packet.copy(claims = packet.claims + extra))
+                        if (fits(updated)) packet = updated
+                    }
+                    val quote = packet.passageExcerpts.getValue(source.id)
+                    val offset = source.passage.indexOf(quote).coerceAtLeast(0)
+                    val excerpt = source.passage.substring(offset).take(maxOf(quote.length, 600)).dropLastWhile { it.isHighSurrogate() }
+                    val updated = packet.copy(passageExcerpts = packet.passageExcerpts + (source.id to excerpt))
+                    if (fits(updated)) packet = updated
+                }
+            }
             // At least one useful readable source gets priority over a large list of discovery leads.
             for (source in candidates) {
+                if (source in packet.studies) continue
+                val priorityClaims = anchors.filter { it.sourceId == source.id }
                 if (packet.studies.size >= detail.studyLimit) break
                 val boundClaims = valid.filter { researchClaimMatchesCapture(it, source) }
                     .sortedWith(compareByDescending<ResearchClaim> { it.exactQuoteVerified }.thenByDescending { it.relevance == "Relevant" })
@@ -376,12 +496,12 @@ data class ResearchDeliveryPacket(
                 val novel = boundClaims.distinctBy(::identityOf).filter { identityOf(it) !in previous }
                 val represented = packet.claims.map { it.questionId }.toSet()
                 val questionClaims = snapshot.questionPlan.filter { it.id !in represented }.mapNotNull { question -> boundClaims.firstOrNull { it.questionId == question.id } }
-                val selectedClaims = (questionClaims + novel.filter { it.verdict == "Contradicted" } + novel + boundClaims).distinct().take(6)
+                val selectedClaims = (priorityClaims + questionClaims + novel.filter { it.verdict == "Contradicted" } + novel + boundClaims).distinct().take(6)
                 val boundFields = (studyFields["${source.id}:${capturedResearchVersion(source)}"] ?: studyFields[source.id])
                     ?.takeIf { it.text("sourceVersion") == capturedResearchVersion(source) && it.text("passageHash") == researchHash(source.passage) }
                 // Evidence precedes unread leads. Fit exact prefixes while retaining the
                 // original source hash and version, rather than dropping every readable page.
-                val firstQuote = valid.firstOrNull { it.sourceId == source.id }?.quote
+                val firstQuote = selectedClaims.firstOrNull()?.quote
                 // Fixed metadata can leave less than 150 characters at the smallest accepted
                 // handoff budget. Keep a whole captured quote before dropping its source; never
                 // truncate the quote itself, alter its capture identity or enlarge the budget.
@@ -403,7 +523,7 @@ data class ResearchDeliveryPacket(
                     // Preserve readable evidence even when a claim's duplicated text/quote
                     // cannot fit. Its omission is counted; the retained passage is unreviewed.
                     val alternatives = (selectedClaims.size downTo 0).map { count -> accounted(updated.copy(claims = packet.claims + selectedClaims.take(count))) }
-                    val fitting = alternatives.firstOrNull { it.json().toString().toByteArray().size <= budget }
+                    val fitting = alternatives.firstOrNull(::fits)
                     if (fitting != null) {
                         // Shorten surrounding prose before discarding a supported claim.
                         if (selectedClaims.isNotEmpty() && fitting.claims.size == packet.claims.size) {
@@ -419,10 +539,10 @@ data class ResearchDeliveryPacket(
             }
             for (source in unread) {
                 val updated = accounted(packet.copy(unread = packet.unread + source))
-                if (updated.json().toString().toByteArray().size <= budget) packet = updated
+                if (fits(updated)) packet = updated
             }
             val withDetails = packet.copy(includeOmissionDetails = true)
-            return if (withDetails.json().toString().toByteArray().size <= budget) withDetails else packet
+            return if (fits(withDetails)) withDetails else packet
         }
     }
 }

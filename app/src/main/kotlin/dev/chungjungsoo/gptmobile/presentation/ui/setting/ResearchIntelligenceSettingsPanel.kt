@@ -33,6 +33,7 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement
 import dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
 import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
+import dev.chungjungsoo.gptmobile.data.model.minimumResearchMinutes
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchMenu
 import kotlin.math.roundToInt
 
@@ -104,13 +105,14 @@ internal fun ResearchIntelligenceSettingsPanel(
                     ResearchReviewRequirement.entries.forEach { requirement ->
                         DropdownMenuItem(text = { Text(requirement.label()) }, onClick = {
                             reviewMenu = false
-                            change(settings.copy(reviewRequirement = requirement))
+                            val next = settings.copy(reviewRequirement = requirement)
+                            change(next.copy(wallDeadlineSeconds = maxOf(next.wallDeadlineSeconds, next.minimumResearchMinutes * 60)))
                         })
                     }
                 }
             }
             if (settings.reviewRequirement == ResearchReviewRequirement.REQUIRED_INDEPENDENT && settings.reviewerProfile == null) {
-                Text("Choose a distinct reviewer. Until then, required independent review remains an unmet criterion and the report stays partial.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text("Choose a distinct reviewer. Research cannot start while a required reviewer is unavailable.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             ResearchIntelligenceLimit("Maximum source readers", settings.acquisitionWorkers, 1..8, enabled) { change(settings.copy(acquisitionWorkers = it)) }
             ResearchIntelligenceLimit("Maximum shared AI calls", settings.inferenceSlots, 1..2, enabled) { change(settings.copy(inferenceSlots = it)) }
@@ -131,11 +133,12 @@ internal fun ResearchIntelligenceSettingsPanel(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
             )
-            ResearchIntelligenceLimit("Wall deadline · minutes", settings.wallDeadlineSeconds / 60, 1..120, enabled) { change(settings.copy(wallDeadlineSeconds = it * 60)) }
+            ResearchIntelligenceLimit("Wall deadline · minutes", settings.wallDeadlineSeconds / 60, settings.minimumResearchMinutes..120, enabled) { change(settings.copy(wallDeadlineSeconds = it * 60)) }
             ResearchIntelligenceLimit("Completion reserve · percent", settings.completionReservePercent, 1..90, enabled) { change(settings.copy(completionReservePercent = it)) }
             Text("The initial 15-minute deadline and 20% reserve are tunable limits. Completion still requires enough admitted time, tokens, money and storage for a report.", style = MaterialTheme.typography.bodySmall)
             ResearchIntelligenceSwitch("Reuse matching captured evidence", settings.caching, enabled) { change(settings.copy(caching = it)) }
-            ResearchIntelligenceSwitch("Verify claims against captured sources", settings.verification, enabled) { change(settings.copy(verification = it)) }
+            ResearchIntelligenceSwitch("Verify claims outside presets", settings.verification, enabled) { change(settings.copy(verification = it)) }
+            Text("Instant through Ultra always check claims against captured passages.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

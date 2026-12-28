@@ -22,7 +22,7 @@ internal object ResearchSourceDiversity {
     fun identity(source: ResearchSource): Identity = Identity(source.id, workAliases(source), source.diversityTextIdentity)
 
     fun observe(sources: Collection<ResearchSource>): Observation =
-        observeIdentities(sources.filter { it.readable }.map(::identity))
+        observeIdentities(sources.filter { it.readable && it.isRetracted != true }.map(::identity))
 
     fun observeIdentities(captures: List<Identity>): Observation {
         val parents = IntArray(captures.size) { it }
@@ -114,6 +114,8 @@ internal object ResearchSourceDiversity {
         val comparePhrases = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
         val knownPhrases = if (comparePhrases) analyzed.flatMap { phraseKeys(it.passage) }.toHashSet() else emptySet()
         val questionTerms = questions.flatMap { researchTerms(it.text) }.toSet()
+        val priorPublishers = readable.mapTo(hashSetOf()) { it.host.lowercase(Locale.ROOT).removePrefix("www.") }
+        val priorTitles = readable.takeLast(100).map { headline(topicalTitle(it)) }.filter { it.size >= 6 }
         // A repeated report can contain a changed number or negation. Keep
         // these topical sentences eligible for inspection even when most of
         // the surrounding text is syndicated.
@@ -152,7 +154,11 @@ internal object ResearchSourceDiversity {
             } else {
                 false
             }
-            val nearDuplicate = phraseOverlap >= 0.80 && !changedQualifier
+            // A title match lowers a lead's priority only. It must not merge distinct papers
+            // or erase results with different years, numbers or negative findings.
+            val titleWords = headline(topicalTitle(source))
+            val repeatedTitle = !source.readable && titleWords.size >= 6 && priorTitles.any { similarHeadline(titleWords, it) }
+            val nearDuplicate = phraseOverlap >= 0.80 && !changedQualifier || repeatedTitle
             val wordNovelty = when {
                 terms.isEmpty() -> 0.0
                 knownTerms.isEmpty() -> 1.0
@@ -168,7 +174,7 @@ internal object ResearchSourceDiversity {
             val quality = when {
                 source.isRetracted == true -> 0.0
                 source.sourceRole() == ResearchSourceRole.DECLARED_PRIMARY -> 1.0
-                source.reviewStatus.equals("peer_reviewed", true) -> 0.85
+                source.reviewStatus.equals("peer_reviewed", true) && source.isPreprint != true -> 0.85
                 source.sourceRole() == ResearchSourceRole.DECLARED_SECONDARY -> 0.65
                 else -> 0.4
             }
@@ -186,7 +192,9 @@ internal object ResearchSourceDiversity {
                 else -> 0.0
             }
             val value = 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
-                primaryBonus - duplicatePenalty - (if (source.isRetracted == true) 1.0 else 0.0)
+                primaryBonus - duplicatePenalty - (if (source.isRetracted == true) 1.0 else 0.0) -
+                (if (relevant > 0 && source.host.isNotBlank() && source.host.lowercase(Locale.ROOT).removePrefix("www.") in priorPublishers) 0.08 else 0.0) -
+                (if (source.isPreprint == true && source.reviewStatus != "peer_reviewed") 0.03 else 0.0)
             val matches = if (spread != null && source.isRetracted != true && !duplicate && !nearDuplicate) {
                 spread.matches(terms)
             } else {
@@ -200,6 +208,15 @@ internal object ResearchSourceDiversity {
 
     private val sentenceBreak = Regex("""(?<=[.!?])\s+|[\r\n]+""")
     private val negations = setOf("no", "not", "never", "without", "neither", "cannot", "denied", "false")
+
+    private fun headline(text: String): Set<String> =
+        words.findAll(text.lowercase(Locale.ROOT)).map { it.value }.take(60).toSet()
+
+    private fun similarHeadline(first: Set<String>, second: Set<String>): Boolean {
+        fun qualifiers(tokens: Set<String>) = tokens.filterTo(hashSetOf()) { token -> token in negations || token.any(Char::isDigit) }
+        val shared = first.count { it in second }
+        return shared * 10 >= 9 * maxOf(first.size, second.size) && qualifiers(first) == qualifiers(second)
+    }
 
     /** Lexical matches are leads for review, never evidence of a contradiction. */
     private fun qualifiedSentences(passage: String, query: Set<String>): List<Pair<String, String>> =

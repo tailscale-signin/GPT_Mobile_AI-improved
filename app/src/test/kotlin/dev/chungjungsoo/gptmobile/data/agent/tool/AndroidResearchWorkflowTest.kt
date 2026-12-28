@@ -60,6 +60,109 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidResearchWorkflowTest {
+    @Test fun plannedObjectivesSurviveAnInterruptedWebCallWithoutRepeatingCompletedSearches() = runTest {
+        val journal = Journal()
+        val goals = (1..12).map { "Device limit for revision $it" }
+        val visited = mutableListOf<String>()
+        var interrupted = false
+        val discovery = tool("web_search") { id, args ->
+            val value = args.getValue("query").jsonPrimitive.content
+            if (!interrupted && value == goals[4]) {
+                interrupted = true
+                throw CancellationException("Before the fifth response")
+            }
+            visited += value
+            val results = (1..12).map { index ->
+                buildJsonObject {
+                    put("url", "https://device-${visited.size}.example.org/revision/$index")
+                    put("title", value)
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("sources", JsonArray(results)) }), false)
+        }
+        val page = reader { id, args ->
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage Revision ${args.getValue("url").jsonPrimitive.content}.") }), false)
+        }
+        val config = config(12).let { it.copy(deepResearch = it.deepResearch.copy(reviewEvidence = false)) }
+        suspend fun run() = AndroidResearchWorkflow(
+            config,
+            listOf(discovery, page),
+            { _, _ ->
+                buildJsonObject {
+                    put("questions", JsonArray(goals.map(::JsonPrimitive)))
+                    put("queries", JsonArray(goals.map(::JsonPrimitive)))
+                }.toString()
+            },
+            journal,
+            memoryAvailable = { true }
+        ).run("Research the twelve device revisions", "reviewed")
+        assertTrue(runCatching { run() }.exceptionOrNull() is CancellationException)
+        val retained = requireNotNull(ResearchSnapshot.parse(requireNotNull(journal.snapshot).json()))
+        assertEquals(goals.drop(4), retained.pendingQueries)
+        assertEquals(goals.take(4), retained.queries)
+        journal.snapshot = retained
+        assertEquals(12, run().pagesRead)
+        assertEquals(goals, visited)
+        assertTrue(requireNotNull(journal.snapshot).pendingQueries.isEmpty())
+    }
+
+    @Test fun duplicateProviderRotatesAndPinnedLinksPrecedeArchiveReads() = runTest {
+        val pinned = "https://example.org/research/1"
+        val journal = object : Journal() {
+            override suspend fun archiveLeads(task: String) = listOf(ResearchSource("old", "https://old.example.org/record", "Archived record"))
+        }
+        val visited = mutableListOf<String>()
+        val pages = reader { id, args ->
+            val url = args.getValue("url").jsonPrimitive.content
+            visited += url
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage Page $url.") }), false)
+        }
+        val backup = search(2).copy(modelToolName = "second_search")
+        val settings = config(2).let { it.copy(deepResearch = it.deepResearch.copy(reviewEvidence = false)) }
+        val result = AndroidResearchWorkflow(settings, listOf(search(), backup, pages), ::model, journal)
+            .run("Research device request limits using $pinned", "pinned")
+        assertEquals(2, result.pagesRead)
+        assertEquals(listOf(pinned, "https://example.org/research/2"), visited)
+        assertTrue(requireNotNull(journal.snapshot).toolEvents.any { it.engine == "second_search" })
+    }
+
+    @Test fun bothUsesDistinctWebAndAcademicSlotsAndReadsLateResults() = runTest {
+        val journal = Journal()
+        val papers = tool("deep_research_search_papers") { id, _ ->
+            val rows = (1..3).map { index ->
+                buildJsonObject {
+                    put("paperId", "doi:10.1234/fixture$index")
+                    put("canonicalUrl", "https://papers.example.org/fixture$index")
+                    put("title", "Documented device request limits $index")
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("papers", JsonArray(rows)) }), false)
+        }
+        val study = tool("deep_research_read_paper") { id, _ ->
+            val body = (1..240).joinToString(" ") { "Appendix record $it describes the validation and calibration protocol." } +
+                " Results: $passage Limitations include high traffic."
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("retrievalStatus", "read")
+                        put("text", body)
+                    }
+                ),
+                false
+            )
+        }
+        val settings = config(2).let { it.copy(deepResearch = it.deepResearch.copy(academicSources = true, reviewEvidence = false)) }
+        val result = AndroidResearchWorkflow(settings, listOf(search(3), reader(), papers, study), ::model, journal)
+            .run("Research documented device request limits", "mixed")
+        val works = requireNotNull(journal.snapshot).sources.filter { it.readable }
+        assertEquals(2, result.pagesRead)
+        assertEquals(1, works.count { it.paperId.isBlank() })
+        val article = works.single { it.paperId.isNotBlank() }
+        assertTrue(article.passage.contains(passage))
+        assertEquals(true, article.captureTruncated)
+    }
+
     @Test fun urlKeywordsDoNotReorderEquallyRelevantSearchResults() = runBlocking {
         val journal = Journal()
         val search = tool("web_search") { id, _ ->
@@ -164,7 +267,35 @@ class AndroidResearchWorkflowTest {
 
     @Test fun ultraCompletesOneHundredSourcesWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.ULTRA, 100)
 
-    private fun verifyResearchPreset(effort: IntelligenceEffort, target: Int) = runTest {
+    @Test fun instantCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.INSTANT, 2, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun fastCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.FAST, 5, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun balancedCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.BALANCED, 10, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun deepCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.DEEP, 30, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun proCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.PRO, 100, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun ultraCompletesPapersWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.ULTRA, 100, ResearchContentScope.PAPERS_ONLY)
+
+    @Test fun instantCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.INSTANT, 2, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun fastCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.FAST, 5, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun balancedCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.BALANCED, 10, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun deepCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.DEEP, 30, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun proCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.PRO, 100, ResearchContentScope.WEB_AND_PAPERS)
+
+    @Test fun ultraCompletesBothWithTheNewChatProfile() = verifyResearchPreset(IntelligenceEffort.ULTRA, 100, ResearchContentScope.WEB_AND_PAPERS)
+
+    private fun verifyResearchPreset(
+        effort: IntelligenceEffort,
+        target: Int,
+        scope: ResearchContentScope = ResearchContentScope.WEB_ONLY
+    ) = runTest {
         val first = PlatformV2(uid = "first", name = "Chat", model = "gpt-4.1", apiUrl = "https://api.openai.com/v1")
         val selected = first.copy(
             uid = "selected",
@@ -173,8 +304,10 @@ class AndroidResearchWorkflowTest {
             model = "xiaomi/mimo-v2.6-flash"
         )
         val profiles = listOf(first, selected)
-        val launch = MultiSearchResearchSelection(scope = ResearchContentScope.WEB_ONLY).withEffortPreset(effort)
-        val settings = launch.applyTo(ModelDelegationSettings())
+        val launch = MultiSearchResearchSelection(scope = scope).withEffortPreset(effort)
+        val defaults = ModelDelegationSettings()
+        val settings = launch.applyTo(defaults.copy(deepResearch = defaults.deepResearch.copy(academicSources = scope != ResearchContentScope.WEB_ONLY)))
+        assertEquals(scope, settings.deepResearch.contentScope)
         val resolved = ResearchIntelligenceResolver.resolve(AppFeatureSettings(), 1, ChatMcpToolConfig(research = launch))
         val policy = ResearchIntelligencePolicy.freeze(resolved.settings, selected, profiles, emptySet(), 1000, sourceGoal = settings.deepResearch.maxPages)
         assertEquals(target, policy.sourceGoal)
@@ -223,6 +356,46 @@ class AndroidResearchWorkflowTest {
             assertTrue(reads.add(url))
             AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", "$passage This manual covers ${url.substringAfter("//").substringBefore('.')}.") }), false)
         }
+        val paperReads = ConcurrentHashMap.newKeySet<String>()
+        val paperQuotes = ConcurrentHashMap.newKeySet<String>()
+        val paperHits = AtomicInteger()
+        val papers = tool("deep_research_search_papers") { id, args ->
+            assertTrue(scope != ResearchContentScope.WEB_ONLY)
+            val start = paperHits.getAndAdd(args.getValue("maxResults").jsonPrimitive.content.toInt())
+            val end = minOf(target, paperHits.get())
+            val documents = (start until end).map { index ->
+                buildJsonObject {
+                    put("paperId", "doi:10.1234/experiment$index")
+                    put("doi", "10.1234/experiment$index")
+                    put("canonicalUrl", "https://journal-$index.example.org/experiment")
+                    put("title", "Documented device request limits for experiment $index")
+                    put("versionId", "v$index")
+                }
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
+                put("papers", JsonArray(documents))
+                if (end < target) put("nextCursor", "cursor-$end")
+            }), false)
+        }
+        val study = tool("deep_research_read_paper") { id, args ->
+            val identifier = args.getValue("identifier").jsonPrimitive.content
+            assertTrue(paperReads.add(identifier))
+            val index = identifier.substringAfterLast("experiment")
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
+                put("retrievalStatus", "read")
+                put("structuredFullText", true)
+                put("versionId", "v$index")
+                put("text", "$passage Results were measured by laboratory $index in experiment $index.")
+            }), false)
+        }
+        val verify = tool("deep_research_verify_evidence") { id, args ->
+            val identifier = args.getValue("paperId").jsonPrimitive.content
+            assertTrue(identifier in paperReads)
+            assertEquals("v" + identifier.substringAfterLast("experiment"), args.getValue("versionId").jsonPrimitive.content)
+            assertEquals(passage.substringBefore('.') + ".", args.getValue("quote").jsonPrimitive.content)
+            paperQuotes.add(identifier)
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("verdict", "quote_verified") }), false)
+        }
         // A missing canonical identity cannot count as an independent reviewer.
         val key = policy.worker.modelKey.orEmpty()
         val endpoint = ResearchModelEndpoint(
@@ -252,7 +425,7 @@ class AndroidResearchWorkflowTest {
         val result = withContext(AcceptedIntelligenceEffortScope(effort)) {
             AndroidResearchWorkflow(
                 settings,
-                listOf(search, read),
+                listOf(search, read, papers, study, verify),
                 { _, _ -> error("Legacy generator must not run") },
                 journal,
                 modelCoordinator = coordinator,
@@ -261,8 +434,11 @@ class AndroidResearchWorkflowTest {
         }
         val snapshot = requireNotNull(journal.snapshot)
         assertEquals("${snapshot.phase}: ${snapshot.notes}", LocalResearchOutcome.SUCCESS, result.outcome)
-        assertTrue(queries.isNotEmpty())
-        assertEquals(target, reads.size)
+        assertEquals(scope != ResearchContentScope.PAPERS_ONLY, queries.isNotEmpty())
+        assertEquals(scope != ResearchContentScope.PAPERS_ONLY, reads.isNotEmpty())
+        assertEquals(scope != ResearchContentScope.WEB_ONLY, paperReads.isNotEmpty())
+        assertEquals(paperReads, paperQuotes)
+        assertEquals(target, reads.size + paperReads.size)
         assertEquals(target, result.pagesRead)
         assertEquals(target, result.reviewedClaims)
         assertTrue(snapshot.complete)

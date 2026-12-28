@@ -108,6 +108,15 @@ internal fun ResearchRunMonitor(
     val delivered = attempt.state == ResearchAttemptState.COMPLETED || attempt.state == ResearchAttemptState.PARTIAL
     val history = remember(execution) { researchActivityHistory(execution) }
     val notice = remember(execution, paused) { execution.runNotice(paused, System.currentTimeMillis()) }
+    val clock = remember(execution, policy) {
+        val started = execution.writingRetryAtMillis()
+        if (started == null || policy == null) {
+            policy
+        } else {
+            val duration = policy.deadlineAtMillis - policy.acceptedAtMillis
+            policy.copy(acceptedAtMillis = started, deadlineAtMillis = started + minOf(duration, Long.MAX_VALUE - started))
+        }
+    }
     val data by produceState<ResearchRunEvidence?>(null, accepted, sessions, policy) {
         value = withContext(Dispatchers.Default) { projectResearchRunEvidence(accepted, sessions, policy) }
     }
@@ -163,7 +172,7 @@ internal fun ResearchRunMonitor(
                                 readable,
                                 accepted.targetSources,
                                 data,
-                                policy,
+                                clock,
                                 policy?.automaticEffortFor(accepted.taskText) != null,
                                 if (attempt.state.terminal) attempt.updatedAt else null,
                                 live && !paused && !waiting

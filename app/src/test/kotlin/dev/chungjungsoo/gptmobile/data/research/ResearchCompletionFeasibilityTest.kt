@@ -58,6 +58,30 @@ class ResearchCompletionFeasibilityTest {
         assertEquals("RESEARCH_COMPLETION_PRICE_UNKNOWN", assess(writer = unpriced).blocker)
     }
 
+    @Test fun writerOnlyCollectionRequiresAnOtherwiseAdmissibleTask() {
+        assertEquals("RESEARCH_WRITER_UNAVAILABLE", assess(writer = null).blocker)
+        assertEquals("RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE", assess(policy(true), writer = null, reviewer = null).blocker)
+        assertEquals("RESEARCH_COMPLETION_DEADLINE_UNFUNDED", assess(writer = null, at = policy().deadlineAtMillis).blocker)
+    }
+
+    @Test fun reportExpansionProtectsEvidenceAndTheRequiredReviewFloor() {
+        val accepted = policy(true)
+        val base = assess(accepted)
+        fun expanded(budget: Long) = ResearchCompletionPlanner.assess(
+            accepted, "Compare the supplied evidence.", worker, route(), route(reviewer), TokenBudgetSettings(), 2048, budget, now,
+            reportOutputTarget = 6144
+        )
+        val tight = expanded(base.totalReserveMicros)
+        assertEquals(2048, tight.writerOutputTarget)
+        assertEquals(base.totalReserveMicros, tight.totalReserveMicros)
+        val roomy = expanded(accepted.cloudBudgetMicros)
+        assertNull(roomy.blocker)
+        assertTrue(roomy.writerOutputTarget in setOf(2048, 4096, 6144))
+        assertTrue(roomy.writerEvidenceTokens >= base.writerEvidenceTokens)
+        assertEquals(base.requiredReviewReserveMicros, roomy.requiredReviewReserveMicros)
+        assertTrue(roomy.totalReserveMicros <= accepted.cloudBudgetMicros)
+    }
+
     @Test fun feasibleMandatoryReviewHasSeparateFloorsAndEnvelopeDigests() {
         val planned = assess(policy(required = true))
         assertNull(planned.blocker)

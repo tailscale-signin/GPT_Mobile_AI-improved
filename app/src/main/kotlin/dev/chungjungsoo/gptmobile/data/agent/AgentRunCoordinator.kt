@@ -479,7 +479,9 @@ class AgentRunCoordinator @Inject constructor(
                 val memoryResume = request.localMemoryResume?.let(::LocalMemoryResumeContext) ?: kotlin.coroutines.EmptyCoroutineContext
                 val capabilityResume = request.gatewayCapabilityResume?.let { dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext(it) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val acceptedEffort = AcceptedIntelligenceEffortScope(
-                    request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort,
+                    request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.let { tools ->
+                        tools.research?.takeIf { it.researchToggle && it.depth > 0 }?.effortPreset ?: tools.intelligenceEffort
+                    },
                     request.chatToolConfig?.profileReasoningPreferences
                 )
                 val activeControl = createIntelligenceControl(request, savedAuthority)
@@ -1170,6 +1172,8 @@ class AgentRunCoordinator @Inject constructor(
             }
             val terminalReason = when {
                 allBlocked -> "ALL_SELECTED_PROFILES_INCOMPATIBLE"
+                state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL &&
+                    receipt?.retryEligible == true && deliveryReason == null && reason.isNullOrBlank() -> "RESEARCH_RETRY_WRITING_AVAILABLE"
                 state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_NO_EVIDENCE ||
                     state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_DELIVERY ||
                     state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL -> deliveryReason ?: reason
@@ -1543,6 +1547,17 @@ class AgentRunCoordinator @Inject constructor(
             val writerHint = forecast?.let(::WriterLatencyHint) ?: kotlin.coroutines.EmptyCoroutineContext
             val researchRoot = researchLifecycle?.let { researchRuntimeFactory?.context(it.rootWorkId, it.persistent) }
             val selection = request.chatToolConfig?.research
+            val writingRetry = request.assistantMessage.timeline.mapNotNull { it.recovery }.singleOrNull {
+                it.generationId == request.runId && it.rootWorkId == researchRoot?.runtime?.rootWorkId
+            }?.action == TaskRecoveryAction.RETRY_WRITING
+            val writingWindow = if (researchRoot != null && selection?.researchToggle == true && writingRetry) {
+                val lifecycle = requireNotNull(researchLifecycle)
+                researchSessions?.execution(researchRoot.runtime.rootWorkId, lifecycle.persistent)
+                    ?.takeIf { it.attempt.attemptId == lifecycle.attempt.attemptId && it.attempt.generation == lifecycle.attempt.generation }
+                    ?.writingRetryAtMillis()?.let { researchRoot.runtime.writingWindow(it) }
+            } else {
+                null
+            }
             val timed = if (recovered == null && researchRoot != null && selection?.researchToggle == true && selection.effortPreset != null) {
                 researchRoot.runtime.limitToDeadline(
                     response,
@@ -1557,7 +1572,7 @@ class AgentRunCoordinator @Inject constructor(
             } else {
                 response
             }
-            return timed.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + searchDelivery + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
+            return timed.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + searchDelivery + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext) + (writingWindow ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
                 restoredTimeline = assistantMessage.timeline,
                 diagnosticRunId = request.runId,
                 diagnosticProvider = request.platform.compatibleType.name,

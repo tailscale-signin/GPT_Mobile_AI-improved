@@ -48,6 +48,28 @@ class ResearchAttemptTest {
         assertEquals(first.accepted, again.accepted)
     }
 
+    @Test fun writingRetryRequiresAnExplicitMatchingActionAndSavedEvidence() {
+        val first = ResearchExecutionRecord.accept(task())
+        val id = first.attempt.attemptId
+        val action = "research-write-retry:$id"
+        for (state in listOf(ResearchAttemptState.FAILED_DELIVERY, ResearchAttemptState.PARTIAL)) {
+            val stopped = first.transition(id, 0, state, 20, checkpointId = "report", readableSources = 2)
+            val retry = stopped.resume(action, 30)
+            assertEquals(30L, retry.writingRetryAtMillis())
+            assertEquals(stopped.accepted, retry.accepted)
+            assertEquals(2, retry.attempt.readableSources)
+            val queued = retry.transition(retry.attempt.attemptId, 1, ResearchAttemptState.WAITING_RESOURCE, 50)
+            assertEquals(30L, queued.resume(action, 60).writingRetryAtMillis())
+            assertEquals(null, queued.copy(receipts = emptyList()).writingRetryAtMillis())
+            assertEquals(null, stopped.resume("user-research-retry:$id", 30).writingRetryAtMillis())
+            assertEquals(null, stopped.resume("research-write-retry:another", 30).writingRetryAtMillis())
+        }
+        val empty = first.transition(id, 0, ResearchAttemptState.FAILED_DELIVERY, 20)
+        assertEquals(null, empty.resume(action, 30).writingRetryAtMillis())
+        val cancelled = first.transition(id, 0, ResearchAttemptState.CANCELLED, 20, readableSources = 3)
+        assertEquals(null, cancelled.resume(action, 30).writingRetryAtMillis())
+    }
+
     @Test fun unknownDispatchedRequestRequiresReconciliationBeforeRetry() {
         val first = ResearchExecutionRecord.accept(task())
         val fence = first.attempt

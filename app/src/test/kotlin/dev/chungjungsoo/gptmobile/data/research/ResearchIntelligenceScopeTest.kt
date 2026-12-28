@@ -18,6 +18,18 @@ class ResearchIntelligenceScopeTest {
         independentReview = true, reviewedSourceVersion = "v1", sourceVersion = "v1", passageHash = researchHash(passage)
     )
 
+    @Test fun fixedTargetsSteerDiscoveryWithoutChangingTheRequiredCount() {
+        val pro = ResearchIntelligenceScope.resolve(IntelligenceEffort.PRO, 100, 90)
+        val ultra = ResearchIntelligenceScope.resolve(IntelligenceEffort.ULTRA, 100, 90)
+        val questions = listOf(question, ResearchQuestion("Q2", "Which limits apply?"))
+        val coverage = assessResearchCoverage(questions, listOf(claim), listOf(source))
+        assertEquals(setOf("Q1", "Q2"), pro.weakQuestions(questions, coverage, listOf(source), false))
+        assertEquals(setOf("Q2"), pro.copy(sourceGoal = 2).weakQuestions(questions, coverage, listOf(source), false))
+        assertTrue(ultra.queryBatchSize > pro.queryBatchSize)
+        assertTrue(ultra.desiredWorksPerQuestion > pro.desiredWorksPerQuestion)
+        assertEquals(100, ultra.sourceGoal)
+    }
+
     @Test fun automaticLevelsScaleWithoutChangingExplicitGoals() {
         val scopes = IntelligenceEffort.standardLevels.map { ResearchIntelligenceScope.resolve(it, null, 90) }
         assertEquals(listOf(3, 8, 20, 45, 100), scopes.map { it.sourceGoal })

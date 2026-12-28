@@ -21,6 +21,22 @@ class ReviewedResearchPlanTest {
     private val original = suggestResearchQuestions(prompt)
     private val edited = listOf(original.first(), original.last().copy(text = "Which technique avoids frame drops?"), ResearchQuestion("Q4", "How much RAM does each use?"))
 
+    @Test fun longPlansKeepClosingConstraintsAndUseIntentFromAcrossThePrompt() {
+        val task = "Investigate VR streaming " + "under load ".repeat(45) + "compare " + "in a studio ".repeat(34) + "on Android 16 only"
+        val questions = suggestResearchQuestions(task)
+        assertEquals(3, questions.size)
+        assertTrue(questions.all { it.text.length <= 500 && "Android 16 only" in it.text && "VR streaming" in it.text })
+        assertTrue(questions.any { "criteria" in it.text })
+        val terms = archiveResearchTerms("Please research VR streaming from PC devices into Android XR, tracking battery temperature and latency")
+        assertEquals(8, terms.size)
+        assertEquals("vr", terms.first())
+        assertEquals("latency", terms.last())
+        val selected = listOf(ResearchQuestion("Q2", "Android 16 latency"))
+        val plan = ReviewedResearchPlan.approve(task, selected, "Full report").contract(task)
+        assertEquals(listOf("Q2"), plan.queries.flatMap { it.questionIds })
+        assertFalse("studio" in plan.json().toString())
+    }
+
     @Test fun savedTurnPreservesEditedIdsScopeAndEffortAcrossAllPresets() {
         val targets = listOf(2, 5, 10, 30, 100, 100)
         for ((index, effort) in IntelligenceEffort.entries.withIndex()) {

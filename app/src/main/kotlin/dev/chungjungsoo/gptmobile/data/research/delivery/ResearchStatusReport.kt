@@ -28,11 +28,20 @@ internal object ResearchStatusReport {
             "RESEARCH_CLOCK_RECONCILIATION_REQUIRED" -> "Check the device clock and reopen this task before resuming."
             "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" -> "The cited passage did not support a number in the draft. The unsupported finding was withheld. Review the sources or retry writing."
             "RESEARCH_COMPLETION_BLOCKED" -> "Check the processing and writing profiles and the task limits before retrying."
+            "RESEARCH_REMOTE_BUDGET_CONTRACT_UNAVAILABLE" -> "The connected service cannot account for this run. Choose the built-in reader or allow native fallback."
+            "NO_WRITER_EVIDENCE" -> "The saved sources did not fit this report. Try a larger context window or focus the question."
+            "SECTION_INCOMPLETE" -> "A section could not be completed. Retry writing to continue from saved sections."
+            "CLAIM_DIRECTION_MISMATCH" -> "The draft reversed the meaning of a cited passage. Check the evidence before relying on that claim."
+            "NUMERICAL_OUTCOME_UNIT_MISMATCH" -> "The cited measurement used a different unit. The value needs review."
+            "CITATION_TARGET_MISMATCH" -> "A link did not match its cited source. Check the saved reference before using the claim."
             else -> null
         }
 
+    fun explanation(reason: String): String =
+        recoveryMessage(reason) ?: "Research could not produce a verified answer from the evidence retained for this task."
+
     fun render(packet: ResearchDeliveryPacket?, reason: String): String {
-        val explanation = recoveryMessage(reason) ?: "Research could not produce a verified answer from the evidence retained for this task."
+        val explanation = explanation(reason)
         if (packet?.studies?.isNotEmpty() == true) {
             val evidence = ResearchReportRepair.evidenceFallback("", packet, listOf(reason))
             return if (recoveryMessage(reason) == null) evidence else "$explanation\n\n$evidence"

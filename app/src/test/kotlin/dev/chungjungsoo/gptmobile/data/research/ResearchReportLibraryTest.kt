@@ -19,6 +19,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchReportLibraryTest {
+    @Test fun retryArchiveIoWithTheSameIdAndSurfaceTerminalErrors() = runBlocking {
+        val id = report().id
+        var calls = 0
+        val first = runCatching {
+            ResearchArchiveWrites.save(id) {
+                calls++
+                throw java.io.IOException("disk full")
+            }
+        }
+        assertTrue(first.exceptionOrNull() is java.io.IOException)
+        assertEquals(3, calls)
+        assertTrue(id in ResearchArchiveWrites.failures.value)
+        assertTrue(ResearchArchiveWrites.save(id) { true })
+        assertFalse(id in ResearchArchiveWrites.failures.value)
+        calls = 0
+        assertFalse(ResearchArchiveWrites.save(id) { calls++ == 1 })
+        assertEquals(1, calls)
+        val cancelled = runCatching { ResearchArchiveWrites.save(id) { throw kotlinx.coroutines.CancellationException() } }
+        assertTrue(cancelled.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertFalse(id in ResearchArchiveWrites.failures.value)
+    }
+
     private val cipher = AesGcmMemoryCipher(KeyGenerator.getInstance("AES").generateKey())
 
     private fun exercise(block: suspend (File, ResearchReportLibrary) -> Unit) = runBlocking {

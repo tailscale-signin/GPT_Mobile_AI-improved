@@ -50,17 +50,19 @@ internal class ResearchDispatchScope(
 
     suspend fun reserve(attemptId: String, receipt: RequestAdmissionReceipt?) {
         val actual = receipt ?: throw PhysicalAttemptRejected("RESEARCH_COMPILED_RECEIPT_REQUIRED")
-        root.awaitAdmission(completion)
+        val writing = currentCoroutineContext()[ResearchWritingWindow]
+        if (writing != null && !kind.startsWith("research-report")) throw PhysicalAttemptRejected("RESEARCH_WRITING_ONLY")
+        root.awaitAdmission(completion, model = true)
         lock.withLock {
             if (permit == null) permit = root.scheduler.acquire(ResearchWorkScheduler.Lane.INFERENCE, priority)
         }
         currentCoroutineContext().ensureActive()
-        root.requireAdmission(completion)
+        root.requireAdmission(completion, writing = writing, model = true)
         val admitted = route(actual)
         val completionReserve = root.protectedCompletionMicros(writer, requiredReview)
         root.budget.reserve(attemptId, actual, admitted.price, admitted.local, completionReserve)
         attempts += attemptId
-        root.requireAdmission(completion)
+        root.requireAdmission(completion, writing = writing, model = true)
         // Recheck authority after a durable write, immediately before physical entry.
         route(actual)
         currentCoroutineContext().ensureActive()

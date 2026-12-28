@@ -69,6 +69,7 @@ internal fun ResearchSnapshot.withQuestionPlan(plan: ResearchPlanContract, revis
         questionScopeRevision = revision,
         complete = false,
         reviewRecord = null,
+        pendingQueries = plan.queries.map { it.text.trim() }.filter { it.length in 3..500 && it !in queries }.distinct().take(64),
         frontierCursors = frontierCursors.filterKeys { text -> plan.queries.any { it.text == text } }
     )
 }

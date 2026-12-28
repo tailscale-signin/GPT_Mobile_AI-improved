@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -233,6 +234,7 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
     val checksBySource = remember(document) { document.checks.groupBy { it.sourceId } }
     val conflicts = remember(document) { document.checks.filter { it.result == "Contradicted" || it.counterEvidence.isNotBlank() } }
     val snapshot = report.snapshot
+    val archiveFailures by dev.chungjungsoo.gptmobile.data.research.ResearchArchiveWrites.failures.collectAsState()
     val recentTools = remember(snapshot) { snapshot.toolEvents.takeLast(40).asReversed() }
     val width = if (reading.limitLineWidth) Modifier.widthIn(max = 760.dp) else Modifier
     val selected: @Composable (ReportReference) -> Unit = { ref ->
@@ -332,6 +334,9 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
                                             color = accent,
                                             style = MaterialTheme.typography.labelMedium
                                         )
+                                    }
+                                    if (report.id in archiveFailures) {
+                                        Text("Saved in chat only. Could not add this report to the Research library. Check storage and export a copy if needed.", color = MaterialTheme.colorScheme.error)
                                     }
                                     Text(document.title, Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineLarge)
                                     Text(document.status.substringAfterLast(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

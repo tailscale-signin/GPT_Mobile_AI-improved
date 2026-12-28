@@ -227,7 +227,8 @@ data class ResearchSnapshot(
     val reportStructure: String = "AUTO",
     val deferredStage: ResearchStageCursor? = null,
     val questionScopeRevision: Int = 0,
-    val reviewedFormat: ResearchOutputFormat? = null
+    val reviewedFormat: ResearchOutputFormat? = null,
+    val pendingQueries: List<String> = emptyList()
 ) {
     fun json() = buildJsonObject {
         put("version", 6)
@@ -243,6 +244,10 @@ data class ResearchSnapshot(
         put("modelEvents", kotlinx.serialization.json.Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ResearchModelEvent.serializer()), modelEvents.takeLast(200)))
         delegationPlan?.let { put("delegationPlan", kotlinx.serialization.json.Json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanCheckpoint.serializer(), it)) }
         put("targetSources", targetSources)
+        if (pendingQueries.isNotEmpty()) {
+            val queued = pendingQueries.asSequence().map(String::trim).filter { it.length in 3..500 }.distinct().take(64)
+            put("pendingQueries", JsonArray(queued.map(::JsonPrimitive).toList()))
+        }
         put("frontierCursors", JsonObject(frontierCursors.mapValues { JsonPrimitive(it.value) }))
         put("task", task)
         put("phase", phase)
@@ -355,6 +360,9 @@ data class ResearchSnapshot(
                 taskId = value.text("taskId"), rootWorkId = value.text("rootWorkId"), originatingUserMessageId = value.number("originatingUserMessageId"), taskChatId = value.number("taskChatId"),
                 modelEvents = (value["modelEvents"] as? JsonArray).orEmpty().takeLast(200).mapNotNull { row -> runCatching { kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromJsonElement(ResearchModelEvent.serializer(), row) }.getOrNull() },
                 delegationPlan = value["delegationPlan"]?.let { kotlinx.serialization.json.Json.decodeFromJsonElement(dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanCheckpoint.serializer(), it) },
+                pendingQueries = (value["pendingQueries"] as? JsonArray).orEmpty().asSequence()
+                    .mapNotNull { (it as? JsonPrimitive)?.takeIf { field -> field.isString }?.content?.trim() }
+                    .filter { it.length in 3..500 }.distinct().take(64).toList(),
                 frontierCursors = (value["frontierCursors"] as? JsonObject)?.mapValues { (_, cursor) -> (cursor as JsonPrimitive).content.also { require(it.toIntOrNull()?.let { page -> page > 0 } == true) } }.orEmpty(),
                 task = value.text("task"), targetSources = value.number("targetSources").coerceAtLeast(0), phase = value.text("phase").take(40), round = value.number("round").coerceAtLeast(0),
                 searches = value.number("searches").coerceAtLeast(0), attempts = value.number("attempts").coerceAtLeast(0),
@@ -370,7 +378,7 @@ data class ResearchSnapshot(
                 questions = parseQuestions((value["questions"] as? JsonArray) ?: JsonArray(emptyList())).map { it.text }, queries = value.strings("queries").map { it.take(500) }, notes = value.strings("notes").take(20).map { it.take(500) },
                 updatedAt = (value["updatedAt"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0) ?: 0, complete = (value["complete"] as? JsonPrimitive)?.booleanOrNull == true,
                 toolEvents = value.rows("toolEvents").takeLast(200).mapNotNull { event ->
-                    val outcome = event.text("outcome").takeIf { it in setOf("SUCCESS", "PARTIAL", "EMPTY", "BLOCKED", "AUTH_FAILED", "RATE_LIMITED", "INVALID_RESPONSE", "BUDGET_EXHAUSTED", "CIRCUIT_OPEN", "FAILED") }
+                    val outcome = event.text("outcome").takeIf { it in setOf("SUCCESS", "PARTIAL", "EMPTY", "BLOCKED", "AUTH_FAILED", "RATE_LIMITED", "INVALID_RESPONSE", "BUDGET_EXHAUSTED", "CIRCUIT_OPEN", "CONSTRAINED", "TIMEOUT", "FAILED") }
                         ?: return@mapNotNull null
                     ResearchToolEvent(
                         query = event.text("query").take(500), engine = event.text("engine").take(120), reader = event.text("reader").take(120),
@@ -445,8 +453,41 @@ internal fun ResearchSnapshot.withFreshEvidence(nowMillis: Long, maxAgeMillis: L
     return copy(
         complete = false,
         reviewRecord = null,
-        sources = sources.map { if (it.id in expired) it.copy(status = "Discovered", passage = "", bodyChunks = emptyList()) else it },
-        claims = claims.map { if (it.sourceId in expired) it.copy(verdict = "Unreviewed", exactQuoteVerified = false, relevance = "Unknown") else it },
+        sources = sources.map { source ->
+            if (source.id !in expired) return@map source
+            val paper = source.paperId.isNotBlank()
+            source.copy(
+                status = if (paper) "Metadata only" else "Discovered",
+                retrievalQuality = if (paper) "METADATA" else "LEAD",
+                passage = "",
+                fingerprint = "",
+                contentFingerprint = "",
+                retrievedAt = 0,
+                versionId = "",
+                bodyChunks = emptyList(),
+                publicCapture = false,
+                retrievalReceipt = "",
+                readByProfiles = emptySet(),
+                structuredFullText = false,
+                sectionNames = emptySet(),
+                captureTruncated = null
+            )
+        },
+        claims = claims.map { claim ->
+            if (claim.sourceId !in expired) return@map claim
+            claim.copy(
+                verdict = "Unreviewed",
+                exactQuoteVerified = false,
+                relevance = "Unknown",
+                reviewedBy = "",
+                reviewedSourceVersion = "",
+                independentReview = false,
+                reviewInvocationId = "",
+                reviewProfileUid = "",
+                counterEvidence = "",
+                rationale = ""
+            )
+        },
         extractedSourceVersions = extractedSourceVersions.filterNot { key -> expired.any { key.startsWith("$it:") } }.toSet(),
         notes = (notes + "${expired.size} expired sources need refresh; other completed evidence is retained.").distinct()
     )

@@ -3755,11 +3755,11 @@ class ChatViewModel @Inject constructor(
         resumeResearchAttempt(review.execution, review)
     }
 
-    private fun resumeResearchAttempt(record: dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord, reviewed: ResearchInterruptedReview? = null) {
+    private fun resumeResearchAttempt(record: dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord, reviewed: ResearchInterruptedReview? = null, writingOnly: Boolean = false) {
         val needsReview = record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RECONCILE_REQUESTS
         if (needsReview && reviewed?.execution != record) return
         if (!record.attempt.state.terminal && record.attempt.state != dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.BLOCKED_CONFIGURATION) return
-        if (record.requiresFreshDraft(System.currentTimeMillis())) {
+        if (record.requiresFreshDraft(System.currentTimeMillis()) && !writingOnly) {
             prepareResearchDraft(record.accepted.taskText, record.accepted.targetSources, savedEffort = record.accepted.effortPreset)
             return
         }
@@ -3768,7 +3768,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val responses = _groupedMessages.value.assistantMessages.getOrNull(turn).orEmpty()
-                val deliveryRetry = record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RETRY_DELIVERY || (needsReview && responses.any { it.isCombinedSynthesis() })
+                val deliveryRetry = writingOnly || record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RETRY_DELIVERY || (needsReview && responses.any { it.isCombinedSynthesis() })
                 val delivery = if (deliveryRetry) {
                     val failed = record.receipts.lastOrNull {
                         it.attemptId == record.attempt.attemptId &&
@@ -3815,6 +3815,33 @@ class ChatViewModel @Inject constructor(
                     return@launch
                 }
                 if (delivery is ResearchDeliveryRetry.Direct) {
+                    if (record.attempt.state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL) {
+                        val writer = responses[delivery.writer.index]
+                        val receipt = writer.timeline.lastOrNull { it.researchDeliveryReceipt != null }?.researchDeliveryReceipt
+                        val matches = if (receipt != null && receipt.retryEligible && receipt.revisionId == record.attempt.checkpointId && !writer.hasHistoricalRevisionSelected()) {
+                            try {
+                                withContext(Dispatchers.IO) { receipt.matchesRevision(chatRepository.resolveCombinedMessage(writer).content) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            }
+                        } else {
+                            false
+                        }
+                        val current = _groupedMessages.value.assistantMessages.getOrNull(turn)?.getOrNull(delivery.writer.index)
+                        if (!matches ||
+                            _chatRoom.value.id != record.accepted.chatId ||
+                            current == null ||
+                            current.id != writer.id ||
+                            current.currentRunId != writer.currentRunId ||
+                            current.ownershipFence != writer.ownershipFence ||
+                            current.hasHistoricalRevisionSelected()
+                        ) {
+                            _attachmentNotice.value = "Reopen the latest report to retry writing. Saved evidence is retained."
+                            return@launch
+                        }
+                    }
                     // Advance only after the normal writer, provider, Gateway and ownership checks succeed.
                     retryChat(
                         turn,
@@ -4992,6 +5019,21 @@ class ChatViewModel @Inject constructor(
             retryChat(turnIndex, finalIndex, action)
             return
         }
+        if (action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING) {
+            // A direct report has exactly one current writer. Never broadcast recovery across profiles.
+            val record = researchExecutionState.value.values.singleOrNull {
+                it.accepted.chatId == _chatRoom.value.id && it.accepted.originatingUserMessageId == sourceMessageId && it.accepted.targetSources > 0
+            }
+            if (record != null) {
+                val partial = record.attempt.state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL
+                if (record.attempt.readableSources > 0 && (partial || record.attempt.nextAction == dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RETRY_DELIVERY)) {
+                    resumeResearchAttempt(record, writingOnly = true)
+                } else {
+                    _attachmentNotice.value = "Check the saved report and its evidence before retrying writing."
+                }
+                return
+            }
+        }
         row.indices.filter { row[it].platformType in _activePlatformUids.value && row[it].platformType !in _disabledPlatformUids.value }.forEach { index -> retryChat(turnIndex, index, action) }
     }
 
@@ -5716,7 +5758,7 @@ class ChatViewModel @Inject constructor(
                             ) { "This research attempt changed. Reopen the latest attempt to retry writing." }
                             val resumed = researchSessionStore?.resumeExecution(
                                 original.rootWorkId,
-                                "profile-retry:${previous.attemptId}",
+                                "research-write-retry:${previous.attemptId}",
                                 persistent,
                                 expectedAttempt = previous
                             )
@@ -5769,7 +5811,15 @@ class ChatViewModel @Inject constructor(
                                     assistantMessage = persisted.assistantMessage,
                                     platform = platformWithChatModel,
                                     userMessages = contextMessages.userMessages,
-                                    assistantMessages = contextMessages.assistantMessages,
+                                    // The history above predates persistAgentRetry. Recovery reads the
+                                    // generation-bound descriptor from the new assistant timeline.
+                                    assistantMessages = if (expectedResearch != null) {
+                                        contextMessages.assistantMessages.map { row ->
+                                            row.map { if (it.id == persisted.assistantMessage.id) persisted.assistantMessage else it }
+                                        }
+                                    } else {
+                                        contextMessages.assistantMessages
+                                    },
                                     chatToolConfig = retryTools,
                                     gatewayAdmissionAllowed = { !_chatToolConfig.value.allToolsDisabled }
                                 )

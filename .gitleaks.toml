@@ -4,6 +4,13 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# OpenRouter response header fix in 27794e5c. Match only the verified source blob declaration.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":\s*"2a26136cc9b98c33701ff842cce991d3a5ae7514",\s*$''']
+
 # Exact generated blob IDs and verified Gradle checksums repeated in PR merge diffs.
 
 [[rules.allowlists]]

@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -31,6 +33,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
@@ -109,6 +113,84 @@ class StudioControlsTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h568dp-mdpi")
+    fun compactImageEditorKeepsOneQualityControlAndAllRatiosWhenModelsLoad() {
+        val requests = mutableListOf<StudioRoute>()
+        val catalog = object : StudioCatalog {
+            override suspend fun models(route: StudioRoute): List<StudioModel> {
+                requests.add(route)
+                return listOf(
+                    StudioModel(
+                        route = route,
+                        id = "small",
+                        label = "Test model",
+                        ratios = listOf("1:1", "4:5", "3:2", "16:9", "9:16"),
+                        supportsSeed = true
+                    )
+                )
+            }
+
+            override suspend fun engines(route: String): List<MeshEngine> = error("Unexpected mesh discovery")
+        }
+        val saved = StudioDefaults(image = StudioForm(route = StudioRoute.OPENROUTER))
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                SettingsTypographyScope {
+                    StudioDefaultsEditor(StudioKind.IMAGE, saved, false, catalog) {}
+                }
+            }
+        }
+
+        val save = compose.onNodeWithTag("studio.defaults.save")
+        save.assertIsDisplayed()
+        compose.onNodeWithText("Quality").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("9:16").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+        compose.runOnIdle { assertTrue(requests.isEmpty()) }
+        compose.onNodeWithText("Check profiles and models").performScrollTo().performClick()
+        compose.onNodeWithText("Profile and model").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(StudioRoute.OPENROUTER), requests) }
+        compose.onNodeWithText("Quality").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("9:16").performScrollTo().assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
+        compose.onNodeWithText("Seed").performScrollTo().assertIsDisplayed()
+        save.assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.ratio == "9:16" }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-mdpi")
+    fun compactMeshEditorValidatesSeedAndPreservesRenderingChoices() {
+        compose.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                SettingsTypographyScope {
+                    StudioDefaultsEditor(StudioKind.MESH, StudioDefaults(), false, noDiscovery) {}
+                }
+            }
+        }
+
+        val save = compose.onNodeWithTag("studio.defaults.save")
+        val seed = compose.onNodeWithTag("studio.mesh.seed")
+        save.assertIsDisplayed().assertIsEnabled()
+        seed.performScrollTo().performTextReplacement("")
+        save.assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Enter a valid seed.").assertIsDisplayed()
+        seed.performScrollTo().performTextReplacement("123")
+        save.assertIsEnabled()
+        compose.onNodeWithText("Turntable & rendering").performScrollTo().performClick()
+        compose.onNodeWithText("GPU").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+        compose.onNodeWithText("48").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+        compose.onNodeWithText("Turntable & rendering").performScrollTo().performClick()
+        compose.onNodeWithText("GPU").assertDoesNotExist()
+        compose.onNodeWithText("Turntable & rendering").performScrollTo().performClick()
+        compose.onNodeWithText("GPU").performScrollTo().assertIsSelected()
+        save.assertIsDisplayed().performClick()
+        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).mesh.seed == 123 }
+        val mesh = StudioPreferences.read(context).mesh
+        assertEquals("gpu", mesh.device)
+        assertEquals(48, mesh.frames)
+    }
+
+    @Test
     fun toggleBothStudiosIndependentlyThenSaveAndDiscardPerStudio() {
         var tripo = false
         compose.setContent {
@@ -136,8 +218,7 @@ class StudioControlsTest {
         toggle(StudioKind.MESH, false)
         toggle(StudioKind.IMAGE, true)
         compose.onNodeWithTag("studio.defaults.image-studio").performScrollTo().performClick()
-        // Reveal the ratio row vertically before scrolling its horizontal list of chips.
-        compose.onNodeWithText("Style").performScrollTo()
+        compose.onNodeWithText("Style").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("4:5").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("studio.defaults.save").performClick()
         compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.ratio == "4:5" }
@@ -146,13 +227,13 @@ class StudioControlsTest {
         toggle(StudioKind.MESH, true)
         compose.onNodeWithTag("studio.defaults.3d-studio").performScrollTo().performClick()
         compose.onNodeWithText("Turntable & rendering").performScrollTo()
-        compose.onNodeWithText("2048").performClick().assertIsSelected()
+        compose.onNodeWithText("2048").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Discard").performClick()
         assertEquals(1024, StudioPreferences.read(context).mesh.texture)
         compose.onNodeWithTag("studio.defaults.3d-studio").performScrollTo().performClick()
         compose.onNodeWithText("Turntable & rendering").performScrollTo()
-        compose.onNodeWithText("512").performClick().assertIsSelected()
+        compose.onNodeWithText("512").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("studio.defaults.save").performClick()
         compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).mesh.texture == 512 }
         compose.onNodeWithTag("studio.editor.3d-studio").assertDoesNotExist()

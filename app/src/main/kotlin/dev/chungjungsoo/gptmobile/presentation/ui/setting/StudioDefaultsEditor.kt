@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,22 +15,27 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -45,12 +52,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -59,12 +72,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.chungjungsoo.gptmobile.presentation.common.AdvancedOptions
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.designsystem.AppShapes
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.faceChoices
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.FreeImageSettings
-import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChoices
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChoiceGrid
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
-import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSettings
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioModelOptions
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioQualitySlider
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.studioStyles
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.title
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
@@ -72,11 +88,11 @@ import dev.chungjungsoo.gptmobile.studio.StudioManager
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
-import dev.chungjungsoo.gptmobile.studio.StudioQuality
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshManager
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
+import java.text.NumberFormat
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -204,208 +220,259 @@ internal fun StudioDefaultsEditor(
         }
     }
 
-    val accent = kind.accent()
     val colors = MaterialTheme.colorScheme
-    val onAccent = if (accent.luminance() > .45f) Color.Black else Color.White
+    val warning = problem ?: if (saveError) "Could not save defaults. Try again." else null
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        MaterialTheme(colorScheme = colors.copy(primary = accent, onPrimary = onAccent)) {
-            Surface(Modifier.fillMaxSize().testTag("studio.editor.${kind.entry.key}"), color = colors.surface) {
-                Column(Modifier.fillMaxSize().imePadding()) {
-                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = ::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                        Column(Modifier.weight(1f)) {
-                            Text(kind.entry.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            StudioHint("Default settings")
-                        }
-                        IconButton(onClick = { draft = saved.edited(kind, StudioDefaults()) }, enabled = !saving) {
-                            Icon(Icons.Rounded.Restore, "Restore suggested defaults")
-                        }
+        Surface(Modifier.fillMaxSize().testTag("studio.editor.${kind.entry.key}"), color = colors.surface) {
+            Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val page = Modifier.widthIn(max = 680.dp).fillMaxWidth()
+                Row(page.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = ::close, enabled = !saving) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = colors.primary)
                     }
-                    Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Text(kind.entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = {
+                        draft = saved.edited(kind, StudioDefaults())
+                        saveError = false
+                    }, enabled = !saving) {
+                        Icon(Icons.Rounded.Restore, "Restore suggested defaults", tint = colors.primary)
+                    }
+                }
+                Column(
+                    page.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    StudioPanel(
+                        title = if (image) "Renderer" else "Engine",
+                        icon = kind.icon,
+                        modifier = Modifier.animateContentSize(animationSpec = tween(180))
                     ) {
-                        Row(
-                            Modifier.fillMaxWidth().background(
-                                Brush.horizontalGradient(listOf(accent.copy(alpha = .20f), accent.copy(alpha = .05f))),
-                                RoundedCornerShape(18.dp)
-                            ).padding(15.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text("Always use these settings", color = accent, fontWeight = FontWeight.Bold)
-                                Text("Every new ${if (image) "image" else "model"} starts here, in any chat.", style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Icon(kind.icon, null, Modifier.size(48.dp), tint = accent)
+                        if (image) {
+                            ImageConnection(draft.image, models, model) { draft = draft.copy(image = it) }
+                        } else {
+                            MeshConnection(draft, tripoEnabled, engines, engine) { draft = it }
                         }
-                        StudioHeading(if (image) "Renderer" else "Engine")
-                        StudioGroup {
-                            if (image) {
-                                FreeImageSettings { refresh++ }
-                                val options = listOf("Auto · Gateway or device") + StudioRoute.entries.map { it.title }
-                                StudioSelect("Connection", draft.image.route?.title ?: options.first(), options) { idx ->
-                                    val next = StudioRoute.entries.getOrNull(idx - 1)
-                                    if (draft.image.route != next) draft = draft.copy(image = draft.image.changeModel(next))
+                        if (route != null && !blocked) {
+                            OutlinedButton(
+                                onClick = { refresh++ },
+                                enabled = !checking && !saving,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                shape = AppShapes.input
+                            ) {
+                                if (checking) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
                                 }
-                                StudioHint(
-                                    when (draft.image.route) {
-                                        null -> "Use a paired Gateway or this device. Never switch to cloud automatically."
-                                        StudioRoute.DEVICE -> "Install the on-device image engine and import a compatible model."
-                                        StudioRoute.FREE -> "Add a provider above and refresh. Only enabled profiles appear."
-                                        StudioRoute.HORDE -> "Public community workers can see your request."
-                                        else -> "Select a compatible model from an enabled profile. Review every cloud job before sending."
-                                    }
+                                Text(
+                                    when {
+                                        checking -> "Checking…"
+                                        image -> "Check profiles and models"
+                                        else -> "Check connection"
+                                    },
+                                    modifier = Modifier.padding(start = 8.dp)
                                 )
-                                if (models.isNotEmpty()) {
-                                    val plans = listOf("Recommended") + models.map { it.label }
-                                    val label = if (draft.image.key == null) plans.first() else model?.label ?: "Select a model"
-                                    StudioSelect("Profile and model", label, plans) {
-                                        val next = models.getOrNull(it - 1)?.key
-                                        if (draft.image.key != next) draft = draft.copy(image = draft.image.changeModel(draft.image.route, next))
-                                    }
-                                    if (draft.image.key == null && model != null) StudioHint("Currently recommended · ${model.label}")
-                                }
-                            } else {
-                                val routes = listOf("GATEWAY", "OPENROUTER") + if (tripoEnabled || blocked) listOf("TRIPO") else emptyList()
-                                StudioSelect("Connection", meshRouteLabel(draft.meshRoute), routes.map(::meshRouteLabel)) {
-                                    if (draft.meshRoute != routes[it]) {
-                                        draft = draft.copy(meshRoute = routes[it], meshProfileUid = null, mesh = draft.mesh.copy(seed = draft.mesh.seed.coerceAtLeast(0)))
-                                    }
-                                }
-                                StudioHint(
-                                    when (draft.meshRoute) {
-                                        "TRIPO" -> "H3.5 Standard · Text or 1–4 ordered views. A configured key and paid review are required."
-                                        "OPENROUTER" -> "HY 3D 3.6 · Text or supported views."
-                                        else -> "TRELLIS.2 INT8 · One reference image."
-                                    }
-                                )
-                                if (engines.isNotEmpty() && route != "TRIPO") {
-                                    val plans = listOf("Choose before sending") + engines.map { it.name }
-                                    val label = if (draft.meshProfileUid == null) plans.first() else engine?.name ?: "Select a profile"
-                                    StudioSelect("Saved profile", label, plans) {
-                                        draft = draft.copy(meshProfileUid = engines.getOrNull(it - 1)?.uid)
-                                    }
-                                }
                             }
-                            if (route != null && !blocked) {
-                                TextButton(onClick = { refresh++ }, enabled = !checking) {
-                                    Text(
-                                        if (checking) {
-                                            "Checking…"
-                                        } else if (image) {
-                                            "Check profiles and models"
-                                        } else {
-                                            "Check connection"
-                                        }
-                                    )
-                                }
-                                if (models.isEmpty() && engines.isEmpty() && !checking && !missing && !blocked) {
-                                    val pinned = if (image) draft.image.key != null else draft.meshProfileUid != null
-                                    StudioHint(if (pinned) "Saved selection retained. Check the connection to change it." else "Check to pin a specific profile. Otherwise review the available selection before sending.")
-                                }
+                            if (models.isEmpty() && engines.isEmpty() && !checking && !missing) {
+                                val pinned = if (image) draft.image.key != null else draft.meshProfileUid != null
+                                if (pinned) StudioNote("Your saved selection is kept. Check the connection to change it.")
                             }
                         }
                         if (image) {
-                            ImageDefaults(draft.image, model) { draft = draft.copy(image = it) }
-                        } else {
-                            MeshDefaults(draft.mesh, draft.meshRoute, engine) { draft = draft.copy(mesh = it) }
-                        }
-                        StudioHint("Defaults never include reference files, masks, access keys or permission to spend credits.")
-                    }
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val warning = problem ?: if (saveError) "Could not save defaults. Try again." else null
-                        if (warning != null) Text(warning, color = colors.error, style = MaterialTheme.typography.bodySmall)
-                        Button(
-                            onClick = ::save,
-                            enabled = !saving && !checking && problem == null,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("studio.defaults.save"),
-                            shape = RoundedCornerShape(17.dp)
-                        ) {
-                            Icon(Icons.Rounded.Check, null, Modifier.padding(end = 8.dp))
-                            Text("Save defaults", fontWeight = FontWeight.Bold)
+                            FreeImageSettings {
+                                if (draft.image.route == StudioRoute.FREE || draft.image.route == StudioRoute.HORDE) refresh++
+                            }
                         }
                     }
+                    if (image) {
+                        ImageDefaults(draft.image, model) { draft = draft.copy(image = it) }
+                    } else {
+                        MeshDefaults(draft.mesh, draft.meshRoute, engine) { draft = draft.copy(mesh = it) }
+                    }
+                    StudioNote("These defaults apply to new ${if (image) "images" else "models"} in any chat. Files, masks, keys and spending approvals stay separate.")
                 }
-                if (confirming) {
-                    AlertDialog(
-                        onDismissRequest = { confirming = false },
-                        title = { Text("Save changes?") },
-                        text = { Text("Your new defaults have not been saved.") },
-                        dismissButton = { TextButton(onClick = onDismiss) { Text("Discard") } },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                confirming = false
-                                save()
-                            }, enabled = !checking && problem == null) { Text("Save") }
-                        }
-                    )
+                HorizontalDivider(color = colors.outlineVariant)
+                Column(page.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (warning != null) {
+                        Text(
+                            warning,
+                            modifier = Modifier.heightIn(max = 88.dp).verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite },
+                            color = colors.error,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Button(
+                        onClick = ::save,
+                        enabled = !saving && !checking && problem == null,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("studio.defaults.save"),
+                        shape = AppShapes.input
+                    ) {
+                        Icon(Icons.Rounded.Check, null, Modifier.padding(end = 8.dp))
+                        Text(if (saving) "Saving…" else "Save defaults", style = MaterialTheme.typography.titleMedium)
+                    }
                 }
+            }
+            if (confirming) {
+                AlertDialog(
+                    onDismissRequest = { confirming = false },
+                    title = { Text("Save changes?") },
+                    text = { Text("Your new defaults have not been saved.") },
+                    dismissButton = { TextButton(onClick = onDismiss) { Text("Discard") } },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirming = false
+                            save()
+                        }, enabled = !checking && problem == null) { Text("Save") }
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StudioGroup(content: @Composable () -> Unit) {
+private fun StudioPanel(title: String, icon: ImageVector, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(19.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.outlineVariant)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    Surface(Modifier.fillMaxWidth(), shape = AppShapes.panel, color = colors.surfaceContainerLow) {
+        Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(icon, null, Modifier.size(24.dp), tint = colors.primary)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            content()
+        }
     }
 }
 
 @Composable
-private fun StudioSelect(label: String, selection: String, options: List<String>, onSelect: (Int) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+private fun StudioNote(message: String) {
+    Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun StudioSelect(
+    label: String,
+    selection: String,
+    options: List<String>,
+    selectedIndex: Int = options.indexOf(selection),
+    onSelect: (Int) -> Unit
+) {
+    var expanded by remember(label, options) { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = tween(160), label = "Studio selector")
+    val colors = MaterialTheme.colorScheme
     Box {
-        Surface(
-            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true },
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(AppShapes.input)
+                .background(colors.surfaceContainerHigh)
+                .clickable(role = Role.Button) { expanded = true }
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(selection, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Icon(Icons.Rounded.ExpandMore, label)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                Text(selection, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
             }
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.rotate(rotation), tint = colors.onSurfaceVariant)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEachIndexed { index, value ->
-                DropdownMenuItem(text = { Text(value) }, onClick = {
-                    expanded = false
-                    onSelect(index)
-                })
+                DropdownMenuItem(
+                    text = { Text(value, color = if (index == selectedIndex) colors.primary else colors.onSurface) },
+                    onClick = {
+                        expanded = false
+                        onSelect(index)
+                    },
+                    modifier = Modifier.semantics { selected = index == selectedIndex },
+                    trailingIcon = if (index == selectedIndex) {
+                        { Icon(Icons.Rounded.Check, null, tint = colors.primary) }
+                    } else {
+                        null
+                    }
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun ImageConnection(form: StudioForm, models: List<StudioModel>, model: StudioModel?, onChange: (StudioForm) -> Unit) {
+    val options = listOf("Auto · Gateway or device") + StudioRoute.entries.map { it.title }
+    StudioSelect("Connection", form.route?.title ?: options.first(), options) { index ->
+        val next = StudioRoute.entries.getOrNull(index - 1)
+        if (form.route != next) onChange(form.changeModel(next))
+    }
+    StudioNote(
+        when (form.route) {
+            null -> "Use your paired Gateway or this device. Cloud providers are never selected automatically."
+            StudioRoute.DEVICE -> "Install the on-device engine and import a compatible model."
+            StudioRoute.FREE -> "Add a free provider below, then check for models. Only enabled profiles appear."
+            StudioRoute.HORDE -> "Public community workers can see your request."
+            StudioRoute.GATEWAY -> "Check your paired Gateway for available models."
+            else -> "Choose an enabled profile. Review every cloud job before sending."
+        }
+    )
+    if (models.isNotEmpty()) {
+        val plans = listOf("Recommended") + models.map { it.label }
+        val index = if (form.key == null) 0 else model?.let { models.indexOf(it) + 1 } ?: -1
+        StudioSelect("Profile and model", plans.getOrNull(index) ?: "Select a model", plans, index) {
+            val next = models.getOrNull(it - 1)?.key
+            if (form.key != next) onChange(form.changeModel(form.route, next))
+        }
+        if (form.key == null && model != null) StudioNote("Recommended model · ${model.label}")
+    }
+}
+
+@Composable
+private fun MeshConnection(
+    draft: StudioDefaults,
+    tripoEnabled: Boolean,
+    engines: List<MeshEngine>,
+    engine: MeshEngine?,
+    onChange: (StudioDefaults) -> Unit
+) {
+    val routes = listOf("GATEWAY", "OPENROUTER") + if (tripoEnabled || draft.meshRoute == "TRIPO") listOf("TRIPO") else emptyList()
+    StudioSelect("Connection", meshRouteLabel(draft.meshRoute), routes.map(::meshRouteLabel)) {
+        if (draft.meshRoute != routes[it]) {
+            onChange(draft.copy(meshRoute = routes[it], meshProfileUid = null, mesh = draft.mesh.copy(seed = draft.mesh.seed.coerceAtLeast(0))))
+        }
+    }
+    StudioNote(
+        when (draft.meshRoute) {
+            "TRIPO" -> "H3.5 Standard accepts text or 1–4 ordered views. Requires a key and review of paid usage."
+            "OPENROUTER" -> "HY 3D 3.6 accepts text or supported views."
+            else -> "TRELLIS.2 INT8 uses one reference image."
+        }
+    )
+    if (engines.isNotEmpty() && draft.meshRoute != "TRIPO") {
+        val plans = listOf("Choose before sending") + engines.map { it.name }
+        val index = if (draft.meshProfileUid == null) 0 else engine?.let { engines.indexOf(it) + 1 } ?: -1
+        StudioSelect("Saved profile", plans.getOrNull(index) ?: "Select a profile", plans, index) {
+            onChange(draft.copy(meshProfileUid = engines.getOrNull(it - 1)?.uid))
         }
     }
 }
 
 @Composable
 private fun ImageDefaults(form: StudioForm, model: StudioModel?, onChange: (StudioForm) -> Unit) {
-    StudioHeading("Image output")
-    StudioGroup {
+    StudioPanel("Image output", Icons.Rounded.Tune) {
         val styles = listOf("Original") + studioStyles
-        val qualities = StudioQuality.entries.map { it.name.lowercase().replaceFirstChar { c -> c.titlecase() } }
-        if (model == null || model.qualities.size <= 1 && !model.supportsSteps && model.resolutions.size <= 1) {
-            StudioSelect("Quality", qualities[form.quality.ordinal], qualities) { onChange(form.copy(quality = StudioQuality.entries[it])) }
+        StudioQualitySlider(form, onChange)
+        StudioNote("Quality only affects image generation.")
+        StudioSelect("Style", form.style.ifBlank { "Original" }, styles) {
+            onChange(form.copy(style = if (it == 0) "" else styles[it]))
         }
-        StudioHint("Independent of chat intelligence.")
         if (model != null) {
-            StudioSettings(form, model, onChange)
+            StudioModelOptions(form, model, editingDefaults = true, onChange = onChange)
         } else if (!form.custom && form.route !in setOf(StudioRoute.DEVICE, StudioRoute.HORDE)) {
             Text("Aspect ratio", style = MaterialTheme.typography.titleSmall)
             val ratios = listOf("Auto", "1:1", "4:5", "3:2", "16:9", "9:16") + listOfNotNull(form.ratio.takeIf { it.isNotBlank() })
-            StudioChoices(ratios.distinct(), form.ratio.ifBlank { "Auto" }) {
+            StudioChoiceGrid(ratios.distinct(), form.ratio.ifBlank { "Auto" }) {
                 onChange(form.copy(ratio = if (it == "Auto") "" else it))
             }
-        }
-        StudioSelect("Style", form.style.ifBlank { "Original" }, styles) { onChange(form.copy(style = if (it == 0) "" else styles[it])) }
-        if (model == null && !form.custom && form.route !in setOf(StudioRoute.DEVICE, StudioRoute.HORDE)) {
             val resolutions = when (form.route) {
                 StudioRoute.GEMINI -> listOf("1K", "2K", "4K")
                 StudioRoute.OPENROUTER -> listOf("512", "1K", "2K", "4K")
@@ -427,27 +494,28 @@ private fun ImageDefaults(form: StudioForm, model: StudioModel?, onChange: (Stud
             }
             if (form.route != StudioRoute.GEMINI) {
                 Text("Images per request", style = MaterialTheme.typography.titleSmall)
-                StudioChoices(listOf("1", "2", "3", "4"), form.count.toString()) { onChange(form.copy(count = it.toInt())) }
+                StudioChoiceGrid(listOf("1", "2", "3", "4"), form.count.toString()) { onChange(form.copy(count = it.toInt())) }
             }
-            StudioHint("Check model limits before sending. Unsupported settings need review.")
         }
-        if (model == null) StudioHint("Select a model to see supported advanced settings.")
+        if (model == null && form.route != null) StudioNote("Select a model to see its limits and advanced settings.")
     }
 }
 
 @Composable
 private fun MeshDefaults(options: MeshOptions, route: String, engine: MeshEngine?, onChange: (MeshOptions) -> Unit) {
     val gateway = route == "GATEWAY"
-    StudioHeading("Model output")
-    StudioGroup {
+    StudioPanel("Model output", Icons.Rounded.Tune) {
         val targets = engine?.faceChoices(options.faces) ?: listOf(10000, 20000, 50000, 100000)
         if (targets.isNotEmpty()) {
-            StudioSelect("Target faces", options.faces.toString(), targets.map { it.toString() }) { onChange(options.copy(faces = targets[it])) }
+            val numbers = remember(LocalConfiguration.current) { NumberFormat.getIntegerInstance() }
+            StudioSelect("Target faces", numbers.format(options.faces), targets.map { numbers.format(it) }) {
+                onChange(options.copy(faces = targets[it]))
+            }
         }
-        StudioHint("GLB model · Confirm limits with the selected engine.")
+        StudioNote("Export as GLB. Check the engine for supported face counts.")
         if (gateway) {
             Text("Texture size (px)", style = MaterialTheme.typography.titleSmall)
-            StudioChoices(listOf("512", "1024", "2048"), options.texture.toString()) { onChange(options.copy(texture = it.toInt())) }
+            StudioChoiceGrid(listOf("512", "1024", "2048"), options.texture.toString()) { onChange(options.copy(texture = it.toInt())) }
             var seed by rememberSaveable { mutableStateOf(options.seed.toString()) }
             LaunchedEffect(options.seed) { if (options.seed >= 0 && seed.toIntOrNull() != options.seed) seed = options.seed.toString() }
             OutlinedTextField(
@@ -462,7 +530,7 @@ private fun MeshDefaults(options: MeshOptions, route: String, engine: MeshEngine
                 label = { Text("Seed") },
                 isError = options.seed < 0,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("studio.mesh.seed")
             )
         } else if (engine?.pbr != false) {
             Row(
@@ -471,26 +539,22 @@ private fun MeshDefaults(options: MeshOptions, route: String, engine: MeshEngine
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("PBR materials", style = MaterialTheme.typography.titleSmall)
-                    StudioHint("Use when supported by this engine")
+                    StudioNote("Use when supported by this engine")
                 }
                 Switch(options.pbr, null)
             }
         }
-    }
-    if (gateway) {
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        StudioGroup {
-            TextButton(onClick = { expanded = !expanded }) {
-                Text("Turntable & rendering", Modifier.weight(1f))
-                Icon(Icons.Rounded.ExpandMore, null)
-            }
-            if (expanded) {
-                Text("Render device", style = MaterialTheme.typography.titleSmall)
-                StudioChoices(listOf("AUTO", "GPU", "CPU"), options.device.uppercase()) { onChange(options.copy(device = it.lowercase())) }
-                Text("Samples", style = MaterialTheme.typography.titleSmall)
-                StudioChoices(listOf("4", "16", "32"), options.samples.toString()) { onChange(options.copy(samples = it.toInt())) }
-                Text("Frames in PNG sequence", style = MaterialTheme.typography.titleSmall)
-                StudioChoices(listOf("8", "16", "24", "48"), options.frames.toString()) { onChange(options.copy(frames = it.toInt())) }
+        if (gateway) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AdvancedOptions("Turntable & rendering") {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Render device", style = MaterialTheme.typography.titleSmall)
+                    StudioChoiceGrid(listOf("AUTO", "GPU", "CPU"), options.device.uppercase()) { onChange(options.copy(device = it.lowercase())) }
+                    Text("Samples", style = MaterialTheme.typography.titleSmall)
+                    StudioChoiceGrid(listOf("4", "16", "32"), options.samples.toString()) { onChange(options.copy(samples = it.toInt())) }
+                    Text("Frames in PNG sequence", style = MaterialTheme.typography.titleSmall)
+                    StudioChoiceGrid(listOf("8", "16", "24", "48"), options.frames.toString()) { onChange(options.copy(frames = it.toInt())) }
+                }
             }
         }
     }

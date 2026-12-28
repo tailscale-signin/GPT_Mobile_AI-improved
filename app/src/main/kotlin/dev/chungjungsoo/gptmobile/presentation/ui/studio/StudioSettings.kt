@@ -1,7 +1,10 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.studio
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +19,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -34,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.presentation.common.AdvancedOptions
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioQuality
@@ -60,42 +65,78 @@ internal fun StudioChoices(labels: List<String>, active: String, enabled: Boolea
     }
 }
 
+/** The defaults page has one vertical scroll. Keep every option visible at large font scales. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun StudioChoiceGrid(labels: List<String>, active: String, onSelect: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.distinct().forEach { label ->
+            val selected = active == label
+            FilterChip(
+                selected = selected,
+                onClick = { onSelect(label) },
+                label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = colors.primaryContainer,
+                    selectedLabelColor = colors.onPrimaryContainer
+                )
+            )
+        }
+    }
+}
+
+@Composable
+internal fun StudioQualitySlider(form: StudioForm, onChange: (StudioForm) -> Unit) {
+    val quality = form.quality.name.lowercase().replaceFirstChar { it.uppercase() }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Quality", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(quality, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        }
+        Slider(
+            value = form.quality.ordinal.toFloat(),
+            onValueChange = { onChange(form.copy(quality = StudioQuality.entries[it.roundToInt()])) },
+            modifier = Modifier.semantics {
+                contentDescription = "Render quality"
+                stateDescription = quality
+            },
+            valueRange = 0f..StudioQuality.entries.lastIndex.toFloat(),
+            steps = StudioQuality.entries.size - 2
+        )
+        Row {
+            Text("Instant", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            Text("Ultra", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
 @Composable
 internal fun StudioSettings(form: StudioForm, model: StudioModel, onChange: (StudioForm) -> Unit) {
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    val title = MaterialTheme.typography.titleSmall
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (model.cloud || model.qualities.size > 1 || model.supportsSteps || model.resolutions.size > 1) {
-            val quality = form.quality.name.lowercase().replaceFirstChar { it.uppercase() }
-            Row(Modifier.fillMaxWidth()) {
-                Text("Quality", Modifier.weight(1f), style = title)
-                Text(quality, color = MaterialTheme.colorScheme.primary, style = title)
-            }
-            Slider(
-                value = form.quality.ordinal.toFloat(),
-                onValueChange = { onChange(form.copy(quality = StudioQuality.entries[it.roundToInt()])) },
-                modifier = Modifier.semantics {
-                    contentDescription = "Render quality"
-                    stateDescription = quality
-                },
-                valueRange = 0f..StudioQuality.entries.lastIndex.toFloat(),
-                steps = StudioQuality.entries.size - 2
-            )
-            Row {
-                Text("Instant", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                Text("Ultra", style = MaterialTheme.typography.labelMedium)
-            }
+            StudioQualitySlider(form, onChange)
         }
+        StudioModelOptions(form, model, editingDefaults = false, onChange = onChange)
+    }
+}
+
+@Composable
+internal fun StudioModelOptions(form: StudioForm, model: StudioModel, editingDefaults: Boolean, onChange: (StudioForm) -> Unit) {
+    val title = MaterialTheme.typography.titleSmall
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (editingDefaults) 10.dp else 6.dp)) {
         if (!form.custom || !model.supportsSize) {
             if (model.ratios.size > 1) {
                 Text("Aspect ratio", style = title)
-                StudioChoices(listOf("Auto") + model.ratios, form.ratio.ifBlank { "Auto" }) { ratio ->
+                ModelChoices(editingDefaults, listOf("Auto") + model.ratios, form.ratio.ifBlank { "Auto" }) { ratio ->
                     onChange(form.copy(ratio = ratio.takeIf { it in model.ratios }.orEmpty()))
                 }
             }
             if (model.resolutions.size > 1) {
                 Text("Resolution", style = title)
-                StudioChoices(listOf("Auto") + model.resolutions, form.resolution.ifBlank { "Auto" }) { resolution ->
+                ModelChoices(editingDefaults, listOf("Auto") + model.resolutions, form.resolution.ifBlank { "Auto" }) { resolution ->
                     onChange(form.copy(resolution = resolution.takeIf { it in model.resolutions }.orEmpty()))
                 }
             }
@@ -106,33 +147,55 @@ internal fun StudioSettings(form: StudioForm, model: StudioModel, onChange: (Stu
                 Switch(form.custom, { onChange(form.copy(custom = it)) }, modifier = Modifier.semantics { contentDescription = "Custom size" })
             }
             if (form.custom) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NumberField("Width in px", form.width, Modifier.weight(1f)) { onChange(form.copy(width = it.take(4))) }
-                    NumberField("Height in px", form.height, Modifier.weight(1f)) { onChange(form.copy(height = it.take(4))) }
+                if (editingDefaults) {
+                    NumberField("Width in px", form.width) { onChange(form.copy(width = it.take(4))) }
+                    NumberField("Height in px", form.height) { onChange(form.copy(height = it.take(4))) }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NumberField("Width in px", form.width, Modifier.weight(1f)) { onChange(form.copy(width = it.take(4))) }
+                        NumberField("Height in px", form.height, Modifier.weight(1f)) { onChange(form.copy(height = it.take(4))) }
+                    }
                 }
             }
         }
         if (model.maxCount > 1) {
             Text("Images", style = title)
-            StudioChoices((1..minOf(model.maxCount, 4)).map { it.toString() }, form.count.toString()) {
+            ModelChoices(editingDefaults, (1..minOf(model.maxCount, 4)).map { it.toString() }, form.count.toString()) {
                 onChange(form.copy(count = it.toInt()))
             }
         }
         if (model.supportsNegative || model.supportsSteps || model.supportsSeed || model.supportsGuidance) {
-            TextButton(onClick = { advanced = !advanced }) {
-                Text("Advanced settings")
-                Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-            }
-            if (advanced) {
-                if (model.supportsNegative) {
-                    OutlinedTextField(form.negative, { onChange(form.copy(negative = it.take(2000))) }, Modifier.fillMaxWidth(), label = { Text("Negative prompt") }, maxLines = 3)
+            if (editingDefaults) {
+                AdvancedOptions("Advanced settings") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StudioAdvancedFields(form, model, onChange)
+                    }
                 }
-                if (model.supportsSeed) NumberField("Seed", form.seed) { onChange(form.copy(seed = it)) }
-                if (model.supportsSteps) NumberField("Steps (1–50)", form.steps) { onChange(form.copy(steps = it.take(2))) }
-                if (model.supportsGuidance) NumberField("Guidance (1–15)", form.guidance, decimal = true) { onChange(form.copy(guidance = it)) }
+            } else {
+                var advanced by rememberSaveable { mutableStateOf(false) }
+                TextButton(onClick = { advanced = !advanced }) {
+                    Text("Advanced settings")
+                    Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                }
+                if (advanced) StudioAdvancedFields(form, model, onChange)
             }
         }
     }
+}
+
+@Composable
+private fun ModelChoices(wrap: Boolean, labels: List<String>, active: String, onSelect: (String) -> Unit) {
+    if (wrap) StudioChoiceGrid(labels, active, onSelect) else StudioChoices(labels, active, onSelect = onSelect)
+}
+
+@Composable
+private fun StudioAdvancedFields(form: StudioForm, model: StudioModel, onChange: (StudioForm) -> Unit) {
+    if (model.supportsNegative) {
+        OutlinedTextField(form.negative, { onChange(form.copy(negative = it.take(2000))) }, Modifier.fillMaxWidth(), label = { Text("Negative prompt") }, maxLines = 3)
+    }
+    if (model.supportsSeed) NumberField("Seed", form.seed) { onChange(form.copy(seed = it)) }
+    if (model.supportsSteps) NumberField("Steps (1–50)", form.steps) { onChange(form.copy(steps = it.take(2))) }
+    if (model.supportsGuidance) NumberField("Guidance (1–15)", form.guidance, decimal = true) { onChange(form.copy(guidance = it)) }
 }
 
 @Composable

@@ -49,7 +49,7 @@ internal data class BatchSubmissionFailure(val notice: String, val unconfirmedRe
 
 internal fun batchSubmissionFailure(error: Exception, dispatched: Int): BatchSubmissionFailure = when {
     dispatched == 0 && error is PrivateBatchCapacityExceeded ->
-        BatchSubmissionFailure("This would exceed the $MAX_BATCH_JOBS-job limit for Private Batch. Export results you need, then delete finished private jobs in Runs. Unsent prompts are still in Create.", 0)
+        BatchSubmissionFailure("This would exceed the $MAX_BATCH_JOBS-job limit for Private Batch. Export results you need, then delete finished private jobs in Jobs. Unsent prompts are still in Create.", 0)
     dispatched == 0 && (error is UnverifiedServiceTransport || error is PrivacyAuthorityUnavailable) ->
         BatchSubmissionFailure("Privacy protection stopped this job before sending. Your remaining prompts are still in Create.", 0)
     dispatched == 0 ->

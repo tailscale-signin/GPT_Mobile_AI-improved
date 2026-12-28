@@ -230,6 +230,25 @@ class PrivateBatchTest {
         assertTrue(store.previousJobs("connection", "rotated").isEmpty())
     }
 
+    @Test fun privateResearchReceiptsKeepDistinctSourcesAfterRestartAndRemoteExpiry() = runBlocking {
+        val references = mapOf("row-1" to "First paper", "row-3" to "Second paper")
+        val plan = BatchRunPlan(review.copy(jobs = 2), "repeat\n\nrepeat", rowSources = references)
+        val workspace = BatchWorkspace(vault)
+        val first = plan.receipt("private-first", 1, "repeat").copy(created = 1L)
+        val second = plan.receipt("private-second", 2, "repeat").copy(created = 1L)
+        workspace.record(revision, first)
+        workspace.record(revision, second)
+        workspace.record(revision, second.copy(jobId = "remote", privateBatch = false))
+        val reopened = BatchWorkspace(vault)
+        val parts = reopened.parts(revision)
+        assertEquals(setOf(first.jobId, second.jobId), parts.keys)
+        assertEquals(mapOf("row-1" to "First paper"), parts.getValue(first.jobId).sources)
+        assertEquals(mapOf("row-3" to "Second paper"), parts.getValue(second.jobId).sources)
+        assertEquals("row-3", parts.getValue(second.jobId).rows["row-1"])
+        reopened.forget(revision, first.jobId)
+        assertEquals(setOf(second.jobId), reopened.parts(revision).keys)
+    }
+
     @Test fun previousKeyMultipartRecoveryKeepsOriginalRowsAndStatusOrFallsBackTogether() = runBlocking {
         val text = "one\ntwo\n\nfour\nfive"
         val parts = batchParts(text, 2)
@@ -742,7 +761,7 @@ class PrivateBatchTest {
         val restored = PrivateBatchStore(vault)
         val notice = restored.jobs(revision).single()
         assertTrue(notice.backgroundBlocked)
-        assertTrue(batchNotificationText(notice).contains("resume"))
+        assertTrue(batchNotificationText(notice).contains("Open Jobs to resume"))
         assertFalse(batchNotificationText(notice).contains("first"))
         assertEquals(paused, restored.execute(job.id, beforeDispatch = { error("Paused") }) { error("Sent while paused") })
         assertNotNull(restored.resumeJob(revision, job.id))

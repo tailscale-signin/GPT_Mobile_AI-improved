@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.github
 
+import dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -144,6 +145,20 @@ internal object GitHubAcceptanceWork {
         )
     }
 
+    data class RecoveryPlan(val criteria: List<JsonObject>, val selected: JsonObject?, val linkedReceipts: Set<String>)
+
+    /** Keep the active criterion and its prerequisites available even when the prompt is compacted. */
+    fun recoveryPlan(report: JsonObject?): RecoveryPlan {
+        val rows = outstanding(report)
+        val decision = GitHubNextActionPolicy.activeDecision(report)
+        val selected = decision?.takeIf { it.text("action") in setOf("ACQUIRE", "REUSE_EVIDENCE") }
+            ?.let { GitHubNextActionPolicy.selectedCriterion(rows, it) }
+            ?.takeUnless { deferred(it) || proofDeferred(it) }
+            ?: return RecoveryPlan(rows, null, emptySet())
+        val ordered = listOf(selected) + rows.filterNot { it === selected }
+        return RecoveryPlan(ordered, selected, replayReceiptIds(report))
+    }
+
     /** Rehydrate proof for actionable criteria and their prerequisites, including already-passed prerequisites. */
     fun replayReceiptIds(report: JsonObject?): Set<String> {
         if (report == null || inventoryMalformed(report)) return emptySet()
@@ -223,13 +238,14 @@ internal object GitHubAcceptanceWork {
     fun rejectedLinkedEvidence(row: JsonObject): Boolean =
         invalidated(row) || row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
 
-    /** Only a specific missing CI observation can disambiguate this legacy generic blocker. */
-    private fun missingCiObservation(row: JsonObject): Boolean =
-        row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
+    /** A generic blocker can name a missing observation only for a known read-only producer. */
+    private fun missingReadObservation(row: JsonObject): Boolean =
+        !invalidated(row) &&
+            row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
             row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
             row["eligible_receipt_count"] == JsonPrimitive(0) &&
             row.text("blocker_code") in setOf("", "REQUIRED_OPERATION_BLOCKED") &&
-            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") == "VALIDATION_JOBS" &&
+            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") in setOf("VALIDATION_JOBS", "SOURCE_OBSERVATION", "DEFECT_ANALYSIS") &&
             row["proof_obligations"].let { it == null || it is JsonArray && it.isEmpty() }
 
     /** A parent with an unresolved child decision cannot select a read on the child's behalf. */
@@ -239,7 +255,7 @@ internal object GitHubAcceptanceWork {
     fun recoverableProofGap(row: JsonObject): Boolean =
         !deferred(row) &&
             !proofDeferred(row) &&
-            (row.text("blocker_code").isBlank() || missingCiObservation(row)) &&
+            (row.text("blocker_code").isBlank() || missingReadObservation(row)) &&
             row.text("acceptance_mismatch") in setOf(
                 "NO_MATCHING_CLAIMS",
                 "UNSUPPORTED_CLAIMS",
@@ -343,7 +359,7 @@ internal object GitHubAcceptanceWork {
         if (reuseLinkedEvidence(row)) {
             return Step("Check retained observations against this criterion and link eligible claims and receipts. Acquire only the missing proof.")
         }
-        if (missingCiObservation(row)) {
+        if (missingReadObservation(row) && pendingProducer(row) == "VALIDATION_JOBS") {
             return Step("Read the missing CI observation at the accepted revision and latest workflow attempt. Link only eligible evidence; do not rerun jobs to create proof.", listOf("github_ci"))
         }
         val contract = row["criterion_contract"] as? JsonObject

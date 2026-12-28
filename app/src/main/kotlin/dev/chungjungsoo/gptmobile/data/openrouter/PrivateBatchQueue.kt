@@ -236,7 +236,7 @@ class PrivateBatchWorker @AssistedInject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // The encrypted status and Resume action remain visible in Runs.
+            // The encrypted status and Resume action remain visible in Jobs.
         }
     }
 

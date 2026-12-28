@@ -227,7 +227,7 @@ class BatchCompletionWorker @AssistedInject constructor(
 }
 
 internal fun batchNotificationText(status: BatchMeta): String = when {
-    status.backgroundBlocked -> "Android paused Private Batch. Open Runs to resume."
+    status.backgroundBlocked -> "Android paused Private Batch. Open Jobs to resume."
     status.privateBatch && status.uncertainRequests > 0 -> "Check OpenRouter usage before retrying interrupted prompts."
     else -> "Open Batch Mode to review your jobs."
 }

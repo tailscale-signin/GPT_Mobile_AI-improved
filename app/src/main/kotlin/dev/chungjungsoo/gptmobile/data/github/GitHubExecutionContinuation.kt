@@ -27,7 +27,8 @@ internal object GitHubExecutionContinuation {
     }
 
     fun prompt(task: String, current: String, receipts: Map<String, JsonObject>, verdict: JsonObject?, corrective: Boolean = true, readOnlyRefresh: Boolean = false, budget: GitHubContinuationBudget? = null, additionalInstruction: String = ""): String {
-        val remaining = GitHubAcceptanceWork.outstanding(verdict)
+        val plan = GitHubAcceptanceWork.recoveryPlan(verdict)
+        val remaining = plan.criteria
         val reservedProof = GitHubNextActionPolicy.verificationOnly(verdict)
         val stale = staleReceiptIds(verdict)
         val targetedRefresh = readOnlyRefresh && !reservedProof && stale.isNotEmpty()
@@ -36,7 +37,7 @@ internal object GitHubExecutionContinuation {
             !readOnlyRefresh || targetedRefresh || reservedProof -> null
             decision == null -> remaining.firstOrNull(GitHubAcceptanceWork::readOnlyGap)
             decision["action"] in setOf(JsonPrimitive("ACQUIRE"), JsonPrimitive("REUSE_EVIDENCE")) ->
-                GitHubNextActionPolicy.selectedCriterion(remaining, decision)?.takeIf(GitHubAcceptanceWork::readOnlyGap)
+                plan.selected?.takeIf(GitHubAcceptanceWork::readOnlyGap)
             else -> null
         }
         val readOnlyProof = if (readOnlyTarget == null) {
@@ -49,6 +50,7 @@ internal object GitHubExecutionContinuation {
         } else {
             "For this requested implementation, retained target source should lead to the next authorized branch or patch operation once its prerequisites are met. Name a specific missing prerequisite before restarting discovery. Source capture, staged patches, committed mutations and verified acceptance are separate milestones. "
         }
+        val linked = if (targetedRefresh) stale.toSet() else plan.linkedReceipts
         val ledger = buildJsonObject {
             put("retained_receipt_count", receipts.size)
             put("included_receipt_count", minOf(receipts.size, 64))
@@ -60,7 +62,7 @@ internal object GitHubExecutionContinuation {
             put(
                 "receipts",
                 JsonArray(
-                    receipts.entries.toList().takeLast(64).map { (id, receipt) ->
+                    receiptWindow(receipts, linked).map { (id, receipt) ->
                         buildJsonObject {
                             put("id", id)
                             for (key in listOf("tool", "success", "dispatched", "disposition", "error_code", "source_head_sha")) {
@@ -97,8 +99,8 @@ internal object GitHubExecutionContinuation {
             put("remaining_requirement_count", remaining.size)
             if (!readOnlyRefresh || reservedProof) {
                 // The bounded projection must include the chosen proof even if it is late in the ledger.
-                val selected = GitHubNextActionPolicy.selectedCriterion(remaining, decision)
-                val ordered = if (selected == null) remaining else listOf(selected) + remaining.filterNot { it === selected }
+                val selected = plan.selected ?: GitHubNextActionPolicy.selectedCriterion(remaining, decision)
+                val ordered = if (selected == null || selected === remaining.firstOrNull()) remaining else listOf(selected) + remaining.filterNot { it === selected }
                 put("acceptance_work", GitHubAcceptanceWork.projection(ordered, task))
                 if (decision != null) {
                     put("next_action_decision", decision)
@@ -212,7 +214,9 @@ internal object GitHubExecutionContinuation {
         }
         ledger["next_ci_selector_read"]?.let { include("Next CI read", it) }
         for (row in ((ledger["unverified_acceptance"] as JsonObject)["criteria"] as JsonArray)) include("Unverified criterion", row)
-        val rows = (ledger["receipts"] as JsonArray).asReversed()
+        val rows = (ledger["receipts"] as JsonArray).asReversed().sortedByDescending { row ->
+            ((row as JsonObject).getValue("id") as JsonPrimitive).content in linked
+        }
         // Prioritize a distinct operation before more pages of the same tool.
         // Each selected record retains its own receipt ID, cursor and revision.
         val first = rows.distinctBy { row ->
@@ -222,6 +226,16 @@ internal object GitHubExecutionContinuation {
         for (row in first) include("Receipt", row)
         for (row in rows) if (row !in first) include("Receipt", row)
         return compact.toString()
+    }
+
+    /** Reserve space for older linked observations while preserving the newest execution history. */
+    private fun receiptWindow(receipts: Map<String, JsonObject>, linked: Set<String>): List<Map.Entry<String, JsonObject>> {
+        val entries = receipts.entries.toList()
+        if (entries.size <= 64 || linked.isEmpty()) return entries.takeLast(64)
+        val priority = entries.filter { it.key in linked }.takeLast(32).mapTo(hashSetOf()) { it.key }
+        val recent = entries.filterNot { it.key in priority }.takeLast(64 - priority.size)
+        val included = recent.mapTo(priority) { it.key }
+        return entries.filter { it.key in included }
     }
 
     /** Collapse only byte-identical requests. Never truncate or normalize a changed instruction. */
@@ -1052,8 +1066,9 @@ internal object GitHubExecutionContinuation {
         val stop = report["stop_reason"] as? JsonObject
         val detail = (stop?.get("detail") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
         val failures = receipts.values.filter { it["success"] == JsonPrimitive(false) }.takeLast(8)
-        val outstanding = GitHubAcceptanceWork.outstanding(report)
-        val missing = outstanding.firstOrNull { row ->
+        val plan = GitHubAcceptanceWork.recoveryPlan(report)
+        val outstanding = plan.criteria
+        val missing = plan.selected?.takeIf(GitHubAcceptanceWork::readOnlyGap) ?: outstanding.firstOrNull { row ->
             !GitHubAcceptanceWork.deferred(row) && GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
         } ?: outstanding.firstOrNull(GitHubAcceptanceWork::readOnlyGap) ?: outstanding.firstOrNull { row ->
             row["blocker_code"] == JsonPrimitive("MATCHING_EVIDENCE_MISSING") || row["state"] == JsonPrimitive("NOT_TESTED")

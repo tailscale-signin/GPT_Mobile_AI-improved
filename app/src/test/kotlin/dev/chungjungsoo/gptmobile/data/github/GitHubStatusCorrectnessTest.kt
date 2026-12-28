@@ -771,6 +771,43 @@ class GitHubStatusCorrectnessTest {
         assertEquals(JsonPrimitive(false), requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health)).second["completion_verified"])
     }
 
+    @Test fun healthKeepsCurrentFailingCheckNamesAheadOfTheStatusRowLimit() {
+        val rows = base((4296..4300).map(::pull))
+        val request = buildJsonObject {
+            put("action", "context")
+            put("pull_number", 4296)
+            put("include_health", true)
+            put("expected_head_sha", head)
+            put("expected_base_sha", other)
+        }
+        fun observation(name: String, wrapped: Boolean): JsonObject {
+            val result = buildJsonObject {
+                put(
+                    "merge_health",
+                    buildJsonObject {
+                        put("headSha", head)
+                        put("baseSha", other)
+                        put("review", "REVIEW_REQUIRED")
+                        put("state", "DRAFT")
+                        put("failingChecks", JsonArray(listOf(JsonPrimitive(name), JsonPrimitive("lint"), JsonPrimitive(7))))
+                    }
+                )
+            }
+            return receipt("github_pr", request, if (wrapped) buildJsonObject { put("data", result) } else result)
+        }
+        for (wrapped in listOf(true, false)) {
+            val records = linkedMapOf("superseded" to observation("obsolete", wrapped), "current" to observation("preflight", wrapped)) + rows
+            val (text, report) = requireNotNull(GitHubEvidencePolicy.status(records, now, 0, health))
+            assertTrue(text, text.contains("4296 · Failed or blocked check | preflight |"))
+            assertTrue(text, text.contains("4296 · Failed or blocked check | lint |"))
+            assertFalse(text.contains("obsolete"))
+            assertFalse(text.contains("Failed or blocked check | 7 |"))
+            assertEquals(JsonPrimitive(20), report["displayed_status_claims"])
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertFalse(requireNotNull(GitHubEvidencePolicy.status(records, now, 0, "status")).first.contains("preflight"))
+        }
+    }
+
     @Test fun aSupersededApprovalCannotBeCitedOrDisplayedAsTheCurrentDecision() {
         val rows = base(listOf(pull(881)))
         fun review(revision: String, decision: String) = receipt(

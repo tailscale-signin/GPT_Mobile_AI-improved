@@ -23,6 +23,20 @@ internal object GitHubReviewSourceHints {
         fun score(revision: String, path: String): Int = locations(revision, path).maxOfOrNull { it.score } ?: 0
     }
 
+    // CI logs can omit the leading dollar sign when a shell variable is rendered.
+    // Match a complete root segment so checked-in paths like src/RUNNER_TEMP remain eligible.
+    fun runnerTempPath(path: String): Boolean {
+        val normalized = path.trim().replace('\\', '/').removePrefix("./")
+        if ('/' !in normalized) return false
+        return when (normalized.substringBefore('/')) {
+            "RUNNER_TEMP", "\$RUNNER_TEMP", "\${RUNNER_TEMP}", "%RUNNER_TEMP%", "\$env:RUNNER_TEMP",
+            "\${{ runner.temp }}", "\${{runner.temp}}" -> true
+            else -> normalized.startsWith("/home/runner/work/_temp/") ||
+                normalized.startsWith("/Users/runner/work/_temp/") ||
+                normalized.startsWith("D:/a/_temp/", ignoreCase = true)
+        }
+    }
+
     /**
      * Literal locations in an already authorized CI observation are direct read
      * candidates even when the phone index has no source. The caller supplies and
@@ -44,6 +58,7 @@ internal object GitHubReviewSourceHints {
             if (ciObservation && bare && path.startsWith("artifacts/")) return
             if (locations.size >= 16 ||
                 path.length > 1024 ||
+                runnerTempPath(path) ||
                 path.startsWith('/') ||
                 '\\' in path ||
                 path.any(Char::isISOControl) ||

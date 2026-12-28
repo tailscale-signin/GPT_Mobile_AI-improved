@@ -92,7 +92,7 @@ internal class GitHubIssueQueue(
         source?.let { put("target", JsonObject(it.filterKeys { key -> key in setOf("repository", "branch", "head_sha", "pull_number") })) }
     }
 
-    /** Accept only exact, negative statements on the independently established read-only path. */
+    /** Keep the read-only outcome authoritative and place any draft diagnosis in its own quoted section. */
     fun stopped(draft: String): String {
         val supported = draft.take(800).replace("**", "").split(Regex("(?<=[.!?])\\s+"))
             .map(String::trim).filter { it.lowercase().replace('’', '\'') in negative }.distinct().take(2)
@@ -100,7 +100,9 @@ internal class GitHubIssueQueue(
         val next = next()?.let { id ->
             if (id in read) "Inspect the pinned source for #$id next." else "Read the full report for #$id next."
         }.orEmpty()
-        return "$note\n\n**Incomplete** · ${read.size}/${ids.size} issue reports on file. $next".trimEnd()
+        val status = "$note\n\n**Incomplete** · ${read.size}/${ids.size} issue reports on file. $next".trimEnd()
+        val findings = GitHubAnswerPresentation.unverifiedDraft("", draft, negative)
+        return if (findings.isBlank()) status else "$status\n\n$findings"
     }
 
     companion object {

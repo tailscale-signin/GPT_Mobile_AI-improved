@@ -77,6 +77,62 @@ class GitHubFocusedSourceReadTest {
     private fun next(records: Map<String, JsonObject>, report: JsonObject = verdict(), available: List<AgentToolDefinition> = tools, revision: String = head, calls: Int = 20, millis: Long = 1000) =
         GitHubExecutionContinuation.nextFocusedSourceRead(report, records, available, revision, calls, millis)
 
+    private fun hit(): JsonObject {
+        val args = json("""{"owner":"owner","repo":"repo","query":"Parser","commit_sha":"$head"}""")
+        val page = json("""{"commit_sha":"$head","items":[{"path":"src/Parser.kt","sha":"${"c".repeat(40)}","matches":[{"line":125}]}]}""")
+        val recipe = requireNotNull(GitHubSearchSourceRead.recipe("github_read__selected", args, page))
+        val data = JsonObject(page + ("source_read_call" to recipe))
+        return JsonObject(receipt("github_search__selected", args, data) + ("receipt_id" to JsonPrimitive("match")))
+    }
+
+    @Test fun anIssuedHitAdvancesToSourceBeforeAnotherPageWithoutRepeatingARead() {
+        val records = linkedMapOf("empty" to search().first, "match" to hit())
+        val read = requireNotNull(next(records))
+        assertEquals("github_read__selected", read.name)
+        assertEquals(JsonPrimitive(head), read.arguments["commit_sha"])
+        assertEquals(json("""{"path":"src/Parser.kt","start_line":125,"max_lines":32}"""), (read.arguments["ranges"] as JsonArray).single())
+        records["read"] = receipt(read.name, read.arguments, json("""{"commit_sha":"$head","items":[]}"""), read.callId)
+        assertEquals("github_search__selected", requireNotNull(next(records)).name)
+    }
+
+    @Test fun aSearchHitRequiresTheOriginalReceiptCurrentReaderAndExactRevision() {
+        val row = hit()
+        val records = mapOf("match" to row)
+        assertNotNull(next(records))
+        assertNull(next(records, revision = "d".repeat(40)))
+        assertNull(next(records, available = tools.filterNot { it.name.startsWith("github_read") }))
+        assertNull(next(records, report = verdict(listOf("github_issue"))))
+        assertNull(next(records, calls = 1))
+        assertNull(next(records, millis = 0))
+        for ((key, value) in mapOf(
+            "trusted" to JsonPrimitive(false),
+            "binding" to JsonPrimitive("other"),
+            "repository_role" to JsonPrimitive("READ_SOURCE"),
+            "repository" to JsonPrimitive("other/project"),
+            "source_result_sha256" to JsonPrimitive("0".repeat(64)),
+            "receipt_id" to JsonPrimitive("wrong")
+        )) {
+            assertNull(key, next(mapOf("match" to JsonObject(row + (key to value)))))
+        }
+    }
+
+    @Test fun localRunnerPathRefusalMayOnlyAdvanceToAnIndependentRead() {
+        val refused = json("""{"tool":"github_read__selected","binding":"task","repository":"owner/repo","trusted":true,"success":false,"dispatched":false,"remote_mutation":false,"error_code":"GITHUB_RUNNER_TEMP_PATH","arguments":{"ranges":[{"path":"RUNNER_TEMP/inputs.json"}]}}""")
+        val records = linkedMapOf("match" to hit(), "refused" to refused)
+        val read = requireNotNull(next(records))
+        assertEquals(JsonPrimitive("src/Parser.kt"), ((read.arguments["ranges"] as JsonArray).single() as JsonObject)["path"])
+        assertFalse(GitHubExecutionContinuation.canResume(verdict(), records, 20, 1000))
+        assertNull(next(mapOf("refused" to refused)))
+        for ((key, value) in mapOf(
+            "trusted" to JsonPrimitive(false),
+            "dispatched" to JsonPrimitive(true),
+            "remote_mutation" to JsonPrimitive(true),
+            "error_code" to JsonPrimitive("AUTH_REQUIRED")
+        )) {
+            assertNull(key, next(records + ("refused" to JsonObject(refused + (key to value)))))
+        }
+    }
+
     @Test fun inventoryCompletionConsumesTheExactPendingZeroHitFrontierWithoutClaimingAbsence() {
         val (search, recipe) = search()
         val inventory = receipt("github_issue__selected", json("""{"action":"list"}"""), json("""{"items":[],"complete":true}"""))

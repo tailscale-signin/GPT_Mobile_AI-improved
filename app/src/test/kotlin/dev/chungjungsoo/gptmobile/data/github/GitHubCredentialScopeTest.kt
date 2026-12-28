@@ -26,6 +26,23 @@ class GitHubCredentialScopeTest {
         GitHubCredentialScope.requireWritable("another.invalid", token)
     }
 
+    @Test fun chatObservesNewDenialsOnceAndRechecksTheSelectedSignIn() {
+        val host = "notice-${java.util.UUID.randomUUID()}.invalid"
+        val credential = "synthetic-test"
+        val start = GitHubCredentialScope.changes.value
+        GitHubCredentialScope.observe(host, credential, "read:user")
+        assertEquals(start, GitHubCredentialScope.changes.value)
+        GitHubCredentialScope.observe(host, credential, "repo, admin:org, delete_repo")
+        assertEquals(start + 1, GitHubCredentialScope.changes.value)
+        GitHubCredentialScope.observe(host, credential, "delete_repo")
+        assertEquals(start + 1, GitHubCredentialScope.changes.value)
+        assertEquals(GitHubCredentialScope.Risk.EXCESSIVE, GitHubCredentialScope.risk(host, credential.toByteArray()))
+        GitHubCredentialScope.connectionChanged()
+        assertEquals(start + 2, GitHubCredentialScope.changes.value)
+        assertEquals(GitHubCredentialScope.Risk.UNCONFIRMED, GitHubCredentialScope.risk(host, "replacement".toByteArray()))
+        assertThrows(IllegalStateException::class.java) { GitHubCredentialScope.requireWritable(host, credential) }
+    }
+
     @Test fun classicTokensNeedConfirmationAndOtherFormatsNeverConferAGrant() {
         assertEquals(GitHubCredentialScope.Risk.CLASSIC, GitHubCredentialScope.risk("example.invalid", "ghp_example".toByteArray()))
         assertEquals(GitHubCredentialScope.Risk.UNCONFIRMED, GitHubCredentialScope.risk("example.invalid", "github_pat_example".toByteArray()))

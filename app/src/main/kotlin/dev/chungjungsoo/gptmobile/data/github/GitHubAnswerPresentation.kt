@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.GitHubAssistantPresentation
+import dev.chungjungsoo.gptmobile.data.diagnostics.redactChatDebugData
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -143,6 +145,53 @@ internal object GitHubAnswerPresentation {
             if (remaining.size > selected.size) append("\n${remaining.size - selected.size} additional ${if (answerCoverage) "answer items" else "criteria"} remain in the saved ledger.\n")
             append("\nOpen Activity → Details for the full acceptance ledger and recovery controls.")
         }
+    }
+
+    private const val DRAFT_LIMIT = 32_768
+    private val internalMarkup = Regex("""(?i)</?(?:think(?:ing)?|reasoning|analysis|progress_update|tool_?(?:call|result)s?|function_call|system|assistant)\b|<\|(?:im_start|im_end|channel|start|end)\|>""")
+    private val outcomeClaim = Regex("""(?i)\b(?:(?:i|we)(?:['’]ve| have)?\s+(?:successfully\s+)?(?:merged|pushed|committed|published|closed|fixed|implemented|deployed|tested|ran|wrote|updated)|(?:issues?|pull requests?|PRs?|tests?|checks?|builds?|work|changes?|fixes?|tasks?|everything)\b[^.!?\n]{0,40}\b(?:done|completed|passed|succeeded|fixed|closed|merged|pushed|published|green))\b""")
+    private val link = Regex("""!?\[[^\]\n]{0,256}]\([^\s)]*\)|(?:https?://|www\.)\S+""", RegexOption.IGNORE_CASE)
+    private val credentialAssignment = Regex(
+        """(?i)\b(?:authorization|proxy-authorization|password|passwd|secret|(?:access|refresh|session|auth|id)[_-]?token|token|api[_-]?key|client[_-]?secret|cookie|set-cookie)\b["']?\s*[:=]"""
+    )
+    private val sentenceBreak = Regex("""(?<=[.!?])\s+""")
+
+    /** Never surface a draft that could contain data from a revoked or foreign read. */
+    fun canShowDraft(receipts: Collection<JsonObject>): Boolean =
+        receipts.any { it["success"] == JsonPrimitive(true) } &&
+            receipts.all { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) }
+
+    /** Only finished answer prose is eligible. It is never fed back into claim extraction or acceptance. */
+    fun unverifiedDraft(task: String, draft: String, excluded: Set<String> = emptySet()): String {
+        val bounded = draft.take(DRAFT_LIMIT).dropLastWhile { it.isHighSurrogate() }
+        val text = GitHubAssistantPresentation.candidate(bounded, task).trim()
+        if (text.isBlank() || internalMarkup.containsMatchIn(text) || text.startsWith('{') || text.startsWith("[{")) return ""
+        // Force free-text redaction even if the first paragraph happens to look like embedded JSON.
+        val clean = (redactChatDebugData(JsonPrimitive("Draft\n$text")) as JsonPrimitive).content.substringAfter('\n')
+        val paragraphs = clean.lineSequence().filterNot { credentialAssignment.containsMatchIn(it) }.map { line ->
+            val plain = line.replace(link, "").replace("**", "").trim()
+            plain.split(sentenceBreak).filterNot { sentence ->
+                sentence.lowercase().replace('’', '\'') in excluded || outcomeClaim.containsMatchIn(sentence) ||
+                    runtimeClaim(sentence) && !repositoryRuntimeDiscussion(sentence)
+            }.joinToString(" ")
+        }.joinToString("\n").trim()
+        if (paragraphs.none(Char::isLetter) || paragraphs.length < 24 && paragraphs.none { it in ".!?" }) return ""
+        val quoted = paragraphs.replace(Regex("""[\p{Cntrl}&&[^\n]]|[\u202A-\u202E\u2066-\u2069]"""), " ")
+            .replace('<', '‹').replace('>', '›').replace('[', '(').replace(']', ')')
+            .replace("```", "'''").replace("~~~", "---")
+            .lineSequence().joinToString("\n") { "> $it" }
+        val limit = if (draft.length > DRAFT_LIMIT) "\n\n*Draft shortened for display.*" else ""
+        return "## Unverified AI draft\n\n$quoted$limit"
+    }
+
+    /** Compose only after verification and structured-output selection, keeping receipts distinct. */
+    fun render(task: String, draft: String, observations: String): String {
+        val section = unverifiedDraft(task, draft)
+        if (section.isEmpty() || draft.length <= DRAFT_LIMIT && draft.trim() in observations) return observations
+        val heading = observations.substringBefore('\n').takeIf { it.startsWith("# ") }
+        val body = if (heading == null) "## Recorded observations\n\n$observations" else observations.substringAfter('\n', "").trimStart()
+        val composed = heading?.let { "$it\n\n" }.orEmpty() + section + "\n\n" + body
+        return if (composed.length <= 1_000_000) composed else observations
     }
 
     fun render(task: String, facts: List<String>, notes: List<String>, excerpts: List<String>, questions: List<String>): String = buildString {

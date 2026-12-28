@@ -330,6 +330,30 @@ class GitHubReviewBaselineTest {
         assertEquals("github_decide", GitHubReviewComparison.plan(preset, tools + chooser, mapOf("status" to context(), "commit" to root))?.nextCall?.name)
     }
 
+    @Test fun reviewPresetRetainsTheObservedFirstParentInTheModelPrompt() {
+        val preset = GitHubWorkflowPreset.selected("review_branch").prompt()
+        val commit = receipt("github_context", json("""{"action":"commit","ref":"$head"}"""), json("""{"commit_sha":"$head","parents":[{"sha":"$base"},{"sha":"${"d".repeat(40)}"}]}"""))
+        val observed = mapOf("status" to context(), "commit" to commit)
+        val plan = requireNotNull(GitHubReviewComparison.plan(preset, tools, observed))
+        val note = (plan.checkpoint.getValue("scope_note") as JsonPrimitive).content
+        assertTrue(note.contains("base_sha=$base (observed first parent)"))
+        assertTrue(note.contains("head_sha=$head"))
+        assertEquals(JsonPrimitive(false), plan.checkpoint["user_input_required"])
+        assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
+        assertTrue(GitHubReviewComparison.CORE_INSTRUCTION.contains(GitHubReviewComparison.PRESET_PARENT))
+        assertTrue(GitHubExecutionContinuation.prompt(preset, "Continue", observed, null).contains(note))
+        assertEquals("", GitHubReviewComparison.presetScope(review, observed))
+        assertEquals("", GitHubReviewComparison.presetScope("$preset\nBaseline: release/stable", observed))
+        assertEquals("", GitHubReviewComparison.presetScope(preset, observed - "commit"))
+        for (invalid in listOf(
+            JsonObject(commit + ("trusted" to JsonPrimitive(false))),
+            JsonObject(commit + ("tool" to JsonPrimitive("github_context__other"))),
+            JsonObject(commit + ("result" to json("""{"commit_sha":"$head","parents":[]}""")))
+        )) {
+            assertEquals("", GitHubReviewComparison.presetScope(preset, observed + ("commit" to invalid)))
+        }
+    }
+
     @Test fun completeShippedReviewPresetNeverTreatsHeadBaseProseAsARef() {
         val preset = GitHubWorkflowPreset.selected("review_branch").prompt()
         assertTrue(preset.contains("head/base revisions"))

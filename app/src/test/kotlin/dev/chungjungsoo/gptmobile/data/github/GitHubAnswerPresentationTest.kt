@@ -87,6 +87,43 @@ class GitHubAnswerPresentationTest {
         assertEquals("Repository review", GitHubAnswerPresentation.title("Review the pull request"))
     }
 
+    @Test fun completedDiagnosisPrecedesTheTableWithoutBecomingEvidence() {
+        val task = "Explain this code"
+        val fact = "| Workflow result | failure | 2026-12-27 |"
+        val observed = GitHubAnswerPresentation.render(task, listOf(fact), emptyList(), emptyList(), emptyList())
+        val cause = "The archive may have changed since this version was pinned."
+        val repair = "Compare the published archive with the pinned release."
+        val draft = "$cause\n\n$repair\nAuthorization: Bearer ghp_12345678901234567890\n{\"password\":\"sensitive-value\"}\ntoken=local-value\n[click](https://example.org)"
+        val answer = GitHubAnswerPresentation.render(task, draft, observed)
+        assertTrue(answer.startsWith("# Investigation findings\n\n## Unverified AI draft"))
+        assertTrue(answer.contains("> $cause"))
+        assertTrue(answer.contains("> $repair"))
+        assertTrue(answer.contains(fact))
+        assertTrue(answer.indexOf(repair) < answer.indexOf(fact))
+        assertFalse(answer.contains("ghp_"))
+        assertFalse(answer.contains("example.org"))
+        assertFalse(answer.contains("sensitive-value"))
+        assertFalse(answer.contains("local-value"))
+        assertFalse(answer.contains("click"))
+        assertEquals(observed, GitHubAnswerPresentation.render(task, "<think>Hidden scratchpad contents.</think>", observed))
+        assertEquals(observed, GitHubAnswerPresentation.render(task, "<progress_update>Inspecting the logs</progress_update>", observed))
+        assertEquals(observed, GitHubAnswerPresentation.render(task, "All tests passed. I pushed the changes.", observed))
+    }
+
+    @Test fun unverifiedDraftRequiresUsableReceiptsAndHasABoundedPreview() {
+        val receipt = receipt()
+        assertFalse(GitHubAnswerPresentation.canShowDraft(emptyList()))
+        assertTrue(GitHubAnswerPresentation.canShowDraft(listOf(receipt)))
+        for (field in listOf("trusted", "verification_eligible")) {
+            val revoked = JsonObject(receipt + (field to JsonPrimitive(false)))
+            assertFalse(GitHubAnswerPresentation.canShowDraft(listOf(receipt, revoked)))
+        }
+        val body = "The evidence is incomplete. ".repeat(2000)
+        val section = GitHubAnswerPresentation.unverifiedDraft("", body)
+        assertTrue(section.contains("Draft shortened for display"))
+        assertTrue(section.length < body.length)
+    }
+
     @Test fun retainsVerifiedPathWhenItIsTheOnlyFinding() {
         val fact = "| Source.kt · Path | Source.kt | unknown |"
         val answer = GitHubAnswerPresentation.render("Explain the issue", listOf(fact), emptyList(), emptyList(), emptyList())

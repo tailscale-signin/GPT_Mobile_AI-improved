@@ -528,6 +528,39 @@ class ToolEventRecorderTest {
         }
     }
 
+    @Test fun runnerTempPrecheckKeepsTheFailureLocalWithoutHidingMissingRepositoryEvidence() = runBlocking {
+        val logs = mutableListOf<Triple<String, String?, Map<String, Any?>>>()
+        val args = Json.parseToJsonElement("""{"owner":"owner","repo":"repo","ranges":[{"path":"RUNNER_TEMP/job/inputs.json","start_line":1,"end_line":20}]}""").jsonObject
+        val backend = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("github", "Backend", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): AgentToolResult = error("No dispatch expected")
+        }
+        val read = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool("github_read", backend, "test", "github_read__selected")
+        mockkObject(AppLogRecorder)
+        try {
+            every { AppLogRecorder.record("Tool", any(), any(), any(), any(), any(), any()) } answers {
+                if (arg<String>(1).startsWith("Finished")) logs += Triple(arg(2), arg(3), arg(5))
+                Unit
+            }
+            val event = recorder.startTool("ci", 0, "runner", "github_read", read.definition.name, args, startedAt = 10)
+            val rejected = read.execute(event.callId, args)
+            val saved = requireNotNull(recorder.finishTool(event.eventId, rejected, 20))
+            assertEquals(ToolEventStatus.FAILED, saved.status)
+            assertEquals("GITHUB_RUNNER_TEMP_PATH", rejected.errorCode)
+            assertEquals("I", logs.single().first)
+            assertEquals(null, logs.single().second)
+            assertTrue(logs.single().third.isEmpty())
+
+            val other = recorder.startTool("ci", 1, "source", "github_read", read.definition.name, buildJsonObject { put("evidence_id", "missing") }, startedAt = 30)
+            val missing = AgentToolResult(other.callId, ToolResultContent.Text("Source unavailable"), true, errorCode = "EVIDENCE_UNAVAILABLE", dispatched = false)
+            recorder.finishTool(other.eventId, missing, 40)
+            assertEquals("E", logs.last().first)
+            assertEquals("EVIDENCE_UNAVAILABLE", logs.last().second)
+        } finally {
+            unmockkObject(AppLogRecorder)
+        }
+    }
+
     @Test fun reportInitializerFailurePreservesTheFailedToolReceipt() = runBlocking {
         val event = recorder.startTool("run", 0, "call", "github_context", "github_context", buildJsonObject { put("action", "checks") }, startedAt = 10)
         val result = AgentToolResult(event.callId, ToolResultContent.Text("Read rejected"), isError = true, errorCode = "HTTP_ERROR")

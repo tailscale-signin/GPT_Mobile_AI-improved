@@ -24,8 +24,63 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
+import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
 import dev.chungjungsoo.gptmobile.presentation.common.AppGlassSurface
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.ToolConnectionsViewModel
+
+internal class GitHubAttachmentReminder(val draft: String, val sendWithoutFile: () -> Unit)
+
+private val attachedFile = Regex(
+    """\b(?:the\s+)?(?:attached|uploaded|enclosed)\s+(?:(?:diagnostic|debug|crash|app|error|log)\s+){0,2}(?:logs?|files?|bundles?|archives?|screenshots?|images?|zips?|patch(?:es)?|reports?|diagnostics?)\b|\b(?:i(?:'ve| have)?|we(?:'ve| have)?)\s+(?:attached|uploaded)\b|\b(?:this|the)\s+attachment\b""",
+    RegexOption.IGNORE_CASE
+)
+private val thisFile = Regex(
+    """\b(?:analy[sz]e|inspect|check|read|review|open|examine|debug|look at|go through|unpack)\s+(?:this|these)\s+(?:(?:diagnostic|debug|crash|app|error|log)\s+){0,2}(?:logs?|files?|bundles?|archives?|screenshots?|zips?|diagnostics?)\b""",
+    RegexOption.IGNORE_CASE
+)
+
+/** Only short references without inline evidence. A repository path or CI job is a valid input. */
+internal fun mentionsMissingGitHubAttachment(draft: String): Boolean {
+    if (draft.length > 600) return false
+    val text = draft.trim()
+    if ('\n' in text || '\r' in text || "://" in text || "~~~" in text || '`' in text) return false
+    if (Regex("""\b(?:in|from|on|to)\s+(?:the\s+)?(?:issue|pr|pull request|previous|earlier|commit|repository|repo)\b|#\d+""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return false
+    if (attachedFile.containsMatchIn(text)) return true
+    if (!thisFile.containsMatchIn(text)) return false
+    return !Regex("""[/\\:#=]|\b(?:ci|workflow|actions|job|run|commit|repository|repo|branch|pr|previous|earlier|above|below|pasted)\b|\w+\.\w+""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+}
+
+@Composable
+internal fun GitHubMissingAttachmentNotice(onKeep: () -> Unit, onSend: () -> Unit) {
+    AppGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("github_missing_attachment")) {
+        Column(Modifier.padding(12.dp)) {
+            Text("No file attached", style = MaterialTheme.typography.titleSmall)
+            Text("Attach the file or paste the relevant lines. Remove any secrets first.", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onKeep) { Text("Keep draft") }
+                TextButton(onClick = onSend) { Text("Send without file") }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GitHubWriteNotice(conversation: ChatViewModel, workspace: GitHubConversationContext, onManage: () -> Unit) {
+    val paused by remember(conversation, workspace.connectionUid) {
+        conversation.gitHubWritesPaused(workspace.connectionUid)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    if (!paused) return
+    AppGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("github_writes_paused")) {
+        Column(Modifier.padding(12.dp)) {
+            Text("GitHub writes paused · ${workspace.ref}", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "This sign-in has administrative or deletion permissions. Reading can continue. Use a fine-grained token for ${workspace.owner}/${workspace.repo} only, with read and write access to Contents, Issues and Pull requests. Replace the sign-in, then revoke the old token.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            TextButton(onClick = onManage) { Text("Manage connections") }
+        }
+    }
+}
 
 /** What a GitHub account would have changed about a read that ran without one. */
 internal enum class GitHubSignInReason { LIMIT, ACCOUNT }

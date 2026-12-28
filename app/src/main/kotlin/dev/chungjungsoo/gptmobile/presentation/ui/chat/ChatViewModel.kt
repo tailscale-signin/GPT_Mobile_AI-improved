@@ -56,6 +56,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace
 import dev.chungjungsoo.gptmobile.data.github.GatewayOwnedTurnPolicy
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
+import dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope
 import dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthConfiguration
 import dev.chungjungsoo.gptmobile.data.github.automaticChatAvailable
 import dev.chungjungsoo.gptmobile.data.github.automaticChatCandidate
@@ -1858,6 +1859,21 @@ class ChatViewModel @Inject constructor(
         }
         // A preference can refine the prompt, never stand in for a native GitHub design command.
         submitComposer(if (offer.voice) voiceReplyPolicy else null, fromSuggestion = choice != null)
+    }
+
+    /** A text-only override belongs to one unchanged draft, workspace, account and profile. */
+    internal fun missingGitHubAttachment(voice: Boolean): GitHubAttachmentReminder? {
+        if (_chatToolConfig.value.github == null || _selectedAttachments.value.isNotEmpty()) return null
+        val draft = question.text.toString()
+        if (!mentionsMissingGitHubAttachment(draft)) return null
+        val current = captureSendSelection()
+        return GitHubAttachmentReminder(draft) {
+            if (current()) {
+                requestComposerSend(voice)
+            } else {
+                _attachmentNotice.value = "Your draft or chat settings changed. Review and send again."
+            }
+        }
     }
 
     /** Typed sends (including the IME and accessibility actions) all enter here after permissions. */
@@ -6369,6 +6385,21 @@ class ChatViewModel @Inject constructor(
             it.copy(github = saved.copy(commitSha = context.commitSha, prepareIndex = saved.connectionUid in features.githubPrepareIndex))
         }
     }
+
+    internal fun gitHubWritesPaused(connectionUid: String) = GitHubCredentialScope.changes.map {
+        withContext(Dispatchers.IO) {
+            try {
+                val connection = toolConnectionRepository.getConnection(connectionUid)
+                connection?.type == ToolConnectionType.GITHUB &&
+                    toolConnectionRepository.gitHubWriteRisk(connection) == GitHubCredentialScope.Risk.EXCESSIVE
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // This is only a notice. Dispatch always performs its own authorization check.
+                false
+            }
+        }
+    }.distinctUntilChanged()
 
     /** Resolve the selected GitHub host's browser origin for repository links in GitHub chat. */
     suspend fun gitHubWebOrigin(connectionUid: String): String = withContext(Dispatchers.IO) {

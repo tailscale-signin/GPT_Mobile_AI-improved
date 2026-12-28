@@ -331,9 +331,6 @@ private fun ChatScreenContent(
     val startup = rememberChatStartupExperience(chatViewModel, onOpenBatch)
     val observations = rememberChatScreenObservations(chatViewModel)
     val voiceControls = dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls.current
-    fun submitQuestion() {
-        chatViewModel.requestComposerSend(voice = voiceControls != null)
-    }
     val debugMode by observations.research.debugMode
     val chatRoom by observations.conversation.chatRoom
     dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(chatRoom.id, chatRoom.privacyModeLocked)
@@ -685,6 +682,21 @@ private fun ChatScreenContent(
     if (showTopBar) androidx.activity.compose.BackHandler(onBack = onBackFromChat)
     var previousMessageCount by rememberSaveable { mutableIntStateOf(groupedMessages.userMessages.size) }
     var previousLastUserId by rememberSaveable { mutableStateOf(groupedMessages.userMessages.lastOrNull()?.id) }
+    var missingAttachment by remember(chatViewModel, chatRoom.id, githubDecisionScope, selectedAttachments) {
+        mutableStateOf<GitHubAttachmentReminder?>(null)
+    }
+    missingAttachment?.let { reminder ->
+        LaunchedEffect(reminder) {
+            snapshotFlow { chatViewModel.question.text.toString() }.first { it != reminder.draft }
+            if (missingAttachment === reminder) missingAttachment = null
+        }
+    }
+    fun submitQuestion() {
+        val voice = voiceControls != null
+        val reminder = chatViewModel.missingGitHubAttachment(voice)
+        missingAttachment = reminder
+        if (reminder == null) chatViewModel.requestComposerSend(voice)
+    }
     val submitWithPermissions = rememberChatQuestionSubmission(
         chatViewModel,
         observations.composer.needsLocalNetworkAccess,
@@ -1743,6 +1755,22 @@ private fun ChatScreenContent(
                                 .verticalScroll(rememberScrollState())
                                 .testTag("github_action_notifications")
                         ) {
+                            missingAttachment?.let { reminder ->
+                                GitHubMissingAttachmentNotice(
+                                    onKeep = { missingAttachment = null },
+                                    onSend = {
+                                        if (missingAttachment === reminder) {
+                                            missingAttachment = null
+                                            reminder.sendWithoutFile()
+                                        }
+                                    }
+                                )
+                            }
+                            chatToolConfig.github?.let { workspace ->
+                                key(workspace.connectionUid) {
+                                    GitHubWriteNotice(chatViewModel, workspace, onReviewEvidenceAccess)
+                                }
+                            }
                             GatewayMergeInteractions(chatRoom.id)
                             bottomInteractionContent?.invoke()
                             GitHubDecisionQueue(visibleGitHubDecisions, reopenChoice) { decision ->

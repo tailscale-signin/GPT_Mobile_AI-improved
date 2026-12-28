@@ -86,6 +86,9 @@ class ToolConnectionRepository internal constructor(
 
             else -> replaceCredential(protected, credential, previousSecretRef, gitHubHost)
         }
+        if (previous?.type == ToolConnectionType.GITHUB || protected.type == ToolConnectionType.GITHUB) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.connectionChanged()
+        }
         if (previous?.type == ToolConnectionType.GITHUB && protected.type != ToolConnectionType.GITHUB) secretVault.delete(dev.chungjungsoo.gptmobile.data.github.GitHubPublicAuthCoordinator.sessionReference(connection.connectionUid))
         if (previous != null && dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.recognizes(previous) && (previous.endpointUrl != protected.endpointUrl || previous.alias != protected.alias)) secretVault.delete(dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.reference(previous))
     }
@@ -95,6 +98,7 @@ class ToolConnectionRepository internal constructor(
         val previous = toolConnectionDao.getConnection(connectionUid)
         val secretRef = previous?.secretRef
         toolConnectionDao.deleteConnectionByUid(connectionUid)
+        if (previous?.type == ToolConnectionType.GITHUB) dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.connectionChanged()
         previous?.takeIf(dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant::recognizes)?.let { secretVault.delete(dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.reference(it)) }
         secretRef?.let { secretVault.delete(it) }
         val references = secretVault.references()

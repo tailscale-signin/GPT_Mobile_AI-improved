@@ -25,6 +25,24 @@ import org.robolectric.annotation.Config
 class GitHubSignInNoticeTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun missingAttachmentOffersEditingAndSeparateTextOnlyDelivery() {
+        var kept = 0
+        var sent = 0
+        compose.setContent {
+            MaterialTheme {
+                GitHubMissingAttachmentNotice(onKeep = { kept++ }, onSend = { sent++ })
+            }
+        }
+        compose.onNodeWithTag("github_missing_attachment").assertIsDisplayed()
+        compose.onNodeWithText("Keep draft").performClick()
+        compose.runOnIdle {
+            assertEquals(1, kept)
+            assertEquals(0, sent)
+        }
+        compose.onNodeWithText("Send without file").performClick()
+        compose.runOnIdle { assertEquals(1, sent) }
+    }
+
     private val limit = "GITHUB_PRIMARY_RATE_LIMITED · GitHub HTTP 403"
 
     private fun event(

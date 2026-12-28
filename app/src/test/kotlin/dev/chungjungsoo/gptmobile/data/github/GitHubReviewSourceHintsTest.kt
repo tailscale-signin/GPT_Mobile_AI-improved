@@ -174,6 +174,26 @@ class GitHubReviewSourceHintsTest {
         assertEquals(JsonPrimitive(false), work.checkpoint["inventory_complete"])
     }
 
+    @Test fun runnerTempLocationsAreNeverScheduledAsSourceButRepositoryFilesSurvive() {
+        val temporary = "RUNNER_TEMP/step/inputs.json"
+        val observed = buildJsonObject {
+            put("message", "read \$$temporary:23 and scripts/check.py:45")
+            put("path", temporary)
+            put("source_path", "\${RUNNER_TEMP}/step/inputs.json")
+            put("filename", "src/RUNNER_TEMP/inputs.json")
+            put("start_line", 18)
+        }
+        val paths = GitHubReviewSourceHints.exactSourceLocations(observed, ciObservation = true).map { it["path"] }
+        assertEquals(listOf(JsonPrimitive("src/RUNNER_TEMP/inputs.json"), JsonPrimitive("scripts/check.py")), paths)
+        assertTrue(GitHubReviewSourceHints.exactSourceLocations(buildJsonObject { put("text", "See $temporary") }).isEmpty())
+        for (root in listOf("RUNNER_TEMP", "\$RUNNER_TEMP", "\${RUNNER_TEMP}", "%RUNNER_TEMP%", "\$env:RUNNER_TEMP", "\${{ runner.temp }}", "/home/runner/work/_temp", "/Users/runner/work/_temp", "D:\\a\\_temp")) {
+            assertTrue(root, GitHubReviewSourceHints.runnerTempPath("$root/step/inputs.json"))
+        }
+        for (input in listOf("RUNNER_TEMPORARY/inputs.json", "tmp/inputs.json", "runner_temp/inputs.json", "src/RUNNER_TEMP/inputs.json", ".github/workflows/build.yml")) {
+            assertFalse(input, GitHubReviewSourceHints.runnerTempPath(input))
+        }
+    }
+
     @Test fun targetedCiLocationCannotBeReissuedFromItsOwnReadOrTransferredToAnotherRevision() {
         val observation = receipt("github_ci", json("""{"action":"logs"}"""), json("""{"head_sha":"$head","excerpt":"$path:1830 failed"}"""))
         fun targeted(rows: Map<String, JsonObject>) = GitHubReviewSourceQueue.targeted("Review the latest PR", rows, base, head, "owner/repo", "selected")

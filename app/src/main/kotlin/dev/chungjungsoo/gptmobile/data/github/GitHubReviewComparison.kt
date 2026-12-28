@@ -44,7 +44,7 @@ internal object GitHubReviewComparison {
 
     /** The preset compares the default branch with the state before its latest change, because it has no other base. */
     const val PRESET_PARENT = "PRESET_PARENT_OF_HEAD"
-    const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
+    const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default, honor $PRESET_PARENT when the preset selected the observed first parent. Ask only if unresolved. Never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
     const val DETAIL_INSTRUCTION = "Resolve every commit, tag or branch to an exact SHA. Never infer an empty diff by comparing a branch to itself. Start with short changed implementation and matching test ranges around affected symbols. Consult source coverage before subsequent reads. Keep guidance in a separate bounded request. Checks and branch inventories do not constitute a source review."
     const val INSTRUCTION = CORE_INSTRUCTION + " " + DETAIL_INSTRUCTION
     data class Plan(val checkpoint: JsonObject, val nextCall: ProviderEvent.ToolCall?, val nextCalls: List<ProviderEvent.ToolCall> = listOfNotNull(nextCall))
@@ -476,6 +476,14 @@ internal object GitHubReviewComparison {
         return if (sourceRead) null else "The exact comparison is retained, but no relevant changed-source read at the pinned base/head is recorded. Checks and inventories cannot verify a source review."
     }
 
+    /** Carry the native decision into synthesis even when earlier observations fall outside the replay window. */
+    fun presetScope(task: String, receipts: Map<String, JsonObject>): String {
+        if ("[github-workflow-preset:review_branch]" !in task) return ""
+        val state = plan(task, emptyList(), receipts, acquireSource = false, bindSourceOnly = true)?.checkpoint ?: return ""
+        if (state.text("comparison_policy") != PRESET_PARENT) return ""
+        return state.text("scope_note") + "\n"
+    }
+
     fun plan(task: String, tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, authorizedTools: List<AgentToolDefinition> = tools, acquireSource: Boolean = true, resumeTurn: String? = null, nowMillis: Long = System.currentTimeMillis(), sourceCallLimit: Int = GitHubReviewWave.MAX_CALLS, sourceRangesPerCall: Int = 4, bindSourceOnly: Boolean = false): Plan? {
         if (!matches(task) && !(bindSourceOnly && GitHubIssueIntent.latestIssueBranch(task))) return null
         // A conformance suite needs the PR identity, not a separate code review.
@@ -696,6 +704,9 @@ internal object GitHubReviewComparison {
                 put("state", code)
                 put("detail", detail)
                 put("comparison_policy", policy)
+                if (policy == PRESET_PARENT) {
+                    put("scope_note", "The default-branch review preset selected base_sha=$base (observed first parent) and head_sha=$head. Keep this pair and review the latest change. No baseline question is pending.")
+                }
                 put("comparison_scope", comparisonScope)
                 pullBaseSha?.let { put("pr_base_sha", it) }
                 if (comparisonScope in setOf("RUNNING_BUILD_DELTA", "RUNNING_BUILD_ACQUISITION")) {
@@ -1671,6 +1682,7 @@ internal object GitHubReviewComparison {
                 if (branch.isNotBlank() && default.isNotBlank() && branch == default) {
                     val observedHead = eligible.lastOrNull {
                         targetReceipt(it) &&
+                            it.text("tool").substringAfter("__", "") == targetConnection &&
                             operation(it) == "github_context" &&
                             args(it).text("action") == "commit" &&
                             data(it).text("commit_sha").equals(head, ignoreCase = true)
@@ -1694,6 +1706,7 @@ internal object GitHubReviewComparison {
                         if (parent != null) {
                             base = parent.lowercase(java.util.Locale.ROOT)
                             policy = PRESET_PARENT
+                            if (bindSourceOnly) return state("SOURCE_BOUND", "The preset selected the observed parent and head.")
                             return comparePinned()
                         }
                     }

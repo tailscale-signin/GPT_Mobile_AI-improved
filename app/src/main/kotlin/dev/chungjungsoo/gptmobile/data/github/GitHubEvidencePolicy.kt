@@ -899,15 +899,19 @@ internal object GitHubEvidencePolicy {
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
             val observedFacts = facts(receipt["result"] ?: JsonNull)
+            val failingChecks = (data?.get("merge_health") as? JsonObject)?.get("failingChecks") as? JsonArray
+            val failingCheckPath = if (data === root) "/merge_health/failingChecks/" else "/data/merge_health/failingChecks/"
             for ((pointer, value) in observedFacts) {
                 if (pointer in setOf("/state", "/data/state") && data?.containsKey("check_details") != true && data?.containsKey("checks") != true) continue
                 if (pointer in setOf("/state", "/data/state") && !inventory.complete && GitHubStatusEvidence.operation(receipt, "github_context", "checks")) continue
                 val pullRequestField = Regex("(?:/data)?/(?:pull_requests|open_pull_requests|items)/[0-9]+/(number|title|state|draft|(?:head|base)/(?:ref|sha))").matches(pointer)
                 if (pullRequestField && receipt.string("tool").githubOperationFamily() != "github_pr") continue
+                val failingCheck = failingChecks != null && pointer.startsWith(failingCheckPath) &&
+                    pointer.removePrefix(failingCheckPath).toIntOrNull() != null && value.isString && value.content.isNotBlank()
                 val healthField = GitHubStatusRequest.health(task) &&
                     (
                         GitHubStatusEvidence.operation(receipt, "github_pr", "context") &&
-                            Regex("(?:/data)?/merge_health/(?:state|review|headSha|baseSha|requiredChecks)").matches(pointer) ||
+                            (failingCheck || Regex("(?:/data)?/merge_health/(?:state|review|headSha|baseSha|requiredChecks)").matches(pointer)) ||
                             GitHubStatusEvidence.operation(receipt, "github_ci", "runs") &&
                             Regex("(?:/data)?/workflow_runs/[0-4]/(?:name|conclusion|head_branch|head_sha|created_at)").matches(pointer) ||
                             GitHubStatusEvidence.operation(receipt, "github_context", "branch") &&
@@ -938,7 +942,12 @@ internal object GitHubEvidencePolicy {
         val requirements = GitHubStatusEvidence.requirements(task, acceptedCriteria, coverage, scopedReceipts)
         val displayedClaims = claims.values.sortedBy { claim ->
             val receipt = scopedReceipts[claim.string("receipt_id")]
-            if (receipt != null && GitHubStatusEvidence.operation(receipt, "github_context", "status")) 0 else 1
+            // Keep the check that blocks a PR visible even when the ordinary status fields fill the table.
+            when {
+                "/merge_health/failingChecks/" in claim.string("pointer") -> 0
+                receipt != null && GitHubStatusEvidence.operation(receipt, "github_context", "status") -> 1
+                else -> 2
+            }
         }.take(20)
         // Empty but valid operation pages can establish independent coverage without
         // yielding scalar claims. Keep the generic claim renderer's nonempty contract
@@ -1155,6 +1164,7 @@ internal object GitHubEvidencePolicy {
                 parts.takeLast(2) == listOf("base", "sha") -> "Base commit"
                 parts.lastOrNull() == "headSha" -> "Head commit"
                 parts.lastOrNull() == "baseSha" -> "Base commit"
+                "/merge_health/failingChecks/" in pointer -> "Failed or blocked check"
                 "/policy/observed_required_checks/" in pointer -> "Required check"
                 else -> parts.lastOrNull().orEmpty().replace('_', ' ').replaceFirstChar(Char::uppercase)
             }

@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import java.security.MessageDigest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Denials only. Neither a missing scope header nor a token prefix establishes a grant. */
 internal object GitHubCredentialScope {
@@ -22,6 +24,15 @@ internal object GitHubCredentialScope {
 
     enum class Risk { UNCONFIRMED, CLASSIC, EXCESSIVE }
 
+    // UI observers must recheck only their own connection. No credential or digest is published.
+    private val revision = MutableStateFlow(0L)
+    val changes = revision.asStateFlow()
+
+    @Synchronized
+    fun connectionChanged() {
+        revision.value++
+    }
+
     private val blocked = mutableSetOf<String>()
     private const val MAX_DENIALS = 256
     private val classicPrefix = "ghp_".toByteArray()
@@ -36,7 +47,7 @@ internal object GitHubCredentialScope {
         if (token.isBlank() || !excessive(reported) || blocked.size >= MAX_DENIALS) return
         val bytes = token.toByteArray()
         try {
-            blocked += digest(host, bytes)
+            if (blocked.add(digest(host, bytes))) connectionChanged()
         } finally {
             bytes.fill(0)
         }

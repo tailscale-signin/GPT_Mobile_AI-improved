@@ -164,6 +164,22 @@ class GitHubIssueQueueTest {
     }
 
     @Test
+    fun stoppedIssueRepairRetainsTheCauseAndSuggestedRepairBeyondTheOldPreview() {
+        val cause = "The model archive no longer matches the size pinned in the app."
+        val repair = "Pin the known archive and verify the digest before extraction."
+        val draft = "$cause\n\n" + "The affected download is validated before it reaches the cache. ".repeat(48) + "\n\n$repair"
+        val response = queue(receipt(4315)).stopped("$draft I merged the patch. All tests passed.")
+        assertTrue(response.startsWith("I didn’t publish a fix or close any issues."))
+        assertTrue(response.contains("1/13"))
+        assertTrue(response.contains("## Unverified AI draft"))
+        assertTrue(response.contains(cause))
+        assertTrue(response.contains(repair))
+        assertFalse(response.contains("I merged"))
+        assertFalse(response.contains("tests passed"))
+        assertFalse(queue().stopped("").contains("Unverified AI draft"))
+    }
+
+    @Test
     fun explicitLatestBranchAndPolicySurviveWorkspaceHeader() {
         val task = "GitHub workspace: owner/repo\nBranch: main\n\nExamine all issues, fix them all, and then start closing them. As long as there was action taken, it should be considered resolved. Base it off the latest PR branch if available. All new changes and implementations need to be on the latest branch if available."
         assertTrue(GitHubIssueIntent.latestIssueBranch(task))

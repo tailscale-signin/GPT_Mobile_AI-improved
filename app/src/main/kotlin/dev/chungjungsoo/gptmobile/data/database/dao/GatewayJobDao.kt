@@ -74,6 +74,14 @@ interface GatewayJobDao {
     @Query("SELECT * FROM gateway_jobs ORDER BY observedAtMillis, `key`")
     suspend fun cachedJobs(): List<GatewayJobRecord>
 
+    // The catalog contains other devices' work. Only the attached conversation owns this chat.
+    @Query(
+        "SELECT j.* FROM gateway_conversations c JOIN gateway_jobs j ON j.conversationKey=c.`key` " +
+            "AND j.gatewayId=c.gatewayId AND j.principalId=c.principalId " +
+            "WHERE c.localChatId=:chatId ORDER BY j.observedAtMillis, j.`key`"
+    )
+    suspend fun cachedJobsForChat(chatId: Int): List<GatewayJobRecord>
+
     @Query("SELECT * FROM gateway_jobs ORDER BY observedAtMillis, `key`")
     fun observeCachedJobs(): Flow<List<GatewayJobRecord>>
 

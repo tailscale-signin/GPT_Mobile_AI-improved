@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d013efe0bd62deaec9e815e8f3e3909147cc6611416902b76691598b18640838",
+  "source_digest": "a5ddfba2ba7e7c849219c0bf9bca63fd0c19af7f97ef5a2e611c6808e4e0c86e",
   "file_count": 4754,
-  "indexed_line_count": 855121,
+  "indexed_line_count": 855230,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,13 +55,13 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 76,
-      "indexed_line_count": 9868
+      "indexed_line_count": 9964
     },
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 991,
-      "indexed_line_count": 192478
+      "indexed_line_count": 192483
     },
     {
       "id": "accessibility_and_localization",
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 124,
-      "indexed_line_count": 21232
+      "indexed_line_count": 21240
     },
     {
       "id": "diagnostics_and_export",
@@ -7234,8 +7234,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/GatewayJobDao.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "761a8e89451e54e31c5a131041adf714a8741ddc0192a5c69c837fadc6f44ca6",
-      "indexed_lines": 238
+      "sha256": "1eb81497c6353db9647e58832b70a700654a12e02207b6596b216a842e8c3d64",
+      "indexed_lines": 246
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/LocalModelDao.kt",
@@ -16376,8 +16376,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/DurablePromptQueue.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "9910ac6158d7f236215cc47491daa2a56926ccdb5e49648e6fd2fd3772ad3de8",
-      "indexed_lines": 960
+      "sha256": "9d0cb7fd8caadb0d8176e8ed960cc0d920a1248d387cf9af2be54b61543e0f4d",
+      "indexed_lines": 977
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/FollowUpAgentSession.kt",
@@ -16432,8 +16432,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueStore.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "e8c69bc463dc55653dafc44d724e6434616f32973035cbc5c854ed4a3d52887f",
-      "indexed_lines": 631
+      "sha256": "ab0daf8c5a70be1581850db23f6dcfc6d85387fc457f1f947d9f124cd4d191e7",
+      "indexed_lines": 710
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueWakeWorker.kt",
@@ -21325,8 +21325,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatDialogs.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "1abb383efd0974a58719a631d868dd3f2dfcceacc38e4dd637bbaffa44ddb3cd",
-      "indexed_lines": 881
+      "sha256": "f5e92aa8d5d3a74407580d1bfed2c27a43195908d07ebd3310f1444127e10888",
+      "indexed_lines": 883
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt",
@@ -21528,8 +21528,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "662787efd37f754c055f20034a85115fb6b8998143c13b9ef3a95ec8fbb014ed",
-      "indexed_lines": 5109
+      "sha256": "4eb2a1e297412bd95cec24104991ab20f58d1351385e232c270a540d39556b70",
+      "indexed_lines": 5112
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",

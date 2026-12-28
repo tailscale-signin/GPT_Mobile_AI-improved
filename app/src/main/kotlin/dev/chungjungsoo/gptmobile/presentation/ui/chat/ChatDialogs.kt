@@ -146,6 +146,7 @@ fun ChatModelDialog(
     combinedSaveState: CombinedSettingsSaveUiState = CombinedSettingsSaveUiState(),
     onConfirmCombined: (CombinedChatSettingsDraft) -> Unit = {},
     intelligenceSettings: (@Composable () -> Unit)? = null,
+    gatewayInferenceSettings: (@Composable () -> Unit)? = null,
     onDismissRequest: () -> Unit,
     onConfirmRequest: (Map<String, String>, Float) -> Unit
 ) {
@@ -496,6 +497,7 @@ fun ChatModelDialog(
                     }
                     if (section == "Privacy") {
                         Text("Changes on this tab save immediately.", style = MaterialTheme.typography.bodySmall)
+                        gatewayInferenceSettings?.invoke()
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(20.dp)) {
                             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary)

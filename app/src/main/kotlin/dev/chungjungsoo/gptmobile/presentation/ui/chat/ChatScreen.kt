@@ -1581,7 +1581,7 @@ private fun ChatScreenContent(
                     !queueOpen &&
                         pendingPrompts.isNotEmpty() &&
                         it.state == GatewayQueuedState.QUEUED &&
-                        it.blocker == null &&
+                        (it.blocker?.chatId == chatRoom.id || it.blocker == null) &&
                         !it.canRetryModelPreparation &&
                         !it.canCancelUnsubmitted
                 }?.let { queued ->
@@ -1613,8 +1613,8 @@ private fun ChatScreenContent(
                                         blocker.connectionProfileUid?.let { uid -> TextButton(onClick = { onProfileSettings(uid) }) { Text("Gateway settings") } }
                                     }
                                 }
-                                if (queued.state != GatewayQueuedState.PREPARING) {
-                                    TextButton(onClick = chatViewModel::checkGatewayQueue) { Text("Check saved jobs") }
+                                if (queued.state != GatewayQueuedState.PREPARING && queued.state != GatewayQueuedState.QUEUED) {
+                                    TextButton(onClick = chatViewModel::checkGatewayQueue) { Text("Check again") }
                                 }
                                 if (queued.canRetryModelPreparation) {
                                     queued.runId?.let { runId ->
@@ -1804,18 +1804,6 @@ private fun ChatScreenContent(
                             agentRunsById[run.runId]?.takeIf { it.chatId == chatRoom.id }?.let { run.runId to it.status }
                         }.toMap()
                         ChatActiveIntelligenceControls(currentRuns, currentStatuses, enabledPlatformLookup, chatViewModel)
-                    }
-                    if (!startup.visible && !chatRoom.privacyModeLocked) {
-                        val executionUid = chatToolConfig.github?.mainProfileUid ?: nextMessageProfileUid ?: activePlatformUids.singleOrNull()
-                        val selected = enabledPlatformLookup[executionUid]
-                        if (selected != null) {
-                            GatewayInferenceControl(
-                                profile = selected.copy(model = chatPlatformModels[selected.uid] ?: selected.model),
-                                locked = selected.uid in featureSettings.localOnlyGatewayProfiles,
-                                enabled = isIdle && sendPreparation.isEmpty() && pendingPrompts.isEmpty(),
-                                onChange = { chatViewModel.setGatewayLocalOnly(selected.uid, it) }
-                            )
-                        }
                     }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
                     // A single app response has no contributors or pending synthesis to inspect.
@@ -2070,7 +2058,20 @@ private fun ChatScreenContent(
             }
         }
 
-        ChatConfigurationDialogs(chatViewModel, onOpenConversation, onNavigateToLocalModels, onProfileSettings)
+        ChatConfigurationDialogs(chatViewModel, onOpenConversation, onNavigateToLocalModels, onProfileSettings) {
+            if (!startup.visible && !chatRoom.privacyModeLocked) {
+                val executionUid = chatToolConfig.github?.mainProfileUid ?: nextMessageProfileUid ?: activePlatformUids.singleOrNull()
+                val selected = enabledPlatformLookup[executionUid]
+                if (selected != null) {
+                    GatewayInferenceControl(
+                        profile = selected.copy(model = chatPlatformModels[selected.uid] ?: selected.model),
+                        locked = selected.uid in featureSettings.localOnlyGatewayProfiles,
+                        enabled = isIdle && sendPreparation.isEmpty() && pendingPrompts.isEmpty(),
+                        onChange = { chatViewModel.setGatewayLocalOnly(selected.uid, it) }
+                    )
+                }
+            }
+        }
 
         if (showStatistics) {
             val usage by chatViewModel.conversationUsage.collectAsStateWithLifecycle()
@@ -2635,7 +2636,8 @@ private fun ChatConfigurationDialogs(
     chatViewModel: ChatViewModel,
     onOpenConversation: (Int, Boolean) -> Unit,
     onNavigateToLocalModels: () -> Unit,
-    onProfileSettings: (String) -> Unit
+    onProfileSettings: (String) -> Unit,
+    gatewayInferenceSettings: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val isChatTitleDialogOpen by chatViewModel.isChatTitleDialogOpen.collectAsStateWithLifecycle()
@@ -2704,6 +2706,7 @@ private fun ChatConfigurationDialogs(
             dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.pluginEnabled(featureSettings)
         ChatModelDialog(
             intelligenceSettings = { ChatResponsePreferences(chatViewModel, !combinedSaveState.isCommitting, onProfileSettings) },
+            gatewayInferenceSettings = gatewayInferenceSettings,
             conversationMode = chatRoom.conversationMode,
             conversationIdentity = combinedConversationIdentity,
             chatId = chatRoom.id,

@@ -17,8 +17,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.withPromptPresentation
-import dev.chungjungsoo.gptmobile.data.github.GatewayJobGroup
-import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
 import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
@@ -202,7 +200,7 @@ class DurablePromptQueue @Inject constructor(
         }
         val externalBlocker = if (counts.isNotEmpty() && database.gatewayJobDao().queuedDispatches().isEmpty()) {
             try {
-                gatewayStore.externalWorkBlocker()
+                gatewayStore.sharedWorkBlocker()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -213,7 +211,7 @@ class DurablePromptQueue @Inject constructor(
         }
         val externalIdentity = if (externalBlocker != null) {
             try {
-                gatewayStore.externalBlockerIdentity()
+                gatewayStore.sharedBlockerIdentity()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -405,8 +403,27 @@ class DurablePromptQueue @Inject constructor(
                 states.putIfAbsent(chatId, GatewayQueuedChatState(state, counts[chatId] ?: 1, externalBlocker, blocker = externalIdentity))
                 return
             }
+            checkSavedJob(chatId, selected.profileUid)?.let { waiting ->
+                gatewayStore.captureBlocker("SAVED_JOB")
+                cancelPreparation(prompt)
+                if (waiting.state == GatewayQueuedState.QUEUED) eligibleHeads += prompt.id
+                states.putIfAbsent(chatId, waiting.copy(queuedCount = counts[chatId] ?: 1))
+                return
+            }
         }
         persistAndDispatchPrompt(prompt, payload, room, targets, pausedProfiles, ready, counts, states, features.ultraIntelligenceEnabled)
+    }
+
+    private suspend fun checkSavedJob(chatId: Int, profileUid: String): GatewayQueuedChatState? = try {
+        gatewayStore.savedJobBlocker(chatId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        GatewayQueuedChatState(
+            GatewayQueuedState.RECONCILING,
+            message = "Your message is saved. Reconnect to the original Gateway to check this chat’s previous task.",
+            blocker = GatewayQueueBlocker(GatewayQueueBlockerKind.CONNECTION, chatId, connectionProfileUid = profileUid)
+        )
     }
 
     private suspend fun persistAndDispatchPrompt(
@@ -552,7 +569,7 @@ class DurablePromptQueue @Inject constructor(
                 check(assistant?.currentRunId == runId && assistant.ownershipFence == run.ownershipFence && request.assistantMessage.ownershipFence == run.ownershipFence) { "The queued Gateway reply changed ownership." }
                 val prompt = dao.get(original.promptId)
                 check(prompt != null && !prompt.paused && prompt.chatId == lease.chatId && prompt.userMessageId == run.userMessageId && prompt.details() == original.accepted) { "The accepted Gateway message was changed, paused or removed." }
-                check(jobs.unsettledSubmissions().isEmpty() && jobs.legacyUnsettledRuns().isEmpty() && jobs.cachedJobs().none { Json.decodeFromString<GatewayJobSummary>(it.snapshot).group != GatewayJobGroup.RECENT }) {
+                check(!gatewayStore.hasPendingWork(lease.chatId)) {
                     "An existing Gateway job needs reconciliation before loading this model."
                 }
                 // Preparation runs in its own scope. Ownership reads may suspend,
@@ -620,7 +637,7 @@ class DurablePromptQueue @Inject constructor(
     private suspend fun modelPreparationIdle(chatId: Int, profileUid: String, ownedRunId: String): Boolean =
         coordinator.activeRuns.value.none { (runId, run) -> runId != ownedRunId && (run.chatId == chatId || run.profileUid == profileUid) } &&
             database.agentRunDao().rawObserveActive().first().none { it.runId != ownedRunId && (it.chatId == chatId || it.profileUid == profileUid) } &&
-            gatewayStore.externalWorkBlocker() == null
+            gatewayStore.externalWorkBlocker(chatId) == null
 
     /** Only recover a lost local handoff. The same run, reply fence and lease must still be unstarted. */
     internal suspend fun recoverUnclaimedStart(lease: GatewaySubmissionRecord) {
@@ -840,7 +857,7 @@ class DurablePromptQueue @Inject constructor(
             val restored = lease.receipt == "BACKUP_RESTORED" || lease.runId?.let { database.agentRunDao().getById(it)?.terminalError } == "BACKUP_RESTORED"
             if (restored && !gatewayStore.reviewRestored(lease)) return "This backup has no verified terminal command for its original job. Open Gateway Jobs and reconcile that original job; it will not be submitted again."
         }
-        val blocker = if (leases.isEmpty()) gatewayStore.externalWorkBlocker() else null
+        val blocker = if (leases.isEmpty()) gatewayStore.externalWorkBlocker(chatId) else null
         wake()
         return blocker
     }

@@ -771,6 +771,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao": [
       "AgentPersistenceDao.kt",
       "ChatRoomV2Dao.kt",
+      "GatewayJobDao.kt",
       "MessageV2Dao.kt",
       "PlatformV2Dao.kt"
     ],

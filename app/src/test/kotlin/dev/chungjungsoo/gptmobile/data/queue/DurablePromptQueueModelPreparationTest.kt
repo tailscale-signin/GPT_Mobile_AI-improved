@@ -15,10 +15,12 @@ import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayJobRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GatewayJobSummary
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
@@ -168,6 +170,17 @@ class DurablePromptQueueModelPreparationTest {
             state = dispatcher.startGatewayTurn(lease, request, observation())
         }
         state
+    }
+
+    @Test fun unrelatedSavedToolWaitDoesNotBlockModelPreparationOrCauseDuplicateDispatch() = runBlocking {
+        val (lease, request) = claim()
+        val saved = GatewayJobSummary("older-job", "generation", title = "Test all tools", model = profile.model, state = "needs_attention", phase = "waiting_for_client_tool", acceptedAt = 1.0)
+        val history = GatewayJobRecord("older", "installation", "principal", saved.jobKind, saved.jobId, null, profile.uid, profile.apiUrl, profile.uid, Json.encodeToString(saved), 1)
+        database.gatewayJobDao().saveJobs(listOf(history))
+        assertEquals(GatewayQueuedState.SENDING, settledStart(queue, lease, request).state)
+        settledStart(queue, lease, request)
+        assertEquals(listOf(request), dispatched)
+        assertEquals(history, database.gatewayJobDao().job(history.key))
     }
 
     @Test fun acceptedLeasePreparesItsFrozenModelThenFreshReadinessStartsTheSameRunOnce() = runBlocking {

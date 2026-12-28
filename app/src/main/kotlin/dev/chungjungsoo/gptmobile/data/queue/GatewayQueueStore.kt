@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunRequest
 import dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
+import dev.chungjungsoo.gptmobile.data.database.entity.GatewayJobRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.GatewaySubmissionRecord
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.PersistAgentTurnRequest
@@ -25,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayOrdinaryReservation
 import dev.chungjungsoo.gptmobile.data.github.originalRoute
 import dev.chungjungsoo.gptmobile.data.github.retainGatewayCommandRejection
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayJobResult
 import dev.chungjungsoo.gptmobile.data.network.gateway.matchesRequestedModel
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.research.researchHash
@@ -139,7 +141,7 @@ class GatewayQueueStore @Inject constructor(
         require(accepted.profileUids == listOf(selected.profileUid) && accepted.models[selected.profileUid] == selected.model && accepted.tools.combined == null)
         val encoded = json.encodeToString(GatewayQueuedTurn(prompt.id, accepted, history))
         return database.withTransaction {
-            if (dao.queuedDispatches().isNotEmpty() || dao.queuedDeliveries(prompt.chatId).isNotEmpty() || dao.unsettledSubmissions().isNotEmpty() || dao.legacyUnsettledRuns().isNotEmpty() || dao.cachedJobs().any { json.decodeFromString<GatewayJobSummary>(it.snapshot).group != GatewayJobGroup.RECENT }) return@withTransaction null
+            if (dao.queuedDispatches().isNotEmpty() || dao.queuedDeliveries(prompt.chatId).isNotEmpty() || hasPendingWork(prompt.chatId)) return@withTransaction null
             val result = database.agentPersistenceDao().persistAgentTurn(request)
             val run = result.runs.single()
             val lease = GatewaySubmissionRecord(
@@ -257,7 +259,7 @@ class GatewayQueueStore @Inject constructor(
             }
             check(matchesOrdinaryReceipt(reservation, original, receipt)) { "The saved Gateway command identity changed." }
             val result = gateway.getJobResult(receipt.jobId, route.config) ?: return null
-            if (result.jobId != receipt.jobId || !result.matchesRequestedModel(original.model) || result.status.lowercase() !in TERMINAL_REMOTE_STATES) return null
+            if (!result.provesTerminal(receipt.jobId, original.model)) return null
             val acknowledged = if (forceRefresh) reservation else acknowledgeOrdinary(reservation, receipt) ?: return null
             val settled = acknowledged.copy(state = "SETTLED", receipt = json.encodeToString(receipt))
             val retained = database.withTransaction {
@@ -268,7 +270,7 @@ class GatewayQueueStore @Inject constructor(
             if (!retained) return null
             commands += settled
             accepted += receipt
-            markCachedTerminal(receipt.jobId, reservation.connectionProfileUid, reservation.endpoint, result.status)
+            markCachedTerminal(receipt, reservation, result.status)
         }
         return database.withTransaction {
             if (dao.submissionsForRun(runId) != commands) return@withTransaction null
@@ -298,7 +300,7 @@ class GatewayQueueStore @Inject constructor(
     }
 
     /** Attribute a retained fence after reconciliation; an unknown write always keeps its original owner. */
-    internal suspend fun externalBlockerIdentity(): GatewayQueueBlocker? {
+    internal suspend fun sharedBlockerIdentity(): GatewayQueueBlocker? {
         dao.unsettledSubmissions().firstOrNull()?.let { command ->
             val run = command.runId?.let { database.agentRunDao().getById(it) }
             val engineeringJob = dao.binding(command.commandId)?.let { json.decodeFromString<GatewayEngineeringBinding>(it.binding).job }
@@ -312,17 +314,6 @@ class GatewayQueueStore @Inject constructor(
         }
         dao.legacyUnsettledRuns().firstOrNull()?.let { run ->
             return GatewayQueueBlocker(GatewayQueueBlockerKind.RECONCILIATION, run.chatId, run.runId, run.gatewayJobId, run.profileUid, dao.localChat(run.chatId)?.title)
-        }
-        for (record in dao.cachedJobs()) {
-            val summary = json.decodeFromString<GatewayJobSummary>(record.snapshot)
-            if (summary.group == GatewayJobGroup.RECENT) continue
-            val chatId = record.conversationKey?.let { dao.conversation(it)?.localChatId }
-            val kind = when (summary.group) {
-                GatewayJobGroup.NEEDS_ATTENTION -> GatewayQueueBlockerKind.DECISION
-                GatewayJobGroup.QUEUED -> GatewayQueueBlockerKind.CAPACITY
-                else -> GatewayQueueBlockerKind.ACTIVE_TASK
-            }
-            return GatewayQueueBlocker(kind, chatId, jobId = record.remoteJobId, connectionProfileUid = record.connectionProfileUid, title = summary.displayTitle)
         }
         return null
     }
@@ -341,6 +332,7 @@ class GatewayQueueStore @Inject constructor(
         }
         val record = dao.cachedJobs().firstOrNull {
             it.remoteJobId == jobId &&
+                it.kind in setOf("generation", "ordinary") &&
                 it.endpoint == lease.endpoint &&
                 it.connectionProfileUid == lease.connectionProfileUid &&
                 it.gatewayId == authority.gatewayId &&
@@ -348,19 +340,17 @@ class GatewayQueueStore @Inject constructor(
         } ?: return null
         val summary = json.decodeFromString<GatewayJobSummary>(record.snapshot)
         if (summary.group == GatewayJobGroup.RECENT) return null
-        val state = when (summary.group) {
-            GatewayJobGroup.QUEUED -> GatewayQueuedState.QUEUED
-            GatewayJobGroup.RUNNING -> GatewayQueuedState.RUNNING
-            else -> GatewayQueuedState.BLOCKED
-        }
-        val identity = blocker(
-            lease,
-            when (summary.group) {
-                GatewayJobGroup.QUEUED -> GatewayQueueBlockerKind.CAPACITY
-                GatewayJobGroup.NEEDS_ATTENTION -> GatewayQueueBlockerKind.DECISION
-                else -> GatewayQueueBlockerKind.ACTIVE_TASK
+        if (connected && summary.group == GatewayJobGroup.NEEDS_ATTENTION) {
+            val status = when {
+                summary.cancellationRequested -> "CANCELLING"
+                summary.state.equals("needs_attention", ignoreCase = true) -> summary.phase
+                else -> summary.state
             }
-        )
+            val owner = blocker(lease, GatewayQueueBlockerKind.RECONCILIATION)
+            return waitingForSavedJob(owner, status).copy(runId = run.runId)
+        }
+        val state = if (summary.group == GatewayJobGroup.QUEUED) GatewayQueuedState.QUEUED else GatewayQueuedState.RUNNING
+        val identity = blocker(lease, if (state == GatewayQueuedState.QUEUED) GatewayQueueBlockerKind.CAPACITY else GatewayQueueBlockerKind.ACTIVE_TASK)
         return GatewayQueuedChatState(
             if (connected) state else GatewayQueuedState.RECONCILING,
             message = if (!connected) "Connection unavailable. The original saved job will be checked without resubmitting it." else dev.chungjungsoo.gptmobile.data.github.gatewayQueueReasonLabel(summary.queueReason),
@@ -374,8 +364,16 @@ class GatewayQueueStore @Inject constructor(
         dao.submission(record.commandId) == record && dao.markSubmissionSettled(record.commandId, record.state) == 1
     }
 
-    /** Existing server work participates in the same fence, including before this feature was enabled. */
-    internal suspend fun externalWorkBlocker(): String? {
+    // Device-owned commands retain a single lease, even across aliases and restarts.
+    // Catalog rows are observations. Only a job attached to this chat can hold its next turn.
+    internal suspend fun hasPendingWork(chatId: Int): Boolean =
+        dao.unsettledSubmissions().isNotEmpty() || dao.legacyUnsettledRuns().isNotEmpty() ||
+            dao.cachedJobsForChat(chatId).any { json.decodeFromString<GatewayJobSummary>(it.snapshot).group != GatewayJobGroup.RECENT }
+
+    internal suspend fun externalWorkBlocker(chatId: Int? = null): String? =
+        sharedWorkBlocker() ?: savedJobBlocker(chatId)?.message
+
+    internal suspend fun sharedWorkBlocker(): String? {
         val changed = "An earlier Gateway admission changed while its status was being checked."
         for (pending in dao.unsettledSubmissions()) {
             val run = pending.runId?.let { database.agentRunDao().getById(it) }
@@ -411,21 +409,21 @@ class GatewayQueueStore @Inject constructor(
             } else {
                 val original = ordinaryAuthority(pending)
                 check(matchesOrdinaryReceipt(pending, original, receipt)) { "The original Gateway command identity changed." }
-                gateway.getJobResult(receipt.jobId, route.config)?.takeIf {
-                    it.jobId == receipt.jobId && it.matchesRequestedModel(original.model) && it.status.lowercase() in TERMINAL_REMOTE_STATES
-                }?.status
+                gateway.getJobResult(receipt.jobId, route.config)?.takeIf { it.provesTerminal(receipt.jobId, original.model) }?.status
             }
-            if (terminalState == null) return "Waiting for an existing Gateway job or its required approval to finish."
+            if (terminalState == null) return "Your message is queued while the Gateway checks the previous task."
             val acknowledged = if (binding != null) pending else acknowledgeOrdinary(pending, receipt) ?: return changed
             if (!settleExternal(acknowledged)) return changed
-            markCachedTerminal(receipt.jobId, pending.connectionProfileUid, pending.endpoint, terminalState)
+            markCachedTerminal(receipt, pending, terminalState)
         }
+        // Legacy runs have no principal. Let scoped history verify its own cached rows.
         for (run in dao.legacyUnsettledRuns()) {
             if (run.status in setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY")) return "Waiting for the original Gateway generation to finish."
             val endpoint = run.gatewayBaseUrl ?: return "The original Gateway destination is unavailable. Restore that job's profile before starting new work."
             val route = jobs.originalRoute(run.profileUid, endpoint)
-            val result = gateway.getJobResult(requireNotNull(run.gatewayJobId), route.config)
-            if (result == null || result.jobId != run.gatewayJobId || !result.matchesRequestedModel(run.modelSnapshot) || result.status.lowercase() !in TERMINAL_REMOTE_STATES) return "Checking the original saved Gateway generation before new work starts."
+            val jobId = requireNotNull(run.gatewayJobId)
+            val result = gateway.getJobResult(jobId, route.config)
+            if (result == null || !result.provesTerminal(jobId, run.modelSnapshot)) return "Checking the original saved Gateway generation before new work starts."
             dao.insertSubmission(
                 GatewaySubmissionRecord(
                     "local-terminal:${researchHash("${run.runId}|${run.gatewayJobId}")}", run.chatId, run.userMessageId, run.assistantMessageId, run.runId,
@@ -433,23 +431,79 @@ class GatewayQueueStore @Inject constructor(
                     "LOCAL_REMOTE_TERMINAL", receipt = "VERIFIED_REMOTE_TERMINAL", createdAtMillis = System.currentTimeMillis()
                 )
             )
-            markCachedTerminal(requireNotNull(run.gatewayJobId), run.profileUid, endpoint.trimEnd('/'), result.status)
         }
-        // Jobs imported from remote history may have no local submission or run.
-        for (record in dao.cachedJobs()) {
+        return null
+    }
+
+    /** A null chat is a full catalog review. Dispatch always checks the specific chat. */
+    internal suspend fun savedJobBlocker(chatId: Int?): GatewayQueuedChatState? {
+        val records = if (chatId == null) dao.cachedJobs() else dao.cachedJobsForChat(chatId)
+        for (record in records) {
             val saved = json.decodeFromString<GatewayJobSummary>(record.snapshot)
             if (saved.group == GatewayJobGroup.RECENT) continue
+            val owner = GatewayQueueBlocker(
+                GatewayQueueBlockerKind.RECONCILIATION,
+                chatId,
+                jobId = record.remoteJobId,
+                connectionProfileUid = record.connectionProfileUid
+            )
+            if (saved.jobId != record.remoteJobId || saved.jobKind != record.kind) return waitingForSavedJob(owner, null)
             val route = jobs.originalRoute(record.connectionProfileUid, record.endpoint, record.gatewayId, record.principalId)
             val identity = client.identity(route.config)
             check(identity.gatewayId == record.gatewayId && identity.principalId == record.principalId) { "The original Gateway account changed. Check its saved jobs before starting new work." }
             val terminalState = when (record.kind) {
-                "engineering" -> engineering.get(route.config, record.remoteJobId, 0).takeIf { it.id == record.remoteJobId && it.gatewayId == record.gatewayId && it.terminal }?.state
-                "generation", "ordinary" -> gateway.getJobResult(record.remoteJobId, route.config)?.takeIf { it.jobId == record.remoteJobId && (saved.model.isBlank() || it.matchesRequestedModel(saved.model)) && it.status.lowercase() in TERMINAL_REMOTE_STATES }?.status
-                else -> null
-            } ?: return "Waiting for a saved Gateway job or its required approval to finish."
-            dao.saveJobs(listOf(record.copy(snapshot = json.encodeToString(saved.copy(state = terminalState, schedulingState = null)))))
+                "engineering" -> {
+                    val job = engineering.get(route.config, record.remoteJobId, 0)
+                    if (job.id != record.remoteJobId ||
+                        job.gatewayId != record.gatewayId ||
+                        job.principalId != null && job.principalId != record.principalId ||
+                        job.conversationId != null && saved.conversationId != null && job.conversationId != saved.conversationId
+                    ) {
+                        return waitingForSavedJob(owner, null)
+                    }
+                    if (!job.terminal) return waitingForSavedJob(owner, job.state)
+                    job.state
+                }
+                "generation", "ordinary" -> {
+                    val result = gateway.getJobResult(record.remoteJobId, route.config)
+                    val model = saved.model.takeIf { it.isNotBlank() }
+                    if (result == null || !result.matchesJob(record.remoteJobId, model)) return waitingForSavedJob(owner, null)
+                    if (!result.provesTerminal(record.remoteJobId, model)) return waitingForSavedJob(owner, result.status)
+                    result.status
+                }
+                else -> return waitingForSavedJob(owner, null)
+            }
+            // A newer catalog refresh may have arrived while reading the job. Never overwrite it.
+            val retained = database.withTransaction {
+                if (dao.job(record.key) != record) return@withTransaction false
+                dao.saveJobs(listOf(record.withTerminalState(terminalState)))
+                true
+            }
+            if (!retained) return waitingForSavedJob(owner, null)
         }
         return null
+    }
+
+    private fun waitingForSavedJob(owner: GatewayQueueBlocker, status: String?): GatewayQueuedChatState {
+        fun waiting(state: GatewayQueuedState, kind: GatewayQueueBlockerKind, message: String) =
+            GatewayQueuedChatState(state, message = message, blocker = owner.copy(kind = kind))
+
+        return when (status?.uppercase()) {
+            "MERGE_READY", "AWAITING_APPROVAL", "WAITING_APPROVAL", "WAITING_FOR_APPROVAL" ->
+                waiting(GatewayQueuedState.BLOCKED, GatewayQueueBlockerKind.DECISION, "Review the approval request for the previous task.")
+            "NEEDS_INPUT" ->
+                waiting(GatewayQueuedState.BLOCKED, GatewayQueueBlockerKind.DECISION, "Reply to the previous task to continue.")
+            "WAITING_FOR_CLIENT_TOOL", "WAITING_DEVICE", "WAITING_FOR_DEVICE" ->
+                waiting(GatewayQueuedState.RECONCILING, GatewayQueueBlockerKind.RECONCILIATION, "Waiting for a tool on this device to finish the previous task.")
+            "CANCELLING", "CANCEL_REQUESTED" ->
+                waiting(GatewayQueuedState.RECONCILING, GatewayQueueBlockerKind.RECONCILIATION, "The Gateway is stopping the previous task.")
+            "QUEUED", "PENDING", "ACCEPTED", "WAITING_CAPACITY" ->
+                waiting(GatewayQueuedState.QUEUED, GatewayQueueBlockerKind.CAPACITY, "Your message will send after the previous task.")
+            "RUNNING", "RESUMING", "GENERATING", "STREAMING" ->
+                waiting(GatewayQueuedState.QUEUED, GatewayQueueBlockerKind.ACTIVE_TASK, "Your message will send when this task finishes.")
+            else ->
+                waiting(GatewayQueuedState.RECONCILING, GatewayQueueBlockerKind.RECONCILIATION, "Your message is saved. Checking the previous task before sending.")
+        }
     }
 
     private suspend fun ordinaryAuthority(record: GatewaySubmissionRecord): GatewayOrdinaryReservation =
@@ -505,15 +559,40 @@ class GatewayQueueStore @Inject constructor(
     /** Reconciliation may replace an unknown command with a rejection; read its current proof. */
     internal suspend fun needsDelivery(lease: GatewaySubmissionRecord): Boolean = dao.submissionsForRun(requireNotNull(lease.runId)).any { !notDispatched(lease, it) }
 
-    private suspend fun markCachedTerminal(jobId: String, profileUid: String, endpoint: String, state: String) {
-        val records = dao.cachedJobs().filter { it.remoteJobId == jobId && it.connectionProfileUid == profileUid && it.endpoint == endpoint }
-        if (records.isNotEmpty()) {
-            dao.saveJobs(
-                records.map { record ->
-                    val saved = json.decodeFromString<GatewayJobSummary>(record.snapshot)
-                    record.copy(snapshot = json.encodeToString(saved.copy(state = state, schedulingState = null)))
-                }
-            )
+    private fun GatewayJobResult.matchesJob(expectedId: String, model: String?): Boolean =
+        jobId == expectedId && (job?.jobId ?: expectedId) == expectedId && (model == null || matchesRequestedModel(model))
+
+    private fun GatewayJobResult.provesTerminal(expectedId: String, model: String?): Boolean =
+        matchesJob(expectedId, model) && terminal != false && continuationAllowed != true && status.lowercase() in TERMINAL_REMOTE_STATES
+
+    private fun GatewayJobRecord.withTerminalState(state: String): GatewayJobRecord {
+        val saved = json.decodeFromString<GatewayJobSummary>(snapshot)
+        // Keep the exact result visible. A verified interruption ended execution even
+        // though an unverified INTERRUPTED catalog entry still needs reconciliation.
+        val settled = saved.copy(
+            state = state,
+            schedulingState = if (state.equals("interrupted", ignoreCase = true)) "failed" else null,
+            queueObservation = null,
+            queuePosition = null,
+            queueReason = null,
+            cancellationRequested = false,
+            allowedActions = saved.allowedActions.filter { it == "open" }
+        )
+        return copy(snapshot = json.encodeToString(settled))
+    }
+
+    private suspend fun markCachedTerminal(receipt: GatewayCommandReceipt, command: GatewaySubmissionRecord, state: String) {
+        database.withTransaction {
+            val matching = dao.cachedJobs().filter {
+                it.remoteJobId == receipt.jobId &&
+                    it.gatewayId == receipt.gatewayId &&
+                    it.principalId == receipt.principalId &&
+                    it.connectionProfileUid == command.connectionProfileUid &&
+                    it.endpoint == command.endpoint &&
+                    (it.kind == receipt.jobKind || it.kind == "ordinary" && receipt.jobKind == "generation")
+            }
+            val updates = matching.mapNotNull { record -> record.withTerminalState(state).takeUnless { it == record } }
+            if (updates.isNotEmpty()) dao.saveJobs(updates)
         }
     }
 

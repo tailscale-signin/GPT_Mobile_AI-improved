@@ -1039,16 +1039,19 @@
       "ResearchResponseBlock.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice": [
+      "AndroidVoiceAudio.kt",
       "KokoroModelPack.kt",
       "KokoroModelVariant.kt",
       "KokoroVoiceOutput.kt",
       "VoiceAdmissionFailureDiagnostics.kt",
+      "VoicePlaybackClock.kt",
       "VoicePluginAudio.kt",
       "VoiceSession.kt",
       "VoiceSpeechBuffer.kt",
       "VoiceSpeechText.kt",
       "VoiceStreamingPhrasePlan.kt",
-      "VoiceSynthesisFeedback.kt"
+      "VoiceSynthesisFeedback.kt",
+      "VoiceTranslationPair.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace": [
       "AssistFeedModels.kt",
@@ -1415,30 +1418,50 @@
       "ImageStudioPanel.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
+      "TranslationComposer.kt",
+      "TranslationDisplay.kt",
+      "TranslationSetup.kt",
+      "TranslationTimeline.kt",
       "VoiceAnswerPresentation.kt",
+      "VoiceBackendViewModel.kt",
       "VoiceBackgroundPlayback.kt",
       "VoiceCaptionDrawnLine.kt",
       "VoiceChatLifecycleEffects.kt",
+      "VoiceChatPreferenceEffects.kt",
       "VoiceChatPreparationEffects.kt",
       "VoiceChatReplyPlaybackEffect.kt",
       "VoiceChatScreen.kt",
       "VoiceClarification.kt",
       "VoiceConversationContent.kt",
+      "VoiceEntryScreen.kt",
       "VoiceEntryViewModel.kt",
+      "VoiceFirstUse.kt",
+      "VoiceFirstUseScreen.kt",
       "VoiceHighlightOutput.kt",
       "VoiceHighlightPlayer.kt",
       "VoiceHighlightRoute.kt",
       "VoiceHighlightTimeline.kt",
+      "VoiceHybridControls.kt",
+      "VoiceLanguageSettings.kt",
+      "VoiceLanguageSetup.kt",
       "VoiceListeningEntry.kt",
       "VoiceLiveCaptions.kt",
       "VoiceMessageControls.kt",
+      "VoiceNavigation.kt",
       "VoiceOrTextChatScreen.kt",
       "VoicePhotoReply.kt",
+      "VoicePreferenceStore.kt",
       "VoiceQuickReplyBar.kt",
+      "VoiceReplyLanguageSettings.kt",
       "VoiceRoomIdentity.kt",
       "VoiceRoomPresentationStore.kt",
       "VoiceRuntimeViewModel.kt",
-      "VoiceTranscriptScreen.kt"
+      "VoiceSetupWave.kt",
+      "VoiceSpokenProjection.kt",
+      "VoiceSpokenText.kt",
+      "VoiceTranscriptFollow.kt",
+      "VoiceTranscriptScreen.kt",
+      "VoiceTranslationRoom.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio": [
       "FreeCatalog.kt",
@@ -1630,6 +1653,7 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github": [
       "GatewayEngineeringClientTest.kt",
+      "GitHubAcceptanceCompactionTest.kt",
       "GitHubAcceptanceReportDiagnosticsTest.kt",
       "GitHubAcceptanceWorkTest.kt",
       "GitHubComparisonRecoveryTest.kt",
@@ -1753,9 +1777,12 @@
       "ReviewedResearchPlanTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice": [
+      "AndroidVoiceAudioTest.kt",
       "KokoroModelVariantTest.kt",
       "KokoroStreamingOutputTest.kt",
       "VoiceConversationListeningTest.kt",
+      "VoicePlaybackClockTest.kt",
+      "VoicePluginAudioTest.kt",
       "VoiceSessionTest.kt",
       "VoiceSpeechBufferTest.kt",
       "VoiceStreamingPhrasePlanTest.kt",
@@ -1942,6 +1969,7 @@
       "ImageStudioPanelTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
+      "HybridTranslationTest.kt",
       "SilentVoiceReplyLayoutTest.kt",
       "VoiceClarificationPanelTest.kt",
       "VoiceClarificationTest.kt",
@@ -1952,6 +1980,7 @@
       "VoiceQuickReplyTest.kt",
       "VoiceRoomIdentityTest.kt",
       "VoiceRoomPresentationTest.kt",
+      "VoiceSpokenTextTest.kt",
       "VoiceTranslationRevealTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/studio": [
@@ -2157,6 +2186,10 @@
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
       "ResearchDeliveryBoundaryTest.kt"
+    ],
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
+      "TranslationSetupInstrumentedTest.kt",
+      "VoiceFirstUseInstrumentedTest.kt"
     ]
   }
 }

@@ -92,8 +92,14 @@ class FreePhotoDeliveryTest {
     @Test
     fun automaticSuggestionsRespectWebRestrictionsBeforePickingADirectOwner() {
         fun route(options: WebSearchOptions, allowed: Boolean = true) = FreePhotoRoute.resolve(
-            "Find pictures of Kyoto", IntelligenceEffort.FAST, listOf("one", "two"), { options },
-            enabled = true, combined = true, owner = "two", canSearch = { uid -> uid != "two" || allowed }
+            "Find pictures of Kyoto",
+            IntelligenceEffort.FAST,
+            listOf("one", "two"),
+            { options },
+            enabled = true,
+            combined = true,
+            owner = "two",
+            canSearch = { uid -> uid != "two" || allowed }
         )
         assertTrue(route(WebSearchOptions(mode = WebSearchMode.OFF)) == null)
         assertTrue(route(WebSearchOptions(mode = WebSearchMode.LINKS_ONLY)) == null)

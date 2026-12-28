@@ -4343,6 +4343,7 @@ fun ChatDropdownMenu(
                 }
             )
         }
+        dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchChatToolsMenuItem(onDismissRequest)
         onDeepenLastAnswer?.let { deepen ->
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.composer_expand_last_answer)) },

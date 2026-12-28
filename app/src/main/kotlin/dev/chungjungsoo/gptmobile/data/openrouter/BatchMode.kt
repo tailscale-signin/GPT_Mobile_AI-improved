@@ -48,6 +48,24 @@ internal fun batchModeModels(
         first.takeIf { offers.all { it.inputPrice == first.inputPrice && it.outputPrice == first.outputPrice } }
     }
 
+/**
+ * Some account catalogs list only ordinary slugs. Match published batch prices to exact account
+ * models without widening any other picker, synthesizing discounts or replacing account prices.
+ */
+internal fun supplementalBatchOffers(
+    account: List<OpenRouterModelItem>,
+    published: List<OpenRouterModelItem>
+): List<OpenRouterModelItem> {
+    // An ordinary model's pricing and capabilities don't describe its batch endpoint.
+    // Only a matching account ID admits discovery. The batch variant must pass its own checks.
+    val existing = account.mapTo(hashSetOf()) { it.id }
+    val candidates = published.filter {
+        it.id.endsWith(":batch") && it.id.removeSuffix(":batch") in existing && it.id !in existing
+    }
+    val valid = batchModeModels(candidates).mapTo(hashSetOf()) { it.id }
+    return candidates.filter { it.id in valid }.sortedBy { it.name ?: it.id }
+}
+
 // Line separator is a soft break inside a prompt. Keeping physical rows stable
 // preserves job splitting, encrypted originals and row IDs for failed-only retries.
 internal fun batchPromptText(row: String): String = row.replace('\u2028', '\n')

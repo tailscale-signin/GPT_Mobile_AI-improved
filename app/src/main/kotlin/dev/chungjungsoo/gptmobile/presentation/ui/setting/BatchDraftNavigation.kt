@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import android.widget.Toast
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -9,11 +11,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
@@ -27,6 +32,40 @@ import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import java.lang.ref.WeakReference
 
 internal val LocalBatchController = staticCompositionLocalOf<NavHostController?> { null }
+
+internal const val BATCH_TOOLS_TARGET = "batch_tools_target"
+private const val BATCH_CHAT_SOURCE = "batch_chat_source"
+
+internal fun NavHostController.openBatchConversation(destination: BatchChatDestination, key: String) {
+    if (currentDestination?.route != Route.BATCH_MODE || PrivacyModeStore.active()) return
+    navigate(destination.route)
+    currentBackStackEntry?.takeIf { it.destination.route == Route.CHAT_ROOM }?.savedStateHandle?.set(BATCH_CHAT_SOURCE, key)
+}
+
+/** Only chats entered from Jobs can return to the originating run's export, compare and retry tools. */
+@Composable
+internal fun BatchChatToolsMenuItem(dismiss: () -> Unit) {
+    val nav = LocalBatchController.current ?: return
+    val entry = LocalViewModelStoreOwner.current as? NavBackStackEntry ?: return
+    val key = entry.savedStateHandle.get<String>(BATCH_CHAT_SOURCE) ?: return
+    val parent = nav.previousBackStackEntry?.takeIf { it.destination.route == Route.BATCH_MODE } ?: return
+    if (entry != nav.currentBackStackEntry || entry.destination.route != Route.CHAT_ROOM) return
+    DropdownMenuItem(
+        text = { Text("Batch tools") },
+        modifier = Modifier.testTag("chat_batch_tools"),
+        onClick = {
+            dismiss()
+            val transfer = entry.batchTransfer()
+            val chat = transfer.owner?.get()
+            if (chat != null && chat.chatRoom.value.id == transfer.roomId && nav.currentBackStackEntry == entry && nav.previousBackStackEntry == parent) {
+                chat.leaveConversation {
+                    parent.savedStateHandle[BATCH_TOOLS_TARGET] = key
+                    nav.navigateUp()
+                }
+            }
+        }
+    )
+}
 
 internal data class BatchChatDraft(val text: String, val roomId: Int = 0, val research: Boolean = false, val effortPreset: IntelligenceEffort? = null, val image: Boolean = false) {
     init {

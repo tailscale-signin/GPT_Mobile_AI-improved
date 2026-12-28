@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +66,7 @@ internal fun BatchExecutionSelector(execution: BatchExecution, enabled: Boolean,
                 "Batch rates for this run only · No zero retention. OpenRouter may keep data for 30 days."
             },
             style = MaterialTheme.typography.bodySmall,
-            color = if (scheme.surface.luminance() < 0.35f) Color.White else scheme.onSurface
+            color = scheme.onSurface
         )
         BatchPrivacyControl()
     }

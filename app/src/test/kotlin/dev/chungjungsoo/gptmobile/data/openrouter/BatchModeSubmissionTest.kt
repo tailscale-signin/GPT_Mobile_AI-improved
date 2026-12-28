@@ -49,6 +49,17 @@ class BatchModeSubmissionTest {
         assertEquals(1, calls)
     }
 
+    @Test fun publishedPriceIsValidatedAgainAndOnlyTheBaseSlugIsSubmitted() {
+        val account = listOf(offer.copy(id = "example/text", pricing = OpenRouterPricing("0.01", "0.03")))
+        val extra = supplementalBatchOffers(account, listOf(offer))
+        val state = dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState(catalog = account, batchOffers = extra)
+        assertTrue(batchModeModels(state.catalog).isEmpty())
+        assertThrows(IllegalArgumentException::class.java) { submit(catalog = state.copy(batchOffers = null).discountedCatalog) }
+        assertEquals(0, calls)
+        assertEquals("job", submit(catalog = state.discountedCatalog).id)
+        assertEquals(1, calls)
+    }
+
     @Test fun clearedLimitsSubmitButEveryExplicitZeroStopsBeforeTransport() {
         val zero = JsonPrimitive(0)
         val caps = listOf(

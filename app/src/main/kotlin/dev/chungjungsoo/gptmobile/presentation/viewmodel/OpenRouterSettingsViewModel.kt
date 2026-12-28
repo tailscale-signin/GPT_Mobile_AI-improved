@@ -20,6 +20,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunPlan
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchWorkspace
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelsResponse
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
 import dev.chungjungsoo.gptmobile.data.openrouter.PrivateBatchQueue
 import dev.chungjungsoo.gptmobile.data.openrouter.account.AccountFailure
@@ -39,6 +40,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.forBatch
 import dev.chungjungsoo.gptmobile.data.openrouter.mergeBatchJobs
 import dev.chungjungsoo.gptmobile.data.openrouter.reconcileBatchDraft
 import dev.chungjungsoo.gptmobile.data.openrouter.submitReviewedBatch
+import dev.chungjungsoo.gptmobile.data.openrouter.supplementalBatchOffers
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterSettingsRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
@@ -268,6 +270,8 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         revision = revision, access = OpenRouterAccess(revision), snapshot = snapshot, validating = false, stale = false, failure = null,
                         keyCount = ApiCredentialRotator.parseKeys(committedCredentials).size,
                         endpointDraft = if (connect) normalizedEndpoint else it.endpointDraft, settings = it.settings.copy(baseUrl = normalizedEndpoint), draft = it.draft.copy(baseUrl = normalizedEndpoint),
+                        batchOffers = if (changedIdentity) null else it.batchOffers,
+                        batchOfferError = !changedIdentity && it.batchOfferError,
                         catalog = if (changedIdentity) emptyList() else it.catalog, catalogAt = if (changedIdentity) null else it.catalogAt,
                         catalogLoading = if (changedIdentity) false else it.catalogLoading, catalogError = if (changedIdentity) false else it.catalogError,
                         endpoints = if (changedIdentity) null else it.endpoints, endpointLoading = if (changedIdentity) false else it.endpointLoading,
@@ -317,7 +321,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         _draftKey.value = ""
         activeKey = ""
         resetBatchSession()
-        _state.update { it.copy(access = OpenRouterAccess(), snapshot = null, revision = null, tab = OpenRouterTab.SETUP, catalog = emptyList(), endpoints = null, loading = true) }
+        _state.update { it.copy(access = OpenRouterAccess(), snapshot = null, revision = null, tab = OpenRouterTab.SETUP, catalog = emptyList(), batchOffers = null, batchOfferError = false, endpoints = null, loading = true) }
         job = viewModelScope.launch {
             try {
                 connections.updateProviderConnection(connection, "")
@@ -377,7 +381,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
             try {
                 val result = catalog.fetchUserModels(before.connection.uid, endpoint, key, true).getOrThrow()
                 ensureActive()
-                if (_state.value.revision == before.revision) _state.update { it.copy(catalog = result.first, catalogAt = result.second, catalogLoading = false) }
+                if (_state.value.revision == before.revision) _state.update { it.copy(catalog = result.first, catalogAt = result.second, catalogLoading = false, batchOffers = null, batchOfferError = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (error: Exception) {
@@ -387,6 +391,52 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         it.copy(
                             catalogLoading = false,
                             catalogError = true,
+                            access = if (revoked) OpenRouterAccess() else it.access,
+                            snapshot = if (revoked) null else it.snapshot,
+                            tab = if (revoked) OpenRouterTab.SETUP else it.tab
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** A metadata-only request on the verified global connection. Never mix these with standard chat offers. */
+    internal fun discoverBatchOffers(retry: Boolean = false) {
+        val before = state.value
+        val endpoint = before.connection?.apiUrl ?: return
+        if (before.batchExecution != BatchExecution.DISCOUNTED || !before.unlocked || before.stale ||
+            before.catalogLoading || before.catalogError || before.batchLoading || before.batchOffers != null && !retry ||
+            batchPriceLifetimeMs(before.catalogAt) == 0L || endpoint.trimEnd('/') != "https://openrouter.ai/api/v1"
+        ) return
+        val key = activeKey
+        fun matches(live: OpenRouterWorkspaceState) =
+            live.revision == before.revision && live.connection?.uid == before.connection.uid &&
+                live.catalogAt == before.catalogAt
+        _state.update { it.copy(catalogLoading = true, batchOfferError = false) }
+        catalogJob = viewModelScope.launch {
+            try {
+                val body = account.get(endpoint, key, "models")
+                val offers = withContext(Dispatchers.Default) {
+                    val published = json.decodeFromString<OpenRouterModelsResponse>(body)
+                    supplementalBatchOffers(before.catalog, published.data)
+                }
+                ensureActive()
+                _state.update { live ->
+                    if (!matches(live)) live else live.copy(catalogLoading = false, batchOffers = offers.takeIf { live.unlocked && !live.stale })
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                val revoked = (failure as? OpenRouterAccountException)?.category == AccountFailure.INVALID
+                _state.update {
+                    if (!matches(it)) {
+                        it
+                    } else {
+                        it.copy(
+                            catalogLoading = false,
+                            batchOffers = emptyList(),
+                            batchOfferError = true,
                             access = if (revoked) OpenRouterAccess() else it.access,
                             snapshot = if (revoked) null else it.snapshot,
                             tab = if (revoked) OpenRouterTab.SETUP else it.tab
@@ -615,7 +665,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     it.copy(
                         batchExecution = BatchExecution.PRIVATE,
                         unconfirmedRequests = saved.pending,
-                        batchNotice = if (saved.pending > 0) "Check the last submission in Runs." else "Draft recovered on this device."
+                        batchNotice = if (saved.pending > 0) "Check the last submission in Jobs." else "Draft recovered on this device."
                     )
                 }
             }
@@ -807,7 +857,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         part,
                         effective,
                         live.revision,
-                        live.catalog,
+                        if (discounted) live.discountedCatalog else live.catalog,
                         features.openRouterBatchProcessing,
                         features.spendBudget.enforced
                     ) { model, rows ->
@@ -1176,8 +1226,11 @@ data class OpenRouterWorkspaceState(
     val batchError: Boolean = false,
     val batchUpdatedAt: Long? = null,
     val legacyDefaults: Boolean = false,
-    val queueCacheCount: Int? = null
+    val queueCacheCount: Int? = null,
+    val batchOffers: List<OpenRouterModelItem>? = null,
+    val batchOfferError: Boolean = false
 ) {
+    internal val discountedCatalog: List<OpenRouterModelItem> get() = if (batchOffers.isNullOrEmpty()) catalog else catalog + batchOffers
     val batchUnconfirmed: Boolean get() = unconfirmedRequests > 0
     val unlocked: Boolean get() = access.unlocked(revision)
     internal fun hasConnectionDraft(key: String): Boolean =

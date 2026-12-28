@@ -111,6 +111,36 @@ class GitHubChatNavigationTest {
         compose.runOnIdle { assertNull(resolved) }
     }
 
+    @Test fun replacingALiveChatWithAPoppedEntryClearsTheOwnerAndDetachesItsObserver() {
+        val live = ChatOwner()
+        val popped = ChatOwner()
+        var selected by mutableStateOf(live)
+        var resolved: ViewModelStoreOwner? = null
+        compose.runOnIdle {
+            live.lifecycle.currentState = Lifecycle.State.RESUMED
+            popped.lifecycle.currentState = Lifecycle.State.CREATED
+            popped.lifecycle.currentState = Lifecycle.State.DESTROYED
+        }
+        compose.setContent {
+            val owner = chatViewModelOwner(selected)
+            SideEffect { resolved = owner }
+        }
+        compose.runOnIdle {
+            assertSame(live, resolved)
+            selected = popped
+        }
+        compose.runOnIdle {
+            assertNull(resolved)
+            assertEquals(0, live.lifecycle.observerCount)
+            selected = live
+        }
+        compose.runOnIdle {
+            assertSame(live, resolved)
+            live.lifecycle.currentState = Lifecycle.State.DESTROYED
+        }
+        compose.runOnIdle { assertNull(resolved) }
+    }
+
     @Test fun openingAFavouritePassesItsReplyToTheNestedChatEntry() {
         lateinit var entry: NavBackStackEntry
         compose.setContent {

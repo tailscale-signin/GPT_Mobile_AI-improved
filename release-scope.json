@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Protect concurrent Batch drafts and Research budgets, preserve references through edits and retries, and improve accessible job filters and queue controls.",
     "3D Studio lists compatible OpenRouter models and base prices. Android can remember the selected profile and model. Windows offers a separate paid panel alongside local GPU tools.",
     "Bind the preview test to the Voice setup callback so the Android test suite compiles with the current first-use parameter.",
     "Research plans and reads Web and Papers within one approved budget. It tracks unfinished questions, checks citations and measurements, and can retry writing with saved evidence. Reports distinguish limited coverage and archive failures.",

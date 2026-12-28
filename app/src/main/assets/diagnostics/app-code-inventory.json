@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3fe74d7b1294132b4cbedf4cbf0c19140b6c9d699a52a086ad70c902d39cac60",
+  "source_digest": "d391349b9b36489b062633a94b18c98a6e644bb9466a4a1cb0731e8527ce7977",
   "file_count": 4780,
-  "indexed_line_count": 861487,
+  "indexed_line_count": 861886,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1008,
-      "indexed_line_count": 196252
+      "indexed_line_count": 196485
     },
     {
       "id": "accessibility_and_localization",
@@ -97,7 +97,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 99,
-      "indexed_line_count": 15166
+      "indexed_line_count": 15332
     },
     {
       "id": "models_and_profiles",
@@ -15557,15 +15557,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchAcquisition.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "12017fd1fb9f874c9555c84aa6ecef83ba47101c5072444b958323084d0452c9",
-      "indexed_lines": 295
+      "sha256": "aeb35ab5bb857ef0d3f9e5200bf8c37adb95a75095a90cf9681f6d1d6d20fd55",
+      "indexed_lines": 333
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchAutoRunner.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "85dbddafb33c4e0d1f69ca50a560fae3ea97e62d6f217f96f90cccbae48d544a",
-      "indexed_lines": 66
+      "sha256": "6915e19eb9ed2aa043e9c41b0d91c7bbdfb78e369cfb7a070cffeffe310cdf41",
+      "indexed_lines": 67
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchFollowUp.kt",
@@ -15592,8 +15592,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchPlan.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "56819d4fe9528245332d26805d701ec6327bafc4aecc947e6737f12ab448ae6b",
-      "indexed_lines": 97
+      "sha256": "ef16b7fe2acde084c70472d71037a2584b7c4960f90e4cf5f3cd72c26a08b4bc",
+      "indexed_lines": 159
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchResearchPlan.kt",
@@ -15606,15 +15606,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchResearchTools.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "203fdffb39f53ca01abc8ad1e9b53059f6acb93b781e6edd5c238837457c9258",
-      "indexed_lines": 447
+      "sha256": "3ec355007cf73e4f7a650b6859578581be1b433dd521e3167e004721cb9ae522",
+      "indexed_lines": 456
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/BatchWorkspace.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "504623b9a9889c666b09845307adf1e32a601d11f249f62ccff8d2ee39282762",
-      "indexed_lines": 253
+      "sha256": "1b4e7fd1a562768ac2520b11a6f28e30d91f0bb829cf67b4a8abb71f6b72e19c",
+      "indexed_lines": 309
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/DiscountedBatchArchive.kt",
@@ -24265,8 +24265,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchAssist.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "80ca6189223dcdef5a7aa5ebda6b19c5d2620f4ed6a0e32d79df5a5631b638cf",
-      "indexed_lines": 323
+      "sha256": "69c0388358dc47c33015058a07e30f179d678334968b1bd83d71523c9db11e9e",
+      "indexed_lines": 326
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchBridgeViewModel.kt",
@@ -24286,15 +24286,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchComposerControls.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "263ab654b7dcbde9bcbc4423f2cc5b3cef471ca9987106e61c5ac4d6f5475d4a",
-      "indexed_lines": 319
+      "sha256": "f8069734997788538e09da478f1eb5df5b5215d00cef3b745fcdfae231ce4d06",
+      "indexed_lines": 348
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchDesign.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "59044ca610c86aedfa2a4f98e261c06837be393b522a6cdacd967dbeb0c42ef6",
-      "indexed_lines": 228
+      "sha256": "bb91c32b7ee3faada3ce2266b06b1b35d932d290c2309b19c1034dfd4aae5878",
+      "indexed_lines": 240
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchDraftNavigation.kt",
@@ -24314,8 +24314,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchExplorer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "f84676e5c96a094de5d97ee696d9b38ec6581dda6da3158a3930d26635031d01",
-      "indexed_lines": 490
+      "sha256": "ef7da6a40cd52ffd8d4c7c6a21ad93212bd2e61fe629b06ea0104533d76a72c0",
+      "indexed_lines": 510
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchFileImport.kt",
@@ -24335,22 +24335,22 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchJobs.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ca24afba6ab4fedf5b6a0eb628cdcdc75ac6d6d69807a6745e85b46cdeab4b31",
-      "indexed_lines": 495
+      "sha256": "780d74868bfaf45b4a62c4cd6e6ad183ee6f98b9dff3aa31e5e6e19e8c495dbe",
+      "indexed_lines": 537
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchLibrary.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4eac13b2733537996c857d5178ef2d1f9e662da34c03768e22cc56b73e62d927",
-      "indexed_lines": 142
+      "sha256": "294d5a1427b01d86788da32f5fcb223414c806763902afd83550e06d71a3bbb1",
+      "indexed_lines": 144
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchModeComposer.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "fd517d56531131e20fa833b70876bc5c9265cae3d12324fa36a17310b400897d",
-      "indexed_lines": 843
+      "sha256": "95bd8c722dcfc249a5833c59359a9f81c88eb9250f09fc8d81f2895a5e8fb280",
+      "indexed_lines": 874
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchOutput.kt",
@@ -24363,8 +24363,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchPreparation.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "e1b95f8346f7a44fd3219241b3940b8a1009239105c749919bf7672ebaac2a53",
-      "indexed_lines": 316
+      "sha256": "aa3a86042f06543a9f86e48909f1cb05b9fd4db92d65d30f1905738d4f59111a",
+      "indexed_lines": 340
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchResearchComposer.kt",
@@ -24377,8 +24377,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchResearchImport.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "bcca8259f4074e8ef0a332090969ada874f55f8b990807fff71087494357d387",
-      "indexed_lines": 205
+      "sha256": "312cbf37174223eac1f46fcf19d9f628d46bd0586e2fba44150c76c0beea6493",
+      "indexed_lines": 203
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchResearchReport.kt",
@@ -24391,8 +24391,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchResearchRows.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "6f439ade2a487ea14a249d0edc1d726d8207514d7162c40ddb63a553d274d51a",
-      "indexed_lines": 47
+      "sha256": "be28f2d21356ea562042a0abbe8b343c3ec6e6148b3cd690f21551804ab95487",
+      "indexed_lines": 53
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchResultDestinations.kt",
@@ -24405,8 +24405,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchShelf.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "881321d92e889496085b5f49f2424180647eabec3dd6ce416138574a974e9b05",
-      "indexed_lines": 116
+      "sha256": "d96ad587e19e54257e7472bb101d81a98e05eab85025d11ac4f21bf76f275341",
+      "indexed_lines": 117
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchTable.kt",
@@ -27247,8 +27247,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/viewmodel/OpenRouterSettingsViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "486b13a04f1a8c072d462cff4f5a95ba94999bd5a5e94822114458e5ad96875a",
-      "indexed_lines": 1399
+      "sha256": "9708cbe39c352c9ed3ed292ab2840713a5cc0cd439fa9534664eb99025bc6716",
+      "indexed_lines": 1464
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/studio/Artwork.kt",

@@ -91,6 +91,7 @@ internal fun rememberChatStartupExperience(model: ChatViewModel, onOpenBatch: ((
         if (visible) model.startupSelectionBlocker(selection, enabledProfiles.associateBy { it.uid }, features, tools) else null
     }
     val room by model.chatRoom.collectAsStateWithLifecycle()
+    val privacyLocked = room.id > 0 && (room.privacyModeLocked || room.privacyModeEnabled)
     val displayedProfiles = if (visible) selection.profileUids else activeProfiles
     val primary = profiles.firstOrNull { it.uid == displayedProfiles.firstOrNull() }
     return ChatStartupExperience(
@@ -98,7 +99,7 @@ internal fun rememberChatStartupExperience(model: ChatViewModel, onOpenBatch: ((
         visible = visible,
         interactive = interactive,
         canSubmit = StartupChatSelectionPolicy.canSubmit(selection, blocker),
-        privacyLocked = room.id > 0 && (room.privacyModeLocked || room.privacyModeEnabled),
+        privacyLocked = privacyLocked,
         transition = rememberStartupExitProgress(visible, features.responseAnimation),
         selection = if (blocker == null || selection.notice != null) selection else selection.copy(notice = blocker),
         profiles = enabledProfiles,
@@ -108,7 +109,8 @@ internal fun rememberChatStartupExperience(model: ChatViewModel, onOpenBatch: ((
         animate = features.responseAnimation,
         geometry = remember(model) { StartupProfileGeometry() },
         onOpenBatch = onOpenBatch.takeIf { model.startupDestination && features.openRouterBatchProcessing },
-        batchAllowed = interactive && !selection.privacySelected && !room.privacyModeEnabled && !room.privacyModeLocked
+        // Batch opens an independent workspace without transferring the new chat draft.
+        batchAllowed = interactive && !privacyLocked
     )
 }
 

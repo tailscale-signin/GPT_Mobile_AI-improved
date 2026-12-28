@@ -158,7 +158,6 @@ internal fun NewChatTypeScreen(
                         }
                         OutlinedButton(
                             onClick = onOpenBatch,
-                            enabled = !privacySelected,
                             modifier = Modifier.fillMaxWidth().testTag("new_chat_type_BATCH"),
                             shape = RoundedCornerShape(24.dp),
                             contentPadding = PaddingValues(20.dp)
@@ -167,7 +166,7 @@ internal fun NewChatTypeScreen(
                             Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("Batch Mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(
-                                    if (privacySelected) "Not available in Privacy Mode." else "Send a group of prompts to OpenRouter.",
+                                    if (privacySelected) "Opens separately. Privacy Mode stays on for this chat." else "Send a group of prompts to OpenRouter.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }

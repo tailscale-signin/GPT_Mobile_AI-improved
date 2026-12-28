@@ -37,7 +37,7 @@ class BatchLauncherTest {
 
     @Test fun batchShowsDisabledPrivacyAndReturnsToAnIndependentChatSwitch() {
         val batchOpen = mutableStateOf(false)
-        val privateChat = mutableStateOf(false)
+        val privateChat = mutableStateOf(true)
         compose.setContent {
             MaterialTheme {
                 if (batchOpen.value) {
@@ -56,7 +56,7 @@ class BatchLauncherTest {
         }
         val chatSwitch = compose.onNodeWithTag("new_chat_privacy")
         val batchSwitch = compose.onNodeWithTag("batch_privacy_mode")
-        chatSwitch.assertIsEnabled().assertIsOff()
+        chatSwitch.assertIsEnabled().assertIsOn()
         compose.onNodeWithTag("new_chat_type_screen").performScrollToNode(hasTestTag("new_chat_type_BATCH"))
         compose.onNodeWithTag("new_chat_type_BATCH").performClick()
         chatSwitch.assertDoesNotExist()
@@ -65,7 +65,7 @@ class BatchLauncherTest {
         compose.onNodeWithTag("batch_privacy_mode_options").assertDoesNotExist()
         compose.runOnIdle { batchOpen.value = false }
         batchSwitch.assertDoesNotExist()
-        chatSwitch.assertIsEnabled().assertIsOff().performClick().assertIsOn()
+        chatSwitch.assertIsEnabled().assertIsOn().performClick().assertIsOff()
     }
 
     @Test fun startupOpensBatchSeparatelyAndKeepsChatSelection() {
@@ -102,7 +102,7 @@ class BatchLauncherTest {
         compose.runOnIdle { assertEquals(1, opened) }
     }
 
-    @Test fun creationListTracksPluginAndPrivacyWithoutRequiringOtherPlugins() {
+    @Test fun creationListOpensBatchIndependentlyOfChatPrivacyAndOtherPlugins() {
         val settings = mutableStateOf(AppFeatureSettings().withToolPluginEnabled(ToolPluginId.GITHUB, false))
         val privacy = mutableStateOf(true)
         var opened = 0
@@ -122,11 +122,15 @@ class BatchLauncherTest {
         batch.assertDoesNotExist()
         compose.runOnIdle { settings.value = settings.value.copy(openRouterBatchProcessing = true) }
         compose.onNodeWithTag("new_chat_type_screen").performScrollToNode(hasTestTag("new_chat_type_BATCH"))
-        batch.assertIsDisplayed().assertIsNotEnabled()
-        compose.runOnIdle { privacy.value = false }
-        batch.performClick()
+        batch.assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle {
             assertEquals(1, opened)
+            assertEquals(true, privacy.value)
+            privacy.value = false
+        }
+        batch.performClick()
+        compose.runOnIdle {
+            assertEquals(2, opened)
             settings.value = settings.value.copy(openRouterBatchProcessing = false)
         }
         batch.assertDoesNotExist()

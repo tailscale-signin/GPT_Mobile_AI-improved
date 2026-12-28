@@ -901,12 +901,16 @@
       "BatchMode.kt",
       "BatchModeSubmission.kt",
       "BatchPlan.kt",
+      "DiscountedBatchArchive.kt",
       "OpenRouterBatchClient.kt",
       "OpenRouterCatalogLimits.kt",
       "OpenRouterCatalogSnapshotStore.kt",
       "OpenRouterPolicy.kt",
       "OpenRouterProfileOverrides.kt",
-      "OpenRouterRouteWindow.kt"
+      "OpenRouterRouteWindow.kt",
+      "PrivateBatchQueue.kt",
+      "PrivateBatchStore.kt",
+      "PrivateQueueReceipts.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/photos": [
       "FreePhotoPlan.kt",
@@ -1248,6 +1252,7 @@
       "BatchBridgeViewModel.kt",
       "BatchDesign.kt",
       "BatchDraftNavigation.kt",
+      "BatchExecutionSelector.kt",
       "BatchExplorer.kt",
       "BatchFileImport.kt",
       "BatchJobs.kt",
@@ -1636,10 +1641,13 @@
       "BatchModeSubmissionTest.kt",
       "BatchModeTest.kt",
       "BatchPlanTest.kt",
+      "DiscountedBatchArchiveTest.kt",
       "OpenRouterBatchClientTest.kt",
       "OpenRouterCatalogSnapshotStoreTest.kt",
       "OpenRouterProfileOverridesTest.kt",
-      "OpenRouterRouteWindowTest.kt"
+      "OpenRouterRouteWindowTest.kt",
+      "OpenRouterWorkspaceRaceTest.kt",
+      "PrivateBatchTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/photos": [
       "FreePhotoPlanTest.kt",
@@ -1829,6 +1837,7 @@
       "AssistSettingsTest.kt",
       "AssistantOverviewTest.kt",
       "BatchAssistTest.kt",
+      "BatchExecutionSelectorTest.kt",
       "BatchFileExchangeTest.kt",
       "BatchPluginDiscoveryTest.kt",
       "BatchPreparationTest.kt",
@@ -1842,6 +1851,7 @@
       "GatewayPluginBrowserTest.kt",
       "GitHubChatHeaderTest.kt",
       "GitHubChatNavigationTest.kt",
+      "NexusLinkUiTest.kt",
       "PlatformSettingViewModelTest.kt",
       "PluginSettingsUiTest.kt",
       "ResearchPluginDiscoveryTest.kt",
@@ -1854,8 +1864,7 @@
       "UltraSettingsPageTest.kt",
       "UltraTeamMembersTest.kt",
       "UltraTeamPolicyTest.kt",
-      "WebMessageLimitsTest.kt",
-      "NexusLinkUiTest.kt"
+      "WebMessageLimitsTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen": [
       "OnboardingProgressTest.kt",

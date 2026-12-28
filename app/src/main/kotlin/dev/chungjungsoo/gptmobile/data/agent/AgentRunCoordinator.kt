@@ -1172,8 +1172,8 @@ class AgentRunCoordinator @Inject constructor(
             }
             val terminalReason = when {
                 allBlocked -> "ALL_SELECTED_PROFILES_INCOMPATIBLE"
-                state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL &&
-                    receipt?.retryEligible == true && deliveryReason == null && reason.isNullOrBlank() -> "RESEARCH_RETRY_WRITING_AVAILABLE"
+                state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL && receipt?.retryEligible == true ->
+                    deliveryReason ?: "RESEARCH_RETRY_WRITING_AVAILABLE"
                 state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_NO_EVIDENCE ||
                     state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_DELIVERY ||
                     state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL -> deliveryReason ?: reason
@@ -1558,7 +1558,7 @@ class AgentRunCoordinator @Inject constructor(
             } else {
                 null
             }
-            val timed = if (recovered == null && researchRoot != null && selection?.researchToggle == true && selection.effortPreset != null) {
+            val timed = if (recovered == null && researchRoot != null && selection?.researchToggle == true && (selection.effortPreset != null || writingWindow != null)) {
                 researchRoot.runtime.limitToDeadline(
                     response,
                     terminal = { it == dev.chungjungsoo.gptmobile.data.dto.ApiState.Done || it is dev.chungjungsoo.gptmobile.data.dto.ApiState.Error },

@@ -161,8 +161,16 @@ class ResearchRuntimeFactory @Inject constructor(
         val worker = ResearchCompletionPlanner.selectWorker(route(accepted.worker), fallback = { route(accepted.fallback) })
         val reviewer = if (accepted.reviewRequirement == ResearchReviewRequirement.REQUIRED_INDEPENDENT) route(accepted.reviewer) else null
         val check = ResearchCompletionPlanner.assess(
-            accepted, task, worker?.profile, writer, reviewer, features.tokenBudget, 2048,
-            runtime.budget.snapshot().remainingCloudMicros, System.currentTimeMillis(), retryWindow = window
+            accepted,
+            task,
+            worker?.profile,
+            writer,
+            reviewer,
+            features.tokenBudget,
+            2048,
+            runtime.budget.snapshot().remainingCloudMicros,
+            System.currentTimeMillis(),
+            writingRetryAtMillis = window.authorizedAtMillis
         )
         if (check.blocker == null && worker?.priced(System.currentTimeMillis()) == true) {
             runtime.protectCompletion(check.copy(attemptId = attempt.attemptId, attemptGeneration = attempt.generation))

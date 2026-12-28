@@ -372,21 +372,23 @@ class AndroidResearchWorkflowTest {
                     put("versionId", "v$index")
                 }
             }
-            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
+            val response = buildJsonObject {
                 put("papers", JsonArray(documents))
-                if (end < target) put("nextCursor", "cursor-$end")
-            }), false)
+                if (end < target) put("nextCursor", "2")
+            }
+            AgentToolResult(id, ToolResultContent.Json(response), false)
         }
         val study = tool("deep_research_read_paper") { id, args ->
             val identifier = args.getValue("identifier").jsonPrimitive.content
             assertTrue(paperReads.add(identifier))
             val index = identifier.substringAfterLast("experiment")
-            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
+            val response = buildJsonObject {
                 put("retrievalStatus", "read")
                 put("structuredFullText", true)
                 put("versionId", "v$index")
                 put("text", "$passage Results were measured by laboratory $index in experiment $index.")
-            }), false)
+            }
+            AgentToolResult(id, ToolResultContent.Json(response), false)
         }
         val verify = tool("deep_research_verify_evidence") { id, args ->
             val identifier = args.getValue("paperId").jsonPrimitive.content

@@ -131,7 +131,9 @@ internal class ResearchDeliverySession(
                 claimIds = evidence?.claims?.map { dev.chungjungsoo.gptmobile.data.research.researchHash(it.sourceId + it.text + it.quote) }.orEmpty(),
                 blockIds = evidence?.let { ResearchReportRepair.blocks(text, it).map { block -> block.id } }.orEmpty(),
                 outputCap = outputCap,
-                retryEligible = validity != ResearchReportValidity.ACCEPTED && evidence?.studies?.isNotEmpty() == true,
+                retryEligible = validity != ResearchReportValidity.ACCEPTED &&
+                    evidence?.studies?.isNotEmpty() == true &&
+                    issues.none { it.substringBefore(':') in setOf("QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED") },
                 semanticCoverageVerified = validity == ResearchReportValidity.ACCEPTED && validation?.semanticCoverageVerified == true,
                 coveredClaimCount = validation?.coveredClaimCount ?: 0,
                 eligibleClaimCount = validation?.eligibleClaimCount ?: 0,
@@ -192,9 +194,12 @@ internal class ResearchDeliverySession(
         // Write long, complete reports in resumable groups before any overflow.
         // The first group still passes through the original live follow-up wrapper.
         val planned = evidence?.takeIf {
-            writeOnly && it.snapshot.complete && it.detail != ResearchReportDetail.BRIEF &&
-                (writingRetry || it.studies.size >= 4 || it.claims.size >= 4) &&
-                it.studies.isNotEmpty() && !handlesToolsInternally &&
+            writeOnly &&
+                it.snapshot.complete &&
+                it.detail != ResearchReportDetail.BRIEF &&
+                (writingRetry || !it.minimalMetadata && (it.studies.size >= 4 || it.claims.size >= 4)) &&
+                it.studies.isNotEmpty() &&
+                !handlesToolsInternally &&
                 assessResearchCoverage(it.snapshot.questionPlan, it.claims, it.studies).missingQuestionIds.isEmpty()
         }
         val pending = planned?.let { reusableSections(it, "") }
@@ -337,7 +342,8 @@ internal class ResearchDeliverySession(
         var deliveryIssues = result.issues
         var repairRejection: ResearchRepairResult.Reason? = null
         val evidenceGaps = result.issues.filter {
-            it.startsWith("QUESTION_EVIDENCE_UNCOVERED:") || it.startsWith("QUESTION_EVIDENCE_METADATA_REQUIRED:") ||
+            it.startsWith("QUESTION_EVIDENCE_UNCOVERED:") ||
+                it.startsWith("QUESTION_EVIDENCE_METADATA_REQUIRED:") ||
                 it.startsWith("QUESTION_EVIDENCE_EXCLUDED_BY_BUDGET:")
         }
         if (evidenceGaps.isNotEmpty() || segmented && assembled == null && !result.accepted) {
@@ -354,7 +360,7 @@ internal class ResearchDeliverySession(
                 "QUESTION_EVIDENCE_UNCOVERED" -> "Some questions still need supporting passages. Resume collection for those questions."
                 else -> "Some sections remain unfinished. Retry writing from the saved sections."
             }
-            receipt(ResearchReportValidity.EVIDENCE_ONLY, delivery, text, result.issues)
+            receipt(ResearchReportValidity.EVIDENCE_ONLY, delivery, text, (listOf(reason) + result.issues).distinct())
             publish(text, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
             val stage = if (reason == "QUESTION_EVIDENCE_EXCLUDED_BY_BUDGET" || reason == "SECTION_INCOMPLETE") "delivery" else "retrieval"
             emit(partialResearch(action, stage, reason, delivery))

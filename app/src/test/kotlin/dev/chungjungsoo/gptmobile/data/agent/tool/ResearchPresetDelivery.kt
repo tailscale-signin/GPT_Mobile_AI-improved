@@ -40,7 +40,16 @@ internal suspend fun verifyPresetDelivery(
     assertEquals(selected.uid, envelope.profileUid)
     envelope.validateDispatch(selected, ResearchProviderBudget.reportSystemPrompt(envelope.outputTokens), prompt, envelope.outputTokens)
     assertTrue(packet.claims.isNotEmpty())
-    assertTrue(packet.unread.isEmpty())
+    // Mixed discovery can find a complete set on each channel. Both channels
+    // share one read target. Surplus metadata must never contribute a finding.
+    val mixed = snapshot.sources.any { it.readable && it.paperId.isNotBlank() } &&
+        snapshot.sources.any { it.readable && it.paperId.isBlank() }
+    if (!mixed) assertTrue(packet.unread.isEmpty())
+    assertTrue(packet.studies.all { it.readable })
+    assertTrue(packet.unread.all { !it.readable && it in snapshot.sources })
+    val readableIds = packet.studies.map { it.id }.toSet()
+    assertTrue(packet.claims.all { it.sourceId in readableIds })
+    assertTrue(packet.unread.none { it.id in readableIds })
     val writes = mutableListOf<String>()
     val publications = mutableListOf<Pair<String, ResearchDeliveryReceipt>>()
     val writer = object : AgentProviderSession {
@@ -58,9 +67,10 @@ internal suspend fun verifyPresetDelivery(
                 append("## Recent developments\n\nNo change was documented. $citations\n\n")
                 append("## Comparison of evidence\n\nThe manuals agree on the limit. $citations\n\n")
                 append("## Limitations\n\nIndependent review is not available.\n\n")
+                packet.unread.forEach { append("Unread lead only. [${it.id}]\n\n") }
                 append("## Open questions\n\nOther operations remain outside this comparison.\n\n")
                 append("## References\n\n")
-                packet.studies.forEach { append("[${it.id}] ${it.url}\n") }
+                (packet.studies + packet.unread).forEach { append("[${it.id}] ${it.url}\n") }
             }
             emit(ProviderEvent.TextDelta(report))
             emit(ProviderEvent.Completed)
@@ -85,6 +95,11 @@ internal suspend fun verifyPresetDelivery(
     assertEquals(receipt.eligibleClaimCount, receipt.coveredClaimCount)
     assertTrue(receipt.matchesPacket(packet))
     assertTrue(receipt.matchesRevision(published))
+    packet.unread.forEach { source ->
+        assertFalse(published.substringBefore("## Limitations").contains("[${source.id}]"))
+        assertTrue(published.contains("Unread lead only. [${source.id}]"))
+        assertTrue(published.substringAfter("## References").contains("[${source.id}] ${source.url}"))
+    }
     assertEquals(listOf(selected.uid), writes)
     assertEquals(published, events.filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text })
     assertEquals(1, events.count { it == ProviderEvent.Completed })

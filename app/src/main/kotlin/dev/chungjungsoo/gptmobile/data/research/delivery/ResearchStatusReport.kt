@@ -16,7 +16,7 @@ internal object ResearchStatusReport {
             "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_OVERFLOW" ->
                 "The app could not verify the cost of writing or reviewing the report. Refresh model prices and check the writer and reviewer profiles."
             "RESEARCH_WORKER_UNAVAILABLE" -> "The processing profile is unavailable. Open Processing and choose Active chat or another available profile, then start a new research run."
-            "RESEARCH_WRITER_UNAVAILABLE", "RESEARCH_ROLE_ROUTE_UNAVAILABLE" -> "The report writer is unavailable. Check Who answers and the writer profile before starting a new run."
+            "RESEARCH_WRITER_UNAVAILABLE", "RESEARCH_ROLE_ROUTE_UNAVAILABLE" -> "The report writer is unavailable. Check Who answers and restore the selected profile before retrying."
             "RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE" -> "This run requires independent review. Select an available reviewer with a different model."
             "RESEARCH_COMPLETION_BUDGET_UNFUNDED" -> "The budget cannot cover the final report. Check the research budget or choose a less expensive profile."
             "RESEARCH_COMPLETION_DEADLINE_UNFUNDED" -> "There is too little time left to write the report. Start a new run with a longer time limit."
@@ -30,6 +30,9 @@ internal object ResearchStatusReport {
             "RESEARCH_COMPLETION_BLOCKED" -> "Check the processing and writing profiles and the task limits before retrying."
             "RESEARCH_REMOTE_BUDGET_CONTRACT_UNAVAILABLE" -> "The connected service cannot account for this run. Choose the built-in reader or allow native fallback."
             "NO_WRITER_EVIDENCE" -> "The saved sources did not fit this report. Try a larger context window or focus the question."
+            "QUESTION_EVIDENCE_EXCLUDED_BY_BUDGET" -> "The report could not fit all the evidence. Check the writer context before retrying."
+            "QUESTION_EVIDENCE_UNCOVERED" -> "Some questions still need supporting passages. Continue collecting evidence to address them."
+            "QUESTION_EVIDENCE_METADATA_REQUIRED" -> "Some sources need publication details. Continue collecting evidence for the unresolved questions."
             "SECTION_INCOMPLETE" -> "A section could not be completed. Retry writing to continue from saved sections."
             "CLAIM_DIRECTION_MISMATCH" -> "The draft reversed the meaning of a cited passage. Check the evidence before relying on that claim."
             "NUMERICAL_OUTCOME_UNIT_MISMATCH" -> "The cited measurement used a different unit. The value needs review."

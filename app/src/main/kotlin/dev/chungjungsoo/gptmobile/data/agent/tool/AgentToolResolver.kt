@@ -943,7 +943,9 @@ class AgentToolResolver @Inject constructor(
             .filter { pluginEnabledForBinding(featureSettings, profileUid, it) }
             .filter {
                 it.connection?.alias != "deep_research" ||
-                    academicAllowed && (examinationRunKey != null || researchSelection.effortPreset == null) && it.connection?.connectionUid == researchSelection.gatewayConnectionUid
+                    academicAllowed &&
+                    (examinationRunKey != null || researchSelection.effortPreset == null) &&
+                    it.connection?.connectionUid == researchSelection.gatewayConnectionUid
             }
             .groupBy { requireNotNull(it.connection).connectionUid }
             .toSortedMap()
@@ -985,8 +987,12 @@ class AgentToolResolver @Inject constructor(
             // remote facade cannot do that. Never enter its network path on a preset.
             val managed = researchSelection.effortPreset != null && examinationRunKey == null
             DeepResearchTool.OPERATIONS.forEach { operation ->
-                val remote = if (managed) null else academicRemote.singleOrNull {
-                    it.connectionUid == researchSelection.gatewayConnectionUid && it.shareableReadOnly && it.realToolName.endsWith("deep_research_$operation")
+                val remote = if (managed) {
+                    null
+                } else {
+                    academicRemote.singleOrNull {
+                        it.connectionUid == researchSelection.gatewayConnectionUid && it.shareableReadOnly && it.realToolName.endsWith("deep_research_$operation")
+                    }
                 }
                 val liveAccess: suspend () -> Boolean = {
                     access() &&

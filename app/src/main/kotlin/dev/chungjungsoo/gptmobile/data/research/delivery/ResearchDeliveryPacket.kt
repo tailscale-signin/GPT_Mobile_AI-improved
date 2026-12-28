@@ -48,7 +48,8 @@ data class ResearchDeliveryPacket(
     val searchDate: String get() = Instant.ofEpochMilli(snapshot.updatedAt).atZone(ZoneOffset.UTC).toLocalDate().toString()
     fun claimsFor(source: ResearchSource): List<ResearchClaim> = claims.filter { researchClaimMatchesCapture(it, source) }
     internal fun verifiedIndependentReview(claim: ResearchClaim): Boolean =
-        claim.exactQuoteVerified && claim.relevance != "Irrelevant" &&
+        claim.exactQuoteVerified &&
+            claim.relevance != "Irrelevant" &&
             claim.verdict in setOf("Supported", "Contradicted", "Insufficient") &&
             researchIndependentReviewStatus(claim) == ResearchVerificationState.VERIFIED &&
             studies.any { it.isRetracted != true && researchClaimMatchesCapture(claim, it) }
@@ -382,6 +383,7 @@ data class ResearchDeliveryPacket(
             val bound = reviewed.mapValues { (_, items) ->
                 items.filter { it.questionId in activeQuestions && it.relevance == "Relevant" }
             }
+
             // Evidence attached to a reviewed question can be expressed entirely in
             // different words. Require a live capture and an in-scope question.
             fun priority(source: ResearchSource): Int {
@@ -459,7 +461,8 @@ data class ResearchDeliveryPacket(
                     standard
                 }
                 packet = if (compact.claims.count { it in supported } > standard.claims.count { it in supported } ||
-                    compact.claims.containsAll(standard.claims) && compact.claims.size > standard.claims.size
+                    compact.claims.containsAll(standard.claims) &&
+                    compact.claims.size > standard.claims.size
                 ) {
                     compact
                 } else {

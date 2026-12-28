@@ -386,8 +386,11 @@ internal class AndroidResearchWorkflow(
         rootRuntime?.policy?.let { accepted ->
             // Ultra can use the accepted root's 7th and 8th slots on the stock
             // exhaustive preset. Never override a smaller explicit reader limit.
-            val ultraPreset = acceptedEffort == IntelligenceEffort.ULTRA && options.effort == 100 &&
-                options.concurrency == 6 && options.customSourceTarget == 100 && accepted.sourceGoal == 100
+            val ultraPreset = acceptedEffort == IntelligenceEffort.ULTRA &&
+                options.effort == 100 &&
+                options.concurrency == 6 &&
+                options.customSourceTarget == 100 &&
+                accepted.sourceGoal == 100
             val readers = when {
                 ultraPreset -> 8
                 accepted.automaticEffort != null -> dev.chungjungsoo.gptmobile.data.agent.ResearchIntelligenceGuidance.forEffort(accepted.automaticEffort).readers
@@ -540,8 +543,10 @@ internal class AndroidResearchWorkflow(
                 // search round. Question coverage cannot waive the accepted source target.
                 if (state.deferredStage == null && !stopped() && !exhausted && saved?.complete != true) {
                     if (sources.values.any { it.status in setOf("Discovered", "Metadata only") }) {
-                        val canDiscover = allowsWeb && tools.any { it.realToolName == "web_search" } ||
-                            allowsPapers && tools.any { it.modelToolName == "deep_research_search_papers" }
+                        val canDiscover = allowsWeb &&
+                            tools.any { it.realToolName == "web_search" } ||
+                            allowsPapers &&
+                            tools.any { it.modelToolName == "deep_research_search_papers" }
                         if (pending.isNotEmpty() && canDiscover) {
                             val remaining = (sourceTarget - collectionWorkCount()).coerceAtLeast(0)
                             queryCeiling = sourceTarget - minOf(remaining, maxOf(pending.size, remaining - remaining / 4))
@@ -578,7 +583,9 @@ internal class AndroidResearchWorkflow(
                             if (acquisitionSatisfied()) break
                         }
                         val deepEffort = acceptedResearchEffort == IntelligenceEffort.DEEP || acceptedResearchEffort?.isProOrUltra == true
-                        if (allowsPapers && !acquisitionSatisfied() && state.pendingQueries.isEmpty() &&
+                        if (allowsPapers &&
+                            !acquisitionSatisfied() &&
+                            state.pendingQueries.isEmpty() &&
                             (deepEffort || !automaticGoal && options.intensity == dev.chungjungsoo.gptmobile.data.model.ResearchIntensity.EXHAUSTIVE)
                         ) {
                             expandAcademicCitations(callId)
@@ -772,9 +779,12 @@ internal class AndroidResearchWorkflow(
         // Older snapshots recorded the current query before dispatch. Recover only
         // an interrupted, receipt-free final query. Never replay a completed page.
         val unfinished = issued.lastOrNull()?.takeIf { query ->
-            saved != null && saved.phase in setOf("Interrupted", "Searching") &&
-                query !in state.frontierCursors && state.toolEvents.none { it.query == query } &&
-                state.questionScopeRevision == 0 && saved.task == state.task
+            saved != null &&
+                saved.phase in setOf("Interrupted", "Searching") &&
+                query !in state.frontierCursors &&
+                state.toolEvents.none { it.query == query } &&
+                state.questionScopeRevision == 0 &&
+                saved.task == state.task
         }
         unfinished?.let { issued.remove(it) }
         val proposed = parsed?.queries.orEmpty()
@@ -824,7 +834,8 @@ internal class AndroidResearchWorkflow(
                 )
                 checkpoint()
             }
-            val webAvailable = allowsWeb && !featurePolicy.peerReviewedOnly &&
+            val webAvailable = allowsWeb &&
+                !featurePolicy.peerReviewedOnly &&
                 sources.values.any { it.status == "Discovered" && it.paperId.isBlank() } &&
                 tools.any { it.isResearchPageReader() && (it.connectionUid == null || options.allowRemoteReaders) }
             if (hasPaperTool) {
@@ -1127,11 +1138,20 @@ internal class AndroidResearchWorkflow(
         val graph = tools.firstOrNull { it.modelToolName == "deep_research_citations" } ?: return
         val lookup = tools.firstOrNull { it.modelToolName == "deep_research_get_paper" } ?: return
         val candidates = sources.values.filter {
-            it.paperId.isNotBlank() && it.doi.isNotBlank() && it.depth < options.linkDepth &&
-                it.isRetracted != true && it.paperId !in expandedPapers
+            it.paperId.isNotBlank() &&
+                it.doi.isNotBlank() &&
+                it.depth < options.linkDepth &&
+                it.isRetracted != true &&
+                it.paperId !in expandedPapers
         }
         val seeds = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritizeForQuestions(
-            candidates, emptyList(), questions(), weakQuestions(), true, state.task, acceptedResearchEffort
+            candidates,
+            emptyList(),
+            questions(),
+            weakQuestions(),
+            true,
+            state.task,
+            acceptedResearchEffort
         )
         val ultra = acceptedResearchEffort == IntelligenceEffort.ULTRA
         val directions = if (ultra || acceptedResearchEffort == IntelligenceEffort.PRO) listOf("citations", "references") else listOf("references")
@@ -1199,7 +1219,13 @@ internal class AndroidResearchWorkflow(
             if (remaining <= 0) return
             val available = sources.values.filter { it.paperId.isNotBlank() && it.status == "Metadata only" && it.isRetracted != true }
             val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritizeForQuestions(
-                available, sources.values, questions(), weakQuestions(), false, state.task, acceptedResearchEffort
+                available,
+                sources.values,
+                questions(),
+                weakQuestions(),
+                false,
+                state.task,
+                acceptedResearchEffort
             ).sortedByDescending { it.id in currentCandidates }
                 .take(if (automaticGoal) minOf(remaining, effortAllocation.readerConcurrency) else remaining)
             if (batch.isEmpty()) return
@@ -1600,7 +1626,9 @@ internal class AndroidResearchWorkflow(
         val bySource = sources.values.associateBy { it.id }
         val grouped = state.claims.asReversed().filter { claim ->
             val source = bySource[claim.sourceId]
-            source != null && source.isRetracted != true && claim.relevance != "Irrelevant" &&
+            source != null &&
+                source.isRetracted != true &&
+                claim.relevance != "Irrelevant" &&
                 researchClaimMatchesCapture(claim, source)
         }.groupBy { it.questionId }
         val ordered = questions().sortedWith(

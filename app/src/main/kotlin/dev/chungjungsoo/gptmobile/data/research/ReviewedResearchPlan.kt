@@ -26,7 +26,9 @@ internal fun archiveResearchTerms(task: String): List<String> {
 /** Local, editable suggestions only. No model, tool, attachment or previous chat is consulted. */
 fun suggestResearchQuestions(prompt: String): List<ResearchQuestion> {
     val request = prompt.trim().replace(Regex("\\s+"), " ").trimEnd { it.isHighSurrogate() || it in ".!? " }
-    val subject = if (request.length <= 360) request else {
+    val subject = if (request.length <= 360) {
+        request
+    } else {
         val anchors = archiveResearchTerms(request).joinToString(" ").take(100).trimEnd { it.isHighSurrogate() }
         val first = request.take(125).trimEnd { it.isHighSurrogate() }
         val last = request.takeLast(125).trimStart { it.isLowSurrogate() }

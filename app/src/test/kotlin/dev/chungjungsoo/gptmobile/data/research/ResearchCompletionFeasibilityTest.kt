@@ -64,11 +64,40 @@ class ResearchCompletionFeasibilityTest {
         assertEquals("RESEARCH_COMPLETION_DEADLINE_UNFUNDED", assess(writer = null, at = policy().deadlineAtMillis).blocker)
     }
 
+    @Test fun writingReassessmentUsesTheActionTimeAndRetainsTheCostLimit() {
+        val accepted = policy()
+        val start = accepted.deadlineAtMillis + 1L
+        fun recheck(at: Long, budget: Long) = ResearchCompletionPlanner.assess(
+            accepted,
+            "Compare the supplied evidence.",
+            worker,
+            route(),
+            null,
+            TokenBudgetSettings(),
+            2048,
+            budget,
+            at,
+            writingRetryAtMillis = start
+        )
+        assertNull(recheck(start, accepted.cloudBudgetMicros).blocker)
+        assertEquals("RESEARCH_COMPLETION_BUDGET_UNFUNDED", recheck(start, 0L).blocker)
+        assertEquals("RESEARCH_COMPLETION_DEADLINE_UNFUNDED", recheck(start - 1, accepted.cloudBudgetMicros).blocker)
+        assertEquals("RESEARCH_COMPLETION_DEADLINE_UNFUNDED", recheck(start + accepted.deadlineAtMillis - accepted.acceptedAtMillis, accepted.cloudBudgetMicros).blocker)
+    }
+
     @Test fun reportExpansionProtectsEvidenceAndTheRequiredReviewFloor() {
         val accepted = policy(true)
         val base = assess(accepted)
         fun expanded(budget: Long) = ResearchCompletionPlanner.assess(
-            accepted, "Compare the supplied evidence.", worker, route(), route(reviewer), TokenBudgetSettings(), 2048, budget, now,
+            accepted,
+            "Compare the supplied evidence.",
+            worker,
+            route(),
+            route(reviewer),
+            TokenBudgetSettings(),
+            2048,
+            budget,
+            now,
             reportOutputTarget = 6144
         )
         val tight = expanded(base.totalReserveMicros)

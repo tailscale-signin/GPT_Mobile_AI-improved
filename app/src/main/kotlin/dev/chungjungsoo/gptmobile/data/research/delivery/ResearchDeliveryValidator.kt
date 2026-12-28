@@ -49,11 +49,17 @@ internal object ResearchDeliveryValidator {
     private fun reversed(expected: String, actual: String): Boolean {
         if (expected == actual) return false
         val samePredicate = relation.containsMatchIn(expected) && relation.containsMatchIn(actual)
-        val opposed = increase.containsMatchIn(expected) && decrease.containsMatchIn(actual) ||
-            decrease.containsMatchIn(expected) && increase.containsMatchIn(actual)
+        val opposed = increase.containsMatchIn(expected) &&
+            decrease.containsMatchIn(actual) ||
+            decrease.containsMatchIn(expected) &&
+            increase.containsMatchIn(actual)
         val normalized = { text: String ->
             contentWord.findAll(text).map { it.value }.filterNot {
-                it in claimStopWords || direction.matches(it) || increase.matches(it) || decrease.matches(it) || relation.matches(it) ||
+                it in claimStopWords ||
+                    direction.matches(it) ||
+                    increase.matches(it) ||
+                    decrease.matches(it) ||
+                    relation.matches(it) ||
                     it in setOf("a", "an", "the", "is", "are", "was", "be", "did", "do", "has", "had", "it")
             }.toSet()
         }
@@ -138,7 +144,9 @@ internal object ResearchDeliveryValidator {
                 issues += "UNSOURCED_SCIENTIFIC_PARAGRAPH"
                 repairHints += "Paragraph ${index + 1} needs supporting source IDs from the packet, or removal of unsupported findings: ${paragraph.take(500)}"
             }
-            if (cited.isEmpty() && !scientific && (factual.containsMatchIn(paragraph) || numbers.containsMatchIn(measurements.replace(link, ""))) &&
+            if (cited.isEmpty() &&
+                !scientific &&
+                (factual.containsMatchIn(paragraph) || numbers.containsMatchIn(measurements.replace(link, ""))) &&
                 !Regex("(?i)unknown|unavailable|could not|not established|no verified|not verified").containsMatchIn(paragraph)
             ) {
                 issues += "UNSOURCED_FACTUAL_PARAGRAPH"
@@ -191,7 +199,9 @@ internal object ResearchDeliveryValidator {
         if (sectionOnly) return Result(issues.distinct(), ids)
         val blocks = ResearchReportBlocks.parse(text, packet)
         val coverage = assessResearchCoverage(packet.snapshot.questionPlan, packet.claims, packet.studies)
-        val capturedQuestions = if (coverage.missingQuestionIds.isEmpty()) emptySet() else {
+        val capturedQuestions = if (coverage.missingQuestionIds.isEmpty()) {
+            emptySet()
+        } else {
             assessResearchCoverage(packet.snapshot.questionPlan, packet.snapshot.claims, packet.snapshot.sources).coveredQuestionIds
         }
         coverage.missingQuestionIds.forEach { questionId ->
@@ -229,11 +239,13 @@ internal object ResearchDeliveryValidator {
             val expected = normalizedSentence(claim.text)
             val keyTerms = terms(expected)
             val related = statements.filter { (cited, paragraphTerms, _) ->
-                claim.sourceId in cited && keyTerms.isNotEmpty() &&
+                claim.sourceId in cited &&
+                    keyTerms.isNotEmpty() &&
                     keyTerms.intersect(paragraphTerms).size >= minOf(keyTerms.size, maxOf(1, kotlin.math.ceil(keyTerms.size * 0.4).toInt()))
             }
             if (claim.verdict == "Supported" && related.any { reversed(expected, it.third) }) return@filter false
-            if (claim in coverage.relevantClaims && related.any { it.third == expected } &&
+            if (claim in coverage.relevantClaims &&
+                related.any { it.third == expected } &&
                 !reversed(normalizedSentence(claim.quote), expected)
             ) {
                 exactCount++
@@ -247,7 +259,8 @@ internal object ResearchDeliveryValidator {
         }
         if (packet.claims.any { it.verdict == "Contradicted" } && !Regex("(?i)contradict|disagree|mixed|negative|uncertain|no (?:significant|benefit|effect)|not support").containsMatchIn(body)) issues += "COUNTEREVIDENCE_NOT_DISCLOSED"
         val semanticCoverageVerified = issues.isEmpty() &&
-            eligibleClaims.isNotEmpty() && exactCount == eligibleClaims.size &&
+            eligibleClaims.isNotEmpty() &&
+            exactCount == eligibleClaims.size &&
             uncoveredClaims.isEmpty() &&
             coverage.missingQuestionIds.isEmpty() &&
             (packet.detail == ResearchReportDetail.BRIEF || packet.sections.all { section -> text.contains(section, ignoreCase = true) })

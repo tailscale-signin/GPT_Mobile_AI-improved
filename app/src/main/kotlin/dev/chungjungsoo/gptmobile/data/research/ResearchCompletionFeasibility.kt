@@ -73,7 +73,7 @@ internal object ResearchCompletionPlanner {
         remainingCloudMicros: Long,
         nowMillis: Long,
         reportOutputTarget: Int = 2048,
-        retryWindow: ResearchWritingWindow? = null
+        writingRetryAtMillis: Long? = null
     ): ResearchCompletionFeasibility {
         val requiredReview = policy.reviewRequirement == ResearchReviewRequirement.REQUIRED_INDEPENDENT
         var receipt = ResearchCompletionFeasibility(policyDigest = policy.digest(), completionWindowMillis = COMPLETION_STAGE_WINDOW_MS * if (requiredReview) 2 else 1)
@@ -81,8 +81,17 @@ internal object ResearchCompletionPlanner {
         if (!policy.enabled) return blocked("RESEARCH_POLICY_DISABLED")
         if (worker == null || listOfNotNull(policy.worker, policy.fallback).none { it.currentProfile(listOf(worker)) != null }) return blocked("RESEARCH_WORKER_UNAVAILABLE")
         if (requiredReview && (reviewer == null || policy.reviewer?.currentProfile(listOf(reviewer.profile)) == null || CanonicalModelIdentity.independence(worker, reviewer.profile) != ModelIndependence.DIFFERENT)) return blocked("RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE")
-        val window = retryWindow?.takeIf { it.owner.policy.digest() == policy.digest() && nowMillis >= it.authorizedAtMillis }
-        val deadline = window?.deadlineAtMillis ?: policy.deadlineAtMillis
+        // The runtime attests the attempt and owner before supplying this start time.
+        // Never renew the original duration on a price refresh or a queued dispatch.
+        val deadline = if (writingRetryAtMillis == null) {
+            policy.deadlineAtMillis
+        } else {
+            val duration = policy.deadlineAtMillis - policy.acceptedAtMillis
+            if (writingRetryAtMillis !in policy.acceptedAtMillis..nowMillis || duration <= 0 || writingRetryAtMillis > Long.MAX_VALUE - duration) {
+                return blocked("RESEARCH_COMPLETION_DEADLINE_UNFUNDED")
+            }
+            writingRetryAtMillis + duration
+        }
         if (nowMillis < policy.acceptedAtMillis || nowMillis > deadline || deadline - nowMillis < receipt.completionWindowMillis) return blocked("RESEARCH_COMPLETION_DEADLINE_UNFUNDED")
 
         if (writer == null || policy.writer.currentProfile(listOf(writer.profile)) == null) return blocked("RESEARCH_WRITER_UNAVAILABLE")

@@ -677,6 +677,7 @@ class ResearchDeliveryTest {
         assertFalse(events.any { it == ProviderEvent.Completed })
         assertFalse(events.filterIsInstance<ProviderEvent.TextDelta>().any { "Unsupported" in it.text })
     }
+
     @Test fun writerUsesTranslatedConceptsAndCurrentQuestionEvidenceWithoutAdmittingRemovedQuestions() {
         assertTrue(ResearchDeliveryPacket.relevance("VR headset latency", "Head-mounted display response time") > 0)
         assertTrue(ResearchDeliveryPacket.relevance("Hydrogen inhalation", "Inalação de hidrogênio") > 0)
@@ -750,6 +751,7 @@ class ResearchDeliveryTest {
     @Test fun missingEvidenceDoesNotTriggerAProseRewriteAndReportsRealCollectionCounts() = runTest {
         val snapshot = packet().snapshot.copy(
             questionPlan = listOf(ResearchQuestion("Q1", "Hydrogen inhalation safety")),
+            claims = emptyList(),
             searches = 7,
             attempts = 9,
             sources = listOf(read, unread, unread.copy(id = "S7", equivalenceGroup = "additional"))
@@ -763,15 +765,18 @@ class ResearchDeliveryTest {
                 emit(ProviderEvent.Completed)
             }
         }
-        val session = ResearchDeliverySession(writer, { data }, expectResearch = true) { _, _ -> writer }
+        val receipts = mutableListOf<ResearchDeliveryReceipt>()
+        val session = ResearchDeliverySession(writer, { data }, expectResearch = true, saveReceipt = { receipts += it }) { _, _ -> writer }
         val events = session.streamRound(emptyList(), emptyList()).toList()
         assertEquals(1, calls)
+        assertFalse(receipts.single().retryEligible)
+        assertEquals("QUESTION_EVIDENCE_UNCOVERED", receipts.single().issueCodes.first())
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().single().text.contains("20 participants"))
         val details = requireNotNull(events.filterIsInstance<ProviderEvent.Failed>().single().failureDetails)
         assertEquals(JsonPrimitive("retrieval"), details["failed_stage"])
         assertEquals(JsonPrimitive(7), details["research_searches"])
-        assertEquals(JsonPrimitive(9), details["research_page_attempts"])
-        assertEquals(JsonPrimitive(3), details["research_discovered"])
+        assertEquals(JsonPrimitive(9), details["research_attempts"])
+        assertEquals(JsonPrimitive(3), details["research_discovered_sources"])
         assertEquals(JsonPrimitive(2), details["research_unread_sources"])
         assertEquals(JsonPrimitive(1), details["research_writer_sources"])
         assertFalse(events.any { it == ProviderEvent.Completed })
@@ -783,7 +788,8 @@ class ResearchDeliveryTest {
         val requests = mutableListOf<String>()
         val old = "Old partial report"
         val receipt = ResearchDeliveryReceipt(
-            ResearchReportValidity.EVIDENCE_ONLY, true,
+            ResearchReportValidity.EVIDENCE_ONLY,
+            true,
             dev.chungjungsoo.gptmobile.data.research.researchHash(data.json().toString()),
             dev.chungjungsoo.gptmobile.data.research.researchHash(old),
             sourceIds = listOf(read.id)
@@ -809,7 +815,10 @@ class ResearchDeliveryTest {
             }
         }
         fun session() = ResearchDeliverySession(
-            writer, { data }, expectResearch = true, writingRetry = true,
+            writer,
+            { data },
+            expectResearch = true,
+            writingRetry = true,
             restorePublication = { old to receipt },
             loadSections = { saved.toMap() },
             saveSection = { _, heading, body -> saved[heading] = body }

@@ -243,7 +243,8 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
                         it.equals(provider.label, true) ||
                         it.equals(provider.engine, true) ||
                         it.equals(provider.label.removeSuffix(" Images"), true)
-                } && canSearch(provider)
+                } &&
+                canSearch(provider)
         },
         accepts = { rules.acceptsLink(it) },
         reserve = {

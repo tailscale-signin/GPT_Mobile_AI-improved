@@ -174,6 +174,55 @@ class PrivateBatchTest {
         assertTrue(vault.data.isEmpty())
     }
 
+    @Test fun previousKeysRemainLocalAndSeparateFromCurrentAndOtherConnections() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val rotated = OpenRouterIdentity.revision("connection", strict.baseUrl, "rotated")
+        val old = store.create(review, "old prompt", "connection")
+        val legacy = store.create(review.copy(revision = "legacy"), "legacy prompt")
+        val unknownActive = store.create(review.copy(revision = "legacy"), "unassigned")
+        val other = store.create(review.copy(revision = "unrelated"), "another account", "other")
+        val current = store.create(review.copy(revision = rotated), "current", "connection")
+        val send: suspend (String) -> String = { answer }
+        for (job in listOf(old, legacy, other)) store.execute(job.id) { send }
+
+        val restored = PrivateBatchStore(vault)
+        assertEquals(listOf(current.meta()), restored.jobs(rotated))
+        assertNull(restored.export(rotated, old.id))
+        assertTrue(restored.history(rotated, old.id).prompts.isEmpty())
+        assertFalse(old.matches("connection", "rotated", strict))
+        val previous = restored.previousJobs("connection", rotated)
+        assertEquals(setOf(old.id, legacy.id), previous.map { it.id }.toSet())
+        assertTrue(restored.previousJobs("other", rotated).none { it.id == old.id })
+        assertEquals(unknownActive, restored.get(unknownActive.id))
+        val saved = previous.single { it.id == old.id }
+        assertEquals("old prompt", restored.history(saved.revision, saved.id).prompts["row-1"])
+        assertTrue(requireNotNull(restored.export(saved.revision, saved.id)).contains("answer"))
+        assertNull(restored.resumeJob(rotated, saved.id))
+        restored.forget(saved.revision, saved.id)
+        assertTrue(vault.references().none { it.startsWith(saved.id) })
+        assertEquals(legacy.id, restored.previousJobs("connection", rotated).single().id)
+        assertEquals(current, restored.get(current.id))
+        assertNotNull(restored.export(other.revision, other.id))
+    }
+
+    @Test fun replacingAKeyDoesNotResetThePrivateJobLimitOrReplayOldWork() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val paused = store.create(review, "unsent", "connection")
+        store.pause(revision, paused.id)
+        val previous = store.previousJobs("connection", "rotated").single()
+        assertTrue(previous.paused)
+        assertNull(store.resumeJob("rotated", previous.id))
+        assertThrows(PrivateBatchCapacityExceeded::class.java) {
+            runBlocking { store.requireSpace("rotated", MAX_BATCH_JOBS, "connection") }
+        }
+        store.requireSpace("rotated", MAX_BATCH_JOBS, "another")
+        val stopped = requireNotNull(store.stop(previous.revision, previous.id, "Cancelled"))
+        assertTrue(stopped.done && stopped.cancelled)
+        assertEquals(1, stopped.meta().unsentRequests)
+        store.forget(previous.revision, previous.id)
+        assertTrue(store.previousJobs("connection", "rotated").isEmpty())
+    }
+
     @Test fun finishedResultsOlderThanThirtyDaysSurviveListingAndNewJobs() = runBlocking {
         val store = PrivateBatchStore(vault) { 1_000L }
         val job = store.create(review, "keep this prompt")
@@ -262,6 +311,40 @@ class PrivateBatchTest {
         assertTrue(rows.getJSONObject(2).getString("error").contains("Not sent"))
         assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
         assertFalse(rows.getJSONObject(2).has("check_usage"))
+    }
+
+    @Test fun workerStopCheckpointsTheUncertainChargeAndPausesOnlyRemainingRows() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "one\ntwo\nthree", "connection")
+        val sent = mutableListOf<String>()
+        val send: suspend (String) -> String = {
+            sent.add(it)
+            if (it == "two") throw CancellationException()
+            answer
+        }
+        var notice: PrivateJob? = null
+        try {
+            store.execute(job.id, onInterrupted = { notice = it }) { send }
+            error("Cancellation did not propagate")
+        } catch (_: CancellationException) {
+            assertNotNull(notice)
+        }
+        val restored = PrivateBatchStore(vault)
+        val saved = requireNotNull(restored.get(job.id))
+        assertEquals(saved, notice)
+        assertTrue(saved.meta().backgroundBlocked)
+        assertFalse(saved.inFlight)
+        assertEquals(1, saved.meta().completedRequests)
+        assertEquals(1, saved.meta().uncertainRequests)
+        assertEquals(saved, restored.execute(job.id) { error("Must wait for Resume") })
+        assertNotNull(restored.resumeJob(revision, job.id))
+        val complete = requireNotNull(restored.execute(job.id) { send })
+        assertEquals(listOf("one", "two", "three"), sent)
+        assertEquals(2, complete.meta().completedRequests)
+        assertEquals(1, complete.meta().uncertainRequests)
+        assertFalse(complete.meta().backgroundBlocked)
+        val rows = JSONObject(restored.export(revision, job.id)!!).getJSONArray("results")
+        assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
     }
 
     @Test fun interruptedResponsesRequireIndividualReviewButRejectedOrUnsentRowsCanRetryTogether() = runBlocking {
@@ -513,7 +596,14 @@ class PrivateBatchTest {
         assertTrue(paused.rows.isEmpty())
         assertFalse(paused.inFlight)
         val restored = PrivateBatchStore(vault)
+        val notice = restored.jobs(revision).single()
+        assertTrue(notice.backgroundBlocked)
+        assertTrue(batchNotificationText(notice).contains("resume"))
+        assertFalse(batchNotificationText(notice).contains("first"))
         assertEquals(paused, restored.execute(job.id, beforeDispatch = { error("Paused") }) { error("Sent while paused") })
+        assertNotNull(restored.resumeJob(revision, job.id))
+        assertFalse(restored.jobs(revision).single().backgroundBlocked)
+        assertFalse(requireNotNull(restored.pause(revision, job.id)).meta().backgroundBlocked)
         assertNotNull(restored.resumeJob(revision, job.id))
         val sent = mutableListOf<String>()
         val send: suspend (String) -> String = { prompt ->

@@ -1,6 +1,7 @@
 """Exercise filtered upload-pack, lazy fetching and cone verification with real local Git."""
 import shutil
 import unittest
+from unittest.mock import patch
 
 import test_gateway_repository_lifecycle as fixtures
 from v14.repository_lifecycle import RepositoryLifecycleError, SafeGit, validate_request
@@ -63,6 +64,25 @@ class SparseCheckoutTests(unittest.TestCase):
         large = fixtures.git(self.source, 'rev-parse', 'HEAD:media/large.txt').strip()
         self.assertIn(b'?' + large, missing.splitlines())
         self.assertTrue(all(method == 'GET' for method, _, _ in saved.http_calls))
+
+    def test_partial_reverification_uses_offline_reads_compatible_with_git_243(self):
+        checkout, ident = self.clone()
+        (checkout / 'src/main/code.kt').write_text('tracked edit')
+        with patch.object(self.runner, 'run', wraps=self.runner.run) as calls:
+            result = self.lifecycle.status('owner', ident)
+        self.assertEqual('REPOSITORY_CLONE_CHANGED', result['error_code'], result)
+        self.assertTrue({'config', 'ls-files', 'diff', 'ls-tree'} <= {call.args[0][0] for call in calls.call_args_list})
+        for call in calls.call_args_list:
+            self.assertNotIn('--no-lazy-fetch', call.args[0])
+            self.assertTrue(call.kwargs.get('offline'))
+
+    def test_offline_reads_deny_even_fixture_transport_only_for_that_command(self):
+        checkout, _ = self.clone()
+        probe = ['ls-remote', self.source.as_uri(), 'HEAD']
+        with self.assertRaises(RepositoryLifecycleError) as error:
+            self.runner.run(probe, checkout, 'host-fixture-token', offline=True)
+        self.assertEqual('REPOSITORY_GIT_FAILED', error.exception.code)
+        self.assertIn(self.request['source_commit_sha'].encode(), self.runner.run(probe, checkout, 'host-fixture-token'))
 
     def test_blobless_without_cone_materializes_all_current_paths_and_rejects_filter_drift(self):
         del self.request['sparse_directories']

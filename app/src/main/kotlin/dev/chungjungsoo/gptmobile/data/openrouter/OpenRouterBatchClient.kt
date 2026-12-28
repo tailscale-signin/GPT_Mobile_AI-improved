@@ -389,7 +389,8 @@ data class BatchMeta(
     val uncertainRequests: Int = 0,
     val rejectedRequests: Int = 0,
     val retryAtMillis: Long? = null,
-    val chargedUsd: String? = null
+    val chargedUsd: String? = null,
+    val backgroundBlocked: Boolean = false
 ) {
     val hasResults: Boolean get() = status == "completed" || (privateBatch && status == "cancelled")
     val mayHavePartialResults: Boolean get() = !privateBatch && status in setOf("cancelled", "expired")

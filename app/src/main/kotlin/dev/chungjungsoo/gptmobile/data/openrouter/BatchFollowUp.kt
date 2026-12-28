@@ -226,6 +226,9 @@ class BatchCompletionWorker @AssistedInject constructor(
     }
 }
 
+internal fun batchNotificationText(status: BatchMeta): String =
+    if (status.backgroundBlocked) "Android paused Private Batch. Open Runs to resume." else "Open Batch Mode to review your jobs."
+
 internal fun notifyBatchCompletion(context: Context, status: BatchMeta, token: String) {
     if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -233,7 +236,7 @@ internal fun notifyBatchCompletion(context: Context, status: BatchMeta, token: S
     val notification = NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
         .setContentTitle(if (status.status == "completed" && status.failedRequests == 0) "Batch complete" else "Batch needs attention")
-        .setContentText("Open Batch Mode to review your jobs.")
+        .setContentText(batchNotificationText(status))
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setAutoCancel(true)
     context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->

@@ -2166,6 +2166,7 @@ class ChatViewModel @Inject constructor(
                 selected.any { it in features.localOnlyGatewayProfiles } ||
                 _platformsInApp.value.any { it.uid in selected && dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(it, features.gatewayExclusiveConnections) },
             combined = combined,
+            research = research != null,
             owner = nextMessageProfileUid.value ?: room.combinedPrimaryUid ?: config.combined?.requested?.preferredOwnerUid,
             translation = translation || config.voiceResponsePolicy?.translationOnly == true,
             protectedWorkflow = config.githubDraftRepair != null ||
@@ -6386,17 +6387,18 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    internal fun gitHubWritesPaused(connectionUid: String) = GitHubCredentialScope.changes.map {
+    internal fun gitHubWriteBlockOrigin(connectionUid: String) = GitHubCredentialScope.changes.map {
         withContext(Dispatchers.IO) {
             try {
                 val connection = toolConnectionRepository.getConnection(connectionUid)
-                connection?.type == ToolConnectionType.GITHUB &&
-                    toolConnectionRepository.gitHubWriteRisk(connection) == GitHubCredentialScope.Risk.EXCESSIVE
+                if (connection?.type != ToolConnectionType.GITHUB) return@withContext null
+                if (toolConnectionRepository.gitHubWriteRisk(connection) != GitHubCredentialScope.Risk.EXCESSIVE) return@withContext null
+                dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins.fromEndpoint(connection.endpointUrl).authorization
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // This is only a notice. Dispatch always performs its own authorization check.
-                false
+                null
             }
         }
     }.distinctUntilChanged()

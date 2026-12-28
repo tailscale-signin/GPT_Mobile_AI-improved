@@ -25,6 +25,7 @@ internal data class FreePhotoRoute(
             translation: Boolean = false,
             protectedWorkflow: Boolean = false,
             textOnly: Boolean = false,
+            research: Boolean = false,
             canSearch: (String) -> Boolean = { true }
         ): FreePhotoRoute? {
             if (translation || textOnly || recipients.isEmpty()) return null
@@ -32,8 +33,9 @@ internal data class FreePhotoRoute(
             val preferences = selected.map(options)
             val explicit = preferences.any { it.photoMode == WebPhotoMode.PHOTOS }
             if (!explicit) {
-                // Decide before a direct gallery can replace a Combined, Research or Gateway turn.
-                if (!enabled || protectedWorkflow || privateChat || gatewayOnly) return null
+                // A direct gallery persists only its owner. Keep the contributor roster and
+                // research review intact unless the user explicitly chose Photos.
+                if (combined || research || !enabled || protectedWorkflow || privateChat || gatewayOnly) return null
                 if (FreePhotoPlan.topics(prompt, effort).isEmpty()) return null
                 if (preferences.any { it.photoMode == WebPhotoMode.OFF || it.mode == WebSearchMode.OFF || it.mode == WebSearchMode.LINKS_ONLY }) return null
                 if (preferences.any { !it.includeUndated || "builtin-duckduckgo" in it.avoidEngines }) return null

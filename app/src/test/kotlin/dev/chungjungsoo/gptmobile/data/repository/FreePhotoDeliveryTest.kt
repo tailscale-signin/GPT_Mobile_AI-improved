@@ -50,7 +50,8 @@ class FreePhotoDeliveryTest {
                     val prompt = "Search ${source.label} for pictures of Mars"
                     fun resolveRoute(modeChoice: WebPhotoMode) = FreePhotoRoute.resolve(
                         prompt, effort, members, { WebSearchOptions(photoMode = modeChoice) }, enabled = true,
-                        privateChat = mode == "Private", gatewayOnly = mode == "Gateway", combined = mode == "Combined", owner = "two"
+                        privateChat = mode == "Private", gatewayOnly = mode == "Gateway", combined = mode == "Combined", owner = "two",
+                        research = mode == "Research"
                     )
                     cases++
                     if (mode in listOf("Private", "Gateway")) {
@@ -58,9 +59,15 @@ class FreePhotoDeliveryTest {
                         assertTrue("$mode $effort $source", resolveRoute(WebPhotoMode.PHOTOS)?.blocked != null)
                         continue
                     }
-                    val route = requireNotNull(resolveRoute(WebPhotoMode.AUTO))
+                    val keepWorkflow = mode == "Combined" || mode == "Research"
+                    val route = if (keepWorkflow) {
+                        assertTrue("$mode $effort $source", resolveRoute(WebPhotoMode.AUTO) == null)
+                        requireNotNull(resolveRoute(WebPhotoMode.PHOTOS))
+                    } else {
+                        requireNotNull(resolveRoute(WebPhotoMode.AUTO))
+                    }
                     assertTrue(route.blocked == null)
-                    assertFalse(route.explicit)
+                    assertEquals(keepWorkflow, route.explicit)
                     assertEquals(if (mode == "Combined") listOf("two") else members, route.recipients)
                     for (uid in route.recipients) {
                         val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
@@ -90,15 +97,13 @@ class FreePhotoDeliveryTest {
     }
 
     @Test
-    fun automaticSuggestionsRespectWebRestrictionsBeforePickingADirectOwner() {
+    fun automaticSuggestionsRespectWebRestrictionsForEveryRecipient() {
         fun route(options: WebSearchOptions, allowed: Boolean = true) = FreePhotoRoute.resolve(
             "Find pictures of Kyoto",
             IntelligenceEffort.FAST,
             listOf("one", "two"),
             { options },
             enabled = true,
-            combined = true,
-            owner = "two",
             canSearch = { uid -> uid != "two" || allowed }
         )
         assertTrue(route(WebSearchOptions(mode = WebSearchMode.OFF)) == null)
@@ -106,7 +111,24 @@ class FreePhotoDeliveryTest {
         assertTrue(route(WebSearchOptions(includeUndated = false)) == null)
         assertTrue(route(WebSearchOptions(), allowed = false) == null)
         assertTrue(route(WebSearchOptions(photoMode = WebPhotoMode.PHOTOS), allowed = false)?.explicit == true)
-        assertEquals(listOf("two"), route(WebSearchOptions())?.recipients)
+        assertEquals(listOf("one", "two"), route(WebSearchOptions())?.recipients)
+    }
+
+    @Test
+    fun automaticPhotoRequestsLeaveCombinedAndResearchInControlBeforeAnySearch() {
+        for ((combined, research) in listOf(true to false, false to true, true to true)) {
+            fun route(choice: WebPhotoMode) = FreePhotoRoute.resolve(
+                "Find pictures of Kyoto", IntelligenceEffort.FAST,
+                listOf("one", "two"), { WebSearchOptions(photoMode = choice) },
+                enabled = true, combined = combined, owner = "two", research = research,
+                canSearch = { error("An automatic suggestion must not start a separate photo turn") }
+            )
+            assertTrue(route(WebPhotoMode.AUTO) == null)
+            val selected = requireNotNull(route(WebPhotoMode.PHOTOS))
+            assertTrue(selected.explicit)
+            assertTrue(selected.blocked == null)
+            assertEquals(if (combined) listOf("two") else listOf("one", "two"), selected.recipients)
+        }
     }
 
     @Test

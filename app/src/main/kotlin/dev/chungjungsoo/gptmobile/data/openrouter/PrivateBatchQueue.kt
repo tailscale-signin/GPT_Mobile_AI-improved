@@ -1,10 +1,14 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
 import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
@@ -32,12 +36,48 @@ import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+
+/** A short-lived, device-authenticated grant for local recovery. Never use this to authorize network access. */
+internal class PreviousBatchAccess private constructor(val uid: String, val revision: String) {
+    @Volatile
+    var valid = true
+        private set
+
+    fun close() {
+        valid = false
+    }
+
+    companion object {
+        suspend fun unlock(activity: Activity, uid: String, revision: String): PreviousBatchAccess? = suspendCancellableCoroutine { continuation ->
+            val signal = CancellationSignal()
+            continuation.invokeOnCancellation { signal.cancel() }
+            val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            val prompt = BiometricPrompt.Builder(activity)
+                .setTitle("Unlock previous Private Batch results")
+                .setSubtitle("Includes older jobs saved on this device without a connection ID.")
+                .setAllowedAuthenticators(allowed)
+                .build()
+            val callback = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    if (continuation.isActive) continuation.resume(PreviousBatchAccess(uid, revision))
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (continuation.isActive) continuation.resume(null)
+                }
+            }
+            prompt.authenticate(signal, activity.mainExecutor, callback)
+        }
+    }
+}
 
 @Singleton
 class PrivateBatchQueue @Inject constructor(@ApplicationContext private val context: Context) {
@@ -48,7 +88,7 @@ class PrivateBatchQueue @Inject constructor(@ApplicationContext private val cont
 
     internal suspend fun enqueue(uid: String, review: BatchModeReview, text: String): BatchMeta = withContext(Dispatchers.IO + NonCancellable) {
         PrivacyModeStore.requireUnprotectedTransport()
-        val job = store.create(review, text)
+        val job = store.create(review, text, connectionId = uid)
         try {
             schedule(uid, job.id)
             job.meta()
@@ -159,6 +199,7 @@ class PrivateBatchWorker @AssistedInject constructor(
                 if (queue.store.get(jobId)?.done != false) return@withPermit null
                 queue.store.execute(
                     jobId,
+                    onInterrupted = { notifyIfAllowed(uid, it) },
                     beforeDispatch = {
                         startPrivateBatchForeground(runAttemptCount) {
                             setForeground(privateBatchForegroundInfo(applicationContext, id.hashCode()))
@@ -166,23 +207,34 @@ class PrivateBatchWorker @AssistedInject constructor(
                     }
                 ) { current -> prepare(uid, current) }
             } ?: return@withContext Result.success()
-            if (!job.done) {
-                if (!job.paused && job.retryAtMillis != null) queue.continueAfterRateLimit(uid, job)
-                return@withContext Result.success()
-            }
-            if (job.alerts && settings.getFeatureSettings().responseNotifications) {
-                val current = accounts.loadSettings(uid)
-                val key = ApiCredentialRotator.parseKeys(current.apiKey).firstOrNull()
-                if (key != null && job.matches(uid, key, current)) notifyBatchCompletion(applicationContext, job.meta(), batchNotificationKey(job.revision, jobId))
-            }
+            if (!job.done && !job.paused && job.retryAtMillis != null) queue.continueAfterRateLimit(uid, job)
+            if (job.done || job.backgroundBlocked) notifyIfAllowed(uid, job)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             if (runAttemptCount < 3) return@withContext Result.retry()
             val current = queue.store.get(jobId)
-            if (current != null && !current.paused) queue.store.stop(current.revision, jobId, "Queue unavailable. Review the connection before retrying.")
+            if (current != null && !current.done && !current.paused) {
+                queue.store.stop(current.revision, jobId, "Queue unavailable. Review the connection before retrying.")?.let { notifyIfAllowed(uid, it) }
+            }
             Result.failure()
+        }
+    }
+
+    // Notification errors must never schedule a second attempt at a paid job.
+    private suspend fun notifyIfAllowed(uid: String, job: PrivateJob) {
+        if (!job.alerts || PrivacyModeStore.active()) return
+        try {
+            if (!settings.getFeatureSettings().responseNotifications) return
+            val current = accounts.loadSettings(uid)
+            val key = ApiCredentialRotator.parseKeys(current.apiKey).firstOrNull() ?: return
+            if (!job.matches(uid, key, current) || queue.store.get(job.id) != job || PrivacyModeStore.active()) return
+            notifyBatchCompletion(applicationContext, job.meta(), batchNotificationKey(job.revision, job.id))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The encrypted status and Resume action remain visible in Runs.
         }
     }
 

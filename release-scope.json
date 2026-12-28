@@ -61,7 +61,8 @@
     "Open charts in Overview, inspect a value in Spotlight or compare two rows in Head to head. Your selection follows you between views.",
     "Coordinate Android build 155, Windows Gateway 18.1.8 and the six independent 1.0.1 plugins. The stable Android build remains the Latest release.",
     "Prepare and review split Batch Mode jobs at six intelligence levels, import selected Research findings, compare results and retry failed requests.",
-    "Keep unverified GitHub findings separate from the verdict, show failing checks and paused writes, and warn about missing attachments. Use the selected review baseline and keep temporary runner files out of repository reads."
+    "Keep unverified GitHub findings separate from the verdict, show failing checks and paused writes, and warn about missing attachments. Use the selected review baseline and keep temporary runner files out of repository reads.",
+    "Keep programming requests and automatic photo suggestions in the intended chat workflow. Show interrupted Private Batch work, protect uncertain charges and provide device-authenticated access to previous-key results. Offer GitHub token setup and support offline partial clone checks on older Git."
   ],
   "limitations": [
     "Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.",
@@ -2122,7 +2123,8 @@
       "test_paired_plugins.py",
       "test_web_crawl_auto.py",
       "test_web_intelligence.py",
-      "test_gateway_unreal_link.py"
+      "test_gateway_unreal_link.py",
+      "test_gateway_sparse_checkout.py"
     ],
     "gateway/v14": [
       "__init__.py",
@@ -2157,7 +2159,8 @@
       "web_intelligence_routes.py",
       "unreal_jobs.py",
       "unreal_mcp.py",
-      "unreal_routes.py"
+      "unreal_routes.py",
+      "repository_lifecycle.py"
     ],
     "scripts/tests": [
       "test_github_issue_metrics.py",

@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -66,18 +67,39 @@ internal fun GitHubMissingAttachmentNotice(onKeep: () -> Unit, onSend: () -> Uni
 
 @Composable
 internal fun GitHubWriteNotice(conversation: ChatViewModel, workspace: GitHubConversationContext, onManage: () -> Unit) {
-    val paused by remember(conversation, workspace.connectionUid) {
-        conversation.gitHubWritesPaused(workspace.connectionUid)
-    }.collectAsStateWithLifecycle(initialValue = false)
-    if (!paused) return
+    val origin by remember(conversation, workspace.connectionUid) {
+        conversation.gitHubWriteBlockOrigin(workspace.connectionUid)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    if (origin == null) return
+    val browser = LocalUriHandler.current
+    GitHubWriteRecovery("${workspace.owner}/${workspace.repo}", workspace.ref, origin, onManage) { browser.openUri(it) }
+}
+
+// No owner, ref, repository, token or other workspace input goes to the browser.
+// GitHub's template cannot select a repository. The user makes that choice on GitHub.
+private const val TOKEN_TEMPLATE = "https://github.com/settings/personal-access-tokens/new?name=Nexus+AI&contents=write&issues=write&pull_requests=write"
+
+@Composable
+internal fun GitHubWriteRecovery(repository: String, ref: String, origin: String?, onManage: () -> Unit, open: (String) -> Unit) {
+    var browserFailed by remember(origin) { mutableStateOf(false) }
     AppGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("github_writes_paused")) {
         Column(Modifier.padding(12.dp)) {
-            Text("GitHub writes paused · ${workspace.ref}", style = MaterialTheme.typography.titleSmall)
+            Text("GitHub writes paused · $ref", style = MaterialTheme.typography.titleSmall)
             Text(
-                "This sign-in has administrative or deletion permissions. Reading can continue. Use a fine-grained token for ${workspace.owner}/${workspace.repo} only, with read and write access to Contents, Issues and Pull requests. Replace the sign-in, then revoke the old token.",
+                "This sign-in has administrative or deletion permissions. Reading can continue. Create a fine-grained token for $repository only. Give Contents, Issues and Pull requests read and write access. Replace the token in Manage connections, verify access, then revoke the old token.",
                 style = MaterialTheme.typography.bodySmall
             )
-            TextButton(onClick = onManage) { Text("Manage connections") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (origin == "https://github.com") {
+                    TextButton(onClick = {
+                        browserFailed = runCatching { open(TOKEN_TEMPLATE) }.isFailure
+                    }) { Text("Create token on GitHub") }
+                }
+                TextButton(onClick = onManage) { Text("Manage connections") }
+            }
+            if (browserFailed) {
+                Text("Open GitHub Settings in a browser and choose Developer settings, then Fine-grained tokens.", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

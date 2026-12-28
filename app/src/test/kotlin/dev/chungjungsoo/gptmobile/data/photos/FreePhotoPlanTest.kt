@@ -124,13 +124,17 @@ class FreePhotoPlanTest {
         val messages = listOf(
             "compare docker images", "compress images", "update docker images", "How to compress images?",
             "please compare two images", "Find Docker images", "Show me container images", "Search disk images",
-            "Find duplicate images", "Sort Family Photos", "Back Up Vacation Photos", "Images in Markdown", "Images for CSS", "optimize thumbnails and images", "Compress photos"
+            "Find duplicate images", "Sort Family Photos", "Back Up Vacation Photos", "Images in Markdown", "Images for CSS", "optimize thumbnails and images", "Compress photos",
+            "Fetch images from a URL in Python", "Get images from URLs", "Find pictures in a folder",
+            "Show images from an API", "Fetch photos from a website", "Display images in HTML",
+            "Get images of Mars using Python", "Search NASA for pictures of Mars with JavaScript"
         )
         for (effort in IntelligenceEffort.entries) {
             for (prompt in messages) {
                 assertTrue(prompt, FreePhotoPlan.topics(prompt, effort).isEmpty())
                 assertTrue(prompt, FreePhotoPlan.topics(prompt, effort, reviewedQuery = "Paris").isEmpty())
             }
+            assertEquals("a python", FreePhotoPlan.topics("Show me pictures of a python", effort).single().query)
             assertEquals("Kyoto", FreePhotoPlan.topics("Show me Kyoto images", effort).single().query)
             assertEquals("Kyoto", FreePhotoPlan.topics("Find images of Kyoto", effort).single().query)
             assertEquals("Kyoto", FreePhotoPlan.topics("Kyoto images", effort, explicit = true).single().query)

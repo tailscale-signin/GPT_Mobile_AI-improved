@@ -43,6 +43,13 @@ internal object FreePhotoPlan {
     private val namedPhotos = Regex("""(\p{Lu}[\p{L}\p{M}’'-]*(?: \p{Lu}[\p{L}\p{M}’'-]*){1,5}) (?iu:photos|photographs|pictures|pics)""")
     private val shorthand = Regex("""(?iu)(.+?) (?:photos|photographs|pictures|pics|images)""")
     private val technicalImage = Regex("""(?iu)\b(?:docker|container|oci|podman|kubernetes|disk|iso|vm|virtual machine|boot|firmware|system|base|duplicate|broken|unused) images?\b""")
+    // "Fetch images from a URL in Python" is a programming task. Match the operation
+    // context so subjects such as "photos of a python" still reach the gallery.
+    private val technicalTask = Regex(
+        """(?iu)\b(?:urls?|uris?|https?|apis?|endpoints?|base64|html|css|markdown|json|xml|dataframes?)\b""" +
+            """|\b(?:in|for|using|with|via) (?:python|javascript|typescript|kotlin|php|powershell|bash|curl|wget|requests|beautifulsoup|opencv|pillow|sql)\b""" +
+            """|\b(?:from|in|using|via) (?:an? |the )?(?:databases?|folders?|director(?:y|ies)|file ?systems?|files?|web ?pages?|websites?)\b"""
+    )
     private val translated = Regex(
         """(?iu)(?:(?:mostra(?:-me)?|mostre(?:-me)?|muéstrame|montr(?:e|ez)(?:-moi)?) )?(?:des |algumas |unas )?(?:fotos|imagens|imágenes|photos|images) (?:de la|de|da|do|del|du|des) (.+)"""
     )
@@ -94,7 +101,7 @@ internal object FreePhotoPlan {
         if (source != null && sourcePhrases.any { it.containsMatchIn(text) }) return emptyList()
         // The reviewed keywords replace even a private subject. Only local source and count choices carry over.
         val onePhoto = single.containsMatchIn(text)
-        if (!explicit && technicalImage.containsMatchIn(text)) return emptyList()
+        if (!explicit && (technicalImage.containsMatchIn(text) || technicalTask.containsMatchIn(text))) return emptyList()
         val match = request.matchEntire(text)
             ?: subjectRequest.matchEntire(text)
             ?: command.matchEntire(text)

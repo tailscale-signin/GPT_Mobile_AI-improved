@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "bbbf38f2bb922d293b0472807ca961aa8ddaa582ff00d1dafb99f2307b8d9d96"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "f7dd9594a998b69562e409308533b1469b4d4c489a51519785a5f8122a646e02"
+    val sourceDigest: String = "e9c63137aeddd073a528a05f0b9362f3a4f33baaf15e2db46596b3da24c281ee"
     val fileCount: Int = 4768
-    val lineCount: Int = 859105
+    val lineCount: Int = 859465
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,13 +46,13 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9973),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1005, 195548),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1005, 195792),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 232, 8660),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 403, 80429),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 36700),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),
-        AppAuditSourceArea("model_providers", "Model providers and adapters", 95, 14298),
+        AppAuditSourceArea("model_providers", "Model providers and adapters", 95, 14399),
         AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 72, 7468),
         AppAuditSourceArea("local_inference", "Local inference and admission", 122, 15527),
         AppAuditSourceArea("gateway_client", "Android gateway client", 60, 11194),
@@ -67,9 +67,9 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("voice_and_media", "Voice and media", 300, 52696),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 112),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 21, 3303),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 459, 138563),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 459, 138569),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 13, 3885),
         AppAuditSourceArea("external_integrations", "External integration servers", 68, 7603),
-        AppAuditSourceArea("other_production", "Additional production source", 132, 14863)
+        AppAuditSourceArea("other_production", "Additional production source", 132, 14872)
     )
 }

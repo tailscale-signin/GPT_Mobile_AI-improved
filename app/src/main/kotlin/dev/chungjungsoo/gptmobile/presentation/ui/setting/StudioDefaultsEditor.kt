@@ -456,10 +456,29 @@ private fun MeshConnection(
     }
 }
 
+private fun StudioForm.resetUnsupportedOptions(model: StudioModel): StudioForm {
+    val useSize = custom && model.supportsSize
+    return copy(
+        custom = useSize,
+        ratio = ratio.takeIf { useSize || it in model.ratios }.orEmpty(),
+        resolution = resolution.takeIf { useSize || it in model.resolutions }.orEmpty(),
+        count = count.coerceIn(1, model.maxCount.coerceIn(1, 4)),
+        negative = negative.takeIf { model.supportsNegative }.orEmpty(),
+        seed = seed.takeIf { model.supportsSeed }.orEmpty(),
+        steps = steps.takeIf { model.supportsSteps }.orEmpty(),
+        guidance = guidance.takeIf { model.supportsGuidance }.orEmpty()
+    )
+}
+
 @Composable
 private fun ImageDefaults(form: StudioForm, model: StudioModel?, onChange: (StudioForm) -> Unit) {
     StudioPanel("Image output", Icons.Rounded.Tune) {
         val styles = listOf("Original") + studioStyles
+        if (model != null && form.copy(requireSupportedOptions = true).unsupportedOption(model) != null) {
+            TextButton(onClick = { onChange(form.resetUnsupportedOptions(model)) }) {
+                Text("Reset unsupported options")
+            }
+        }
         StudioQualitySlider(form, onChange)
         StudioNote("Quality only affects image generation.")
         StudioSelect("Style", form.style.ifBlank { "Original" }, styles) {
@@ -482,14 +501,15 @@ private fun ImageDefaults(form: StudioForm, model: StudioModel?, onChange: (Stud
             val labels = options.map {
                 when (it) {
                     "" -> "Auto"
-                    "1K" -> "1024 px"
-                    "1.5K" -> "1536 px"
-                    "2K" -> "2048 px"
-                    "4K" -> "4096 px"
+                    "1K" -> "1K · 1024 px"
+                    "1.5K" -> "1.5K · 1536 px"
+                    "2K" -> "2K · 2048 px"
+                    "4K" -> "4K · 4096 px"
                     else -> if (it.toIntOrNull() != null) "$it px" else it
                 }
             }
-            StudioSelect("Resolution", labels[options.indexOf(form.resolution)], labels) {
+            val index = options.indexOf(form.resolution)
+            StudioSelect("Resolution", labels[index], labels, index) {
                 onChange(form.copy(resolution = options[it]))
             }
             if (form.route != StudioRoute.GEMINI) {

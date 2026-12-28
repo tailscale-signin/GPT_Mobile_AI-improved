@@ -145,16 +145,21 @@ class StudioControlsTest {
         save.assertIsDisplayed()
         compose.onNodeWithText("Quality").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("9:16").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+        compose.onNodeWithText("4").performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle { assertTrue(requests.isEmpty()) }
         compose.onNodeWithText("Check profiles and models").performScrollTo().performClick()
         compose.onNodeWithText("Profile and model").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf(StudioRoute.OPENROUTER), requests) }
+        save.assertIsNotEnabled()
+        compose.onNodeWithText("Reset unsupported options").performScrollTo().performClick()
+        save.assertIsEnabled()
         compose.onNodeWithText("Quality").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("9:16").performScrollTo().assertIsDisplayed().assertIsSelected()
         compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
         compose.onNodeWithText("Seed").performScrollTo().assertIsDisplayed()
         save.assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.ratio == "9:16" }
+        assertEquals(1, StudioPreferences.read(context).image.count)
     }
 
     @Test

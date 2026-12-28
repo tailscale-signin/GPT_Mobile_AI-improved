@@ -282,7 +282,9 @@ a search provider and cannot guarantee a particular engine will return photos.
 A foreground application action can submit a `photo_search` operation to
 the signed Web Intelligence execute route with the installation and principal
 headers, schema version 1, a UUID operation ID, one listed engine and a short
-public query. The Gateway sends that subject only to the selected engine via
+public query. Android includes `maxPreviews` to limit downloads to the number
+of slots needed for the subject. A single-photo request asks for one preview.
+The Gateway sends that subject only to the selected engine via
 SearXNG with strict SafeSearch requested. Providers can see the query and IP.
 The Gateway accepts previews only from known HTTPS thumbnail hosts, never
 downloads the original from the publisher and discards this operation's results

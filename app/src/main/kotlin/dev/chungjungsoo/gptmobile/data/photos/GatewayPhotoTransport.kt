@@ -20,6 +20,7 @@ import kotlinx.serialization.json.put
 internal class GatewayPhotoTransport(
     private val session: GatewayWebSession,
     private val rules: WebTurnRules = WebTurnRules(),
+    private val maxPreviews: Int = 4,
     private val permitted: suspend () -> Boolean
 ) {
     private val enabled = (session.filterCapabilities["photoSearchEngines"] as? JsonArray).orEmpty()
@@ -41,6 +42,7 @@ internal class GatewayPhotoTransport(
                 put("operationId", UUID.randomUUID().toString())
                 put("engine", source.engine)
                 put("query", request.query)
+                put("maxPreviews", maxPreviews.coerceIn(1, 4))
                 if (rules.include.isNotEmpty()) put("includeDomains", JsonArray(rules.include.map { JsonPrimitive(it) }))
                 if (rules.exclude.isNotEmpty()) put("excludeDomains", JsonArray(rules.exclude.map { JsonPrimitive(it) }))
             }

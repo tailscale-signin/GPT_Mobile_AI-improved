@@ -161,7 +161,7 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         if (session == null || !GatewayPhotoTransport.supported(session, gateway.selection)) {
             return photoUnavailable(tools, "Enable photo search on the verified Gateway and start its SearXNG service.", "PHOTO_GATEWAY_UNAVAILABLE")
         }
-        val remote = GatewayPhotoTransport(session, rules, ::permitted)
+        val remote = GatewayPhotoTransport(session, rules, gatewayPreviewLimit(topics, config, budget), ::permitted)
         if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, remote::search, remote::preview, voice, remote)) {
             if (!permitted()) return photoUnavailable(tools, denied)
             return photoUnavailable(tools, "No previews were available from the selected Gateway photo engines.", "PHOTO_GATEWAY_EMPTY")
@@ -183,6 +183,14 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         return photoUnavailable(tools, "No pictures were available from the allowed free sources. Try a shorter subject or retry later.", "PHOTO_RESULTS_EMPTY")
     }
     return true
+}
+
+/** Don't wait for six remote downloads when only one or two slots can be displayed. */
+internal fun gatewayPreviewLimit(topics: List<PhotoTopic>, config: PluginExecutionSettings, budget: AdaptiveWebSearch): Int {
+    if (topics.singleOrNull()?.single == true) return 1
+    val total = minOf(config.searchTotalResults, budget.sources, 24)
+    val rows = topics.size.coerceIn(1, 6)
+    return minOf(config.searchResults, (total + rows - 1) / rows).coerceIn(1, 4)
 }
 
 /** First requests are admitted on the parent. Continuations can race only with each other. */

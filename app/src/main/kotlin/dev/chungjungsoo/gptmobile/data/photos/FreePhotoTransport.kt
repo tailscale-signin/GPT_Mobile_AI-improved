@@ -107,11 +107,16 @@ internal class FreePhotoTransport(
                 header(HttpHeaders.Accept, if (image) "image/jpeg,image/png,image/webp" else "application/json,text/html,application/javascript,*/*")
                 header(HttpHeaders.UserAgent, FreePhotoSources.AGENT)
                 when (host) {
+                    // Static SafeSearch preferences only, never a browser cookie jar or a profile credential.
+                    "search.brave.com" -> header(HttpHeaders.Cookie, "safesearch=strict; useLocation=0")
                     "api.qwant.com" -> {
                         header("Origin", "https://www.qwant.com")
                         header("Referer", "https://www.qwant.com/")
                     }
-                    "duckduckgo.com" -> header("Referer", "https://duckduckgo.com/")
+                    "duckduckgo.com" -> {
+                        header(HttpHeaders.Cookie, "p=1")
+                        header("Referer", "https://duckduckgo.com/")
+                    }
                     "cse.google.com" -> header("Referer", "https://cse.google.com/")
                 }
                 timeout {

@@ -53,10 +53,10 @@ jobs:
           for engine in photo_search.HOSTS:
               try:
                   result = photo_search.execute(dict(operation="photo_search", engine=engine,
-                      query="Eiffel Tower Paris", operationId=str(uuid.uuid4()), schemaVersion=1), lambda: False)
+                      query="Eiffel Tower Paris", maxPreviews=2, operationId=str(uuid.uuid4()), schemaVersion=1), lambda: False)
                   count = len(result["results"])
                   print(engine, count, "verified previews")
-                  if not count:
+                  if not 1 <= count <= 2:
                       failed.append(engine)
               except WebError as exc:
                   print(engine, exc.code)

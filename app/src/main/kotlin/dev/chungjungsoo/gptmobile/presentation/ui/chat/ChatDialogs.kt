@@ -193,42 +193,51 @@ fun ChatModelDialog(
     var legacyCreativity by rememberSaveable(conversationIdentity, initialCreativity) { mutableStateOf(initialCreativity.coerceIn(0f, 2f)) }
     val creativity = if (combinedMode) combinedDraft.creativity else legacyCreativity
 
+    // A fixed header can consume the entire scroll viewport at large text sizes.
+    val compact = screenWidth < 360.dp || screenHeight < 600.dp || LocalDensity.current.fontScale >= 1.5f
+    val horizontalMargin = if (compact) 16.dp else 40.dp
+    val verticalMargin = if (compact) 24.dp else 80.dp
+    val settingsIcon: @Composable () -> Unit = { Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) }
+    val settingsTitle: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Conversation Settings", style = MaterialTheme.typography.headlineSmall)
+            Text("${draftParticipants.size} AI profiles · Your conversation, your controls", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+
     AlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = !saving, dismissOnClickOutside = !saving),
         modifier = Modifier
-            .widthIn(max = screenWidth - 40.dp)
-            .heightIn(max = screenHeight - 80.dp),
-        icon = { Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)) },
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Conversation Settings", style = MaterialTheme.typography.headlineSmall)
-                Text("${draftParticipants.size} AI profiles · Your conversation, your controls", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-        },
+            .widthIn(max = screenWidth - horizontalMargin)
+            .heightIn(max = screenHeight - verticalMargin),
+        icon = if (compact) null else settingsIcon,
+        title = if (compact) null else settingsTitle,
         text = {
             Column {
                 if (combinedMode && combinedSaveState.error != null) Text(combinedSaveState.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 val sections = listOf(firstSection, "Tools", "Privacy") + if (intelligenceSettings != null) listOf("Intelligence") else emptyList()
                 TabRow(selectedTabIndex = sections.indexOf(section).coerceAtLeast(0), containerColor = MaterialTheme.colorScheme.surface) {
                     sections.forEach { label ->
+                        val tabIcon: @Composable () -> Unit = {
+                            Icon(
+                                when (label) {
+                                    "Models", "Combined" -> Icons.Rounded.Memory
+                                    "Tools" -> Icons.Rounded.Hub
+                                    else -> Icons.Rounded.Shield
+                                },
+                                null
+                            )
+                        }
                         Tab(
                             selected = section == label,
                             onClick = { section = label },
-                            icon = {
-                                Icon(
-                                    when (label) {
-                                        "Models", "Combined" -> Icons.Rounded.Memory
-                                        "Tools" -> Icons.Rounded.Hub
-                                        else -> Icons.Rounded.Shield
-                                    },
-                                    null
-                                )
-                            },
+                            icon = if (compact) null else tabIcon,
                             text = { Text(label) }
                         )
                     }
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (compact) settingsTitle()
                     if (section == "Intelligence") intelligenceSettings?.invoke()
                     if (section == firstSection) {
                         if (combinedMode) {

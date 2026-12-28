@@ -29,6 +29,61 @@ import org.robolectric.annotation.LooperMode
 @Config(manifest = Config.NONE, sdk = [34])
 @LooperMode(LooperMode.Mode.PAUSED)
 class AndroidVoiceAudioTest {
+    @Test fun resumingAndChangingSpeedReissueOnlyTheMeasuredSuffixAndPreserveWholeUtteranceOffsets() {
+        var initialized: TextToSpeech.OnInitListener? = null
+        val engine = mock(TextToSpeech::class.java)
+        val audio = AndroidVoiceAudio(RuntimeEnvironment.getApplication(), java.util.concurrent.Executor { it.run() }) { _, callback ->
+            initialized = callback
+            engine
+        }
+        audio.allowOnlineSpeech = true
+        val source = "one two three"
+        val ranges = mutableListOf<IntRange>()
+        var completions = 0
+        audio.bindSpokenRange { _, text, range ->
+            assertEquals(source, text)
+            ranges += range
+        }
+        fun issued(text: String): Pair<UtteranceProgressListener, String> {
+            val listener = ArgumentCaptor.forClass(UtteranceProgressListener::class.java)
+            val utterance = ArgumentCaptor.forClass(String::class.java)
+            verify(engine).setOnUtteranceProgressListener(listener.capture())
+            verify(engine).speak(eq<CharSequence>(text), eq(TextToSpeech.QUEUE_ADD), any(Bundle::class.java), utterance.capture())
+            org.mockito.Mockito.clearInvocations(engine)
+            listener.value.onStart(utterance.value)
+            shadowOf(Looper.getMainLooper()).idle()
+            return listener.value to utterance.value
+        }
+        try {
+            audio.speak(source, { completions++ }, { error(it) })
+            requireNotNull(initialized).onInit(TextToSpeech.SUCCESS)
+            shadowOf(Looper.getMainLooper()).idle()
+            val (first, firstId) = issued(source)
+            first.onRangeStart(firstId, 4, 7, 1)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(audio.setPlaybackPaused(true))
+            first.onDone(firstId)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, completions)
+            assertTrue(audio.setPlaybackPaused(false))
+            val (next, nextId) = issued("two three")
+            first.onRangeStart(firstId, 0, 3, 2)
+            next.onRangeStart(nextId, 4, 9, 1)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(4..6, 8..12), ranges)
+            assertTrue(audio.setPlaybackSpeed(1.25f))
+            verify(engine).setSpeechRate(1.25f)
+            val (last, lastId) = issued("three")
+            next.onDone(nextId)
+            last.onDone(lastId)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, completions)
+            assertTrue(!audio.transportAvailable)
+        } finally {
+            audio.close()
+        }
+    }
+
     @Test fun volumeAppliesToTheNextUtteranceWithoutRestartingActiveSystemSpeech() {
         var initialized: TextToSpeech.OnInitListener? = null
         val engine = mock(TextToSpeech::class.java)

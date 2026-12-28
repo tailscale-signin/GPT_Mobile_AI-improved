@@ -55,7 +55,7 @@ internal fun VoiceTranslationPairSettings(value: VoiceTranslationPair, change: (
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.testTag("voice_translation_base_language")) {
             VoiceChoice("Base language", base.tag, choices.filter { it.tag != target.tag }.map { it.tag to it.label }, { tag ->
-                change(pair.copy(baseLanguage = tag, baseOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == base.tag) tag else pair.sourceLanguage).normalized())
+                change(pair.copy(baseLanguage = tag, baseRate = null, baseOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == base.tag) tag else pair.sourceLanguage).normalized())
             })
         }
         Column(Modifier.testTag("voice_translation_base_voice")) {
@@ -74,7 +74,7 @@ internal fun VoiceTranslationPairSettings(value: VoiceTranslationPair, change: (
         }
         Column(Modifier.testTag("voice_translation_target_language")) {
             VoiceChoice("Translation language", target.tag, choices.filter { it.tag != base.tag }.map { it.tag to it.label }, { tag ->
-                change(pair.copy(translationLanguage = tag, translationOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == target.tag) tag else pair.sourceLanguage).normalized())
+                change(pair.copy(translationLanguage = tag, translationRate = null, translationOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == target.tag) tag else pair.sourceLanguage).normalized())
             })
         }
         Column(Modifier.testTag("voice_translation_target_voice")) {
@@ -91,6 +91,8 @@ internal fun VoiceTranslationPairSettings(value: VoiceTranslationPair, change: (
                 })
             }
         }
+        TranslationRateChoice(base.label, pair.baseRate) { change(pair.copy(baseRate = it)) }
+        TranslationRateChoice(target.label, pair.translationRate) { change(pair.copy(translationRate = it)) }
         Column(Modifier.testTag("voice_translation_source_language")) {
             val automatic = if (pair.requiresExplicitSource) "Choose the spoken variety" else "Auto · either language"
             VoiceChoice("Spoken language", pair.sourceLanguage.orEmpty(), listOf("" to automatic, base.tag to base.label, target.tag to target.label), {
@@ -99,4 +101,15 @@ internal fun VoiceTranslationPairSettings(value: VoiceTranslationPair, change: (
             if (pair.requiresExplicitSource) Text("Choose the spoken variety to set the translation direction.", style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+@Composable
+private fun TranslationRateChoice(label: String, selected: Float?, change: (Float?) -> Unit) {
+    val rates = listOf(0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f)
+    VoiceChoice(
+        "Speed for $label",
+        selected?.toString().orEmpty(),
+        listOf("" to "Voice default") + rates.map { it.toString() to "${it}×" },
+        { change(it.toFloatOrNull()) }
+    )
 }

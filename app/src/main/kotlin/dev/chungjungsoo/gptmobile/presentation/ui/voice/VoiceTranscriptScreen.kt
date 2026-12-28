@@ -2,31 +2,44 @@ package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,8 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneAction
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
+import dev.chungjungsoo.gptmobile.data.voice.VoiceSession
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
-import dev.chungjungsoo.gptmobile.data.voice.microphoneAction
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
 
@@ -50,6 +63,10 @@ internal data class VoiceChatDestinations(
 @Composable
 internal fun VoiceTranscriptScreen(
     model: ChatViewModel,
+    engine: VoiceSession,
+    translate: () -> Unit,
+    canRecord: Boolean,
+    enterDictation: () -> Unit,
     profileName: String,
     status: String,
     session: VoiceState,
@@ -65,22 +82,40 @@ internal fun VoiceTranscriptScreen(
     bottomInteractionContent: (@Composable () -> Unit)?,
     captionCursor: kotlinx.coroutines.flow.StateFlow<dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionCursor>? = null
 ) {
-    VoiceTranscriptFrame(profileName, spokenReplies, changeSpokenReplies, showVoice, settings, end) {
-        CompositionLocalProvider(LocalVoiceMessageControls provides controls) {
-            ChatScreen(
-                chatViewModel = model,
-                onBackAction = end,
-                showTopBar = false,
-                onNavigateToLocalModels = destinations.localModels,
-                onReviewEvidenceAccess = destinations.evidenceAccess,
-                onProfileSettings = destinations.profileSettings,
-                onOpenConversation = destinations.conversation,
-                bottomInteractionContent = {
-                    VoiceTranscriptCaptions(session, captions, captionCursor)
-                    VoiceTranscriptOutputControls(status, session.copy(phase = controls.phase).microphoneAction, microphone, listening = controls.phase == VoicePhase.LISTENING)
-                    bottomInteractionContent?.invoke()
-                }
-            )
+    val capture = session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING) ||
+        session.hasDraft && session.submittedDraftRequestId == null
+    val mic: @Composable () -> Unit = {
+        val current = session.copy(phase = controls.phase)
+        if (controls.phase == VoicePhase.SPEAKING && controls.active != null && session.replyComplete) {
+            HybridMic(VoiceState(), canRecord, settings, enterDictation)
+        } else {
+            HybridMic(current, canRecord, settings, microphone)
+        }
+    }
+    VoiceTranscriptFrame(profileName, spokenReplies, changeSpokenReplies, showVoice, settings, end, translate) {
+        VoiceTranscriptFollow(session, controls, if (captions) captionCursor else null) {
+            CompositionLocalProvider(LocalVoiceMessageControls provides controls, LocalHybridMicrophone provides mic) {
+                ChatScreen(
+                    chatViewModel = model,
+                    onBackAction = end,
+                    showTopBar = false,
+                    onNavigateToLocalModels = destinations.localModels,
+                    onReviewEvidenceAccess = destinations.evidenceAccess,
+                    onProfileSettings = destinations.profileSettings,
+                    onOpenConversation = destinations.conversation,
+                    bottomInteractionContent = {
+                        if (capture) {
+                            HybridDictation(session, engine, model)
+                        } else if (controls.phase == VoicePhase.SPEAKING || controls.phase == VoicePhase.PREPARING) {
+                            if (session.readingDetails || controls.active == null) VoiceTranscriptCaptions(session, captions, captionCursor)
+                            VoiceTransport(engine, session, controls.stop)
+                        } else if (session.notice != null || session.phase == VoicePhase.ERROR || !canRecord) {
+                            TextButton(onClick = settings) { Text(session.notice ?: status, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        }
+                        bottomInteractionContent?.invoke()
+                    }
+                )
+            }
         }
     }
 }
@@ -106,11 +141,18 @@ internal fun VoiceTranscriptFrame(
     showVoice: () -> Unit,
     settings: () -> Unit,
     end: () -> Unit,
+    translate: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.safeDrawingPadding().testTag("voice_chat_transcript")) {
-            VoiceTranscriptToolbar(profileName, spokenReplies, changeSpokenReplies, showVoice, settings, end)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < 348.dp || LocalDensity.current.fontScale > 1.35f) {
+                    VoiceTranscriptToolbar(profileName, spokenReplies, changeSpokenReplies, showVoice, settings, end, translate = translate)
+                } else {
+                    HybridHeader(profileName, spokenReplies, changeSpokenReplies, showVoice, settings, end, translate)
+                }
+            }
             Box(Modifier.weight(1f)) { content() }
         }
     }
@@ -125,7 +167,8 @@ internal fun VoiceTranscriptToolbar(
     showVoice: () -> Unit,
     settings: () -> Unit,
     end: () -> Unit,
-    compact: Boolean = WindowInsets.isImeVisible
+    compact: Boolean = WindowInsets.isImeVisible,
+    translate: (() -> Unit)? = null
 ) {
     // A wrapping toolbar at large font scales can consume the transcript's entire IME viewport.
     // Keep the chat and its focused editor mounted while the toolbar changes size.
@@ -159,6 +202,7 @@ internal fun VoiceTranscriptToolbar(
                 Icon(Icons.Rounded.GraphicEq, null)
                 Text("Voice")
             }
+            if (translate != null) IconButton(onClick = translate) { Icon(Icons.Rounded.Translate, "Translate") }
             Text("Chat", modifier = Modifier.align(Alignment.CenterVertically).testTag("voice_transcript_chat"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Auto read", modifier = Modifier.testTag("voice_transcript_auto_read_label"), style = MaterialTheme.typography.labelMedium)
@@ -184,5 +228,63 @@ internal fun VoiceTranscriptOutputControls(status: String, action: VoiceMicropho
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         VoiceMicrophoneButton(action, microphone, Modifier.testTag("voice_transcript_microphone"), compact = true, stopLabel = "Stop reply", listening = listening)
+    }
+}
+
+@Composable
+private fun HybridHeader(
+    profileName: String,
+    spokenReplies: Boolean,
+    changeSpokenReplies: (Boolean) -> Unit,
+    showVoice: () -> Unit,
+    settings: () -> Unit,
+    end: () -> Unit,
+    translate: (() -> Unit)?
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = end, modifier = Modifier.testTag("voice_transcript_back")) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to chats")
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Voice chat", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("voice_transcript_chat"))
+            Text(profileName, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("voice_transcript_profile"))
+        }
+        OutlinedButton(onClick = showVoice, modifier = Modifier.testTag("voice_transcript_show_voice")) {
+            Icon(Icons.Rounded.GraphicEq, null)
+            Spacer(Modifier.width(6.dp))
+            Text("Voice")
+        }
+        Box {
+            IconButton(onClick = { expanded = true }, modifier = Modifier.testTag("voice_transcript_menu")) {
+                Icon(Icons.Rounded.MoreVert, "Voice chat options")
+            }
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                if (translate != null) {
+                    DropdownMenuItem(
+                        text = { Text("Translate") },
+                        leadingIcon = { Icon(Icons.Rounded.Translate, null) },
+                        onClick = {
+                            expanded = false
+                            translate()
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Auto read", Modifier.testTag("voice_transcript_auto_read_label")) },
+                    trailingIcon = { AutoReadSwitch(spokenReplies, changeSpokenReplies) },
+                    onClick = { changeSpokenReplies(!spokenReplies) }
+                )
+                DropdownMenuItem(
+                    text = { Text("Voice settings") },
+                    leadingIcon = { Icon(Icons.Rounded.Settings, null) },
+                    onClick = {
+                        expanded = false
+                        settings()
+                    },
+                    modifier = Modifier.testTag("voice_transcript_settings")
+                )
+            }
+        }
     }
 }

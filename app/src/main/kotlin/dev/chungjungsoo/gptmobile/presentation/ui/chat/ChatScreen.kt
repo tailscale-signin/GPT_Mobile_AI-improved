@@ -185,6 +185,11 @@ import dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubAwareChatScaffol
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.rememberStandaloneGitHubHeader
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSession
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalHybridMicrophone
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalSpokenMessage
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceFollowButton
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.rememberVoiceScrollOwner
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceIdentity
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
@@ -964,7 +969,16 @@ private fun ChatScreenContent(
     LaunchedEffect(pendingPrompts.isEmpty()) {
         if (pendingPrompts.isEmpty()) inspectingQueue = false
     }
-    val followingAnswer = !queueOpen &&
+    val spokenScroll = rememberVoiceScrollOwner(
+        listState,
+        groupedMessages.assistantMessages,
+        firstVisibleTurn,
+        historyHeaderCount,
+        ready = entryPositioned && !queueOpen && !hasNewerHistory && !isModelTabPositionLocked,
+        dragging = isUserDragging
+    )
+    val followingAnswer = spokenScroll == null &&
+        !queueOpen &&
         !hasNewerHistory &&
         !isModelTabPositionLocked &&
         if (githubPromptMode) githubScrollMode == GitHubScrollMode.FOLLOW_BOTTOM else isFollowingBottom
@@ -977,6 +991,7 @@ private fun ChatScreenContent(
         promptKey = newestPromptKey.takeUnless { hasNewerHistory },
         queueOpen = queueOpen,
         onDetach = {
+            spokenScroll?.detached = true
             inspectingQueue = false
             promptAnchor.detach()
             githubScrollMode = promptAnchor.mode
@@ -994,7 +1009,7 @@ private fun ChatScreenContent(
         busy = !isIdle || awaitingGitHubTurn || activeGitHubResponse,
         positioned = entryPositioned,
         following = followingAnswer,
-        inspecting = queueOpen || inspectingCombinedSource || isHoldingEntryCenter || pendingJumpKey != null,
+        inspecting = spokenScroll != null || queueOpen || inspectingCombinedSource || isHoldingEntryCenter || pendingJumpKey != null,
         tabPositionLocked = isModelTabPositionLocked,
         scrollInput = scrollInput,
         listState = listState
@@ -1008,7 +1023,7 @@ private fun ChatScreenContent(
 
     GitHubScrollMotion(
         listState = listState,
-        enabled = entryPositioned && !queueOpen && !hasNewerHistory && !isModelTabPositionLocked,
+        enabled = spokenScroll == null && entryPositioned && !queueOpen && !hasNewerHistory && !isModelTabPositionLocked,
         mode = universalChatScrollMode(githubPromptMode, githubScrollMode, isFollowingBottom),
         dragging = scrollInput.dragging || isUserDragging,
         renderedLines = renderedLines,
@@ -1652,28 +1667,32 @@ private fun ChatScreenContent(
 
             if (!queueOpen) {
                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom = composerHeight + 12.dp)) {
-                    if (renderedLines.catchUpAvailable.value) {
-                        TextButton(onClick = { renderedLines.catchUpRequested = true }) { Text("Latest output") }
+                    if (spokenScroll != null) {
+                        VoiceFollowButton(spokenScroll)
+                    } else {
+                        if (renderedLines.catchUpAvailable.value) {
+                            TextButton(onClick = { renderedLines.catchUpRequested = true }) { Text("Latest output") }
+                        }
+                        ChatBottomIndicator(
+                            listState = listState,
+                            following = followingAnswer,
+                            generating = entryPositioned &&
+                                latestAnswerGenerating(
+                                    groupedMessages.assistantMessages.getOrNull(lastMessageIndex).orEmpty(),
+                                    activeAgentRuns.keys,
+                                    agentRunsById
+                                ) &&
+                                if (githubPromptMode && chatRoom.conversationMode != ConversationMode.COMBINED) {
+                                    awaitingGitHubTurn && !pendingGitHubInput && (activeGitHubResponse || githubResponseStarting)
+                                } else {
+                                    !isIdle
+                                },
+                            animate = featureSettings.responseAnimation,
+                            scrollInput = scrollInput,
+                            showAnchorDots = entryPositioned && groupedMessages.userMessages.isNotEmpty(),
+                            onFollow = ::returnToAnswer
+                        )
                     }
-                    ChatBottomIndicator(
-                        listState = listState,
-                        following = followingAnswer,
-                        generating = entryPositioned &&
-                            latestAnswerGenerating(
-                                groupedMessages.assistantMessages.getOrNull(lastMessageIndex).orEmpty(),
-                                activeAgentRuns.keys,
-                                agentRunsById
-                            ) &&
-                            if (githubPromptMode && chatRoom.conversationMode != ConversationMode.COMBINED) {
-                                awaitingGitHubTurn && !pendingGitHubInput && (activeGitHubResponse || githubResponseStarting)
-                            } else {
-                                !isIdle
-                            },
-                        animate = featureSettings.responseAnimation,
-                        scrollInput = scrollInput,
-                        showAnchorDots = entryPositioned && groupedMessages.userMessages.isNotEmpty(),
-                        onFollow = ::returnToAnswer
-                    )
                 }
             }
 
@@ -1900,6 +1919,7 @@ private fun ChatScreenContent(
                             } else {
                                 null
                             },
+                            placeholder = if (voiceControls != null && canUseChat) "Type a message" else null,
                             outsideAction = if (combinedChat && !photoDock) {
                                 {
                                     SourceStructureButton(structureEnabled) { next ->
@@ -1912,7 +1932,7 @@ private fun ChatScreenContent(
                                     }
                                 }
                             } else {
-                                null
+                                LocalHybridMicrophone.current
                             },
                             workflowInspectionRuns = if (chatToolConfig.github != null) {
                                 activeAgentRuns.values.filter { it.chatId == chatRoom.id }.mapNotNull { agentRunsById[it.runId] }
@@ -3697,6 +3717,7 @@ internal fun ChatMessagePair(
                             (!isCombinedConversation || combinedStatus == CombinedResponseStatus.COMPLETED),
                         privateMode = privateDemo || LocalPrivateChat.current
                     ),
+                    LocalSpokenMessage provides if (voiceReply) selectedAssistantMessage?.voiceIdentity() else null,
                     LocalDrawProfile provides selectedPlatformUid,
                     LocalStructureProgress provides sourceProgress,
                     LocalFeaturedSources provides featured,

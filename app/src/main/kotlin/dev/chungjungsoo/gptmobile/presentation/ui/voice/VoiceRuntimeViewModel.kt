@@ -44,6 +44,9 @@ internal class VoiceRuntime(
         session.automaticAudioAvailable = { !background.playingElsewhere(this) }
     }
 
+    // Dictation and translation own their review text until the user accepts it.
+    var separateDraft = false
+    var parkedComposer: String? = null
     val tuningConfiguration = VoiceTuningConfiguration(audio, kokoro, session)
     val playback = VoiceMessagePlayback()
     val replyProjection = VoiceReplyProjectionCache()
@@ -108,7 +111,7 @@ internal class VoiceRuntimeViewModel @Inject constructor(
         val session = VoiceSession(audio, submit = model::submitVoiceTranscript, awaitsAdmission = true, submittedRequestId = { model.voiceAdmission.value?.requestId }, changed = { state ->
             observed?.let { background.observe(it, model.chatRoom.value.id, state) }
             val admission = model.voiceAdmission.value
-            if (!state.shouldCheckpointDraft(admission?.requestId, admission?.stage)) {
+            if (observed?.separateDraft != false || !state.shouldCheckpointDraft(admission?.requestId, admission?.stage)) {
                 checkpoint = null
             } else if (state.transcript != checkpoint) {
                 checkpoint = state.transcript

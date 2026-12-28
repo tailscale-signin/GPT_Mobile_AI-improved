@@ -182,7 +182,7 @@ internal fun VoiceChatTranslationPreparationEffects(
             val prepared = buildMap {
                 for (target in targets) {
                     val factory = prepareTranslationVoiceOrText(target, spokenReplies, null) {
-                        backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
+                        backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile, translationPair.rateFor(target.targetLanguage, savedState.rate.floatValue))
                     }
                     if (factory != null) put(translationVoiceKey(target), factory)
                 }
@@ -245,7 +245,7 @@ internal fun VoiceChatDraftPreparationEffect(
                                 complete(VoiceDraftPreparation(rejection = "The spoken language is unclear. Choose the spoken language in Translation languages, then send your saved words."))
                             } else {
                                 val factory = prepareTranslationVoiceOrText(target, spokenReplies, translationFactories[translationVoiceKey(target)]) {
-                                    backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
+                                    backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile, translationPair.rateFor(target.targetLanguage, savedState.rate.floatValue))
                                 }
                                 currentCoroutineContext().ensureActive()
                                 complete(

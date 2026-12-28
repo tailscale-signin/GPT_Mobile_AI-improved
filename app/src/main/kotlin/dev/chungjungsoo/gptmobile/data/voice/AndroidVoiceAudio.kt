@@ -30,7 +30,7 @@ class AndroidVoiceAudio internal constructor(
     private val recognitionService: RecognitionService,
     private val recognitionGate: RecognitionStartGate,
     private val diagnostics: (String, String, String) -> Unit = { tag, message, level -> dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(tag, message, level) }
-) : VoiceAudio {
+) : VoiceAudio, VoicePlaybackTransport {
     internal constructor(context: Context, speechWork: java.util.concurrent.Executor, speechFactory: (Context, TextToSpeech.OnInitListener) -> TextToSpeech) :
         this(context, speechWork, speechFactory, AndroidRecognitionService(context), sharedRecognitionGate)
     internal constructor(context: Context, speechFactory: (Context, TextToSpeech.OnInitListener) -> TextToSpeech) :
@@ -79,6 +79,44 @@ class AndroidVoiceAudio internal constructor(
     override fun bindDiagnostics(probe: VoiceDiagnosticTrace.Probe?) {
         diagnosticProbe = probe
     }
+    // TextToSpeech has no native pause operation. A bookmark restarts the owning
+    // word, or the current utterance when a service does not report word ranges.
+    // All mutations happen on main. Workers capture an immutable offset per ticket.
+    private class SpeechBookmark(
+        val base: SpeechConfiguration,
+        val restart: (SpeechBookmark) -> Unit
+    ) {
+        var offset = 0
+        var speed = 1f
+        var paused = false
+    }
+
+    private var bookmark: SpeechBookmark? = null
+    override val transportAvailable: Boolean get() = !closed && bookmark != null
+
+    override fun setPlaybackPaused(paused: Boolean): Boolean {
+        val current = bookmark ?: return false
+        if (closed) return false
+        if (current.paused == paused) return true
+        current.paused = paused
+        if (paused) {
+            stop()
+            bookmark = current
+        } else {
+            current.restart(current)
+        }
+        return bookmark === current
+    }
+
+    override fun setPlaybackSpeed(speed: Float): Boolean {
+        val current = bookmark ?: return false
+        if (closed || current.paused || speed !in .75f..1.5f || current.base.rate * speed !in .5f..2f) return false
+        if (current.speed == speed) return true
+        current.speed = speed
+        current.restart(current)
+        return bookmark === current
+    }
+
     private var pendingSpeech: (() -> Unit)? = null
     private var playbackError: ((VoicePlaybackFailure) -> Unit)? = null
     private var speechInitializationTimeout: Runnable? = null
@@ -744,13 +782,24 @@ class AndroidVoiceAudio internal constructor(
         else -> "ENGINE_FAILED"
     }
 
-    private fun speak(text: String, online: Boolean, complete: () -> Unit, error: (VoicePlaybackFailure) -> Unit, pronunciation: VoicePronunciationDictionary = pronunciations, retryFocus: Boolean = true) {
+    private fun speak(text: String, online: Boolean, complete: () -> Unit, error: (VoicePlaybackFailure) -> Unit, pronunciation: VoicePronunciationDictionary = pronunciations, retryFocus: Boolean = true, resumed: SpeechBookmark? = null) {
         val privacy = conversationPrivacy()
         stop()
         if (closed) return
         val ticket = generation
         val observations = diagnosticProbe
         val audioStarted = playbackStarted
+        val original = resumed ?: SpeechBookmark(
+            SpeechConfiguration(synthesisLanguageTag ?: languageTag, selectedVoice, online && privacy?.enabled != true, speechRate.coerceIn(.5f, 2f), communicationRoute.isSelected)
+        ) { saved ->
+            if (conversationPrivacy()?.chatId != privacy?.chatId) {
+                stop()
+                error(systemFailure("Voice session changed.", "SESSION_CHANGED", VoicePlaybackFailureStage.PLAYBACK))
+            } else {
+                speak(text, saved.base.online && allowOnlineSpeech, complete, error, pronunciation, retryFocus = false, resumed = saved)
+            }
+        }
+        val resumeFrom = original.offset
         val rangeObserver = spokenRange
         var reportedStart = false
         observations?.engine(VoiceDiagnosticTrace.Engine.SYSTEM)
@@ -820,7 +869,8 @@ class AndroidVoiceAudio internal constructor(
                 }
             }
         }
-        val config = SpeechConfiguration(synthesisLanguageTag ?: languageTag, selectedVoice, online && privacy?.enabled != true, speechRate.coerceIn(.5f, 2f), communicationRoute.isSelected)
+        val config = original.base.copy(online = original.base.online && online && privacy?.enabled != true, rate = original.base.rate * original.speed)
+        if (resumed != null) bookmark = original
         val play: () -> Unit = play@{
             val engine = tts?.takeIf { speechReady } ?: return@play
             if (!closed && ticket == generation) observations?.engineReady(wasWarm)
@@ -893,7 +943,8 @@ class AndroidVoiceAudio internal constructor(
                     var chunkOffset = 0
                     val chunkStarts = chunks.map { chunk -> chunkOffset.also { chunkOffset += chunk.length } }
                     val finalId = "$ticket:${chunks.lastIndex}"
-                    val utteranceIds = chunks.indices.mapTo(hashSetOf()) { "$ticket:$it" }
+                    val skipped = chunks.indices.map { (resumeFrom - chunkStarts[it]).coerceIn(0, chunks[it].length) }
+                    val utteranceIds = chunks.indices.filter { skipped[it] < chunks[it].length }.mapTo(hashSetOf()) { "$ticket:$it" }
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onBeginSynthesis(utteranceId: String?, sampleRateInHz: Int, audioFormat: Int, channelCount: Int) {
                             if (!closed && ticket == generation && engineVersion == speechGeneration && tts === engine && utteranceId in utteranceIds) {
@@ -909,6 +960,8 @@ class AndroidVoiceAudio internal constructor(
                                     event("tts_audio_started · utterance=$utteranceId", ticket)
                                     val index = utteranceId?.substringAfterLast(':')?.toIntOrNull()
                                     val length = index?.let(chunks::getOrNull)?.length ?: 3000
+                                    bookmark = original
+                                    if (index != null) original.offset = maxOf(original.offset, chunkStarts[index])
                                     armWatchdog((length * 150L + 15_000).coerceIn(30_000, 480_000)) {
                                         if (!closed && ticket == generation) {
                                             terminal("timeout_playback")
@@ -925,20 +978,24 @@ class AndroidVoiceAudio internal constructor(
                             }
                         }
                         override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                            val callback = rangeObserver ?: return
                             if (utteranceId !in utteranceIds) return
                             val index = utteranceId?.substringAfterLast(':')?.toIntOrNull() ?: return
                             val utterance = chunks.getOrNull(index) ?: return
-                            if (start !in 0 until end || end > utterance.length) return
+                            if (start !in 0 until end || end > utterance.length - skipped[index]) return
+                            val from = start + skipped[index]
+                            val endExclusive = end + skipped[index]
+                            if (utterance[from].isLowSurrogate() || utterance[endExclusive - 1].isHighSurrogate()) return
                             main.post {
                                 if (!closed && ticket == generation && engineVersion == speechGeneration && tts === engine) {
+                                    original.offset = maxOf(original.offset, chunkStarts[index] + from)
+                                    val callback = rangeObserver ?: return@post
                                     if (projection.text == spoken) {
-                                        callback(index, utterance, start until end)
+                                        callback(index, utterance, from until endExclusive)
                                     } else {
                                         // Multiple engine chunks still refer to one unchanged displayed
                                         // segment, including corrections expanded across a chunk break.
                                         val offset = chunkStarts[index]
-                                        projection.sourceRange(offset + start, offset + end)?.let { callback(0, spoken, it) }
+                                        projection.sourceRange(offset + from, offset + endExclusive)?.let { callback(0, spoken, it) }
                                     }
                                 }
                             }
@@ -988,6 +1045,7 @@ class AndroidVoiceAudio internal constructor(
                         }
                     })
                     for ((index, chunk) in chunks.withIndex()) {
+                        if (skipped[index] == chunk.length) continue
                         val admitted = synchronized(speechStateLock) {
                             if (closed || ticket != generation || engineVersion != speechGeneration || tts !== engine || !speechReady) {
                                 false
@@ -1002,7 +1060,7 @@ class AndroidVoiceAudio internal constructor(
                             return@work
                         }
                         val parameters = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, speechVolume) }
-                        if (engine.speak(chunk, TextToSpeech.QUEUE_ADD, parameters, "$ticket:$index") == TextToSpeech.ERROR) {
+                        if (engine.speak(chunk.drop(skipped[index]), TextToSpeech.QUEUE_ADD, parameters, "$ticket:$index") == TextToSpeech.ERROR) {
                             fail("Could not play this response. Captions are still available.", retireEngine = true, code = "AUDIO_FAILED", stage = VoicePlaybackFailureStage.PLAYBACK, platformErrorCode = TextToSpeech.ERROR)
                             break
                         }
@@ -1186,6 +1244,7 @@ class AndroidVoiceAudio internal constructor(
 
     override fun stop() {
         if (closed) return
+        bookmark = null
         terminal("interrupted")
         val cancelledSpeech = synchronized(speechStateLock) {
             generation++

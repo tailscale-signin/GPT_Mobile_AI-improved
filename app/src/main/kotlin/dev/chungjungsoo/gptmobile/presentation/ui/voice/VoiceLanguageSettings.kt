@@ -190,7 +190,7 @@ internal fun VoiceReplyLanguageDialog(
                     item {
                         Column(Modifier.testTag("voice_translation_base_language")) {
                             VoiceChoice("Base language", base.tag, choices.filter { it.tag != target.tag }.map { it.tag to it.label }, { tag ->
-                                changeTranslationPair(pair.copy(baseLanguage = tag, baseOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == base.tag) tag else pair.sourceLanguage).normalized())
+                                changeTranslationPair(pair.copy(baseLanguage = tag, baseRate = null, baseOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == base.tag) tag else pair.sourceLanguage).normalized())
                             })
                         }
                     }
@@ -213,7 +213,7 @@ internal fun VoiceReplyLanguageDialog(
                     item {
                         Column(Modifier.testTag("voice_translation_target_language")) {
                             VoiceChoice("Translation language", target.tag, choices.filter { it.tag != base.tag }.map { it.tag to it.label }, { tag ->
-                                changeTranslationPair(pair.copy(translationLanguage = tag, translationOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == target.tag) tag else pair.sourceLanguage).normalized())
+                                changeTranslationPair(pair.copy(translationLanguage = tag, translationRate = null, translationOutput = VoiceLanguageOutput.defaultForLanguage(tag), sourceLanguage = if (pair.sourceLanguage == target.tag) tag else pair.sourceLanguage).normalized())
                             })
                         }
                     }

@@ -133,6 +133,19 @@ internal val VoiceState.microphoneAction: VoiceMicrophoneAction
 internal fun VoiceState.shouldCheckpointDraft(requestId: String?, stage: VoiceAdmissionStage?): Boolean =
     hasDraft && !(submittedDraftRequestId != null && submittedDraftRequestId == requestId && stage in setOf(VoiceAdmissionStage.QUEUED, VoiceAdmissionStage.ACCEPTED))
 
+/** Optional transport. A route can expose controls only after its first output callback. */
+interface VoicePlaybackTransport {
+    val transportAvailable: Boolean get() = false
+    fun setPlaybackPaused(paused: Boolean): Boolean = false
+    fun setPlaybackSpeed(speed: Float): Boolean = false
+}
+
+internal data class VoiceTransportState(
+    val available: Boolean = false,
+    val paused: Boolean = false,
+    val speed: Float = 1f
+)
+
 /** Main-thread, half-duplex session. Generation fencing rejects callbacks from cancelled capture/playback. */
 class VoiceSession(
     private val audio: VoiceAudio,
@@ -155,6 +168,10 @@ class VoiceSession(
     val inputLevels: kotlinx.coroutines.flow.StateFlow<VoiceInputLevel> = inputLevel
     private val captionCursor = kotlinx.coroutines.flow.MutableStateFlow(VoiceCaptionCursor())
     private var captionTiming: VoiceCaptionTiming? = null
+    private val transport = audio as? VoicePlaybackTransport
+    private val mutableTransport = kotlinx.coroutines.flow.MutableStateFlow(VoiceTransportState())
+    internal val playbackTransport: kotlinx.coroutines.flow.StateFlow<VoiceTransportState> = mutableTransport
+    private var playbackSpeed = 1f
     private var playbackReceiptOwner: VoicePlaybackOwner? = null
     private var playbackProgress: VoicePlaybackProgress? = null
     internal var playbackObserver: ((VoicePlaybackObservation) -> Unit)? = null
@@ -312,6 +329,36 @@ class VoiceSession(
         draftGeneration++
         submittedDraft = null
     }
+    /** Typed translations share the same language preparation and admission as captured words. */
+    internal fun stageTranslation(text: String): Boolean {
+        if (!translationOnly || prepareDraft == null || !accessAllowed() || waiting || submittedDraft != null || preparingDraft != null) return false
+        if (state.phase !in setOf(VoicePhase.PAUSED, VoicePhase.REVIEWING, VoicePhase.ERROR) || text.isBlank() || text.length > 8000) return false
+        val review = draftPending && state.phase == VoicePhase.REVIEWING
+        val observed = review && state.transcript == text
+        if (!review) {
+            stopAutomaticListening()
+            stopAudio("typed_translation")
+        }
+        replaceDraft()
+        automaticRetry = false
+        draftPending = true
+        update(
+            state.copy(
+                phase = VoicePhase.REVIEWING,
+                transcript = text,
+                translationPrompt = translationPrompt(text, if (review) state.translationPrompt?.captureId ?: generation else generation),
+                recognitionTranscript = state.recognitionTranscript?.takeIf { observed },
+                recognitionLanguage = state.recognitionLanguage?.takeIf { observed },
+                level = 0f,
+                notice = null,
+                recoveryAction = null,
+                captureFailureCause = null,
+                captureRecovery = null
+            )
+        )
+        return true
+    }
+
     fun editDraft(text: String) {
         if ((state.phase != VoicePhase.REVIEWING && !(state.phase == VoicePhase.FINALIZING && preparingDraft != null)) || waiting) return
         replaceDraft()
@@ -391,7 +438,7 @@ class VoiceSession(
         if (state.phase != VoicePhase.REVIEWING || !accessAllowed() || submittedDraft != null) return
         val prompt = text.trim().take(8000)
         if (prompt.isEmpty()) return
-        if (reviewStudio?.invoke(prompt) == true) {
+        if (!translationOnly && reviewStudio?.invoke(prompt) == true) {
             discardDraft()
             return
         }
@@ -612,6 +659,7 @@ class VoiceSession(
             playbackCaption = if (retainCompletedCaption) next.playbackCaption ?: state.playbackCaption else next.playbackCaption?.takeIf { next.phase == VoicePhase.SPEAKING },
             spokenRange = next.spokenRange?.takeIf { next.phase == VoicePhase.SPEAKING && next.reply.startsWith(state.reply) }
         )
+        if (state.phase != VoicePhase.SPEAKING && mutableTransport.value.available) mutableTransport.value = VoiceTransportState()
         val visible = state.presentationState()
         inputLevel.value = VoiceInputLevel(state.level, state.hasAudioLevel)
         if (state.phase != VoicePhase.SPEAKING && !retainCompletedCaption) captionTiming = null
@@ -633,6 +681,8 @@ class VoiceSession(
         return diagnosticTrace.incidentFields() + mapOf("failed_stage" to operation, "operation" to operation)
     }
     private fun stopAudio(reason: String = "session_reset") {
+        mutableTransport.value = VoiceTransportState()
+        playbackSpeed = 1f
         cancelDraftPreparation()
         textOnlyContinuation = null
         preparingPlaybackOwner = null
@@ -714,7 +764,8 @@ class VoiceSession(
             state.phase in setOf(VoicePhase.THINKING, VoicePhase.PREPARING, VoicePhase.SPEAKING) &&
             playbackAllowed()
         if ((!foreground || !readyForNewWork) && retainedPlayback) return
-        val capturePermissionMissing = !permission && state.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING)
+        // FINALIZING can be language preparation for a typed draft with no microphone.
+        val capturePermissionMissing = !permission && preparingDraft == null && state.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING)
         if ((!accessAllowed() || capturePermissionMissing) && state.phase != VoicePhase.CLOSED) {
             pause(
                 if (!foreground) {
@@ -1121,12 +1172,19 @@ class VoiceSession(
         captionTiming = null
         update(state.copy(phase = if (audio.reportsPlaybackStart) VoicePhase.PREPARING else VoicePhase.SPEAKING, level = 0f, notice = null, spokenRange = null, playbackCaption = null))
         audio.bindPlaybackStarted {
-            if (ticket == generation && sequence == playbackSequence && state.phase == VoicePhase.PREPARING) {
-                update(state.copy(phase = VoicePhase.SPEAKING))
+            if (ticket == generation && sequence == playbackSequence && state.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) {
+                val route = transport
+                if (route != null && route.transportAvailable && !mutableTransport.value.available) {
+                    if (playbackSpeed != 1f && !route.setPlaybackSpeed(playbackSpeed)) playbackSpeed = 1f
+                    if (ticket != generation || sequence != playbackSequence) return@bindPlaybackStarted
+                    mutableTransport.value = VoiceTransportState(available = true, speed = playbackSpeed)
+                }
+                if (state.phase == VoicePhase.PREPARING) update(state.copy(phase = VoicePhase.SPEAKING))
             }
         }
         audio.bindCaptionSourceReset {
             if (ticket == generation && sequence == playbackSequence && state.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) {
+                mutableTransport.value = VoiceTransportState()
                 enqueuedCaptionSegments.clear()
                 mappedUtterances.clear()
                 utteranceStart = -1
@@ -1152,7 +1210,7 @@ class VoiceSession(
         }
         fun spoken(index: Int, utterance: String, range: IntRange, timing: VoiceCaptionTiming?) {
             if (ticket == generation && sequence == playbackSequence && state.phase == VoicePhase.SPEAKING) {
-                if (index < 0) return
+                if (index < 0 || mutableTransport.value.paused) return
                 val segment = enqueuedCaptionSegments.getOrNull(index)
                 if (enqueuedCaptionSegments.isNotEmpty() && segment?.first != utterance) return
                 val expected = mappedUtterances[index]?.first
@@ -1337,6 +1395,26 @@ class VoiceSession(
         stopAudio("user_stop_turn")
         resetStream()
         update(state.copy(phase = VoicePhase.PAUSED, level = 0f, spokenRange = null, notice = null, retryAtMillis = 0))
+    }
+
+    /** A transport pause holds this owner, including its queue, source mapping and cursor. */
+    internal fun togglePlaybackPause(): Boolean {
+        val current = mutableTransport.value
+        if (!current.available || state.phase != VoicePhase.SPEAKING || !accessAllowed()) return false
+        val ticket = generation
+        if (transport?.setPlaybackPaused(!current.paused) != true || ticket != generation) return false
+        mutableTransport.value = current.copy(paused = !current.paused)
+        return true
+    }
+
+    internal fun changePlaybackSpeed(value: Float): Boolean {
+        val current = mutableTransport.value
+        if (!current.available || current.paused || state.phase != VoicePhase.SPEAKING || !accessAllowed() || value !in .75f..1.5f) return false
+        val ticket = generation
+        if (transport?.setPlaybackSpeed(value) != true || ticket != generation) return false
+        playbackSpeed = value
+        mutableTransport.value = current.copy(speed = value)
+        return true
     }
 
     fun stopSpeaking() {

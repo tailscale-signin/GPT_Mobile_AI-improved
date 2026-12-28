@@ -241,7 +241,7 @@ internal fun VoiceChatReplyPlaybackEffect(
                         val cached = acceptedOutput?.factory?.takeIf { it.isReady() }
                             ?: translationFactories[translationVoiceKey(target)]
                         val factory = prepareTranslationVoiceOrText(target, spokenReplies, cached) {
-                            backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
+                            backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile, translationPair.rateFor(target.targetLanguage, savedState.rate.floatValue))
                         }
                         currentCoroutineContext().ensureActive()
                         // A suspended preparation cannot consume a newer reply or replace stopped playback.

@@ -100,21 +100,23 @@ private fun SpokenPassage(speech: String, text: String, identity: Any, privacyVa
     val annotated = rememberPrivacyProtectedText(AnnotatedString(speech), values = privacyValues, sourceText = text)
     val style = MaterialTheme.typography.bodyLarge.copy(color = color)
     val surface = Modifier.testTag("voice_spoken_answer").chatAnswerFeedback()
+    val row = LocalSpokenMessage.current
+    val reader = LocalVoiceTranscript.current?.takeIf { it.message == row }
     if (LocalResponseHighlights.current == null) {
         SelectionContainer {
-            Text(annotated, surface.then(ghost.modifier), style = style, onTextLayout = {
+            VoiceInlineText(annotated, surface.then(ghost.modifier), style, reader) {
                 ghost.layout(it)
                 lineLayout(it)
-            })
+            }
         }
     } else {
         ResponseDocument(identity) {
             ResponsePage(SPOKEN_PAGE, annotated, style) { value, ink, layout ->
-                Text(value, surface.then(ink).then(ghost.modifier), style = style, onTextLayout = {
+                VoiceInlineText(value, surface.then(ink).then(ghost.modifier), style, reader) {
                     ghost.layout(it)
                     lineLayout(it)
                     layout(it)
-                })
+                }
             }
         }
     }

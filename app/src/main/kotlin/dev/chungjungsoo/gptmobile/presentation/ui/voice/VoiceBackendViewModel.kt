@@ -411,7 +411,7 @@ internal class VoiceBackendViewModel internal constructor(
     }
 
     /** Prepare a turn-owned voice without changing the selected backend or active playback. */
-    suspend fun translationFactory(targetLanguage: String, voiceId: String, portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()): VoicePhraseEngineFactory {
+    suspend fun translationFactory(targetLanguage: String, voiceId: String, portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(), outputRate: Float? = null): VoicePhraseEngineFactory {
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL
         val target = VoiceTranslationPair.canonicalLanguage(targetLanguage)
         if (target == "pt-PT" && voiceId != PocketPortugal.VOICE) {
@@ -427,7 +427,7 @@ internal class VoiceBackendViewModel internal constructor(
         require(target != null && MediaPipeSpeechVoices.profile(engine, voiceId)?.tag == target) {
             "Choose a Pocket Multilingual voice that matches the translation language."
         }
-        val rate = speechRate
+        val rate = outputRate?.takeIf { it.isFinite() && it in 0.5f..2f } ?: speechRate
         val bucket = kokoroBucket
         val incremental = incrementalSpeech
         val models = streamingModels()

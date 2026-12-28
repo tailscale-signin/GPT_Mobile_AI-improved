@@ -31,8 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,15 +60,6 @@ internal enum class StudioKind(val entry: SettingsSearchEntry, val description: 
         }
         MESH -> "${meshRouteLabel(settings.meshRoute)} · ${settings.mesh.faces} faces · GLB"
     }
-
-    @Composable
-    fun accent(): Color {
-        val dark = MaterialTheme.colorScheme.surface.luminance() < .4f
-        return when (this) {
-            IMAGE -> if (dark) Color(0xFF73E7D3) else Color(0xFF00695C)
-            MESH -> if (dark) Color(0xFFC0B2FF) else Color(0xFF594399)
-        }
-    }
 }
 
 internal fun meshRouteLabel(route: String) = when (route) {
@@ -98,7 +87,7 @@ internal fun StudioDestinations(
             kind.entry.title,
             kind.summary(defaults),
             Modifier.testTag("studio.defaults.${kind.entry.key}").clickable(role = Role.Button) { onOpen(kind) }
-        ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) }
+        ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -219,15 +208,15 @@ internal fun StudioPluginGroup(
 
 @Composable
 private fun StudioControl(kind: StudioKind, title: String, detail: String, modifier: Modifier, icon: ImageVector = kind.icon, action: @Composable () -> Unit) {
-    val accent = kind.accent()
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, Modifier.size(38.dp).background(accent.copy(alpha = .14f), RoundedCornerShape(12.dp)).padding(8.dp), tint = accent)
+        Icon(icon, null, Modifier.size(46.dp).background(colors.primaryContainer, RoundedCornerShape(15.dp)).padding(11.dp), tint = colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             StudioHint(detail)
         }
         action()

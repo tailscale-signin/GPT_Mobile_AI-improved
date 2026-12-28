@@ -155,7 +155,7 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 research_chart_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchResearchPickerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/batch-research-instrumentation.txt"
 batch_research_status=${PIPESTATUS[0]}
-timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchExplorerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/batch-explorer-instrumentation.txt"
+timeout 420s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchExplorerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/batch-explorer-instrumentation.txt"
 batch_explorer_status=${PIPESTATUS[0]}
 # Require device receipts for suggestion lifecycle and inference diagnostics.
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerPredictionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-prediction-instrumentation.txt"
@@ -786,6 +786,10 @@ for test in (
     'reviewOnlyStagesExplicitlyConfirmedFailuresAtAllSixLevels',
     'longAnswersProduceReadableMultiplePdfPages',
     'expiredPricesRefreshWithoutReviewingOrSending',
+    'failedDraftReadBlocksEditingUntilRetryAndChecksEachAccount',
+    'everyNexusPaletteKeepsRunControlsReadableAndAllSixLevelsSelectable',
+    'matchingOffersUseOneEstimateAndNeverSubstituteAnotherModel',
+    'planningReviewsOneSeparateRequestWithoutEditingTheOriginalRows',
 ):
     check_instrumentation(folder / 'batch-explorer-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchExplorerInstrumentedTest', test)
 for test in (

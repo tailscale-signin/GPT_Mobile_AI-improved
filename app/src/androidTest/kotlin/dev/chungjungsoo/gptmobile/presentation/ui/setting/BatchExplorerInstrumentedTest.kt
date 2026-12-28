@@ -100,7 +100,7 @@ class BatchExplorerInstrumentedTest {
     fun reviewOnlyStagesExplicitlyConfirmedFailuresAtAllSixLevels() {
         val level = mutableIntStateOf(0)
         val drafts = mutableListOf<String>()
-        val fixture = """{"results":[{"custom_id":"row-3","error":"Timeout"},{"custom_id":"row-2","error":"Interrupted","check_usage":true},{"custom_id":"row-1","response":"Good result"}]}"""
+        val fixture = """{"results":[{"custom_id":"row-3","error":"Rejected","rejected":true},{"custom_id":"row-2","error":"Interrupted","check_usage":true},{"custom_id":"row-1","response":"Good result"}]}"""
         compose.setContent {
             MaterialTheme {
                 key(level.intValue) {
@@ -162,6 +162,28 @@ class BatchExplorerInstrumentedTest {
     }
 
     @Test
+    fun failedDraftReadBlocksEditingUntilRetryAndChecksEachAccount() {
+        val account = mutableStateOf("one")
+        val attempts = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                val ready = batchDraftReady(account.value) { revision ->
+                    attempts.add(revision)
+                    attempts.size == 2
+                }
+                if (ready) androidx.compose.material3.Text("Editor ready")
+            }
+        }
+        compose.onNodeWithText("Editor ready").assertDoesNotExist()
+        compose.onNodeWithTag("batch_retry_restore").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Editor ready").assertIsDisplayed()
+        compose.runOnIdle { account.value = "two" }
+        compose.onNodeWithTag("batch_retry_restore").assertIsDisplayed()
+        compose.onNodeWithText("Editor ready").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("one", "one", "two"), attempts) }
+    }
+
+    @Test
     fun everyNexusPaletteKeepsRunControlsReadableAndAllSixLevelsSelectable() {
         val themes = NexusPalettes.profiles
         assertTrue(themes.size >= 19)
@@ -190,8 +212,9 @@ class BatchExplorerInstrumentedTest {
             compose.onNodeWithTag("batch_discounted").performScrollTo().performClick().assertIsSelected()
             compose.onNodeWithTag("batch_privacy_mode").assertIsOff().assertIsNotEnabled()
             compose.onNodeWithTag("batch_private").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithTag("batch_effort_strip").performScrollTo().assertIsDisplayed()
             IntelligenceEffort.entries.forEach { effort ->
-                compose.onNodeWithTag("batch_level_" + effort.name.lowercase()).performScrollTo().performClick().assertIsSelected()
+                compose.onNodeWithTag("batch_level_" + effort.name.lowercase()).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
                 compose.onNodeWithTag("batch_effort_title").assertTextEquals(effort.title)
                 compose.onNodeWithTag("batch_prompt_2").assertTextContains("Duplicate", substring = true)
             }
@@ -221,7 +244,7 @@ class BatchExplorerInstrumentedTest {
             }
         }
         compose.onNodeWithTag("batch_compare_prices").performClick()
-        compose.onNodeWithTag("batch_expected_tokens").performTextReplacement("0")
+        compose.onNodeWithTag("batch_expected_tokens").performScrollTo().performTextReplacement("0")
         compose.onNodeWithTag("batch_use_tokens").assertIsNotEnabled()
         compose.onNodeWithTag("batch_expected_tokens").performTextReplacement("1024")
         compose.onNodeWithText("Discounted costs about", substring = true).performScrollTo().assertIsDisplayed()
@@ -248,8 +271,8 @@ class BatchExplorerInstrumentedTest {
                 )
             }
         }
-        compose.onNodeWithTag("batch_ai").performClick()
-        compose.onNodeWithTag("batch_goal").performTextReplacement("Review scene lighting")
+        compose.onNodeWithTag("batch_ai").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("batch_goal").performScrollTo().performTextReplacement("Review scene lighting")
         compose.onNodeWithTag("batch_prepare_plan").performScrollTo().performClick()
         compose.runOnIdle {
             val request = requireNotNull(staged)

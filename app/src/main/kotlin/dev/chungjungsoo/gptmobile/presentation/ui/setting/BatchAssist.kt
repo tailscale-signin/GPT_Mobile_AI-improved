@@ -296,8 +296,9 @@ private fun BatchEffortLabels(effort: IntelligenceEffort, ultraEnabled: Boolean,
     val levels = IntelligenceEffort.availableLevels(ultraEnabled)
     // At large font scales present the same actions as a scrollable strip.
     val large = LocalDensity.current.fontScale > 1.15f
+    val strip = Modifier.fillMaxWidth().testTag("batch_effort_strip")
     Row(
-        if (large) Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
+        if (large) strip.horizontalScroll(rememberScrollState()) else strip,
         verticalAlignment = Alignment.CenterVertically
     ) {
         levels.forEach { level ->

@@ -133,6 +133,7 @@ fun OpenRouterSettingsScreen(
     val batchScope = androidx.compose.runtime.rememberCoroutineScope()
     val batchTarget = if (batchMode) LocalBatchController.current?.currentBackStackEntry?.savedStateHandle?.get<String>("batch_target") else null
     var leaving by remember { mutableStateOf(false) }
+    var saveFailed by remember(state.revision, state.unlocked) { mutableStateOf(false) }
     val waitingForBatch = batchMode && (state.batchLoading || leaving)
     val closeBatch: () -> Unit = {
         if (!hasBatchDraft) {
@@ -140,8 +141,11 @@ fun OpenRouterSettingsScreen(
         } else if (!leaving) {
             leaving = true
             batchScope.launch {
-                if (viewModel.saveBatchDraft()) onNavigationClick()
-                leaving = false
+                try {
+                    if (viewModel.saveBatchDraft()) onNavigationClick() else saveFailed = true
+                } finally {
+                    leaving = false
+                }
             }
         }
     }
@@ -238,6 +242,26 @@ fun OpenRouterSettingsScreen(
                 }
             }
         }
+    }
+    if (saveFailed) {
+        AlertDialog(
+            onDismissRequest = { saveFailed = false },
+            title = { Text("Couldn’t save the batch") },
+            text = { Text("Leaving now may lose your latest edits. Check Runs before resubmitting any prompts.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    saveFailed = false
+                    closeBatch()
+                }) { Text("Retry save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveFailed = false }) { Text("Keep editing") }
+                TextButton(onClick = {
+                    saveFailed = false
+                    onNavigationClick()
+                }) { Text("Leave without saving") }
+            }
+        )
     }
     if (discard) {
         AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.orw_unsaved)) }, text = {

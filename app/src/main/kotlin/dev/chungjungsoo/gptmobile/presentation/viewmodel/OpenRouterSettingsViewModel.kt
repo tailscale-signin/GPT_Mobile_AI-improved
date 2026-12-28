@@ -594,19 +594,19 @@ class OpenRouterSettingsViewModel @Inject constructor(
         _batchText.value = ""
     }
 
-    internal suspend fun restoreBatchDraft(revision: String): BatchDraftInfo {
-        if (draftOwner == revision) return _batchDraft.value
+    internal suspend fun restoreBatchDraft(revision: String): Boolean {
+        if (draftOwner == revision) return true
         val before = _batchText.value
-        val storage = workspace ?: return _batchDraft.value
+        val storage = workspace ?: return false
         try {
             val saved = storage.restore(revision)
             val parts = storage.parts(revision)
             val state = _state.value
-            if (state.revision != revision || !state.unlocked) return BatchDraftInfo()
+            if (state.revision != revision || !state.unlocked || state.batchLoading) return false
             _batchParts.value = parts
             draftOwner = revision
             draftLoadFailed = false
-            if (saved != null && before.isEmpty() && _batchText.value.isEmpty() && !state.batchLoading) {
+            if (saved != null && before.isEmpty() && _batchText.value.isEmpty()) {
                 _batchDraft.value = saved.info
                 _batchText.value = saved.text
                 batchSources = saved.sources
@@ -624,10 +624,9 @@ class OpenRouterSettingsViewModel @Inject constructor(
         } catch (_: Exception) {
             if (_state.value.revision == revision) {
                 draftLoadFailed = true
-                _state.update { it.copy(batchNotice = "Couldn’t read saved Batch data. Reopen Batch before submitting.") }
             }
         }
-        return _batchDraft.value
+        return draftOwner == revision && !draftLoadFailed
     }
 
     internal fun updateBatchDraft(name: String, modelId: String?, level: Int, outputTokens: Int) {

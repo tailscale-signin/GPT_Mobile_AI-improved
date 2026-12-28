@@ -81,6 +81,23 @@ private class BatchUndo(val text: String, val info: BatchDraftInfo, val replacem
 private class BatchRequestPreview(val text: String, val planner: Boolean)
 
 @Composable
+internal fun batchDraftReady(revision: String, restore: suspend (String) -> Boolean): Boolean {
+    var attempt by remember(revision) { mutableStateOf(0) }
+    var loaded by remember(revision, attempt) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(revision, attempt) { loaded = restore(revision) }
+    when (loaded) {
+        null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        false -> Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Couldn’t open the saved batch", style = MaterialTheme.typography.titleLarge)
+            Text("Your saved data is unchanged. Try again or go back to leave Batch Mode.")
+            Button(onClick = { attempt++ }, modifier = Modifier.testTag("batch_retry_restore")) { Text("Try again") }
+        }
+        true -> return true
+    }
+    return false
+}
+
+@Composable
 internal fun BatchModeComposer(
     state: OpenRouterWorkspaceState,
     vm: OpenRouterSettingsViewModel,
@@ -93,15 +110,7 @@ internal fun BatchModeComposer(
     val prompts by vm.batchText.collectAsStateWithLifecycle()
     val revision = state.revision ?: return
     val draft by vm.batchDraft.collectAsStateWithLifecycle()
-    var ready by remember(revision) { mutableStateOf(false) }
-    LaunchedEffect(revision) {
-        vm.restoreBatchDraft(revision)
-        ready = true
-    }
-    if (!ready) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        return
-    }
+    if (!batchDraftReady(revision, vm::restoreBatchDraft)) return
     val execution = state.batchExecution
     val connectionBlock = remember(state.settings, execution) { executionBlock(state.settings, execution) }
     val prerequisite = when {

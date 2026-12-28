@@ -39,6 +39,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy
 import dev.chungjungsoo.gptmobile.data.diagnostics.ReportDiagnosticSnapshotCache
@@ -70,6 +75,28 @@ class ComposerInputLifecycleTest {
             ComposerSurfaceQueueShadow.releaseAllSurfaces()
         }
     }).around(compose)
+
+    @Test fun studioOwnerWaitsForCreationAndRejectsAStaleSnapshotAfterPop() {
+        val owner = object : LifecycleOwner, ViewModelStoreOwner {
+            override val lifecycle = LifecycleRegistry(this)
+            override val viewModelStore = ViewModelStore()
+        }
+        var mounted = false
+        compose.setContent {
+            mounted = chatViewModelOwner(owner) === owner
+        }
+        compose.runOnIdle {
+            assertFalse(mounted)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+            assertFalse(owner.lifecycle.allowsChatStoreAccess(Lifecycle.State.INITIALIZED))
+        }
+        compose.runOnIdle {
+            assertTrue(mounted)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+            assertFalse(owner.lifecycle.allowsChatStoreAccess(Lifecycle.State.CREATED))
+        }
+        compose.runOnIdle { assertFalse(mounted) }
+    }
 
     @Test fun sendingReleasesFocusBeforeDispatchAndPreservesTheExactDraft() {
         var focused = false

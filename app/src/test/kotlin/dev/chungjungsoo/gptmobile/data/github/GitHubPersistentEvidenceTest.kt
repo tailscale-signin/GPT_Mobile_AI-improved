@@ -37,6 +37,8 @@ class GitHubPersistentEvidenceTest {
                 "commits?sha=work&per_page=1" -> JsonArray(listOf(commit(sha(1), sha(2))))
                 "git/trees/${sha(2)}" -> pinned(2, item("README.md", sha(3), 20), directory(".github", 4), directory("other", 7))
                 "git/trees/${sha(4)}" -> pinned(4, directory("workflows", 5))
+                // The fresh path search visits three directories. Leave a fourth queued.
+                "git/trees/${sha(7)}" -> pinned(7, directory("nested", 8))
                 "git/trees/${sha(5)}" -> pinned(5, item("build.yml", sha(6), 60))
                 "git/blobs/${sha(6)}" -> blob(sha(6), "name: Build\non: push\njobs: {}\n")
                 else -> error("Unrelated read $path")
@@ -50,6 +52,8 @@ class GitHubPersistentEvidenceTest {
         val search = client.execute("search_repository", "o", "r", args("query" to JsonPrimitive("README"), "mode" to JsonPrimitive("paths"))).jsonObject
         assertTrue(search.toString().contains("README.md"))
         assertEquals(JsonPrimitive(false), search["complete"])
+        assertEquals(1, requests.count { it.endsWith("/git/trees/${sha(7)}") })
+        assertFalse(requests.any { it.endsWith("/git/trees/${sha(8)}") })
         val workflows = client.execute("workflow_catalog", "o", "r", args()).jsonObject
         assertEquals(JsonPrimitive("PINNED_WORKFLOW_DIRECTORY"), workflows["coverage_basis"])
         assertEquals(JsonPrimitive(1), workflows["captured_definition_count"])

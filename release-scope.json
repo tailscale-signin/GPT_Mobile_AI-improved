@@ -1595,6 +1595,7 @@
       "GitHubIntegrationStopReasonTest.kt",
       "GitHubIntelligencePlanTest.kt",
       "GitHubIssueQueueTest.kt",
+      "GitHubPersistentEvidenceTest.kt",
       "GitHubPinnedTreeComparisonTest.kt",
       "GitHubPrReadRecoveryTest.kt",
       "GitHubReadOnlyAcceptanceTest.kt",

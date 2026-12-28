@@ -79,13 +79,19 @@ class IntelligenceEffortIntegrationTest {
         val instant = RequestConstraints(intelligenceEffort = IntelligenceEffort.INSTANT)
         val minimalOnly = advertised.copy(reasoningEfforts = setOf("minimal"))
         assertEquals("minimal", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.adaptiveRouterEffort(instant, minimalOnly, false))
+        val engineering = instant.copy(gitHubEffort = GitHubReasoningEffort.HIGH)
+        val policy = dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy
+        assertNull(engineering.preferredIntelligenceEffort())
+        assertEquals("high", policy.adaptiveRouterEffort(engineering, advertised, false))
+        assertNull(policy.adaptiveRouterEffort(engineering, advertised, true))
+        assertNull(policy.adaptiveRouterEffort(engineering, minimalOnly, false))
+        assertNull(policy.adaptiveRouterEffort(engineering.copy(allowReasoning = false), advertised, false))
         val pro = instant.copy(intelligenceEffort = IntelligenceEffort.PRO)
         assertEquals("high", dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.adaptiveRouterEffort(pro, advertised.copy(reasoningEfforts = setOf("high")), false))
         for (restricted in listOf(
             instant.copy(allowReasoning = false),
             instant.copy(reasoningModeOverride = dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF),
             instant.copy(maximizeReasoning = true),
-            instant.copy(gitHubEffort = GitHubReasoningEffort.HIGH),
             instant.forRole("github-claim-extraction")
         )) {
             assertNull(dev.chungjungsoo.gptmobile.data.agent.provider.GitHubReasoningPolicy.adaptiveRouterEffort(restricted, advertised, false))

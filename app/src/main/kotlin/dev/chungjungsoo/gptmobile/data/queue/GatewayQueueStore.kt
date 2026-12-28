@@ -367,7 +367,8 @@ class GatewayQueueStore @Inject constructor(
     // Device-owned commands retain a single lease, even across aliases and restarts.
     // Catalog rows are observations. Only a job attached to this chat can hold its next turn.
     internal suspend fun hasPendingWork(chatId: Int): Boolean =
-        dao.unsettledSubmissions().isNotEmpty() || dao.legacyUnsettledRuns().isNotEmpty() ||
+        dao.unsettledSubmissions().isNotEmpty() ||
+            dao.legacyUnsettledRuns().isNotEmpty() ||
             dao.cachedJobsForChat(chatId).any { json.decodeFromString<GatewayJobSummary>(it.snapshot).group != GatewayJobGroup.RECENT }
 
     internal suspend fun externalWorkBlocker(chatId: Int? = null): String? =
@@ -461,8 +462,11 @@ class GatewayQueueStore @Inject constructor(
                     val job = engineering.get(route.config, record.remoteJobId, 0)
                     if (job.id != record.remoteJobId ||
                         job.gatewayId != record.gatewayId ||
-                        job.principalId != null && job.principalId != record.principalId ||
-                        job.conversationId != null && saved.conversationId != null && job.conversationId != saved.conversationId
+                        job.principalId != null &&
+                        job.principalId != record.principalId ||
+                        job.conversationId != null &&
+                        saved.conversationId != null &&
+                        job.conversationId != saved.conversationId
                     ) {
                         return waitingForSavedJob(owner, null)
                     }

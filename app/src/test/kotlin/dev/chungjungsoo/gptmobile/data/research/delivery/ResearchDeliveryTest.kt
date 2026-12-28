@@ -247,11 +247,12 @@ class ResearchDeliveryTest {
     }
 
     @Test fun combinedCorpusPreservesCapturedDateAndStopCause() {
-        val snapshot = packet().snapshot.copy(updatedAt = 0, phase = "Partial coverage", cancellationOrigin = "USER_STOP_RESEARCH_AND_SUMMARIZE")
-        val frozen = dev.chungjungsoo.gptmobile.data.research.ResearchCorpus.freeze(snapshot).json().toString()
-        assertTrue(frozen.contains("1970-01-01"))
-        assertTrue(frozen.contains("USER_STOP_RESEARCH_AND_SUMMARIZE"))
-        assertTrue(frozen.contains("Partial coverage"))
+        val capturedAt = java.time.LocalDate.of(1970, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val snapshot = packet().snapshot.copy(updatedAt = capturedAt, phase = "Partial coverage", cancellationOrigin = "USER_STOP_RESEARCH_AND_SUMMARIZE")
+        val frozen = dev.chungjungsoo.gptmobile.data.research.ResearchCorpus.freeze(snapshot).json()
+        assertEquals(JsonPrimitive("1970-01-01"), frozen["searchDate"])
+        assertEquals(JsonPrimitive("USER_STOP_RESEARCH_AND_SUMMARIZE"), frozen["stopOrigin"])
+        assertEquals(JsonPrimitive("Partial coverage"), frozen["phase"])
     }
 
     @Test fun unrelatedAndRetractedSourcesCannotDisplaceTheLeadingStudy() {

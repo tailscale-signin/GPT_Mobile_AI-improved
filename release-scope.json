@@ -955,6 +955,7 @@
       "FollowUpAgentSession.kt",
       "FollowUpContext.kt",
       "FollowUpInbox.kt",
+      "GatewayQueueModelAdmission.kt",
       "GatewayQueueStore.kt",
       "GatewayQueuedSelection.kt",
       "PendingPrompt.kt",
@@ -1752,6 +1753,7 @@
       "FollowUpAgentSessionFailureTest.kt",
       "FollowUpAgentSessionTest.kt",
       "FollowUpStreamingTest.kt",
+      "GatewayQueueModelAdmissionTest.kt",
       "GatewayQueueStoreTest.kt",
       "PendingPromptContinuationTest.kt"
     ],

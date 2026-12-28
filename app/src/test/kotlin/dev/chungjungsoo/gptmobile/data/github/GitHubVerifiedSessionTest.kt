@@ -2998,8 +2998,13 @@ class GitHubVerifiedSessionTest {
     @Test fun partialVerificationSavesTheCompletedDiagnosisSeparatelyFromTheVerdict() = runBlocking {
         val saved = mutableMapOf<String, JsonObject>()
         val book = GitHubEvidenceBook(
-            "diagnosis", "o/r", "main", setOf("github_context"), now = { 1000L },
-            save = { key, value -> saved[key] = value }, load = { saved[it] }
+            "diagnosis",
+            "o/r",
+            "main",
+            setOf("github_context"),
+            now = { 1000L },
+            save = { key, value -> saved[key] = value },
+            load = { saved[it] }
         )
         book.observe(
             ProviderEvent.ToolCall("read", "github_context", buildJsonObject { put("action", "checks") }),

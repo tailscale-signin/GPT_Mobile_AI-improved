@@ -3117,16 +3117,22 @@ internal class GitHubVerifiedSession(
         // Compose the diagnostic report after adding eligible prose so its digest covers
         // the same text the user sees. Never change a structured output or a recovery candidate.
         val presented = when {
-            finalOutput.text == null && finalOutput.diagnostic == null && !draft.isNullOrBlank() &&
+            finalOutput.text == null &&
+                finalOutput.diagnostic == null &&
+                !draft.isNullOrBlank() &&
                 entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT &&
-                originalFailure == null && !internalFault && publication.extractionFailure == null &&
+                originalFailure == null &&
+                !internalFault &&
+                publication.extractionFailure == null &&
                 report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT") &&
                 report["evidence_retention_complete"] == JsonPrimitive(true) &&
                 report["owned_descendants_settled"] == JsonPrimitive(true) &&
-                "fallback" !in report && "test_checklist" !in report &&
+                "fallback" !in report &&
+                "test_checklist" !in report &&
                 report["task_outcome"] !in setOf(JsonPrimitive("BLOCKED"), JsonPrimitive("WAITING_FOR_APPROVAL"), JsonPrimitive("REJECTED")) &&
                 GitHubAnswerPresentation.canShowDraft(retained.values) &&
-                !unsettledOperations(retained) && GitHubPendingApproval.snapshot(retained).isEmpty() ->
+                !unsettledOperations(retained) &&
+                GitHubPendingApproval.snapshot(retained).isEmpty() ->
                 GitHubAnswerPresentation.render(task, draft, canonicalText)
             else -> canonicalText
         }

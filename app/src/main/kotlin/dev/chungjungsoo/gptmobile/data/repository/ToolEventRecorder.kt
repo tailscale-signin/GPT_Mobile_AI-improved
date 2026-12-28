@@ -84,9 +84,14 @@ class ToolEventRecorder @Inject constructor(
 
     /** Keep an invalid CI locator in the trace, without turning a local refusal into an app incident. */
     private fun runnerTempPrecheck(event: ToolEvent?, result: AgentToolResult): Boolean {
-        if (!result.isError || result.dispatched || result.errorCode != GitHubOperationTool.RUNNER_TEMP_PATH ||
-            event == null || event.callId != result.callId || GitHubOperationTool.operationName(event.modelToolName) != "github_read" ||
-            result.outputBudgetExhausted || result.toolCallBudgetExhausted
+        if (!result.isError ||
+            result.dispatched ||
+            result.errorCode != GitHubOperationTool.RUNNER_TEMP_PATH ||
+            event == null ||
+            event.callId != result.callId ||
+            GitHubOperationTool.operationName(event.modelToolName) != "github_read" ||
+            result.outputBudgetExhausted ||
+            result.toolCallBudgetExhausted
         ) {
             return false
         }

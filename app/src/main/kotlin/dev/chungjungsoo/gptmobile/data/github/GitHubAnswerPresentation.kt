@@ -171,8 +171,10 @@ internal object GitHubAnswerPresentation {
         val paragraphs = clean.lineSequence().filterNot { credentialAssignment.containsMatchIn(it) }.map { line ->
             val plain = line.replace(link, "").replace("**", "").trim()
             plain.split(sentenceBreak).filterNot { sentence ->
-                sentence.lowercase().replace('’', '\'') in excluded || outcomeClaim.containsMatchIn(sentence) ||
-                    runtimeClaim(sentence) && !repositoryRuntimeDiscussion(sentence)
+                sentence.lowercase().replace('’', '\'') in excluded ||
+                    outcomeClaim.containsMatchIn(sentence) ||
+                    runtimeClaim(sentence) &&
+                    !repositoryRuntimeDiscussion(sentence)
             }.joinToString(" ")
         }.joinToString("\n").trim()
         if (paragraphs.none(Char::isLetter) || paragraphs.length < 24 && paragraphs.none { it in ".!?" }) return ""

@@ -906,8 +906,11 @@ internal object GitHubEvidencePolicy {
                 if (pointer in setOf("/state", "/data/state") && !inventory.complete && GitHubStatusEvidence.operation(receipt, "github_context", "checks")) continue
                 val pullRequestField = Regex("(?:/data)?/(?:pull_requests|open_pull_requests|items)/[0-9]+/(number|title|state|draft|(?:head|base)/(?:ref|sha))").matches(pointer)
                 if (pullRequestField && receipt.string("tool").githubOperationFamily() != "github_pr") continue
-                val failingCheck = failingChecks != null && pointer.startsWith(failingCheckPath) &&
-                    pointer.removePrefix(failingCheckPath).toIntOrNull() != null && value.isString && value.content.isNotBlank()
+                val failingCheck = failingChecks != null &&
+                    pointer.startsWith(failingCheckPath) &&
+                    pointer.removePrefix(failingCheckPath).toIntOrNull() != null &&
+                    value.isString &&
+                    value.content.isNotBlank()
                 val healthField = GitHubStatusRequest.health(task) &&
                     (
                         GitHubStatusEvidence.operation(receipt, "github_pr", "context") &&

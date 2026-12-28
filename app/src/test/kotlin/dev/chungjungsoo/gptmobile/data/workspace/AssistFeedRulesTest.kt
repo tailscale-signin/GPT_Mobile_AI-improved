@@ -24,6 +24,15 @@ class AssistFeedRulesTest {
     private fun event(n: Int, score: String = "100–97") =
         AssistFinal("$n", "Raptors $score", "Final", "https://www.espn.com/game/$n", now - 5000 + n)
 
+    @Test fun restoringTheFeedKicksOnlyDueChecks() {
+        assertTrue(state.hasDueCheck(now))
+        assertFalse(state.copy(preferences = auto.copy(publicChecks = false)).hasDueCheck(now))
+        for (waiting in listOf(follow.copy(lastCheck = now), follow.copy(paused = true), follow.copy(retryAt = now + 1), follow.copy(snoozedUntil = now + 1))) {
+            assertFalse(state.copy(follows = listOf(waiting)).hasDueCheck(now))
+        }
+        assertTrue(state.copy(follows = emptyList(), preferences = auto.copy(nearby = true, area = "Toronto")).hasDueCheck(now))
+    }
+
     @Test fun onlyAcceptedSpecificSearchesCanStartAnAutomaticFollow() {
         assertEquals(team, AssistFeedRules.candidate("When do the Raptors play next?"))
         for (text in listOf("> Raptors schedule", "never remember Raptors news", "Raptors news\nmore text", "Raptors news https://example.org", "Giants score", "not the Raptors")) {

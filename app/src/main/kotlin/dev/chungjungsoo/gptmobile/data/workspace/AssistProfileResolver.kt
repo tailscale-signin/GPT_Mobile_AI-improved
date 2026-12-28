@@ -53,8 +53,9 @@ internal object AssistProfileResolver {
 
     fun resolve(profiles: List<PlatformV2>, preferences: AssistPreferences, settings: AppFeatureSettings, search: Boolean = false): PlatformV2? {
         if (search && !preferences.publicChecks) return null
-        return profiles.firstOrNull { matches(it, preferences) && issue(it, profiles) == null }
-            ?.takeIf { !search || canSearch(it, settings) }
+        return profiles.firstOrNull {
+            matches(it, preferences) && issue(it, profiles) == null && (!search || canSearch(it, settings))
+        }
     }
 
     fun matches(profile: PlatformV2, preferences: AssistPreferences): Boolean =

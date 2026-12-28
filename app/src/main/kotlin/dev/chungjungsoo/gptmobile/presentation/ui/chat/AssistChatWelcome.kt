@@ -21,7 +21,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedRules
+import dev.chungjungsoo.gptmobile.data.workspace.AssistFeedState
 import dev.chungjungsoo.gptmobile.data.workspace.AssistPreferences
+import dev.chungjungsoo.gptmobile.data.workspace.AssistSports
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistCalendar
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistGreeting
 import dev.chungjungsoo.gptmobile.presentation.ui.home.AssistWelcomeCard
@@ -62,15 +64,17 @@ internal fun rememberAssistChatWelcome(state: ChatStartupExperience, model: Chat
     val attachments by model.selectedAttachments.collectAsStateWithLifecycle()
     if (!empty || attachments.isNotEmpty() || !p.showHighlights) return AssistChatWelcome(greeting, emptyList())
     val topics by vm.topics.collectAsStateWithLifecycle(emptyList())
+    val highlightTopic = assistHighlightDraftTopic(feed, now.toInstant().toEpochMilli())
     return AssistChatWelcome(
         greeting,
-        assistDraftCards(p, now.hour, topics) { prompt ->
+        assistDraftCards(p, now.hour, topics, highlightTopic) { prompt ->
             if (model.selectedAttachments.value.isEmpty() &&
                 !model.startupFirstTurnAccepted.value &&
                 canShowAssistWelcome(model.startupSelection.value, model.chatRoom.value) &&
                 vm.options.value.enabled &&
                 !vm.privateMode.value &&
-                vm.feed.value.preferences == p
+                vm.feed.value.preferences == p &&
+                assistHighlightDraftTopic(vm.feed.value, System.currentTimeMillis()) == highlightTopic
             ) {
                 draftAssistPrompt(draft, prompt)
             }
@@ -87,10 +91,32 @@ internal fun draftAssistPrompt(draft: TextFieldState, prompt: String) {
     }
 }
 
-internal fun assistDraftCards(p: AssistPreferences, hour: Int, topics: List<String>, insert: (String) -> Unit): List<AssistWelcomeCard> = buildList {
+internal fun assistHighlightDraftTopic(feed: AssistFeedState, now: Long): String? {
+    if (!feed.preferences.publicChecks) return null
+    return feed.highlights.firstNotNullOfOrNull { item ->
+        if (item.expires <= now || item.id in feed.dismissed || item.kind !in setOf("score", "news", "topic")) return@firstNotNullOfOrNull null
+        if ((item.kind == "score" && feed.preferences.hideScores) || (item.kind == "news" && !feed.preferences.news)) return@firstNotNullOfOrNull null
+        val follow = feed.follows.firstOrNull { it.id == item.followId } ?: return@firstNotNullOfOrNull null
+        if (follow.paused || follow.snoozedUntil > now) return@firstNotNullOfOrNull null
+        // Use recognized public labels, never arbitrary story text or an article's instructions.
+        if (follow.team) AssistSports.find(follow.id)?.name else follow.name.takeIf { it in AssistFeedRules.publicTopics }
+    }
+}
+
+internal fun assistDraftCards(
+    p: AssistPreferences,
+    hour: Int,
+    topics: List<String>,
+    highlightTopic: String? = null,
+    insert: (String) -> Unit
+): List<AssistWelcomeCard> = buildList {
     if (!p.greeting || !p.newChatWelcome || !p.showHighlights) return@buildList
+    if (highlightTopic != null) {
+        val prompt = "What’s new with $highlightTopic? Summarize the latest confirmed developments and include sources."
+        add(AssistWelcomeCard("highlight", Icons.Rounded.Lightbulb, "Catch up on $highlightTopic", prompt, "Add to draft") { insert(prompt) })
+    }
     // Limit personalized starters to recognized topic labels. Never reuse the text of a conversation.
-    if (p.learning) {
+    if (p.learning && highlightTopic == null) {
         topics.firstOrNull { it in AssistFeedRules.publicTopics }?.let { topic ->
             val label = when (topic) {
                 "unreal engine" -> "Unreal Engine"

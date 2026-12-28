@@ -175,7 +175,9 @@ class AssistFeedStore @Inject constructor(
     suspend fun restore() = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadLocked()
-            if (tasks.options.value.enabled) scheduleLocked(false)
+            if (tasks.options.value.enabled) {
+                scheduleLocked(data.value.hasDueCheck(System.currentTimeMillis()), keepRefresh = true)
+            }
         }
     }
 
@@ -327,7 +329,7 @@ class AssistFeedStore @Inject constructor(
         }
     }
 
-    private fun scheduleLocked(refresh: Boolean, replace: Boolean = false) {
+    private fun scheduleLocked(refresh: Boolean, replace: Boolean = false, keepRefresh: Boolean = false) {
         val options = tasks.options.value
         val snapshot = data.value
         if (!options.enabled || !snapshot.hasWork(System.currentTimeMillis())) {
@@ -350,7 +352,7 @@ class AssistFeedStore @Inject constructor(
         if (refresh && !privacy.snapshot().enabled) {
             work.enqueueUniqueWork(
                 REFRESH,
-                ExistingWorkPolicy.REPLACE,
+                if (keepRefresh) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<AssistFeedWorker>().setConstraints(constraints).build()
             )
         }
@@ -471,4 +473,11 @@ internal fun AssistFeedState.hasWork(now: Long): Boolean {
     val p = preferences
     if (!p.publicChecks) return false
     return (p.nearby && p.area.isNotBlank() && (p.stores || p.deals)) || follows.any { it.eligible(p, maxOf(now, it.snoozedUntil)) }
+}
+
+internal fun AssistFeedState.hasDueCheck(now: Long): Boolean {
+    val p = preferences
+    if (!p.publicChecks) return false
+    val nearbyDue = p.nearby && p.area.isNotBlank() && (p.stores || p.deals) && now - lastLocal >= ASSIST_DAY
+    return nearbyDue || follows.any { it.eligible(p, now) && now >= AssistPublicChecks.next(it) }
 }

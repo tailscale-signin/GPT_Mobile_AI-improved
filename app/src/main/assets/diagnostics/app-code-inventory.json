@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6a01914fc64788bf3523f8038500ae641c2c949f578356cb11497d77ddcb73e5",
+  "source_digest": "89bfb2e452b790cffd2610df5c21cfa33dd4f3273742e45581bc1fb57220b350",
   "file_count": 4789,
-  "indexed_line_count": 865095,
+  "indexed_line_count": 865131,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1012,
-      "indexed_line_count": 197735
+      "indexed_line_count": 197761
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 560,
-      "indexed_line_count": 109941
+      "indexed_line_count": 109951
     },
     {
       "id": "research",
@@ -20114,8 +20114,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedStore.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3b5c3b1544eb00ec0c87d895f82c14cbf4ba4b2cc6d4a4c7e112654e91993e4f",
-      "indexed_lines": 474
+      "sha256": "638e67777e59cc979a5be45c7d0cc91c59d0b5fa3fdd0bd84aa06147faf8e7c7",
+      "indexed_lines": 483
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistFeedWorker.kt",
@@ -20163,8 +20163,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistProfileResolver.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "766c6a8e6588c7704d49ba3a400d08373a2cf1cb0d783a310fd89ea990c7ab69",
-      "indexed_lines": 136
+      "sha256": "677bd40aca6842d35d58fbbbfb3f3bb6c4dfb5568e81f798b6efbbca68b689dc",
+      "indexed_lines": 137
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/AssistPublicBriefing.kt",
@@ -21241,8 +21241,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistChatWelcome.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4f534ce5ee881731fa118eb4b0edb373736fe8a109228e1a59eaa04861dff973",
-      "indexed_lines": 127
+      "sha256": "3a8543bedb152b3cc08cb1a42475eb3b05e133c57a7c9c84e340bea18bd8fd91",
+      "indexed_lines": 153
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AssistFollowFeedback.kt",

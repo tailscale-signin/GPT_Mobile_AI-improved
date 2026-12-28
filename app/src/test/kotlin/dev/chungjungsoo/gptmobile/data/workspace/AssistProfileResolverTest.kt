@@ -106,6 +106,17 @@ class AssistProfileResolverTest {
         assertFalse(AssistProfileResolver.permitsMemory(phone.copy(batchMode = true), selected, settings))
     }
 
+    @Test fun automaticSearchUsesTheFirstEligibleProfile() {
+        val restricted = a.copy(disableRemoteTools = true)
+        val search = settings.withToolPluginEnabled(ToolPluginId.WEB_SEARCH, true)
+            .withProfileToolPluginEnabled(b.uid, ToolPluginId.WEB_SEARCH, true)
+        val profiles = listOf(restricted, b)
+        assertEquals(b, AssistProfileResolver.resolve(profiles, AssistPreferences(), search, search = true))
+        assertEquals(restricted, AssistProfileResolver.resolve(profiles, AssistPreferences(), search))
+        assertNull(AssistProfileResolver.resolve(profiles, pinned, search, search = true))
+        assertNull(AssistProfileResolver.resolve(profiles, AssistPreferences(), search.copy(backgroundGeneration = false), search = true))
+    }
+
     @Test
     fun repliesCanWorkWithSearchDisabledAndDoNotDelegateToAnotherProfile() {
         val restricted = a.copy(disableRemoteTools = true)

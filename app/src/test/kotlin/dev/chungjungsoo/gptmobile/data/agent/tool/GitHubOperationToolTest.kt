@@ -642,8 +642,14 @@ class GitHubOperationToolTest {
         val backend = Backend()
         val read = GitHubOperationTool("github_read", backend, "runner-paths", "github_read__selected")
         val roots = listOf(
-            "\$RUNNER_TEMP", "\${RUNNER_TEMP}", "\${{ runner.temp }}", "\${{env.RUNNER_TEMP}}",
-            "/home/runner/work/_temp", "/Users/runner/work/_temp", "/__w/_temp", "D:\\a\\_temp"
+            "\$RUNNER_TEMP",
+            "\${RUNNER_TEMP}",
+            "\${{ runner.temp }}",
+            "\${{env.RUNNER_TEMP}}",
+            "/home/runner/work/_temp",
+            "/Users/runner/work/_temp",
+            "/__w/_temp",
+            "D:\\a\\_temp"
         )
         val bound = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 16)).bind(read)
         val source = args("""{"path":"scripts/check.py","start_line":2,"max_lines":12}""")

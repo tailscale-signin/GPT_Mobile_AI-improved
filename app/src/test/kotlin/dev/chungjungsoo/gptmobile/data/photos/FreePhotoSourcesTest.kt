@@ -59,6 +59,8 @@ class FreePhotoSourcesTest {
     fun widgetContinuationsUseFixedOriginsAndRetainSafeSearch() {
         val ddg = FreePhotoSources.request(FreePhotoSource.DUCKDUCKGO, "Toronto skyline")
         val cse = FreePhotoSources.request(FreePhotoSource.GOOGLE_CSE, "Toronto skyline")
+        assertTrue(cse.url.startsWith("https://cse.google.com/cse.js?cx="))
+        assertFalse(cse.url.contains("Toronto"))
         for (request in listOf(ddg, cse)) {
             assertNull(FreePhotoSources.continueSearch(request, "<html>Challenge</html>"))
         }
@@ -86,6 +88,30 @@ class FreePhotoSourcesTest {
         assertEquals("https://example.org/lake", hit.page)
         assertEquals("https://example.org/lake.jpg", hit.original)
         assertTrue(FreePhotoSources.parse(FreePhotoSource.GOOGLE, html.replace("encrypted-tbn0.gstatic.com", "localhost")).isEmpty())
+    }
+
+    @Test
+    fun bingUsesOnlyApprovedPreviewsFromTheSameResultCard() {
+        val engine = FreePhotoSource.BING
+        val thumb = "https://tse2.mm.bing.net/th?id=OIP.photo"
+        val page = "https://example.org/Paris"
+        val start = """<a class="iusc" m='{"purl":"$page","murl":"https://example.org/full.jpg"}'"""
+        val lazy = """<img class="mimg" alt="Paris" src="data:image/gif;base64,AAAA" data-src="$thumb">"""
+        val cards = listOf(
+            """$start mad='{"turl":"$thumb"}'></a>""",
+            "$start>$lazy</a>",
+            """$start><img src="$thumb"></a>"""
+        )
+        for (card in cards) {
+            val result = FreePhotoSources.parse(engine, card).single()
+            assertEquals(thumb, result.thumbnail)
+            assertEquals(page, result.page)
+            assertEquals("https://example.org/full.jpg", result.original)
+        }
+        assertTrue(FreePhotoSources.parse(engine, "$start></a><a>$lazy</a>").isEmpty())
+        assertTrue(FreePhotoSources.parse(engine, """<a class="iusc" m='bad'>$lazy</a>""").isEmpty())
+        assertTrue(FreePhotoSources.parse(engine, "$start>$lazy</a>".replace(thumb, "https://example.org/other.jpg")).isEmpty())
+        assertTrue(FreePhotoSources.parse(engine, "$start>$lazy</a>".replace(page, "http://localhost/page")).isEmpty())
     }
 
     @Test

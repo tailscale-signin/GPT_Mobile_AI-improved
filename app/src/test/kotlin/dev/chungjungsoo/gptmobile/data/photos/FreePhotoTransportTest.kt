@@ -34,6 +34,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -406,6 +407,12 @@ class FreePhotoLiveTest {
         val text = transport.search(FreePhotoSources.request(source, subject))
             ?: return if (events.isEmpty()) "FAIL search skipped before dispatch (check host cooldown or budget)" else "FAIL search"
         val candidates = FreePhotoSources.parse(source, text)
+        if (candidates.isEmpty() && source == FreePhotoSource.BING) {
+            // Counts only. Do not log search data, publisher addresses or returned markup.
+            val cards = Jsoup.parse(text).select("a.iusc[m]").take(36)
+            val alternate = cards.count { it.hasAttr("mad") || it.selectFirst("img[src], img[data-src]") != null }
+            return "FAIL no eligible results (cards=${cards.size}, alternate previews=$alternate)"
+        }
         if (candidates.isEmpty()) return "FAIL no eligible results"
         for (hit in candidates.take(2)) {
             val saved = transport.preview(hit) ?: continue

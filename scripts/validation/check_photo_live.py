@@ -6,6 +6,13 @@ import xml.etree.ElementTree as ET
 REPORT = Path("app/build/test-results/testDebugUnitTest/TEST-dev.chungjungsoo.gptmobile.data.photos.FreePhotoLiveTest.xml")
 SOURCES = {"BRAVE", "GOOGLE", "BING", "DUCKDUCKGO", "GOOGLE_CSE", "QWANT"}
 
+GATEWAY_ENGINES = {"brave.images", "google images", "bing images", "duckduckgo images", "google cse images", "qwant images"}
+
+
+def verify_gateway_engines(engines):
+    if sorted(engines) != sorted(GATEWAY_ENGINES):
+        raise ValueError("The Gateway must probe the six supported image engines exactly once.")
+
 
 def verify(root):
     cases = root.findall("testcase")

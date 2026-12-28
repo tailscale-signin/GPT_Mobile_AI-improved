@@ -202,8 +202,14 @@ class GitHubReviewSourceHintsTest {
             assertEquals(root, listOf(JsonPrimitive("scripts/check.py")), candidates.map { it["path"] })
         }
         for (input in listOf(
-            "RUNNER_TEMPORARY/inputs.json", "tmp/inputs.json", "runner_temp/inputs.json", "src/RUNNER_TEMP/inputs.json",
-            ".github/workflows/build.yml", "RUNNER_TEMP/../src/file.kt", "RUNNER_TEMP//file.kt", "\${{ runner.workspace }}/src/file.kt"
+            "RUNNER_TEMPORARY/inputs.json",
+            "tmp/inputs.json",
+            "runner_temp/inputs.json",
+            "src/RUNNER_TEMP/inputs.json",
+            ".github/workflows/build.yml",
+            "RUNNER_TEMP/../src/file.kt",
+            "RUNNER_TEMP//file.kt",
+            "\${{ runner.workspace }}/src/file.kt"
         )) {
             assertFalse(input, GitHubReviewSourceHints.runnerTempPath(input))
         }

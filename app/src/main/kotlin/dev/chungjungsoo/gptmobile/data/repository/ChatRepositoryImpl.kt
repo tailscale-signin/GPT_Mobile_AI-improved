@@ -2638,7 +2638,12 @@ class ChatRepositoryImpl @Inject constructor(
             }
             emitAll(
                 completeChatWithPrivacy(
-                    visibleUsers, visibleAssistants, platform, runId, tools, stage,
+                    visibleUsers,
+                    visibleAssistants,
+                    platform,
+                    runId,
+                    tools,
+                    stage,
                     gatewayPhotoTools = acceptedTools?.takeIf { it.autoGallery && it.combined == null && policy?.translationOnly != true }
                 ).flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get), marketplace, acceptedTools?.maxToolCalls, photoCount, webFilters = webTurn.gateway(gatewaySettings)))
             )

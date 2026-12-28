@@ -34,8 +34,9 @@ internal object FreePhotoPlan {
     private val names = sources.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
     private val sourcePhrases = listOf(
         Regex("""(?iu)^$POLITE(?:search|search on|look on) (?:the )?($names) for """),
-        Regex("""(?iu)\b(?:the )?($names) (?=$MODIFIERS$PHOTO $RELATION )"""),
-        Regex("""(?iu),? (?:from|via|on|using) (?:the )?($names)(?: only)?(?=$| (?:of|for|showing) )""")
+        // Consume the complete "from <engine> Images" phrase before matching a shorter inline alias.
+        Regex("""(?iu),? (?:from|via|on|using) (?:the )?($names)(?: only)?(?=$| (?:of|for|showing) )"""),
+        Regex("""(?iu)\b(?:the )?($names) (?=$MODIFIERS$PHOTO $RELATION )""")
     )
     private val namedImageSearch = Regex("""(?iu)^$POLITE(?:search|search on|look on) (?:the )?($names) for (.+)""")
     private val command = Regex("""(?iu)$POLITE(?:$PHOTO search|search (?:for )?$PHOTO)(?: *: *| (?:for )?)(.+)""")

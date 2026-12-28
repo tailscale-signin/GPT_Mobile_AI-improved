@@ -25,6 +25,13 @@ class FreePhotoPlanTest {
         for ((prompt, topic) in requests) {
             assertEquals(prompt, listOf(topic), FreePhotoPlan.topics(prompt, ultra))
         }
+        for (engine in FreePhotoSource.entries) {
+            val expected = listOf(PhotoTopic("Boston", "Boston", source = engine))
+            for (link in listOf("from", "via", "using", "on")) {
+                val prompt = "Pictures $link the ${engine.label} of Boston"
+                assertEquals(prompt, expected, FreePhotoPlan.topics(prompt, ultra))
+            }
+        }
         val pair = "Photos of Earth and Mars from Google"
         val plan = FreePhotoPlan.topics(pair, ultra)
         assertEquals(listOf("Earth", "Mars"), plan.map { it.query })

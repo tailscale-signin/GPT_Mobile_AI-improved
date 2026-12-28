@@ -1,0 +1,85 @@
+package dev.chungjungsoo.gptmobile.data.photos
+
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
+import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** One verified Gateway owns the lookup and every preview. No Android HTTP client is available here. */
+internal class GatewayPhotoTransport(
+    private val session: GatewayWebSession,
+    private val permitted: suspend () -> Boolean
+) {
+    private val enabled = (session.filterCapabilities["photoSearchEngines"] as? JsonArray).orEmpty()
+    private val previews = PhotoPreviewSession()
+    private val bytes = ConcurrentHashMap<String, String>()
+    private val remaining = AtomicInteger(14 * 1024 * 1024)
+
+    fun available(source: FreePhotoSource) = JsonPrimitive(source.engine) in enabled
+
+    suspend fun search(request: PhotoRequest): String? {
+        val source = request.source ?: return null
+        if (!available(source) || !permitted()) return null
+        val response = session.execute(
+            buildJsonObject {
+                put("schemaVersion", 1)
+                put("operation", "photo_search")
+                put("operationId", UUID.randomUUID().toString())
+                put("engine", source.engine)
+                put("query", request.query)
+            }
+        )
+        if (!permitted() || response["engine"] != JsonPrimitive(source.engine)) return null
+        val text = response.toString()
+        return text.takeIf { it.length <= 1_900_000 && remaining.addAndGet(-it.encodeToByteArray().size) >= 0 }
+    }
+
+    fun parse(source: FreePhotoSource, text: String): List<PhotoHit> {
+        val root = Json.parseToJsonElement(text) as? JsonObject ?: return emptyList()
+        if (root["engine"] != JsonPrimitive(source.engine) || !available(source)) return emptyList()
+        val rows = root["results"] as? JsonArray ?: return emptyList()
+        return rows.take(6).filterIsInstance<JsonObject>().mapNotNull { row ->
+            val hit = FreePhotoSources.gatewayHit(source, row) ?: return@mapNotNull null
+            val encoded = (row["preview"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            if (encoded.length !in 4..409600) return@mapNotNull null
+            bytes.putIfAbsent(hit.thumbnail, encoded)
+            hit
+        }
+    }
+
+    suspend fun preview(hit: PhotoHit): PhotoHit? {
+        val encoded = bytes.remove(hit.thumbnail) ?: return null
+        if (!permitted()) return null
+        return withContext(Dispatchers.Default) {
+            val data = try {
+                Base64.getDecoder().decode(encoded)
+            } catch (_: IllegalArgumentException) {
+                return@withContext null
+            }
+            previews.admit(hit, data)
+        }
+    }
+
+    companion object {
+        fun supported(session: GatewayWebSession, owner: GatewayQueuedSelection?): Boolean {
+            val caps = session.filterCapabilities
+            if (caps["photoSearchV1"] != JsonPrimitive(true)) return false
+            if (owner?.gatewayId != null &&
+                (caps["gateway_id"] != JsonPrimitive(owner.gatewayId) || caps["principal_id"] != JsonPrimitive(owner.principalId))
+            ) {
+                return false
+            }
+            return FreePhotoSource.entries.any { JsonPrimitive(it.engine) in (caps["photoSearchEngines"] as? JsonArray).orEmpty() }
+        }
+    }
+}

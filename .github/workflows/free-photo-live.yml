@@ -17,6 +17,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gateway-photos:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-free-photos]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify photo contracts and Gateway ownership
+        run: |
+          python3 -m pip install --require-hashes -r gateway/requirements.txt
+          python3 -m unittest discover -s scripts/tests -p test_photo_live.py -v
+          cd gateway
+          python3 -m unittest discover -s tests -p test_gateway_photo_search.py -v
+      - name: Probe six real engines through the packaged Gateway adapter
+        working-directory: gateway
+        env:
+          WEB_INTELLIGENCE_SEARXNG: http://127.0.0.1:8787
+          GATEWAY_AUTOMATIC: '1'
+          GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE: '1'
+        run: |
+          export SEARXNG_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          trap 'docker compose -f photo_search/compose.yaml down' EXIT
+          docker compose -f photo_search/compose.yaml up -d
+          curl --fail --silent --retry 15 --retry-connrefused --retry-delay 3 http://127.0.0.1:8787/config >/dev/null
+          python3 - <<'PY'
+          import uuid
+          from v14 import photo_search
+          from v14.web_crawl_policy import WebError
+          failed = []
+          for engine in photo_search.HOSTS:
+              try:
+                  result = photo_search.execute(dict(operation="photo_search", engine=engine,
+                      query="Eiffel Tower Paris", operationId=str(uuid.uuid4()), schemaVersion=1), lambda: False)
+                  count = len(result["results"])
+                  print(engine, count, "verified previews")
+                  if not count:
+                      failed.append(engine)
+              except WebError as exc:
+                  print(engine, exc.code)
+                  failed.append(engine)
+          if failed:
+              raise SystemExit("Missing live Gateway previews for " + ", ".join(failed))
+          PY
+
   photos:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-free-photos]')
     runs-on: ubuntu-latest
@@ -51,7 +99,7 @@ jobs:
         run: |
           python3 scripts/check_android_unit_compile_memory.py --wait-seconds 30
           python3 scripts/gradle_retry.py -- :app:compileDebugUnitTestKotlin :app:compileDebugUnitTestJavaWithJavac --no-daemon --console=plain --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8'
-      - name: Check delivery, gallery, retries and real previews from all seven sources
+      - name: Check delivery, gallery, retries and real previews from all six engines
         timeout-minutes: 15
         env:
           GPTMOBILE_LIVE_PHOTOS: '1'

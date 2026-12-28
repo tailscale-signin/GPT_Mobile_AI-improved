@@ -3,13 +3,20 @@ package dev.chungjungsoo.gptmobile.data.photos
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
+import dev.chungjungsoo.gptmobile.data.repository.collectFreePhotoResults
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.plugin
 import io.ktor.utils.io.ByteReadChannel
 import java.io.ByteArrayOutputStream
+import java.util.Base64
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -17,11 +24,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -41,13 +51,79 @@ import org.robolectric.annotation.GraphicsMode
 class FreePhotoTransportTest {
     private val hit = PhotoHit(
         title = "Paris",
-        page = "https://commons.wikimedia.org/wiki/File:Paris.jpg",
-        thumbnail = "https://thumb.wikimedia.org/Paris.jpg",
+        page = "https://example.org/Paris",
+        thumbnail = "https://imgs.search.brave.com/Paris.jpg",
         creator = "Author",
-        provider = "Wikimedia Commons",
+        provider = "Brave Images",
         license = "CC BY 4.0",
         licenseUrl = "https://creativecommons.org/licenses/by/4.0/"
     )
+
+    @Test
+    fun gatewayPreviewsUseOnlyTheBoundSessionAtEveryEffort() = runBlocking {
+        val fixture = FreePhotoSearchTest()
+        val image = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        image.eraseColor(Color.BLUE)
+        val preview = ByteArrayOutputStream().use {
+            image.compress(Bitmap.CompressFormat.PNG, 100, it)
+            Base64.getEncoder().encodeToString(it.toByteArray())
+        }
+        image.recycle()
+        for (source in FreePhotoSource.entries) {
+            val item = FreePhotoSources.parse(source, fixture.fixture(source)).single()
+            val caps = buildJsonObject {
+                put("photoSearchV1", true)
+                put("photoSearchEngines", JsonArray(listOf(JsonPrimitive(source.engine))))
+            }
+            var calls = 0
+            val session = GatewayWebSession("verified", filterCapabilities = caps) { payload ->
+                calls++
+                assertEquals(setOf("schemaVersion", "engine", "operation", "operationId", "query"), payload.keys)
+                assertEquals(JsonPrimitive("photo_search"), payload["operation"])
+                assertEquals(JsonPrimitive(source.engine), payload["engine"])
+                assertEquals(JsonPrimitive("Mars"), payload["query"])
+                val row = buildJsonObject {
+                    put("title", item.title)
+                    put("url", item.page)
+                    put("thumbnail_src", item.thumbnail)
+                    put("preview", preview)
+                }
+                buildJsonObject {
+                    put("engine", source.engine)
+                    put("results", JsonArray(listOf(row)))
+                }
+            }
+            assertTrue(GatewayPhotoTransport.supported(session, null))
+            for (effort in IntelligenceEffort.entries) {
+                val transport = GatewayPhotoTransport(session) { true }
+                val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+                val results = flow<ApiState> {
+                    val delivered = collectFreePhotoResults(
+                        listOf(PhotoTopic("Mars", "Mars", source = source)),
+                        PluginExecutionSettings(),
+                        budget.rules,
+                        budget,
+                        budget.dispatches,
+                        permitted = { true },
+                        search = transport::search,
+                        preview = transport::preview,
+                        gateway = transport
+                    )
+                    assertTrue(delivered)
+                }.toList().filterIsInstance<ApiState.Success>()
+                val saved = results.mapNotNull { it.photoGroup }.single().photos.single()
+                assertEquals(item.page, saved.page)
+                assertEquals(source.label, saved.provider)
+                assertTrue(saved.thumbnail.isEmpty())
+                requireNotNull(loadPhotoPreview(saved)).recycle()
+            }
+            val revoked = GatewayPhotoTransport(session) { false }
+            assertNull(revoked.search(FreePhotoSources.request(source, "Mars")))
+            val other = FreePhotoSource.entries.first { it != source }
+            assertNull(GatewayPhotoTransport(session) { true }.search(FreePhotoSources.request(other, "Mars")))
+            assertEquals(6, calls)
+        }
+    }
 
     @Test
     fun allProvidersRejectRevokedAccessAndUnsafeHostsBeforeIo() = runBlocking {
@@ -63,16 +139,16 @@ class FreePhotoTransportTest {
         val accepted = FreePhotoSource.entries.size + 1
         assertEquals(accepted, checks)
         val invalid = listOf(
-            "http://thumb.wikimedia.org/Paris",
-            "https://thumb.wikimedia.org:8000/Paris",
-            "https://user@thumb.wikimedia.org/Paris",
-            "https://thumb.wikimedia.org.invalid/Paris",
+            "http://imgs.search.brave.com/Paris",
+            "https://imgs.search.brave.com:8000/Paris",
+            "https://user@imgs.search.brave.com/Paris",
+            "https://imgs.search.brave.com.invalid/Paris",
             "https://127.0.0.1/",
             "https://commons.wikimedia.org/w/api.php"
         )
         invalid.forEach { assertNull(transport.preview(hit.copy(thumbnail = it))) }
-        assertNull(transport.search(PhotoRequest("https://api.tavily.com/search", body = "{}")))
-        assertNull(transport.search(PhotoRequest("https://www.loc.gov/photos/", headers = mapOf("Authorization" to "unexpected"))))
+        assertNull(transport.search(PhotoRequest("https://search.brave.com/unknown", FreePhotoSource.BRAVE, "France")))
+        assertNull(transport.search(PhotoRequest("https://127.0.0.1/", FreePhotoSource.GOOGLE, "France")))
         assertEquals(accepted, checks)
     }
 
@@ -81,9 +157,9 @@ class FreePhotoTransportTest {
         var now = 10_000L
         val limits = PhotoHostCooldowns { now }
         val isolated = PhotoHostCooldowns { now }
-        limits.defer("api.tavily.com", "120", true)
-        limits.defer("www.loc.gov", "4", true)
-        for (source in listOf(FreePhotoSource.TAVILY, FreePhotoSource.LIBRARY_OF_CONGRESS)) {
+        limits.defer("search.brave.com", "120", true)
+        limits.defer("www.bing.com", "4", true)
+        for (source in listOf(FreePhotoSource.BRAVE, FreePhotoSource.BING)) {
             val request = FreePhotoSources.request(source, "Paris")
             repeat(2) {
                 val blocked = FreePhotoTransport(NetworkClient(CIO), limits) { error("A blocked host cannot dispatch") }
@@ -99,12 +175,11 @@ class FreePhotoTransportTest {
             assertEquals(1, checks)
             assertFalse(denied.rateLimitEncountered)
         }
-        now += 120_000L
-        assertFalse(limits.limited("api.tavily.com"))
-        assertTrue(limits.limited("tile.loc.gov"))
-        now += 3_480_000L
-        assertFalse(limits.limited("www.loc.gov"))
-        assertFalse(limits.limited("tile.loc.gov"))
+        now += 5_000L
+        assertTrue(limits.limited("search.brave.com"))
+        assertFalse(limits.limited("www.bing.com"))
+        now += 115_000L
+        assertFalse(limits.limited("search.brave.com"))
     }
 
     @Test
@@ -252,7 +327,6 @@ class FreePhotoLiveTest {
                     execute(request).also {
                         val response = it.response
                         val category = when {
-                            response.headers["MediaWiki-API-Error"] != null -> " mediawiki-error"
                             response.headers["cf-mitigated"] == "challenge" -> " challenge"
                             response.headers["Retry-After"] != null -> " retry-after"
                             response.status.value in 300..399 -> " redirect"
@@ -299,38 +373,12 @@ class FreePhotoLiveTest {
         }
     }
 
-    /** Only report counts of known fields. No API payloads, URLs or response messages. */
-    private fun shape(source: FreePhotoSource, text: String): String {
-        val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return "no object"
-        if ("error" in root || "errors" in root) return "API error"
-        if (source == FreePhotoSource.COMMONS) {
-            val pages = when (val value = (root["query"] as? JsonObject)?.get("pages")) {
-                is JsonArray -> value.toList()
-                is JsonObject -> value.values.toList()
-                else -> emptyList()
-            }
-            val info = pages.mapNotNull { ((it as? JsonObject)?.get("imageinfo") as? JsonArray)?.firstOrNull() as? JsonObject }
-            val meta = info.mapNotNull { it["extmetadata"] as? JsonObject }
-            return "pages=${pages.size} info=${info.size} thumbs=${info.count { "thumburl" in it }} licenses=${meta.count { "LicenseShortName" in it }} artists=${meta.count { "Artist" in it }}"
-        }
-        val rows = (root["results"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        return "rows=${rows.size} maturity=${rows.count { "mature" in it }} images=${rows.count { "images" in it }}"
-    }
-
     private suspend fun probe(source: FreePhotoSource, transport: FreePhotoTransport, events: ConcurrentLinkedQueue<String>): String {
-        val subject = when (source) {
-            FreePhotoSource.OPENVERSE -> "Paris"
-            FreePhotoSource.WORDPRESS -> "flower"
-            FreePhotoSource.COMMONS -> "Eiffel Tower"
-            FreePhotoSource.NASA -> "Moon"
-            FreePhotoSource.ART_INSTITUTE -> "Monet"
-            FreePhotoSource.LIBRARY_OF_CONGRESS -> "Paris"
-            FreePhotoSource.TAVILY -> "Eiffel Tower Paris photos"
-        }
+        val subject = "Eiffel Tower Paris"
         val text = transport.search(FreePhotoSources.request(source, subject))
             ?: return if (events.isEmpty()) "FAIL search skipped before dispatch (check host cooldown or budget)" else "FAIL search"
         val candidates = FreePhotoSources.parse(source, text)
-        if (candidates.isEmpty()) return "FAIL no eligible results (${shape(source, text)})"
+        if (candidates.isEmpty()) return "FAIL no eligible results"
         for (hit in candidates.take(2)) {
             val saved = transport.preview(hit) ?: continue
             val bitmap = loadPhotoPreview(saved) ?: continue

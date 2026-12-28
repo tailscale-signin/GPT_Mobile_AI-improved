@@ -8,6 +8,7 @@ from v14.web_intelligence import WebError, WebIntelligence, OPERATIONS
 
 def install_web_intelligence(app, runtime, transaction, authorized):
     from v14.web_discovery import search as discover, search_configured, filter_routes
+    from v14 import photo_search
     from v14.crawler_worker import readiness
     from v14.gateway_automatic import automatic_enabled, web_enabled, verified_caller
     from v14.conversation_policy import verify_mutation_identity
@@ -46,7 +47,9 @@ def install_web_intelligence(app, runtime, transaction, authorized):
         identity = await asyncio.to_thread(installation)
         managed = bool(identity and automatic_enabled() and web_enabled())
         configured = managed and await asyncio.to_thread(search_configured, runtime)
-        return {"schemaVersion": 1, "operations": [op for op in OPERATIONS if configured or op != "web_search"], "gateway_id": identity,
+        photo_engines = await asyncio.to_thread(photo_search.available, access) if managed else []
+        return {"photoSearchV1": bool(photo_engines), "photoSearchEngines": photo_engines,
+                "schemaVersion": 1, "operations": [op for op in OPERATIONS if configured or op != "web_search"], "gateway_id": identity,
                 "gatewayId": identity, "principal_id": principal.id, "managedCrawlV1": managed, "web_ultra_v1": managed,
                 "web_filters_v1": managed, "web_filter_routes_v1": filter_routes(runtime) if managed else [],
                 "searchConfigured": configured, "localWorkers": await asyncio.to_thread(readiness), "backends": [
@@ -84,7 +87,21 @@ def install_web_intelligence(app, runtime, transaction, authorized):
             if (isinstance(options, dict) and options.get('background') is True
                     and not await asyncio.to_thread(installation)):
                 raise WebError('DURABLE_STORAGE_UNAVAILABLE')
-            task = asyncio.create_task(asyncio.to_thread(engine.execute, principal.id, value, access))
+            if value.get("operation") == "photo_search":
+                # A photo turn always binds both identities and never enters the model tool catalog.
+                identity = request.headers.get("x-gateway-installation-id")
+                if not identity or request.headers.get("x-gateway-principal-id") != principal.id:
+                    raise WebError("PHOTO_IDENTITY_REQUIRED")
+
+                def stopped():
+                    return access() or not automatic_enabled() or not web_enabled() or installation() != identity
+
+                if await asyncio.to_thread(stopped):
+                    raise WebError("PHOTO_SEARCH_DISABLED")
+                work = asyncio.to_thread(photo_search.execute, value, stopped)
+            else:
+                work = asyncio.to_thread(engine.execute, principal.id, value, access)
+            task = asyncio.create_task(work)
             try:
                 result = await asyncio.shield(task)
                 if not await asyncio.to_thread(access.authorized):

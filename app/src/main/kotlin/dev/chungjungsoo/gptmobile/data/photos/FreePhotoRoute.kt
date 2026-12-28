@@ -7,7 +7,8 @@ import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 /** A gallery is a single application reply for Combined. A broadcast retains each recipient's grants. */
 internal data class FreePhotoRoute(
     val recipients: List<String>,
-    val blocked: String? = null
+    val blocked: String? = null,
+    val gatewayOnly: Boolean = false
 ) {
     companion object {
         fun resolve(
@@ -35,12 +36,11 @@ internal data class FreePhotoRoute(
             }
             val blocker = when {
                 privateChat -> "Private chat keeps online tools off. Open a public chat to find photos."
-                gatewayOnly -> "This chat requires its Gateway. Open an Android chat to use free photo search."
                 protectedWorkflow -> "Use a separate photo request outside this workflow."
                 !enabled -> "Turn on Free photo search in Web Search to use Photos."
                 else -> null
             }
-            return FreePhotoRoute(selected, blocker)
+            return FreePhotoRoute(selected, blocker, gatewayOnly)
         }
     }
 }

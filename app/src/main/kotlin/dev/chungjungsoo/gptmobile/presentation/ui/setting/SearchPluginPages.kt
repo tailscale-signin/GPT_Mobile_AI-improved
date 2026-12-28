@@ -110,7 +110,7 @@ internal fun WebSearchPage(
                     }
                     SearchChoice(
                         "Free photo search",
-                        "With built-in search enabled, send public photo keywords to Openverse, WordPress via Openverse, Commons, NASA, Art Institute of Chicago, Library of Congress or keyless Tavily. No paid fallback.",
+                        "Search Brave, Google Images, Bing, DuckDuckGo, Google Custom Search and Qwant using public keywords. No API key or paid fallback.",
                         search.freePhotoSearch
                     ) {
                         viewModel.changePluginOption(ToolPluginId.WEB_SEARCH) { config -> config.copy(freePhotoSearch = it) }

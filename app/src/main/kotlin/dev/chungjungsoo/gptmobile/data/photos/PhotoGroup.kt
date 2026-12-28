@@ -16,5 +16,6 @@ data class PhotoHit(
     val license: String,
     val licenseUrl: String,
     val provider: String,
-    val previewId: String = ""
+    val previewId: String = "",
+    @Transient val original: String = ""
 )

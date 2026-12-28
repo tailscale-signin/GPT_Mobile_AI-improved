@@ -1,0 +1,14 @@
+name: nexus-photo-search
+services:
+  searxng:
+    image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8080"
+    environment:
+      SEARXNG_SECRET: "${SEARXNG_SECRET:?Set a random local SEARXNG_SECRET before starting}"
+      FORCE_OWNERSHIP: "false"
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    logging:
+      driver: "none"

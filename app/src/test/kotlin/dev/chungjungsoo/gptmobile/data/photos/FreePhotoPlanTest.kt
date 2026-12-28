@@ -12,38 +12,38 @@ class FreePhotoPlanTest {
     @Test
     fun namedCollectionsKeepOnlyThePublicSubjectAndRespectSingleAndCompoundRequests() {
         val requests = mapOf(
-            "NASA photos of Mars" to PhotoTopic("Mars", "Mars", source = FreePhotoSource.NASA),
-            "Pictures of France from Wikimedia Commons" to PhotoTopic("France", "France", source = FreePhotoSource.COMMONS),
-            "Search Openverse for photos of Canada" to PhotoTopic("Canada", "Canada", source = FreePhotoSource.OPENVERSE),
-            "Show me one NASA picture of Mars" to PhotoTopic("Mars", "Mars", single = true, source = FreePhotoSource.NASA),
-            "Can you search the Art Institute of Chicago for pictures of Monet?" to PhotoTopic("Monet", "Monet", source = FreePhotoSource.ART_INSTITUTE),
-            "Pictures from the Library of Congress of Boston" to PhotoTopic("Boston", "Boston", source = FreePhotoSource.LIBRARY_OF_CONGRESS),
-            "Paris photos via WordPress" to PhotoTopic("Paris", "Paris", source = FreePhotoSource.WORDPRESS),
-            "Pictures of Kyoto on Tavily only" to PhotoTopic("Kyoto", "Kyoto", source = FreePhotoSource.TAVILY),
-            "Pictures of NASA" to PhotoTopic("NASA", "NASA")
+            "Google photos of Mars" to PhotoTopic("Mars", "Mars", source = FreePhotoSource.GOOGLE),
+            "Pictures of France from Bing Images" to PhotoTopic("France", "France", source = FreePhotoSource.BING),
+            "Search Brave for photos of Canada" to PhotoTopic("Canada", "Canada", source = FreePhotoSource.BRAVE),
+            "Show me one Google picture of Mars" to PhotoTopic("Mars", "Mars", single = true, source = FreePhotoSource.GOOGLE),
+            "Can you search the Google CSE Images for pictures of Monet?" to PhotoTopic("Monet", "Monet", source = FreePhotoSource.GOOGLE_CSE),
+            "Pictures from the Qwant Images of Boston" to PhotoTopic("Boston", "Boston", source = FreePhotoSource.QWANT),
+            "Paris photos via DuckDuckGo" to PhotoTopic("Paris", "Paris", source = FreePhotoSource.DUCKDUCKGO),
+            "Pictures of Kyoto on Google Images only" to PhotoTopic("Kyoto", "Kyoto", source = FreePhotoSource.GOOGLE),
+            "Pictures of Google" to PhotoTopic("Google", "Google")
         )
         for ((prompt, topic) in requests) {
             assertEquals(prompt, listOf(topic), FreePhotoPlan.topics(prompt, ultra))
         }
-        val pair = "Photos of Earth and Mars from NASA"
+        val pair = "Photos of Earth and Mars from Google"
         val plan = FreePhotoPlan.topics(pair, ultra)
         assertEquals(listOf("Earth", "Mars"), plan.map { it.query })
-        assertTrue(plan.all { it.source == FreePhotoSource.NASA })
+        assertTrue(plan.all { it.source == FreePhotoSource.GOOGLE })
         assertEquals(plan.take(1), FreePhotoPlan.topics(pair, IntelligenceEffort.INSTANT))
-        assertEquals(plan.take(1), FreePhotoPlan.topics("Search NASA for Earth", ultra, explicit = true))
-        assertTrue(FreePhotoPlan.topics("Search NASA for Earth", ultra).isEmpty())
+        assertEquals(plan.take(1), FreePhotoPlan.topics("Search Google for Earth", ultra, explicit = true))
+        assertTrue(FreePhotoPlan.topics("Search Google for Earth", ultra).isEmpty())
     }
 
     @Test
     fun namedCollectionsCannotAlterReviewedQueriesOrBypassPrivacy() {
-        val reviewed = "NASA photos of Canada"
+        val reviewed = "Google photos of Canada"
         assertEquals(listOf(PhotoTopic(reviewed, reviewed)), FreePhotoPlan.approved(reviewed))
         for (prompt in listOf(
-            "NASA photos of my home", "Search NASA for photos of my family",
-            "Pictures of our files from Wikimedia Commons", "Photos of passwords via Tavily",
-            "Search Openverse for pictures of secrets", "Search WordPress for photos of private@example.com",
-            "Do not show me NASA photos of Earth", "Generate pictures of France from Wikimedia Commons",
-            "NASA photos of Earth from Openverse"
+            "Google photos of my home", "Search Google for photos of my family",
+            "Pictures of our files from Bing Images", "Photos of passwords via Google Images",
+            "Search Brave for pictures of secrets", "Search DuckDuckGo for photos of private@example.com",
+            "Do not show me Google photos of Earth", "Generate pictures of France from Bing Images",
+            "Google photos of Earth from Brave"
         )) {
             assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra).isEmpty())
             assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra, explicit = true).isEmpty())
@@ -103,16 +103,16 @@ class FreePhotoPlanTest {
             assertEquals(listOf(PhotoTopic(query, query, single = true, source = source)), planned)
         }
         assertEquals(
-            listOf(PhotoTopic("France", "France", single = true, source = FreePhotoSource.NASA)),
-            FreePhotoPlan.topics("Show me one photo of Mars from NASA", ultra, reviewedQuery = "France")
+            listOf(PhotoTopic("France", "France", single = true, source = FreePhotoSource.GOOGLE)),
+            FreePhotoPlan.topics("Show me one photo of Mars from Google", ultra, reviewedQuery = "France")
         )
-        val literal = "NASA photos of Canada"
+        val literal = "Google photos of Canada"
         assertEquals(listOf(PhotoTopic(literal, literal)), FreePhotoPlan.topics(tour, ultra, reviewedQuery = literal))
     }
 
     @Test
     fun keywordReviewCannotWidenConflictingSourcesOrFallBackToTheOriginalPrompt() {
-        val conflicting = "NASA photos of Earth from Openverse"
+        val conflicting = "Google photos of Earth from Brave"
         assertTrue(FreePhotoPlan.topics(conflicting, ultra, explicit = true, reviewedQuery = "Mars").isEmpty())
         for (query in listOf("", "my home", "Paris\nprivate notes", "https://example.org")) {
             assertTrue(FreePhotoPlan.topics(tour, ultra, explicit = true, reviewedQuery = query).isEmpty())
@@ -121,7 +121,7 @@ class FreePhotoPlanTest {
 
     @Test
     fun unrelatedConversationDoesNotTriggerPhotoTraffic() {
-        for (prompt in listOf("France", "Explain pictures of flowers", "Who took the photos of the moon?", "How do I search for photos?", "Show me France", "Show me photos", "Show pictures", "Do you like sunset photos?", "Tell me about tourist photos", "Images of", "Analyze these photos", "I like pictures of France")) {
+        for (prompt in listOf("France", "Explain pictures of flowers", "Who took the photos of the moon?", "How do I search for photos?", "Show me France", "Show me photos", "Show pictures", "Do you like sunset photos?", "Tell me about tourist photos", "Images of", "Analyze these photos", "I like pictures of France", "compare Docker images", "compress images", "update docker images")) {
             assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra).isEmpty())
         }
     }

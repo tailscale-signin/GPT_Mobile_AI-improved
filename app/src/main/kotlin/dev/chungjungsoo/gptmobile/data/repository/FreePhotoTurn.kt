@@ -21,8 +21,11 @@ import dev.chungjungsoo.gptmobile.data.model.WebPhotoMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn
 import dev.chungjungsoo.gptmobile.data.network.gateway.LocalGatewayTurn
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
 import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSearch
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSources
+import dev.chungjungsoo.gptmobile.data.photos.GatewayPhotoTransport
 import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
 import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
 import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
@@ -45,11 +48,12 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     message: MessageV2
 ): Boolean {
     val turn = currentCoroutineContext()
+    val gateway = turn[GatewayExclusiveTurn]
     if (message.platformType != null ||
         turn[PrivateTurn] != null ||
         turn[ConversationPrivacyContext]?.enabled == true ||
-        turn[LocalGatewayTurn] != null ||
-        turn[GatewayExclusiveTurn] != null ||
+        (turn[LocalGatewayTurn] != null && gateway == null) ||
+        (gateway != null && tools?.galleryOnly != true && tools?.webSearch?.photoMode != WebPhotoMode.PHOTOS) ||
         PrivacyModeStore.active() ||
         tools?.githubDraftRepair != null ||
         tools?.voiceResponsePolicy?.translationOnly == true ||
@@ -74,7 +78,16 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         return true
     }
     val denied = "Photo search needs Web access, built-in search and Free photo search enabled for this chat."
+    val key = gatewayExclusiveConnectionKey(platform.uid, platform.apiUrl)
     fun AppFeatureSettings.allowsGallery(): Boolean {
+        if (gateway != null) {
+            val selection = gateway.selection
+            return gatewayAutomatic && gatewayExclusiveChats[message.chatId] == key &&
+                conversationGateway[message.chatId] == selection &&
+                selection?.validate(platform) == null &&
+                gatewayVerifiedConnections[key] != null &&
+                gatewayVerifiedConnections[key] == features.gatewayVerifiedConnections[key]
+        }
         val workspace = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.settings(this, platform.uid, tools?.github)
         return platform.uid !in localOnlyGatewayProfiles &&
             message.chatId !in gatewayExclusiveChats &&
@@ -123,9 +136,22 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         return live.allowsGallery() && live.photoConfig() == config && live.options() == options
     }
     if (!permitted()) return stop(denied)
-    emit(ApiState.Notice("Searching free photo sources…"))
+    emit(ApiState.Notice(if (gateway != null) "Searching for photos on your Gateway…" else "Searching free photo sources…"))
+    val voice = tools?.voiceResponsePolicy?.let { it.targetLanguageTag ?: "en" }
+    if (gateway != null) {
+        val session = resolver.gatewayPhotoSession(platform, features)
+        if (session == null || !GatewayPhotoTransport.supported(session, gateway.selection)) {
+            return stop("Enable photo search on the verified Gateway and start its SearXNG service.", "PHOTO_GATEWAY_UNAVAILABLE")
+        }
+        val remote = GatewayPhotoTransport(session, ::permitted)
+        if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, remote::search, remote::preview, voice, remote)) {
+            if (!permitted()) return stop(denied)
+            return stop("No previews were available from the selected Gateway photo engines.", "PHOTO_GATEWAY_EMPTY")
+        }
+        return true
+    }
     val transport = resolver.freePhotoTransport(::permitted)
-    if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, transport::search, transport::preview, tools?.voiceResponsePolicy?.let { it.targetLanguageTag ?: "en" })) {
+    if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, transport::search, transport::preview, voice)) {
         if (!permitted()) return stop(denied)
         if (transport.accessDenied) return stop("The source declined access to these previews. Try a different photo source.", "PHOTO_PREVIEW_DENIED")
         if (transport.rateLimitEncountered) return stop("A photo source is temporarily limiting requests. Wait before trying again or choose another source.", "PHOTO_SOURCE_LIMITED")
@@ -143,7 +169,8 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
     permitted: suspend () -> Boolean,
     search: suspend (PhotoRequest) -> String?,
     preview: suspend (PhotoHit) -> PhotoHit?,
-    voiceLanguage: String? = null
+    voiceLanguage: String? = null,
+    gateway: GatewayPhotoTransport? = null
 ): Boolean {
     val turn = currentCoroutineContext()
     val deadline = RetrievalDeadline.after(config.timeoutSeconds * 1_000L + 250)
@@ -157,7 +184,12 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
         strict = config.searchSafeSearch == SearchSafeSearch.STRICT,
         maxResults = minOf(config.searchTotalResults, budget.sources),
         parallelism = budget.parallelism,
-        allowed = { provider -> rules.avoid.none { it.equals(provider.name, true) || it.equals(provider.label, true) } },
+        allowed = { provider ->
+            gateway?.available(provider) != false && rules.avoid.none {
+                it.equals(provider.name, true) || it.equals(provider.label, true) || it.equals(provider.engine, true) ||
+                    it.equals(provider.label.removeSuffix(" Images"), true)
+            }
+        },
         accepts = { rules.acceptsLink(it) },
         reserve = {
             if (budget.usedSearches >= callLimit || remaining() <= 0 || !permitted()) {
@@ -174,7 +206,8 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
             val previewReserve = if (shared) left / 2 else minOf(left / 4, 1_500L)
             withTimeoutOrNull(minOf(left - previewReserve, budget.timeoutMillis)) { search(request) }
         },
-        preview = { hit -> withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) { preview(hit) } }
+        preview = { hit -> withTimeoutOrNull(minOf(remaining(), budget.timeoutMillis)) { preview(hit) } },
+        parse = if (gateway == null) FreePhotoSources::parse else gateway::parse
     )
     val owner = OutputLineage(OutputOrigin.APPLICATION_REPORT)
     var rows = 0

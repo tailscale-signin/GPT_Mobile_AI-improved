@@ -1833,6 +1833,11 @@ class AgentToolResolver @Inject constructor(
         }
     }
 
+    internal suspend fun gatewayPhotoSession(
+        profile: PlatformV2,
+        features: AppFeatureSettings
+    ) = gatewayWebClient?.connect(profile, features)
+
     internal fun freePhotoTransport(permitted: suspend () -> Boolean) =
         dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport(networkClient, permitted)
 

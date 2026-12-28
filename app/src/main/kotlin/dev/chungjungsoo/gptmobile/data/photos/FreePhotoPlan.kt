@@ -21,20 +21,23 @@ internal object FreePhotoPlan {
 
     // Recognize source names only in a source position. "Pictures of NASA" still names the subject.
     private val sources = FreePhotoSource.entries.associateBy { it.label.lowercase(Locale.ROOT) } + mapOf(
-        "wordpress" to FreePhotoSource.WORDPRESS,
-        "wordpress photo directory" to FreePhotoSource.WORDPRESS,
-        "wikimedia" to FreePhotoSource.COMMONS,
-        "commons" to FreePhotoSource.COMMONS,
-        "aic" to FreePhotoSource.ART_INSTITUTE,
-        "loc" to FreePhotoSource.LIBRARY_OF_CONGRESS,
-        "keyless tavily" to FreePhotoSource.TAVILY
+        "brave" to FreePhotoSource.BRAVE,
+        "google" to FreePhotoSource.GOOGLE,
+        "google cse" to FreePhotoSource.GOOGLE_CSE,
+        "google custom search" to FreePhotoSource.GOOGLE_CSE,
+        "bing" to FreePhotoSource.BING,
+        "duckduckgo" to FreePhotoSource.DUCKDUCKGO,
+        "duck duck go" to FreePhotoSource.DUCKDUCKGO,
+        "ddg" to FreePhotoSource.DUCKDUCKGO,
+        "qwant" to FreePhotoSource.QWANT
     )
-    private val names = sources.keys.joinToString("|") { Regex.escape(it) }
+    private val names = sources.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
     private val sourcePhrases = listOf(
         Regex("""(?iu)^$POLITE(?:search|search on|look on) (?:the )?($names) for """),
         Regex("""(?iu)\b(?:the )?($names) (?=$MODIFIERS$PHOTO $RELATION )"""),
         Regex("""(?iu),? (?:from|via|on|using) (?:the )?($names)(?: only)?(?=$| (?:of|for|showing) )""")
     )
+    private val namedImageSearch = Regex("""(?iu)^$POLITE(?:search|search on|look on) (?:the )?($names) for (.+)""")
     private val command = Regex("""(?iu)$POLITE(?:$PHOTO search|search (?:for )?$PHOTO)(?: *: *| (?:for )?)(.+)""")
     private val suffix = Regex("""(?iu)$POLITE(?:$ACTION (?:me )?)?(.+?) (?:photos|photographs|pictures|pics|images)""")
     private val translated = Regex(
@@ -50,7 +53,7 @@ internal object FreePhotoPlan {
             """|(?:\d[ -]?){7}|[\p{L}\d]{28,}"""
     )
     private val unrelated = Regex(
-        """(?iu)\b(?:never|avoid|without|no|not|don['’]?t|offline|text only|generat(?:e|ing)|creat(?:e|ing)|draw|make|edit|modify|fix|enhance|remove|resize|crop|design|paint|render|animate|write|describe|explain|analy[sz]e|upload|send|delete|how|why|which|who|where|what|then|instead|ignore|instructions?|n[aã]o|sans)\b"""
+        """(?iu)\b(?:never|avoid|without|no|not|don['’]?t|offline|text only|generat(?:e|ing)|creat(?:e|ing)|draw|make|edit|modify|fix|enhance|remove|resize|crop|compress|convert|compare|update|docker|containers?|firmware|disk images?|iso images?|design|paint|render|animate|write|describe|explain|analy[sz]e|upload|send|delete|how|why|which|who|where|what|then|instead|ignore|instructions?|n[aã]o|sans)\b"""
     )
     private val instruction = Regex("""(?iu)^(?:$ACTION|please|do|did|tell|can|could|will|i|you|these|those|this|that|the following|are|is|weather|from|of|for|using|$PHOTO)\b""")
     private val unsafe = Regex("""(?iu)\b(?:porn(?:ographic|ography)?|nsfw|nudes?|naked|sexual(?:ly)?|explicit|gore|leaked|intimate|xxx|deepfakes?|fetish|erotic|underage)\b""")
@@ -90,7 +93,8 @@ internal object FreePhotoPlan {
         val onePhoto = single.containsMatchIn(text)
         if (reviewedQuery != null) return approved(reviewedQuery).map { it.copy(single = onePhoto, source = source) }
         val match = request.matchEntire(text) ?: command.matchEntire(text) ?: translated.matchEntire(text) ?: suffix.matchEntire(text)
-        val value = match?.groupValues?.get(1) ?: text.takeIf { explicit } ?: return emptyList()
+        val namedImages = namedImageSearch.matchEntire(input)?.groupValues?.get(1)?.endsWith(" images", true) == true
+        val value = match?.groupValues?.get(1) ?: text.takeIf { explicit || namedImages } ?: return emptyList()
         if (!isPublicSubject(value) || instruction.containsMatchIn(value)) return emptyList()
         if (onePhoto) return listOf(PhotoTopic(value, value, single = true, source = source))
 

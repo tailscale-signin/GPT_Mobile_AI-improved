@@ -19,7 +19,8 @@ internal class FreePhotoSearch(
     private val accepts: (String) -> Boolean,
     private val reserve: suspend () -> Boolean,
     private val search: suspend (PhotoRequest) -> String?,
-    private val preview: suspend (PhotoHit) -> PhotoHit?
+    private val preview: suspend (PhotoHit) -> PhotoHit?,
+    private val parse: (FreePhotoSource, String) -> List<PhotoHit> = FreePhotoSources::parse
 ) {
     private val workers = parallelism.coerceIn(1, 3)
 
@@ -67,7 +68,7 @@ internal class FreePhotoSearch(
                 }
                 val results = parallel(approved) { row ->
                     val provider = row.providers[round]
-                    search(FreePhotoSources.request(provider, row.topic.query))?.let { FreePhotoSources.parse(provider, it) }
+                    search(FreePhotoSources.request(provider, row.topic.query))?.let { parse(provider, it) }
                 }
                 for ((row, hits) in approved.zip(results)) {
                     // Give the next source a chance even when the first returned only broken links.
@@ -90,6 +91,7 @@ internal class FreePhotoSearch(
         val thumbnails = mutableSetOf<String>()
         val pages = mutableSetOf<String>()
         val previews = mutableSetOf<String>()
+        val originals = mutableSetOf<String>()
     }
 
     private suspend fun fill(rows: List<Row>, seen: Seen, remaining: Int, redistribute: Boolean) {
@@ -110,7 +112,7 @@ internal class FreePhotoSearch(
                         val page = identity(hit.page)
                         if (batch.any { identity(it.second.page) == page }) break
                         row.candidates.removeFirst()
-                        if (page in seen.pages || !seen.thumbnails.add(identity(hit.thumbnail))) continue
+                        if (page in seen.pages || identity(hit.original) in seen.originals || !seen.thumbnails.add(identity(hit.thumbnail))) continue
                         row.attempts++
                         batch.add(row to hit)
                         break
@@ -126,6 +128,7 @@ internal class FreePhotoSearch(
                 val page = identity(original.page)
                 if (hit.page != original.page || page in seen.pages) return@forEachIndexed
                 if (hit.previewId.isBlank() || !seen.previews.add(hit.previewId)) return@forEachIndexed
+                if (original.original.isNotEmpty() && !seen.originals.add(identity(original.original))) return@forEachIndexed
                 seen.pages.add(page)
                 row.photos.add(hit)
                 left--
@@ -154,24 +157,16 @@ internal class FreePhotoSearch(
 
     private fun providers(topic: PhotoTopic): List<FreePhotoSource> {
         // Do not send a source-specific request elsewhere if the named provider is blocked or unavailable.
-        val candidates = topic.source?.let { listOf(it) } ?: buildList {
-            if (space.containsMatchIn(topic.query)) add(FreePhotoSource.NASA)
-            if (art.containsMatchIn(topic.query)) add(FreePhotoSource.ART_INSTITUTE)
-            if (archives.containsMatchIn(topic.query)) add(FreePhotoSource.LIBRARY_OF_CONGRESS)
-            add(FreePhotoSource.OPENVERSE)
-            add(FreePhotoSource.COMMONS)
-            add(FreePhotoSource.WORDPRESS)
-            add(FreePhotoSource.TAVILY)
-        }
+        val candidates = topic.source?.let { listOf(it) } ?: FreePhotoSource.entries
         return candidates.filter { (!strict || it in strictSources) && allowed(it) }
     }
 
     private companion object {
         const val MAX_ATTEMPTS = 8
-        val strictSources = setOf(FreePhotoSource.OPENVERSE, FreePhotoSource.WORDPRESS, FreePhotoSource.TAVILY)
-        val space = Regex("""(?iu)\b(?:space|nasa|astronom\w*|astronauts?|apollo|satellites?|stars?|galax(?:y|ies)|nebulae?|planets?|moon|lunar|solar|mars|venus|jupiter|saturn|neptune|hubble|james webb)\b""")
-        val art = Regex("""(?iu)\b(?:art|artworks?|paintings?|portraits?|sculptures?|impressionism|monet|manet|van gogh|renoir|rembrandt|picasso)\b""")
-        val archives = Regex("""(?iu)\b(?:archiv(?:e[sd]?|al)|history|historic(?:al)?|vintage|civil war|world war|19\d{2}s?|18\d{2}s?)\b""")
+        val strictSources = setOf(
+            FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE, FreePhotoSource.BING,
+            FreePhotoSource.DUCKDUCKGO, FreePhotoSource.GOOGLE_CSE, FreePhotoSource.QWANT
+        )
         fun identity(url: String): String = url.substringBefore('#').trimEnd('/')
     }
 }

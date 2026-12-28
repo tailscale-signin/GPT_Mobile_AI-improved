@@ -67,14 +67,16 @@ internal fun rememberAssistChatWelcome(state: ChatStartupExperience, model: Chat
     val highlightTopic = assistHighlightDraftTopic(feed, now.toInstant().toEpochMilli())
     return AssistChatWelcome(
         greeting,
-        assistDraftCards(p, now.hour, topics, highlightTopic) { prompt ->
+        assistDraftCards(
+            p, now.hour, topics, highlightTopic,
+            highlightStillCurrent = { assistHighlightDraftTopic(vm.feed.value, System.currentTimeMillis()) == highlightTopic }
+        ) { prompt ->
             if (model.selectedAttachments.value.isEmpty() &&
                 !model.startupFirstTurnAccepted.value &&
                 canShowAssistWelcome(model.startupSelection.value, model.chatRoom.value) &&
                 vm.options.value.enabled &&
                 !vm.privateMode.value &&
-                vm.feed.value.preferences == p &&
-                assistHighlightDraftTopic(vm.feed.value, System.currentTimeMillis()) == highlightTopic
+                vm.feed.value.preferences == p
             ) {
                 draftAssistPrompt(draft, prompt)
             }
@@ -95,7 +97,8 @@ internal fun assistHighlightDraftTopic(feed: AssistFeedState, now: Long): String
     if (!feed.preferences.publicChecks) return null
     return feed.highlights.firstNotNullOfOrNull { item ->
         if (item.expires <= now || item.id in feed.dismissed || item.kind !in setOf("score", "news", "topic")) return@firstNotNullOfOrNull null
-        if ((item.kind == "score" && feed.preferences.hideScores) || (item.kind == "news" && !feed.preferences.news)) return@firstNotNullOfOrNull null
+        if (item.kind in setOf("score", "news") && feed.preferences.hideScores) return@firstNotNullOfOrNull null
+        if (item.kind == "news" && !feed.preferences.news) return@firstNotNullOfOrNull null
         val follow = feed.follows.firstOrNull { it.id == item.followId } ?: return@firstNotNullOfOrNull null
         if (follow.paused || follow.snoozedUntil > now) return@firstNotNullOfOrNull null
         // Use recognized public labels, never arbitrary story text or an article's instructions.
@@ -108,12 +111,17 @@ internal fun assistDraftCards(
     hour: Int,
     topics: List<String>,
     highlightTopic: String? = null,
+    highlightStillCurrent: () -> Boolean = { true },
     insert: (String) -> Unit
 ): List<AssistWelcomeCard> = buildList {
     if (!p.greeting || !p.newChatWelcome || !p.showHighlights) return@buildList
     if (highlightTopic != null) {
         val prompt = "What’s new with $highlightTopic? Summarize the latest confirmed developments and include sources."
-        add(AssistWelcomeCard("highlight", Icons.Rounded.Lightbulb, "Catch up on $highlightTopic", prompt, "Add to draft") { insert(prompt) })
+        add(
+            AssistWelcomeCard("highlight", Icons.Rounded.Lightbulb, "Catch up on $highlightTopic", prompt, "Add to draft") {
+                if (highlightStillCurrent()) insert(prompt)
+            }
+        )
     }
     // Limit personalized starters to recognized topic labels. Never reuse the text of a conversation.
     if (p.learning && highlightTopic == null) {

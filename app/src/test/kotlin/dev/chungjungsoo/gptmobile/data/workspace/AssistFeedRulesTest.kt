@@ -24,6 +24,16 @@ class AssistFeedRulesTest {
     private fun event(n: Int, score: String = "100–97") =
         AssistFinal("$n", "Raptors $score", "Final", "https://www.espn.com/game/$n", now - 5000 + n)
 
+    @Test fun transientFailuresRetryQuicklyAndRespectTheSourceCooldown() {
+        for (attempt in 0..1) {
+            assertEquals(AssistPublicChecks.Retry(now, true), AssistPublicChecks.afterFailure(false, now, attempt, 0))
+        }
+        assertEquals(AssistPublicChecks.Retry(now + ASSIST_DAY, false), AssistPublicChecks.afterFailure(false, now, 2, 0))
+        assertEquals(AssistPublicChecks.Retry(now + AssistPublicChecks.TEAM_INTERVAL, false), AssistPublicChecks.afterFailure(true, now, 0, null))
+        val cooldown = now + 2 * ASSIST_DAY
+        assertEquals(AssistPublicChecks.Retry(cooldown, false), AssistPublicChecks.afterFailure(false, now, 0, cooldown))
+    }
+
     @Test fun restoringTheFeedKicksOnlyDueChecks() {
         assertTrue(state.hasDueCheck(now))
         assertFalse(state.copy(preferences = auto.copy(publicChecks = false)).hasDueCheck(now))

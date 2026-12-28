@@ -17,6 +17,16 @@ internal object AssistPublicChecks {
         return maxOf(nextCheck, follow.snoozedUntil)
     }
 
+    data class Retry(val at: Long, val quick: Boolean)
+
+    fun afterFailure(team: Boolean, now: Long, attempt: Int, cooldownUntil: Long?): Retry {
+        // WorkManager applies its own exponential backoff. A short retry must never
+        // be queued ahead of the source's published cooldown.
+        if (attempt < 2 && cooldownUntil != null && cooldownUntil <= now) return Retry(now, quick = true)
+        val interval = if (team) TEAM_INTERVAL else ASSIST_DAY
+        return Retry(maxOf(now + interval, cooldownUntil ?: 0L), quick = false)
+    }
+
     fun taskQuery(subject: String) = subject.trim() + " latest updates"
 
     fun taskPreview(subject: String, hours: Long, minutes: String): String {

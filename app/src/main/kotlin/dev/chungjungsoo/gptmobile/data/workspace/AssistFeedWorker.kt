@@ -23,6 +23,9 @@ import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -93,6 +96,8 @@ class AssistFeedWorker @AssistedInject constructor(
         suspend fun allowed(): Boolean = feed.current(token, policy.revision) && permitted()
         val search = WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = safe), network)
         var errors = 0
+        var retrySoon = false
+        var sourceRetryAt: Long? = null
         suspend fun stories(topic: String, follow: AssistFollow? = null): List<AssistSource> {
             if (!allowed() || (follow != null && !validSource(follow))) return emptyList()
             try {
@@ -110,10 +115,14 @@ class AssistFeedWorker @AssistedInject constructor(
                 if (results != null && !results.isError && payload != null) {
                     return if (follow == null) AssistBriefing.sources(payload, emptyList()) else AssistBriefing.candidates(payload)
                 }
+                val retryable = (payload?.get("retryable") as? JsonPrimitive)?.booleanOrNull ?: (results == null)
+                val cooldown = (payload?.get("cooldownUntil") as? JsonPrimitive)?.longOrNull ?: 0L
+                if (retryable) sourceRetryAt = maxOf(sourceRetryAt ?: 0L, cooldown)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // A news outage must not erase a verified score.
+                sourceRetryAt = sourceRetryAt ?: 0L
             }
             errors++
             return emptyList()
@@ -136,6 +145,7 @@ class AssistFeedWorker @AssistedInject constructor(
             val team = AssistSports.find(id)
             if (follow.team && team == null) continue
             val previousErrors = errors
+            sourceRetryAt = null
             var updated = follow.copy(lastCheck = now, retryAt = 0L)
             var card = cards.firstOrNull { it.followId == id }
             if (team != null) {
@@ -146,6 +156,7 @@ class AssistFeedWorker @AssistedInject constructor(
                     throw cancelled
                 } catch (_: Exception) {
                     errors++
+                    sourceRetryAt = 0L
                     emptyList()
                 }
                 val progress = AssistFeedRules.games(updated, finals, card, now)
@@ -168,14 +179,16 @@ class AssistFeedWorker @AssistedInject constructor(
             if (card != null) cards.add(card)
             // Keep the last verified update. A source outage should not cost an entire weekly interval.
             follows[id] = if (errors > previousErrors) {
-                val delay = if (follow.team) AssistPublicChecks.TEAM_INTERVAL else ASSIST_DAY
-                updated.copy(lastCheck = follow.lastCheck, retryAt = now + delay)
+                val nextAttempt = AssistPublicChecks.afterFailure(follow.team, System.currentTimeMillis(), runAttemptCount, sourceRetryAt)
+                retrySoon = retrySoon || nextAttempt.quick
+                updated.copy(lastCheck = follow.lastCheck, retryAt = nextAttempt.at)
             } else {
                 updated
             }
         }
         if (p.nearby && p.area.isNotBlank() && (manual || now - local >= ASSIST_DAY)) {
             val previousErrors = errors
+            sourceRetryAt = null
             for (deal in listOf(false, true)) {
                 if (!(if (deal) p.deals else p.stores)) continue
                 val query = p.area.trim() + if (deal) " store offers discount valid through" else " new store grand opening date"
@@ -185,7 +198,11 @@ class AssistFeedWorker @AssistedInject constructor(
                     cards.add(candidate)
                 }
             }
-            if (errors == previousErrors) local = now
+            if (errors == previousErrors) {
+                local = now
+            } else {
+                retrySoon = retrySoon || AssistPublicChecks.afterFailure(false, System.currentTimeMillis(), runAttemptCount, sourceRetryAt).quick
+            }
         }
         if (!allowed()) return Result.success()
         for (f in due) if (f.id in follows && !validSource(f)) return Result.success()
@@ -214,7 +231,11 @@ class AssistFeedWorker @AssistedInject constructor(
             follows = follows.values.toList(),
             highlights = prepared,
             lastLocal = local,
-            status = if (errors > 0) "Some sources are unavailable. Check again later." else "Checked for updates"
+            status = when {
+                retrySoon -> "Some sources are unavailable. Retrying automatically."
+                errors > 0 -> "Some sources are unavailable. Keeping available highlights."
+                else -> "Checked for updates"
+            }
         )
         if (!feed.publish(token, policy.revision, next, memory.state)) return Result.success()
         // Alert for the highest ranked new change. A replay, a dismissed card or a
@@ -269,6 +290,6 @@ class AssistFeedWorker @AssistedInject constructor(
             }
         }
         feed.stopWhenIdle()
-        return Result.success()
+        return if (retrySoon && permitted()) Result.retry() else Result.success()
     }
 }

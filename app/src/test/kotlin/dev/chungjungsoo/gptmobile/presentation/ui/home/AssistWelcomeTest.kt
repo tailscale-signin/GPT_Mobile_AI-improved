@@ -121,6 +121,18 @@ class AssistWelcomeTest {
         card.open()
         assertEquals(card.subtitle, draft.text.toString())
         assertFalse(draft.text.contains(item.detail))
+
+        val hidden = feed.copy(preferences = p.copy(hideScores = true), highlights = listOf(item.copy(kind = "news")))
+        assertEquals(null, assistHighlightDraftTopic(hidden, 10))
+
+        val staleDraft = TextFieldState()
+        val stale = assistDraftCards(p, 12, emptyList(), topic, highlightStillCurrent = { false }) {
+            draftAssistPrompt(staleDraft, it)
+        }
+        stale.first().open()
+        assertTrue(staleDraft.text.isEmpty())
+        stale.first { it.key == "plan" }.open()
+        assertTrue(staleDraft.text.startsWith("Help me choose three priorities"))
     }
 
     @Test fun newChatSwipesInTheActiveThemeAndInsertsOneEditablePrompt() {

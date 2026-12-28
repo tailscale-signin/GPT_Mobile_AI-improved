@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.CombinedCollectionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
@@ -47,6 +48,7 @@ private fun CombinedProfileFailure.shortStatusWithoutSetup(now: Long): String = 
     category == "SAMPLING_PARAMETER_REJECTED" -> "Sampling setting rejected"
     category == "OUTPUT_LIMIT" -> "Output limit reached"
     category == "MODEL_UNAVAILABLE" -> "Model not available"
+    category == CombinedCollectionPolicy.CONTENT_FILTERED -> "Reply filtered"
     category == "BILLING_UNAVAILABLE" -> when (budgetKind) {
         ProviderBudgetKind.ACCOUNT_CREDITS -> "Provider credits unavailable"
         null, ProviderBudgetKind.UNKNOWN -> if (legacyCreditDenial.containsMatchIn(details)) "Provider credits unavailable" else "Provider allowance unavailable"
@@ -108,6 +110,14 @@ internal fun combinedProfileFailures(
     val waitingForLimit = run.status == AgentRunStatus.WAITING_PROVIDER_LIMIT
     val waitingForApproval = run.status == AgentRunStatus.WAITING_FOR_APPROVAL
     val generation = message.timeline.lastOrNull { it.generation != null }?.generation
+    if (run.status == AgentRunStatus.COMPLETED && generation?.finishReason.equals("content_filter", ignoreCase = true)) {
+        val reason = "The provider filtered this reply."
+        return@mapNotNull CombinedProfileFailure(
+            userMessageId, uid, names[uid]?.takeIf(String::isNotBlank) ?: "Saved profile",
+            models[uid] ?: run.modelSnapshot, run.runId, reason, reason, retryAllowed = false,
+            category = CombinedCollectionPolicy.CONTENT_FILTERED
+        )
+    }
     val content = CombinedContributionQuality.sanitizeContribution(message.content)
     val demo = uid == "builtin-free-porchlm" || names[uid]?.contains("PorchLM", true) == true || models[uid]?.contains("porch", true) == true
     val assessed = CombinedContributionUsability.assess(run.status, content, allowPartial = true, request = request, demo = demo, finishReason = generation?.finishReason, outputTokens = generation?.outputTokens, outputAllowance = generation?.outputAllowance ?: 256.takeIf { uid == "builtin-free-ai_horde" })

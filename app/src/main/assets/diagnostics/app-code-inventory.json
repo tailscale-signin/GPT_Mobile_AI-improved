@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "89bfb2e452b790cffd2610df5c21cfa33dd4f3273742e45581bc1fb57220b350",
+  "source_digest": "b3045f34d01f3c54bc5313071c1428a956c726a4ea08ee7f8270209855f45334",
   "file_count": 4789,
-  "indexed_line_count": 865131,
+  "indexed_line_count": 865138,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1012,
-      "indexed_line_count": 197761
+      "indexed_line_count": 197771
     },
     {
       "id": "accessibility_and_localization",
@@ -73,7 +73,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 404,
-      "indexed_line_count": 80603
+      "indexed_line_count": 80600
     },
     {
       "id": "agent_tools",
@@ -1067,8 +1067,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "7832b067b9ddc398bbe8026ca603bea109cc038fd6c0e15283ed53fb87a8cb41",
-      "indexed_lines": 34
+      "sha256": "6da7042e589b120330d86c5f96440e30f369382f6266ab9c39f452c4e8440e22",
+      "indexed_lines": 31
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedCollectionQuorum.kt",
@@ -21801,8 +21801,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedProfileFailure.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "b375eca53988a219e9f466d61130bcb27ee80840eae4d9476dca819a79b49545",
-      "indexed_lines": 190
+      "sha256": "f0a1b07a32e2d4283bec5bda4aba20bf21be656bfefd66876482c6f471b922b6",
+      "indexed_lines": 200
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedProfileFailureCache.kt",

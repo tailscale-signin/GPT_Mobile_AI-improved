@@ -4,6 +4,10 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- GitHub tasks show every finished answer. A chart that cannot be drawn becomes a table or a short note, and a read that GitHub refuses appears as one named gap instead of a failed task.
+- GitHub chat finds files in large repositories, starts from the pull request your app was built from and continues with other tools when one stops helping. A resumed task keeps the issue and file texts it has already read.
+- Chat can offer to enable a plugin or open the marketplace when your message needs one. Your draft stays in place until you send it.
+- Missing permissions, refused GitHub reads and unknown model prices stay in the conversation and are no longer filed as issues automatically.
 - Research searches for your subject and skips unrelated papers. If a report reaches the model's answer limit, it keeps the finished sections and writes the rest separately. A study examination no longer pauses while the app saves sources.
 - Each Research answer ends with one source list that you can filter and search. The report reader shows key figures first and formats quotes, lists and links.
 - Batch Research tries the next approved link when a page fails, within your source and request limits. Gateway photo search keeps previews it already received and tells you when a source is unavailable.

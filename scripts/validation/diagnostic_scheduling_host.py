@@ -174,6 +174,12 @@ def region(text, start, end):
     return text[begin:text.index(end, begin)]
 
 
+# The stop decision checks the canonical acceptance ledger before retiring a failure.
+object_slice("GitHubAcceptanceWork", lambda text: "\n".join([
+    kotlin_block(text, "    fun verifiedComplete(report:"),
+    kotlin_block(text, "    private fun completedAcceptance(report:"),
+    next(line for line in text.splitlines() if "private fun JsonObject.text(" in line)
+]))
 report_slice("GitHubIntegrationReport", lambda text:
     text[:text.index("    fun render(")] +
     region(text, "    fun resumableReads(", "    fun preferCompact(") +

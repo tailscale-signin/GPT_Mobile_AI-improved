@@ -94,7 +94,7 @@ for name in [
     "github/GitHubSelfTestReads", "github/GitHubSelfTestPullReads", "github/GitHubSelfTestPrerequisites",
     "github/GitHubInventoryObservation", "github/GitHubActionIdentity", "github/GitHubOperationFamily",
     "github/GitHubEvidenceOrigin", "github/GitHubRepositoryInput", "github/GitHubWorkflowSelector",
-    "github/GitHubPullRequestQuery", "github/GitHubRequestMaterial", "github/GitHubChecklistScope",
+    "github/GitHubPullRequestQuery", "github/GitHubRequestMaterial", "github/GitHubIssueIntent", "github/GitHubChecklistScope",
     "github/GitHubInspectionPlan", "github/GitHubRepresentativeScope", "github/GitHubCapabilityRequest",
     "agent/GitHubActionSchema", "agent/tool/GitHubOperationArguments", "agent/CompiledToolContract",
     "agent/ToolContractFingerprint", "agent/ReplayUtf8", "agent/ReplayJsonBytes", "context/ToolSchemaDocumentation"

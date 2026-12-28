@@ -386,6 +386,7 @@
     "app/src/test/resources/ui/nexus-ui.json",
     "authentication/incident_report_contract.py",
     "authentication/issue_report_app.py",
+    "authentication/issue_report_diagnostics.py",
     "authentication/test_app.py",
     "authentication/test_incident_report_contract.py",
     "core-domain/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/core/InferenceRouting.kt",
@@ -607,6 +608,7 @@
       "GitHubContinuationMemory.kt",
       "GitHubDeliveredPage.kt",
       "GitHubIntegrationFinalization.kt",
+      "GitHubNextActionPolicy.kt",
       "GitHubOutputContinuationSession.kt",
       "GitHubProofObligation.kt",
       "GitHubRemotePageRecovery.kt",
@@ -668,6 +670,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool": [
       "AdaptiveWebSearch.kt",
       "AgentToolResolver.kt",
+      "AndroidResearchWorkflow.kt",
       "BraveSearchParameters.kt",
       "ChartImageOcr.kt",
       "ChartImageReader.kt",
@@ -776,7 +779,9 @@
       "BackupTrace.kt",
       "DatabaseOperationTiming.kt",
       "DebugSession.kt",
+      "DiagnosticArchiveBundle.kt",
       "DiagnosticDatabaseSource.kt",
+      "DiagnosticEvidencePreflight.kt",
       "IssueReportCodes.kt",
       "IssueReportDiagnostics.kt",
       "IssueReportIncidentCapsule.kt",
@@ -787,6 +792,7 @@
       "ProviderQuotaIncidentGrouping.kt",
       "SearchEffortReceipt.kt",
       "SendAttemptTrace.kt",
+      "StagedDiagnosticCapture.kt",
       "ToolReportDiagnostics.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto": [
@@ -965,6 +971,8 @@
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research": [
       "DirectResearchModelFactory.kt",
+      "ResearchAcquisitionPlanning.kt",
+      "ResearchAttempt.kt",
       "ResearchChartReader.kt",
       "ResearchCompletionFeasibility.kt",
       "ResearchCorpus.kt",
@@ -980,12 +988,14 @@
       "ResearchReportProjection.kt",
       "ResearchRuntimeFactory.kt",
       "ResearchSessionStore.kt",
+      "ResearchStartupReconciler.kt",
       "ResearchTaskStore.kt",
       "ResearchWordExport.kt",
       "ReviewedResearchPlan.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
       "ResearchDeliveryPacket.kt",
+      "ResearchDeliveryReceipt.kt",
       "ResearchDeliverySession.kt",
       "ResearchDeliveryValidator.kt",
       "ResearchStatusReport.kt"
@@ -1161,6 +1171,7 @@
       "SourceReviewInput.kt",
       "SpecializedAnswerChart.kt",
       "SpotlightPlot.kt",
+      "StagedChatDebugExport.kt",
       "StartupChatSelection.kt",
       "StatisticalAnswerChart.kt",
       "StudioComposerControl.kt",
@@ -1571,11 +1582,13 @@
       "DiagnosticTrackingPreferenceTest.kt",
       "GitHubPolicyReportSubmissionTest.kt",
       "IssueReportAutomaticPolicyTest.kt",
+      "IssueReportDiagnosticsTest.kt",
       "IssueReportIncidentCapsuleTest.kt",
       "IssueReportIncidentsTest.kt",
       "IssueReportSubmissionTest.kt",
       "ProviderQuotaIncidentGroupingTest.kt",
       "SendAttemptTraceTest.kt",
+      "StagedDiagnosticCaptureTest.kt",
       "SubmissionCaptureOwnershipTest.kt",
       "ToolPrecheckIssueReportTest.kt",
       "ToolReportIncidentProjectionTest.kt"

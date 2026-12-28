@@ -7,8 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -57,6 +59,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -95,6 +98,7 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import java.text.NumberFormat
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -129,6 +133,13 @@ internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults): Stu
     StudioKind.MESH -> copy(mesh = draft.mesh, meshRoute = draft.meshRoute, meshProfileUid = draft.meshProfileUid)
 }
 
+private data class StudioDiscovery(
+    val models: List<StudioModel> = emptyList(),
+    val engines: List<MeshEngine> = emptyList(),
+    val checking: Boolean = false,
+    val missing: Boolean = false
+)
+
 @Composable
 internal fun StudioDefaultsEditor(
     kind: StudioKind,
@@ -147,59 +158,74 @@ internal fun StudioDefaultsEditor(
     var confirming by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(false) }
-    var models by remember { mutableStateOf(emptyList<StudioModel>()) }
-    var engines by remember { mutableStateOf(emptyList<MeshEngine>()) }
-    var missing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val image = kind == StudioKind.IMAGE
     val route = if (image) draft.image.route?.name else draft.meshRoute
     val blocked = route == "TRIPO" && !tripoEnabled
+    val automatic = !blocked && (route == "DEVICE" || route == "HORDE" || route == "TRIPO" || route == "FREE")
+    var refresh by remember(kind, route, blocked) { mutableStateOf(0) }
+    var requestedRoute by rememberSaveable(kind, route) { mutableStateOf<String?>(null) }
+    var discovery by remember(kind, route, blocked) { mutableStateOf(StudioDiscovery(checking = automatic)) }
+
+    fun checkConnection() {
+        if (saving || route == null || blocked) return
+        requestedRoute = route
+        discovery = discovery.copy(checking = true)
+        refresh++
+    }
+
+    // Retain the current fields during a refresh. A cancelled request must never publish to a newer selection.
+    LaunchedEffect(kind, route, refresh, blocked) {
+        if (route == null || blocked || !automatic && refresh == 0) return@LaunchedEffect
+        val result = try {
+            if (image) {
+                val models = catalog.models(StudioRoute.valueOf(route))
+                StudioDiscovery(models = models, missing = models.isEmpty())
+            } else {
+                val engines = catalog.engines(route)
+                StudioDiscovery(engines = engines, missing = engines.isEmpty())
+            }
+        } catch (cancelled: CancellationException) {
+            // A provider may time out while this editor is still active.
+            ensureActive()
+            discovery = discovery.copy(checking = false, missing = true)
+            throw cancelled
+        } catch (_: Exception) {
+            discovery.copy(checking = false, missing = true)
+        }
+        ensureActive()
+        discovery = result
+    }
+
+    val (models, engines, checking, missing) = discovery
     val model = draft.image.select(models)
     val engine = draft.meshProfileUid?.let { uid -> engines.singleOrNull { it.uid == uid } } ?: engines.firstOrNull().takeIf { draft.meshProfileUid == null }
     val unavailable = missing || if (image) models.isNotEmpty() && model == null else engines.isNotEmpty() && engine == null
-    var refresh by remember(route) { mutableStateOf(0) }
-
-    // Discovery is opt-in for network endpoints. Merely opening Settings never contacts a remote.
-    LaunchedEffect(route, refresh, blocked) {
-        models = emptyList()
-        engines = emptyList()
-        missing = false
-        checking = false
-        if (route == null || blocked || refresh == 0 && route !in listOf("DEVICE", "HORDE", "TRIPO", "FREE")) return@LaunchedEffect
-        checking = true
-        try {
-            if (image) {
-                models = catalog.models(StudioRoute.valueOf(route))
-                missing = models.isEmpty()
-            } else {
-                engines = catalog.engines(route)
-                missing = engines.isEmpty()
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            missing = true
-        } finally {
-            checking = false
-        }
-    }
-
+    // A restored draft must not bypass a previous capability check or silently repeat a network request.
+    val needsRecheck = !automatic && route != null && requestedRoute == route && refresh == 0
     val problem = when {
         blocked -> "Tripo is disabled. Enable it in Plugins & Tools or choose a different connection."
-        unavailable -> "This connection or saved model is unavailable. Check its configuration, refresh or choose another connection."
+        needsRecheck -> "Check the connection again to validate your restored settings."
+        unavailable -> "This connection or saved model is unavailable. Check its configuration or choose another connection."
         image && model != null -> draft.image.copy(prompt = "Preview", requireSupportedOptions = true).problem(model)
         !image && draft.mesh.seed < 0 -> "Enter a valid seed."
         !image && engine != null && draft.mesh.faces !in engine.minFaces..engine.maxFaces -> "Choose a supported face target."
         else -> null
     }
+
+    fun edit(next: StudioDefaults) {
+        if (saving) return
+        draft = next
+        saveError = false
+    }
+
     fun close() {
         if (saving) return
         if (saved.edited(kind, draft) == saved) onDismiss() else confirming = true
     }
 
     fun save() {
-        if (saving || checking || problem != null) return
+        if (saving || discovery.checking || problem != null) return
         val selection = draft
         saving = true
         saveError = false
@@ -220,112 +246,139 @@ internal fun StudioDefaultsEditor(
         }
     }
 
+    val canSave = !saving && !checking && problem == null
     val colors = MaterialTheme.colorScheme
     val warning = problem ?: if (saveError) "Could not save defaults. Try again." else null
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().testTag("studio.editor.${kind.entry.key}"), color = colors.surface) {
-            Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                val page = Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                Row(page.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = ::close, enabled = !saving) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = colors.primary)
+            StudioEditorLayout(
+                header = {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = ::close, enabled = !saving) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = colors.primary)
+                        }
+                        Text(kind.entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        IconButton(onClick = { edit(saved.edited(kind, StudioDefaults())) }, enabled = !saving) {
+                            Icon(Icons.Rounded.Restore, "Restore suggested defaults", tint = colors.primary)
+                        }
                     }
-                    Text(kind.entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    IconButton(onClick = {
-                        draft = saved.edited(kind, StudioDefaults())
-                        saveError = false
-                    }, enabled = !saving) {
-                        Icon(Icons.Rounded.Restore, "Restore suggested defaults", tint = colors.primary)
+                },
+                actions = { singleScroll ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (warning != null) {
+                            val message = if (singleScroll) Modifier else Modifier.heightIn(max = 96.dp).verticalScroll(rememberScrollState())
+                            Text(
+                                warning,
+                                modifier = message.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = colors.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        Button(
+                            onClick = ::save,
+                            enabled = canSave,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("studio.defaults.save"),
+                            shape = AppShapes.input
+                        ) {
+                            Icon(Icons.Rounded.Check, null, Modifier.padding(end = 8.dp))
+                            Text(if (saving) "Saving…" else "Save defaults", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 }
-                Column(
-                    page.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                StudioPanel(
+                    title = if (image) "Renderer" else "Engine",
+                    icon = kind.icon,
+                    modifier = Modifier.animateContentSize(animationSpec = tween(180))
                 ) {
-                    StudioPanel(
-                        title = if (image) "Renderer" else "Engine",
-                        icon = kind.icon,
-                        modifier = Modifier.animateContentSize(animationSpec = tween(180))
-                    ) {
-                        if (image) {
-                            ImageConnection(draft.image, models, model) { draft = draft.copy(image = it) }
-                        } else {
-                            MeshConnection(draft, tripoEnabled, engines, engine) { draft = it }
+                    if (image) {
+                        ImageConnection(draft.image, models, model) { edit(draft.copy(image = it)) }
+                    } else {
+                        MeshConnection(draft, tripoEnabled, engines, engine, ::edit)
+                    }
+                    if (route != null && !blocked) {
+                        OutlinedButton(
+                            onClick = ::checkConnection,
+                            enabled = !checking && !saving,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = AppShapes.input
+                        ) {
+                            if (checking) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                            }
+                            Text(
+                                when {
+                                    checking -> "Checking…"
+                                    image -> "Check profiles and models"
+                                    else -> "Check connection"
+                                },
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
                         }
-                        if (route != null && !blocked) {
-                            OutlinedButton(
-                                onClick = { refresh++ },
-                                enabled = !checking && !saving,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                shape = AppShapes.input
-                            ) {
-                                if (checking) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                                }
-                                Text(
-                                    when {
-                                        checking -> "Checking…"
-                                        image -> "Check profiles and models"
-                                        else -> "Check connection"
-                                    },
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
-                            }
-                            if (models.isEmpty() && engines.isEmpty() && !checking && !missing) {
-                                val pinned = if (image) draft.image.key != null else draft.meshProfileUid != null
-                                if (pinned) StudioNote("Your saved selection is kept. Check the connection to change it.")
-                            }
-                        }
-                        if (image) {
-                            FreeImageSettings {
-                                if (draft.image.route == StudioRoute.FREE || draft.image.route == StudioRoute.HORDE) refresh++
-                            }
+                        if (models.isEmpty() && engines.isEmpty() && !checking && !missing && !needsRecheck) {
+                            val pinned = if (image) draft.image.key != null else draft.meshProfileUid != null
+                            if (pinned) StudioNote("Your saved selection is kept. Check the connection to change it.")
                         }
                     }
                     if (image) {
-                        ImageDefaults(draft.image, model) { draft = draft.copy(image = it) }
-                    } else {
-                        MeshDefaults(draft.mesh, draft.meshRoute, engine) { draft = draft.copy(mesh = it) }
-                    }
-                    StudioNote("These defaults apply to new ${if (image) "images" else "models"} in any chat. Files, masks, keys and spending approvals stay separate.")
-                }
-                HorizontalDivider(color = colors.outlineVariant)
-                Column(page.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (warning != null) {
-                        Text(
-                            warning,
-                            modifier = Modifier.heightIn(max = 88.dp).verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite },
-                            color = colors.error,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Button(
-                        onClick = ::save,
-                        enabled = !saving && !checking && problem == null,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("studio.defaults.save"),
-                        shape = AppShapes.input
-                    ) {
-                        Icon(Icons.Rounded.Check, null, Modifier.padding(end = 8.dp))
-                        Text(if (saving) "Saving…" else "Save defaults", style = MaterialTheme.typography.titleMedium)
+                        FreeImageSettings {
+                            if (draft.image.route == StudioRoute.FREE || draft.image.route == StudioRoute.HORDE) checkConnection()
+                        }
                     }
                 }
+                if (image) {
+                    ImageDefaults(draft.image, model) { edit(draft.copy(image = it)) }
+                } else {
+                    MeshDefaults(draft.mesh, draft.meshRoute, engine) { edit(draft.copy(mesh = it)) }
+                }
+                StudioNote("These defaults apply to new ${if (image) "images" else "models"} in any chat. Files, masks, keys and spending approvals stay separate.")
             }
             if (confirming) {
                 AlertDialog(
                     onDismissRequest = { confirming = false },
                     title = { Text("Save changes?") },
-                    text = { Text("Your new defaults have not been saved.") },
+                    text = { Text(warning ?: "Your new defaults have not been saved.") },
                     dismissButton = { TextButton(onClick = onDismiss) { Text("Discard") } },
                     confirmButton = {
-                        TextButton(onClick = {
-                            confirming = false
-                            save()
-                        }, enabled = !checking && problem == null) { Text("Save") }
+                        if (problem == null) {
+                            TextButton(onClick = {
+                                confirming = false
+                                save()
+                            }, enabled = canSave) { Text("Save") }
+                        } else {
+                            TextButton(onClick = { confirming = false }) { Text("Keep editing") }
+                        }
                     }
                 )
             }
+        }
+    }
+}
+
+/** Keep one scroll owner even when the keyboard leaves too little height for fixed controls. */
+@Composable
+private fun StudioEditorLayout(
+    header: @Composable () -> Unit,
+    actions: @Composable (Boolean) -> Unit,
+    fields: @Composable () -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+        val singleScroll = maxHeight < 360.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val page = Modifier.widthIn(max = 680.dp).fillMaxWidth()
+        val scroll = rememberScrollState()
+        Column(if (singleScroll) page.verticalScroll(scroll) else page.fillMaxHeight()) {
+            header()
+            val body = if (singleScroll) Modifier else Modifier.weight(1f).verticalScroll(scroll)
+            Column(
+                body.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                fields()
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            actions(singleScroll)
         }
     }
 }
@@ -420,7 +473,7 @@ private fun ImageConnection(form: StudioForm, models: List<StudioModel>, model: 
         val index = if (form.key == null) 0 else model?.let { models.indexOf(it) + 1 } ?: -1
         StudioSelect("Profile and model", plans.getOrNull(index) ?: "Select a model", plans, index) {
             val next = models.getOrNull(it - 1)?.key
-            if (form.key != next) onChange(form.changeModel(form.route, next))
+            if (form.key != next) onChange(form.copy(key = next))
         }
         if (form.key == null && model != null) StudioNote("Recommended model · ${model.label}")
     }

@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -88,12 +91,13 @@ internal fun StudioChoiceGrid(labels: List<String>, active: String, onSelect: (S
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StudioQualitySlider(form: StudioForm, onChange: (StudioForm) -> Unit) {
     val quality = form.quality.name.lowercase().replaceFirstChar { it.uppercase() }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Quality", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Quality", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleSmall)
             Text(quality, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
         }
         Slider(
@@ -106,8 +110,8 @@ internal fun StudioQualitySlider(form: StudioForm, onChange: (StudioForm) -> Uni
             valueRange = 0f..StudioQuality.entries.lastIndex.toFloat(),
             steps = StudioQuality.entries.size - 2
         )
-        Row {
-            Text("Instant", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Instant", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.labelMedium)
             Text("Ultra", style = MaterialTheme.typography.labelMedium)
         }
     }
@@ -142,9 +146,12 @@ internal fun StudioModelOptions(form: StudioForm, model: StudioModel, editingDef
             }
         }
         if (model.supportsSize) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(form.custom, role = Role.Switch) { onChange(form.copy(custom = it)) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text("Custom size", Modifier.weight(1f), style = title)
-                Switch(form.custom, { onChange(form.copy(custom = it)) }, modifier = Modifier.semantics { contentDescription = "Custom size" })
+                Switch(form.custom, onCheckedChange = null, modifier = Modifier.semantics { contentDescription = "Custom size" })
             }
             if (form.custom) {
                 if (editingDefaults) {
@@ -166,7 +173,8 @@ internal fun StudioModelOptions(form: StudioForm, model: StudioModel, editingDef
         }
         if (model.supportsNegative || model.supportsSteps || model.supportsSeed || model.supportsGuidance) {
             if (editingDefaults) {
-                AdvancedOptions("Advanced settings") {
+                val hasAdvancedDefaults = form.negative.isNotBlank() || form.seed.isNotBlank() || form.steps.isNotBlank() || form.guidance.isNotBlank()
+                AdvancedOptions("Advanced settings", initiallyExpanded = hasAdvancedDefaults) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         StudioAdvancedFields(form, model, onChange)
                     }

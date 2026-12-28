@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +35,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
+import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.StudioModel
@@ -75,9 +80,15 @@ class StudioControlsTest {
     fun behaviorStudiosMatchStandardRowsAndOpenOnlyEnabledEditors() {
         var defaults by mutableStateOf(StudioDefaults())
         var dark by mutableStateOf(false)
+        var presetIndex by mutableStateOf(-1)
         val opened = mutableListOf<StudioKind>()
         compose.setContent {
-            val colors = if (dark) darkColorScheme(primary = Color(0xFFFFB74D)) else lightColorScheme(primary = Color(0xFF1565C0))
+            val preset = NexusPalettes.profiles.getOrNull(presetIndex)
+            val colors = when {
+                preset != null -> resolveThemeColorScheme(DynamicTheme.OFF, preset.mode == ThemeMode.DARK, null, preset.palette)
+                dark -> darkColorScheme(primary = Color(0xFFFFB74D))
+                else -> lightColorScheme(primary = Color(0xFF1565C0))
+            }
             MaterialTheme(colorScheme = colors) {
                 SettingsTypographyScope {
                     Column(Modifier.background(colors.surfaceContainerLow)) {
@@ -101,6 +112,10 @@ class StudioControlsTest {
         checkRows()
         compose.runOnIdle { dark = true }
         checkRows()
+        for (index in NexusPalettes.profiles.indices) {
+            compose.runOnIdle { presetIndex = index }
+            checkRows()
+        }
         compose.onNodeWithTag("studio.defaults.image-studio").performClick()
         compose.runOnIdle { defaults = defaults.copy(imageEnabled = false) }
         compose.onNodeWithTag("studio.defaults.image-studio").assertDoesNotExist()
@@ -155,11 +170,16 @@ class StudioControlsTest {
         save.assertIsEnabled()
         compose.onNodeWithText("Quality").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("9:16").performScrollTo().assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithText("Profile and model").performScrollTo().performClick()
+        compose.onNodeWithText("Test model").performClick()
+        compose.onNodeWithText("9:16").performScrollTo().assertIsSelected()
         compose.onNodeWithText("Advanced settings").performScrollTo().performClick()
         compose.onNodeWithText("Seed").performScrollTo().assertIsDisplayed()
         save.assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.ratio == "9:16" }
-        assertEquals(1, StudioPreferences.read(context).image.count)
+        val image = StudioPreferences.read(context).image
+        assertEquals(1, image.count)
+        assertEquals(StudioModel(StudioRoute.OPENROUTER, "small", "Test model").key, image.key)
     }
 
     @Test
@@ -193,6 +213,82 @@ class StudioControlsTest {
         val mesh = StudioPreferences.read(context).mesh
         assertEquals("gpu", mesh.device)
         assertEquals(48, mesh.frames)
+    }
+
+    @Test
+    fun restoredDraftRequiresExplicitRecheckBeforeEitherSaveAction() {
+        var visible by mutableStateOf(true)
+        var checks = 0
+        val catalog = object : StudioCatalog {
+            override suspend fun models(route: StudioRoute): List<StudioModel> {
+                checks++
+                return listOf(StudioModel(route, "single", "One image"))
+            }
+
+            override suspend fun engines(route: String): List<MeshEngine> = error("Unexpected mesh discovery")
+        }
+        val saved = StudioDefaults(image = StudioForm(route = StudioRoute.OPENROUTER))
+        compose.setContent {
+            val holder = rememberSaveableStateHolder()
+            if (visible) {
+                holder.SaveableStateProvider("studio") {
+                    MaterialTheme { StudioDefaultsEditor(StudioKind.IMAGE, saved, false, catalog) {} }
+                }
+            }
+        }
+
+        val save = compose.onNodeWithTag("studio.defaults.save")
+        val check = compose.onNodeWithText("Check profiles and models")
+        compose.onNodeWithText("4").performScrollTo().performClick()
+        check.performScrollTo().performClick()
+        save.assertIsNotEnabled()
+        compose.runOnIdle { visible = false }
+        save.assertDoesNotExist()
+        compose.runOnIdle { visible = true }
+        save.assertIsNotEnabled()
+        compose.onNodeWithText("4").performScrollTo().assertIsSelected()
+        compose.runOnIdle { assertEquals(1, checks) }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Keep editing").performClick()
+        check.performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(2, checks) }
+        save.assertIsNotEnabled()
+        compose.onNodeWithText("Reset unsupported options").performScrollTo().performClick()
+        save.assertIsEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h280dp-land-mdpi")
+    fun shortMeshViewportScrollsFromInvalidSeedToActionsAndBack() {
+        compose.setContent {
+            MaterialTheme {
+                SettingsTypographyScope {
+                    StudioDefaultsEditor(StudioKind.MESH, StudioDefaults(), false, noDiscovery) {}
+                }
+            }
+        }
+
+        val seed = compose.onNodeWithTag("studio.mesh.seed")
+        val save = compose.onNodeWithTag("studio.defaults.save")
+        seed.performScrollTo().assertIsDisplayed().performTextReplacement("")
+        compose.onNodeWithText("Enter a valid seed.").performScrollTo().assertIsDisplayed()
+        save.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        seed.performScrollTo().assertIsDisplayed().performTextReplacement("321")
+        compose.onNodeWithContentDescription("Back").performScrollTo().assertIsDisplayed()
+        save.performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).mesh.seed == 321 }
+    }
+
+    @Test
+    fun importedNumericResolutionCanBeChangedToTheProviderPreset() {
+        val saved = StudioDefaults(image = StudioForm(route = StudioRoute.OPENROUTER, resolution = "1024"))
+        compose.setContent {
+            MaterialTheme { StudioDefaultsEditor(StudioKind.IMAGE, saved, false, noDiscovery) {} }
+        }
+        compose.onNodeWithText("Resolution").performScrollTo().performClick()
+        compose.onNodeWithText("1K · 1024 px").performClick()
+        compose.onNodeWithTag("studio.defaults.save").assertIsEnabled().performClick()
+        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.resolution == "1K" }
     }
 
     @Test

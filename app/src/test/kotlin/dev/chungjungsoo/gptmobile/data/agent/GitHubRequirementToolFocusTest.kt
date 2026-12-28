@@ -654,6 +654,62 @@ class GitHubRequirementToolFocusTest {
         }
     }
 
+    @Test fun incompleteTaskTargetsOnlyTheMissingCiReadAndPreservesOtherBlockers() {
+        val missing = JsonObject(
+            row("ci-proof", state = "BLOCKED") + buildJsonObject {
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") })
+                put("acceptance_evaluator_branch", "INFORMATIONAL_CLAIMS")
+                put("acceptance_mismatch", "NO_MATCHING_CLAIMS")
+                put("eligible_receipt_count", 0)
+                put("blocker_code", "REQUIRED_OPERATION_BLOCKED")
+            }
+        )
+        val waiting = JsonObject(row("review") + ("pending_dependencies" to JsonArray(listOf(JsonPrimitive("ci-proof")))))
+        val held = JsonObject(row("change") + ("waiting_for_approval" to JsonPrimitive(true)))
+        val report = checkpoint(row("source", state = "PASS"), missing, waiting, held)
+        val decision = GitHubNextActionPolicy.decide(report) { operation, action -> operation == "github_ci" && action == "runs" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals("ci-proof", decision.focus?.criterion)
+        assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+        assertEquals(2, decision.deferredCount)
+        assertNull(GitHubNextActionPolicy.decide(report) { _, action -> action == "rerun" }.focus)
+        for (change in listOf(
+            buildJsonObject { put("blocker_code", "OPERATION_FAILED") },
+            buildJsonObject { put("acceptance_mismatch", "UNKNOWN") },
+            buildJsonObject { put("eligible_receipt_count", "0") },
+            buildJsonObject { put("waiting_for_approval", true) }
+        )) {
+            assertEquals(GitHubNextActionPolicy.Action.WAIT, GitHubNextActionPolicy.decide(checkpoint(JsonObject(missing + change))) { _, _ -> true }.action)
+        }
+    }
+
+    @Test fun staleReceiptsNeedFreshEvidenceAndHeldChildCannotHideIndependentWork() {
+        val stale = JsonObject(
+            row("ci-proof", state = "BLOCKED") + buildJsonObject {
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") })
+                put("acceptance_mismatch", "NO_MATCHING_CLAIMS")
+                put("eligible_receipt_count", 1)
+                put("invalidation_reason", "MUTABLE_AGE_EXCEEDED")
+            }
+        )
+        val decision = GitHubNextActionPolicy.decide(checkpoint(stale)) { _, _ -> true }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+        val staleWrite = JsonObject(stale + row("github_commit:commit_staged_patch"))
+        val reconcile = GitHubNextActionPolicy.decide(checkpoint(staleWrite)) { _, _ -> true }
+        assertEquals(mapOf("github_context" to "recovery"), reconcile.focus?.actions)
+        val held = buildJsonObject {
+            put("acceptance_state", "BLOCKED")
+            put("evidence_producer", "VALIDATION_JOBS")
+            put("waiting_for_approval", true)
+        }
+        val parent = JsonObject(stale - "invalidation_reason" + ("proof_obligations" to JsonArray(listOf(held))))
+        assertEquals(GitHubNextActionPolicy.Action.WAIT, GitHubNextActionPolicy.decide(checkpoint(parent)) { _, _ -> true }.action)
+        val next = GitHubNextActionPolicy.decide(checkpoint(parent, row("github_pr:list"))) { _, _ -> true }
+        assertEquals("github_pr:list", next.focus?.criterion)
+        assertEquals(1, next.deferredCount)
+    }
+
     @Test fun recoverableProofGapsChooseExactComparisonCiAndDraftReads() {
         val cases = mapOf(
             "COMPARISON_OBSERVATION" to mapOf("github_pr" to "context", "github_context" to "changes"),

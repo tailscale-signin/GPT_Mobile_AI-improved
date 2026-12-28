@@ -5,7 +5,9 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +29,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -87,6 +93,50 @@ class MeshChatEntryInstrumentedTest {
                     ?: state.copy(toolPluginStates = state.toolPluginStates - ToolPluginId.TRIPO)
             }
         }
+    }
+
+    @Test fun delayedTranscriptCannotAcquireStudiosFromAPoppedEntry() {
+        lateinit var controller: NavHostController
+        lateinit var removed: NavBackStackEntry
+        lateinit var model: ChatViewModel
+        var replay by mutableStateOf(false)
+        var replayComposed = false
+        compose.setContent {
+            val navigation = rememberNavController()
+            SideEffect { controller = navigation }
+            NavHost(navigation, startDestination = "rooms") {
+                composable("rooms") {}
+                composable(
+                    "draft",
+                    arguments = listOf(
+                        navArgument("chatRoomId") { type = NavType.IntType; defaultValue = 0 },
+                        navArgument("enabledPlatforms") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("startup") { type = NavType.BoolType; defaultValue = true }
+                    )
+                ) { entry ->
+                    val owner = chatViewModelOwner(entry) ?: return@composable
+                    val chat = hiltViewModel<ChatViewModel>(owner)
+                    SideEffect {
+                        removed = entry
+                        model = chat
+                    }
+                }
+            }
+            if (replay) {
+                // Reproduce a retained transcript with an explicit model but a retired store.
+                CompositionLocalProvider(LocalViewModelStoreOwner provides removed) {
+                    ChatScreen(chatViewModel = model, onBackAction = {})
+                    SideEffect { replayComposed = true }
+                }
+            }
+        }
+        compose.runOnIdle { controller.navigate("draft") }
+        compose.runOnIdle { assertTrue(controller.popBackStack()) }
+        compose.runOnIdle {
+            assertEquals(Lifecycle.State.DESTROYED, removed.lifecycle.currentState)
+            replay = true
+        }
+        compose.runOnIdle { assertTrue(replayComposed) }
     }
 
     @Test fun single() = exercise(NewChatType.SINGLE)

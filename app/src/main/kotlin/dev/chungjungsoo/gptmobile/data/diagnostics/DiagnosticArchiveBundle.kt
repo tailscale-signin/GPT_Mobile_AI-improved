@@ -110,7 +110,7 @@ internal object DiagnosticArchiveBundle {
             inflatedBytes += inflated
             compressedBytes += file.length()
             collect(manifest, number)
-            return Part(file, digest, number, stages.associate { stage -> requireNotNull(stage.text("id")) to JsonObject(stage.filterKeys { it in setOf("fileName", "sha256", "bytes", "records") }) })
+            return Part(file, digest, number, stages.associate { stage -> requireNotNull(stage.text("id")) to JsonObject(stage.filterKeys { it in setOf("fileName", "sha256", "bytes", "records", "evidenceRecords") }) })
         }
 
         val latest = load(result.file)
@@ -163,7 +163,9 @@ internal object DiagnosticArchiveBundle {
             }
             link.stage?.let { reference ->
                 val stage = part.stages[reference.text("stage")]
-                if (stage == null || listOf("fileName", "sha256", "bytes", "records").any { stage[it] != reference[it] }) {
+                if (stage == null || listOf("fileName", "sha256", "bytes", "records").any { stage[it] != reference[it] } ||
+                    ("evidenceRecords" in reference && stage["evidenceRecords"] != reference["evidenceRecords"])
+                ) {
                     missing(link, "STAGE_REFERENCE_MISMATCH")
                 }
             }

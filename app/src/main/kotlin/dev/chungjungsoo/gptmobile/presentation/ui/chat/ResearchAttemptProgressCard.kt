@@ -166,7 +166,7 @@ internal fun ResearchAttemptProgressCard(
                     Text("Independent review remains an unmet criterion. Choose a distinct reviewer for a new authorized policy, or finish with this limitation disclosed.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            researchFailureAction(attempt.blockedReason)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            (execution.deliveryGuidance() ?: researchFailureAction(attempt.blockedReason))?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (attempt.state == ResearchAttemptState.WAITING_RESOURCE) {
                 Text(
                     if (attempt.blockedReason?.contains("benchmark", ignoreCase = true) == true) "The saved attempt is waiting for the current benchmark trial to release its resource." else "The saved attempt is waiting for shared resources.",
@@ -186,7 +186,7 @@ internal fun ResearchAttemptProgressCard(
                 }
                 if (delivered && onOpenReport != null) Button(onClick = onOpenReport) { Text("Open report") }
                 if (delivered && onContinue != null && !needsReconciliation) OutlinedButton(onClick = onContinue) { Text("Continue research") }
-                if (canRetry && !(delivered && onContinue != null && !needsReconciliation)) {
+                if (canRetry && (attempt.nextAction == ResearchNextAction.RETRY_DELIVERY || !(delivered && onContinue != null && !needsReconciliation))) {
                     OutlinedButton(onClick = onRetry, enabled = !needsReconciliation) {
                         Text(
                             when {

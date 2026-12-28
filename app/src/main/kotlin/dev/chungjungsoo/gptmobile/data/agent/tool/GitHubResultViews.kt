@@ -501,7 +501,18 @@ internal class GitHubResultViews(
         entries.remove(parts[0])
         entries[parts[0]] = refreshed
         val queried = query?.let { querySaved(refreshed, operation, modelName, cursor, it, requestedBytes, queryAllowance) }
-        val page = queried?.body ?: page(parts[0], refreshed, offset, modelName, requestedBytes)
+        // A continuation can outlive the round that selected its size. Fit an
+        // issue read to an already issued smaller window at the exact same offset.
+        // Queries retain their own allowance and never advance a fragment cursor.
+        val window = if (query == null && operation == "github_issue" && queryAllowance < requestedBytes) {
+            val target = queryAllowance.coerceAtLeast(MIN_RECOVERY_PAGE_BYTES)
+            listOf(4096, 2048, MIN_RECOVERY_PAGE_BYTES).firstOrNull { bytes ->
+                bytes < requestedBytes && bytes <= target && "${parts[0]}:$offset:$bytes" in refreshed.issuedCursors
+            } ?: requestedBytes
+        } else {
+            requestedBytes
+        }
+        val page = queried?.body ?: page(parts[0], refreshed, offset, modelName, window)
         authorize(refreshed, page)
         if (page["page_capacity_exceeded"] == JsonPrimitive(true)) {
             return AgentToolResult(

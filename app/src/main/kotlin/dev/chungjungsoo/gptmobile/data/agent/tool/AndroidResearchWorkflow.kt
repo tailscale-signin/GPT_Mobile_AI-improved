@@ -622,6 +622,11 @@ internal class AndroidResearchWorkflow(
                         checkpoint()
                         continue
                     }
+                    if (nextQueries.isEmpty() && collectionWorkCount() == 0 && allowsWeb) {
+                        // Reuse only previously admitted search text. Keep query operators,
+                        // quoted phrases, exclusions and explicit source restrictions intact.
+                        nextQueries = dev.chungjungsoo.gptmobile.data.research.broadenEmptyResearch(queries)
+                    }
                     if (nextQueries.isEmpty()) {
                         if (assessment != null && coverage().complete && collectionGoalReached()) break
                         nextQueries = dev.chungjungsoo.gptmobile.data.research.researchGapQueries(
@@ -751,6 +756,7 @@ internal class AndroidResearchWorkflow(
         if (!charge(ResearchBudget.Phase.DISCOVERY)) return false
         state = state.copy(searches = state.searches + 1)
         val returnedIds = mutableListOf<String>()
+        val beforeDiscovery = sources.size
         val started = monotonicMs()
         // Deep research selects, claims and budgets each page after discovery.
         // Prevent an aggregate provider from opening the same pages beforehand.
@@ -769,7 +775,9 @@ internal class AndroidResearchWorkflow(
                         returnedIds += id
                         val key = sources.entries.first { it.value.id == id }.key
                         val saved = sources.getValue(key)
-                        if (!saved.readable && saved.bodyChunks.isEmpty()) sources[key] = saved.copy(publicCapture = search.connectionUid == null, retrievalReceipt = callId)
+                        if (saved.status == "Discovered" && saved.bodyChunks.isEmpty()) {
+                            sources[key] = saved.copy(publicCapture = search.connectionUid == null, retrievalReceipt = callId)
+                        }
                     }
             }
         }
@@ -801,7 +809,9 @@ internal class AndroidResearchWorkflow(
                 ).takeLast(200)
         )
         checkpoint()
-        return sourceIds.isNotEmpty()
+        // Rediscovering the same blocked or exhausted pages is not progress.
+        // Let another admitted engine find new leads within this round's budget.
+        return sources.size > beforeDiscovery || sourceIds.isNotEmpty() && sources.values.any { it.id in sourceIds && it.status == "Discovered" }
     }
 
     /** Provider-normalized metadata remains a discovery lead until the exact version is read. */
@@ -868,7 +878,7 @@ internal class AndroidResearchWorkflow(
                         put("cursor", cursor)
                     }
                     sourceUpdates.withLock {
-                        state = state.copy(frontierCursors = state.frontierCursors + (query to cursor))
+                        state = state.copy(searches = state.searches + 1, frontierCursors = state.frontierCursors + (query to cursor))
                         checkpoint()
                     }
                     val started = monotonicMs()
@@ -1154,7 +1164,7 @@ internal class AndroidResearchWorkflow(
             val status = when {
                 !allowed -> "Blocked"
                 result?.blockedPage() == true || outcome == ToolOutcome.BLOCKED -> "Blocked"
-                result == null || result.hasDnsFailure() || outcome == ToolOutcome.BUDGET_EXHAUSTED -> "Deferred"
+                result == null || result.resumableReadFailure() || outcome == ToolOutcome.BUDGET_EXHAUSTED -> "Deferred"
                 !valid -> "Failed"
                 passage != text || (payload as? JsonObject)?.get("truncated") == JsonPrimitive(true) -> "Partially read"
                 else -> "Read"
@@ -1291,7 +1301,7 @@ internal class AndroidResearchWorkflow(
                                 readOutcome,
                                 billingFailure = researchReaderBillingFailure(last),
                                 pageFailure = readOutcome == ToolOutcome.BLOCKED,
-                                transientFailure = last?.hasDnsFailure() == true
+                                transientFailure = last?.resumableReadFailure() == true
                             )
                             completedEvents.add(
                                 ResearchToolEvent(
@@ -1310,7 +1320,11 @@ internal class AndroidResearchWorkflow(
                             )
                             // An explicit target-site denial is terminal for this page.
                             // Do not switch providers to retrieve it after access was refused.
-                            if (readOutcome in setOf(ToolOutcome.BLOCKED, ToolOutcome.BUDGET_EXHAUSTED, ToolOutcome.SUCCESS, ToolOutcome.PARTIAL)) break
+                            if (readOutcome in setOf(ToolOutcome.BLOCKED, ToolOutcome.BUDGET_EXHAUSTED, ToolOutcome.SUCCESS, ToolOutcome.PARTIAL) ||
+                                last?.executionReceipt?.get("request_replay_allowed") == JsonPrimitive(false)
+                            ) {
+                                break
+                            }
                         }
                         commitRead(source, last, questionTerms, nativeReceipt, readReceipt)
                     }
@@ -1337,6 +1351,13 @@ internal class AndroidResearchWorkflow(
         readAttempts.incrementAndGet()
         return true
     }
+
+    // A timeout is unfinished work. Do not spin on the same URL within this attempt.
+    private fun AgentToolResult.resumableReadFailure(): Boolean = isError &&
+        !researchRequiresReconciliation() &&
+        executionReceipt?.get("request_replay_allowed") != JsonPrimitive(false) &&
+        executionReceipt?.get("retryable") != JsonPrimitive(false) &&
+        (hasDnsFailure() || errorCode in setOf("DNS_UNAVAILABLE", "DNS_RECOVERY", "TIMEOUT", "NETWORK_TIMEOUT", "PAGE_TIMEOUT"))
 
     private fun AgentToolResult.hasDnsFailure(): Boolean = isError &&
         Regex("DNS_RECOVERY|DNS lookup|UnknownHostException|hostname.*resolv", RegexOption.IGNORE_CASE)

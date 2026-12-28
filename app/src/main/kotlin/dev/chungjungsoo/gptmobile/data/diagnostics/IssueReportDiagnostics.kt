@@ -152,6 +152,11 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in precheckGroupFields }) add(PRECHECK_GROUP_FEATURE)
         if ((values.keys + omittedFields).any { it in ProviderQuotaIncidentGrouping.fields }) add(ProviderQuotaIncidentGrouping.FEATURE)
         if ("missing_tool_hash" in values.keys + omittedFields) add(MISSING_TOOL_IDENTITY_FEATURE)
+        if ((values.keys + omittedFields).any { it in researchAcquisitionFields } ||
+            (values["research_delivery_criterion"] as? JsonPrimitive)?.contentOrNull in researchDeliveryBlockers
+        ) {
+            add(RESEARCH_DELIVERY_FEATURE)
+        }
         if ((values.keys + omittedFields).any { it in recoveryReportFields } ||
             values["replay_budget_state"] in setOf(JsonPrimitive("SAVED_PAGE_BODY_UNAVAILABLE"), JsonPrimitive("SAVED_PAGE_DELIVERY_MISMATCH"))
         ) {
@@ -347,6 +352,7 @@ internal data class IssueReportDiagnostics(
 
     companion object {
         const val INCIDENT_DETAIL_FEATURE = "RUNTIME_INCIDENT_DETAILS_V1"
+        const val RESEARCH_DELIVERY_FEATURE = "RESEARCH_DELIVERY_EVIDENCE_V1"
         const val RECOVERY_REPORT_FEATURE = "RECOVERY_REPORT_EVIDENCE_V1"
         const val PRECHECK_GROUP_FEATURE = "TOOL_PRECHECK_GROUP_V1"
         private val precheckGroupFields = setOf("precheck_rejection_count", "precheck_call_hashes", "precheck_span_ms")
@@ -370,7 +376,24 @@ internal data class IssueReportDiagnostics(
         private val crawlerPolicyFields = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         private val policySelectionFields = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
         internal val researchCriteria = setOf("WRITER_INCOMPLETE", "NO_ACQUISITION_PACKET", "NO_READABLE_SOURCES", "DELIVERY_VERIFICATION", "EMPTY_REPORT", "UNKNOWN_CITATION", "PARTIAL_COVERAGE_NOT_DISCLOSED", "REVIEW_STATUS_NOT_DISCLOSED", "MISSING_SECTION", "OMITTED_LEADING_STUDY", "OMITTED_UNREAD_LEAD", "UNSOURCED_SCIENTIFIC_PARAGRAPH", "METADATA_PRESENTED_AS_READ", "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE", "UNREGISTERED_REFERENCE_URL", "DIRECT_REFERENCE_MISSING", "QUESTION_EVIDENCE_NOT_CITED", "QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED", "EVIDENCE_CLAIM_NOT_COVERED", "COUNTEREVIDENCE_NOT_DISCLOSED")
-        private val researchEvidenceFields = setOf("research_delivery_criterion", "research_unread_sources", "research_read_sources", "research_blocked_sources", "research_blocker_receipt_hash")
+        // Admission and restore outcomes are separate from the validator's report criteria.
+        internal val researchDeliveryBlockers = setOf(
+            "SAVED_PARTIAL_REPORT", "RESEARCH_SHARED_EVIDENCE_BRIEF", "RESEARCH_INTELLIGENCE_DISABLED",
+            "RESEARCH_POLICY_DISABLED", "RESEARCH_ROOT_UNAVAILABLE", "RESEARCH_ROOT_STORAGE_UNAVAILABLE",
+            "RESEARCH_COMPLETION_ROOT_UNAVAILABLE", "RESEARCH_COMPLETION_BLOCKED", "RESEARCH_WRITER_UNAVAILABLE",
+            "RESEARCH_WORKER_UNAVAILABLE", "RESEARCH_ROLE_ROUTE_UNAVAILABLE", "RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE",
+            "RESEARCH_FINISH_REQUESTED", "RESEARCH_CLOCK_RECONCILIATION_REQUIRED", "RESEARCH_COMPLETION_RESERVE_REACHED",
+            "RESEARCH_DEADLINE_REACHED", "RESEARCH_PAGE_ATTEMPT_LIMIT", "RESEARCH_SEARCH_DISPATCH_LIMIT",
+            "RESEARCH_CLOUD_PRICE_UNKNOWN", "RESEARCH_PRICE_CEILING_MISSING", "RESEARCH_WORKER_PRICE_UNKNOWN",
+            "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_OVERFLOW", "RESEARCH_COMPLETION_BUDGET_UNFUNDED",
+            "RESEARCH_COMPLETION_DEADLINE_UNFUNDED", "RESEARCH_COMPLETION_CONTEXT_UNFUNDED"
+        )
+        private val researchAcquisitionCounts = setOf(
+            "research_searches", "research_attempts", "research_discovered_sources",
+            "research_readable_sources", "research_cited_sources"
+        )
+        private val researchAcquisitionFields = researchAcquisitionCounts + "research_output_origin"
+        private val researchEvidenceFields = researchAcquisitionFields + setOf("research_delivery_criterion", "research_unread_sources", "research_read_sources", "research_blocked_sources", "research_blocker_receipt_hash")
         private val recoveryReportFields = researchEvidenceFields + setOf("catalog_rejected_call_hashes", "catalog_revision_hash", "catalog_rejection_count", "catalog_selector_count", "failure_boundary", "stream_answer_state", "anr_trace_state", "anr_frame_count")
         internal val requiredSchemaDetailFields = setOf("required_schema_count", "required_catalog_schema_tokens", "required_recovery_schema_tokens", "required_github_operation_tokens")
         private val incidentDetailsByArea = mapOf(
@@ -557,7 +580,7 @@ internal data class IssueReportDiagnostics(
             "voice_response_to_first_audio_ms",
             "voice_warmup_ms"
         )
-        private val counts = replayBudgetCounts + capacityEvidenceCounts + githubSchemaBudgetFields + requiredSchemaDetailFields + setOf(
+        private val counts = researchAcquisitionCounts + replayBudgetCounts + capacityEvidenceCounts + githubSchemaBudgetFields + requiredSchemaDetailFields + setOf(
             "provider_quota_occurrences",
             "precheck_rejection_count", "research_unread_sources", "research_read_sources", "research_blocked_sources", "catalog_rejection_count", "catalog_selector_count",
             "search_query_length", "acceptance_verified_claim_count", "acceptance_unmeasured_claim_count",
@@ -585,7 +608,8 @@ internal data class IssueReportDiagnostics(
             "anr_trace_state" to setOf("UNAVAILABLE", "NO_MATCHING_FRAMES", "MAIN_THREAD_CAPTURED"),
             "failure_boundary" to setOf("AFTER_VISIBLE_OUTPUT", "BEFORE_VISIBLE_OUTPUT"),
             "stream_answer_state" to setOf("NO_TEXT_EMITTED", "PARTIAL_TEXT_EMITTED", "FINAL_TEXT_EMITTED"),
-            "research_delivery_criterion" to researchCriteria,
+            "research_delivery_criterion" to researchCriteria + researchDeliveryBlockers,
+            "research_output_origin" to setOf("APPLICATION_REPORT", "RETAINED_CONTENT", "MODEL_TEXT", "UNKNOWN"),
             "native_trace_reason" to setOf("no_trace_stream", "empty_trace", "trace_read_failed", "trace_access_failed", "unrecognized_binary_tombstone", "no_recognized_tombstone_fields", "text_prefix_limit", "signal_and_library_frames", "malformed_protobuf", "trace_process_mismatch", "trace_limit_before_evidence", "no_recognized_protobuf_fields", "protobuf_prefix_limit", "protobuf_crashed_thread"),
             "native_signal" to setOf("SIGABRT", "SIGSEGV", "SIGBUS", "SIGFPE", "SIGILL", "SIGTRAP", "SIGSYS", "SIGKILL", "SIGQUIT", "SIGTERM", "SIGPIPE", "SIGSTKFLT", "SIGXCPU", "SIGXFSZ"),
             "reasoning_probe_enable_thinking" to dev.chungjungsoo.gptmobile.data.context.reasoningProbeNegatives,
@@ -882,6 +906,17 @@ internal data class IssueReportDiagnostics(
                 val key = removable.maxBy { it.key.length + it.value.toString().length }.key
                 val criterionSize = (values[key] as? JsonArray)?.size ?: 0
                 if (version == 3 && key in criterionFields && criterionSize > 1) {
+                    // Prefer actionable blocker rows to an optional second hash per row.
+                    // Keep stable criterion IDs and the original aligned order.
+                    val blockers = values["unmet_criterion_blockers"] as? JsonArray
+                    if (area == "ACCEPTANCE" && blockers != null && blockers.distinct().size > 1 &&
+                        "unmet_criterion_id_hashes" in values && "unmet_criterion_reason_hashes" in values
+                    ) {
+                        values.remove("unmet_criterion_reason_hashes")
+                        omitted.add("unmet_criterion_reason_hashes")
+                        result = snapshot()
+                        continue
+                    }
                     // Keep a useful aligned sample when the capsule consumes space;
                     // never discard every criterion merely to add causal metadata.
                     criterionFields.forEach { field -> (values[field] as? JsonArray)?.let { values[field] = JsonArray(it.dropLast(1)) } }

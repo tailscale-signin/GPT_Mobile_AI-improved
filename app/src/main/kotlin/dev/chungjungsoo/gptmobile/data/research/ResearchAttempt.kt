@@ -111,6 +111,11 @@ data class ResearchExecutionRecord(
             ResearchAttemptState.BLOCKED_CONFIGURATION -> ResearchNextAction.REVIEW_CONFIGURATION
             ResearchAttemptState.FAILED_NO_EVIDENCE -> ResearchNextAction.RETRY_ACQUISITION
             ResearchAttemptState.FAILED_DELIVERY -> ResearchNextAction.RETRY_DELIVERY
+            ResearchAttemptState.PARTIAL -> if (readableSources > 0 && reason == "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE") {
+                ResearchNextAction.RETRY_DELIVERY
+            } else {
+                ResearchNextAction.NONE
+            }
             ResearchAttemptState.INTERRUPTED -> if (attempt.dispatchedRunIds.isEmpty() && !dispatched) ResearchNextAction.EXPLICIT_RESUME else ResearchNextAction.RECONCILE_REQUESTS
             else -> ResearchNextAction.NONE
         }

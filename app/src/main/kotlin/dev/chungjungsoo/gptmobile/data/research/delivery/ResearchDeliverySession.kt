@@ -43,7 +43,18 @@ internal class ResearchDeliverySession(
             put("failed_stage", stage)
             put("failure_origin", "APPLICATION")
             put("research_delivery_criterion", criterion)
+            put("research_output_origin", if (criterion == "SAVED_PARTIAL_REPORT") "RETAINED_CONTENT" else "APPLICATION_REPORT")
             packet?.let {
+                if (it.snapshot.phase != "No acquisition evidence retained") {
+                    put("research_searches", it.snapshot.searches)
+                    put("research_attempts", it.snapshot.attempts)
+                    put("research_discovered_sources", it.snapshot.sources.size)
+                    put("research_readable_sources", it.snapshot.sources.count { source -> source.readable })
+                }
+                if (publishedDraft.isNotBlank() && stage == "verification") {
+                    val cited = ResearchReportReferences.cited(ResearchReportReferences.body(publishedDraft, it), it)
+                    put("research_cited_sources", it.studies.count { source -> source.id in cited })
+                }
                 put("research_unread_sources", it.unread.size)
                 put("research_read_sources", it.studies.size)
                 val blocked = it.unread.filter { source -> source.status in setOf("Blocked", "Failed") }

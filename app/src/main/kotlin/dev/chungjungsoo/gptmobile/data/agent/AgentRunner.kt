@@ -350,7 +350,7 @@ class AgentRunner(
             (recovery?.completedExchanges.orEmpty() + listOfNotNull(recovery?.pendingCompletedExchange)).any { exchange ->
                 val results = exchange.results.associateBy { it.callId }
                 exchange.calls.any { call ->
-                    results[call.callId]?.let { ToolReconciliationEvidence.requiresRestoredReconciliation(it, replayableRead(call, tools[call.name])) } == true
+                    results[call.callId]?.let { ToolReconciliationEvidence.requiresRestoredReconciliation(it, replayableRead(call, tools[call.name]), call.name) } == true
                 }
             }
 
@@ -468,6 +468,7 @@ class AgentRunner(
         runWindowMillis: Long = Long.MAX_VALUE
     ) {
         val started = kotlin.time.TimeSource.Monotonic.markNow()
+        var previousRoundMillis = 0L
         if (verificationOnlyRequested) {
             verifyRetainedResults(session, toolByName, recovery, exchanges)
             return
@@ -514,7 +515,7 @@ class AgentRunner(
                         restoredCalls.isEmpty() &&
                         !retainedUnknownOutcome &&
                         unknownOutcomes.isEmpty() &&
-                        GitHubIntegrationFinalization.inAnswerWindow(runWindowMillis, started.elapsedNow().inWholeMilliseconds, limits.runTimeoutMillis) &&
+                        GitHubIntegrationFinalization.inAnswerWindow(runWindowMillis, started.elapsedNow().inWholeMilliseconds, limits.runTimeoutMillis, previousRoundMillis) &&
                         savedResultRecovery.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).isEmpty()
                     ) {
                         finalResponseRequested = true
@@ -530,7 +531,9 @@ class AgentRunner(
                     }
                     session.observeLoopRound(rounds)
                     if (intelligenceRequest == null) prepareToolSelection?.invoke()
+                    val beforeRound = if (limits.githubTask) started.elapsedNow().inWholeMilliseconds else 0L
                     if (!executeLoopRound(session, toolByName, exchanges, state, ciInvestigation, executionToolCallLimit, dynamicTools, selectDefinitions, initialSchemaTokens, completedOperations)) return
+                    if (limits.githubTask) previousRoundMillis = started.elapsedNow().inWholeMilliseconds - beforeRound
                 }
             }
         } finally {
@@ -2180,7 +2183,7 @@ class AgentRunner(
                 retained.forEach { exchange ->
                     val results = exchange.results.associateBy { it.callId }
                     for (call in exchange.calls) {
-                        if (ToolReconciliationEvidence.requiresRestoredReconciliation(results.getValue(call.callId), replayableRead(call, toolByName[call.name]))) {
+                        if (ToolReconciliationEvidence.requiresRestoredReconciliation(results.getValue(call.callId), replayableRead(call, toolByName[call.name]), call.name)) {
                             unknownOutcomes.putIfAbsent(call.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(call.arguments), ToolReconciliationEvidence.observation(call, results.getValue(call.callId)))
                         }
                     }
@@ -2206,7 +2209,7 @@ class AgentRunner(
                     }
                     // Replayed receipts remain visible as shared results, without a fresh dispatch.
                     emit(AgentRunEvent.ToolFinished(call, restored))
-                    if (ToolReconciliationEvidence.requiresRestoredReconciliation(result, replayableRead(call, toolByName[call.name]))) {
+                    if (ToolReconciliationEvidence.requiresRestoredReconciliation(result, replayableRead(call, toolByName[call.name]), call.name)) {
                         unknownOutcomes.putIfAbsent(call.name + ":" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(call.arguments), ToolReconciliationEvidence.observation(call, results.getValue(call.callId)))
                     }
                     if (restored !== result) {

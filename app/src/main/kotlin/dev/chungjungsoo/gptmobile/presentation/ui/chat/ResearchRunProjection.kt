@@ -41,6 +41,11 @@ internal fun ResearchAcceptedRoute.routeName(profiles: Map<String, String>): Str
     RetrievalProfileMode.SAVED_PROFILE -> profiles[profileUid] ?: "Saved profile unavailable"
 }
 
+internal fun ResearchExecutionRecord.deliveryGuidance(): String? {
+    if (attempt.state !in setOf(ResearchAttemptState.PARTIAL, ResearchAttemptState.FAILED_NO_EVIDENCE, ResearchAttemptState.FAILED_DELIVERY)) return null
+    return dev.chungjungsoo.gptmobile.data.research.delivery.ResearchStatusReport.recoveryMessage(attempt.blockedReason)
+}
+
 internal fun ResearchExecutionRecord.runNotice(paused: Boolean, now: Long): String? = when {
     attempt.nextAction == ResearchNextAction.RECONCILE_REQUESTS ->
         "The provider may have accepted a request. Review it before authorizing another attempt."
@@ -49,6 +54,7 @@ internal fun ResearchExecutionRecord.runNotice(paused: Boolean, now: Long): Stri
     } else {
         "The time limit has passed. Review a new draft to authorize more work."
     }
+    deliveryGuidance() != null -> deliveryGuidance()
     attempt.state == ResearchAttemptState.FAILED_DELIVERY ->
         "Writing stopped. Retained evidence is available for another writing attempt."
     attempt.state == ResearchAttemptState.FAILED_NO_EVIDENCE ->

@@ -179,10 +179,12 @@ import dev.chungjungsoo.gptmobile.presentation.common.GatewayQueueUi
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.MeshSession
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchTheme
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubAwareChatScaffold
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.rememberStandaloneGitHubHeader
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioLaunch
+import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioSession
 import dev.chungjungsoo.gptmobile.studio.privateStudio
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
@@ -202,7 +204,7 @@ internal val LocalGitHubFadeProfile = androidx.compose.runtime.staticComposition
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
-    chatViewModel: ChatViewModel = hiltViewModel(),
+    chatViewModel: ChatViewModel? = null,
     onBackAction: () -> Unit,
     onNavigateToLocalModels: () -> Unit = {},
     onReviewEvidenceAccess: () -> Unit = {},
@@ -222,39 +224,46 @@ fun ChatScreen(
     onNewResearch: (() -> Unit)? = null,
     onOpenBatch: (() -> Unit)? = null
 ) {
-    val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
-    val chartDraft: (String) -> Unit = chatViewModel.question::appendChartQuestion
+    val owner = chatViewModelOwner() ?: return
+    val model = chatViewModel ?: hiltViewModel<ChatViewModel>(owner)
+    // Resolve both sessions here. The transcript can recompose separately during a pop.
+    val studio = hiltViewModel<StudioSession>(owner, key = "studio-chat-" + System.identityHashCode(model))
+    val mesh = hiltViewModel<MeshSession>(owner, key = "mesh-chat-" + System.identityHashCode(model))
+    val mediaPreview = rememberChatMediaPreview(model.chatRoom, model::addSelectedFile, model::notifyAttachmentCopyFailed)
+    val chartDraft: (String) -> Unit = model.question::appendChartQuestion
     // An unknown setting counts as private until the conversation has loaded.
-    val ephemeralCharts by remember(chatViewModel) {
-        chatViewModel.chatRoom.map { it.ephemeralCharts() }.distinctUntilChanged()
+    val ephemeralCharts by remember(model) {
+        model.chatRoom.map { it.ephemeralCharts() }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = true)
-    val privateChat by remember(chatViewModel) {
-        chatViewModel.chatRoom.map { it.privacyModeLocked || it.privacyModeEnabled }.distinctUntilChanged()
+    val privateChat by remember(model) {
+        model.chatRoom.map { it.privacyModeLocked || it.privacyModeEnabled }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = true)
-    val sourcePins = rememberSourcePins(chatViewModel)
+    val sourcePins = rememberSourcePins(model)
     CompositionLocalProvider(
         LocalSourcePins provides sourcePins,
-        LocalWebRefinement provides chatViewModel::refineWebSources,
+        LocalWebRefinement provides model::refineWebSources,
         LocalUniversalProgressInHeader provides false,
         LocalPrivateChat provides privateChat,
         LocalEphemeralCharts provides ephemeralCharts,
         LocalChatMediaPreview provides mediaPreview,
-        LocalChatPhotoActions provides remember(chatViewModel, onNavigateToLocalModels) {
+        LocalChatPhotoActions provides remember(model, onNavigateToLocalModels) {
             ChatPhotoActions(
-                destination = chatViewModel.photoDestination,
-                reuse = chatViewModel::reuseChatPhoto,
-                analyze = chatViewModel::analyzeChatPhoto,
-                insert = chatViewModel::insertChatPhotoText,
+                destination = model.photoDestination,
+                reuse = model::reuseChatPhoto,
+                analyze = model::analyzeChatPhoto,
+                insert = model::insertChatPhotoText,
                 setup = onNavigateToLocalModels
             )
         },
-        LocalConversationSearchTarget provides chatViewModel.searchTarget,
+        LocalConversationSearchTarget provides model.searchTarget,
         LocalChartQuestion provides chartDraft
     ) {
-        PreviewTimelineHost(chatViewModel) {
+        PreviewTimelineHost(model) {
             ConversationViewport { viewportWidth, viewportHeight ->
                 ChatScreenContent(
-                    chatViewModel = chatViewModel,
+                    chatViewModel = model,
+                    studio = studio,
+                    mesh = mesh,
                     onBackAction = onBackAction,
                     onNavigateToLocalModels = onNavigateToLocalModels,
                     onReviewEvidenceAccess = onReviewEvidenceAccess,
@@ -290,7 +299,9 @@ private fun hasCompletedGitHubAnswer(replies: List<MessageV2>, runs: Map<String,
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatScreenContent(
-    chatViewModel: ChatViewModel = hiltViewModel(),
+    chatViewModel: ChatViewModel,
+    studio: StudioSession,
+    mesh: MeshSession,
     onBackAction: () -> Unit,
     onNavigateToLocalModels: () -> Unit = {},
     onReviewEvidenceAccess: () -> Unit = {},
@@ -875,7 +886,7 @@ private fun ChatScreenContent(
         ""
     }
     val studios = chatStudios(
-        chatViewModel, chatRoom, chatToolConfig, selectedAttachments,
+        chatViewModel, studio, mesh, chatRoom, chatToolConfig, selectedAttachments,
         imageTurn = groupedMessages.userMessages.lastOrNull()?.id ?: 0,
         privateImages = privateImages,
         isLoaded = isLoaded,
@@ -919,7 +930,6 @@ private fun ChatScreenContent(
             }
         }
     }
-    val studio = studios.studio
     val chatImages = studios.chatImages
     val studioItems = remember(chatImages, studios.chatMeshes) { studioTimeline(chatImages, studios.chatMeshes) }
     val studioTurns = remember(studioItems) { studioItems.groupBy { it.afterTurn } }

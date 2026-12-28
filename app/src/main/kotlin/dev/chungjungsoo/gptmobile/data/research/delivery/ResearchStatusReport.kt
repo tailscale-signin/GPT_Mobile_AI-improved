@@ -2,9 +2,8 @@ package dev.chungjungsoo.gptmobile.data.research.delivery
 
 /** A zero-inference terminal answer. Unread leads never become findings. */
 internal object ResearchStatusReport {
-    fun render(packet: ResearchDeliveryPacket?, reason: String): String {
-        if (packet?.studies?.isNotEmpty() == true) return ResearchReportRepair.evidenceFallback("", packet, listOf(reason))
-        val explanation = when (reason) {
+    fun recoveryMessage(reason: String?): String? =
+        when (reason) {
             "RESEARCH_FINISH_REQUESTED" -> "Collection ended at your request."
             "RESEARCH_DEADLINE_REACHED", "RESEARCH_COMPLETION_RESERVE_REACHED" -> "The accepted research time limit was reached."
             "RESEARCH_INTELLIGENCE_DISABLED", "RESEARCH_POLICY_DISABLED" -> "Research intelligence is disabled for this accepted task."
@@ -25,7 +24,18 @@ internal object ResearchStatusReport {
             "RESEARCH_PAGE_ATTEMPT_LIMIT" -> "The accepted page request limit was reached."
             "RESEARCH_CLOUD_PRICE_UNKNOWN", "RESEARCH_PRICE_CEILING_MISSING" ->
                 "The app could not verify a price within the research budget. Refresh the model prices or set a current price for this profile."
-            else -> "Research could not produce a verified answer from the evidence retained for this task."
+            "RESEARCH_SEARCH_DISPATCH_LIMIT" -> "The search request limit was reached. Review the saved sources before starting a new run."
+            "RESEARCH_CLOCK_RECONCILIATION_REQUIRED" -> "Check the device clock and reopen this task before resuming."
+            "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" -> "The cited passage did not support a number in the draft. The unsupported finding was withheld. Review the sources or retry writing."
+            "RESEARCH_COMPLETION_BLOCKED" -> "Check the processing and writing profiles and the task limits before retrying."
+            else -> null
+        }
+
+    fun render(packet: ResearchDeliveryPacket?, reason: String): String {
+        val explanation = recoveryMessage(reason) ?: "Research could not produce a verified answer from the evidence retained for this task."
+        if (packet?.studies?.isNotEmpty() == true) {
+            val evidence = ResearchReportRepair.evidenceFallback("", packet, listOf(reason))
+            return if (recoveryMessage(reason) == null) evidence else "$explanation\n\n$evidence"
         }
         if (packet == null || packet.unread.isEmpty() && packet.snapshot.sources.isEmpty()) {
             val progress = if (packet != null && packet.snapshot.phase != "No acquisition evidence retained" && packet.snapshot.searches == 0 && packet.snapshot.attempts == 0) {

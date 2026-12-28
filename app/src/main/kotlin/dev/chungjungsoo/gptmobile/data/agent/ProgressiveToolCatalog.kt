@@ -1065,8 +1065,12 @@ class ProgressiveToolCatalog(
         // "Inspect" or "describe" beside one tool names this lookup, not an operation of that tool.
         // An action that the tool declares keeps its meaning, and any other unknown action is still refused.
         val described = (normalized["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (githubMode && described in lookupVerbs && names != null && names.size > 1) {
-            val lookup = GitHubRoundPolicy.localInspection(JsonObject(normalized), lookupVerbs) { name, verb ->
+        if (githubMode && described in lookupVerbs) {
+            // Some providers serialize a whole selector list as one JSON string.
+            // Recheck visibility and action ownership for every decoded name.
+            val selectors = names ?: ToolArgumentValidator.encodedDiscoveryNames(normalized["names"])
+            val inspection = if (selectors == null) JsonObject(normalized) else JsonObject(normalized + ("names" to selectors))
+            val lookup = GitHubRoundPolicy.localInspection(inspection, lookupVerbs) { name, verb ->
                 val candidate = candidates[name]
                 candidate?.modelVisible == true &&
                     name in liveVisibleNames &&

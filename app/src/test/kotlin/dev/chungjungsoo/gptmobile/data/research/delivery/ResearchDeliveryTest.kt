@@ -240,6 +240,13 @@ class ResearchDeliveryTest {
         assertTrue(ResearchDeliveryValidator.validate("999 patients improved. [S1]", packet()).issues.contains("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"))
     }
 
+    @Test fun numericalRepairIdentifiesOnlyUnsupportedMeasurementsAndTheirReadableCitation() {
+        val result = ResearchDeliveryValidator.validate("The trial enrolled 987654 patients. [S1]", packet())
+        assertFalse(result.accepted)
+        assertTrue("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in result.issues)
+        assertTrue(result.repairHints.any { "987654" in it && "[S1]" in it && "[S2]" !in it })
+    }
+
     @Test fun hashPrefixedClaimsAreNotMistakenForMarkdownHeadings() {
         for (prefix in listOf("#1", "#######")) {
             val result = ResearchDeliveryValidator.validate("$prefix Patients improved after surgery.", packet())

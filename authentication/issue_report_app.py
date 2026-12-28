@@ -46,6 +46,10 @@ def create_app(public_url, reporter, rate_key):
     async def ready(capabilities: str = ""):
         # A dedicated bounded capability view avoids growing the existing 4 KiB
         # extended contract. Older clients keep exactly their existing response.
+        if capabilities == "research-delivery":
+            return {"service": "gpt-mobile-issue-reporter", "version": 2,
+                    "reportContextVersions": [1, 2, 3, 4, 5, 6, 7],
+                    "reportDiagnosticFeatures": ["RESEARCH_DELIVERY_EVIDENCE_V1"]}
         if capabilities == "web-search-policy":
             return {"service": "gpt-mobile-issue-reporter", "version": 2,
                     "reportContextVersions": [1, 2, 3, 4, 5, 6, 7],

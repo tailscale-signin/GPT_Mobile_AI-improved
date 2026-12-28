@@ -77,6 +77,9 @@ class ResearchDeliveryPublicationTest {
             val criterion = if (packet == null) "NO_ACQUISITION_PACKET" else "NO_READABLE_SOURCES"
             assertEquals(kotlinx.serialization.json.JsonPrimitive(criterion), failed.failureDetails?.get("research_delivery_criterion"))
             assertEquals(kotlinx.serialization.json.JsonPrimitive("retrieval"), failed.failureDetails?.get("failed_stage"))
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("APPLICATION_REPORT"), failed.failureDetails?.get("research_output_origin"))
+            assertEquals(packet?.let { kotlinx.serialization.json.JsonPrimitive(2) }, failed.failureDetails?.get("research_searches"))
+            assertEquals(packet?.let { kotlinx.serialization.json.JsonPrimitive(2) }, failed.failureDetails?.get("research_attempts"))
             assertFalse(events.any { it is ProviderEvent.Completed })
         }
         assertEquals(0, writer.streams)
@@ -142,6 +145,16 @@ class ResearchDeliveryPublicationTest {
         assertFalse(events.any { it is ProviderEvent.Completed })
     }
 
+    @Test fun newAuthorizedAttemptMustNotReplayItsPreviousPartialAsTheResult() {
+        val partial = receipt("Partial", evidence())
+        assertTrue(partial.canRestoreForAttempt(4L, 4L))
+        assertFalse(partial.canRestoreForAttempt(4L, 5L))
+        assertFalse(partial.canRestoreForAttempt(4L, null))
+        val accepted = partial.copy(reportValidity = ResearchReportValidity.ACCEPTED)
+        assertTrue(accepted.canRestoreForAttempt(4L, 5L))
+        assertFalse(accepted.canRestoreForAttempt(5L, 4L))
+    }
+
     @Test fun exactSavedReportRestoresWithoutWriterAndWrongCorpusOrIdentitiesNeverRestore() = runBlocking {
         val packet = evidence()
         val text = ResearchStatusReport.render(packet, "RESEARCH_FINISH_REQUESTED")
@@ -155,6 +168,10 @@ class ResearchDeliveryPublicationTest {
         assertEquals(text, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
         assertEquals(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT, events.filterIsInstance<ProviderEvent.TextDelta>().single().lineage.origin)
         assertEquals(0, writer.streams)
+        val diagnostics = events.filterIsInstance<ProviderEvent.Failed>().single().failureDetails
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("RETAINED_CONTENT"), diagnostics?.get("research_output_origin"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1), diagnostics?.get("research_discovered_sources"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1), diagnostics?.get("research_readable_sources"))
         assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.message.contains("without repeating model work") })
 
         val forgedText = "Untrusted saved report from a different task."

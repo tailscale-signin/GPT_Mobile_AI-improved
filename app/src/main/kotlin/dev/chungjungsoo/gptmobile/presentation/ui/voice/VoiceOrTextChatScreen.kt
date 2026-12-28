@@ -11,6 +11,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.chatViewModelOwner
 
 /** Reopening a voice-origin conversation retains its voice presentation without changing routing. */
 @Composable
@@ -28,12 +29,13 @@ internal fun VoiceOrTextChatScreen(
     onNewResearch: (() -> Unit)? = null,
     onOpenBatch: (() -> Unit)? = null
 ) {
+    val owner = chatViewModelOwner() ?: return
     // A newly created text destination has no previous voice identity. Keep the decision
     // stable when autosave assigns its first room ID, so typing never remounts the composer.
     val voiceEntry = if (chatViewModel.freshStartupDestination) {
         null
     } else {
-        val presentation: VoiceRoomPresentationViewModel = hiltViewModel()
+        val presentation: VoiceRoomPresentationViewModel = hiltViewModel(owner)
         val rooms by presentation.rooms.collectAsStateWithLifecycle()
         val room by chatViewModel.chatRoom.collectAsStateWithLifecycle()
         val roomError by chatViewModel.roomLoadError.collectAsStateWithLifecycle()

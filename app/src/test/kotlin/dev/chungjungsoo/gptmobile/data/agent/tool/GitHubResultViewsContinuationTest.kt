@@ -121,6 +121,31 @@ class GitHubResultViewsContinuationTest {
         }
     }
 
+    @Test fun issuePageUsesAnIssuedSmallerWindowAtTheSameOffsetAndResumesAfterRestart() {
+        val views = GitHubResultViews()
+        val name = "github_issue"
+        val large = AgentToolResult("report", ToolResultContent.Json(JsonPrimitive("issue report 🎯 ".repeat(2_000))), false)
+        val first = views.present("scope", name, name, large)
+        val wide = cursor(data(first).getValue("continuation_call").jsonObject)
+        val options = data(first).getValue("continuation_options") as JsonArray
+        val narrow = options.map { cursor(it.jsonObject) }.single { it.endsWith(":1536") }
+        assertEquals(wide.substringBeforeLast(':'), narrow.substringBeforeLast(':'))
+        val result = views.read("scope", name, name, wide, "reduced", queryAllowance = 1800)
+        assertUseful(result, 1536)
+        assertEquals(data(first)["fragment_end"], data(result)["fragment_offset"])
+        assertEquals(data(views.read("scope", name, name, narrow, "explicit")), data(result))
+        val next = cursor(data(result).getValue("continuation_call").jsonObject)
+        val snapshot = requireNotNull(views.checkpoint("scope", result)).second
+        val restored = GitHubResultViews()
+        assertTrue(restored.restore("scope", name, name, next, snapshot))
+        val resumed = restored.read("scope", name, name, next, "resumed")
+        assertUseful(resumed, 1536)
+        assertEquals(data(result)["fragment_end"], data(resumed)["fragment_offset"])
+        assertTrue(restored.read("other", name, name, wide, "foreign", queryAllowance = 1800).isError)
+        val altered = wide.substringBeforeLast(':') + ":1800"
+        assertTrue(restored.read("scope", name, name, altered, "altered", queryAllowance = 1800).isError)
+    }
+
     @Test fun unreadIssuePagesSurviveShortResultsButKeepExpiryAndScope() {
         var now = 1L
         val views = GitHubResultViews(now = { now }, pageBytes = 2048)

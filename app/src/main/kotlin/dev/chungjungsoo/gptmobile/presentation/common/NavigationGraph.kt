@@ -500,6 +500,7 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
             }
         )
     ) {
+        val owner = dev.chungjungsoo.gptmobile.presentation.ui.chat.chatViewModelOwner(it) ?: return@composable
         val routing by router.state.collectAsStateWithLifecycle()
         val chatId = it.arguments?.getInt("chatRoomId") ?: 0
         val githubDestination = routing?.githubDestination(chatId)
@@ -543,7 +544,7 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
                 }
             }
         } else {
-            val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel()
+            val conversation: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = hiltViewModel(owner)
             val activeChat by conversation.chatRoom.collectAsStateWithLifecycle()
             dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchDraftReceiver(it, conversation, activeChat.id)
             val startupReport by it.savedStateHandle.getStateFlow("researchDraftId", "").collectAsStateWithLifecycle()

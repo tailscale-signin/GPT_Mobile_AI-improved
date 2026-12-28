@@ -3,14 +3,19 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LinkConversation
@@ -106,10 +111,24 @@ internal fun StudioReply(entry: StudioItem, studios: ChatStudios, privateMode: B
     }
 }
 
+/**
+ * Navigation can retire an entry before its last composition runs. Observe even below STARTED
+ * so an initializing entry can mount and a popped one can leave. Check the live state too,
+ * since a pop can precede delivery of the collected state. Never fall back to the activity.
+ */
+@Composable
+internal fun chatViewModelOwner(owner: ViewModelStoreOwner? = LocalViewModelStoreOwner.current): ViewModelStoreOwner? {
+    val lifecycle = (owner as? LifecycleOwner)?.lifecycle ?: return owner
+    val observed by key(lifecycle) { lifecycle.currentStateFlow.collectAsState() }
+    return owner.takeIf { observed.isAtLeast(Lifecycle.State.CREATED) && lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED) }
+}
+
 /** Both studios follow the same Hilt owner, room identity and privacy boundary as the transcript. */
 @Composable
 internal fun chatStudios(
     chatViewModel: ChatViewModel,
+    studio: StudioSession,
+    mesh: MeshSession,
     chatRoom: ChatRoomV2,
     chatToolConfig: ChatMcpToolConfig,
     selectedAttachments: List<ChatAttachmentDraft>,
@@ -135,7 +154,6 @@ internal fun chatStudios(
     val imageSelection = rememberStudioSelection(chatRoom.id, chatRoom.createdAt, privateImages)
     val defaults = StudioPreferences.observe()
     val turn = StudioTurn(surface, chatToolConfig.intelligenceEffort, defaults)
-    val studio = hiltViewModel<StudioSession>(key = "studio-chat-" + System.identityHashCode(chatViewModel))
     LaunchedEffect(studio, privateImages, isLoaded) {
         if (isLoaded) studio.bind(privateImages)
     }
@@ -143,7 +161,6 @@ internal fun chatStudios(
     val chatImages = remember(studioJobs, chatRoom.id, chatRoom.createdAt, privateImages) {
         studioJobs.filter { it.roomId == chatRoom.id && it.roomId > 0 && it.roomCreated == chatRoom.createdAt }
     }
-    val mesh = hiltViewModel<MeshSession>(key = "mesh-chat-" + System.identityHashCode(chatViewModel))
     LaunchedEffect(mesh, privateImages, isLoaded) { if (isLoaded) mesh.bind(privateImages) }
     LaunchedEffect(mesh, chatRoom.id, chatRoom.createdAt) { mesh.bindLinkRoom(chatRoom.id, chatRoom.createdAt) }
     androidx.compose.runtime.SideEffect { mesh.afterTurn = imageTurn }

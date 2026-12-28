@@ -52,6 +52,19 @@ class ToolCatalogSelectorRecoveryTest {
         }
         val expected = JsonObject(request - "action" + ("catalog_only" to JsonPrimitive(true)))
         assertEquals(expected, catalog.canonicalArguments(request))
+        val encoded = JsonObject(request + ("names" to JsonPrimitive(request.getValue("names").toString())))
+        assertEquals(expected, catalog.canonicalArguments(encoded))
+        val encodedResult = catalog.execute("describe-encoded", encoded)
+        assertFalse(encodedResult.isError)
+        assertFalse(encodedResult.dispatched)
+        for (invalid in listOf(
+            JsonObject(encoded + ("catalog_only" to JsonPrimitive(false))),
+            JsonObject(encoded + ("names" to JsonPrimitive("""["github_pr__selected","github_issue__revoked"]"""))),
+            JsonObject(encoded + ("names" to JsonPrimitive("""["github_pr__selected","github_pr__selected"]"""))),
+            JsonObject(encoded + ("action" to JsonPrimitive("create")))
+        )) {
+            assertEquals(invalid, catalog.canonicalArguments(invalid))
+        }
         val result = catalog.execute("describe", request)
         assertFalse(result.isError)
         assertFalse(result.dispatched)

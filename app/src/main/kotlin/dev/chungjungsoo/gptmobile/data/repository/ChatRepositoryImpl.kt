@@ -9945,7 +9945,8 @@ class ChatRepositoryImpl @Inject constructor(
                         throw cancelled
                     } catch (failure: dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected) {
                         if (runtime.control in setOf(dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.STOPPED, dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.REVOKED)) throw failure
-                        return failure.message ?: "RESEARCH_COMPLETION_BLOCKED"
+                        return failure.message?.takeIf { it in dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics.researchDeliveryBlockers }
+                            ?: "RESEARCH_COMPLETION_BLOCKED"
                     }
                     val target = policy.writer.currentProfile(settingRepository.fetchPlatformV2s()) ?: return "RESEARCH_WRITER_UNAVAILABLE"
                     if (policy.writer.localOnlyRequired && researchRuntimeFactory?.verifyGateway(target) != true) return "RESEARCH_WRITER_UNAVAILABLE"
@@ -10117,7 +10118,12 @@ class ChatRepositoryImpl @Inject constructor(
                                 }
                             },
                             restorePublication = { digest ->
-                                publicationForDelivery?.takeIf { !researchContributor && it.receipt.packetDigest == digest && it.receipt.matchesRevision(it.text) }?.let { it.text to it.receipt }
+                                publicationForDelivery?.takeIf {
+                                    !researchContributor &&
+                                        it.receipt.canRestoreForAttempt(it.attemptGeneration, researchAttemptForDelivery?.generation) &&
+                                        it.receipt.packetDigest == digest &&
+                                        it.receipt.matchesRevision(it.text)
+                                }?.let { it.text to it.receipt }
                             },
                             loadSections = { digest ->
                                 dispatchAuthority.validate()
@@ -11398,10 +11404,15 @@ class ChatRepositoryImpl @Inject constructor(
                     }
 
                     is ProviderEvent.TextDelta -> {
-                        answerDelivery.providerText(providerEvent.text)
-                        if (!gatewayTelemetrySeen && !providerTextSeen) {
-                            providerTextSeen = true
-                            emit(ApiState.GatewayProgressChanged(providerProgress("response_started", "generating", "Writing the response…")))
+                        val origin = providerEvent.lineage.origin
+                        if (origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT ||
+                            origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.UNKNOWN
+                        ) {
+                            answerDelivery.providerText(providerEvent.text)
+                            if (!providerTextSeen && providerEvent.text.isNotBlank()) {
+                                providerTextSeen = true
+                                if (!gatewayTelemetrySeen) emit(ApiState.GatewayProgressChanged(providerProgress("response_started", "generating", "Writing the response…")))
+                            }
                         }
                         if (!progressParser.hasPendingText) progressLineage.reset()
                         if (providerEvent.text.isNotEmpty()) progressLineage.append(providerEvent.lineage)

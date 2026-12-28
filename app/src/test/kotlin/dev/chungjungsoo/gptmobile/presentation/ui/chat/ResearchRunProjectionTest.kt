@@ -127,6 +127,19 @@ class ResearchRunProjectionTest {
         }
     }
 
+    @Test fun recoveryShowsTheTypedFailureWithoutEchoingUntrustedText() {
+        val accepted = ResearchExecutionRecord.accept(task)
+        val id = accepted.attempt.attemptId
+        val blocked = accepted.transition(id, 0, ResearchAttemptState.FAILED_NO_EVIDENCE, 12L, reason = "RESEARCH_WORKER_PRICE_UNKNOWN")
+        assertTrue(requireNotNull(blocked.runNotice(false, 13L)).contains("prices"))
+        val partial = accepted.transition(id, 0, ResearchAttemptState.PARTIAL, 12L, reason = "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE", checkpointId = "report", readableSources = 1)
+        assertEquals(dev.chungjungsoo.gptmobile.data.research.ResearchNextAction.RETRY_DELIVERY, partial.attempt.nextAction)
+        assertTrue(requireNotNull(partial.runNotice(false, 13L)).contains("cited passage"))
+        val unknown = accepted.transition(id, 0, ResearchAttemptState.FAILED_NO_EVIDENCE, 12L, reason = "private provider text")
+        assertNull(unknown.deliveryGuidance())
+        assertFalse(requireNotNull(unknown.runNotice(false, 13L)).contains("private provider text"))
+    }
+
     @Test fun receiptStatesControlTheStageAndRecoveryMessage() {
         val accepted = ResearchExecutionRecord.accept(task)
         val id = accepted.attempt.attemptId

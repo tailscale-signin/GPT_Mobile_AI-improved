@@ -1135,6 +1135,32 @@ class AndroidResearchWorkflowTest {
         else -> """{"verdict":"Supported"}"""
     }
 
+    @Test fun broaderRecoveryIsDistinctAndPreservesRestrictedQueries() {
+        val question = "What is the device request limit"
+        val broad = "device request limit"
+        assertEquals(listOf(broad), dev.chungjungsoo.gptmobile.data.research.broadenEmptyResearch(listOf(question)))
+        for (restricted in listOf("site:example.org device", "device -tablet", "device OR tablet", "\"exact phrase\" limits")) {
+            assertTrue(dev.chungjungsoo.gptmobile.data.research.broadenEmptyResearch(listOf("What is $restricted")).isEmpty())
+        }
+        assertTrue(dev.chungjungsoo.gptmobile.data.research.broadenEmptyResearch(listOf(question, "DEVICE  REQUEST LIMIT")).isEmpty())
+    }
+
+    @Test fun timedOutReadRemainsDeferredUntilAnExplicitResume() = runBlocking {
+        val journal = Journal()
+        var reads = 0
+        val timeout = reader { id, _ ->
+            reads++
+            AgentToolResult(id, ToolResultContent.Text("Read timed out"), true, errorCode = "NETWORK_TIMEOUT")
+        }
+        val task = "Research https://example.org/research/1"
+        val first = AndroidResearchWorkflow(config(1), listOf(search(), timeout), ::model, journal).run(task, "timeout")
+        assertEquals(1, reads)
+        assertEquals(0, first.pagesRead)
+        assertEquals("Deferred", journal.snapshot!!.sources.single().status)
+        val resumed = AndroidResearchWorkflow(config(1), listOf(search(), reader()), ::model, journal).run(task, "resume-timeout")
+        assertTrue(resumed.pagesRead > 0)
+    }
+
     @Test fun dnsFailuresRemainResumableInsteadOfExhaustingTheSource() = runBlocking {
         val journal = Journal()
         val offlineReader = reader { id, _ ->
@@ -1495,6 +1521,25 @@ class AndroidResearchWorkflowTest {
         val result = AndroidResearchWorkflow(settings, listOf(search(), native, remote), ::model, journal).run("Research", "transient")
         assertEquals(1, remoteReads)
         assertEquals(1, result.pagesRead)
+    }
+
+    @Test fun terminalReadReceiptPreventsRetryThroughAnotherReader() = runBlocking {
+        val journal = Journal()
+        var alternateReads = 0
+        val refused = reader { id, _ ->
+            AgentToolResult(
+                id, ToolResultContent.Text("Page unavailable"), true, errorCode = "SOURCE_UNAVAILABLE",
+                executionReceipt = buildJsonObject { put("request_replay_allowed", false) }
+            )
+        }
+        val alternate = reader { id, _ ->
+            alternateReads++
+            AgentToolResult(id, ToolResultContent.Text(passage), false)
+        }.copy(connectionUid = "remote", modelToolName = "remote_reader")
+        val settings = config().copy(deepResearch = config().deepResearch.copy(allowRemoteReaders = true))
+        AndroidResearchWorkflow(settings, listOf(search(), refused, alternate), ::model, journal).run("Research", "refused")
+        assertEquals(0, alternateReads)
+        assertEquals("Failed", journal.snapshot!!.sources.single().status)
     }
 
     @Test fun accessDeniedDoesNotEscalateToAnotherReader() = runBlocking {

@@ -1160,12 +1160,22 @@ class AgentRunCoordinator @Inject constructor(
                 status == AgentRunStatus.CANCELED -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED
                 status == AgentRunStatus.INTERRUPTED -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.INTERRUPTED
                 !contributorsExhausted && readable > 0 && status == AgentRunStatus.COMPLETED && reportAccepted && (policy == null || completion.complete) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.COMPLETED
-                !contributorsExhausted && checkpoint != null && message.content.isNotBlank() && (receipt != null || combined != null) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL
+                !contributorsExhausted && readable > 0 && checkpoint != null && message.content.isNotBlank() && (receipt?.evidenceAvailable == true || combined != null) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL
                 allBlocked -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.BLOCKED_CONFIGURATION
                 readable > 0 -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_DELIVERY
                 else -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_NO_EVIDENCE
             }
-            val settled = lifecycle.terminal(state, if (allBlocked) "ALL_SELECTED_PROFILES_INCOMPATIBLE" else reason, checkpoint, readable)
+            val deliveryReason = receipt?.takeIf { it.partial }?.issueCodes?.firstOrNull {
+                dev.chungjungsoo.gptmobile.data.research.delivery.ResearchStatusReport.recoveryMessage(it) != null
+            }
+            val terminalReason = when {
+                allBlocked -> "ALL_SELECTED_PROFILES_INCOMPATIBLE"
+                state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_NO_EVIDENCE ||
+                    state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_DELIVERY ||
+                    state == dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL -> deliveryReason ?: reason
+                else -> reason
+            }
+            val settled = lifecycle.terminal(state, terminalReason, checkpoint, readable)
             val background = AgentRunForegroundService.isResearchInBackground(lifecycle)
             if (settled != null && checkpoint != null && !contributorsExhausted) {
                 try {

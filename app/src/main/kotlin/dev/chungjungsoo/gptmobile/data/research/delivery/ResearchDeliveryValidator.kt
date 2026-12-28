@@ -108,7 +108,16 @@ internal object ResearchDeliveryValidator {
                 val allowed = numbers.findAll(support).map { it.value.replace(",", "") }.toSet()
                 val withoutLinks = measurements.replace(Regex("https?://[^\\s)]+|\\[S[0-9a-f]+\\]|10\\.\\d{4,9}/[^\\s]+"), "")
                 issues += ResearchNumericalGrounding.issues(withoutLinks, readable.map { it.passage }, readable.flatMap { source -> packet.claimsFor(source).filter { it.verdict == "Supported" && it.exactQuoteVerified }.flatMap { it.facts } }, packet.snapshot.numericalFactBindingRequired || packet.claims.any { it.numericalFactBindingRequired })
-                if (numbers.findAll(withoutLinks).any { it.value.replace(",", "") !in allowed }) issues += "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"
+                val unsupported = numbers.findAll(withoutLinks).filter { it.value.replace(",", "") !in allowed }
+                    .map { it.value.take(32) }.distinct().take(4).toList()
+                if (unsupported.isNotEmpty()) {
+                    issues += "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"
+                    if (repairHints.size < 12) {
+                        val labels = readable.take(4).joinToString(" ") { "[${it.id.take(64)}]" }
+                        repairHints += "Paragraph ${index + 1} contains values missing from $labels (${unsupported.joinToString()}). " +
+                            "Remove each unsupported measurement or replace that finding with an exact supported statement from its cited passage. Never guess a replacement value."
+                    }
+                }
             }
         }
         val urls = Regex("https?://[^\\s)<>]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }.toSet()

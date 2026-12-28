@@ -48,7 +48,8 @@ internal fun GitHubChatConversation(
         label = "GitHub header fade"
     )
     GitHubChatNavigation(chatId, profileUid, headerHeight, targetMessageId) { currentHeaderHeight ->
-        val model: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+        val owner = dev.chungjungsoo.gptmobile.presentation.ui.chat.chatViewModelOwner() ?: return@GitHubChatNavigation
+        val model: dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(owner)
         val room by model.chatRoom.collectAsStateWithLifecycle()
         val grouped by model.groupedMessages.collectAsStateWithLifecycle()
         val savedRuns by model.agentRunsById.collectAsStateWithLifecycle()

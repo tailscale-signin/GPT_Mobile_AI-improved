@@ -90,12 +90,22 @@ class ResearchStartupReconciler @Inject constructor(
             else -> ResearchAttemptState.FAILED_NO_EVIDENCE
         }
         val reasons = related.mapNotNull { it.terminalError }.distinct().joinToString(" | ").take(400)
+        // Only a receipt for the exact surviving answer may supply its recovery action.
+        val deliveryReason = deliveries.mapNotNull { (_, message) ->
+            message.timeline.mapNotNull { it.researchDeliveryReceipt }.lastOrNull { it.matchesRevision(message.content) && it.partial }
+        }.filter { partial == null || it.revisionId == partial }.singleOrNull()?.issueCodes?.firstOrNull {
+            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchStatusReport.recoveryMessage(it) != null
+        }
         store.updateExecution(
             accepted.rootWorkId,
             attempt,
             state,
             true,
-            reason = if (state == ResearchAttemptState.BLOCKED_CONFIGURATION) "ALL_SELECTED_PROFILES_INCOMPATIBLE" else "STARTUP_RECONCILIATION" + reasons.takeIf(String::isNotBlank)?.let { ":$it" }.orEmpty(),
+            reason = when {
+                state == ResearchAttemptState.BLOCKED_CONFIGURATION -> "ALL_SELECTED_PROFILES_INCOMPATIBLE"
+                deliveryReason != null && state in setOf(ResearchAttemptState.PARTIAL, ResearchAttemptState.FAILED_DELIVERY, ResearchAttemptState.FAILED_NO_EVIDENCE) -> deliveryReason
+                else -> "STARTUP_RECONCILIATION" + reasons.takeIf(String::isNotBlank)?.let { ":$it" }.orEmpty()
+            },
             checkpointId = complete ?: partial,
             readableSources = readable
         )

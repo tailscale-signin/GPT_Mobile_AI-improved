@@ -35,6 +35,8 @@ data class DiagnosticCaptureStage(
     val resumableRecords: Boolean = false,
     val refreshOnResume: Boolean = false,
     val content: DiagnosticStageContent = DiagnosticStageContent.EXECUTION,
+    // A successful, metadata-backed capture may have no events (e.g. no recorded crash).
+    val eventOnly: Boolean = false,
     val capture: suspend (DiagnosticStageSink) -> Unit
 )
 
@@ -529,7 +531,7 @@ object StagedDiagnosticCapture {
         val emptyCritical = receipts.any { it["critical"] == JsonPrimitive(true) && (it.long("evidenceRecords") ?: 0) == 0L }
         val preflight = DiagnosticEvidencePreflight.summary(receipts)
         val newCapture = preflight?.get("newCaptureRequired") == JsonPrimitive(true)
-        val needsAttention = newCapture || !complete || emptyCritical || usefulRecords == 0L
+        val needsAttention = newCapture || !complete || emptyCritical || (usefulRecords == 0L && receipts.none(::linkedEvidence))
         val sourceLimitReview = !newCapture && DiagnosticCaptureRecovery.onlySourceLimits(receipts)
         val retry = needsAttention && !sourceLimitReview
         val continuationAvailable = options.resumable && receipts.any { it["resumableRecords"] == JsonPrimitive(true) && it["collectionCompleted"] != JsonPrimitive(true) && it["cursor"] is JsonObject }
@@ -872,7 +874,14 @@ object StagedDiagnosticCapture {
                     "AVAILABLE"
                 }
             )
-            put("critical", stage.critical)
+            // Priority controls collection order. A local evidence requirement applies
+            // only to sections whose observations should actually occur in this part.
+            val expectedEmpty = stage.eventOnly && status == "EMPTY" && records > 0 &&
+                failure == null && omissions.isEmpty() && (collectorInvoked || existing?.get("expectedEmpty") == JsonPrimitive(true))
+            val linked = status == "COMPLETED" && (sourceReference?.long("evidenceRecords") ?: 0) > 0
+            put("critical", stage.critical && !expectedEmpty && !linked)
+            if (stage.critical && (expectedEmpty || linked)) put("criticalCollectionPriority", true)
+            if (expectedEmpty) put("expectedEmpty", true)
             put("records", records)
             put("evidenceRecords", evidenceRecords)
             put("metadataRecords", records - evidenceRecords)
@@ -905,12 +914,20 @@ object StagedDiagnosticCapture {
         return receipt
     }
 
+    // Only the bundle verifier may confirm that these linked observations are present.
+    // The local evidence count must stay at zero for a reference-only section.
+    private fun linkedEvidence(row: JsonObject): Boolean {
+        val reference = row["sourceReference"] as? JsonObject ?: return false
+        return row.text("status") == "COMPLETED" && (reference.long("evidenceRecords") ?: 0) > 0
+    }
+
     private fun stageReference(receipt: JsonObject, archive: JsonObject): JsonObject = buildJsonObject {
         put("archive", archive)
         put("stage", receipt["id"] ?: JsonNull)
         put("fileName", receipt["fileName"] ?: JsonNull)
         put("sha256", receipt["sha256"] ?: JsonNull)
         put("records", receipt["records"] ?: JsonNull)
+        put("evidenceRecords", receipt["evidenceRecords"] ?: JsonPrimitive(0))
         put("bytes", receipt["bytes"] ?: JsonNull)
         put("omissions", receipt["omissions"] ?: JsonObject(emptyMap()))
     }
@@ -1020,6 +1037,11 @@ object StagedDiagnosticCapture {
                 require(row.text("recordChainSha256") == actual.recordChainSha256) { "DIAGNOSTIC_RECORD_CHAIN_MISMATCH" }
             }
             val status = row.text("status")
+            if (row["expectedEmpty"] == JsonPrimitive(true)) {
+                require(status == "EMPTY" && expectedRecords > 0 && evidence == 0L &&
+                    row["collectionCompleted"] == JsonPrimitive(true) && row["critical"] == JsonPrimitive(false) &&
+                    (row["omissions"] as? JsonObject)?.isEmpty() == true) { "INVALID_EXPECTED_EMPTY_STAGE" }
+            }
             require(status in setOf("COMPLETED", "EMPTY", "PARTIAL", "FAILED"))
             require(status != "COMPLETED" || expectedRecords > 0) { "EMPTY_DIAGNOSTICS_CANNOT_BE_COMPLETE" }
             require(status != "EMPTY" || evidence == 0L && row.text("omissionReason") != null)
@@ -1043,7 +1065,7 @@ object StagedDiagnosticCapture {
             it.jsonObject["newCaptureRequired"] == JsonPrimitive(true)
         } == true
         if (newCapture && saved["resumable"] == JsonPrimitive(false)) require(saved.text("recoveryAction") == "NEW_CAPTURE_REQUIRED")
-        val needsAttention = newCapture || !complete || emptyCritical || count == 0L
+        val needsAttention = newCapture || !complete || emptyCritical || (count == 0L && rows.none(::linkedEvidence))
         saved["needsAttention"]?.let { require(it == JsonPrimitive(needsAttention)) { "DIAGNOSTIC_ATTENTION_STATE_MISMATCH" } }
         val expectedRetry = newCapture || needsAttention && !DiagnosticCaptureRecovery.onlySourceLimits(rows)
         // Legacy v1 archives used retryRecommended for every incomplete section,

@@ -24,6 +24,22 @@ internal fun unusedResearchQueries(proposals: List<String>, previousQueries: Col
         .toList()
 }
 
+/** One broader web query from a previously dispatched plain query, never from private task text. */
+internal fun broadenEmptyResearch(previousQueries: Collection<String>): List<String> {
+    val plain = Regex("""[\p{L}\p{N}\s]+""")
+    val optional = setOf("please", "explain", "describe", "find", "show", "give", "what", "which", "where", "how", "is", "are", "the", "a", "an", "of", "about", "me")
+    for (query in previousQueries) {
+        if (query.length !in 3..500 || !plain.matches(query)) continue
+        val words = query.trim().split(queryWhitespace)
+        if (words.any { it in setOf("AND", "OR", "NOT") }) continue
+        val terms = words.filterNot { it.lowercase(java.util.Locale.ROOT) in optional }
+        if (terms.size < 2 || terms.size == words.size) continue
+        val next = unusedResearchQueries(listOf(terms.joinToString(" ")), previousQueries, 1)
+        if (next.isNotEmpty()) return next
+    }
+    return emptyList()
+}
+
 /** Deterministic recovery when optional planning is unavailable or returns no queries. */
 internal fun researchGapQueries(
     questions: List<ResearchQuestion>,

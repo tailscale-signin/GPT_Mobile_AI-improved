@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceWork
 import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -28,8 +29,8 @@ internal object GitHubIntegrationFinalization {
         FINAL_RESPONSE_REQUESTED("The runner stopped execution and requested a final response.")
     }
 
-    /** Reserve the last tenth of a long run, capped at 30 seconds, inside its original timeout. */
-    fun inAnswerWindow(limitMillis: Long, elapsedMillis: Long, configuredLimitMillis: Long = limitMillis): Boolean {
+    /** Keep the answer reserve inside the original timeout, accounting for a slow preceding round. */
+    fun inAnswerWindow(limitMillis: Long, elapsedMillis: Long, configuredLimitMillis: Long = limitMillis, previousRoundMillis: Long = 0): Boolean {
         if (limitMillis == Long.MAX_VALUE || elapsedMillis !in 0 until limitMillis) return false
         // Setup or resume may leave less than a minute of a long task. Preserve
         // its minimum answer window without extending the accepted deadline.
@@ -38,7 +39,9 @@ internal object GitHubIntegrationFinalization {
             configuredLimitMillis in 60_000L until Long.MAX_VALUE -> 6_000L
             else -> return false
         }
-        return limitMillis - elapsedMillis <= reserve
+        // Stop before a similar acquisition round would consume the answer window.
+        // Cap the estimate at one reserve so a single slow read cannot end a long run early.
+        return limitMillis - elapsedMillis <= reserve + previousRoundMillis.coerceIn(0L, reserve)
     }
 
     fun runTimeout(limitMillis: Long): ProviderEvent.Failed = ProviderEvent.Failed(
@@ -70,8 +73,20 @@ internal object GitHubIntegrationFinalization {
         // A completed proof can supersede an execution allowance, but cannot
         // withdraw the user's explicit decision to stop this run.
         if (failure.failureDetails?.get("stop_reason") == JsonPrimitive(Reason.USER_STOP.name)) return failure
-        val complete = (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
-            (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true
+        // A stale flat projection cannot override the current proof or an uncertain write.
+        val execution = checkpoint["execution_ledger"] as? JsonObject
+        if (execution?.get("unresolved_remote_outcomes")?.let { it != JsonPrimitive(0) } == true ||
+            execution?.get("recovery") == JsonPrimitive("RECONCILE_REMOTE_OUTCOME") ||
+            checkpoint["completion_verified"] == JsonPrimitive(false)
+        ) {
+            return failure
+        }
+        val complete = if ("acceptance_ledger" in checkpoint) {
+            GitHubAcceptanceWork.verifiedComplete(checkpoint)
+        } else {
+            (checkpoint["requirements"] as? JsonArray)?.isNotEmpty() == true &&
+                (checkpoint["remaining_requirements"] as? JsonArray)?.isEmpty() == true
+        }
         return failure.takeUnless { complete }
     }
 

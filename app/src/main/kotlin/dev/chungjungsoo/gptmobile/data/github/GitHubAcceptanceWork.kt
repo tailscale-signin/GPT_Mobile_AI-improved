@@ -192,18 +192,35 @@ internal object GitHubAcceptanceWork {
 
     fun deferred(row: JsonObject): Boolean = gated(row) || (row["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()
 
+    private fun invalidated(row: JsonObject): Boolean =
+        row.text("evaluation_state") == "INVALIDATED" || row.text("invalidation_reason").isNotBlank()
+
     /** Only a missing mapping can justify reuse; rejected evidence needs a different observation. */
     fun reuseLinkedEvidence(row: JsonObject): Boolean =
-        ((row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&
+        !invalidated(row) &&
+            ((row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&
             row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED")
 
     fun rejectedLinkedEvidence(row: JsonObject): Boolean =
-        row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+        invalidated(row) || row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
+
+    /** Only a specific missing CI observation can disambiguate this legacy generic blocker. */
+    private fun missingCiObservation(row: JsonObject): Boolean =
+        row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
+            row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
+            row["eligible_receipt_count"] == JsonPrimitive(0) &&
+            row.text("blocker_code") in setOf("", "REQUIRED_OPERATION_BLOCKED") &&
+            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") == "VALIDATION_JOBS" &&
+            row["proof_obligations"].let { it == null || it is JsonArray && it.isEmpty() }
+
+    /** A parent with an unresolved child decision cannot select a read on the child's behalf. */
+    fun proofDeferred(row: JsonObject): Boolean = nextProof(row)?.let(::deferred) == true
 
     /** BLOCKED can mean a missing proof, rather than an execution or authorization failure. */
     fun recoverableProofGap(row: JsonObject): Boolean =
         !deferred(row) &&
-            row.text("blocker_code").isBlank() &&
+            !proofDeferred(row) &&
+            (row.text("blocker_code").isBlank() || missingCiObservation(row)) &&
             row.text("acceptance_mismatch") in setOf(
                 "NO_MATCHING_CLAIMS",
                 "UNSUPPORTED_CLAIMS",
@@ -217,7 +234,7 @@ internal object GitHubAcceptanceWork {
 
     /** Select a proof for an already read-only continuation. This does not authorize a call. */
     fun readOnlyGap(row: JsonObject): Boolean {
-        if (deferred(row) || row.text("evaluation_state") == "INVALIDATED" || row.text("invalidation_reason").isNotBlank()) return false
+        if (deferred(row) || invalidated(row)) return false
         // A completed extraction can leave an untested criterion with no mismatch
         // classification. Keep that criterion visible to the next authorized reader.
         val untested = row.text("state").ifBlank { row.text("acceptance_state") } == "NOT_TESTED" &&
@@ -304,12 +321,7 @@ internal object GitHubAcceptanceWork {
         if (reuseLinkedEvidence(row)) {
             return Step("Check retained observations against this criterion and link eligible claims and receipts. Acquire only the missing proof.")
         }
-        if (row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
-            row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
-            (row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull == 0 &&
-            row.text("blocker_code") in setOf("", "REQUIRED_OPERATION_BLOCKED") &&
-            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") == "VALIDATION_JOBS"
-        ) {
+        if (missingCiObservation(row)) {
             return Step("Read the missing CI observation at the accepted revision and latest workflow attempt. Link only eligible evidence; do not rerun jobs to create proof.", listOf("github_ci"))
         }
         val contract = row["criterion_contract"] as? JsonObject

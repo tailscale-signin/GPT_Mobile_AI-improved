@@ -261,6 +261,24 @@ class ToolReconciliationEvidenceTest {
         }
     }
 
+    @Test fun restoredTransportReceiptMustBelongToTheSameToolBeforeSettling() {
+        val call = ProviderEvent.ToolCall("read", "github_read__selected", arguments)
+        val failed = ToolResultEnvelope.error(call.callId, "TIMEOUT_OUTCOME_UNKNOWN", "no response", dispatched = true)
+        val observed = ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+        for (code in listOf(failed.errorCode, "RECONCILIATION_REQUIRED")) {
+            val receipt = JsonObject(observed.executionReceipt.orEmpty() + ("tool" to JsonPrimitive("github_read__other")))
+            val result = observed.copy(errorCode = code, executionReceipt = receipt)
+            for (available in listOf(true, false)) {
+                assertFalse(ToolReconciliationEvidence.requiresRestoredReconciliation(result, available, "github_read__other"))
+                assertTrue(ToolReconciliationEvidence.requiresRestoredReconciliation(result, available, call.name))
+            }
+            val evidence = ToolReconciliationEvidence.observation(call, result)
+            assertTrue(ToolReconciliationEvidence.matchesOriginal(evidence, call.callId, call.name, arguments))
+            assertNull(evidence["reconciliation_original_dispatched"])
+            assertFalse(ToolReconciliationEvidence.blocked("duplicate", evidence).dispatched)
+        }
+    }
+
     @Test fun readApprovalCannotOverrideAnUnmatchedReceiptOrMutationDebt() {
         for (code in ToolResultEnvelope.unknownOutcomeCodes) {
             val failed = ToolResultEnvelope.error("read", code, "result unavailable", dispatched = true)

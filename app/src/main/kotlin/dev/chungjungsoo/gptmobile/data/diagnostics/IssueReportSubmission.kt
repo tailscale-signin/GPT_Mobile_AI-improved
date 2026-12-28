@@ -151,6 +151,7 @@ internal class IssueReportSubmission(
         private const val MAX_LEGACY_READINESS_BYTES = 1024L
         private const val MAX_READINESS_BYTES = 4096L
         private val DEDICATED_READINESS_QUERIES = mapOf(
+            IssueReportDiagnostics.RESEARCH_DELIVERY_FEATURE to "?capabilities=research-delivery",
             IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE to "?capabilities=voice-focus",
             IssueReportDiagnostics.WEB_SEARCH_POLICY_FEATURE to "?capabilities=web-search-policy"
         )

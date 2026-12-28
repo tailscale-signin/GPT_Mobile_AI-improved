@@ -171,6 +171,11 @@ internal fun ResearchRunMonitor(
                         }
                         item { RunStages(stage, history.mapNotNull { it.state.runStage() }.toSet()) }
                         if (notice != null) item { RunNotice(notice) }
+                        if (delivered && !needsReview && attempt.nextAction == ResearchNextAction.RETRY_DELIVERY) {
+                            item {
+                                TextButton(onClick = { actions.leaveAndRun(actions.retry) }) { Text("Retry writing") }
+                            }
+                        }
                         if (policy?.reviewRequirement == ResearchReviewRequirement.REQUIRED_INDEPENDENT && !policy.independentReviewAvailable) {
                             item { RunNotice("Required independent review is unavailable. This criterion remains open.") }
                         }

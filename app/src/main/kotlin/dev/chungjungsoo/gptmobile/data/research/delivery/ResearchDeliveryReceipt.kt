@@ -31,6 +31,10 @@ data class ResearchDeliveryReceipt(
     val accepted: Boolean get() = reportValidity == ResearchReportValidity.ACCEPTED
     val partial: Boolean get() = reportValidity == ResearchReportValidity.EVIDENCE_ONLY || reportValidity == ResearchReportValidity.INCOMPLETE
 
+    /** A resumed attempt can reuse accepted output. Partial work is final only for its own attempt. */
+    internal fun canRestoreForAttempt(savedGeneration: Long, activeGeneration: Long?): Boolean =
+        activeGeneration != null && savedGeneration <= activeGeneration && (accepted || savedGeneration == activeGeneration)
+
     /** A receipt validates exact published bytes, including whitespace and appended text. */
     fun matchesRevision(text: String): Boolean = revisionId.isNotBlank() && revisionId == researchHash(text)
 

@@ -400,6 +400,24 @@ ENUMS.update({
 })
 FLAGS.update({"native_trace_truncated", "search_explicit_mode"})
 HASH_FIELDS.update({"native_top_frame_hash", "acceptance_missing_pointer_hash", "acceptance_pointer_receipt_hash", "research_blocker_receipt_hash", "catalog_revision_hash", "missing_tool_hash"})
+RESEARCH_ACQUISITION_COUNTS = {
+    "research_searches", "research_attempts", "research_discovered_sources",
+    "research_readable_sources", "research_cited_sources"
+}
+ENUMS["research_delivery_criterion"].update({
+    "SAVED_PARTIAL_REPORT", "RESEARCH_SHARED_EVIDENCE_BRIEF", "RESEARCH_INTELLIGENCE_DISABLED",
+    "RESEARCH_POLICY_DISABLED", "RESEARCH_ROOT_UNAVAILABLE", "RESEARCH_ROOT_STORAGE_UNAVAILABLE",
+    "RESEARCH_COMPLETION_ROOT_UNAVAILABLE", "RESEARCH_COMPLETION_BLOCKED", "RESEARCH_WRITER_UNAVAILABLE",
+    "RESEARCH_WORKER_UNAVAILABLE", "RESEARCH_ROLE_ROUTE_UNAVAILABLE", "RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE",
+    "RESEARCH_FINISH_REQUESTED", "RESEARCH_CLOCK_RECONCILIATION_REQUIRED", "RESEARCH_COMPLETION_RESERVE_REACHED",
+    "RESEARCH_DEADLINE_REACHED", "RESEARCH_PAGE_ATTEMPT_LIMIT", "RESEARCH_SEARCH_DISPATCH_LIMIT",
+    "RESEARCH_CLOUD_PRICE_UNKNOWN", "RESEARCH_PRICE_CEILING_MISSING", "RESEARCH_WORKER_PRICE_UNKNOWN",
+    "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_OVERFLOW", "RESEARCH_COMPLETION_BUDGET_UNFUNDED",
+    "RESEARCH_COMPLETION_DEADLINE_UNFUNDED", "RESEARCH_COMPLETION_CONTEXT_UNFUNDED"
+})
+ENUMS["research_output_origin"] = {"APPLICATION_REPORT", "RETAINED_CONTENT", "MODEL_TEXT", "UNKNOWN"}
+COUNTS.update(RESEARCH_ACQUISITION_COUNTS)
+FIELDS_BY_AREA["INCIDENT"].update(RESEARCH_ACQUISITION_COUNTS | {"research_output_origin"})
 COUNTS.update({"research_unread_sources", "research_read_sources", "research_blocked_sources", "catalog_rejection_count", "catalog_selector_count"})
 HASH_LISTS.update({"catalog_rejected_call_hashes", "precheck_call_hashes"})
 COUNTS.add("precheck_rejection_count")

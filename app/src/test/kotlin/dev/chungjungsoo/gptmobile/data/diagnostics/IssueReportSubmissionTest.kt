@@ -26,6 +26,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportSubmissionTest {
+    @Test fun enrichedResearchReportsWaitForDedicatedSupportAndKeepTheirApprovedBytes() {
+        val context = IssueReportContext.fromFields(
+            "CHAT_FAILURE",
+            mapOf("diagnostic_area" to "INCIDENT", "research_delivery_criterion" to "SAVED_PARTIAL_REPORT",
+                "research_searches" to 0, "research_output_origin" to "RETAINED_CONTENT"),
+            1_000L
+        )
+        val feature = IssueReportDiagnostics.RESEARCH_DELIVERY_FEATURE
+        val needed = requireNotNull(context.diagnostics).requiredServiceFeatures()
+        assertTrue(feature in needed)
+        val approved = report.copy(source = "debug", feature = "chat", errorCode = "RESEARCH_PARTIAL", title = null, description = null, context = context)
+        val payload = approved.approvedPayload()
+        val probes = mutableListOf<String>()
+        val posted = mutableListOf<String>()
+        var supported = false
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            if (request.method == "GET") {
+                val query = requireNotNull(request.url.queryParameter("capabilities"))
+                probes += query
+                val advertised = when (query) {
+                    "research-delivery" -> if (supported) setOf(feature) else emptySet()
+                    "extended" -> needed - feature
+                    else -> error("Unexpected query")
+                }
+                response(request, 200, buildJsonObject {
+                    put("service", "gpt-mobile-issue-reporter")
+                    put("version", 2)
+                    put("reportContextVersions", JsonArray((1..7).map(::JsonPrimitive)))
+                    put("reportDiagnosticFeatures", JsonArray(advertised.map(::JsonPrimitive)))
+                }.toString())
+            } else {
+                posted += body(request)
+                response(request, 200, """{"reportId":"${approved.reportId}","number":945}""")
+            }
+        }.build()
+        val sender = IssueReportSubmission(origin, client)
+        val blocked = sender.send(approved.reportId, payload) as IssueReportSubmission.Failure
+        assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", blocked.code)
+        assertTrue(posted.isEmpty())
+        supported = true
+        assertEquals(IssueReportSubmission.Confirmed(945), sender.send(approved.reportId, payload))
+        assertEquals(listOf("research-delivery", "research-delivery", "extended"), probes)
+        assertEquals(listOf(payload), posted)
+    }
+
     @Test fun extendedAcceptanceAndValidatorEvidenceRequiresReceiverSupportBeforePosting() {
         val cases = listOf(
             Triple("ACCEPTANCE", "acceptance_pagination_mode" to "BOUNDED_CONFORMANCE", "ACCEPTANCE_SCOPE_EVIDENCE_V2"),

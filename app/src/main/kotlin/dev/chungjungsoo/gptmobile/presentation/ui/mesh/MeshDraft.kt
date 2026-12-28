@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.mesh
 
+import dev.chungjungsoo.gptmobile.studio.StudioDefaults
+import dev.chungjungsoo.gptmobile.studio.mesh.HY_MODEL
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshInput
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
@@ -9,6 +11,21 @@ import dev.chungjungsoo.gptmobile.studio.mesh.meshViews
 import dev.chungjungsoo.gptmobile.studio.mesh.validFor
 
 internal const val MESH_PROMPT_LIMIT = 1024
+
+/** A remembered choice carries no account authority, pricing or permission to submit. */
+internal data class MeshChoice(val uid: String, val modelId: String? = null)
+
+internal val MeshEngine.choice: MeshChoice
+    get() = MeshChoice(uid, modelId.takeIf { cloud && !tripo })
+
+internal val StudioDefaults.meshChoice: MeshChoice?
+    get() = meshProfileUid?.let {
+        // Before model selection was available, a pinned OpenRouter profile always meant Hunyuan.
+        MeshChoice(it, if (meshRoute == "OPENROUTER") meshModelId ?: HY_MODEL else null)
+    }
+
+internal val MeshEngine.displayLabel: String
+    get() = if (cloud && !tripo) "$name · $modelName" else name
 
 internal enum class MeshSource(val label: String) { TEXT("Text"), IMAGE("Image"), MULTI("Multi-view") }
 
@@ -100,6 +117,7 @@ internal data class MeshDraft(
         if (source != null || !sourceReady) return false
         if (!target.cloud) return photos.size == 1
         if (target.price(photos.size).isBlank()) return false
+        if (photos.isEmpty() && text.trim().length > target.promptLimit) return false
         if (target.tripo && (viewOrder.size != meshViews.size || viewOrder.toSet() != meshViews.toSet() || viewOrder.first() != meshViews.first())) return false
         if (photos.distinct().size != photos.size) return false
         return photos.size <= 1 || target.multi
@@ -122,6 +140,7 @@ internal data class MeshDraft(
 }
 
 internal fun MeshEngine.faceChoices(current: Int): List<Int> {
+    if (!supportsFaces) return emptyList()
     val standard = listOf(3000, 10000, 20000, 50000, 100000, 200000)
     val choices = if (cloud) standard + listOf(minFaces, maxFaces, current) else standard
     return choices.filter { it in minFaces..maxFaces }.distinct().sorted()
@@ -134,6 +153,7 @@ internal enum class MeshPreset(val label: String, val faces: Int, val pixels: In
 
     /** Preserve device, seed and material choices. Never silently substitute a different face count. */
     fun applyTo(form: MeshDraft, engine: MeshEngine?): MeshOptions? {
+        if (form.operation == "generate" && engine?.supportsFaces == false) return null
         val current = form.options
         val target = when (form.operation) {
             "generate" -> current.copy(faces = faces, texture = if (engine?.cloud == true) current.texture else pixels)

@@ -7,7 +7,7 @@ Start with a static prop such as a ceramic mug. You can inspect an existing GLB 
 | [Send to Unreal and compare a placement](nexus-link.md) | Paired Windows Gateway and Unreal Editor 5.9 | Nexus Link in Plugins & Tools, Gateway and the Editor project |
 | Open and inspect a GLB | Android | Nexus AI with 3D Studio and OpenGL ES 3.0 for the preview |
 | Create from text or one to four pictures | Tripo H3.5 | A separate Tripo API key and API credits |
-| Create from text or one to four pictures | OpenRouter Global | Enabled OpenRouter profile with credits and 3D model access |
+| Create from text or supported pictures | OpenRouter Global | An enabled Android profile or a key entered in the Windows panel, with credits and 3D model access |
 | Generate a textured GLB from one image | Windows Gateway | Local GPU, ComfyUI and five model files |
 | Render, convert or process an existing GLB | Windows Gateway | Blender with the required importer, exporter or Cycles support |
 
@@ -68,18 +68,30 @@ When you use a saved Image Studio view, Studio rechecks that the source image an
 
 ### OpenRouter
 
-Use a normal chat. Select **Create → OpenRouter** to opt in for this form and choose an enabled Global profile. Tap **OpenRouter on** to switch it off. Closing the form or choosing Gateway clears the choice. Model discovery checks the current account for `tencent/hy-3d-3.6`, GLB support, face range, optional PBR and available pricing. It sends no asset for generation.
+In a regular chat, open **3D Studio → Create**, enter a prompt or choose references, then open **Choose provider → OpenRouter**. Studio requests compatible GLB models and prices from the enabled Global profiles. This check sends no prompt or photos. When you have several offers, choose a profile and model. Use **Refresh models** to check again. Tap **OpenRouter on** to switch it off.
+
+The catalog controls the input types, prompt length, optional PBR materials and face targets. For example, Tencent Hunyuan3D 3.6 (`tencent/hy-3d-3.6`) can accept a prompt or one to four images. Availability depends on your account. Android caps adjustable targets at 200,000 faces for its mobile viewer. Models without face controls set their own detail. Large or complex outputs can exceed the viewer limits.
+
+To remember a model, go to **Settings → Plugins & Tools → 3D Studio**, select **OpenRouter**, tap **Check profiles and models** and choose **Profile and 3D model**. Saving stores the two IDs. It gives no spending approval. Previous profile-only OpenRouter selections keep Hunyuan3D 3.6. If a saved model disappears, select another explicitly.
 
 3D Studio checks enabled profiles for compatibility. A provider data collection rule of `deny` is sent as configured. OpenRouter 3D stores results for download, so profiles requiring zero data retention or blocking remote response storage stay excluded. If none qualify, keep your draft and choose **Use Gateway** to check your paired PC. Local generation requires one reference image. Checking the connection does not submit a job or upload a photo.
 
 If you see **OpenRouter unavailable**, check whether your key can use the Global region and the 3D model. A 403 can also indicate a workspace restriction. If a profile becomes ineligible before the job enters the queue, Studio keeps the draft and clears the paid selection. Choose an eligible profile or use Gateway. You can leave your privacy settings unchanged.
 
-- **Text** — Describe a single object in up to 1,024 characters. For example, “A glazed blue ceramic mug with a wide handle and a plain cream interior.”
-- **Images** — Add front, back, left and right references in that order, keeping the subject and proportions consistent. Use the move controls to put a photo in the preceding slot. Check the view labels after removing an image. With pictures attached, the text field names the asset locally. Removing all photos restores the original text prompt and keeps the local label separate. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
+- **Text** — Describe one object within the model’s limit, up to 1,024 characters on Android. For example, “A glazed blue ceramic mug with a wide handle and a plain cream interior.”
+- **Images** — For a model that accepts multiple views, add front, back, left and right references in that order, keeping the subject and proportions consistent. Use the move controls to put a photo in the preceding slot. Check the view labels after removing an image. With pictures attached, the text field names the asset locally. Removing all photos restores the original text prompt and keeps the local label separate. Android resizes references to at most 1,024 pixels on the long side, requires at least 128 on the short side and encodes each as a PNG up to 4 MiB.
 
-Choose a face target, enable PBR if offered and review the displayed base price in USD. Extra views and options can change the final charge. **Send to OpenRouter · Paid** sends the selected input to OpenRouter. Android checks the current offer again before uploading. If the base price or required options changed, review the new offer and start a new request. Local Gateway processing never switches to this paid route automatically. The alpha API uses the Global region and does not offer zero data retention. Profiles requiring it are blocked.
+Choose a face target, enable PBR if offered and review the displayed base price in USD. Extra views and options can change the final charge. **Send to OpenRouter · Paid** sends the selected input to OpenRouter. Android checks the same profile, model ID, input limits and price again before uploading. If the base price or required options changed, review the new offer and start a new request. Local Gateway processing never switches to this paid route automatically. The alpha API uses the Global region and does not offer zero data retention. Profiles requiring it are blocked.
 
-Keep the original profile available until the GLB downloads. **Stop waiting** stops local tracking. A submitted provider job may still complete and incur a charge. **Resume tracking** checks an existing job ID. If submission was uncertain and there is no ID, check provider activity before creating a new job. See [OpenRouter 3D Generation Alpha](https://openrouter.ai/docs/guides/overview/multimodal/3d-generation) for current availability, charges and retention.
+Keep the original profile available until the GLB downloads. **Stop waiting** stops local tracking. During submission, Studio waits to record the job ID. A submitted provider job may still complete and incur a charge. The job records the reported cost when generation completes, even if saving the GLB fails. **Resume tracking** checks an existing job ID. If submission was uncertain and there is no ID, check provider activity before creating a new job. See [OpenRouter 3D Generation Alpha](https://openrouter.ai/docs/guides/overview/multimodal/3d-generation) for current availability, charges and retention.
+
+### OpenRouter on Windows
+
+In the native Gateway app, open **Marketplace → 3D Studio → OpenRouter · Paid cloud generation**. Enter an OpenRouter inference key in the masked field and click **Check models and prices**. The key stays in this panel for the session. The PC does not use your phone’s key. Closing the page clears the key. Your local TRELLIS.2 and Blender jobs stay in the local queue. A paired device cannot submit paid work through this panel.
+
+Choose the model and input type by base price. Enter the description or add a front view and any supported extra views in order. Use still PNG or JPEG images up to 4 MiB each. The panel re-encodes the pictures as PNGs and checks the model’s limits. Set supported face and PBR options, then review **Generate GLB · Paid**. The panel checks the price again before submitting.
+
+Keep the page open to monitor progress. The panel tracks one OpenRouter job at a time. After closing or restarting, enter the original key and choose **Resume tracking**. If submission was interrupted without an ID, check provider activity before clearing tracking. Clearing or pausing tracking cannot reverse a charge. Completed downloads go to **Documents → NexusAI-3D**. Use the saved GLB as input for the local tools below.
 
 ## 3. Generate locally with TRELLIS.2 on Windows
 
@@ -153,6 +165,8 @@ On Windows use **Check engines and jobs**, select a completed result and choose 
 - A useful local acceptance test is to open a known GLB on the phone, render a CPU still, generate from a single PNG, disconnect and reconnect while tracking that same job, then open the exported GLB in Blender. Check materials under changed light and compare triangle count and dimensions. Finally cancel a second job and verify the first file stays usable.
 
 ### Developer checks
+
+For offline model selection and upload checks, run the Android mesh and Studio settings unit tests, including `MeshRouterModelsTest`, `MeshDefaultsSessionTest`, `MeshQuickPopupTest`, `StudioControlsTest` and `StudioPreferencesTest`. From the repository root, run `dotnet run --project gateway/desktop/native/tests/Gateway.Native.Contracts.csproj` for the desktop HTTP fixtures. These tests do not contact a paid provider.
 
 The API 34 and 36 acceptance jobs require a successful `MeshChatEntryInstrumentedTest` result for Single, Multi, Combined, GitHub, Research, the Research start screen, Gateway, private chat and Voice transcript. Inspect `mesh-chat-progress.txt` and the nine `mesh-chat-<route>-instrumentation.txt` files in each emulator artifact. Missing or skipped cases fail the receipt check.
 

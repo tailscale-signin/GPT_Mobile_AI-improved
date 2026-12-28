@@ -284,6 +284,7 @@ void CheckPhoneAndMarketplace()
 }
 CheckPhoneAndMarketplace();
 RenderStudioTests.Run(Check);
+await RouterMeshTests.Run(Check);
 var homeSnapshot = new JsonObject
 {
     ["managerFresh"] = true, ["fresh"] = true,

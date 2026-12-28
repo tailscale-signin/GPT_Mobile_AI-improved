@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -38,6 +39,8 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -138,7 +141,7 @@ internal fun MeshCard(row: MeshRecord, session: MeshSession, inChat: Boolean = f
                 contentAlignment = Alignment.Center
             ) { Icon(badge, null, tint = tint) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("3D Studio  ·  " + (row.engine?.name ?: "On device"), color = tint, style = MaterialTheme.typography.labelMedium)
+                Text("3D Studio  ·  " + (row.engine?.displayLabel ?: "On device"), color = tint, style = MaterialTheme.typography.labelMedium)
                 Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (row.active) {
                     val pct = row.percent
@@ -389,6 +392,7 @@ private fun MeshSourcePanel(session: MeshSession, form: MeshDraft, engine: MeshE
             }
         }
         if (form.mode == MeshSource.TEXT) {
+            val limit = engine?.promptLimit ?: MESH_PROMPT_LIMIT
             val ideas = remember {
                 listOf(
                     "Orange robot with a black glass visor and glowing mint eyes.",
@@ -408,10 +412,10 @@ private fun MeshSourcePanel(session: MeshSession, form: MeshDraft, engine: MeshE
                         Icon(Icons.Rounded.Shuffle, "Try a sample prompt", tint = colors.primary)
                     }
                 },
-                isError = form.text.length > MESH_PROMPT_LIMIT, minLines = 2, maxLines = 5
+                isError = form.text.length > MESH_PROMPT_LIMIT || form.text.trim().length > limit, minLines = 2, maxLines = 5
             )
-            if (form.text.length > MESH_PROMPT_LIMIT) {
-                Text("Shorten the description to $MESH_PROMPT_LIMIT characters (${form.text.length} entered).", color = colors.error)
+            if (form.text.length > MESH_PROMPT_LIMIT || form.text.trim().length > limit) {
+                Text("Shorten the description to $limit characters (${form.text.length} entered).", color = colors.error)
             }
         } else {
             MeshGuidedSource(session, form, studioImages, single = !guided) { changeMode = !changeMode }
@@ -457,6 +461,71 @@ private fun MeshSummary(session: MeshSession, form: MeshDraft, page: MeshPage) {
 }
 
 @Composable
+private fun MeshRouterPicker(session: MeshSession, form: MeshDraft, engine: MeshEngine?) {
+    val offers = session.engines
+    val enabled = !session.busy
+    var expanded by remember(offers) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("3D model", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        TextButton({ session.discover(true) }, enabled = enabled, modifier = Modifier.testTag("mesh.models.refresh")) {
+            Text("Refresh models")
+        }
+    }
+    if (offers.size > 1 || engine == null) {
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { expanded = true },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().testTag("mesh.models"),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(engine?.displayLabel ?: "Choose profile and model", Modifier.weight(1f))
+                Icon(Icons.Rounded.ExpandMore, null)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                offers.forEachIndexed { index, offer ->
+                    val price = offer.price(form.photos.size)
+                    val detail = when {
+                        price.isBlank() -> "Unavailable for this input"
+                        form.photos.size > 1 && !offer.multi -> "Single image only"
+                        else -> "Base USD $price"
+                    }
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(offer.displayLabel, fontWeight = FontWeight.SemiBold)
+                                Text(offer.modelId, style = MaterialTheme.typography.bodySmall)
+                                Text(detail, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        },
+                        modifier = Modifier.testTag("mesh.model.$index"),
+                        onClick = {
+                            expanded = false
+                            session.chooseEngine(offer)
+                        }
+                    )
+                }
+            }
+        }
+    }
+    if (engine == null) return
+    val inputs = buildList {
+        if (engine.textPrice.isNotBlank()) add("Text")
+        if (engine.imagePrice.isNotBlank()) add("Image")
+        if (engine.multi) add("Multi-view")
+        if (engine.pbr) add("PBR")
+    }
+    Text(engine.modelId, style = MaterialTheme.typography.bodySmall)
+    Text(inputs.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    when {
+        engine.price(form.photos.size).isBlank() -> MeshNote("Choose a model with a price for this input or edit the source.", warning = true)
+        form.photos.isEmpty() && form.text.trim().length > engine.promptLimit ->
+            MeshNote("Edit the source to fit this model’s ${engine.promptLimit}-character limit.", warning = true)
+        session.page == MeshPage.SETTINGS -> Text("Base USD ${engine.price(form.photos.size)} · Options and extra views may cost more.")
+    }
+}
+
+@Composable
 private fun MeshProcessing(
     session: MeshSession,
     form: MeshDraft,
@@ -480,9 +549,10 @@ private fun MeshProcessing(
     }
     if (generate && form.mode == MeshSource.MULTI && session.page == MeshPage.REVIEW && engine != null && form.canSubmit(engine)) {
         MeshLabel("Output", "GLB")
-        Text(engine.name, style = MaterialTheme.typography.titleMedium)
+        Text(engine.displayLabel, style = MaterialTheme.typography.titleMedium)
+        if (!engine.tripo) Text(engine.modelId, style = MaterialTheme.typography.bodySmall)
         Text(
-            settings.outputSummary(form.operation, engine.cloud) + if (!engine.pbr) {
+            settings.outputSummary(form.operation, engine.cloud, engine.supportsFaces) + if (!engine.pbr) {
                 ""
             } else if (settings.pbr) {
                 " · PBR on"
@@ -505,7 +575,11 @@ private fun MeshProcessing(
             onEditingChange = onEditing
         )
     }
-    if (session.engines.size > 1 || engine == null && session.engines.isNotEmpty()) Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
+    if (session.cloudEnabled && !session.tripoSelected && session.engines.isNotEmpty()) {
+        MeshRouterPicker(session, form, engine)
+    } else if (session.engines.size > 1 || engine == null && session.engines.isNotEmpty()) {
+        Choices("Connection", session.engines, engine, session::chooseEngine, editable) { it.name }
+    }
     if (engine == null) {
         if (session.cloudNotice == null && !session.tripoSelected) Text("Checking a connection never submits your asset.", style = MaterialTheme.typography.bodySmall)
     } else {
@@ -516,7 +590,7 @@ private fun MeshProcessing(
         Text(
             engine.name + " · " + when {
                 engine.tripo -> "H3.5 · Standard quality"
-                engine.cloud -> "HY 3D 3.6"
+                engine.cloud -> engine.modelName
                 generate -> "TRELLIS.2 INT8"
                 else -> "Blender"
             },
@@ -528,7 +602,7 @@ private fun MeshProcessing(
         if (generate && !engine.cloud && "smoke" in engine.operations) {
             MeshGpuTest(session, engine.uid, possible)
         }
-        if (generate || form.operation in setOf("lod", "remesh")) {
+        if (generate && engine.supportsFaces || form.operation in setOf("lod", "remesh")) {
             val targets = engine.faceChoices(settings.faces)
             if (targets.isEmpty()) Text("This model has no compatible face target. Choose another connection.")
             Choices(if (generate) "Target faces" else "Target triangles", targets, settings.faces, {

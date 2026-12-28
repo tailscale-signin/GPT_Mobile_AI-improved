@@ -78,7 +78,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.chungjungsoo.gptmobile.presentation.common.AdvancedOptions
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.designsystem.AppShapes
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.choice
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.displayLabel
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.faceChoices
+import dev.chungjungsoo.gptmobile.presentation.ui.mesh.meshChoice
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.FreeImageSettings
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioChoiceGrid
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
@@ -130,7 +133,7 @@ private val defaultsSaver = Saver<StudioDefaults, String>(
 /** Merge the edited profile only. A switch changed elsewhere must never be flipped back on Save. */
 internal fun StudioDefaults.edited(kind: StudioKind, draft: StudioDefaults): StudioDefaults = when (kind) {
     StudioKind.IMAGE -> copy(image = draft.image)
-    StudioKind.MESH -> copy(mesh = draft.mesh, meshRoute = draft.meshRoute, meshProfileUid = draft.meshProfileUid)
+    StudioKind.MESH -> copy(mesh = draft.mesh, meshRoute = draft.meshRoute, meshProfileUid = draft.meshProfileUid, meshModelId = draft.meshModelId)
 }
 
 private data class StudioDiscovery(
@@ -201,8 +204,13 @@ internal fun StudioDefaultsEditor(
 
     val (models, engines, checking, missing) = discovery
     val model = draft.image.select(models)
-    val engine = draft.meshProfileUid?.let { uid -> engines.singleOrNull { it.uid == uid } } ?: engines.firstOrNull().takeIf { draft.meshProfileUid == null }
-    val unavailable = missing || if (image) models.isNotEmpty() && model == null else engines.isNotEmpty() && engine == null
+    val pinnedMesh = draft.meshChoice
+    val engine = when {
+        pinnedMesh != null -> engines.singleOrNull { it.choice == pinnedMesh }
+        route == "OPENROUTER" -> engines.singleOrNull()
+        else -> engines.firstOrNull()
+    }
+    val unavailable = missing || if (image) models.isNotEmpty() && model == null else engines.isNotEmpty() && pinnedMesh != null && engine == null
     // A restored draft must not bypass a previous capability check or silently repeat a network request.
     val needsRecheck = !automatic && route != null && requestedRoute == route && refresh == 0
     val problem = when {
@@ -211,7 +219,7 @@ internal fun StudioDefaultsEditor(
         unavailable -> "This connection or saved model is unavailable. Check its configuration or choose another connection."
         image && model != null -> draft.image.copy(prompt = "Preview", requireSupportedOptions = true).problem(model)
         !image && draft.mesh.seed < 0 -> "Enter a valid seed."
-        !image && engine != null && draft.mesh.faces !in engine.minFaces..engine.maxFaces -> "Choose a supported face target."
+        !image && engine != null && engine.supportsFaces && draft.mesh.faces !in engine.minFaces..engine.maxFaces -> "Choose a supported face target."
         else -> null
     }
 
@@ -319,7 +327,7 @@ internal fun StudioDefaultsEditor(
                             Text(
                                 when {
                                     checking -> "Checking…"
-                                    image -> "Check profiles and models"
+                                    image || route == "OPENROUTER" -> "Check profiles and models"
                                     else -> "Check connection"
                                 },
                                 modifier = Modifier.padding(start = 8.dp)
@@ -498,21 +506,24 @@ private fun MeshConnection(
     val routes = listOf("GATEWAY", "OPENROUTER") + if (tripoEnabled || draft.meshRoute == "TRIPO") listOf("TRIPO") else emptyList()
     StudioSelect("Connection", meshRouteLabel(draft.meshRoute), routes.map(::meshRouteLabel)) {
         if (draft.meshRoute != routes[it]) {
-            onChange(draft.copy(meshRoute = routes[it], meshProfileUid = null, mesh = draft.mesh.copy(seed = draft.mesh.seed.coerceAtLeast(0))))
+            onChange(draft.copy(meshRoute = routes[it], meshProfileUid = null, meshModelId = null, mesh = draft.mesh.copy(seed = draft.mesh.seed.coerceAtLeast(0))))
         }
     }
     StudioNote(
         when (draft.meshRoute) {
             "TRIPO" -> "H3.5 Standard accepts text or 1–4 ordered views. Requires a key and review of paid usage."
-            "OPENROUTER" -> "HY 3D 3.6 accepts text or supported views."
+            "OPENROUTER" -> "Check for compatible GLB models on your Global profiles. You’ll review the price before each job."
             else -> "TRELLIS.2 INT8 uses one reference image."
         }
     )
     if (engines.isNotEmpty() && draft.meshRoute != "TRIPO") {
-        val plans = listOf("Choose before sending") + engines.map { it.name }
+        val cloud = draft.meshRoute == "OPENROUTER"
+        val plans = listOf("Choose before sending") + engines.map { if (cloud) "${it.displayLabel} · ${it.modelId}" else it.name }
         val index = if (draft.meshProfileUid == null) 0 else engine?.let { engines.indexOf(it) + 1 } ?: -1
-        StudioSelect("Saved profile", plans.getOrNull(index) ?: "Select a profile", plans, index) {
-            onChange(draft.copy(meshProfileUid = engines.getOrNull(it - 1)?.uid))
+        val label = if (cloud) "Profile and 3D model" else "Saved profile"
+        StudioSelect(label, plans.getOrNull(index) ?: "Choose another", plans, index) {
+            val selection = engines.getOrNull(it - 1)?.choice
+            onChange(draft.copy(meshProfileUid = selection?.uid, meshModelId = selection?.modelId))
         }
     }
 }
@@ -595,7 +606,7 @@ private fun MeshDefaults(options: MeshOptions, route: String, engine: MeshEngine
                 onChange(options.copy(faces = targets[it]))
             }
         }
-        StudioNote("Export as GLB. Check the engine for supported face counts.")
+        StudioNote(if (engine?.supportsFaces == false) "GLB · This model sets its own face count." else "Export as GLB. Check the engine for supported face counts.")
         if (gateway) {
             Text("Texture size (px)", style = MaterialTheme.typography.titleSmall)
             StudioChoiceGrid(listOf("512", "1024", "2048"), options.texture.toString()) { onChange(options.copy(texture = it.toInt())) }

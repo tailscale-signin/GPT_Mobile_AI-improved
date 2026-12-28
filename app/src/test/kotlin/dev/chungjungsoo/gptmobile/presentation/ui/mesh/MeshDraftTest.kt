@@ -60,6 +60,20 @@ class MeshDraftTest {
     }
 
     @Test
+    fun selectedModelControlsPromptLengthAndWhetherDetailPresetsApply() {
+        val target = paid.copy(modelId = "example/automatic", promptLimit = 5, supportsFaces = false, pbr = false)
+        val form = MeshDraft(text = "A vase")
+        assertFalse(form.canSubmit(target))
+        assertTrue(form.copy(photos = listOf(photo)).canSubmit(target))
+        assertTrue(target.faceChoices(20000).isEmpty())
+        assertTrue(MeshPreset.entries.all { it.applyTo(form, target) == null })
+        val body = form.copy(text = "A mug").proposal(target, 1).payload(emptyList())
+        assertEquals(target.modelId, body.str("model"))
+        assertFalse("face_count" in body)
+        assertFalse("enable_pbr" in body)
+    }
+
+    @Test
     fun customProviderRangesCannotLeaveTheFormWithoutASelectableFaceCount() {
         val narrow = paid.copy(minFaces = 13452, maxFaces = 15347)
         assertEquals(listOf(13452, 15347), narrow.faceChoices(20000))

@@ -296,8 +296,8 @@ internal fun MeshConnections(session: MeshSession, generate: Boolean, gateway: (
     Connection(
         tag = "mesh.cloud",
         label = if (session.cloudEnabled && !session.tripoSelected) "OpenRouter on" else "OpenRouter",
-        caption = "Paid · Text or up to four photos",
-        selected = engine?.cloud == true && !engine.tripo,
+        caption = "Paid · Browse 3D models and pricing",
+        selected = session.cloudEnabled && !session.tripoSelected,
         remote = true,
         onClick = session::toggleCloud
     )

@@ -57,6 +57,53 @@ class MeshDefaultsSessionTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     @Test
+    fun savedModelAndDraftOverrideUseBothIdentifiersAcrossReorderingAndRefresh() {
+        val second = preferred.copy(modelId = "example/sculpt", modelName = "Sculpt", textPrice = "0.8")
+        val otherAccount = second.copy(uid = alternate.uid)
+        offers = listOf(otherAccount, preferred, second)
+        session.applyDefaults(defaults.copy(meshModelId = second.modelId))
+        session.review(MeshDraft("Clay bust"), MeshReview.STUDIO)
+        idle()
+        assertEquals(second, session.engine)
+        session.chooseEngine(preferred)
+        session.show()
+        val newPrice = preferred.copy(textPrice = "1.9")
+        offers = listOf(second, otherAccount, newPrice)
+        session.openCreation()
+        idle()
+        assertEquals(newPrice, session.engine)
+        assertTrue(jobs.isEmpty())
+        offers = listOf(second)
+        session.discover(true)
+        idle()
+        assertNull(session.engine)
+        assertTrue(session.error.orEmpty().contains("unavailable"))
+        assertTrue(jobs.isEmpty())
+        session.chooseEngine(second)
+        session.submit(null) { _, _ -> }
+        idle()
+        assertEquals(second, jobs.single().engine)
+        assertEquals("Clay bust", jobs.single().title)
+    }
+
+    @Test
+    fun oldProfilePinNeverSilentlySwitchesToAnotherModelOnTheSameAccount() {
+        val second = preferred.copy(modelId = "example/sculpt", modelName = "Sculpt")
+        offers = listOf(second, preferred)
+        session.applyDefaults(defaults)
+        session.review(MeshDraft("Stone bowl"), MeshReview.STUDIO)
+        idle()
+        assertEquals(preferred, session.engine)
+        session.dismiss()
+        offers = listOf(second)
+        session.review(MeshDraft("Stone bowl"), MeshReview.STUDIO)
+        idle()
+        assertNull(session.engine)
+        assertTrue(session.error.orEmpty().contains("unavailable"))
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test
     fun disabledPluginCanOnlyResumeTrackingAnExistingRemoteJob() {
         val draft = MeshRecord(title = "bird", phase = "unsent", engine = preferred)
         session.applyDefaults(defaults)

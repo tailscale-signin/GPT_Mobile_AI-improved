@@ -71,6 +71,8 @@ class MeshQuickPopupTest {
     private var paused = 0
     private var jobs = 0
     private var submitted: List<MeshInput>? = null
+    private var routerOffers: List<MeshEngine>? = null
+    private var submittedModel: String? = null
     private var tripoRevision: String? = null
     private var tripoReads = 0
     private var resumeError: String? = null
@@ -89,9 +91,11 @@ class MeshQuickPopupTest {
             { cloud ->
                 probes.add(cloud)
                 if (blocked && cloud) throw MeshCloudBlocked(setOf(MeshCloudRestriction.ZERO_RETENTION))
-                listOf(MeshEngine("profile", "example.invalid", "Example", cloud, listOf("generate"), "1.4", "1.3", pbr = true))
+                routerOffers?.takeIf { cloud }
+                    ?: listOf(MeshEngine("profile", "example.invalid", "Example", cloud, listOf("generate"), "1.4", "1.3", pbr = true))
             },
-            { _, inputs ->
+            { row, inputs ->
+                submittedModel = row.engine?.modelId
                 submitted = inputs
                 jobs++
             },
@@ -266,6 +270,33 @@ class MeshQuickPopupTest {
         assertFalse(session.consumeGatewayCheck())
         assertFalse(session.cloudEnabled)
         assertEquals(0, jobs)
+    }
+
+    @Test
+    @Config(sdk = [34, 36])
+    fun choosingAnotherModelOnOneProfileUpdatesReviewWithoutDispatching() {
+        val first = MeshEngine("account", "example.invalid", "Studio", true, listOf("generate"), "1.4", "1.3", pbr = true)
+        val second = first.copy(modelName = "Sculpt", modelId = "example/sculpt", textPrice = "0.80", supportsFaces = false, pbr = false)
+        routerOffers = listOf(first, second)
+        mount()
+        tap("cloud")
+        compose.onNodeWithTag("mesh.submit").assertDoesNotExist()
+        compose.onNodeWithTag("mesh.models").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.model.1").performClick()
+        compose.onNodeWithText(second.modelId).assertExists()
+        compose.onNodeWithText("Target faces").assertDoesNotExist()
+        compose.onNodeWithText("PBR materials").assertDoesNotExist()
+        compose.onNodeWithText("Estimated base USD 0.80", substring = true).assertExists()
+        compose.runOnIdle {
+            assertEquals(0, jobs)
+            routerOffers = listOf(second, first)
+        }
+        compose.onNodeWithTag("mesh.models.refresh").performScrollTo().performClick()
+        compose.onNodeWithTag("mesh.submit").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(1, jobs)
+            assertEquals(second.modelId, submittedModel)
+        }
     }
 
     @Test fun cloudReviewStillNeedsASeparatePaidConfirmation() {

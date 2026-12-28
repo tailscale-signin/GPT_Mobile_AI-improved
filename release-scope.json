@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "3D Studio lists compatible OpenRouter models and base prices. Android can remember the selected profile and model. Windows offers a separate paid panel alongside local GPU tools.",
     "Bind the preview test to the Voice setup callback so the Android test suite compiles with the current first-use parameter.",
     "Research plans and reads Web and Papers within one approved budget. It tracks unfinished questions, checks citations and measurements, and can retry writing with saved evidence. Reports distinguish limited coverage and archive failures.",
     "GitHub keeps issue pages available during longer tasks and checks the next unfinished requirement. Research can use an approved fallback when its worker has no valid price. Chat distinguishes API quota refusals from website payment requests.",
@@ -892,6 +893,7 @@
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network": [
       "ModelRequestPreparation.kt",
+      "NetworkClient.kt",
       "OpenAIAPIImpl.kt",
       "ProviderContinuationConnectivity.kt",
       "ProviderLimitDecision.kt",
@@ -1518,6 +1520,7 @@
       "MeshLibrary.kt",
       "MeshManager.kt",
       "MeshProtocol.kt",
+      "MeshRouterModels.kt",
       "OrbitSample.kt",
       "ScoutSample.kt",
       "TripoClient.kt",
@@ -2023,6 +2026,7 @@
       "GlbTest.kt",
       "MeshProtocolTest.kt",
       "MeshReviewedRoutingTest.kt",
+      "MeshRouterModelsTest.kt",
       "OrbitSampleTest.kt",
       "ScoutSampleTest.kt",
       "TripoClientTest.kt",
@@ -2078,6 +2082,7 @@
       "MainWindow.Pairing.cs",
       "MainWindow.PhoneApprovals.cs",
       "MainWindow.RenderStudio.cs",
+      "MainWindow.RouterMesh.cs",
       "MainWindow.Saved.cs",
       "MainWindow.Setup.cs",
       "MainWindow.Shell.cs",
@@ -2092,6 +2097,7 @@
       "PhoneApprovalSignals.cs",
       "PluginCatalog.cs",
       "RenderStudio.cs",
+      "RouterMesh.cs",
       "UiDemo.cs",
       "UiDemoExport.cs"
     ],
@@ -2099,6 +2105,7 @@
       "Gateway.Native.Contracts.csproj",
       "Program.cs",
       "RenderStudioTests.cs",
+      "RouterMeshTests.cs",
       "demo-fixtures.json"
     ],
     "gateway/tests": [

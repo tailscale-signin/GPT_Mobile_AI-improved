@@ -695,7 +695,13 @@ class GitHubAcceptanceReportDiagnosticsTest {
         assertEquals(3, diagnostic.schemaVersion)
         assertTrue("The actual public byte bound must compact this fixture", size < 8)
         assertTrue("All three observed failures must survive prerequisite compaction", size >= 3)
-        for (key in listOf("unmet_criterion_id_hashes", "unmet_criterion_reason_hashes", "unmet_criterion_categories", "unmet_criterion_states", "unmet_criterion_blockers")) {
+        // The crowded public report trades secondary reason hashes for more distinct blockers.
+        val reasons = "unmet_criterion_reason_hashes"
+        assertEquals(8, (captured.getValue(reasons) as JsonArray).size)
+        assertFalse(reasons in values)
+        assertTrue(reasons in diagnostic.omittedFields)
+        assertTrue(diagnostic.isValid())
+        for (key in listOf("unmet_criterion_id_hashes", "unmet_criterion_categories", "unmet_criterion_states", "unmet_criterion_blockers")) {
             assertEquals(key, size, (values[key] as JsonArray).size)
         }
         assertEquals(JsonArray(List(3) { JsonPrimitive("FAIL") }), JsonArray(states.take(3)))

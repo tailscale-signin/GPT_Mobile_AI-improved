@@ -517,7 +517,7 @@ internal object AnswerCompletionChecks {
             if (conflictingRecommendations(answer)) add("CONFLICTING_RECOMMENDATIONS")
         }
         val policy = CombinedAnswerPolicy.from(request)
-        addAll(policy.violations(answer).filterNot { it == "DUPLICATE_SENTENCES" })
+        addAll(policy.violations(answer))
         if (truncated(finishReason)) add("OUTPUT_TRUNCATED")
         val sentences = CombinedContentCoverage.sentences(answer).map { it.lowercase().replace(Regex("\\s+"), " ").trim() }.filter { it.length >= 25 }
         if (sentences.size >= 4 && sentences.distinct().size * 2 <= sentences.size) add("SUBSTANTIAL_REPETITION")

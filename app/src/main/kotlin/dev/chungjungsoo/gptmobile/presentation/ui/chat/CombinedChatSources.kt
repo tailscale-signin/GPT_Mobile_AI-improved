@@ -109,6 +109,6 @@ internal fun CombinedChatSourcePicker(
             }
         }
         val invocations = events.map { it.runId }.distinct().flatMap { invocationsByRun[it].orEmpty() }
-        ChatSourcePicker(collected.first, identity, modifier, showEmpty = true, review = sourceReviewInput(collected.second, events, invocations))
+        ChatSourcePicker(collected.first, identity, modifier, showEmpty = !finalAnswer, review = sourceReviewInput(collected.second, events, invocations))
     }
 }

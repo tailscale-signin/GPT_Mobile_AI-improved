@@ -3621,6 +3621,14 @@ internal fun ChatMessagePair(
                         }
                     )
             ) {
+                if (isCombinedConversation && !isSourceResponse && combinedStatus == CombinedResponseStatus.COMPLETED) {
+                    Text(
+                        "Combined answer",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
                 if (isSourceResponse && selectedProfile.status == CombinedResponseStatus.FAILED) {
                     val failure = remember(selectedProfile, agentRunsById, message.content) {
                         combinedProfileFailures(
@@ -3658,16 +3666,18 @@ internal fun ChatMessagePair(
                     }
                 }
                 if (hasCombinedTabs && combinedStatus != CombinedResponseStatus.GENERATING) {
-                    val retained = combinedProfiles.count { it.message?.effectiveContent()?.isNotBlank() == true }
                     if (combinedStatus == CombinedResponseStatus.FAILED || needsAnswerCorrection || isSourceResponse) {
                         androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                             Column(Modifier.padding(12.dp)) {
-                                Text(if (needsAnswerCorrection) "Answer needs correction" else stringResource(if (isSourceResponse) R.string.audit_saved_reply else R.string.audit_combining_failed), style = MaterialTheme.typography.titleSmall)
+                                Text(if (needsAnswerCorrection) "Draft saved" else stringResource(if (isSourceResponse) R.string.audit_saved_reply else R.string.audit_combining_failed), style = MaterialTheme.typography.titleSmall)
                                 Text(stringResource(R.string.audit_replies_saved), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 retainedFailure?.let { failure ->
                                     Text(
                                         if (needsAnswerCorrection) {
-                                            "The answer finished, but does not meet all of your request. A revision starts only when you ask for one."
+                                            assistantTimeline.lastOrNull { it.combinedQuality?.finalAssessment == true }
+                                                ?.combinedQuality
+                                                ?.let(dev.chungjungsoo.gptmobile.data.agent.CombinedVerdict::explanation)
+                                                ?: "The draft needs a correction before it can be finalized."
                                         } else if (failure.remoteJobStatus == "PENDING") {
                                             "The local wait ended; the remote job is still pending. Its receipt is saved. Use Check queued job to inspect it without submitting again."
                                         } else {
@@ -3679,7 +3689,7 @@ internal fun ChatMessagePair(
                                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
                                     if (combinedSynthesisIndex >= 0 && (combinedStatus == CombinedResponseStatus.FAILED || needsAnswerCorrection)) {
                                         if (needsAnswerCorrection) {
-                                            TextButton(onClick = { revisionTarget?.let { onReviseCombinedAnswer(messageIndex, it) } }, enabled = isIdle && canUseChat && revisionTarget != null) { Text("Create revised answer") }
+                                            TextButton(onClick = { revisionTarget?.let { onReviseCombinedAnswer(messageIndex, it) } }, enabled = isIdle && canUseChat && revisionTarget != null) { Text("Fix answer") }
                                         } else {
                                             TextButton(onClick = { onRetryCombinedMerge(messageIndex) }, enabled = isIdle && canUseChat) { Text(stringResource(R.string.audit_retry_combining)) }
                                         }
@@ -3810,7 +3820,7 @@ internal fun ChatMessagePair(
                                     selectedPlatformUid in participatingUids
                             },
                         retryLabel = if (needsAnswerCorrection) {
-                            "Create revised answer"
+                            "Fix answer"
                         } else if (isCombinedConversation) {
                             stringResource(if (combinedStatus == CombinedResponseStatus.FAILED) R.string.combined_retry else R.string.combined_regenerate)
                         } else if (interruptedResponse) {
@@ -3944,6 +3954,12 @@ internal fun ChatMessagePair(
                 }
                 if (combinedMode && !isResponseLoading && (isSourceResponse || synthesisStarted)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                        if (!isSourceResponse && combinedStatus == CombinedResponseStatus.COMPLETED && tabsVisible) {
+                            val firstReply = tabProfiles.firstOrNull()
+                            if (firstReply != null) {
+                                TextButton(onClick = { onCombinedProfileClick(firstReply.uid) }) { Text("Model replies") }
+                            }
+                        }
                         CombinedChatSourcePicker(
                             identity = "${message.id}:${selectedProfile?.uid}:${selectedRunId.orEmpty()}:$assistantRevisionIndex",
                             answer = displayedAssistantContent,

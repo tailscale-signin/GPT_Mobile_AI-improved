@@ -139,7 +139,7 @@ class CombinedAnswerRevisionActionTest {
         // A tap on the answer reveals its action buttons; there is no separate long-press menu.
         compose.onNodeWithText(answer.content).performClick()
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("Create revised answer") and hasClickAction()).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        compose.onNode(hasContentDescription("Fix answer") and hasClickAction()).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
 
         compose.runOnIdle {
             assertTarget(actions.onlyRevision(), answer, run, answer.content, "report-menu", "menu-root", ACTIVE_REVISION_LATEST)
@@ -159,7 +159,7 @@ class CombinedAnswerRevisionActionTest {
         compose.onNodeWithText("Answer needs correction").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Try another writer").assertDoesNotExist()
         compose
-            .onNodeWithText("Create revised answer")
+            .onNodeWithText("Fix answer")
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()

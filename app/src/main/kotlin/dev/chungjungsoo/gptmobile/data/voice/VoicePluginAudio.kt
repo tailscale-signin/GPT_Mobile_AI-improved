@@ -59,7 +59,8 @@ internal class VoicePluginAudio(
     private val captureOfflineSpeech: () -> VoiceOfflineSpeech,
     private val releaseSystemRecognition: () -> Unit,
     private val nowNanos: () -> Long = System::nanoTime
-) : VoiceAudio, VoicePlaybackTransport {
+) : VoiceAudio,
+    VoicePlaybackTransport {
     constructor(
         system: VoiceAudio,
         local: VoiceRecognitionInput,

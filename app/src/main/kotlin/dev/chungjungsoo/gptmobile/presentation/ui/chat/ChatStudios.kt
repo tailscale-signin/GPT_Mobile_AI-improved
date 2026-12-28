@@ -120,8 +120,12 @@ internal fun StudioReply(entry: StudioItem, studios: ChatStudios, privateMode: B
 internal fun chatViewModelOwner(owner: ViewModelStoreOwner? = LocalViewModelStoreOwner.current): ViewModelStoreOwner? {
     val lifecycle = (owner as? LifecycleOwner)?.lifecycle ?: return owner
     val observed by key(lifecycle) { lifecycle.currentStateFlow.collectAsState() }
-    return owner.takeIf { observed.isAtLeast(Lifecycle.State.CREATED) && lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED) }
+    return owner.takeIf { lifecycle.allowsChatStoreAccess(observed) }
 }
+
+// Validate the navigation entry at access time as well as observing its lifecycle in Compose.
+internal fun Lifecycle.allowsChatStoreAccess(observed: Lifecycle.State): Boolean =
+    observed.isAtLeast(Lifecycle.State.CREATED) && currentState.isAtLeast(Lifecycle.State.CREATED)
 
 /** Both studios follow the same Hilt owner, room identity and privacy boundary as the transcript. */
 @Composable

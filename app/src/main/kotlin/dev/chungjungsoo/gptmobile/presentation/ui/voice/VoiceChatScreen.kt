@@ -791,7 +791,7 @@ private fun VoiceChatSessionScreen(
         }
     }
     fun savePreferences() {
-        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, quickReplies = quickReplies, translationTextSize = translationTextSize, bilingualTranslation = bilingualTranslation, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
+        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, quickReplies = quickReplies, translationTextSize = translationTextSize, bilingualTranslation = bilingualTranslation, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = if (translationMode) voiceSettings.preferences.value?.spokenReplies ?: true else spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
     }
     fun useLocalTranslationRecognition() {
         if (!preferencesApplied || !translationMode) return
@@ -881,6 +881,7 @@ private fun VoiceChatSessionScreen(
         }
     }
     fun setSpokenReplies(value: Boolean) {
+        if (translationMode) translationPair = translationPair.copy(readAloud = value)
         spokenReplies = value
         if (!value) session.revokeTextOnlyContinuation()
         if (session.states.value.speaker != (value && outputSelection().canSpeak)) session.speaker()
@@ -896,7 +897,7 @@ private fun VoiceChatSessionScreen(
     fun leaveTranscript() {
         cancelListeningIntent()
         if (preferencesApplied) savePreferences()
-        if (room.isTemporary || !runtimeOwner.background.owns(runtime)) session.close()
+        if (room.isTemporary || session.playbackTransport.value.paused || !runtimeOwner.background.owns(runtime)) session.close()
         model.leaveConversation(onEnd)
     }
     fun pauseCapture() {
@@ -920,7 +921,11 @@ private fun VoiceChatSessionScreen(
     }
     fun openChat() {
         if (preferencesApplied) savePreferences()
+        // A draft checkpointed by the voice-only surface is already in the editor.
+        val checkpointed = session.state.hasDraft && session.state.transcript == model.question.text.toString()
+        runtime.separateDraft = true
         pauseCapture()
+        if (checkpointed && session.state.submittedDraftRequestId == null) session.discardDraft()
         chatView = true
     }
     val reviewStudio = rememberUpdatedState<(String) -> Boolean> { prompt ->
@@ -967,7 +972,7 @@ private fun VoiceChatSessionScreen(
         recognitionReady = recognitionReady,
         benchmarkRunning = benchmarkRunning,
         entry = entry,
-        automaticListeningReady = automaticListeningReady && !translationMode && permission,
+        automaticListeningReady = automaticListeningReady && !translationMode,
         listen = ::listen,
         cancelListeningIntent = ::cancelListeningIntent
     )
@@ -1172,16 +1177,17 @@ private fun VoiceChatSessionScreen(
             }
             runtime.parkedComposer = null
         }
-        val reviewing = session.state.phase == VoicePhase.REVIEWING && session.state.hasDraft
         cancelListeningIntent()
-        session.pause("translation_mode_changed")
+        runtime.separateDraft = true
+        session.switchTranslationDraft(value)
         translationMode = value
+        spokenReplies = if (value) translationPair.readAloud ?: spokenReplies else voiceSettings.preferences.value?.spokenReplies ?: true
         translationOutput = null
         portugueseOutput = null
         translationSetupNotice = null
         if (!value) kokoroOutput?.configureEngine(outputSelection().factory)
         applyAudioConfiguration()
-        if (reviewing) session.resume()
+        if (session.state.hasDraft && session.state.phase == VoicePhase.PAUSED) session.resume()
         savePreferences()
     }
 
@@ -1200,39 +1206,48 @@ private fun VoiceChatSessionScreen(
     }
 
     VoiceHealthObservation(session.performanceHistory, sampleMemory = settingsOpen)
+    val translationState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val translationDraft = if (room.isTemporary || room.privacyModeLocked || room.privacyModeEnabled) {
+        remember(room.id) { mutableStateOf("") }
+    } else {
+        rememberSaveable(room.id) { mutableStateOf("") }
+    }
     if (translationMode && preferencesApplied && !settingsOpen && !routeOpen) {
-        VoiceTranslationRoom(
-            model = model,
-            engine = session,
-            state = state,
-            controls = messageControls,
-            pair = translationPair,
-            change = ::changeTranslationPair,
-            captionEnabled = captions,
-            bilingual = bilingualTranslation,
-            spoken = spokenReplies,
-            changeSpoken = ::setSpokenReplies,
-            displaySize = translationTextSize,
-            resize = {
-                translationTextSize = it
-                savePreferences()
-            },
-            ready = foregroundVoice && voiceReady && !waitingApproval,
-            recognitionReady = recognitionReady,
-            speechReady = { tag ->
-                translationPair.targetFor(tag)?.let { it.canSpeak && backend.translationModelReady(tag, it.voiceId) } == true
-            },
-            status = status,
-            notice = translationSetupNotice ?: profilePreflightError ?: saveError,
-            microphone = ::toggleMicrophone,
-            settings = {
-                cancelListeningIntent()
-                session.pause("settings_opened")
-                settingsOpen = true
-            },
-            close = { changeTranslationMode(false) },
-            interactions = bottomInteractionContent
-        )
+        translationState.SaveableStateProvider(room.id) {
+            VoiceTranslationRoom(
+                model = model,
+                engine = session,
+                state = state,
+                controls = messageControls,
+                pair = translationPair,
+                change = ::changeTranslationPair,
+                composer = translationDraft,
+                captionEnabled = captions,
+                bilingual = bilingualTranslation,
+                spoken = spokenReplies,
+                changeSpoken = ::setSpokenReplies,
+                displaySize = translationTextSize,
+                resize = {
+                    translationTextSize = it
+                    savePreferences()
+                },
+                ready = foregroundVoice && voiceReady && !waitingApproval,
+                recognitionReady = recognitionReady,
+                speechReady = { tag ->
+                    translationPair.targetFor(tag)?.let { it.canSpeak && backend.translationModelReady(tag, it.voiceId) } == true
+                },
+                status = status,
+                notice = translationSetupNotice ?: profilePreflightError ?: saveError,
+                microphone = ::toggleMicrophone,
+                settings = {
+                    cancelListeningIntent()
+                    session.pause("settings_opened")
+                    settingsOpen = true
+                },
+                close = { changeTranslationMode(false) },
+                interactions = bottomInteractionContent
+            )
+        }
         return
     }
     VoiceChatSessionPresentation(

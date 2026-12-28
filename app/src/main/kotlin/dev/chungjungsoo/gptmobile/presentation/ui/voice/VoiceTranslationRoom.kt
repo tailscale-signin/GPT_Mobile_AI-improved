@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneAction
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSession
@@ -65,6 +65,7 @@ internal fun VoiceTranslationRoom(
     controls: VoiceMessageControls,
     pair: VoiceTranslationPair,
     change: (VoiceTranslationPair) -> Unit,
+    composer: androidx.compose.runtime.MutableState<String>,
     captionEnabled: Boolean,
     bilingual: Boolean,
     spoken: Boolean,
@@ -96,16 +97,28 @@ internal fun VoiceTranslationRoom(
         var layout by rememberSaveable(room.id) { mutableStateOf(if (pair.requiresExplicitSource) TranslationLayout.TWO_MICS else TranslationLayout.AUTO) }
         var showId by rememberSaveable(room.id) { mutableStateOf<Int?>(null) }
         var lastShown by rememberSaveable(room.id) { mutableStateOf<Int?>(null) }
-        var text by rememberSaveable(room.id) { mutableStateOf("") }
+        var text by composer
         var direction by remember { mutableStateOf(false) }
         var expanded by remember { mutableStateOf(false) }
         val latest = lines.lastOrNull()
+        var heard by remember(state.captionPresentationId) { mutableStateOf<VoiceMessageIdentity?>(null) }
+        if (state.phase == VoicePhase.SPEAKING && controls.active != null) {
+            androidx.compose.runtime.SideEffect { heard = controls.active }
+        }
+        val captionOwner = when {
+            !captionEnabled -> null
+            state.phase == VoicePhase.SPEAKING -> controls.active
+            state.phase == VoicePhase.PAUSED && state.followUpsReady -> heard
+            else -> null
+        }
         val face = layout == TranslationLayout.FACE_TO_FACE
         val display = showId?.let { id -> lines.firstOrNull { it.answer.id == id } }
             ?: latest?.takeIf { (face || layout == TranslationLayout.SHOW) && lastShown != it.answer.id }
         val available = state.microphoneAction == VoiceMicrophoneAction.LISTEN && state.submittedDraftRequestId == null
-        if (display != null) {
-            TranslationDisplay(display, face, displaySize, resize, engine, state, controls, captionEnabled) {
+        val recording = state.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING)
+        if (display != null && !recording && !state.hasDraft) {
+            androidx.compose.runtime.SideEffect { engine.stopAutomaticListening() }
+            TranslationDisplay(display, face, displaySize, resize, engine, state, controls, captionOwner == display.answer.voiceIdentity()) {
                 showId = null
                 lastShown = latest?.answer?.id
             }
@@ -115,7 +128,7 @@ internal fun VoiceTranslationRoom(
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Return to voice chat") }
                 Text("Translate", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { showId = latest?.answer?.id }, enabled = latest != null) { Icon(Icons.Rounded.Fullscreen, "Show latest translation") }
+                IconButton(onClick = { showId = latest?.answer?.id }, enabled = latest != null && !recording && !state.hasDraft) { Icon(Icons.Rounded.Fullscreen, "Show latest translation") }
                 Box {
                     IconButton(onClick = { expanded = true }, modifier = Modifier.testTag("translation_menu")) {
                         Icon(Icons.Rounded.MoreVert, "Translation options")
@@ -126,7 +139,10 @@ internal fun VoiceTranslationRoom(
                             layout = next
                             lastShown = null
                             if (next == TranslationLayout.AUTO && !pair.requiresExplicitSource) change(pair.copy(sourceLanguage = null))
-                            if (next != TranslationLayout.AUTO) engine.stopAutomaticListening()
+                            if (next != TranslationLayout.AUTO) {
+                                engine.stopAutomaticListening()
+                                if (pair.handsFree) change(pair.copy(handsFree = false))
+                            }
                         },
                         spoken = spoken,
                         changeSpoken = changeSpoken,
@@ -169,14 +185,14 @@ internal fun VoiceTranslationRoom(
                 TextButton(onClick = settings, modifier = Modifier.padding(horizontal = 10.dp)) { Text(notice, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
             TranslationTimeline(
-                lines, model, state, engine, controls, bilingual, captionEnabled, !room.isTemporary,
+                lines, model, state, engine, controls, bilingual, captionOwner, !room.isTemporary,
                 canEdit = available && !state.hasDraft && text.isBlank(),
                 edit = {
                     text = it.take(8000)
                     direction = true
                     engine.stopAutomaticListening()
                 },
-                show = { showId = it.answer.id },
+                show = { if (!recording && !state.hasDraft) showId = it.answer.id },
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
             if (controls.phase == VoicePhase.SPEAKING || controls.phase == VoicePhase.PREPARING) VoiceTransport(engine, state, controls.stop)

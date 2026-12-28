@@ -109,7 +109,7 @@ private fun TranslationRateChoice(label: String, selected: Float?, change: (Floa
     VoiceChoice(
         "Speed for $label",
         selected?.toString().orEmpty(),
-        listOf("" to "Voice default") + rates.map { it.toString() to "${it}×" },
+        listOf("" to "Voice default") + rates.map { it.toString() to "$it×" },
         { change(it.toFloatOrNull()) }
     )
 }

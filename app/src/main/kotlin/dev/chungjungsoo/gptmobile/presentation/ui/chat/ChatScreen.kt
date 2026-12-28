@@ -969,11 +969,13 @@ private fun ChatScreenContent(
     LaunchedEffect(pendingPrompts.isEmpty()) {
         if (pendingPrompts.isEmpty()) inspectingQueue = false
     }
+    val completion = remember(chatRoom.id, newestPromptKey, listState) { ChatCompletionMotion() }
     val spokenScroll = rememberVoiceScrollOwner(
         listState,
         groupedMessages.assistantMessages,
         firstVisibleTurn,
         historyHeaderCount,
+        revealingRunId = completion.revealingRunId,
         ready = entryPositioned && !queueOpen && !hasNewerHistory && !isModelTabPositionLocked,
         dragging = isUserDragging
     )
@@ -1002,14 +1004,20 @@ private fun ChatScreenContent(
         onFollow = ::followChatBottom
     )
 
-    val completion = rememberChatCompletion(
+    rememberChatCompletion(
+        motion = completion,
+        spokenRunId = spokenScroll?.message?.runId,
         conversation = observations.conversation,
         newestPromptKey = newestPromptKey,
         latestTurnItem = latestTurnItem,
         busy = !isIdle || awaitingGitHubTurn || activeGitHubResponse,
         positioned = entryPositioned,
         following = followingAnswer,
-        inspecting = spokenScroll != null || queueOpen || inspectingCombinedSource || isHoldingEntryCenter || pendingJumpKey != null,
+        inspecting = queueOpen ||
+            inspectingCombinedSource ||
+            isHoldingEntryCenter ||
+            pendingJumpKey != null ||
+            (spokenScroll != null && (spokenScroll.detached || spokenScroll.message.revision != ACTIVE_REVISION_LATEST)),
         tabPositionLocked = isModelTabPositionLocked,
         scrollInput = scrollInput,
         listState = listState

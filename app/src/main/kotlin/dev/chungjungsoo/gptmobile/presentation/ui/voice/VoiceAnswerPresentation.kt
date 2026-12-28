@@ -68,7 +68,9 @@ internal fun VoiceAnswerPresentation(
     val hasDetails = hasAdditionalDetails || hasRichMarks || richText.isNotBlank() && (richText != speech || VoiceSpeechText.hasDetails(text))
     var expanded by rememberSaveable(identity, hasRichMarks) { mutableStateOf(hasRichMarks) }
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Spoken answer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (LocalSpokenMessage.current == null) {
+            Text("Spoken answer", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (speech.isNotBlank()) {
             SpokenPassage(speech, text, identity, privacyProtectedValues, color, isLoading, animateResponse)
         } else if (!isLoading && hasDetails) {

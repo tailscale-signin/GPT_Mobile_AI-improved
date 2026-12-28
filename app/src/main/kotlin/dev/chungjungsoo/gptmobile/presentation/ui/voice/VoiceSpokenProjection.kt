@@ -13,7 +13,8 @@ internal class VoiceSpokenProjection(private val source: String, private val pas
         source.isEmpty() || passage.isEmpty() -> null
         passage.startsWith(source) || source.startsWith(passage) -> 0
         else -> passage.indexOf(source).takeIf { start ->
-            start > 0 && !passage[start - 1].isLetterOrDigit() &&
+            start > 0 &&
+                !passage[start - 1].isLetterOrDigit() &&
                 passage.indexOf(source, start + 1) < 0 &&
                 passage.getOrNull(start + source.length)?.isLetterOrDigit() != true
         }
@@ -51,8 +52,10 @@ internal class VoiceSpokenProjection(private val source: String, private val pas
             map[from]..map[to]
         }
         return result.takeIf {
-            it.first >= 0 && it.last < passage.length &&
-                !passage[it.first].isLowSurrogate() && !passage[it.last].isHighSurrogate()
+            it.first >= 0 &&
+                it.last < passage.length &&
+                !passage[it.first].isLowSurrogate() &&
+                !passage[it.last].isHighSurrogate()
         }
     }
 }

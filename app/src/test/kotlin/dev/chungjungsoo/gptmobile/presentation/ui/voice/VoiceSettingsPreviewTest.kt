@@ -65,9 +65,19 @@ class VoiceSettingsPreviewTest {
         compose.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 CompositionLocalProvider(LocalContentColor provides Color.Magenta) {
-                    VoiceEntryScreen(VoiceEntryState(loaded = true), Offset.Unspecified, {}, {}, {}, {}, modelsReady = false, introduction = VoiceIntroductionProgress()) {
-                        VoiceLanguageSetup(null, null, null, VoiceInstallState(), false, false, null, {}, {}, {}, {}, plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.CPU) })
-                    }
+                    VoiceEntryScreen(
+                        state = VoiceEntryState(loaded = true),
+                        origin = Offset.Unspecified,
+                        select = {},
+                        start = {},
+                        back = {},
+                        settings = {},
+                        modelsReady = false,
+                        introduction = VoiceIntroductionProgress(),
+                        setup = {
+                            VoiceLanguageSetup(null, null, null, VoiceInstallState(), false, false, null, {}, {}, {}, {}, plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.CPU) })
+                        }
+                    )
                 }
             }
         }

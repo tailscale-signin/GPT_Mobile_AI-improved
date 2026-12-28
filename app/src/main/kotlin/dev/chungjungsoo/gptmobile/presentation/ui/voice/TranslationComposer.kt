@@ -57,6 +57,7 @@ internal fun TranslationComposer(
     val reviewing = state.hasDraft && state.submittedDraftRequestId == null
     val capturing = action == VoiceMicrophoneAction.FINISH_CAPTURE || state.phase == VoicePhase.FINALIZING
     val canWrite = !capturing && action == VoiceMicrophoneAction.LISTEN && state.submittedDraftRequestId == null
+    val typingAhead = !reviewing && !capturing && !canWrite
     val focus = LocalFocusManager.current
     var pendingMic by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -123,10 +124,15 @@ internal fun TranslationComposer(
                 value = field,
                 onValueChange = {
                     error = null
-                    if (reviewing) engine.editDraft(it.take(8000)) else setText(it.take(8000))
+                    if (reviewing) {
+                        if (state.phase == VoicePhase.PAUSED || state.phase == VoicePhase.ERROR) engine.resume()
+                        engine.editDraft(it.take(8000))
+                    } else {
+                        setText(it.take(8000))
+                    }
                     if (it.isNotBlank()) engine.stopAutomaticListening()
                 },
-                readOnly = !canWrite,
+                readOnly = !canWrite && !typingAhead,
                 modifier = Modifier.weight(1f).testTag("translation_input"),
                 shape = RoundedCornerShape(26.dp),
                 maxLines = 4,

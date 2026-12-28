@@ -251,6 +251,40 @@ class GhostScrollTest {
         compose.runOnIdle { assertEquals(if (latestVisible) 1 else 0, returned) }
     }
 
+    @Test fun anotherSpokenReplyKeepsItsPositionOnCompletion() = protectedSpeech("older", detached = false)
+
+    @Test fun manuallyDetachedSpeechKeepsItsPositionOnCompletion() = protectedSpeech("latest", detached = true)
+
+    private fun protectedSpeech(spoken: String, detached: Boolean) {
+        var live by mutableStateOf(true)
+        var returns = 0
+        lateinit var list: LazyListState
+        compose.setContent {
+            list = rememberLazyListState(initialFirstVisibleItemScrollOffset = 120)
+            rememberCompletionMotion(
+                roomId = 1,
+                newestPromptKey = "prompt",
+                latestTurnItem = 0,
+                signal = ChatCompletionSignal("latest", live, !live),
+                positioned = true,
+                following = false,
+                inspecting = detached,
+                scrollInput = remember { ChatScrollInput() },
+                listState = list,
+                animate = true,
+                spokenRunId = spoken
+            ) { returns++ }
+            LazyColumn(Modifier.size(200.dp), state = list) {
+                item("prompt") { Spacer(Modifier.height(600.dp)) }
+            }
+        }
+        compose.runOnIdle { live = false }
+        compose.runOnIdle {
+            assertEquals(0, returns)
+            assertEquals(120, list.firstVisibleItemScrollOffset)
+        }
+    }
+
     @Test fun ghostFramesRespectFollowAndReaderScroll() {
         var body by mutableStateOf("Kept")
         var following by mutableStateOf(true)

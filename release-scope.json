@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Bind the preview test to the Voice setup callback so the Android test suite compiles with the current first-use parameter.",
     "Research plans and reads Web and Papers within one approved budget. It tracks unfinished questions, checks citations and measurements, and can retry writing with saved evidence. Reports distinguish limited coverage and archive failures.",
     "GitHub keeps issue pages available during longer tasks and checks the next unfinished requirement. Research can use an approved fallback when its worker has no valid price. Chat distinguishes API quota refusals from website payment requests.",
     "Instant answers directly. Higher levels add useful background, consequences and differing accounts when supported. Short factual questions skip optional progress calls. Reviews can recover from inconsistent verdicts and mismatched edits.",
@@ -1977,9 +1978,11 @@
       "VoiceHighlightRouteTest.kt",
       "VoiceHighlightTimelineTest.kt",
       "VoiceListeningEntryTest.kt",
+      "VoicePreferenceStoreTest.kt",
       "VoiceQuickReplyTest.kt",
       "VoiceRoomIdentityTest.kt",
       "VoiceRoomPresentationTest.kt",
+      "VoiceSettingsPreviewTest.kt",
       "VoiceSpokenTextTest.kt",
       "VoiceTranslationRevealTest.kt"
     ],

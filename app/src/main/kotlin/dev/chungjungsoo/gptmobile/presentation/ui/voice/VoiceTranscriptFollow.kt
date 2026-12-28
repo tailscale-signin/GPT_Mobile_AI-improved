@@ -53,7 +53,7 @@ internal fun VoiceTranscriptFollow(session: VoiceState, controls: VoiceMessageCo
     val owner = when {
         session.readingDetails -> null
         session.phase == VoicePhase.SPEAKING -> active
-        session.phase == VoicePhase.PAUSED && (active == null || active == heard) -> heard
+        session.phase == VoicePhase.PAUSED && session.followUpsReady && (active == null || active == heard) -> heard
         else -> null
     }
     val reader = remember(cursor, id, owner) {
@@ -69,6 +69,7 @@ internal fun rememberVoiceScrollOwner(
     messages: List<List<MessageV2>>,
     firstTurn: Int,
     headers: Int,
+    revealingRunId: String?,
     ready: Boolean,
     dragging: Boolean
 ): VoiceTranscriptReader? {
@@ -78,13 +79,16 @@ internal fun rememberVoiceScrollOwner(
         messages.indexOfLast { row -> row.any { it.voiceIdentity() == reader.message } }
     }
     if (turn < firstTurn) return null
+    LaunchedEffect(reader, dragging) {
+        if (dragging) reader.detached = true
+    }
+    // Keep playing and marking words. Yield only list movement until the
+    // prompt return and the one-shot sweep finish, including cancellation.
+    if (reader.message.runId == revealingRunId) return reader
     val index = turn - firstTurn + headers
     DisposableEffect(reader, list) {
         reader.viewport = list
         onDispose { reader.viewport = null }
-    }
-    LaunchedEffect(reader, dragging) {
-        if (dragging) reader.detached = true
     }
     // A browsed-away row may have been removed from composition. Restore its list
     // item first, then let the measured text bring just the active line into view.

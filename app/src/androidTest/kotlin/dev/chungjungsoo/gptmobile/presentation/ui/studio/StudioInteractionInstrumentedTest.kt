@@ -43,6 +43,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsTypographyScope
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioCatalog
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioDefaultsEditor
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioDestinations
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioKind
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioMenuDestinations
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioPluginGroup
@@ -238,6 +239,7 @@ class StudioInteractionInstrumentedTest {
         val captures = File(context.filesDir, "ui-review/studio-settings")
         check(captures.deleteRecursively() && captures.mkdirs())
         val theme = mutableStateOf(profiles.first())
+        val plugins = mutableStateOf(false)
         val editor = mutableStateOf<StudioKind?>(null)
         val offline = object : StudioCatalog {
             override suspend fun models(route: StudioRoute): List<StudioModel> = throw AssertionError("Unexpected lookup of $route")
@@ -251,13 +253,34 @@ class StudioInteractionInstrumentedTest {
                 SettingsTypographyScope {
                     val saved = StudioPreferences.observe()
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        StudioMenuDestinations(saved) { editor.value = it }
+                        if (plugins.value) {
+                            StudioDestinations(saved) { editor.value = it }
+                        } else {
+                            StudioMenuDestinations(saved) { editor.value = it }
+                        }
                     }
                     editor.value?.let { kind ->
                         StudioDefaultsEditor(kind, saved, false, offline) { editor.value = null }
                     }
                 }
             }
+        }
+
+        fun openStudio(key: String, fromPlugins: Boolean) {
+            compose.runOnIdle { plugins.value = fromPlugins }
+            val row = compose.onNodeWithTag("studio.defaults.$key")
+            row.performScrollTo().assertIsDisplayed()
+            // Only the leading icon uses the accent. Check it before the editor's Save button exists.
+            val bitmap = row.captureToImage().asAndroidBitmap()
+            try {
+                val profile = theme.value
+                val location = if (fromPlugins) "Plugins" else "Behavior"
+                assertTrue("$location / ${profile.id} / $key icon", hasAccent(bitmap, profile.palette.primary.toInt(), stride = 1))
+            } finally {
+                bitmap.recycle()
+            }
+            row.performClick()
+            compose.onNodeWithTag("studio.editor.$key").assertIsDisplayed()
         }
 
         for ((index, profile) in profiles.withIndex()) {
@@ -277,10 +300,8 @@ class StudioInteractionInstrumentedTest {
                 } else {
                     before.copy(mesh = before.mesh.copy(texture = choice.toInt()))
                 }
-                val row = compose.onNodeWithTag("studio.defaults.$key")
                 val page = compose.onNodeWithTag("studio.editor.$key")
-                row.performScrollTo().assertIsDisplayed().performClick()
-                page.assertIsDisplayed()
+                openStudio(key, fromPlugins = false)
                 if (image) {
                     compose.onNodeWithText("Quality follows chat intelligence", substring = true).performScrollTo().assertIsDisplayed()
                 }
@@ -299,8 +320,7 @@ class StudioInteractionInstrumentedTest {
                 compose.waitUntil(timeoutMillis = 10_000) { editor.value == null }
                 page.assertDoesNotExist()
                 assertEquals(case, expected, StudioPreferences.read(context))
-                row.performScrollTo().performClick()
-                page.assertIsDisplayed()
+                openStudio(key, fromPlugins = true)
                 compose.onNodeWithText(choice).assertIsSelected()
                 compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
                 page.assertDoesNotExist()
@@ -308,11 +328,11 @@ class StudioInteractionInstrumentedTest {
         }
     }
 
-    // Sample the actual dialog. A missing theme or blank capture must fail even if semantics pass.
-    private fun hasAccent(bitmap: Bitmap, expected: Int): Boolean {
+    // Sample actual pixels. A missing theme or blank capture must fail even if semantics pass.
+    private fun hasAccent(bitmap: Bitmap, expected: Int, stride: Int = 8): Boolean {
         var matches = 0
-        for (y in 0 until bitmap.height step 8) {
-            for (x in 0 until bitmap.width step 8) {
+        for (y in 0 until bitmap.height step stride) {
+            for (x in 0 until bitmap.width step stride) {
                 if (bitmap.getPixel(x, y) == expected) matches++
                 if (matches >= 32) return true
             }

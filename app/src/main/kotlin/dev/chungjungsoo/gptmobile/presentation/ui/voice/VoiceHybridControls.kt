@@ -22,9 +22,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,7 +113,12 @@ internal fun HybridDictation(state: VoiceState, engine: VoiceSession, model: Cha
         color = colors.surfaceContainerHigh
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(if (ready) "Review dictation" else if (capturing) "Listening" else "Finishing…", color = colors.primary, style = MaterialTheme.typography.labelLarge)
+            val label = when {
+                ready -> "Review dictation"
+                capturing -> "Listening"
+                else -> "Finishing…"
+            }
+            Text(label, color = colors.primary, style = MaterialTheme.typography.labelLarge)
             val typed = editor.text
             val range = editor.selection
             Text(
@@ -151,12 +159,14 @@ internal fun VoiceTransport(engine: VoiceSession, state: VoiceState, stop: () ->
     val transport by engine.playbackTransport.collectAsStateWithLifecycle()
     val cursor by engine.captionCursors.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
-    val played = if (cursor.belongsTo(state.captionPresentationId)) {
-        val length = (cursor.projectedText ?: state.reply).length.coerceAtLeast(1)
-        ((cursor.range?.last ?: -1) + 1).toFloat() / length
-    } else {
-        0f
-    }
+    val id = state.captionPresentationId
+    var retained by remember(engine, id) { mutableIntStateOf(0) }
+    val observed = cursor.takeIf { it.belongsTo(id) }
+    val length = (observed?.projectedText ?: state.reply).length.coerceAtLeast(1)
+    val position = observed?.let { it.range ?: it.timing?.completedWordRange ?: it.timing?.captionSyncPhraseRange }
+    val end = position?.takeIf { !it.isEmpty() && it.last in 0 until length }?.last?.plus(1)
+    if (end != null) SideEffect { retained = end }
+    val played = ((end ?: retained).toFloat() / length).coerceIn(0f, 1f)
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("voice_player"),
         shape = RoundedCornerShape(20.dp),
@@ -186,8 +196,9 @@ internal fun VoiceTransport(engine: VoiceSession, state: VoiceState, stop: () ->
             if (transport.available) {
                 TextButton(
                     onClick = {
-                        val next = listOf(0.75f, 1f, 1.25f, 1.5f).firstOrNull { it > transport.speed } ?: 0.75f
-                        engine.changePlaybackSpeed(next)
+                        val speeds = listOf(0.75f, 1f, 1.25f, 1.5f)
+                        val cycle = speeds.filter { it > transport.speed } + speeds.filter { it < transport.speed }
+                        cycle.any(engine::changePlaybackSpeed)
                     },
                     enabled = !transport.paused,
                     modifier = Modifier.semantics { contentDescription = "Playback speed ${transport.speed} times" }

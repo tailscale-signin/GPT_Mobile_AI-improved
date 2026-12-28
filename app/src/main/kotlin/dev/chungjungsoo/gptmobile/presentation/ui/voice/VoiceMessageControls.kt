@@ -1,26 +1,29 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
@@ -57,30 +60,29 @@ internal fun VoiceMessageSpeaker(message: MessageV2, text: String) {
     val controls = LocalVoiceMessageControls.current ?: return
     val active = controls.active == message.voiceIdentity() && controls.phase in setOf(VoicePhase.THINKING, VoicePhase.PREPARING, VoicePhase.SPEAKING)
     val hasDetails = remember(text) { VoiceSpeechText.hasDetails(text) }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.GraphicEq, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.size(8.dp))
+        Text("Nexus", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
         if (hasDetails && controls.readDetails != null && !active) {
-            TextButton(
+            IconButton(
                 onClick = { controls.readDetails.invoke(message, text) },
                 enabled = controls.available,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("voice_response_details_${message.id}")
+                modifier = Modifier.size(48.dp).testTag("voice_response_details_${message.id}")
                     .semantics { contentDescription = "Read full AI response details aloud" }
-            ) {
-                Text("Read full details")
-            }
+            ) { Icon(Icons.Rounded.Notes, null) }
         }
-        TextButton(
+        IconButton(
             onClick = { if (active) controls.stop() else controls.read(message, text) },
             enabled = active || controls.available && text.isNotBlank(),
-            modifier = Modifier.heightIn(min = 48.dp).testTag("voice_response_speaker_${message.id}")
+            modifier = Modifier.size(48.dp).testTag("voice_response_speaker_${message.id}")
                 .semantics { contentDescription = if (active) "Stop reading AI response" else "Read AI response aloud" }
         ) {
             if (active && controls.phase == VoicePhase.PREPARING) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
             } else {
-                Icon(if (active) Icons.Rounded.Stop else Icons.Rounded.VolumeUp, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(if (active) Icons.Rounded.Stop else Icons.Rounded.VolumeUp, null)
             }
-            Spacer(Modifier.size(8.dp))
-            Text(if (active) "Stop" else "Read aloud", color = MaterialTheme.colorScheme.primary)
         }
     }
 }

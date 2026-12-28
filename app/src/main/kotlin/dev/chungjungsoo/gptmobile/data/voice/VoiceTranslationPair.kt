@@ -16,7 +16,8 @@ internal data class VoiceTranslationPair(
     val baseRate: Float? = null,
     val translationRate: Float? = null,
     val setupComplete: Boolean = false,
-    val handsFree: Boolean = false
+    val handsFree: Boolean = false,
+    val readAloud: Boolean? = null
 ) {
     fun rateFor(language: String?, fallback: Float): Float = when (language) {
         baseLanguage -> validRate(baseRate)

@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,7 +35,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
+import dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
@@ -54,6 +61,8 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.OpponentChatBubble
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.UserChatBubble
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
 import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -124,7 +133,8 @@ class BatchExplorerInstrumentedTest {
                         mapOf("row-1" to "Completed request", "row-2" to "Possibly billed", "row-3" to "Retry ${level.intValue}"),
                         level.intValue,
                         retry = { drafts.add(it) },
-                        close = {}
+                        close = {},
+                        chatUnavailable = level.intValue == 0
                     )
                 }
             }
@@ -133,6 +143,11 @@ class BatchExplorerInstrumentedTest {
             compose.runOnIdle { level.intValue = i }
             compose.waitUntil(10_000) {
                 compose.onAllNodes(hasTestTag("batch_retry_failed")).fetchSemanticsNodes().isNotEmpty()
+            }
+            if (i == 0) {
+                compose.onNodeWithTag("batch_chat_unavailable").assertIsDisplayed()
+            } else {
+                compose.onNodeWithTag("batch_chat_unavailable").assertDoesNotExist()
             }
             compose.onNodeWithTag("batch_retry_failed").performScrollTo().performClick()
             compose.runOnIdle { assertEquals(i, drafts.size) }
@@ -245,70 +260,111 @@ class BatchExplorerInstrumentedTest {
         val themes = NexusPalettes.profiles
         assertTrue(themes.size >= 19)
         val theme = mutableStateOf(themes.first())
-        val job = BatchMeta("job", "completed", model = "studio/text", totalRequests = 1, completedRequests = 1)
+        val job = BatchMeta("job", "completed", model = "studio/text", totalRequests = 2, completedRequests = 2)
         val run = BatchRun("run", listOf(job), emptyMap())
-        val pending = BatchRun("pending", listOf(job.copy(status = "in_progress", totalRequests = 3, completedRequests = 2, privateBatch = true)), emptyMap())
+        val pending = BatchRun("pending", listOf(job.copy(status = "in_progress", totalRequests = 3, privateBatch = true)), emptyMap())
+        val expected = listOf("Check the UV seams", "Inspect the edges with a checker texture.", "Check the normals", "Inspect face orientation.")
         val export = BatchRunExport(
-            """{"results":[{"custom_id":"row-1","response":{"output_text":"Inspect the edges with a checker texture."}}]}""",
-            BatchHistory(mapOf("row-1" to "Check the UV seams")),
+            """{"results":[{"custom_id":"row-10","response":"${expected[3]}"},{"custom_id":"row-2","response":{"output_text":"${expected[1]}"}}]}""",
+            BatchHistory(mapOf("row-2" to expected[0], "row-10" to expected[2])),
             emptyMap(),
             false
         )
-        val turn = checkNotNull(export.chatTurns(1)).single()
+        val db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, ChatDatabaseV2::class.java).build()
+        val rows = mutableStateOf(emptyList<MessageV2>())
+        val key = run.chatKey("fixture")
         lateinit var nav: NavHostController
-        compose.setContent {
-            val p = theme.value
-            val colors = rememberThemeColorScheme(DynamicTheme.OFF, p.mode == ThemeMode.DARK, p.palette.primary, p.palette)
-            nav = rememberNavController()
-            MaterialTheme(colorScheme = colors) {
-                CompositionLocalProvider(LocalBatchController provides nav) {
-                    NavHost(nav, startDestination = Route.BATCH_MODE) {
-                        composable(Route.BATCH_MODE) {
-                            Column(Modifier.verticalScroll(rememberScrollState())) {
-                                BatchPanel { BatchJobSummary(pending, true, { error("Still running") }, {}) }
-                                BatchPanel {
-                                    BatchJobSummary(
-                                        run,
-                                        true,
-                                        openChat = { nav.openBatchConversation(BatchChatDestination(7, 12), "run-key") },
-                                        tools = { error("Completed should open the conversation") }
-                                    )
+        try {
+            compose.setContent {
+                val p = theme.value
+                val colors = rememberThemeColorScheme(DynamicTheme.OFF, p.mode == ThemeMode.DARK, p.palette.primary, p.palette)
+                nav = rememberNavController()
+                MaterialTheme(colorScheme = colors) {
+                    CompositionLocalProvider(LocalBatchController provides nav) {
+                        NavHost(nav, startDestination = Route.BATCH_MODE) {
+                            composable(Route.BATCH_MODE) {
+                                val scope = rememberCoroutineScope()
+                                Column(Modifier.verticalScroll(rememberScrollState())) {
+                                    BatchPanel { BatchJobSummary(pending, true, { error("Still running") }, {}) }
+                                    BatchPanel {
+                                        BatchJobSummary(
+                                            run,
+                                            true,
+                                            openChat = {
+                                                scope.launch {
+                                                    val saved = db.savedBatchConversation(key)
+                                                    val destination = saved ?: checkNotNull(db.openBatchConversation(key, "account", null, job.model, run.total, export) { true })
+                                                    val id = destination.roomId
+                                                    assertEquals(listOf(id), db.chatRoomDao().existingChatIds())
+                                                    assertEquals(ConversationMode.STANDARD, db.chatRoomDao().getChatRoom(id)?.conversationMode)
+                                                    val messages = db.messageDao().observeMessages(id).first()
+                                                    assertEquals(expected, messages.map { it.content })
+                                                    assertEquals(messages.first().id, destination.firstPromptId)
+                                                    messages.chunked(2).forEach { (prompt, reply) ->
+                                                        assertTrue(prompt.platformType == null && reply.platformType != null)
+                                                        assertEquals(prompt.id, reply.linkedMessageId)
+                                                    }
+                                                    rows.value = messages
+                                                    nav.openBatchConversation(destination, key)
+                                                }
+                                            },
+                                            tools = { error("Completed should open the conversation") }
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        composable(
-                            Route.CHAT_ROOM,
-                            arguments = listOf(
-                                navArgument("chatRoomId") { type = NavType.IntType },
-                                navArgument("targetMessageId") { type = NavType.IntType }
-                            )
-                        ) { entry ->
-                            check(entry.arguments?.getInt("chatRoomId") == 7)
-                            check(entry.arguments?.getInt("targetMessageId") == 12)
-                            Column(Modifier.verticalScroll(rememberScrollState())) {
-                                BatchChatToolsMenuItem {}
-                                UserChatBubble(text = turn.prompt)
-                                OpponentChatBubble(canRetry = false, isLoading = false, text = turn.answer)
+                            composable(
+                                Route.CHAT_ROOM,
+                                arguments = listOf(
+                                    navArgument("chatRoomId") { type = NavType.IntType },
+                                    navArgument("targetMessageId") { type = NavType.IntType }
+                                )
+                            ) { entry ->
+                                check(entry.arguments?.getInt("chatRoomId") == rows.value.first().chatId)
+                                check(entry.arguments?.getInt("targetMessageId") == rows.value.first().id)
+                                Column(Modifier.verticalScroll(rememberScrollState())) {
+                                    BatchChatToolsMenuItem(dismiss = {}) { current, done ->
+                                        check(current == entry)
+                                        done()
+                                    }
+                                    rows.value.chunked(2).forEach { (prompt, reply) ->
+                                        UserChatBubble(text = prompt.content)
+                                        OpponentChatBubble(canRetry = false, isLoading = false, text = reply.content)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        themes.forEach { profile ->
-            compose.runOnIdle { theme.value = profile }
-            compose.onNodeWithTag("batch_run_progress").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithTag("batch_open_run").performScrollTo().assertTextContains("Completed").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText(turn.answer, substring = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("batch_explorer").assertDoesNotExist()
-            compose.onNodeWithTag("chat_batch_tools").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithTag("user_prompt_face", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText(turn.prompt).assertIsDisplayed()
-            compose.onNodeWithTag("assistant_response_icon", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText(turn.answer, substring = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithTag("assistant_response_progress", useUnmergedTree = true).assertDoesNotExist()
-            compose.runOnIdle { assertTrue(nav.navigateUp()) }
-            compose.onNodeWithTag("batch_open_run").performScrollTo().assertIsDisplayed()
+            themes.forEachIndexed { index, profile ->
+                compose.runOnIdle { theme.value = profile }
+                compose.onNodeWithTag("batch_run_progress").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("batch_open_run").performScrollTo().assertTextContains("Completed").performClick()
+                compose.waitUntil(10_000) { compose.onAllNodesWithText(expected.last(), substring = true).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("batch_explorer").assertDoesNotExist()
+                compose.onNodeWithTag("chat_batch_tools").performScrollTo().assertIsDisplayed()
+                expected.chunked(2).forEachIndexed { turn, (prompt, reply) ->
+                    compose.onAllNodesWithTag("user_prompt_face", useUnmergedTree = true)[turn].performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText(prompt).performScrollTo().assertIsDisplayed()
+                    compose.onAllNodesWithTag("assistant_response_icon", useUnmergedTree = true)[turn].performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText(reply, substring = true).performScrollTo().assertIsDisplayed()
+                }
+                compose.onNodeWithTag("assistant_response_progress", useUnmergedTree = true).assertDoesNotExist()
+                val tools = index % 2 == 0
+                if (tools) {
+                    compose.onNodeWithTag("chat_batch_tools").performScrollTo().performClick()
+                } else {
+                    compose.runOnIdle { assertTrue(nav.navigateUp()) }
+                }
+                compose.onNodeWithTag("batch_open_run").performScrollTo().assertIsDisplayed()
+                compose.runOnIdle {
+                    val state = checkNotNull(nav.currentBackStackEntry).savedStateHandle
+                    assertEquals(if (tools) key else null, state.remove<String>(BATCH_TOOLS_TARGET))
+                }
+            }
+        } finally {
+            db.close()
         }
     }
 

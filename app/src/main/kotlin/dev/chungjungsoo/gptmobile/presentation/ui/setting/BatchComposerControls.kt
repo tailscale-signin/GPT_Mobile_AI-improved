@@ -142,7 +142,7 @@ internal fun BatchPromptLine(index: Int, row: String, issue: String?, enabled: B
     HorizontalDivider()
 }
 
-internal class BatchOffers(val standard: BatchModeModel?, val discounted: BatchModeModel?) {
+internal class BatchOffers(val standard: BatchModeModel?, val discounted: BatchModeModel?, val unchecked: Boolean = false) {
     fun forRoute(route: BatchExecution): BatchModeModel? = if (route == BatchExecution.PRIVATE) standard else discounted
 }
 
@@ -212,7 +212,8 @@ internal fun BatchCostComparison(prompts: String, offers: BatchOffers, tokens: I
             )
             if (value != null) {
                 Text("Private · " + (standard?.displayCost() ?: "Unavailable"))
-                Text("Discounted · " + (discounted?.displayCost() ?: "Unavailable"))
+                val rate = discounted?.displayCost() ?: if (offers.unchecked) "Choose Discounted to check rates" else "Unavailable"
+                Text("Discounted · $rate")
                 if (standard != null && discounted != null) {
                     val delta = standard - discounted
                     Text(

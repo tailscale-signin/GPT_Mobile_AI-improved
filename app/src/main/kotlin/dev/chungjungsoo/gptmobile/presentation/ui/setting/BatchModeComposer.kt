@@ -72,6 +72,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import dev.chungjungsoo.gptmobile.data.openrouter.executionBlock
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
+import dev.chungjungsoo.gptmobile.data.openrouter.missingBatchVariants
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
 import kotlinx.coroutines.Dispatchers
@@ -124,15 +125,19 @@ internal fun BatchModeComposer(
     val blocked = prerequisite ?: connectionBlock?.message
     val standard = remember(state.catalog) { batchModeModels(state.catalog, BatchExecution.PRIVATE) }
     val discounted = remember(state.catalog, state.batchOffers) { batchModeModels(state.discountedCatalog, BatchExecution.DISCOUNTED) }
-    val checkingOffers = execution == BatchExecution.DISCOUNTED && discounted.isEmpty() && state.batchOffers == null
+    val missingVariants = remember(state.catalog) { missingBatchVariants(state.catalog) }
+    val checkingOffers = execution == BatchExecution.DISCOUNTED && missingVariants.isNotEmpty() && state.batchOffers == null
     val models = if (execution == BatchExecution.PRIVATE) standard else discounted
     val offers = remember(draft.modelId, standard, discounted) { matchingBatchOffers(draft.modelId, standard, discounted) }
     val selected = offers.forRoute(execution)
     val visibleModel = selected ?: offers.standard ?: offers.discounted
-    val eligible = remember(offers, state.settings) {
+    val eligible = remember(offers, state.settings, state.batchOffers, state.batchOfferError, missingVariants) {
+        val allowed = executionBlock(state.settings, BatchExecution.DISCOUNTED) == null
+        val variant = offers.standard?.let { "${it.id}:batch" }
         BatchOffers(
             offers.standard?.takeIf { executionBlock(state.settings, BatchExecution.PRIVATE) == null },
-            offers.discounted?.takeIf { executionBlock(state.settings, BatchExecution.DISCOUNTED) == null }
+            offers.discounted?.takeIf { allowed },
+            unchecked = allowed && variant != null && variant in missingVariants && (state.batchOffers == null || state.batchOfferError)
         )
     }
     val ultra = features?.ultraIntelligenceEnabled == true
@@ -301,7 +306,7 @@ internal fun BatchModeComposer(
                         },
                         checkingOffers = checkingOffers,
                         batchOfferError = state.batchOfferError,
-                        published = execution == BatchExecution.DISCOUNTED && !state.batchOffers.isNullOrEmpty(),
+                        published = execution == BatchExecution.DISCOUNTED && state.batchOffers?.any { it.id == selected?.id } == true,
                         privateBatch = { vm.selectBatchExecution(BatchExecution.PRIVATE) }
                     )
                 }
@@ -518,6 +523,7 @@ private fun BatchModelControl(
                 TextButton(onClick = privateBatch, modifier = Modifier.testTag("batch_switch_private")) { Text("Use Private Batch") }
             }
             empty -> Text("No priced text models found. Refresh prices or check the connection.")
+            route == BatchExecution.DISCOUNTED && batchOfferError -> Text("Showing account prices only. Refresh to check for more models.")
             unsupported -> Text("No offer for this model in ${route.title}. Choose a compatible model or switch back.", color = MaterialTheme.colorScheme.error)
         }
         if (published && !busy && !needsRefresh) {

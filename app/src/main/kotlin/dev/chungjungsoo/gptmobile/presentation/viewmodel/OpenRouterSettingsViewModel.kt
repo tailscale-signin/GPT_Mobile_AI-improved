@@ -38,6 +38,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.dispatchBatchPlan
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.data.openrouter.forBatch
 import dev.chungjungsoo.gptmobile.data.openrouter.mergeBatchJobs
+import dev.chungjungsoo.gptmobile.data.openrouter.missingBatchVariants
 import dev.chungjungsoo.gptmobile.data.openrouter.reconcileBatchDraft
 import dev.chungjungsoo.gptmobile.data.openrouter.submitReviewedBatch
 import dev.chungjungsoo.gptmobile.data.openrouter.supplementalBatchOffers
@@ -405,14 +406,15 @@ class OpenRouterSettingsViewModel @Inject constructor(
     internal fun discoverBatchOffers(retry: Boolean = false) {
         val before = state.value
         val endpoint = before.connection?.apiUrl ?: return
+        val alreadyChecked = before.batchOffers != null && !retry
         if (before.batchExecution != BatchExecution.DISCOUNTED ||
             !before.unlocked ||
             before.stale ||
             before.catalogLoading ||
             before.catalogError ||
             before.batchLoading ||
-            before.batchOffers != null &&
-            !retry ||
+            alreadyChecked ||
+            missingBatchVariants(before.catalog).isEmpty() ||
             batchPriceLifetimeMs(before.catalogAt) == 0L ||
             endpoint.trimEnd('/') != "https://openrouter.ai/api/v1"
         ) {
@@ -429,6 +431,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 val body = account.get(endpoint, key, "models")
                 val offers = withContext(Dispatchers.Default) {
                     val published = json.decodeFromString<OpenRouterModelsResponse>(body)
+                    check(published.data.isNotEmpty())
                     supplementalBatchOffers(before.catalog, published.data)
                 }
                 ensureActive()

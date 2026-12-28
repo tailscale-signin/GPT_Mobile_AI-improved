@@ -123,6 +123,46 @@ class OpenRouterWorkspaceRaceTest {
         }
     }
 
+    @Test fun mixedCatalogKeepsAccountOffersWhileSupplementalLookupRetriesAndResetsOnReplacement() = runBlocking {
+        fixture { client ->
+            val vm = client.vm
+            vm.editKey("active")
+            vm.validate()
+            await { vm.state.value.unlocked }
+            val base = """{"id":"studio/second","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"pricing":{"prompt":"0.000001","completion":"0.000002"}}"""
+            val direct = base.replace("second", "first:batch")
+            val extra = base.replace("second", "second:batch")
+            var published = "{}"
+            client.payload = { path ->
+                when {
+                    path.endsWith("/models/user") -> """{"data":[$direct,$base]}"""
+                    path.endsWith("/models") -> published
+                    else -> Fixture.KEY_RESPONSE
+                }
+            }
+            vm.refreshCatalog()
+            await { !vm.state.value.catalogLoading }
+            assertEquals(setOf("studio/second:batch"), missingBatchVariants(vm.state.value.catalog))
+            vm.selectBatchExecution(BatchExecution.DISCOUNTED)
+            vm.discoverBatchOffers()
+            await { !vm.state.value.catalogLoading }
+            assertTrue(vm.state.value.batchOfferError)
+            assertEquals("studio/first:batch", batchModeModels(vm.state.value.discountedCatalog).single().id)
+            published = """{"data":[$extra]}"""
+            vm.discoverBatchOffers(retry = true)
+            await { !vm.state.value.catalogLoading }
+            assertFalse(vm.state.value.batchOfferError)
+            assertEquals(listOf("studio/first:batch", "studio/second:batch"), batchModeModels(vm.state.value.discountedCatalog).map { it.id })
+            assertEquals(2, vm.state.value.catalog.size)
+            vm.editKey("replacement")
+            vm.validate()
+            await { client.credential == "replacement" && !vm.state.value.validating }
+            assertNull(vm.state.value.batchOffers)
+            assertTrue(vm.state.value.discountedCatalog.isEmpty())
+            assertEquals(BatchExecution.PRIVATE, vm.state.value.batchExecution)
+        }
+    }
+
     @Test fun stagingJobResultsResetsOnlyTheAcceptedDraftToPrivate() = runBlocking {
         fixture { client ->
             val vm = client.vm
@@ -252,7 +292,7 @@ class OpenRouterWorkspaceRaceTest {
                 override fun getInputStream() = ByteArrayInputStream(payload(url.path).toByteArray())
             }
         }
-        val vm = OpenRouterSettingsViewModel(OpenRouterSettingsRepositoryImpl(preferences, settings, vault), settings, client, OpenRouterModelRepository(), OpenRouterReceiptStore(preferences), SavedStateHandle(mapOf("connectionUid" to "fixture")))
+        val vm = OpenRouterSettingsViewModel(OpenRouterSettingsRepositoryImpl(preferences, settings, vault), settings, client, OpenRouterModelRepository(accountClient = client), OpenRouterReceiptStore(preferences), SavedStateHandle(mapOf("connectionUid" to "fixture")))
         companion object {
             const val KEY_RESPONSE = """{"data":{"label":"fixture","usage":0,"is_free_tier":false,"is_management_key":false,"limit_remaining":0}}"""
         }

@@ -72,7 +72,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private class BatchResults(val export: BatchRunExport, val model: String?, val title: String)
+private class BatchResults(val export: BatchRunExport, val model: String?, val title: String, val chatUnavailable: Boolean)
 
 @Composable
 internal fun BatchJobs(
@@ -129,12 +129,13 @@ internal fun BatchJobs(
                             jobs.all { job -> job in live.batches && vm.batchParts.value[job.id] == run.parts[job.id] }
                     }
                     val chatKey = if (chat && run.completedForChat) run.chatKey(revision) else null
+                    val jobKeys = if (chatKey == null) emptySet() else run.jobChatKeys(revision)
                     if (chatKey != null && nav != null && connection != null) {
                         if (PrivacyModeStore.active()) {
                             chatIssue = "Leave the private conversation before saving a batch as a standard chat."
                             return@launch
                         }
-                        val existing = bridge.savedConversation(chatKey)
+                        val existing = bridge.savedConversation(chatKey, jobKeys)
                         if (!current() || entry != nav.currentBackStackEntry) return@launch
                         if (existing != null) {
                             nav.openBatchConversation(existing, chatKey)
@@ -161,7 +162,7 @@ internal fun BatchJobs(
                         val export = withContext(Dispatchers.Default) { collector.finish(missing) }
                         if (!current()) return@launch
                         if (chatKey != null && !missing && connection != null && nav != null) {
-                            val destination = bridge.openCompleted(chatKey, connection, run, export) {
+                            val destination = bridge.openCompleted(chatKey, jobKeys, connection, run, export) {
                                 current() && !PrivacyModeStore.active()
                             }
                             if (!current() || entry != nav.currentBackStackEntry) return@launch
@@ -169,9 +170,8 @@ internal fun BatchJobs(
                                 nav.openBatchConversation(destination, chatKey)
                                 return@launch
                             }
-                            chatIssue = "Some original prompts or replies couldn’t be imported. Review the available results in Batch tools."
                         }
-                        results = BatchResults(export, run.first.model, run.name)
+                        results = BatchResults(export, run.first.model, run.name, chatUnavailable = chatKey != null)
                     } else {
                         partialUnavailable = missing
                         unavailable = true
@@ -366,7 +366,8 @@ internal fun BatchJobs(
             partial = value.export.partial,
             sources = value.export.sources,
             runName = value.title,
-            embedded = resultsTab
+            embedded = resultsTab,
+            chatUnavailable = value.chatUnavailable
         )
     }
 }

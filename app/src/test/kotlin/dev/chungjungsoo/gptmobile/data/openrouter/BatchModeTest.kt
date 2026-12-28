@@ -60,6 +60,18 @@ class BatchModeTest {
     }
 
     @Test
+    fun partialAccountCatalogDiscoversOnlyMissingPaidVariants() {
+        val base = model.copy(id = "studio/next")
+        val next = model.copy(id = "studio/next:batch")
+        val account = listOf(model, model.copy(id = "studio/model"), base, model.copy(id = "studio/free:free"))
+        assertEquals(setOf(next.id), missingBatchVariants(account))
+        val extra = supplementalBatchOffers(account, listOf(model.copy(pricing = null), next, next))
+        assertEquals(listOf(next), extra)
+        assertTrue(missingBatchVariants(account + extra).isEmpty())
+        assertEquals(listOf(model.id, next.id), batchModeModels(account + extra).map { it.id })
+    }
+
+    @Test
     fun requestsKeepSourceLineIdsAndLiteralTextWithoutSharingHistory() {
         val prompt = "  \"quoted\" café 🐈  "
         val rows = batchModeRequests("$prompt\r\n \r\n$prompt\n", 2)

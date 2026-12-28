@@ -48,6 +48,15 @@ internal fun batchModeModels(
         first.takeIf { offers.all { it.inputPrice == first.inputPrice && it.outputPrice == first.outputPrice } }
     }
 
+/** Match each ordinary account model independently, even when some batch variants are listed. */
+internal fun missingBatchVariants(account: List<OpenRouterModelItem>): Set<String> {
+    val ids = account.mapTo(hashSetOf()) { it.id }
+    return ids.mapNotNullTo(hashSetOf()) { base ->
+        val variant = "$base:batch"
+        variant.takeIf { batchVariant.matches(it) && it !in ids }
+    }
+}
+
 /**
  * Some account catalogs list only ordinary slugs. Match published batch prices to exact account
  * models without widening any other picker, synthesizing discounts or replacing account prices.
@@ -58,12 +67,10 @@ internal fun supplementalBatchOffers(
 ): List<OpenRouterModelItem> {
     // An ordinary model's pricing and capabilities don't describe its batch endpoint.
     // Only a matching account ID admits discovery. The batch variant must pass its own checks.
-    val existing = account.mapTo(hashSetOf()) { it.id }
-    val candidates = published.filter {
-        it.id.endsWith(":batch") && it.id.removeSuffix(":batch") in existing && it.id !in existing
-    }
+    val missing = missingBatchVariants(account)
+    val candidates = published.filter { it.id in missing }
     val valid = batchModeModels(candidates).mapTo(hashSetOf()) { it.id }
-    return candidates.filter { it.id in valid }.sortedBy { it.name ?: it.id }
+    return candidates.filter { it.id in valid }.distinctBy { it.id }.sortedBy { it.name ?: it.id }
 }
 
 // Line separator is a soft break inside a prompt. Keeping physical rows stable

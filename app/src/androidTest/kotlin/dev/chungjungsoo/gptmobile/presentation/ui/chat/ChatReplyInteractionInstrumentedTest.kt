@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
@@ -26,7 +28,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.dto.SavedThemeProfile
+import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
 import dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.preview.MiniPreviewActivity
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
 import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
@@ -35,6 +41,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
 import dev.chungjungsoo.gptmobile.presentation.common.AppSceneBackground
+import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -55,7 +62,19 @@ class ChatReplyInteractionInstrumentedTest {
     private var checking by mutableStateOf(false)
     private var replyCanvas by mutableStateOf(Color.Black)
 
-    private fun showReply(reducedMotion: Boolean = false) {
+    private var replyPreset by mutableStateOf<SavedThemeProfile?>(null)
+
+    @Composable
+    private fun ReplyTheme(content: @Composable () -> Unit) {
+        val preset = replyPreset
+        if (preset == null) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color.Cyan, background = replyCanvas), content = content)
+        } else {
+            GPTMobileTheme(themeMode = preset.mode, customPalette = preset.palette, content = content)
+        }
+    }
+
+    private fun showReply(reducedMotion: Boolean = false, opening: PreviewSummary? = null) {
         val started = System.currentTimeMillis() / 1000L - 8L
         val checked = PreviewTaskGroup(
             "check", "run", "Checked results", null, PreviewOperation.THINKING, null, PreviewTaskState.COMPLETED, emptyList(),
@@ -65,12 +84,12 @@ class ChatReplyInteractionInstrumentedTest {
             "think", "run", "Thinking", "Thinking", PreviewOperation.THINKING, PreviewOperation.THINKING, PreviewTaskState.ACTIVE, emptyList(), live = true
         )
         // A delivered reply can retain the last live projection as its history.
-        val feed = PreviewTaskFeed(listOf(checked, thinking))
+        val feed = PreviewTaskFeed(listOf(checked, thinking), opening = opening)
         val initial = PreviewTaskFeed(listOf(thinking.copy(id = checked.id, title = "Checking results", activeText = "Checking results")))
         val reading = ReadingComfortSettings(reduceDecorativeEffects = reducedMotion)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color.Cyan, background = replyCanvas)) {
+            ReplyTheme {
                 CompositionLocalProvider(LocalReadingComfort provides reading) {
                     AppSceneBackground {
                         ResponseActionHost("run", emptyList(), null, allowHighlight = false, timestamp = "12:00", reserveToolbar = true) {
@@ -218,6 +237,42 @@ class ChatReplyInteractionInstrumentedTest {
         assertTrue("Text must switch to black on the first light frame", light.count { it == android.graphics.Color.BLACK } > 5)
         nextFrame { replyCanvas = Color.Black }
         assertArrayEquals(first, pixels("preview_task_summary"))
+    }
+
+    @Test fun liveAndReopenedSummariesUseOpaqueInkAcrossThemes() {
+        val presets = ThemePresets.profiles
+        assertEquals(19, NexusPalettes.profiles.distinctBy { it.id }.size)
+        assertTrue(presets.containsAll(NexusPalettes.profiles))
+        val opening = PreviewSummary("opening", "check", "I’ll check the repository first.", emptyList(), "opening")
+        replyPreset = NexusPalettes.dark.first()
+        showReply(opening = opening)
+        advance(200)
+
+        fun verifyParagraphs(phase: String) {
+            for (preset in presets) {
+                nextFrame { replyPreset = preset }
+                val summaries = compose.onAllNodesWithTag("preview_task_summary", useUnmergedTree = true)
+                summaries.assertCountEquals(2)
+                val ink = if (preset.mode == ThemeMode.DARK) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                for (index in 0..1) {
+                    summaries[index].assertIsDisplayed().assertTextEquals(if (index == 0) opening.text else "All checks passed.")
+                    val sample = pixels("preview_task_summary", index)
+                    val label = "${preset.id} $phase paragraph=$index"
+                    assertTrue("Wrong canvas on $label", sample.count { it == preset.palette.background.toInt() } > sample.size / 2)
+                    assertTrue("Missing opaque text on $label", sample.count { it == ink } > 5)
+                }
+            }
+        }
+
+        node("preview_active_icon").assertIsDisplayed()
+        verifyParagraphs("live")
+        nextFrame { delivered = true }
+        advance(1_200)
+        node("preview_task_feed").assertDoesNotExist()
+        tap("reply_preview_toggle")
+        advance(400)
+        node("preview_active_icon").assertDoesNotExist()
+        verifyParagraphs("history")
     }
 
     @Test fun onlyActiveTextMovesAndSummaryTapDoesNotToggleActions() {

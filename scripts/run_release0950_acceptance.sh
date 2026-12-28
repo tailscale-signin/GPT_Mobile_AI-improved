@@ -636,6 +636,7 @@ for test in (
     'quietStarsFollowSavedRepliesAcrossAllModes',
     'plainAndRichFindingsStayWhiteOnTintedDarkSurfaces',
     'incomingSummaryIsWhiteBetweenRowsOnItsFirstFrame',
+    'liveAndReopenedSummariesUseOpaqueInkAcrossThemes',
     'onlyActiveTextMovesAndSummaryTapDoesNotToggleActions',
     'answerTapRaisesAndReversesTheDurationWithoutMovingTheReply',
     'reducedMotionKeepsHistoryOpenWhileSummaryAndAnswerToggleTheSameDuration',

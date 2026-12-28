@@ -33,8 +33,8 @@ internal object IssueReportAutomaticPolicy {
     /**
      * A site that needs a login or payment, a search engine that refuses a request, a phone without a
      * connection, a model that its provider retired, a Gateway program that is not running, a pull request
-     * that moved while it was read and a task that waits for the person's choice or setting are ordinary
-     * outcomes. The app
+     * that moved while it was read, a permission that GitHub or Android did not grant, a model without a known
+     * price and a task that waits for the person's choice or setting are ordinary outcomes. The app
      * handles them in the conversation and keeps their local diagnostics; only a person decides whether one
      * deserves a public issue. The app's own failures are sent without them, because a public report has
      * room for few details and ordinary outcomes would use it up. Null means there is nothing to send.
@@ -50,6 +50,21 @@ internal object IssueReportAutomaticPolicy {
 
     private fun lostConnection(report: IssueReport, context: IssueReportContext, observed: (String) -> String?): Boolean =
         context.operation?.startsWith("github_") == true && report.errorCode == "GITHUB_TRANSIENT_NETWORK" && observed("github_transport_kind") == "DNS"
+
+    /** #4346: GitHub refused one read for this account. The report names the permission, and only the person can grant it. */
+    private fun refusedRead(report: IssueReport, context: IssueReportContext, observed: (String) -> String?): Boolean =
+        context.operation?.startsWith("github_") == true &&
+            context.httpStatus == 403 &&
+            context.dispatched == true &&
+            report.errorCode in setOf("GITHUB_FORBIDDEN_UNKNOWN", "GITHUB_ENDPOINT_PERMISSION_REQUIRED") &&
+            observed("tool_dispatch_phase") == "READ_FAILED"
+
+    /** #4349: Android has not granted the permission of a phone tool. The app asks for it; nothing was sent. */
+    private fun ungrantedPhonePermission(report: IssueReport, context: IssueReportContext, observed: (String) -> String?): Boolean =
+        report.errorCode == "PERMISSION_DENIED" &&
+            context.stage == "tool_precheck" &&
+            context.dispatched == false &&
+            observed("tool_permission_scope")?.startsWith("ANDROID_") == true
 
     private fun answeredRepeat(values: Map<String, kotlinx.serialization.json.JsonElement>): Boolean {
         fun texts(key: String) = (values[key] as? kotlinx.serialization.json.JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
@@ -101,6 +116,8 @@ internal object IssueReportAutomaticPolicy {
         if (context.source == "CHAT_FAILURE") {
             return when (report.errorCode) {
                 "REPOSITORY_TARGET_UNVERIFIED" -> context.stage == "repository_admission" && context.dispatched == false
+                // #4342: nothing was searched, because the writing model has no known price. The chat asks for one.
+                "RESEARCH_PARTIAL" -> context.stage == "delivery" && observed("research_delivery_criterion") == "RESEARCH_COMPLETION_PRICE_UNKNOWN" && observed("research_searches") == "0"
                 // The chat names the switch. Every other readiness state can be a fault of the app.
                 "TOOL_UNAVAILABLE" -> context.stage == "tool_readiness" && context.dispatched == false && observed("app_search_user_action") in disabledByThePerson
                 "SOURCE_ACCESS_BLOCKED" -> context.httpStatus == 404 && context.remoteAcceptance == "NO" && observed("provider_rejection_category") == "PERMISSION"
@@ -133,6 +150,7 @@ internal object IssueReportAutomaticPolicy {
         if (context.source != "TOOL_RESULT") return false
         // The app stopped the model from asking the same again after it had been answered. Nothing was sent and nothing failed.
         if (context.stage == "tool_precheck" && context.dispatched == false && answeredRepeat(context.diagnostics?.values.orEmpty())) return true
+        if (refusedRead(report, context, ::observed) || ungrantedPhonePermission(report, context, ::observed)) return true
         return when (context.operation) {
             // A page that arrives after the answer has all the text it can hold is kept locally. The limit worked as intended.
             "read_url" ->

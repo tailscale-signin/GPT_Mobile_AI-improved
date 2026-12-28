@@ -128,6 +128,29 @@ class IssueReportAutomaticPolicyTest {
         assertFalse(IssueReportAutomaticPolicy.external(modelRefusal("PROVIDER_PAYLOAD_ERROR", "INVALID_REQUEST", 400, "ANTHROPIC")))
     }
 
+    /** #4342, #4346, #4349: a price, a GitHub permission and an Android permission that only the person can supply. */
+    @Test fun aPermissionOrPriceThatOnlyThePersonCanSupplyIsNotFiled() {
+        fun read(code: String, status: Int, phase: String = "READ_FAILED", operation: String = "github_pr") =
+            report(operation, code, "http_status" to status, "tool_dispatch_phase" to phase)
+        fun phone(scope: String?, dispatched: Boolean = false) =
+            report("device_location", "PERMISSION_DENIED", "dispatched" to dispatched, "failed_stage" to "tool_precheck", *listOfNotNull(scope?.let { "tool_permission_scope" to it }).toTypedArray())
+        fun research(criterion: String, searches: Int) = chatFailure("RESEARCH_PARTIAL", "delivery", fields = arrayOf("diagnostic_area" to "RESEARCH", "research_delivery_criterion" to criterion, "research_searches" to searches))
+        assertTrue(IssueReportAutomaticPolicy.external(read("GITHUB_FORBIDDEN_UNKNOWN", 403)))
+        assertTrue(IssueReportAutomaticPolicy.external(phone("ANDROID_LOCATION")))
+        assertTrue(IssueReportAutomaticPolicy.external(research("RESEARCH_COMPLETION_PRICE_UNKNOWN", 0)))
+        for (own in listOf(
+            read("GITHUB_FORBIDDEN_UNKNOWN", 500),
+            read("GITHUB_FORBIDDEN_UNKNOWN", 403, operation = "read_url"),
+            read("GITHUB_UNEXPECTED_RESPONSE", 403),
+            phone(null),
+            phone("ANDROID_LOCATION", dispatched = true),
+            research("RESEARCH_COMPLETION_PRICE_UNKNOWN", 4),
+            research("RESEARCH_COMPLETION_BUDGET_UNFUNDED", 0)
+        )) {
+            assertFalse("${own.errorCode} ${own.context}", IssueReportAutomaticPolicy.external(own))
+        }
+    }
+
     @Test fun explicitQuotaRefusalsStayLocalButAmbiguousAndPartialGenerationsRemainReportable() {
         val values = buildJsonObject {
             put("provider_failure_kind", JsonPrimitive("BUDGET"))

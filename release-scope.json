@@ -411,6 +411,7 @@
     "docs/architecture/github-investigation-recovery.md",
     "docs/architecture/intelligence-engine-24.md",
     "docs/architecture/intelligence-upgrade.json",
+    "docs/architecture/intelligence-upgrade.md",
     "docs/architecture/repository-guide.md",
     "docs/architecture/repository-index.json",
     "docs/audits/tool-statistics-coverage.json",

@@ -2210,7 +2210,12 @@
       "web_intelligence.py",
       "web_intelligence_routes.py"
     ],
+    "scripts": [
+      "changed_behavior_coverage.py",
+      "collect_app_audit_qualification.py"
+    ],
     "scripts/tests": [
+      "test_changed_behavior_coverage.py",
       "test_github_issue_metrics.py",
       "test_photo_live.py"
     ],

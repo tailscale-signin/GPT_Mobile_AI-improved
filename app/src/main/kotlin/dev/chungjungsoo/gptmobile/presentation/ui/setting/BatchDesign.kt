@@ -105,7 +105,7 @@ private fun BatchAlleyArt() {
         val sx = size.width / 140f
         val sy = size.height / 100f
         fun p(x: Int, y: Int) = Offset(x * sx, y * sy)
-        fun panel(color: Color, vararg vertices: Offset) {
+        fun panel(color: Color, vertices: List<Offset>) {
             val path = Path()
             path.moveTo(vertices.first().x, vertices.first().y)
             for (i in 1 until vertices.size) path.lineTo(vertices[i].x, vertices[i].y)
@@ -119,11 +119,11 @@ private fun BatchAlleyArt() {
             drawRect(wall, p(x, y), Size(11 * sx, (76 - y) * sy))
             drawLine(edge, p(x + 3, y + 6), p(x + 3, y + 9), sx)
         }
-        panel(near, p(0, 98), p(91, 70), p(140, 85), p(140, 100), p(0, 100))
-        panel(wall, p(7, 25), p(58, 7), p(58, 90), p(7, 97))
-        panel(near, p(58, 7), p(83, 24), p(83, 74), p(58, 90))
-        panel(wall, p(104, 28), p(140, 8), p(140, 91), p(104, 74))
-        panel(near, p(111, 35), p(140, 24), p(140, 90), p(111, 76))
+        panel(near, listOf(p(0, 98), p(91, 70), p(140, 85), p(140, 100), p(0, 100)))
+        panel(wall, listOf(p(7, 25), p(58, 7), p(58, 90), p(7, 97)))
+        panel(near, listOf(p(58, 7), p(83, 24), p(83, 74), p(58, 90)))
+        panel(wall, listOf(p(104, 28), p(140, 8), p(140, 91), p(104, 74)))
+        panel(near, listOf(p(111, 35), p(140, 24), p(140, 90), p(111, 76)))
         drawLine(edge, p(7, 25), p(58, 7), 2 * sx)
         drawLine(edge, p(58, 7), p(83, 24), 2 * sx)
         drawLine(edge, p(104, 28), p(140, 8), sx)
@@ -133,7 +133,7 @@ private fun BatchAlleyArt() {
             drawRect(color, p(x, y), Size(4 * sx, 11 * sy))
             drawLine(near, p(x, y + 5), p(x + 4, y + 5), sy)
         }
-        panel(near, p(22, 60), p(47, 54), p(47, 92), p(22, 96))
+        panel(near, listOf(p(22, 60), p(47, 54), p(47, 92), p(22, 96)))
         for (i in 0..8) drawLine(wall, p(23, 62 + i * 4), p(46, 56 + i * 4), sy)
         drawLine(edge, p(19, 59), p(49, 52), 2 * sy)
         drawLine(edge, p(54, 11), p(54, 90), 2 * sx)

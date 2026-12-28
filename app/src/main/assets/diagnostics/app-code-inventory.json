@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3fbbae4279006ecfa8a8754dc23e2e0a39ff2de2af3769226266321453373fa2",
+  "source_digest": "cebfab66667c78f7a1a27ea681fcf6b6aeb30e8a04251c81d62d384d2fb0f2c2",
   "file_count": 4754,
   "indexed_line_count": 855088,
   "line_coverage_available": false,
@@ -24244,7 +24244,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchDesign.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "90c99eabf0d78c1dcb095363290cedce2a7adadc7a2f02d9f0bb2d54e4bb8fa5",
+      "sha256": "00c8e6395e52f28fdf5bd0ef9bc462d55bb539ccb2763888012af59941edc087",
       "indexed_lines": 296
     },
     {

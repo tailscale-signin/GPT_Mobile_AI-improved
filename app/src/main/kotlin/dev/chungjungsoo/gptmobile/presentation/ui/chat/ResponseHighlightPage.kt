@@ -381,7 +381,12 @@ private fun SelectionEditor(
             state.selectionOwner = HighlightStroke(selected, field, active.reversed, moving = false, extending = true)
         }
         HighlightQuickActions(anchor.top, anchor.bottom, active.reversed, ranges, expand, extend, state, actionOwner) {
-            if (focused) focus.clearFocus()
+            if (focused) {
+                // Clearing focus may synchronously collapse the native selection before
+                // onFocusChanged runs. That callback must not replace the stroke being saved.
+                focused = false
+                focus.clearFocus()
+            }
         }
     }
 }

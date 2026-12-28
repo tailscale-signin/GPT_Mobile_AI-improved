@@ -310,7 +310,7 @@ fun OpponentChatBubble(
     onContinueClick: ((resumeReview: Boolean) -> Unit)? = null,
     onActionClick: ((String) -> Unit)? = null,
     onShowQuestionText: (() -> Unit)? = null,
-    articleCards: @Composable (String) -> Unit = {},
+    articleCards: @Composable () -> Unit = {},
     combinedWording: CombinedWordingPresentation? = null,
     showSourceBar: Boolean = true,
     splitForPassageIndicators: Boolean = false,

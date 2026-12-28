@@ -5,6 +5,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.providerInvocation
+import dev.chungjungsoo.gptmobile.data.agent.tool.DelegateFailureKind
+import dev.chungjungsoo.gptmobile.data.agent.tool.DelegateGenerationException
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
@@ -230,6 +232,8 @@ internal class ResearchDeliverySession(
         val fullySaved = planned != null && first == null
         var completed = fullySaved
         var overflow = false
+        // Sections of a truncated answer that are known to be whole.
+        var finished: String? = null
         val draft = StringBuilder()
         emit(ProviderEvent.Notice("Preparing the research report and checking its citations."))
         // A complete corpus must not reopen external acquisition. The explicitly
@@ -270,6 +274,15 @@ internal class ResearchDeliverySession(
             }
         }.catch { error ->
             if (error is CancellationException || isAuthorizationFailure(error)) throw error
+            val written = truncatedDraft(error)
+            if (written != null && draft.length + written.text.length <= MAX_REPORT_CHARACTERS) {
+                // The model reached its answer limit. Its finished paragraphs are still usable.
+                AppLogRecorder.record("Research", "REPORT_WRITER_LIMIT · characters=${written.text.length} · remaining sections continue separately")
+                overflow = true
+                finished = written.finished
+                emit(ProviderEvent.TextDelta(written.text))
+                return@catch
+            }
             AppLogRecorder.record("Research", "REPORT_WRITER_FAILED · reason=${error.javaClass.simpleName}", "W")
             emit(ProviderEvent.Failed("Research writer interrupted; saved evidence is retained.", errorCode = "RESEARCH_WRITER_FAILED"))
         }.collect { event ->
@@ -368,21 +381,26 @@ internal class ResearchDeliverySession(
                 return@flow
             }
             draft.clear()
-            draft.append(refreshed)
-            overflow = false
+            draft.append(refreshed.text)
+            overflow = refreshed.finished != null
+            finished = refreshed.finished
         }
-        validateAndPublishReport(delivery, draft, !packetChanged && planned != null && !fullySaved, overflow)
+        // Write what a truncated answer still owes in separate sections. One repair reply shares
+        // the limit that stopped the report, so it could not finish it.
+        val unfinished = overflow && delivery.detail != ResearchReportDetail.BRIEF && !handlesToolsInternally
+        validateAndPublishReport(delivery, draft, !packetChanged && planned != null && !fullySaved || unfinished, overflow, finished ?: draft.toString().let { if (overflow) wholeSections(it) else it })
     }
 
     private suspend fun FlowCollector<ProviderEvent>.validateAndPublishReport(
         delivery: ResearchDeliveryPacket,
         draft: StringBuilder,
         segmented: Boolean,
-        overflow: Boolean
+        overflow: Boolean,
+        wholeText: String
     ) {
         val assembled = if (segmented) {
             emit(ProviderEvent.Notice("Saving completed sections and writing the remaining research findings."))
-            trySectionedRepair(delivery, draft.toString())
+            trySectionedRepair(delivery, wholeText)
         } else {
             null
         }
@@ -537,9 +555,14 @@ internal class ResearchDeliverySession(
         }
     }
 
+    private data class RefreshedDraft(val text: String, val finished: String? = null)
+
+    private data class TruncatedDraft(val text: String, val finished: String)
+
     /** At most one refresh, with no new tools. A changing collection remains resumable. */
-    private suspend fun refreshDraft(evidence: ResearchDeliveryPacket): String? {
+    private suspend fun refreshDraft(evidence: ResearchDeliveryPacket): RefreshedDraft? {
         val text = StringBuilder()
+        var truncated: TruncatedDraft? = null
         var completed = false
         var failed = false
         try {
@@ -563,11 +586,29 @@ internal class ResearchDeliverySession(
             throw cancelled
         } catch (failure: Exception) {
             if (failure is SecurityException || isAuthorizationFailure(failure)) throw failure
-            return null
+            truncated = truncatedDraft(failure) ?: return null
         }
         val current = withContext(Dispatchers.Default) { packet() } ?: return null
-        return text.toString().takeIf { current.json() == evidence.json() }
+        return RefreshedDraft(truncated?.text ?: text.toString(), truncated?.finished).takeIf { current.json() == evidence.json() }
     }
+
+    /** Keep whole paragraphs only. The last one was cut wherever the output limit fell. */
+    private fun truncatedDraft(error: Throwable): TruncatedDraft? {
+        val limit = generateSequence(error) { it.cause }.take(16).filterIsInstance<DelegateGenerationException>().firstOrNull() ?: return null
+        if (limit.kind != DelegateFailureKind.OUTPUT_LIMIT) return null
+        val text = limit.partialText.replace("\r\n", "\n")
+        val end = text.lastIndexOf("\n\n")
+        if (end <= 0) return null
+        val kept = text.substring(0, end).trimEnd()
+        // A heading without its paragraph is an unwritten section.
+        val lines = kept.lines().dropLastWhile { it.isBlank() || it.trimStart().startsWith('#') }
+        val report = lines.joinToString("\n")
+        if (report.lineSequence().none { it.isNotBlank() && !it.trimStart().startsWith('#') }) return null
+        return TruncatedDraft(report, wholeSections(text))
+    }
+
+    /** Only the start of the next section shows that the one before it reached its end. */
+    private fun wholeSections(text: String): String = text.substringBeforeLast("\n## ", "")
 
     private fun chapters(packet: ResearchDeliveryPacket): List<List<String>> =
         packet.sections.chunked(if (packet.detail == ResearchReportDetail.COMPREHENSIVE) 2 else 4)

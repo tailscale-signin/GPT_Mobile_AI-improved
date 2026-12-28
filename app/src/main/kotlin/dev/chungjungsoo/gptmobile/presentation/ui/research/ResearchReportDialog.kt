@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -62,14 +65,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.research.ReportBlock
@@ -84,6 +84,8 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchReportLibrary
 import dev.chungjungsoo.gptmobile.data.research.SavedResearchReport
 import dev.chungjungsoo.gptmobile.data.research.checkSummary
 import dev.chungjungsoo.gptmobile.data.research.comparison
+import dev.chungjungsoo.gptmobile.data.research.delivery.ResearchExcerpt
+import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
 import dev.chungjungsoo.gptmobile.data.research.reading
 import dev.chungjungsoo.gptmobile.data.research.writePdf
 import dev.chungjungsoo.gptmobile.data.research.writeWord
@@ -269,7 +271,9 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
                         when (tab) {
                             "Sources" -> {
                                 item {
-                                    Text("Source record", style = MaterialTheme.typography.headlineSmall)
+                                    val read = document.sources.count { it.passage.isNotBlank() }
+                                    Text("Source record", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                                    ResearchCoverageBar(ResearchCoverage(read, 0, document.sources.size - read), Modifier.padding(vertical = 12.dp))
                                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         listOf("All", "Fact-checks", "Supports", "Conflicts").forEach { title ->
                                             FilterChip(selected = title == filter, onClick = { filter = title }, label = { Text(title) })
@@ -286,7 +290,8 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
                                         }
                                     }
                                 } else {
-                                    val matches = document.sources.filter { ref ->
+                                    // Sources that the report cites come first.
+                                    val matches = document.sources.sortedByDescending { references[it.id] != null }.filter { ref ->
                                         val checks = checksBySource[ref.id].orEmpty()
                                         when (filter) {
                                             "Supports" -> checks.any { it.result == "Supported" }
@@ -296,24 +301,16 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
                                     }
                                     if (matches.isEmpty()) item { Text(if (filter == "All") "No saved sources for this revision." else "No sources match this filter.") }
                                     items(matches) { ref ->
-                                        Column {
-                                            ReferenceCard(ref, references.label(ref.id), compact = false)
-                                            if (references[ref.id] != null) {
-                                                val checks = checksBySource[ref.id].orEmpty()
-                                                TextButton(onClick = { sourceId = ref.id }) {
-                                                    Text("View passage · ${checks.size} claims · ${checks.count { it.result == "Contradicted" }} contradicted")
-                                                }
-                                            }
-                                        }
+                                        ReferenceCard(ref, references.label(ref.id), compact = false, checks = checksBySource[ref.id].orEmpty(), onOpen = { sourceId = ref.id }.takeIf { references[ref.id] != null })
                                     }
                                 }
                             }
                             "Activity" -> {
                                 item {
-                                    Text("Run history", style = MaterialTheme.typography.headlineSmall)
-                                    Text(document.status)
-                                    Text("${snapshot.searches} searches · ${snapshot.engineResponses} responses · ${snapshot.engineFailures} failures")
-                                    Text("${document.checks.count { it.result != "Unchecked" }} claim checks · ${document.checks.count { it.independent }} independently reviewed")
+                                    Text("Run history", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                                    Text(document.status, Modifier.padding(top = 4.dp, bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    ResearchFigures(listOf("${snapshot.searches}" to "searches", "${snapshot.engineResponses}" to "responses", "${snapshot.engineFailures}" to "failures"))
+                                    Text("${document.checks.count { it.result != "Unchecked" }} claim checks · ${document.checks.count { it.independent }} independently reviewed", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
                                 }
                                 items(document.limitations) { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 if (recentTools.isEmpty()) item { Text("No tool outcomes were retained for this revision.") }
@@ -323,27 +320,7 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
                                 }
                             }
                             else -> {
-                                item {
-                                    val partial = !document.status.startsWith("Complete")
-                                    val accent = readingAccent(partial)
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${report.topic.uppercase()}   /   V${report.revision}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                        Text(
-                                            if (partial) "Partial coverage" else "Complete",
-                                            Modifier.background(accent.copy(alpha = 0.13f), RoundedCornerShape(24.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-                                            color = accent,
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    }
-                                    if (report.id in archiveFailures) {
-                                        Text("Saved in chat only. Could not add this report to the Research library. Check storage and export a copy if needed.", color = MaterialTheme.colorScheme.error)
-                                    }
-                                    Text(document.title, Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineLarge)
-                                    Text(document.status.substringAfterLast(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (document.status.startsWith("Partial")) {
-                                    document.limitations.firstOrNull()?.let { reason -> item { Text(reason, color = readingAccent(true)) } }
-                                }
+                                item { ReportHeader(report, document, conflicts.size, saveFailed = report.id in archiveFailures) }
                                 val firstProse = reader.items.indexOfFirst {
                                     it is ReportReadingItem.Content && it.block is ReportBlock.Paragraph && !it.block.heading
                                 }.coerceAtLeast(0)
@@ -356,11 +333,8 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
                                         }
                                     }
                                     if (index == firstProse && conflicts.isNotEmpty()) {
-                                        val accent = readingAccent(true)
                                         val conflict = conflicts.first()
-                                        Column(Modifier.padding(top = 14.dp).fillMaxWidth().background(accent.copy(alpha = 0.12f), RoundedCornerShape(16.dp)).padding(14.dp)) {
-                                            Text("Where the result changes", style = MaterialTheme.typography.titleSmall, color = accent)
-                                            Text(conflict.counterEvidence.ifBlank { conflict.rationale.ifBlank { conflict.text } }, style = MaterialTheme.typography.bodyMedium)
+                                        ReportNotice("Where the result changes", conflict.counterEvidence.ifBlank { conflict.rationale.ifBlank { conflict.text } }, ResearchTone.ERROR, Modifier.padding(top = 14.dp)) {
                                             TextButton(onClick = {
                                                 tab = "Sources"
                                                 filter = "Conflicts"
@@ -368,9 +342,10 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
                                         }
                                     }
                                 }
-                                if (document.limitations.isNotEmpty()) {
-                                    item { Text("Limits", style = MaterialTheme.typography.titleLarge) }
-                                    items(document.limitations) { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                // A partial report already opens with the first one.
+                                val limits = document.limitations.drop(if (document.status.startsWith("Partial")) 1 else 0)
+                                if (limits.isNotEmpty()) {
+                                    item { ReportNotice("Limits", limits.joinToString("\n"), ResearchTone.NEUTRAL, Modifier.padding(top = 18.dp)) }
                                 }
                             }
                         }
@@ -388,14 +363,60 @@ internal fun ReportBody(reader: ResearchReading, report: SavedResearchReport, al
     }
 }
 
+/** What the report is, whether it finished, and how much evidence is behind it. */
+@Composable
+private fun ReportHeader(report: SavedResearchReport, document: ResearchReportDocument, conflicts: Int, saveFailed: Boolean) {
+    val partial = !document.status.startsWith("Complete")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ResearchPill(if (partial) "Partial report" else "Complete", if (partial) ResearchTone.WARNING else ResearchTone.GOOD)
+            Text(listOfNotNull(report.topic.takeUnless { it == "Unfiled" }, "Version ${report.revision}").joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(document.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        ResearchFigures(
+            listOf(
+                "${report.snapshot.sources.readableWorkCount()}" to if (report.snapshot.targetSources > 0) "of ${report.snapshot.targetSources} sources read" else "sources read",
+                "${document.checks.count { it.result == "Supported" }}" to "claims supported",
+                "$conflicts" to "conflicts"
+            )
+        )
+        if (saveFailed) {
+            Text("Saved in chat only. Could not add this report to the Research library. Check storage and export a copy if needed.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (partial) document.limitations.firstOrNull()?.let { ReportNotice("This report is not finished", it, ResearchTone.WARNING) }
+    }
+}
+
+@Composable
+private fun ReportNotice(title: String, text: String, tone: ResearchTone, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    val color = researchToneColor(tone)
+    Column(
+        modifier.fillMaxWidth().background(color.copy(alpha = 0.10f), RoundedCornerShape(18.dp)).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (action == null) 14.dp else 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = color)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+        action?.invoke()
+    }
+}
+
 @Composable
 private fun CheckCard(check: ReportCheck) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val status = check.result + if (check.independent) " · Independently reviewed" else ""
-            Text(status, style = MaterialTheme.typography.titleSmall, color = if (check.result == "Contradicted") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            Text(check.text)
-            check.quote?.let { Text("“$it”", style = MaterialTheme.typography.bodyMedium) }
+    val tone = when (check.result) {
+        "Supported" -> ResearchTone.GOOD
+        "Contradicted" -> ResearchTone.ERROR
+        else -> ResearchTone.NEUTRAL
+    }
+    ResearchPanel {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ResearchPill(check.result + if (check.independent) " · Independently reviewed" else "", tone)
+            Text(check.text, style = MaterialTheme.typography.titleSmall)
+            check.quote?.let { quote ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(researchToneColor(tone).copy(alpha = 0.6f), RoundedCornerShape(2.dp)))
+                    Text("“$quote”", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (check.rationale.isNotBlank()) Text(check.rationale, style = MaterialTheme.typography.bodySmall)
             if (check.counterEvidence.isNotBlank()) Text("Counterevidence · ${check.counterEvidence}", style = MaterialTheme.typography.bodySmall)
         }
@@ -403,61 +424,49 @@ private fun CheckCard(check: ReportCheck) {
 }
 
 @Composable
-private fun ReferenceCard(reference: ReportReference, label: String, compact: Boolean) {
+private fun ReferenceCard(reference: ReportReference, label: String, compact: Boolean, checks: List<ReportCheck> = emptyList(), onOpen: (() -> Unit)? = null) {
     val handler = LocalUriHandler.current
+    val colors = MaterialTheme.colorScheme
     var failure by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable(reference.id) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("$label ${reference.title}", style = MaterialTheme.typography.titleMedium)
-            Text(reference.description, style = MaterialTheme.typography.labelMedium)
-            reference.published.takeIf { it.isNotBlank() }?.let { Text("Published $it", style = MaterialTheme.typography.bodySmall) }
-            if (reference.passage.isNotBlank()) {
-                Text("Capture · ${reference.version.take(16)}", style = MaterialTheme.typography.bodySmall)
-                if (expanded || compact) {
-                    reference.passage.chunked(4000).forEach { chunk ->
-                        Text(chunk, style = MaterialTheme.typography.bodyMedium)
+    val number = label.removeSurrounding("[", "]").takeIf { it.toIntOrNull() != null }
+    ResearchPanel {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (number != null) {
+                    Box(Modifier.size(30.dp).background(colors.primaryContainer, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        Text(number, style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
                     }
                 }
-                if (!compact) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide passage" else "Read passage") }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(ResearchExcerpt.title(reference.title), style = MaterialTheme.typography.titleMedium)
+                    val host = reference.url?.let { url -> runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() }
+                    Text(listOfNotNull(reference.published.takeIf(String::isNotBlank), host).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(reference.description, style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                }
             }
-            reference.url?.let { url ->
-                Text(url, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { failure = runCatching { handler.openUri(url) }.isFailure }) { Text("Open original") }
+            if (reference.passage.isNotBlank()) {
+                if (compact) {
+                    reference.passage.chunked(4000).forEach { chunk -> Text(chunk, style = MaterialTheme.typography.bodyMedium) }
+                    Text("Capture · ${reference.version.take(16)}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                } else {
+                    ResearchExcerpt.of(reference.passage, 220)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis) }
+                }
             }
-            if (failure) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
+            if (checks.isNotEmpty()) {
+                val contradicted = checks.count { it.result == "Contradicted" }
+                Text(
+                    (if (checks.size == 1) "1 claim checked" else "${checks.size} claims checked") + if (contradicted > 0) " · $contradicted contradicted" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (contradicted > 0) colors.error else colors.onSurfaceVariant
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onOpen != null) TextButton(onClick = onOpen) { Text("View passage") }
+                reference.url?.let { url -> TextButton(onClick = { failure = runCatching { handler.openUri(url) }.isFailure }) { Text("Open original") } }
+            }
+            if (failure) Text("Could not open this source.", color = colors.error)
         }
     }
-}
-
-@Composable
-private fun ReportText(block: ReportBlock.Paragraph, references: ResearchReferences, onSource: (String) -> Unit) {
-    val linkStyle = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, background = MaterialTheme.colorScheme.primaryContainer, fontWeight = FontWeight.Bold))
-    val content = buildAnnotatedString {
-        var start = 0
-        for (citation in ResearchReferences.citation.findAll(block.value)) {
-            val id = citation.groupValues[1]
-            val number = references[id]
-            append(block.value.substring(start, citation.range.first))
-            if (number == null) {
-                append("[Unresolved]")
-            } else {
-                withLink(LinkAnnotation.Clickable(id, linkStyle) { onSource(id) }) { append(" $number ") }
-            }
-            start = citation.range.last + 1
-        }
-        append(block.value.substring(start))
-    }
-    val reading = LocalReadingComfort.current
-    val style = if (block.heading) {
-        MaterialTheme.typography.titleLarge
-    } else {
-        MaterialTheme.typography.bodyLarge.copy(
-            fontSize = reading.size.bodySp.sp,
-            lineHeight = (reading.size.lineSp + reading.lineHeightAdjustment.coerceIn(-2, 8)).sp
-        )
-    }
-    Text(content, style = style)
 }
 
 @Composable

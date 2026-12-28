@@ -120,25 +120,25 @@ internal object ResearchReportRepair {
 
     /** A failed correction does not erase paragraphs that already passed the available checks. */
     fun evidenceFallback(text: String, packet: ResearchDeliveryPacket, issues: List<String>): String {
-        val retained = blocks(ResearchReportReferences.body(text, packet), packet).filter { block ->
-            block.issues.isEmpty() &&
-                block.text.lineSequence().any { it.isNotBlank() && !it.trimStart().startsWith('#') } &&
+        fun headingOnly(block: Block) = block.text.lineSequence().none { it.isNotBlank() && !it.trimStart().startsWith('#') }
+        val usable = blocks(ResearchReportReferences.body(text, packet), packet).filter { block ->
+            (block.issues.isEmpty() || headingOnly(block)) &&
                 !block.text.startsWith("Evidence strength:") &&
                 !block.text.startsWith("Review status:")
         }.distinctBy { it.digest }
+        // Keep a heading only while a paragraph that passed follows it.
+        val retained = usable.filterIndexed { index, block -> !headingOnly(block) || usable.getOrNull(index + 1)?.let { !headingOnly(it) } == true }
         val evidence = ResearchDeliveryValidator.fallback(packet)
         if (retained.isEmpty()) return evidence
         return buildString {
-            append("## Partial report: unresolved delivery checks\n\n")
-            append("The complete report has not passed delivery checks. The original paragraphs below passed structural and numerical checks and are retained without rewriting; these checks do not establish independent verification or factual accuracy.\n\n")
-            append("### Retained paragraphs\n\n")
+            append("*Partial report. Paragraphs that failed a check were left out. The rest passed structural and numerical checks, which do not establish independent verification or factual accuracy.*\n\n")
             retained.forEach { block ->
                 append(block.text)
                 append("\n\n")
             }
-            append("### Unresolved delivery checks\n\n")
+            append("## Unresolved delivery checks\n\n")
             issues.map { ResearchStatusReport.explanation(it.substringBefore(':')) }.distinct().forEach { append("- ").append(it).append('\n') }
-            append("\n### Saved evidence and remaining gaps\n\n")
+            append("\n## Saved evidence and remaining gaps\n\n")
             append(evidence)
         }
     }

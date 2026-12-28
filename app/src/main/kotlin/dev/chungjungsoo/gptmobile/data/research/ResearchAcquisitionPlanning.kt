@@ -39,7 +39,7 @@ internal fun researchObjectiveQueries(
         .sortedWith(compareBy<ResearchQuery> { it.questionIds.size }.thenByDescending { it.text.equals(question.text, true) })
         .firstOrNull { used.add(researchQueryKey(it.text)) }?.text
     val first = ordered.map { question ->
-        assign(question) ?: question.text.trim().take(500).trimEnd { it.isHighSurrogate() }
+        assign(question) ?: ResearchSubject.searchText(question.text).take(500).trimEnd { it.isHighSurrogate() }
             .let { if (it.length < 3) "$it evidence" else it }.also { used.add(researchQueryKey(it)) }
     }
     val second = if (seekCounterEvidence) {
@@ -90,7 +90,7 @@ internal fun researchGapQueries(
         } else {
             listOf("primary evidence", "research findings", "limitations")
         }
-        val base = question.text.trim().take(440)
+        val base = ResearchSubject.of(question.text).take(440)
         if (base.length < 3) continue
         val query = suffixes.asSequence().map { "$base $it".take(500) }.firstOrNull { used.add(researchQueryKey(it)) } ?: continue
         queries += query

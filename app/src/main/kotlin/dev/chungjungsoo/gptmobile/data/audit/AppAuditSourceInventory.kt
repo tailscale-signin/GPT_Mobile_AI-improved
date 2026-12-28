@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "bbbf38f2bb922d293b0472807ca961aa8ddaa582ff00d1dafb99f2307b8d9d96"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "04be6ed98dc588f9b8797f187199e1a71a1517c72d5448eaba71fb3be7e7bc2e"
-    val fileCount: Int = 4780
-    val lineCount: Int = 863579
+    val sourceDigest: String = "c96df62d7d05e78821e6adac0742d2f5bb47e8a57dedc635f682909fd4f5651b"
+    val fileCount: Int = 4785
+    val lineCount: Int = 864389
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -46,10 +46,10 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 10007),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1008, 196942),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 1011, 197445),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 232, 8660),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 403, 80467),
-        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 36710),
+        AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 150, 36707),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 26, 4843),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 51, 4775),
         AppAuditSourceArea("model_providers", "Model providers and adapters", 99, 15562),
@@ -58,7 +58,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("gateway_client", "Android gateway client", 60, 11216),
         AppAuditSourceArea("network", "Networking and readiness", 133, 14692),
         AppAuditSourceArea("github", "GitHub and engineering workspace", 558, 109692),
-        AppAuditSourceArea("research", "Research and source acquisition", 191, 27414),
+        AppAuditSourceArea("research", "Research and source acquisition", 193, 27724),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 54, 5950),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 124, 21415),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 153, 24974),

@@ -135,7 +135,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
         require(request.fromYear == null || request.toYear == null || request.fromYear <= request.toYear)
         val query = request.query.lowercase()
         val routed = when {
-            Regex("cancer|clinical|patient|medicine|health|biolog").containsMatchIn(query) -> listOf("pubmed", "europepmc", "openalex", "crossref")
+            dev.chungjungsoo.gptmobile.data.research.ResearchSubject.isBiomedical(query) -> listOf("pubmed", "europepmc", "openalex", "crossref")
             Regex("dataset|software|research data").containsMatchIn(query) -> listOf("datacite", "openalex", "crossref")
             Regex("gpu|npu|android|transformer|physics|learning|cryptograph|algorithm").containsMatchIn(query) -> listOf("arxiv", "openalex", "crossref")
             else -> listOf("openalex", "crossref", "datacite")
@@ -739,7 +739,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
         return when (provider) {
             "openalex" -> "https://api.openalex.org/works?search=$query&per-page=$limit&page=$page"
             "crossref" -> "https://api.crossref.org/works?query.bibliographic=$query&rows=$limit&offset=$offset"
-            "arxiv" -> "https://export.arxiv.org/api/query?search_query=all:$query&start=$offset&max_results=$limit"
+            "arxiv" -> "https://export.arxiv.org/api/query?search_query=${encode(arxivQuery(request.query))}&start=$offset&max_results=$limit"
             "pubmed" -> dev.chungjungsoo.gptmobile.data.research.engines.PubMedEngineAdapter.searchUrl(request)
             "europepmc" -> {
                 val cursor = loadCursor(provider, request) ?: error("Cursor unavailable; resume requires the saved provider checkpoint")
@@ -839,6 +839,16 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
     companion object {
         val CORE = listOf("openalex", "crossref", "arxiv", "europepmc", "datacite", "pubmed")
+        private val arxivWord = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}-]{2,}")
+        private val arxivFiller = setOf("the", "and", "for", "with", "that", "this", "from", "what", "which", "how", "does", "are", "why", "when", "where", "can", "benefits", "effects", "evidence", "randomized", "controlled", "trial", "systematic", "review", "limitations")
+
+        /** arXiv joins bare words with OR, which returns any paper that shares one of them. */
+        internal fun arxivQuery(query: String): String {
+            if (':' in query || '"' in query) return "all:$query"
+            val terms = arxivWord.findAll(query).map { it.value }.filter { it.lowercase() !in arxivFiller }.distinct().take(4).toList()
+            return if (terms.isEmpty()) "all:$query" else terms.joinToString(" AND ") { "all:$it" }
+        }
+
         private val HOSTS = setOf("eutils.ncbi.nlm.nih.gov", "api.openalex.org", "api.crossref.org", "export.arxiv.org", "arxiv.org", "www.ebi.ac.uk", "api.datacite.org", "api.opencitations.net")
     }
 }

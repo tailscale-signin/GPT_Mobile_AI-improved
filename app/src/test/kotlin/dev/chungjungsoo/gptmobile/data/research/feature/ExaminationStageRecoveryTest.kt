@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.research.feature
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
@@ -17,6 +18,7 @@ import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.ChatRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
+import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
 import dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence
 import dev.chungjungsoo.gptmobile.data.research.academic.AcademicNativeClient
@@ -33,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -49,6 +52,10 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ExaminationStageRecoveryTest {
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    @org.junit.After fun stopBackgroundWork() = background.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+
     @Test fun exhaustedCompletionBudgetStopsWithoutSchedulingAnIdenticalNetworkRetry() = runBlocking {
         fixture { item ->
             item.respond = { _, _ -> flowOf(ProviderEvent.Failed("Backend exhausted the output allowance without a usable completion", errorCode = "completion_repair_budget_exhausted")) }
@@ -160,6 +167,68 @@ class ExaminationStageRecoveryTest {
             assertEquals(2, saved.nextChunk)
             assertEquals(3, item.requests.get())
             assertEquals(3, saved.modelAttempts.size)
+        }
+    }
+
+    @Test fun savingAReplyCannotDeadlockWithTheRunThatIsSavingItsSources() = runBlocking {
+        fixture { item ->
+            val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+            item.respond = { _, _ ->
+                flow {
+                    emit(ProviderEvent.TextDelta(REPLY))
+                    // Queue both writers behind one archive transaction: the examination first,
+                    // then the research run, which already owns the session lock by then.
+                    background.launch {
+                        item.database.withTransaction {
+                            held.complete(Unit)
+                            delay(1_500)
+                        }
+                    }
+                    held.await()
+                    background.launch {
+                        delay(500)
+                        val source = ResearchSource("S1", "https://example.org/other", "Randomized trial", status = "Read", passage = "The trial enrolled 20 participants.")
+                        item.sessions.journal("run", 0, true, "examination:${item.jobId}", "public").save(ResearchSnapshot("Synthetic study", sources = listOf(source)))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val done = item.start()
+            assertEquals(done.terminalReason, ExaminationStage.COMPLETE_PARTIAL, done.stage)
+            assertEquals(1, item.requests.get())
+        }
+    }
+
+    @Test fun oneUnmatchedQuotationDoesNotDiscardTheRestOfTheStudy() = runBlocking {
+        fixture { item ->
+            val invented = REPLY.replace(
+                "\"start\":0}]",
+                "\"start\":0},{\"id\":\"P2\",\"quote\":\"Patients improved by half.\",\"locator\":\"Results\",\"start\":40}]"
+            )
+            item.respond = { request, _ ->
+                val reply = if (request == 1) {
+                    invented
+                } else {
+                    // The repair invents a quotation as well.
+                    """{"repairs":[{"path":"passages[1]","value":{"id":"P2","quote":"Everyone recovered.","locator":"Results","start":40}}]}"""
+                }
+                flowOf(ProviderEvent.TextDelta(reply), ProviderEvent.Completed)
+            }
+            val done = item.start()
+            assertEquals(done.terminalReason, ExaminationStage.COMPLETE_PARTIAL, done.stage)
+            val checkpoint = Json.decodeFromString<ExaminationCheckpoint>(done.checkpointJson)
+            val passages = item.database.research().passages(requireNotNull(checkpoint.versionId))
+            assertEquals(listOf("Methods: randomized 100 participants."), passages.map { it.quote })
+            assertTrue(checkpoint.limitations.toString(), checkpoint.limitations.any { it.contains("1 of 2 quotations did not match") })
+        }
+    }
+
+    @Test fun aStudyWithNoMatchingQuotationStillFails() = runBlocking {
+        fixture { item ->
+            item.respond = { _, _ -> flowOf(ProviderEvent.TextDelta(REPLY.replace("randomized 100", "randomized 900")), ProviderEvent.Completed) }
+            val stopped = item.start()
+            assertEquals(ExaminationStage.FAILED, stopped.stage)
+            assertEquals(2, item.requests.get())
         }
     }
 

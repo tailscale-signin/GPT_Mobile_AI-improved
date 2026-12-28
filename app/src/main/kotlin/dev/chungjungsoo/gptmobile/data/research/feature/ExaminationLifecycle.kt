@@ -14,6 +14,9 @@ internal object ExaminationLifecycle {
     val active = setOf(ExaminationStage.QUEUED, ExaminationStage.RESOLVING, ExaminationStage.READING, ExaminationStage.EXTRACTING, ExaminationStage.APPRAISING, ExaminationStage.REVIEWING)
     val waiting = setOf(ExaminationStage.WAITING_NETWORK, ExaminationStage.WAITING_RATE_LIMIT, ExaminationStage.WAITING_CAPACITY, ExaminationStage.BLOCKED_SOURCE)
     const val HEARTBEAT_MS = 15_000L
+
+    /** Saving one model reply waits behind other research writes, never behind a model or network call. */
+    const val CHECKPOINT_MS = 30_000L
     const val ATTEMPT_MS = 15 * 60_000L
     fun phaseMillis(stage: ExaminationStage): Long = when (stage) {
         ExaminationStage.QUEUED, ExaminationStage.RESOLVING, ExaminationStage.READING -> 2 * 60_000L

@@ -113,7 +113,8 @@ internal object ResearchSourceDiversity {
         }
         val comparePhrases = effort == IntelligenceEffort.DEEP || effort.isProOrUltra
         val knownPhrases = if (comparePhrases) analyzed.flatMap { phraseKeys(it.passage) }.toHashSet() else emptySet()
-        val questionTerms = questions.flatMap { researchTerms(it.text) }.toSet()
+        val questionTerms = questions.flatMap { researchTerms(ResearchSubject.of(it.text)) }.toSet()
+        val subjectTerms = researchTerms(task)
         val priorPublishers = readable.mapTo(hashSetOf()) { it.host.lowercase(Locale.ROOT).removePrefix("www.") }
         val priorTitles = readable.takeLast(100).map { headline(topicalTitle(it)) }.filter { it.size >= 6 }
         // A repeated report can contain a changed number or negation. Keep
@@ -125,7 +126,7 @@ internal object ResearchSourceDiversity {
         } else {
             emptyMap()
         }
-        val gaps = questions.filter { it.id in missingQuestionIds }.associate { it.id to researchTerms(it.text) }
+        val gaps = questions.filter { it.id in missingQuestionIds }.associate { it.id to researchTerms(ResearchSubject.of(it.text)) }
         val gapTerms = gaps.values.flatten().toSet()
         val spread = if (comparePhrases && gaps.size > 1) ResearchQuestionSpread(gaps) else null
         val fresh = Regex("(?i)\\b(latest|current|today|recent|up[ -]to[ -]date|now)\\b").containsMatchIn(task)
@@ -193,7 +194,9 @@ internal object ResearchSourceDiversity {
             }
             val accessible = source.pmcid.isNotBlank() || source.accessUrl.startsWith("https://")
             val accessBonus = if (accessible && relevant > 0 && !duplicate) 0.12 else 0.0
-            val value = accessBonus + 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
+            // Read titles about the whole subject before titles that share one word with it.
+            val focus = overlap(researchTerms(topicalTitle(source)), subjectTerms)
+            val value = accessBonus + 0.20 * focus + 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
                 primaryBonus - duplicatePenalty - (if (source.isRetracted == true) 1.0 else 0.0) -
                 (if (relevant > 0 && source.host.isNotBlank() && source.host.lowercase(Locale.ROOT).removePrefix("www.") in priorPublishers) 0.08 else 0.0) -
                 (if (source.isPreprint == true && source.reviewStatus != "peer_reviewed") 0.03 else 0.0)

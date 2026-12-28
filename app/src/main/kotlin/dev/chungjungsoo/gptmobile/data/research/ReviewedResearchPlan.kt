@@ -71,7 +71,7 @@ data class ReviewedResearchPlan(
             "Keep each research question only once."
         }
         val rows = questions.map { ResearchQuestion(it.id, it.text, "Find evidence for this objective within the original request and its exclusions.") }
-        val plan = ResearchPlanContract(rows, rows.map { ResearchQuery("search_${it.id}", it.text, listOf(it.id)) })
+        val plan = ResearchPlanContract(rows, rows.map { ResearchQuery("search_${it.id}", ResearchSubject.searchText(it.text), listOf(it.id)) })
         plan.validateTask(prompt)
         require(plan.json().toString().toByteArray().size <= 64 * 1024) { "Shorten the questions to fit the research plan." }
         return plan

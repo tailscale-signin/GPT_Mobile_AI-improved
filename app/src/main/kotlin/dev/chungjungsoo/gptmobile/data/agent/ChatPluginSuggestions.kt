@@ -45,9 +45,10 @@ internal object ChatPluginSuggestions {
         val namedServices = ToolServiceCatalog.integrated.filter { service -> builtIns.none { it.id == service.id } }.map { service ->
             ChatPluginSuggestion(service.id, service.name, listOf(service.name.lowercase(java.util.Locale.ROOT)))
         }
-        val candidates = builtIns + namedServices + GitHubMarketplaceCatalog.packages.filter { it.canConnect }.map { entry ->
+        val marketplace = GitHubMarketplaceCatalog.packages.filter { it.canConnect }.map { entry ->
             ChatPluginSuggestion(entry.id, entry.preset.name, listOf(entry.preset.name.lowercase(java.util.Locale.ROOT)) + marketplaceTerms[entry.provider].orEmpty(), marketplace = entry)
         }
+        val candidates = builtIns + marketplace + namedServices
         return candidates.filter { candidate ->
             candidate.terms.any { term ->
                 Regex("(?<![a-z0-9])${Regex.escape(term)}(?![a-z0-9])").containsMatchIn(prompt)

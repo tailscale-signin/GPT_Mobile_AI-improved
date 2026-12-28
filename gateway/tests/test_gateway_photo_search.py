@@ -88,6 +88,26 @@ class PhotoSearchTests(unittest.TestCase):
                 self.assertEqual(base64.b64decode(data["results"][0]["preview"]), PNG)
                 self.assertNotIn("original.jpg", json.dumps(data))
 
+    def test_engine_outage_is_not_an_empty_search_or_an_automatic_retry(self):
+        engine = "qwant images"
+        unavailable = [[engine, "private provider response"]]
+        with patch.object(photos, "_json", side_effect=[
+                registry(), {"results": [], "unresponsive_engines": unavailable}]) as local:
+            with self.assertRaises(WebError) as caught:
+                photos.execute(payload(engine), never)
+            self.assertEqual(caught.exception.code, "PHOTO_ENGINE_UNAVAILABLE")
+            self.assertFalse(caught.exception.retryable)
+            self.assertNotIn("private", str(caught.exception))
+            self.assertEqual(local.call_count, 2)
+        for errors in ([], [["bing images", "timeout"]], [None, [], [engine]], None):
+            with self.subTest(errors=errors), patch.object(photos, "_json", side_effect=[
+                    registry(), {"results": [], "unresponsive_engines": errors}]):
+                self.assertEqual(photos.execute(payload(engine), never)["results"], [])
+        with patch.object(photos, "_json", side_effect=[
+                registry(), {"results": [row(engine)], "unresponsive_engines": unavailable}]), \
+                patch.object(photos, "_preview", return_value=base64.b64encode(PNG).decode()):
+            self.assertEqual(len(photos.execute(payload(engine), never)["results"]), 1)
+
     def test_unknown_or_disabled_provider_and_unsafe_input_fail_closed(self):
         with patch.object(photos, "_json") as local:
             for request in (payload("brave"), payload("google images,bing images"), payload(query="!go cats"),

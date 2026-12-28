@@ -54,16 +54,18 @@ jobs:
           import uuid
           from v14 import photo_search
           from v14.web_crawl_policy import WebError
-          runpy.run_path('../scripts/validation/check_photo_live.py')['verify_gateway_engines'](photo_search.HOSTS)
+          probe = runpy.run_path('../scripts/validation/check_photo_live.py')
+          probe['verify_gateway_engines'](photo_search.HOSTS)
           failed = []
           for engine in photo_search.HOSTS:
               try:
                   result = photo_search.execute(dict(operation="photo_search", engine=engine,
                       query="Eiffel Tower Paris", maxPreviews=2, operationId=str(uuid.uuid4()), schemaVersion=1), lambda: False)
-                  count = len(result["results"])
+                  count = probe['verify_gateway_previews'](engine, result, photo_search._matches)
                   print(engine, count, "verified previews")
-                  if not 1 <= count <= 2:
-                      failed.append(engine)
+              except ValueError:
+                  print(engine, "Missing or invalid Gateway previews")
+                  failed.append(engine)
               except WebError as exc:
                   print(engine, exc.code)
                   failed.append(engine)

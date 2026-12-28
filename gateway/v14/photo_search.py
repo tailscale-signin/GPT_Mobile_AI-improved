@@ -232,14 +232,21 @@ def execute(payload, stop):
         if not web_filters.reserve_provider(stop, "local.searxng", {"maxCostMicrousd": 0}):
             raise WebError("PHOTO_PROVIDER_NOT_FREE")
         # Do not also specify categories. SearXNG would add every image engine.
-        rows = _json(endpoint, stop, deadline, {
+        response = _json(endpoint, stop, deadline, {
             "q": query, "engines": engine, "format": "json", "safesearch": "2",
-        }).get("results")
+        })
+        rows = response.get("results")
         if not isinstance(rows, list):
             raise WebError("INVALID_PHOTO_RESPONSE")
         result = _collect(engine, rows, stop, deadline, filters, limit)
         if stop() or searxng_address() != endpoint or not automatic_enabled() or not web_enabled():
             raise WebError("CANCELLED")
+        # SearXNG can return HTTP 200 with the selected engine suspended or offline.
+        # Keep the translated provider message private and never retry a refusal automatically.
+        unavailable = response.get("unresponsive_engines")
+        if not result["results"] and isinstance(unavailable, list) and any(
+                isinstance(entry, list) and len(entry) >= 2 and entry[0] == engine for entry in unavailable):
+            raise WebError("PHOTO_ENGINE_UNAVAILABLE")
         return result
     finally:
         _SLOTS.release()

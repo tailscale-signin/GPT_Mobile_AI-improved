@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f4df938adbe6e46a6b233572c0d417a153b1afbc702e94cb9c4c4cfa7ff36798",
+  "source_digest": "04be6ed98dc588f9b8797f187199e1a71a1517c72d5448eaba71fb3be7e7bc2e",
   "file_count": 4780,
-  "indexed_line_count": 863578,
+  "indexed_line_count": 863579,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -145,7 +145,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 124,
-      "indexed_line_count": 21414
+      "indexed_line_count": 21415
     },
     {
       "id": "diagnostics_and_export",
@@ -16824,8 +16824,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/FreePhotoTurn.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "a347b7468c1cc8a9de1ce35d5ffc1bb46afb835ac6f45bd6baeef967f9405031",
-      "indexed_lines": 307
+      "sha256": "0af2393c0ac4c8044138afc14be6d36e1889febbf098a6bea672a4648d4d86bd",
+      "indexed_lines": 308
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/FreeTextSystemPrompt.kt",

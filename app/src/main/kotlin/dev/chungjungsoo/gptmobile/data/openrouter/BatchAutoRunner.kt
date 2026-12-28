@@ -5,7 +5,6 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.researchReadinessReason
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
-import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -43,8 +42,8 @@ class BatchAutoRunner @Inject internal constructor(
         val remaining = duration - (System.currentTimeMillis() - current.startedAt).coerceIn(0L, duration)
         withTimeoutOrNull(remaining) {
             val session = tools.open(
-                plan?.profileUid, UUID.randomUUID().toString(), limits.workers, limits.pages,
-                plan?.selection, connectionUid, plan?.config ?: ChatMcpToolConfig(intelligenceEffort = level)
+                plan?.profileUid, current.runId, limits.workers, limits.pages,
+                plan?.selection, connectionUid, plan?.config ?: ChatMcpToolConfig(intelligenceEffort = level), current.usage
             )
             try {
                 val prepared = acquireBatch(text, current, session) { saved, message ->

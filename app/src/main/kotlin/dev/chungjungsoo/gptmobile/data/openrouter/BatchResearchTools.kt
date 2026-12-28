@@ -98,7 +98,8 @@ internal class BatchResearchTools @Inject constructor(
         pageLimit: Int,
         selection: MultiSearchResearchSelection? = null,
         connectionUid: String? = null,
-        config: ChatMcpToolConfig? = null
+        config: ChatMcpToolConfig? = null,
+        previous: ResearchRunLedger.State? = null
     ): BatchResearchSession = withContext(Dispatchers.IO) {
         PrivacyModeStore.requireUnprotectedTransport()
         val features = settings.getFeatureSettings()
@@ -110,6 +111,7 @@ internal class BatchResearchTools @Inject constructor(
         )
         val reader = ReadUrlTool(documentContext = context)
         val ledger = ResearchRunLedger(runId, access.plan.limits)
+        if (previous != null) ledger.restore(previous)
         val budget = ResearchBudget(1, ledger = ledger)
         val paperBudget = AcademicRunBudget(shared = budget, goalDriven = true)
         suspend fun current(): Boolean {
@@ -272,7 +274,7 @@ internal class BatchNativeSession(
     private val papersByUrl = ConcurrentHashMap<String, String>()
     private val robotsLocks = Array(16) { Mutex() }
     private val robots = ConcurrentHashMap<String, Pair<Long, CrawlPolicy.RobotsPolicy>>()
-    private val calls = AtomicInteger()
+    private val calls = AtomicInteger(ledger.snapshot().logical.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     private val reads = AtomicInteger()
     private val crawls = AtomicInteger()
     private val closed = AtomicBoolean()
@@ -416,6 +418,8 @@ internal class BatchNativeSession(
         val url = runCatching { CrawlPolicy.url(raw) }.getOrNull() ?: return null
         return url.takeIf { access.siteAllowed(it, rules) && !sensitiveUrl.containsMatchIn(it) }
     }
+
+    override fun usage(): ResearchRunLedger.State = ledger.snapshot()
 
     override fun mayReuse(url: String, papers: Boolean, page: Boolean): Boolean {
         if (closed.get() || safeLink(url) == null) return false

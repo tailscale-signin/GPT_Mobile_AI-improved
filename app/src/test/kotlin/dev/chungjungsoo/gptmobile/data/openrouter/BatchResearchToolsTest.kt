@@ -93,7 +93,7 @@ class BatchResearchToolsTest {
     }
 
     @Test
-    fun approvedResearchScopeControlsEveryPreset() = runBlocking {
+    fun approvedResearchScopeControlsEveryPreset() = runBlocking<Unit> {
         for (effort in IntelligenceEffort.entries) {
             for (scope in ResearchContentScope.entries) {
                 val selection = MultiSearchResearchSelection(scope = scope).withEffortPreset(effort)
@@ -118,7 +118,7 @@ class BatchResearchToolsTest {
     }
 
     @Test
-    fun webReaderHonorsRobotsAndStopsWhenPermissionChanges() = runBlocking {
+    fun webReaderHonorsRobotsAndStopsWhenPermissionChanges() = runBlocking<Unit> {
         var live = true
         var acquired = 0
         var robotsChecked = 0
@@ -156,7 +156,7 @@ class BatchResearchToolsTest {
     }
 
     @Test
-    fun approvedPapersStaySeparateFromWebAndRequireTheResearchGrant() = runBlocking {
+    fun approvedPapersStaySeparateFromWebAndRequireTheResearchGrant() = runBlocking<Unit> {
         val selection = MultiSearchResearchSelection(scope = ResearchContentScope.PAPERS_ONLY).withEffortPreset(IntelligenceEffort.FAST)
         val config = ChatMcpToolConfig(research = selection, webSearch = WebSearchOptions(mode = WebSearchMode.OFF))
         val papersOnly = features.withToolPluginEnabled(ToolPluginId.WEB_SEARCH, false).withToolPluginEnabled(ToolPluginId.READ_URL, false)
@@ -175,7 +175,7 @@ class BatchResearchToolsTest {
     }
 
     @Test
-    fun filtersAndLogicalCallsRemainBoundForTheWholeRun() = runBlocking {
+    fun filtersAndLogicalCallsRemainBoundForTheWholeRun() = runBlocking<Unit> {
         val options = WebSearchOptions(query = "graphics", includeDomains = listOf("site.com"))
         val config = ChatMcpToolConfig(webSearch = options, maxToolCalls = 1)
         val access = BatchToolAccess(features, profile, config, null, 5, 2)
@@ -183,6 +183,23 @@ class BatchResearchToolsTest {
         assertEquals("https://site.com/one", session.search("must be replaced", false, 4).single().url)
         assertTrue(runCatching { session.search("graphics", false, 4) }.isFailure)
         session.close()
+    }
+
+    @Test
+    fun resumedToolSessionRetainsPhysicalAndLogicalCharges() = runBlocking<Unit> {
+        val access = BatchToolAccess(features, profile, ChatMcpToolConfig(maxToolCalls = 1), null, 5, 2)
+        val previous = ResearchRunLedger("resume", access.plan.limits)
+        assertTrue(previous.charge(logical = 1, physical = 1, downloaded = 50))
+        val checkpoint = BatchAcquisition(0, runId = "resume", usage = previous.snapshot())
+        val ledger = ResearchRunLedger(checkpoint.runId, access.plan.limits)
+        ledger.restore(requireNotNull(checkpoint.usage))
+        val unused = fake("web_search") { error("A resumed request cannot exceed the call limit.") }
+        val resumed = BatchNativeSession(access, "resume", ResearchBudget(1, ledger = ledger), false, unused, unused, unused, unused) { true }
+        assertTrue(runCatching { resumed.search("graphics", false, 1) }.isFailure)
+        assertEquals(1L, resumed.usage().logical)
+        assertEquals(1L, resumed.usage().physical)
+        assertEquals(50L, resumed.usage().downloaded)
+        resumed.close()
     }
 
     @Test

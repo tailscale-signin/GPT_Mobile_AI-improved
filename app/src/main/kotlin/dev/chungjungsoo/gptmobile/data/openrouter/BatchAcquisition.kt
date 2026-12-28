@@ -1,8 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
 import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import java.net.URI
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -20,6 +22,7 @@ internal data class BatchSource(val url: String, val title: String, val excerpt:
 internal interface BatchResearchSession {
     suspend fun search(query: String, papers: Boolean, limit: Int): List<BatchSource>
     suspend fun read(url: String): String?
+    fun usage(): ResearchRunLedger.State? = null
     fun mayReuse(url: String, papers: Boolean, page: Boolean): Boolean = true
     suspend fun close() {}
 }
@@ -32,15 +35,17 @@ internal data class BatchAcquisition(
     val pages: Map<String, String> = emptyMap(),
     val searches: Map<String, List<BatchSource>> = emptyMap(),
     val searchCount: Int = 0,
-    val pageAttempts: Int = 0
+    val pageAttempts: Int = 0,
+    val runId: String = UUID.randomUUID().toString(),
+    val usage: ResearchRunLedger.State? = null
 )
 
 internal data class PreparedBatch(val text: String, val sources: Map<String, String>, val summary: String)
 
 internal class BatchPreparationIssue(val notice: String) : Exception(notice)
 
-private data class Query(val text: String, val papers: Boolean)
-private data class Target(val index: Int, val queries: List<Query>, val links: List<BatchSource>)
+private data class AcquisitionQuery(val text: String, val papers: Boolean)
+private data class AcquisitionTarget(val index: Int, val queries: List<AcquisitionQuery>, val links: List<BatchSource>)
 
 private fun permittedLink(value: String): String? {
     if (value.length > 768 || value.isBlank()) return null
@@ -55,7 +60,7 @@ private fun permittedLink(value: String): String? {
     return url
 }
 
-private fun targets(rows: List<String>, plan: BatchResearchPlan?, caps: BatchResearchLimits): List<Target> {
+private fun targets(rows: List<String>, plan: BatchResearchPlan?, caps: BatchResearchLimits): List<AcquisitionTarget> {
     val scope = plan?.scope
     val channels = when (scope) {
         ResearchContentScope.WEB_AND_PAPERS -> listOf(false, true)
@@ -77,24 +82,24 @@ private fun targets(rows: List<String>, plan: BatchResearchPlan?, caps: BatchRes
         }
         if (kind == BatchRead.LINKS || linksOnly) {
             if (links.isEmpty()) throw BatchPreparationIssue("Check the public HTTPS links in prompt ${i + 1}. No job was submitted.")
-            return@mapIndexedNotNull Target(i, emptyList(), links)
+            return@mapIndexedNotNull AcquisitionTarget(i, emptyList(), links)
         }
         val terms = safeBatchQuery(question)
         val topic = plan?.let { safeBatchQuery(it.objective) }
         if (terms == null || plan != null && topic == null) {
-            if (links.isNotEmpty() && terms == null && !question.contains(' ')) return@mapIndexedNotNull Target(i, emptyList(), links)
+            if (links.isNotEmpty() && terms == null && !question.contains(' ')) return@mapIndexedNotNull AcquisitionTarget(i, emptyList(), links)
             throw BatchPreparationIssue("Remove sensitive details or conflicting search instructions from prompt ${i + 1} before searching.")
         }
         val queries = when {
-            plan == null -> listOf(Query(terms, kind == BatchRead.PAPERS))
-            share -> channels.map { Query(requireNotNull(topic), it) }
+            plan == null -> listOf(AcquisitionQuery(terms, kind == BatchRead.PAPERS))
+            share -> channels.map { AcquisitionQuery(requireNotNull(topic), it) }
             else -> channels.map {
                 val subject = requireNotNull(topic)
-                val query = if (terms.startsWith(subject, true)) terms else "${terms.clip(150)} ${subject.clip(88)}"
-                Query(query, it)
+                val query = if (terms.startsWith(subject, true)) terms else "${terms.clipBatchText(150)} ${subject.clipBatchText(88)}"
+                AcquisitionQuery(query, it)
             }
         }
-        Target(i, queries, links)
+        AcquisitionTarget(i, queries, links)
     }
 }
 
@@ -123,10 +128,10 @@ private fun payload(items: List<BatchSource>, allowance: Int): List<BatchSource>
         val fair = remaining / (items.size - index).coerceAtMost(6)
         val chars = minOf(remaining - cost, (fair - cost).coerceAtLeast(140))
         if (chars < 40) continue
-        var candidate = item.copy(excerpt = item.excerpt.clip(chars))
+        var candidate = item.copy(excerpt = item.excerpt.clipBatchText(chars))
         var size = Json.encodeToString(candidate).length + 1
         while (size > remaining && candidate.excerpt.length > 40) {
-            candidate = candidate.copy(excerpt = candidate.excerpt.clip(candidate.excerpt.length / 2))
+            candidate = candidate.copy(excerpt = candidate.excerpt.clipBatchText(candidate.excerpt.length / 2))
             size = Json.encodeToString(candidate).length + 1
         }
         if (size > remaining) continue
@@ -156,9 +161,9 @@ internal suspend fun acquireBatch(
     val paperUrls = work.searches.filterKeys { it.startsWith("paper:") }.values.flatten().mapTo(hashSetOf()) { it.url }
     val pages = work.pages.filterKeys { session.mayReuse(it, it in paperUrls, true) }
         .entries.take(caps.pages).associate { it.toPair() }.toMutableMap()
-    val found = linkedMapOf<Query, List<BatchSource>>()
-    fun Query.key() = (if (papers) "paper:" else "web:") + text
-    fun cached(q: Query): List<BatchSource>? = work.searches[q.key()]?.takeIf { hits ->
+    val found = linkedMapOf<AcquisitionQuery, List<BatchSource>>()
+    fun AcquisitionQuery.key() = (if (papers) "paper:" else "web:") + this.text
+    fun cached(q: AcquisitionQuery): List<BatchSource>? = work.searches[q.key()]?.takeIf { hits ->
         hits.isNotEmpty() && hits.all { session.mayReuse(it.url, q.papers, false) && (!q.papers || it.url in pages) }
     }
     val attempted = mutableSetOf<String>()
@@ -176,12 +181,13 @@ internal suspend fun acquireBatch(
             pages = if (cache) pages.toMap() else emptyMap(),
             searches = if (cache) work.searches + found.mapKeys { it.key.key() } else emptyMap(),
             searchCount = calls,
-            pageAttempts = pageAttempts
+            pageAttempts = pageAttempts,
+            usage = session.usage()
         )
         checkpoint(snapshot, status)
     }
 
-    suspend fun search(queries: List<Query>) {
+    suspend fun search(queries: List<AcquisitionQuery>) {
         val limit = minOf(10, maxOf(2, pageGoal))
         val pending = queries.distinct().filter { q ->
             val saved = cached(q)
@@ -194,7 +200,7 @@ internal suspend fun acquireBatch(
             val replies = chunk.parallel { q ->
                 attempt { session.search(q.text, q.papers, limit) }.orEmpty().take(limit).mapNotNull { hit ->
                     val url = permittedLink(hit.url) ?: return@mapNotNull null
-                    BatchSource(url, hit.title.compact().clip(120), hit.excerpt.compact().clip(480))
+                    BatchSource(url, hit.title.batchSingleLine().clipBatchText(120), hit.excerpt.batchSingleLine().clipBatchText(480))
                 }.distinctBy { it.url }
             }
             chunk.forEachIndexed { i, query -> found[query] = replies[i] }
@@ -202,7 +208,7 @@ internal suspend fun acquireBatch(
         }
     }
 
-    fun sources(target: Target) = (links.getValue(target.index) + interleave(target.queries.map { found[it].orEmpty() })).distinctBy { it.url }
+    fun sources(target: AcquisitionTarget) = (links.getValue(target.index) + interleave(target.queries.map { found[it].orEmpty() })).distinctBy { it.url }
 
     suspend fun read() {
         val candidates = interleave(targets.map { sources(it) }).map { it.url }.distinct()
@@ -213,7 +219,7 @@ internal suspend fun acquireBatch(
             val selected = chunk.take(remaining)
             pageAttempts += selected.size
             progress("Reading sources · ${pages.size} of $pageGoal · ${selected.size} in parallel")
-            val bodies = selected.parallel { url -> attempt { session.read(url) }?.compact()?.clip(2400) }
+            val bodies = selected.parallel { url -> attempt { session.read(url) }?.batchSingleLine()?.clipBatchText(2400) }
             selected.forEachIndexed { i, url ->
                 attempted += url
                 bodies[i]?.takeIf { it.isNotBlank() }?.let { pages[url] = it }
@@ -235,7 +241,7 @@ internal suspend fun acquireBatch(
         val gaps = targets.filter { t -> t.queries.isNotEmpty() && sources(t).count { it.url in pages } < (pageGoal + targets.size - 1) / targets.size }
         if (gaps.isEmpty()) break
         val additional = gaps.associateWith { t ->
-            val terms = safeBatchQuery(plan?.tasks?.get(t.index)?.text ?: rows[t.index]).orEmpty().clip(200)
+            val terms = safeBatchQuery(plan?.tasks?.get(t.index)?.text ?: rows[t.index]).orEmpty().clipBatchText(200)
             t.queries.map { it.copy(text = "$terms $suffix") }
         }
         search(additional.values.flatten().filterNot { it in found })
@@ -248,7 +254,7 @@ internal suspend fun acquireBatch(
         pageAttempts += missing.size
         progress("Retrying ${missing.size} unread sources")
         retried += missing.size
-        val retriedPages = missing.parallel { url -> attempt { session.read(url) }?.compact()?.clip(2400) }
+        val retriedPages = missing.parallel { url -> attempt { session.read(url) }?.batchSingleLine()?.clipBatchText(2400) }
         missing.forEachIndexed { i, url -> retriedPages[i]?.takeIf { it.isNotBlank() }?.let { pages[url] = it } }
     }
     val provenance = mutableMapOf<String, String>()

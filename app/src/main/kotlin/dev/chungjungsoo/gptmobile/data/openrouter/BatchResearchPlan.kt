@@ -24,10 +24,10 @@ internal data class BatchResearchPlan(
         require(tasks.size in 1..12 && tasks.distinctBy { it.id }.size == tasks.size)
         require(level in 0..5 && sourceLimit > 0 && seconds > 0 && objective.isNotBlank() && profileUid.isNotBlank())
         require(selection == null || selection.scope == scope)
-        val subject = objective.compact().replace(" | ", " · ")
+        val subject = objective.batchSingleLine().replace(" | ", " · ")
         return tasks.joinToString("\n") { task ->
             require(task.id.matches(Regex("[A-Za-z0-9_-]{1,48}")) && task.text.isNotBlank() && task.text.length <= 500)
-            "[Research ${task.id}] ${task.text.compact().replace(" | ", " · ")} | Objective: $subject | Deliverable: ${format.compact()}"
+            "[Research ${task.id}] ${task.text.batchSingleLine().replace(" | ", " · ")} | Objective: $subject | Deliverable: ${format.batchSingleLine()}"
         }.also { require(it.length <= BATCH_MODE_MAX_CHARS) }
     }
 
@@ -77,8 +77,8 @@ internal fun batchResearchLimits(level: Int, plan: BatchResearchPlan?): BatchRes
 }
 
 private val whitespace = Regex("""[\p{Z}\s\u0085]+""")
-internal fun String.compact(): String = replace(whitespace, " ").trim()
-internal fun String.clip(length: Int): String = take(length.coerceAtLeast(0)).trimEnd { it.isHighSurrogate() }
+internal fun String.batchSingleLine(): String = replace(whitespace, " ").trim()
+internal fun String.clipBatchText(length: Int): String = take(length.coerceAtLeast(0)).trimEnd { it.isHighSurrogate() }
 
 internal enum class BatchRead { WEB, PAPERS, LINKS }
 
@@ -90,7 +90,7 @@ private val search = Regex("""(?i)^(?:please\s+)?(?:search (?:for |the web|onlin
 internal val batchLinks = Regex("""https://[^\s<>"\u2028]+""", RegexOption.IGNORE_CASE)
 
 internal fun batchReadIntent(row: String): BatchRead? {
-    val prompt = row.compact()
+    val prompt = row.batchSingleLine()
     if (" | Sources: [" in prompt || prompt.isEmpty() || noSearch.containsMatchIn(prompt) || transform.containsMatchIn(prompt)) return null
     if (batchLinks.containsMatchIn(prompt)) return BatchRead.LINKS
     if (prompt.startsWith("Summarize ", true) || prompt.startsWith("Summarise ", true)) return null
@@ -105,6 +105,6 @@ private val sensitive = Regex(
 
 internal fun safeBatchQuery(text: String): String? {
     if (text.length > 4096 || sensitive.containsMatchIn(text) || noSearch.containsMatchIn(text)) return null
-    val publicTerms = batchLinks.replace(text, " ").compact()
-    return publicTerms.clip(240).takeIf { it.isNotBlank() }
+    val publicTerms = batchLinks.replace(text, " ").batchSingleLine()
+    return publicTerms.clipBatchText(240).takeIf { it.isNotBlank() }
 }

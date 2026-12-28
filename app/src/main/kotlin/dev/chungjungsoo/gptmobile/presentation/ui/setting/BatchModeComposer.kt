@@ -444,7 +444,7 @@ internal fun BatchModeComposer(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 54.dp)
                 ) { Text(if (draft.modelId != null) "Choose a compatible model" else "Choose model") }
             } else {
-                BatchReviewAction(count, needsRefresh, busy, canReview, vm::refreshCatalog) {
+                BatchReviewAction(count, needsRefresh, busy, canReview, vm::refreshCatalog, searchFirst = auto) {
                     when {
                         batchPriceLifetimeMs(state.catalogAt) == 0L -> vm.refreshCatalog()
                         auto -> vm.prepareBatchEvidence(prompts, level, revision)
@@ -695,6 +695,7 @@ private fun BatchReviewSheet(
             Text(if (planner) "Review planning request" else "Review ${execution.title}", style = MaterialTheme.typography.headlineSmall)
             BatchRunHeader(name, "$connection · $count " + (if (count == 1) "prompt" else "prompts") + " · $jobs " + if (jobs == 1) "job" else "jobs")
             if (acquisition != null) Text(acquisition, Modifier.testTag("batch_auto_summary"), color = batchAccent())
+            if (!planner && " | Sources: [" in prompts) BatchEvidenceDisclosure(prompts)
             if (planner) {
                 Text("One billable ${execution.title} request. Your draft stays unchanged.")
                 Text(batchPromptText(prompts), style = MaterialTheme.typography.bodySmall)
@@ -818,6 +819,7 @@ internal fun BatchReviewAction(
     busy: Boolean,
     canReview: Boolean,
     refresh: () -> Unit,
+    searchFirst: Boolean = false,
     review: () -> Unit
 ) {
     Button(
@@ -830,6 +832,7 @@ internal fun BatchReviewAction(
     ) {
         val label = when {
             needsRefresh -> "Refresh model prices"
+            searchFirst -> "Search and review  →"
             count == 1 -> "Review 1 prompt  →"
             else -> "Review $count prompts  →"
         }

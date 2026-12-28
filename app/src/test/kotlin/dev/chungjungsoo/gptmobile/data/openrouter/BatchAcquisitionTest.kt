@@ -173,6 +173,27 @@ class BatchAcquisitionTest {
         assertFalse("snippet" in result.text)
     }
 
+    @Test fun recoveredWebResultsRemainBoundToTheirOwnQueries() = runBlocking<Unit> {
+        val tools = object : Fixture() {
+            override suspend fun search(query: String, papers: Boolean, limit: Int): List<BatchSource> {
+                queries += query to papers
+                val name = if ("lighting" in query) "lighting" else "texture"
+                return listOf(BatchSource("https://example.org/$name", name))
+            }
+        }
+        val requests = "Research lighting\nResearch texture"
+        var saved = BatchAcquisition(0)
+        val first = acquireBatch(requests, saved, tools) { next, _ -> saved = next }
+        assertEquals(setOf("web:Research lighting", "web:Research texture"), saved.searches.keys)
+        val recovered = Json.decodeFromString<BatchAcquisition>(Json.encodeToString(saved))
+        val again = acquireBatch(requests, recovered, tools) { _, _ -> }
+        assertEquals(first.text, again.text)
+        assertEquals(2, tools.queries.size)
+        assertEquals(2, tools.reads.size)
+        assertFalse("lighting" in again.text.lines().last())
+        assertFalse("texture" in again.text.lines().first())
+    }
+
     @Test fun interruptedAcquisitionDoesNotReplenishBudgets() {
         val tools = Fixture()
         assertThrows(BatchPreparationIssue::class.java) {

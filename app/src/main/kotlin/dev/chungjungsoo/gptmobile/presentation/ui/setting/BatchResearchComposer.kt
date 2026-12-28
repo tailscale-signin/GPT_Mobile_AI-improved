@@ -6,11 +6,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchResearchPlan
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchSource
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
+import kotlinx.serialization.json.Json
 
 /** A pending plan lives only on the destination entry until the encrypted account draft is unlocked. */
 @Composable
@@ -74,4 +79,34 @@ internal fun BatchAutoLabel(plan: BatchResearchPlan?, search: Boolean, clear: ()
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall
     )
+}
+
+@Composable
+internal fun BatchEvidenceDisclosure(prompts: String) {
+    var expanded by remember(prompts) { mutableStateOf(false) }
+    val groups = remember(prompts) {
+        prompts.lineSequence().mapIndexedNotNull { index, line ->
+            val payload = line.substringAfter(" | Sources: ", "")
+            if (!payload.startsWith('[')) return@mapIndexedNotNull null
+            val sources = runCatching { Json.decodeFromString<List<BatchSource>>(payload) }.getOrNull() ?: return@mapIndexedNotNull null
+            (index + 1) to sources
+        }.toList()
+    }
+    if (groups.isEmpty()) return
+    val missing = groups.filter { it.second.isEmpty() }.map { it.first }
+    if (missing.isNotEmpty()) {
+        Text("No evidence for prompts " + missing.joinToString(limit = 12), color = MaterialTheme.colorScheme.error)
+    }
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("batch_auto_sources")) {
+        Text(if (expanded) "Hide sources" else "Review sources by prompt")
+    }
+    if (expanded) {
+        for ((number, sources) in groups) {
+            Text("Prompt $number · ${sources.size} sources", style = MaterialTheme.typography.titleSmall)
+            for (source in sources) {
+                Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                Text(source.excerpt, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
 }

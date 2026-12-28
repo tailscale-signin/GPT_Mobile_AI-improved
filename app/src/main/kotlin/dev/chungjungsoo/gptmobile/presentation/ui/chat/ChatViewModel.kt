@@ -3976,6 +3976,69 @@ class ChatViewModel @Inject constructor(
         return dev.chungjungsoo.gptmobile.data.repository.ProfileModelCatalog().load(profile)
     }
 
+    private fun suggestionProfiles() = _platformsInApp.value.filter { profile ->
+        val selected = nextMessageProfileUid.value?.let { profile.uid == it } ?: (profile.uid in _activePlatformUids.value)
+        selected && profile.uid !in _disabledPlatformUids.value && profile.enabled
+    }
+
+    internal fun pluginSuggestionProfileUid(): String? = suggestionProfiles().firstOrNull()?.uid
+
+    internal fun pluginSuggestionsPrivate(): Boolean =
+        _chatRoom.value.privacyModeLocked || _chatRoom.value.privacyModeEnabled || suggestionProfiles().isEmpty()
+
+    internal fun needsSuggestedPlugin(suggestion: dev.chungjungsoo.gptmobile.data.agent.ChatPluginSuggestion): Boolean {
+        val features = featureSettings.value
+        val ids = suggestionPluginIds(suggestion)
+        return (suggestion.id == ToolPluginId.DEVICE_LOCATION && !features.deviceLocationTool) ||
+            suggestionProfiles().any { profile -> ids.any { !features.isToolPluginEnabledForProfile(profile.uid, it) } } ||
+            suggestion.toolIds.any { !_chatToolConfig.value.isToolEnabled(it) } ||
+            (suggestion.id == ToolPluginId.DEVICE_LOCATION && _availableChatTools.value.none { it.id == "device_location" && it.isEnabled })
+    }
+
+    private fun suggestionPluginIds(suggestion: dev.chungjungsoo.gptmobile.data.agent.ChatPluginSuggestion): Set<String> =
+        suggestion.marketplace?.let { entry ->
+            setOf(entry.id, dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.forPackage(entry).id)
+        } ?: setOf(suggestion.id)
+
+    internal fun enableSuggestedPlugin(suggestion: dev.chungjungsoo.gptmobile.data.agent.ChatPluginSuggestion, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val profiles = suggestionProfiles()
+                val service = dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog.integrated.firstOrNull { it.id == suggestion.id }
+                val local = suggestion.id == ToolPluginId.DEVICE_LOCATION || (suggestion.marketplace == null && service?.usesNetwork == false)
+                if (pluginSuggestionsPrivate() || profiles.any { it.disableAllTools || (if (local) it.disableLocalTools else it.disableRemoteTools) }) {
+                    done(false)
+                    return@launch
+                }
+                val ids = suggestionPluginIds(suggestion)
+                val updated = settingRepository.mutateFeatureSettings { latest ->
+                    val enabled = ids.fold(latest) { settings, id -> settings.withToolPluginEnabled(id, true) }
+                    profiles.fold(enabled) { settings, profile ->
+                        ids.fold(settings) { current, id -> current.withProfileToolPluginEnabled(profile.uid, id, true) }
+                    }.let {
+                        if (suggestion.id == ToolPluginId.DEVICE_LOCATION) it.withFeature(dev.chungjungsoo.gptmobile.data.model.AppFeature.DEVICE_LOCATION, true) else it
+                    }
+                }
+                if (suggestion.id == ToolPluginId.DEVICE_LOCATION) {
+                    profiles.forEach {
+                        toolConnectionRepository.setBuiltInToolBinding(it.uid, dev.chungjungsoo.gptmobile.data.database.entity.BuiltInAgentTool.DEVICE_LOCATION, true)
+                    }
+                }
+                if (profiles.any { profile -> ids.any { !updated.isToolPluginEnabledForProfile(profile.uid, it) } }) {
+                    done(false)
+                    return@launch
+                }
+                setChatToolsEnabled(suggestion.toolIds, true)
+                loadAvailableChatTools()
+                done(true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                done(false)
+            }
+        }
+    }
+
     fun setDeviceLocationEnabled(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled) {

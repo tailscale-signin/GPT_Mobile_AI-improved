@@ -697,10 +697,11 @@ private fun ChatScreenContent(
         missingAttachment = reminder
         if (reminder == null) chatViewModel.requestComposerSend(voice)
     }
+    val submitWithPlugins = rememberPluginAwareSubmission(chatViewModel, ::submitQuestion, onProfileSettings)
     val submitWithPermissions = rememberChatQuestionSubmission(
         chatViewModel,
         observations.composer.needsLocalNetworkAccess,
-        confirmPhotoRecipients(selectedAttachments, ::submitQuestion)
+        confirmPhotoRecipients(selectedAttachments, submitWithPlugins)
     )
 
     val scope = rememberCoroutineScope()

@@ -51,8 +51,13 @@ class ResearchAttemptTest {
     @Test fun partialReportsDistinguishWriterFailuresFromAcquisitionAndAuthorizationFailures() {
         val accepted = ResearchExecutionRecord.accept(task())
         fun action(code: String, readable: Int = 1) = accepted.transition(
-            accepted.attempt.attemptId, 0L, ResearchAttemptState.PARTIAL, 20L,
-            reason = code, checkpointId = "report", readableSources = readable
+            accepted.attempt.attemptId,
+            0L,
+            ResearchAttemptState.PARTIAL,
+            20L,
+            reason = code,
+            checkpointId = "report",
+            readableSources = readable
         ).attempt.nextAction
         for (reason in listOf("SECTION_INCOMPLETE", "RESEARCH_WRITER_UNAVAILABLE", "CLAIM_DIRECTION_MISMATCH", "CITATION_TARGET_MISMATCH", "RESEARCH_DEADLINE_REACHED")) {
             assertEquals(ResearchNextAction.RETRY_DELIVERY, action(reason))

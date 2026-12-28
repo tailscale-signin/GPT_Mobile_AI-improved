@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: free-photo-live-${{ github.ref }}
+  # A push without the diagnostic marker must not evict an explicitly requested probe.
+  group: free-photo-live-${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-free-photos]')) && github.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -49,9 +50,11 @@ jobs:
             --retry 15 --retry-all-errors --retry-delay 3 --retry-max-time 75 \
             --output /dev/null http://127.0.0.1:8787/config
           python3 - <<'PY'
+          import runpy
           import uuid
           from v14 import photo_search
           from v14.web_crawl_policy import WebError
+          runpy.run_path('../scripts/validation/check_photo_live.py')['verify_gateway_engines'](photo_search.HOSTS)
           failed = []
           for engine in photo_search.HOSTS:
               try:

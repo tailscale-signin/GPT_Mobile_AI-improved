@@ -16,6 +16,14 @@ class PhotoLiveVerificationTest(unittest.TestCase):
         )
         return root
 
+    def test_gateway_requires_the_complete_provider_set(self):
+        engines = ["google images", "bing images", "brave.images", "duckduckgo images", "google cse images", "qwant images"]
+        verify = probe["verify_gateway_engines"]
+        verify(reversed(engines))
+        for invalid in ([], engines[:-1], engines + ["unknown"], engines[:-1] + [engines[0]], engines + [engines[0]]):
+            with self.subTest(engines=invalid), self.assertRaises(ValueError):
+                verify(invalid)
+
     def test_complete(self):
         probe["verify"](self.report())
 

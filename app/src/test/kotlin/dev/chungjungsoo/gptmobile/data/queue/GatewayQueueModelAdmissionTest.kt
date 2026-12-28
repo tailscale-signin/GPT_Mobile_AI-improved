@@ -54,7 +54,10 @@ class GatewayQueueModelAdmissionTest {
         val loading = availability(GatewayAvailabilityStatus.MODEL_LOADING, "SELECTED_MODEL_LOADING")
         assertFalse(GatewayQueueModelAdmission.maySubmit(sleeping, 1))
         for (observed in listOf(
-            availability(), availability(GatewayAvailabilityStatus.BUSY_QUEUE), sleeping, loading,
+            availability(),
+            availability(GatewayAvailabilityStatus.BUSY_QUEUE),
+            sleeping,
+            loading,
             sleeping.copy(failureCode = "SELECTED_MODEL_NOT_AVAILABLE"),
             loading.copy(status = GatewayAvailabilityStatus.NOT_READY)
         )) {

@@ -142,8 +142,12 @@ class FreePhotoSearchTest {
     @Test
     fun providerOrderIsStableAcrossSubjectsAndStrictSettings() = runBlocking {
         val order = listOf(
-            FreePhotoSource.BRAVE, FreePhotoSource.GOOGLE, FreePhotoSource.BING,
-            FreePhotoSource.DUCKDUCKGO, FreePhotoSource.GOOGLE_CSE, FreePhotoSource.QWANT
+            FreePhotoSource.BRAVE,
+            FreePhotoSource.GOOGLE,
+            FreePhotoSource.BING,
+            FreePhotoSource.DUCKDUCKGO,
+            FreePhotoSource.GOOGLE_CSE,
+            FreePhotoSource.QWANT
         )
         assertEquals(order, FreePhotoSource.entries.toList())
         for (subject in listOf("Mars", "Monet", "Vintage photos")) {

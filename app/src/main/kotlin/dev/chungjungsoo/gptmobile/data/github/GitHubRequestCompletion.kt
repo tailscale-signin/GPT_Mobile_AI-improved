@@ -387,7 +387,9 @@ internal object GitHubRequestCompletion {
             // explicit limitation. Repair the mapping without accepting the limitation as proof.
             val remapComparison = reviewEvidenceRequired &&
                 criterion.producer == GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION &&
-                implementedAndTested && !claimsCovered && missingReceiptIds.isEmpty() &&
+                implementedAndTested &&
+                !claimsCovered &&
+                missingReceiptIds.isEmpty() &&
                 selectedClaims.any(GitHubEvidencePolicy::explicitlyUnmeasured) &&
                 selectedClaims.all { it.text("status") in acceptedClaimStatuses || GitHubEvidencePolicy.explicitlyUnmeasured(it) }
             val reviewBlocker = if (taskSourceRequired && taskSource == null) {

@@ -787,7 +787,10 @@ internal object GitHubExecutionContinuation {
             args["commit_sha"] !in setOf(null, JsonPrimitive(head)) ||
             listOf("owner", "repo").any { it in args && args[it] != result[it] } ||
             listOf("view_cursor", "evidence_id", "execution_id").any { it in args } ||
-            file.isBlank() || file.length > 200 || '*' in file || GitHubReviewSourceHints.runnerTempPath(path)
+            file.isBlank() ||
+            file.length > 200 ||
+            '*' in file ||
+            GitHubReviewSourceHints.runnerTempPath(path)
         ) {
             return null
         }
@@ -823,12 +826,12 @@ internal object GitHubExecutionContinuation {
         val last = receipts.values.lastOrNull() ?: return null
         val rejectedRead =
             last["trusted"] == JsonPrimitive(true) &&
-            last["binding"] == report["binding"] &&
-            last["repository"] == report["repository"] &&
-            last["dispatched"] == JsonPrimitive(false) &&
-            last["success"] == JsonPrimitive(false) &&
-            last["remote_mutation"] == JsonPrimitive(false) &&
-            text(last, "tool")?.githubOperationFamily() == "github_read"
+                last["binding"] == report["binding"] &&
+                last["repository"] == report["repository"] &&
+                last["dispatched"] == JsonPrimitive(false) &&
+                last["success"] == JsonPrimitive(false) &&
+                last["remote_mutation"] == JsonPrimitive(false) &&
+                text(last, "tool")?.githubOperationFamily() == "github_read"
         val pathSearch = if (rejectedRead) incompleteTreeSearch(last, currentHeadSha) else null
         val localPathRefusal = rejectedRead && (last["error_code"] == JsonPrimitive(GitHubOperationTool.RUNNER_TEMP_PATH) || pathSearch != null)
         if (!currentHeadSha.matches(Regex("[a-fA-F0-9]{40}")) ||
@@ -880,7 +883,8 @@ internal object GitHubExecutionContinuation {
             if (selected.any { row ->
                     val args = row["arguments"] as? JsonObject ?: return@any false
                     row["tool"] == pathSearch["tool"] &&
-                        args["mode"] == query["mode"] && args["query"] == query["query"] &&
+                        args["mode"] == query["mode"] &&
+                        args["query"] == query["query"] &&
                         (args["commit_sha"] ?: row["source_head_sha"]) == query["commit_sha"]
                 }
             ) {

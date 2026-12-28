@@ -91,9 +91,10 @@ internal class BatchRunPlan(
     }
 }
 
-internal class BatchDraftConflict : IllegalStateException(
-    "Another screen changed or is submitting this draft. Copy any edits, then reopen Batch Mode and check Jobs."
-)
+internal class BatchDraftConflict :
+    IllegalStateException(
+        "Another screen changed or is submitting this draft. Copy any edits, then reopen Batch Mode and check Jobs."
+    )
 
 /** A manifest is published last. Interruption can leave unused pages but never a mix of two revisions. */
 internal class BatchWorkspace(private val vault: SecretVault) {

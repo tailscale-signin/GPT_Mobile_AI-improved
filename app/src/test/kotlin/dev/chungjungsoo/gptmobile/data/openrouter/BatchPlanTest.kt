@@ -271,11 +271,15 @@ class BatchPlanTest {
             fun history(text: String) = BatchHistory(batchOriginals(text), "studio/demo", effort)
             collector.add(
                 """{"results":[{"custom_id":"row-1","error":"interrupted","check_usage":true}]}""",
-                history(chunks.last()), second, false
+                history(chunks.last()),
+                second,
+                false
             )
             collector.add(
                 """{"results":[{"custom_id":"row-3","response":"B"},{"custom_id":"row-1","response":"A"}]}""",
-                history(chunks.first()), first, false
+                history(chunks.first()),
+                first,
+                false
             )
             val export = collector.finish(false)
             assertFalse(export.partial)

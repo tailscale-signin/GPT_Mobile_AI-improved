@@ -649,7 +649,15 @@ private fun BatchReviewSheet(
                 Text("Enable response notifications in settings for background alerts.", style = MaterialTheme.typography.bodySmall)
             }
             Button(onClick = { submit(notifications && alerts) }, enabled = tokens in 1..1_000_000, modifier = Modifier.fillMaxWidth().testTag("batch_confirm")) {
-                Text(if (planner) "Submit one planning request" else if (jobs == 1) "Submit batch" else "Submit $jobs jobs")
+                Text(
+                    if (planner) {
+                        "Submit one planning request"
+                    } else if (jobs == 1) {
+                        "Submit batch"
+                    } else {
+                        "Submit $jobs jobs"
+                    }
+                )
             }
             TextButton(onClick = close) { Text("Continue editing") }
         }

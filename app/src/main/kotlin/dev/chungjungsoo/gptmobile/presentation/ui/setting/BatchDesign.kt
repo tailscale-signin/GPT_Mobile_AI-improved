@@ -128,7 +128,13 @@ private fun BatchAlleyArt() {
         drawLine(edge, p(58, 7), p(83, 24), 2 * sx)
         drawLine(edge, p(104, 28), p(140, 8), sx)
         for (x in listOf(30, 39, 46, 65, 72, 116, 123, 130)) {
-            val y = if (x > 100) 40 - (x - 116) / 3 else if (x < 58) 31 - (x - 30) / 3 else 26 + (x - 65) / 2
+            val y = if (x > 100) {
+                40 - (x - 116) / 3
+            } else if (x < 58) {
+                31 - (x - 30) / 3
+            } else {
+                26 + (x - 65) / 2
+            }
             val color = if (x == 39 || x == 65 || x == 72 || x == 123) lamp else edge.copy(alpha = 0.55f)
             drawRect(color, p(x, y), Size(4 * sx, 11 * sy))
             drawLine(near, p(x, y + 5), p(x + 4, y + 5), sy)
@@ -159,10 +165,14 @@ private fun BatchAlleyArt() {
 internal fun BatchRunHeader(name: String, subtitle: String, choosing: Boolean = false, onClick: (() -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     val ink = if (scheme.surface.luminance() < 0.35f) Color.White else scheme.onSurface
-    val action = if (onClick == null) Modifier else Modifier.testTag(if (choosing) "batch_choose_run" else "batch_rename").clickable(
-        onClickLabel = if (choosing) "Choose run" else "Name this run",
-        onClick = onClick
-    )
+    val action = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier.testTag(if (choosing) "batch_choose_run" else "batch_rename").clickable(
+            onClickLabel = if (choosing) "Choose run" else "Name this run",
+            onClick = onClick
+        )
+    }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
             .background(Brush.horizontalGradient(listOf(lerp(scheme.surface, scheme.primary, 0.11f), scheme.surface)))

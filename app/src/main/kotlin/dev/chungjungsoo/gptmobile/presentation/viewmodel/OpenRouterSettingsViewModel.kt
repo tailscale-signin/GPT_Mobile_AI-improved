@@ -670,8 +670,10 @@ class OpenRouterSettingsViewModel @Inject constructor(
         return try {
             val snapshot = checkpoint(pending = current.unconfirmedRequests, planner = uncertainPlan)
             checkNotNull(workspace).save(revision, snapshot)
-            val saved = _state.value.revision == revision && snapshot.text == _batchText.value &&
-                snapshot.info == _batchDraft.value && snapshot.pending == _state.value.unconfirmedRequests
+            val saved = _state.value.revision == revision &&
+                snapshot.text == _batchText.value &&
+                snapshot.info == _batchDraft.value &&
+                snapshot.pending == _state.value.unconfirmedRequests
             if (saved) _batchDirty.value = false
             saved
         } catch (cancel: CancellationException) {

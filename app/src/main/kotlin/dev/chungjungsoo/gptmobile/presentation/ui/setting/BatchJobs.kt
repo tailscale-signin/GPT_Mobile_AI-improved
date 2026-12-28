@@ -193,52 +193,58 @@ internal fun BatchJobs(
             if (local.first.privateBatch && local.active.isEmpty()) explore(local, local.reviewable)
         }
     }
-    if (!resultsTab || results == null) LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        state.batchNotice?.let { notice -> item { Text(notice, color = batchAccent()) } }
-        if (state.batchError || unavailable) {
-            item {
-                val message = when {
-                    unavailable && partialUnavailable -> "No verified partial results are available. Check OpenRouter usage before retrying missing prompts."
-                    unavailable -> "Couldn’t verify the complete results. Try opening individual jobs or refresh Runs."
-                    else -> "Couldn’t update jobs. Check your connection."
+    if (!resultsTab || results == null) {
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            state.batchNotice?.let { notice -> item { Text(notice, color = batchAccent()) } }
+            if (state.batchError || unavailable) {
+                item {
+                    val message = when {
+                        unavailable && partialUnavailable -> "No verified partial results are available. Check OpenRouter usage before retrying missing prompts."
+                        unavailable -> "Couldn’t verify the complete results. Try opening individual jobs or refresh Runs."
+                        else -> "Couldn’t update jobs. Check your connection."
+                    }
+                    Text(message, color = MaterialTheme.colorScheme.error)
                 }
-                Text(message, color = MaterialTheme.colorScheme.error)
             }
-        }
-        if (state.batchUnconfirmed) {
-            item {
-                BatchPanel {
-                    Text("Did the last job go through?", fontWeight = FontWeight.Bold)
-                    Text(if (vm.pendingPlanner) "Check the planning request in OpenRouter. Your draft is unchanged." else "Check OpenRouter for the first ${state.unconfirmedRequests} requests in your remaining list. Refreshing alone cannot confirm a charge.")
-                    Button(onClick = { resolving = true }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_resolve")) {
-                        Text("Review submission")
+            if (state.batchUnconfirmed) {
+                item {
+                    BatchPanel {
+                        Text("Did the last job go through?", fontWeight = FontWeight.Bold)
+                        Text(if (vm.pendingPlanner) "Check the planning request in OpenRouter. Your draft is unchanged." else "Check OpenRouter for the first ${state.unconfirmedRequests} requests in your remaining list. Refreshing alone cannot confirm a charge.")
+                        Button(onClick = { resolving = true }, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_resolve")) {
+                            Text("Review submission")
+                        }
                     }
                 }
             }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (resultsTab) "Results" else "Runs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                TextButton(onClick = {
-                    unavailable = false
-                    vm.refreshBatches()
-                }, enabled = !state.batchLoading && !reading, modifier = Modifier.testTag("batch_refresh")) {
-                    Icon(Icons.Rounded.Refresh, null)
-                    Text("Refresh")
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (resultsTab) "Results" else "Runs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = {
+                        unavailable = false
+                        vm.refreshBatches()
+                    }, enabled = !state.batchLoading && !reading, modifier = Modifier.testTag("batch_refresh")) {
+                        Icon(Icons.Rounded.Refresh, null)
+                        Text("Refresh")
+                    }
+                }
+                if (reading) Text("Verifying results…")
+                if (visible.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
+                    Text(if (resultsTab) "Results appear as jobs finish." else "No runs yet", Modifier.padding(top = 16.dp))
+                    Button(onClick = create) { Text("Create batch") }
                 }
             }
-            if (reading) Text("Verifying results…")
-            if (visible.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
-                Text(if (resultsTab) "Results appear as jobs finish." else "No runs yet", Modifier.padding(top = 16.dp))
-                Button(onClick = create) { Text("Create batch") }
+            items(visible, key = { it.id }) { run ->
+                BatchRunCard(
+                    run,
+                    resultsTab,
+                    !reading && !state.batchLoading,
+                    run == preferred || run == visible.first(),
+                    vm,
+                    open = { explore(run, it) },
+                    manage = { pending = it }
+                )
             }
-        }
-        items(visible, key = { it.id }) { run ->
-            BatchRunCard(
-                run, resultsTab, !reading && !state.batchLoading, run == preferred || run == visible.first(), vm,
-                open = { explore(run, it) },
-                manage = { pending = it }
-            )
         }
     }
     pending?.let { job ->
@@ -296,9 +302,11 @@ internal fun BatchJobs(
             value.export.history.prompts,
             effort,
             retry = { text ->
-                vm.rememberBatchSources(value.export.sources.mapNotNull { (id, source) ->
-                    value.export.history.prompts[id]?.let { it to source }
-                }.toMap())
+                vm.rememberBatchSources(
+                    value.export.sources.mapNotNull { (id, source) ->
+                        value.export.history.prompts[id]?.let { it to source }
+                    }.toMap()
+                )
                 stage(text, model, effort, true)
                 results = null
             },
@@ -392,7 +400,15 @@ private fun BatchRunCard(
                 enabled = enabled && !pausing,
                 modifier = Modifier.fillMaxWidth().testTag("batch_pause_resume")
             ) {
-                Text(if (pausing) "Pausing…" else if (paused) "Resume unsent prompts" else "Pause after current prompt")
+                Text(
+                    if (pausing) {
+                        "Pausing…"
+                    } else if (paused) {
+                        "Resume unsent prompts"
+                    } else {
+                        "Pause after current prompt"
+                    }
+                )
             }
         }
         if (run.reviewable.isNotEmpty()) {

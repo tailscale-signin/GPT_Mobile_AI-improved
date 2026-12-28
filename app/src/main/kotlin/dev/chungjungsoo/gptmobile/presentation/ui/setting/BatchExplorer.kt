@@ -170,8 +170,11 @@ private fun ColumnScope.BatchResultsList(
             when (filter) {
                 "Compare" -> row.id in compare
                 else -> {
-                    val found = query.isBlank() || row.id.contains(query, true) || row.text.contains(query, true) ||
-                        prompts[row.id]?.contains(query, true) == true || row.source?.contains(query, true) == true
+                    val found = query.isBlank() ||
+                        row.id.contains(query, true) ||
+                        row.text.contains(query, true) ||
+                        prompts[row.id]?.contains(query, true) == true ||
+                        row.source?.contains(query, true) == true
                     val include = when (filter) {
                         "Ready" -> row.ready
                         "Needs review" -> !row.ready
@@ -371,7 +374,15 @@ private fun ColumnScope.BatchResultsList(
             onClick = { export = if (chosen) data.rows.filter { it.id in selection } else ready },
             modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("batch_export_ready")
         ) {
-            Text(if (chosen) "Export $count selected" else if (count == 1) "Export 1 result" else "Export $count results")
+            Text(
+                if (chosen) {
+                    "Export $count selected"
+                } else if (count == 1) {
+                    "Export 1 result"
+                } else {
+                    "Export $count results"
+                }
+            )
         }
         if (chosen) {
             TextButton(onClick = { selection = emptySet() }) { Text("Clear") }

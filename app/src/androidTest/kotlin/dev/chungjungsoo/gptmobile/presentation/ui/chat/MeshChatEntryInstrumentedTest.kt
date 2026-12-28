@@ -46,7 +46,9 @@ import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.voice.VoiceAudio
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
+import dev.chungjungsoo.gptmobile.data.voice.VoiceSession
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.presentation.StartupDependencies
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost
@@ -531,10 +533,29 @@ class MeshChatEntryInstrumentedTest {
         (field.get(this) as MutableStateFlow<T>).value = value
     }
 
+    // The Studio fixture must never start audio or submit a transcript.
+    private object OfflineAudio : VoiceAudio {
+        override fun listen(listener: VoiceAudio.Listener) {
+            throw AssertionError("Unexpected microphone capture")
+        }
+
+        override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) {
+            throw AssertionError("Unexpected speech")
+        }
+
+        override fun stop() = Unit
+        override fun close() = Unit
+    }
+
     @Composable
     private fun Transcript(model: ChatViewModel, mesh: MeshSession) {
+        val engine = remember { VoiceSession(OfflineAudio, submit = { false }, changed = {}) }
         VoiceTranscriptScreen(
             model = model,
+            engine = engine,
+            translate = {},
+            canRecord = false,
+            enterDictation = {},
             profileName = "Offline fixture",
             status = "Paused",
             session = VoiceState(),

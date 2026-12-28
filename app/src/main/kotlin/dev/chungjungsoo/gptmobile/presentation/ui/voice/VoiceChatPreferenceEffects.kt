@@ -105,7 +105,7 @@ internal fun VoiceChatRestorePreferencesEffect(
                 savedState.translationTextSize.intValue = saved.translationTextSize
                 savedState.bilingualTranslation.value = saved.bilingualTranslation
                 editBeforeSend = saved.review
-                spokenReplies = saved.spokenReplies
+                spokenReplies = if (translationMode) translationPair.readAloud ?: saved.spokenReplies else saved.spokenReplies
                 buttonSounds = saved.buttonSounds
                 rate = saved.rate
                 pause = saved.pause

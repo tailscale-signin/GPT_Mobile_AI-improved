@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSession
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
@@ -118,7 +119,7 @@ internal fun TranslationTimeline(
     engine: VoiceSession,
     controls: VoiceMessageControls,
     showOriginal: Boolean,
-    captions: Boolean,
+    captionOwner: VoiceMessageIdentity?,
     stableRoom: Boolean,
     canEdit: Boolean,
     edit: (String) -> Unit,
@@ -148,7 +149,7 @@ internal fun TranslationTimeline(
                 state,
                 live,
                 showOriginal,
-                captions,
+                line.answer.voiceIdentity() == captionOwner,
                 stableRoom,
                 canEdit,
                 { edit(line.original) },
@@ -220,7 +221,7 @@ private fun TranslationTurn(
         }
         if (showOriginal) Text(line.original, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         val style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
-        if (live && captions) {
+        if (captions) {
             VoiceSpokenText(line.text, engine.captionCursors, Modifier.padding(vertical = 8.dp), style, state.captionPresentationId)
         } else {
             Text(line.text, Modifier.padding(vertical = 8.dp), style = style)

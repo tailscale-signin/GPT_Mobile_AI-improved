@@ -74,7 +74,7 @@ internal fun TranslationDisplay(
             Modifier.weight(1f).fillMaxWidth().rotate(if (rotated) 180f else 0f).verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            if (active && captions) {
+            if (captions) {
                 VoiceSpokenText(line.text, engine.captionCursors, Modifier.fillMaxWidth(), style, state.captionPresentationId)
             } else {
                 Text(line.text, style = style)

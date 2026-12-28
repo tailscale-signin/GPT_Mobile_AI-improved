@@ -53,7 +53,7 @@ internal fun VoiceTranscriptFollow(session: VoiceState, controls: VoiceMessageCo
     val owner = when {
         session.readingDetails -> null
         session.phase == VoicePhase.SPEAKING -> active
-        session.phase == VoicePhase.PAUSED && (active == null || active == heard) -> heard
+        session.phase == VoicePhase.PAUSED && session.followUpsReady && (active == null || active == heard) -> heard
         else -> null
     }
     val reader = remember(cursor, id, owner) {

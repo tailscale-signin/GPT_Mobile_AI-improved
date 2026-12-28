@@ -150,7 +150,7 @@ internal fun VoiceChatForegroundEffects(
         val currentMessages = model.groupedMessages.value
         val newConversation = entry == VoiceChatEntry.NEW && currentMessages.userMessages.isEmpty() && currentMessages.assistantMessages.all { it.isEmpty() }
         if (listeningEntry.consumed) {
-            if (listeningEntry.takeAfterGreeting(session) && assistantAllowed && model.allowsVoiceAssistant(room.id) && newConversation && !anotherTurnOwnsAudio()) listen()
+            if (listeningEntry.takeAfterGreeting(session) && assistantAllowed && model.allowsVoiceAssistant(room.id) && newConversation && permission && !anotherTurnOwnsAudio()) listen()
             return@LaunchedEffect
         }
         val owner = session.automaticPlaybackPreparationOwner() ?: return@LaunchedEffect
@@ -182,7 +182,7 @@ internal fun VoiceChatForegroundEffects(
         val text = greeting?.takeIf { model.allowsVoiceAssistant(room.id) && !translationMode && !anotherTurnOwnsAudio() }
         val start = listeningEntry.open(session, newConversation, text, assistantOutputReady)
         if (session.activeSpeechKey?.startsWith(ASSISTANT_SPEECH_PREFIX) == true) markLocalReply()
-        if (start) listen()
+        if (start && permission) listen()
     }
     LaunchedEffect(admission, assistantReply, assistantAllowed, activeProfiles, room.id, currentEnabled, preferencesApplied, lifecycleState, settingsOpen, routeOpen, benchmarkRunning) {
         val accepted = admission ?: return@LaunchedEffect

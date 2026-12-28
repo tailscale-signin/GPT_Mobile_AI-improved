@@ -12,6 +12,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun switchingModesKeepsReviewDraftIsolatedAndDoesNotStartRecording() {
+        val output = Audio()
+        val voice = VoiceSession(output, { error("Nothing submitted") }, {})
+        try {
+            voice.access(true, false, true)
+            voice.restore("Draft for chat", "", review = true, pending = false)
+            voice.switchTranslationDraft(true)
+            assertFalse(voice.state.hasDraft)
+            assertTrue(voice.state.transcript.isEmpty())
+            voice.prepareDraft = { _, ready -> ready(VoiceDraftPreparation()) }
+            assertTrue(voice.stageTranslation("Abrir a porta"))
+            voice.switchTranslationDraft(false)
+            assertEquals("Draft for chat", voice.state.transcript)
+            assertNull(voice.state.translationPrompt)
+            assertTrue(voice.state.hasDraft)
+            voice.switchTranslationDraft(true)
+            assertEquals("Abrir a porta", voice.state.transcript)
+            assertEquals("Abrir a porta", voice.state.translationPrompt?.text)
+            assertTrue(output.listeners.isEmpty())
+        } finally {
+            voice.close()
+        }
+    }
+
     @Test fun typedTranslationNeverNeedsRecordingPermissionOrStudioApproval() {
         val output = Audio()
         val admitted = mutableListOf<String>()

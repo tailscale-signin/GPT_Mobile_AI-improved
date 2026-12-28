@@ -329,6 +329,7 @@ class VoiceSession(
         draftGeneration++
         submittedDraft = null
     }
+
     /** Typed translations share the same language preparation and admission as captured words. */
     internal fun stageTranslation(text: String): Boolean {
         if (!translationOnly || prepareDraft == null || !accessAllowed() || waiting || submittedDraft != null || preparingDraft != null) return false
@@ -357,6 +358,34 @@ class VoiceSession(
             )
         )
         return true
+    }
+
+    // One session belongs to one room. An unsubmitted utterance may only reappear
+    // on the surface where it originated, even if the user switches during a partial.
+    private var parkedReview: String? = null
+
+    internal fun switchTranslationDraft(translate: Boolean) {
+        if (state.phase == VoicePhase.CLOSED || translationOnly == translate) return
+        pause("translation_mode_changed")
+        if (waiting || submittedDraft != null) {
+            translationOnly = translate
+            return
+        }
+        val restore = parkedReview
+        parkedReview = state.transcript.takeIf { draftPending && it.isNotBlank() }
+        replaceDraft()
+        draftPending = restore != null
+        translationOnly = translate
+        update(
+            state.copy(
+                phase = if (restore != null) VoicePhase.REVIEWING else VoicePhase.PAUSED,
+                transcript = restore.orEmpty(),
+                translationPrompt = restore?.let { translationPrompt(it, generation) },
+                recognitionLanguage = null,
+                recognitionTranscript = null,
+                notice = null
+            )
+        )
     }
 
     fun editDraft(text: String) {
@@ -756,6 +785,7 @@ class VoiceSession(
         if (interruptionWasAllowed != interruptionAllowed()) syncInterruption()
         diagnosticProbe.access(permission, foreground, state.muted)
         val retainedPlayback = backgroundPlayback &&
+            !playbackTransport.value.paused &&
             preparingDraft == null &&
             preparingPlaybackOwner == null &&
             streamId != null &&
@@ -1573,6 +1603,7 @@ class VoiceSession(
         update(state.copy(phase = VoicePhase.ERROR, level = 0f, notice = message, recoveryAction = null, captureFailureCause = null, captureRecovery = null), code, cause, reportFailure = reportFailure, failureFields = diagnosticFields + failureFields)
     }
     fun close() {
+        parkedReview = null
         if (state.phase == VoicePhase.CLOSED) return
         listenAfterSpokenReply = false
         submittedDraft = null

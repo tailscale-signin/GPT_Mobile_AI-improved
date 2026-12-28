@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.DropdownMenu
@@ -83,10 +84,18 @@ internal fun VoiceTranscriptScreen(
     captionCursor: kotlinx.coroutines.flow.StateFlow<dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionCursor>? = null
 ) {
     val capture = session.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING) ||
-        session.hasDraft && session.submittedDraftRequestId == null
+        session.hasDraft &&
+        session.submittedDraftRequestId == null
     val mic: @Composable () -> Unit = {
         val current = session.copy(phase = controls.phase)
-        if (controls.phase == VoicePhase.SPEAKING && controls.active != null && session.replyComplete) {
+        if (session.hasDraft && session.submittedDraftRequestId == null && current.phase in setOf(VoicePhase.REVIEWING, VoicePhase.PAUSED, VoicePhase.ERROR)) {
+            IconButton(onClick = {
+                engine.discardDraft()
+                microphone()
+            }, modifier = Modifier.testTag("voice_dictation_again")) {
+                Icon(Icons.Rounded.Refresh, "Record again")
+            }
+        } else if (controls.phase == VoicePhase.SPEAKING && controls.active != null && session.replyComplete) {
             HybridMic(VoiceState(), canRecord, settings, enterDictation)
         } else {
             HybridMic(current, canRecord, settings, microphone)

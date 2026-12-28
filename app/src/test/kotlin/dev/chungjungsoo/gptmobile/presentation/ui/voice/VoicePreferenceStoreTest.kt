@@ -55,6 +55,20 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoicePreferenceStoreTest {
+    @Test fun translationPlaybackAndOnboardingAreIndependentOfOrdinaryReplies() = runTest {
+        val saved = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("translation-display", Context.MODE_PRIVATE)
+        saved.edit().clear().commit()
+        val store = VoicePreferenceStore({ saved }, backgroundScope)
+        runCurrent()
+        val pair = VoiceTranslationPair(baseRate = 0.75f, translationRate = 1.25f, handsFree = true, setupComplete = true, readAloud = false)
+        store.save(requireNotNull(store.preferences.value).copy(translationPair = pair, spokenReplies = true))
+        runCurrent()
+        val restored = readVoicePreferences(saved.all)
+        assertEquals(pair, restored.translationPair)
+        assertTrue(restored.spokenReplies)
+        assertEquals(1f, readVoicePreferences(mapOf("translation_base_rate" to Float.NaN)).translationPair.rateFor("en-US", 1f), 0f)
+    }
+
     @Test fun introductionProgressSurvivesPreferenceWritesAndKeepsLanguageVoiceAndCaptionChoices() = runTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val saved = context.getSharedPreferences("voice-introduction-progress", Context.MODE_PRIVATE)

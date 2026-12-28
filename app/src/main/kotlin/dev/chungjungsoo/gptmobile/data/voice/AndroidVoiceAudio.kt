@@ -30,7 +30,8 @@ class AndroidVoiceAudio internal constructor(
     private val recognitionService: RecognitionService,
     private val recognitionGate: RecognitionStartGate,
     private val diagnostics: (String, String, String) -> Unit = { tag, message, level -> dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record(tag, message, level) }
-) : VoiceAudio, VoicePlaybackTransport {
+) : VoiceAudio,
+    VoicePlaybackTransport {
     internal constructor(context: Context, speechWork: java.util.concurrent.Executor, speechFactory: (Context, TextToSpeech.OnInitListener) -> TextToSpeech) :
         this(context, speechWork, speechFactory, AndroidRecognitionService(context), sharedRecognitionGate)
     internal constructor(context: Context, speechFactory: (Context, TextToSpeech.OnInitListener) -> TextToSpeech) :
@@ -79,6 +80,7 @@ class AndroidVoiceAudio internal constructor(
     override fun bindDiagnostics(probe: VoiceDiagnosticTrace.Probe?) {
         diagnosticProbe = probe
     }
+
     // TextToSpeech has no native pause operation. A bookmark restarts the owning
     // word, or the current utterance when a service does not report word ranges.
     // All mutations happen on main. Workers capture an immutable offset per ticket.

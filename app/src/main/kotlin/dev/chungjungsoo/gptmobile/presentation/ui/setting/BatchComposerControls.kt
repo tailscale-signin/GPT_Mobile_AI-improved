@@ -20,6 +20,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,17 +62,26 @@ internal enum class BatchWorkspaceTab(val title: String, val tag: String) {
 }
 
 @Composable
-internal fun BatchWorkspaceTabs(current: BatchWorkspaceTab, active: Int, open: (BatchWorkspaceTab) -> Unit) {
+internal fun BatchWorkspaceTabs(current: BatchWorkspaceTab, active: Int, enabled: Boolean = true, open: (BatchWorkspaceTab) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(BatchWorkspaceTab.CREATE, BatchWorkspaceTab.RUNS).forEach { item ->
             val selected = item == current || item == BatchWorkspaceTab.RUNS && current == BatchWorkspaceTab.RESULTS
             val label = if (item == BatchWorkspaceTab.RUNS && active > 0) "Jobs · $active" else item.title
-            Tab(selected = selected, onClick = { open(item) }, modifier = Modifier.weight(1f).testTag(item.tag)) {
+            Tab(
+                selected = selected,
+                enabled = enabled,
+                onClick = { if (!selected) open(item) },
+                modifier = Modifier.weight(1f).testTag(item.tag)
+            ) {
                 Text(
                     label,
                     Modifier.padding(vertical = 14.dp),
-                    color = if (selected) scheme.primary else scheme.onSurfaceVariant,
+                    color = when {
+                        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+                        selected -> scheme.primary
+                        else -> scheme.onSurfaceVariant
+                    },
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                 )
                 HorizontalDivider(thickness = if (selected) 3.dp else 1.dp, color = if (selected) batchAccent() else scheme.outlineVariant)
@@ -76,16 +89,19 @@ internal fun BatchWorkspaceTabs(current: BatchWorkspaceTab, active: Int, open: (
         }
         if (current != BatchWorkspaceTab.CREATE) {
             val filtered = current == BatchWorkspaceTab.RESULTS
-            Tab(
-                selected = filtered,
-                onClick = { open(if (filtered) BatchWorkspaceTab.RUNS else BatchWorkspaceTab.RESULTS) },
-                modifier = Modifier.size(48.dp).testTag("batch_results")
+            IconToggleButton(
+                checked = filtered,
+                enabled = enabled,
+                colors = IconButtonDefaults.iconToggleButtonColors(
+                    checkedContainerColor = scheme.secondaryContainer,
+                    checkedContentColor = scheme.onSecondaryContainer
+                ),
+                onCheckedChange = { open(if (it) BatchWorkspaceTab.RESULTS else BatchWorkspaceTab.RUNS) },
+                modifier = Modifier.size(48.dp).testTag("batch_results").semantics {
+                    stateDescription = if (filtered) "Only jobs with results" else "All jobs"
+                }
             ) {
-                Icon(
-                    Icons.Rounded.FilterList,
-                    if (filtered) "Show all jobs" else "Only jobs with results",
-                    tint = if (filtered) scheme.primary else scheme.onSurfaceVariant
-                )
+                Icon(Icons.Rounded.FilterList, "Filter jobs with results")
             }
         }
     }
@@ -240,7 +256,8 @@ internal class PendingBatchDraft(
     val text: String,
     val model: BatchModeModel?,
     val level: Int,
-    val privateOnly: Boolean = false
+    val privateOnly: Boolean = false,
+    val rowSources: Map<String, String> = emptyMap()
 ) {
     fun fits(): Boolean = text.length <= BATCH_MODE_MAX_CHARS && text.lineSequence().count { it.isNotBlank() } in 1..MAX_BATCH_DRAFT_ROWS
 }
@@ -249,6 +266,17 @@ internal fun appendBatchRows(text: String, additional: String): String = when {
     text.isBlank() -> additional
     text.endsWith('\n') -> text + additional
     else -> "$text\n$additional"
+}
+
+internal fun PendingBatchDraft.appendTo(current: BatchPreset): PendingBatchDraft {
+    val combined = appendBatchRows(current.text, text)
+    val offset = combined.substring(0, combined.length - text.length).count { it == '\n' }
+    val shifted = rowSources.mapNotNull { (key, source) ->
+        val line = key.removePrefix("row-").toIntOrNull() ?: return@mapNotNull null
+        "row-${offset + line}" to source
+    }.toMap()
+    val retained = if (current.text.isBlank()) emptyMap() else current.rowSources
+    return PendingBatchDraft(combined, null, current.effort.ordinal, privateOnly, retained + shifted)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -266,9 +294,7 @@ internal fun BatchDraftChoice(
     var failure by remember { mutableStateOf(false) }
     val canChange = !busy && !writing
     val fits = incoming.fits()
-    val merged = remember(current.text, incoming) {
-        PendingBatchDraft(appendBatchRows(current.text, incoming.text), null, current.effort.ordinal, incoming.privateOnly)
-    }
+    val merged = remember(current, incoming) { incoming.appendTo(current) }
     ModalBottomSheet(onDismissRequest = { if (!writing) dismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Review prompts", style = MaterialTheme.typography.headlineSmall)
@@ -279,6 +305,9 @@ internal fun BatchDraftChoice(
                 Modifier.fillMaxWidth().heightIn(max = 160.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)
             )
             if (incoming.text.length > 4096) Text("Preview shows the first 4,096 characters.")
+            if (incoming.rowSources.isNotEmpty()) {
+                Text("Research references · ${incoming.rowSources.size}", style = MaterialTheme.typography.bodySmall, color = batchAccent())
+            }
             if (incoming.privateOnly) Text("The new submission starts in Private Batch at standard rates.")
             if (current.text.isNotBlank()) {
                 Button(onClick = { apply(merged, false) }, enabled = canChange && merged.fits(), modifier = Modifier.fillMaxWidth().testTag("batch_append")) {

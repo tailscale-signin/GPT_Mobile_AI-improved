@@ -10,7 +10,12 @@ import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.research.ResearchQuestion
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -205,6 +210,65 @@ class BatchAcquisitionTest {
         }
         assertTrue(tools.queries.isEmpty())
         assertTrue(tools.reads.isEmpty())
+    }
+
+    @Test fun interruptedDispatchCannotReuseTheLastSettledUsage() = runBlocking<Unit> {
+        val input = "Research rendering"
+        val checkpoints = mutableListOf<BatchAcquisition>()
+        val session = Fixture()
+        acquireBatch(input, BatchAcquisition(0), session) { saved, _ -> checkpoints += saved }
+        val inFlight = checkpoints.filter { it.dispatchPending }
+        assertTrue(inFlight.any { it.searchCount > 0 && it.pageAttempts == 0 })
+        assertTrue(inFlight.any { it.pageAttempts > 0 })
+        for (interrupted in inFlight) {
+            val restored = Json.decodeFromString<BatchAcquisition>(Json.encodeToString(interrupted))
+            val fresh = Fixture()
+            val failure = runCatching { acquireBatch(input, restored, fresh) { _, _ -> } }.exceptionOrNull()
+            assertTrue(failure is BatchPreparationIssue)
+            assertTrue(fresh.queries.isEmpty() && fresh.reads.isEmpty())
+        }
+        assertFalse(checkpoints.last().dispatchPending)
+    }
+
+    @Test fun cooperativeStopSettlesBeforeResumingAndRetryRetainsTheSuccessfulPage() = runBlocking<Unit> {
+        val input = "Read https://example.org/lighting"
+        val started = CompletableDeferred<Unit>()
+        var saved = BatchAcquisition(0)
+        val interrupted = object : Fixture() {
+            override suspend fun read(url: String): String {
+                reads += url
+                check(saved.dispatchPending && saved.pageAttempts == 1)
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val job = launch {
+            acquireBatch(input, saved, interrupted) { next, _ ->
+                yield()
+                saved = next
+            }
+        }
+        withTimeout(5_000L) { started.await() }
+        job.cancelAndJoin()
+        assertFalse(saved.dispatchPending)
+        assertEquals(1, saved.pageAttempts)
+        assertEquals(1, interrupted.reads.size)
+        val retry = object : Fixture() {
+            override suspend fun read(url: String): String {
+                check(saved.dispatchPending)
+                reads += url
+                if (reads.size == 1) error("temporary failure")
+                return "Evidence"
+            }
+        }
+        val result = acquireBatch(input, saved, retry) { next, _ -> saved = next }
+        assertFalse(saved.dispatchPending)
+        assertEquals(3, saved.pageAttempts)
+        assertEquals(2, retry.reads.size)
+        assertEquals("Evidence", saved.pages.values.single())
+        val restored = Json.decodeFromString<BatchAcquisition>(Json.encodeToString(saved))
+        assertEquals(result.text, acquireBatch(input, restored, retry) { _, _ -> }.text)
+        assertEquals(2, retry.reads.size)
     }
 
     @Test fun cancellationIsNeverConvertedToAnEmptySearch() {

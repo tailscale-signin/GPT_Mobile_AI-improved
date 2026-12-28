@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wallet
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -121,16 +122,25 @@ internal fun BatchRunHeader(name: String, subtitle: String, choosing: Boolean = 
     }
 }
 
+internal val OpenRouterWorkspaceState.batchConnectionVerified: Boolean
+    get() = unlocked && !stale && snapshot?.expired == false
+
 @Composable
 internal fun BatchConnectionChip(state: OpenRouterWorkspaceState, edit: () -> Unit) {
+    val verified = state.batchConnectionVerified
     TextButton(onClick = edit, enabled = !state.batchLoading, modifier = Modifier.testTag("batch_connection")) {
         Row(
             Modifier.clip(RoundedCornerShape(14.dp)).background(batchAccent().copy(alpha = 0.09f)).padding(9.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.CheckCircle, "Verified", Modifier.size(15.dp), tint = batchAccent())
-            Text(state.connection?.name ?: "OpenRouter", Modifier.widthIn(max = 104.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(
+                if (verified) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                if (verified) "Verified" else "Connection needs validation",
+                Modifier.size(16.dp),
+                tint = if (verified) batchAccent() else MaterialTheme.colorScheme.error
+            )
+            Text(if (verified) state.connection?.name ?: "OpenRouter" else "Check key", Modifier.widthIn(max = 104.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Rounded.Tune, "Connection settings", Modifier.size(20.dp))
         }
     }
@@ -153,12 +163,14 @@ internal fun BatchConnectionPanel(
         item {
             BatchPanel(hero = true) {
                 Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(66.dp).background(accent.copy(alpha = 0.10f), CircleShape).border(1.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.VerifiedUser, null, Modifier.size(36.dp), tint = accent)
+                    val verified = state.batchConnectionVerified
+                    val tint = if (verified) accent else MaterialTheme.colorScheme.error
+                    Box(Modifier.size(66.dp).background(tint.copy(alpha = 0.10f), CircleShape).border(1.dp, tint, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(if (verified) Icons.Rounded.VerifiedUser else Icons.Rounded.WarningAmber, null, Modifier.size(36.dp), tint = tint)
                     }
                     Column {
-                        Text(if (state.stale) "Check connection" else "Connected", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        state.snapshot?.let { Text("Verified at " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.fetchedAt)), style = MaterialTheme.typography.bodySmall) }
+                        Text(if (verified) "Connected" else "Check connection", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        state.snapshot?.let { Text("Last verified at " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.fetchedAt)), style = MaterialTheme.typography.bodySmall) }
                         TextButton(onClick = { open(OpenRouterTab.SETUP) }) { Text("Manage connection  →") }
                     }
                 }

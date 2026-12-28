@@ -6,11 +6,13 @@ import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import java.net.URI
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -37,8 +39,17 @@ internal data class BatchAcquisition(
     val searchCount: Int = 0,
     val pageAttempts: Int = 0,
     val runId: String = UUID.randomUUID().toString(),
-    val usage: ResearchRunLedger.State? = null
-)
+    val usage: ResearchRunLedger.State? = null,
+    val dispatchPending: Boolean = false
+) {
+    fun requireSettled() {
+        if (dispatchPending) {
+            throw BatchPreparationIssue(
+                "Search was interrupted before usage could be saved. Reset search progress to start a new run. No model request was sent."
+            )
+        }
+    }
+}
 
 internal data class PreparedBatch(val text: String, val sources: Map<String, String>, val summary: String)
 
@@ -147,6 +158,7 @@ internal suspend fun acquireBatch(
     session: BatchResearchSession,
     checkpoint: suspend (BatchAcquisition, String) -> Unit
 ): PreparedBatch {
+    work.requireSettled()
     val plan = work.research?.restore()
     require(plan == null || text == plan.prompts() && work.level == plan.level)
     val caps = batchResearchLimits(work.level, plan)
@@ -173,7 +185,7 @@ internal suspend fun acquireBatch(
     var pageAttempts = work.pageAttempts.coerceIn(0, caps.pages)
     var retried = 0
 
-    suspend fun progress(status: String) {
+    suspend fun progress(status: String, pending: Boolean) {
         currentCoroutineContext().ensureActive()
         val cache = plan?.selection?.intelligence?.caching != false
         val snapshot = work.copy(
@@ -181,9 +193,31 @@ internal suspend fun acquireBatch(
             searches = if (cache) work.searches + found.mapKeys { it.key.key() } else emptyMap(),
             searchCount = calls,
             pageAttempts = pageAttempts,
-            usage = session.usage()
+            usage = session.usage(),
+            dispatchPending = pending
         )
         checkpoint(snapshot, status)
+    }
+
+    // Publish a guard before any transport can spend a reservation. On process loss the previous
+    // ledger is no longer proof of available credit. A normal stop can still save settled usage.
+    suspend fun dispatch(status: String, action: suspend () -> String) {
+        try {
+            progress(status, pending = true)
+            currentCoroutineContext().ensureActive()
+            val completed = action()
+            progress(completed, pending = false)
+        } catch (cancel: CancellationException) {
+            // parallel() has joined the workers. Only persist here, never start another request.
+            try {
+                withContext(NonCancellable) {
+                    withTimeoutOrNull(5_000L) { progress("Saving search progress", pending = false) }
+                }
+            } catch (failure: Exception) {
+                if (failure !== cancel) cancel.addSuppressed(failure)
+            }
+            throw cancel
+        }
     }
 
     suspend fun search(queries: List<AcquisitionQuery>) {
@@ -195,15 +229,16 @@ internal suspend fun acquireBatch(
         }
         for (chunk in pending.take(caps.queries - calls).chunked(caps.workers)) {
             calls += chunk.size
-            progress("Searching · ${calls - chunk.size + 1}–$calls · up to ${caps.queries} requests")
-            val replies = chunk.parallel { q ->
-                attempt { session.search(q.text, q.papers, limit) }.orEmpty().take(limit).mapNotNull { hit ->
-                    val url = permittedLink(hit.url) ?: return@mapNotNull null
-                    BatchSource(url, hit.title.batchSingleLine().clipBatchText(120), hit.excerpt.batchSingleLine().clipBatchText(480))
-                }.distinctBy { it.url }
+            dispatch("Searching · ${calls - chunk.size + 1}–$calls · up to ${caps.queries} requests") {
+                val replies = chunk.parallel { q ->
+                    attempt { session.search(q.text, q.papers, limit) }.orEmpty().take(limit).mapNotNull { hit ->
+                        val url = permittedLink(hit.url) ?: return@mapNotNull null
+                        BatchSource(url, hit.title.batchSingleLine().clipBatchText(120), hit.excerpt.batchSingleLine().clipBatchText(480))
+                    }.distinctBy { it.url }
+                }
+                chunk.forEachIndexed { i, query -> found[query] = replies[i] }
+                "Searched $calls queries"
             }
-            chunk.forEachIndexed { i, query -> found[query] = replies[i] }
-            progress("Searched $calls queries")
         }
     }
 
@@ -217,13 +252,14 @@ internal suspend fun acquireBatch(
             if (remaining <= 0) break
             val selected = chunk.take(remaining)
             pageAttempts += selected.size
-            progress("Reading sources · ${pages.size} of $pageGoal · ${selected.size} in parallel")
-            val bodies = selected.parallel { url -> attempt { session.read(url) }?.batchSingleLine()?.clipBatchText(2400) }
-            selected.forEachIndexed { i, url ->
-                attempted += url
-                bodies[i]?.takeIf { it.isNotBlank() }?.let { pages[url] = it }
+            dispatch("Reading sources · ${pages.size} of $pageGoal · ${selected.size} in parallel") {
+                val bodies = selected.parallel { url -> attempt { session.read(url) }?.batchSingleLine()?.clipBatchText(2400) }
+                selected.forEachIndexed { i, url ->
+                    attempted += url
+                    bodies[i]?.takeIf { it.isNotBlank() }?.let { pages[url] = it }
+                }
+                "Read ${pages.size} sources · $calls searches"
             }
-            progress("Read ${pages.size} sources · $calls searches")
         }
     }
 
@@ -251,10 +287,12 @@ internal suspend fun acquireBatch(
     val missing = attempted.filter { it !in pages }.take(retries.coerceAtLeast(0))
     if (missing.isNotEmpty()) {
         pageAttempts += missing.size
-        progress("Retrying ${missing.size} unread sources")
-        retried += missing.size
-        val retriedPages = missing.parallel { url -> attempt { session.read(url) }?.batchSingleLine()?.clipBatchText(2400) }
-        missing.forEachIndexed { i, url -> retriedPages[i]?.takeIf { it.isNotBlank() }?.let { pages[url] = it } }
+        dispatch("Retrying ${missing.size} unread sources") {
+            retried += missing.size
+            val retriedPages = missing.parallel { url -> attempt { session.read(url) }?.batchSingleLine()?.clipBatchText(2400) }
+            missing.forEachIndexed { i, url -> retriedPages[i]?.takeIf { it.isNotBlank() }?.let { pages[url] = it } }
+            "Read ${pages.size} sources · $calls searches"
+        }
     }
     val provenance = mutableMapOf<String, String>()
     var unsupported = 0

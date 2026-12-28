@@ -21,6 +21,7 @@ class BatchAutoRunner @Inject internal constructor(
         connectionUid: String,
         progress: suspend (BatchAcquisition, String) -> Unit
     ): PreparedBatch = withContext(Dispatchers.IO) {
+        work.requireSettled()
         val plan = work.research?.restore()
         val limits = batchResearchLimits(work.level, plan)
         val level = IntelligenceEffort.entries[work.level]

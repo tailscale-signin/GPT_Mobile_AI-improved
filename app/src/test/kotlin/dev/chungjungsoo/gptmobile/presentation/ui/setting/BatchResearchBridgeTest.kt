@@ -64,6 +64,8 @@ class BatchResearchBridgeTest {
             val text = choices.selectedPrompts(setOf(2, 0))
             assertEquals(listOf(question, choices[2].prompt), text.lines())
             assertEquals(2, batchModeRequests(text, 2).size)
+            val ordered = choices.selectedRowSources(setOf(2, 0))
+            assertEquals(mapOf("row-1" to choices[0].source.take(512), "row-2" to choices[2].source.take(512)), ordered)
             val references = choices.selectedSources(setOf(2, 0))
             assertEquals(text.lines(), references.keys.toList())
             assertTrue(references.values.all { it.contains("v1") })

@@ -22,6 +22,68 @@ internal fun batchParts(text: String, limit: Int): List<String> {
 internal fun batchOriginals(text: String): Map<String, String> =
     text.lineSequence().mapIndexedNotNull { i, row -> if (row.isBlank()) null else "row-${i + 1}" to row }.toMap()
 
+/** Old checkpoints keyed references by text. Ambiguous matches must never inherit an arbitrary source. */
+internal fun indexedBatchSources(text: String, legacy: Map<String, String>): Map<String, String> {
+    if (legacy.isEmpty()) return emptyMap()
+    val rows = batchOriginals(text)
+    val counts = rows.values.groupingBy { it }.eachCount()
+    return rows.mapNotNull { (id, prompt) ->
+        legacy[prompt]?.takeIf { counts[prompt] == 1 }?.let { id to it.take(512) }
+    }.toMap()
+}
+
+/** Enrichment appends evidence without changing line numbers. Keep the original report or claim reference. */
+internal fun PreparedBatch.referencesForRows(previous: Map<String, String>): Map<String, String> =
+    batchOriginals(text).mapNotNull { (id, prompt) ->
+        val original = previous[id]
+        val added = sources[prompt]
+        val reference = when {
+            original == null -> added
+            added == null || added == original -> original
+            else -> "$original · $added"
+        }
+        reference?.let { id to it.take(512) }
+    }.toMap()
+
+/** The remaining draft can lose blank lines between parts. Bind by ordinal, checking every prompt. */
+internal fun remainingBatchSources(text: String, remaining: String, sources: Map<String, String>): Map<String, String> {
+    if (sources.isEmpty() || remaining.isBlank()) return emptyMap()
+    if (text == remaining) return sources
+    val tail = batchOriginals(remaining).entries.toList()
+    val original = batchOriginals(text).entries.toList().takeLast(tail.size)
+    if (original.size != tail.size || tail.indices.any { original[it].value != tail[it].value }) return emptyMap()
+    return tail.mapIndexedNotNull { index, row -> sources[original[index].key]?.let { row.key to it } }.toMap()
+}
+
+/** A precise move, delete or insert preserves row identity even if two prompts have identical text. */
+internal fun editedBatchSources(
+    text: String,
+    next: String,
+    sources: Map<String, String>,
+    index: Int = -1,
+    position: Int? = null
+): Map<String, String> {
+    if (sources.isEmpty() || next.isBlank()) return emptyMap()
+    if (index < 0) {
+        if (text == next) return sources
+        val rows = batchOriginals(text)
+        val counts = rows.values.groupingBy { it }.eachCount()
+        val unique = rows.mapNotNull { (id, prompt) ->
+            sources[id]?.takeIf { counts[prompt] == 1 }?.let { prompt to it }
+        }.toMap()
+        return indexedBatchSources(next, unique)
+    }
+    val original = if (text.isEmpty()) emptyList() else text.lines()
+    val order = original.indices.toMutableList()
+    if (index in order.indices) order.removeAt(index)
+    if (position != null) order.add(position, index)
+    return next.lineSequence().mapIndexedNotNull { i, prompt ->
+        val old = order.getOrNull(i) ?: return@mapIndexedNotNull null
+        if (original.getOrNull(old) != prompt) return@mapIndexedNotNull null
+        sources["row-${old + 1}"]?.let { "row-${i + 1}" to it }
+    }.toMap()
+}
+
 /** Each callback submits exactly one reviewed part. Record it before the next preflight. */
 internal suspend fun dispatchBatchPlan(
     review: BatchModeReview,

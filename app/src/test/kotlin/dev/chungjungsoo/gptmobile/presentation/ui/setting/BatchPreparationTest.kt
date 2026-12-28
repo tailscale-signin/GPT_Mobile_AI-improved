@@ -11,6 +11,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BatchPreparationTest {
+    @Test
+    fun cleanupKeepsTheFirstOccurrenceAndPreservesUnlinkedRows() {
+        val text = "  Edge\n\nSky\nEdge\nSky"
+        val refs = mapOf("row-1" to "A", "row-3" to "B", "row-4" to "C", "row-5" to "D")
+        val merged = mapOf("row-1" to "A", "row-2" to "B", "row-3" to "C")
+        assertEquals(merged, cleanedBatchSources(text, cleanBatch(text, true), refs))
+        assertEquals(merged + ("row-4" to "D"), cleanedBatchSources(text, cleanBatch(text, false), refs))
+        assertEquals(mapOf("row-2" to "C", "row-4" to "D"), cleanedBatchSources(text, groupBatch(text), refs - "row-1" - "row-3"))
+        assertTrue(cleanedBatchSources("Sky\nSky", "Sky", mapOf("row-2" to "D")).isEmpty())
+    }
+
+    @Test
+    fun cancelledImportDuplicateRowsAndRetriesPreserveSeparateReportReferences() {
+        for (level in IntelligenceEffort.entries) {
+            val prompt = "Compare UV seams"
+            val original = BatchPreset("First", "$prompt\n", null, level, rowSources = mapOf("row-1" to "Report A · v2"))
+            val incoming = PendingBatchDraft(prompt, null, level.ordinal, rowSources = mapOf("row-1" to "Report B · v5"))
+            val merged = incoming.appendTo(original)
+            // Building the preview, then dismissing it, must never mutate the current draft.
+            assertEquals(mapOf("row-1" to "Report A · v2"), original.rowSources)
+            assertEquals(mapOf("row-1" to "Report B · v5"), incoming.rowSources)
+            assertEquals("$prompt\n$prompt", merged.text)
+            assertEquals(mapOf("row-1" to "Report A · v2", "row-2" to "Report B · v5"), merged.rowSources)
+            assertEquals(merged.rowSources, incoming.appendTo(original.copy(text = prompt)).rowSources)
+            val retried = listOf(BatchOutput("row-2", "Rejected", true, source = merged.rowSources["row-2"]))
+            assertEquals(incoming.rowSources, retryBatchReferences(retried))
+            assertEquals(mapOf("row-2" to "Report B · v5"), retryBatchReferences(listOf(retried.single().copy(source = null)) + retried))
+        }
+    }
+
     @Test fun sixEffortsChangePreparationAndResultReviewWithoutGeneratingExtraRows() {
         val text = "Name a temple\nName a temple\n NAME a Temple!\nUse previous answer\nRate {subject}\nFix"
         val plans = mutableSetOf<String>()
@@ -154,7 +184,14 @@ class BatchPreparationTest {
         val vault = MemoryVault()
         val shelf = BatchShelf(vault)
         val items = IntelligenceEffort.entries.mapIndexed { i, effort ->
-            BatchPreset("Draft $i", if (i == 5) "雪".repeat(65536) else "secret subject", "studio/model:batch", effort, if (i == 0) "Rate {subject}" else null)
+            BatchPreset(
+                "Draft $i",
+                if (i == 5) "雪".repeat(65536) else "secret subject",
+                "studio/model:batch",
+                effort,
+                if (i == 0) "Rate {subject}" else null,
+                rowSources = if (i == 0) emptyMap() else mapOf("row-1" to "Study $i")
+            )
         }
         items.forEach { shelf.save(it) }
         assertFalse(vault.rows.keys.any { it.contains("subject") || it.contains("Draft") })

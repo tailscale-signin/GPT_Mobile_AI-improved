@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +72,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.batchPriceLifetimeMs
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
 import dev.chungjungsoo.gptmobile.data.openrouter.batchReadIntent
+import dev.chungjungsoo.gptmobile.data.openrouter.editedBatchSources
 import dev.chungjungsoo.gptmobile.data.openrouter.executionBlock
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.data.openrouter.missingBatchVariants
@@ -79,7 +81,7 @@ import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceStat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private class BatchUndo(val text: String, val info: BatchDraftInfo, val replacement: String)
+private class BatchUndo(val text: String, val info: BatchDraftInfo, val replacement: String, val rowSources: Map<String, String>)
 private class BatchRequestPreview(val text: String, val planner: Boolean)
 
 @Composable
@@ -112,6 +114,7 @@ internal fun BatchModeComposer(
     val prompts by vm.batchText.collectAsStateWithLifecycle()
     val revision = state.revision ?: return
     val draft by vm.batchDraft.collectAsStateWithLifecycle()
+    val references by vm.batchSources.collectAsStateWithLifecycle()
     if (!batchDraftReady(revision, vm::restoreBatchDraft)) return
     val research by vm.researchDraft.collectAsStateWithLifecycle()
     val progress by vm.preparingSources.collectAsStateWithLifecycle()
@@ -194,8 +197,8 @@ internal fun BatchModeComposer(
         editor = null
         overflow = false
     }
-    LaunchedEffect(ready, prompts, canReview, busy, needsRefresh) {
-        if (ready != null && ready == prompts && !busy) {
+    LaunchedEffect(ready, prompts, canReview, busy, needsRefresh, page, progress == null) {
+        if (page == BatchWorkspaceTab.CREATE && progress == null && ready != null && ready == prompts && !busy) {
             if (canReview) {
                 vm.consumeAutoReview()
                 review = BatchRequestPreview(prompts, false)
@@ -206,17 +209,22 @@ internal fun BatchModeComposer(
     }
     val scroll = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
-    fun replace(next: String, fromResults: Boolean = false): Boolean {
+    fun replace(next: String, sources: Map<String, String>, fromResults: Boolean = false): Boolean {
         overflow = next.length > BATCH_MODE_MAX_CHARS || next.lineSequence().count { it.isNotBlank() } > MAX_BATCH_DRAFT_ROWS
         if (overflow) return false
-        val changed = if (fromResults) vm.stageBatchResults(next, prompts, revision) else vm.editBatchText(next, prompts, revision)
+        val previous = references
+        val changed = if (fromResults) {
+            vm.stageBatchResults(next, prompts, revision, sources)
+        } else {
+            vm.editBatchText(next, prompts, revision, sources)
+        }
         if (!changed) return false
-        undo = BatchUndo(prompts, draft, next)
+        undo = BatchUndo(prompts, draft, next, previous)
         page = BatchWorkspaceTab.CREATE
         return true
     }
     fun accept(next: PendingBatchDraft, fresh: Boolean = false) {
-        if (replace(next.text, next.privateOnly)) {
+        if (replace(next.text, next.rowSources, next.privateOnly)) {
             if (fresh) vm.selectBatchExecution(BatchExecution.PRIVATE)
             configure(
                 name = if (fresh) "" else draft.name,
@@ -257,10 +265,10 @@ internal fun BatchModeComposer(
         return
     }
     Column(Modifier.fillMaxSize().imePadding()) {
-        BatchWorkspaceTabs(page, active) { page = it }
+        BatchWorkspaceTabs(page, active, enabled = progress == null) { page = it }
         if (state.batchLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (progress != null) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Preparing batch", style = MaterialTheme.typography.titleLarge)
                 Text(progress.orEmpty(), Modifier.testTag("batch_auto_progress"))
                 Text("No model request has been sent. You can resume from this draft.")
@@ -271,21 +279,24 @@ internal fun BatchModeComposer(
                 state,
                 vm,
                 level,
-                features?.openRouterBatchProcessing == true,
+                features?.openRouterBatchProcessing,
                 ultra,
-                stage = { text, model, effort, retry ->
+                stage = { text, model, effort, retry, sources ->
                     if (!retry) {
                         page = BatchWorkspaceTab.CREATE
                         propose(PendingBatchDraft(text, model, effort, privateOnly = true))
-                    } else if (replace(text, fromResults = true)) {
+                    } else if (replace(text, sources, fromResults = true)) {
                         configure(name = "Retry", model = model?.id, effort = effort)
                     }
                 },
                 create = { page = BatchWorkspaceTab.CREATE },
-                resultsTab = page == BatchWorkspaceTab.RESULTS
+                resultsTab = page == BatchWorkspaceTab.RESULTS,
+                hasDraft = hasDraft,
+                spendingLimited = features?.spendBudget?.enforced == true,
+                editConnection = editConnection
             )
         } else if (state.batchUnconfirmed) {
-            Column(Modifier.padding(20.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Text("Check the last submission before editing your remaining prompts.")
                 TextButton(onClick = { page = BatchWorkspaceTab.RUNS }) { Text("Review in Jobs") }
             }
@@ -305,8 +316,8 @@ internal fun BatchModeComposer(
             val browseResearch = if (state.batchLoading) {
                 null
             } else {
-                batchResearchImportAction(onSources = { vm.rememberBatchSources(it) }) { text, effort ->
-                    propose(PendingBatchDraft(text, null, effort?.ordinal ?: level))
+                batchResearchImportAction { text, effort, sources ->
+                    propose(PendingBatchDraft(text, null, effort?.ordinal ?: level, rowSources = sources))
                 }
             }
             var expanded by rememberSaveable(revision) { mutableStateOf(false) }
@@ -370,7 +381,8 @@ internal fun BatchModeComposer(
                             stage,
                             { configure(model = it.id) },
                             ultraEnabled = ultra,
-                            restore = { value, model, effort -> propose(PendingBatchDraft(value, model, effort)) },
+                            restore = { value, model, effort, sources -> propose(PendingBatchDraft(value, model, effort, rowSources = sources)) },
+                            rowSources = references,
                             checksFromDraft = checks,
                             expectedOutput = tokens,
                             plan = if (canSend) {
@@ -383,12 +395,12 @@ internal fun BatchModeComposer(
                     }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth().testTag("batch_prompts"), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Prompts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    FlowRow(Modifier.fillMaxWidth().testTag("batch_prompts"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Prompts", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         if (history != null && research == null) {
                             TextButton(
                                 onClick = {
-                                    if (vm.editBatchText(history.text, prompts, revision)) {
+                                    if (vm.editBatchText(history.text, prompts, revision, history.rowSources)) {
                                         val old = history.info
                                         configure(old.name, old.modelId, batchEffort(old.level).availableWhen(ultra).ordinal, old.outputTokens)
                                         undo = null
@@ -463,20 +475,29 @@ internal fun BatchModeComposer(
         }
     }
     editor?.takeIf { !state.batchLoading && !state.batchUnconfirmed && it in -1..rows.size }?.let { index ->
-        BatchPromptEditor(prompts, rows, index, if (index in rows.indices) checks?.issueAt(index + 1) else null, { editor = null }) { value ->
-            replace(value)
+        BatchPromptEditor(
+            prompts,
+            rows,
+            index,
+            if (index in rows.indices) checks?.issueAt(index + 1) else null,
+            references["row-${index + 1}"],
+            { editor = null }
+        ) { value, position ->
+            replace(value, editedBatchSources(prompts, value, references, index, position))
             editor = null
         }
     }
     replacement?.let { next ->
-        val current = remember(draft, level, prompts) { BatchPreset(title.take(80), prompts, draft.modelId, batchEffort(level)) }
+        val current = remember(draft, level, prompts, references) {
+            BatchPreset(title.take(80), prompts, draft.modelId, batchEffort(level), rowSources = references)
+        }
         BatchDraftChoice(current, next, busy || state.batchUnconfirmed, { replacement = null }) { choice, fresh ->
             accept(choice, fresh)
             replacement = null
         }
     }
     val pending = review
-    if (pending != null && selected != null && (if (pending.planner) canSend else canReview)) {
+    if (page == BatchWorkspaceTab.CREATE && pending != null && selected != null && (if (pending.planner) canSend else canReview)) {
         val jobs = if (pending.planner) 1 else parts
         val runName = if (pending.planner) "Plan · $title".take(80) else title
         BatchReviewSheet(
@@ -595,8 +616,9 @@ private fun BatchPromptEditor(
     rows: List<String>,
     index: Int,
     issue: String?,
+    reference: String?,
     close: () -> Unit,
-    commit: (String) -> Unit
+    commit: (String, Int?) -> Unit
 ) {
     val bulk = index < 0
     val new = index == rows.size
@@ -624,6 +646,15 @@ private fun BatchPromptEditor(
                 },
                 style = MaterialTheme.typography.titleLarge
             )
+            if (!new && !bulk && reference != null) {
+                Text(
+                    if (batchPromptRow(value) == rows[index]) "Source · $reference" else "Changing this prompt removes its source reference.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (!new && !bulk && issue != null) {
                 val match = rows.indexOf(rows[index])
                 val detail = when {
@@ -650,14 +681,14 @@ private fun BatchPromptEditor(
                 supportingText = { Text("$size of 1,000 requests · ${candidate.length} / 65,536 characters") }
             )
             if (!bulk && !new) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = { position-- }, enabled = position > 0) { Text("Move up") }
                     TextButton(onClick = { position++ }, enabled = position < rows.lastIndex) { Text("Move down") }
-                    Text("Row ${position + 1}")
+                    Text("Row ${position + 1}", Modifier.padding(vertical = 12.dp))
                 }
-                TextButton(onClick = { commit(rows.filterIndexed { i, _ -> i != index }.joinToString("\n")) }) { Text("Remove prompt") }
+                TextButton(onClick = { commit(rows.filterIndexed { i, _ -> i != index }.joinToString("\n"), null) }) { Text("Remove prompt") }
             }
-            Button(onClick = { commit(candidate) }, enabled = fits && (bulk || value.isNotBlank()), modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { commit(candidate, position) }, enabled = fits && (bulk || value.isNotBlank()), modifier = Modifier.fillMaxWidth()) {
                 Text(if (bulk) "Use list" else "Save prompt")
             }
             TextButton(onClick = close) { Text("Cancel") }

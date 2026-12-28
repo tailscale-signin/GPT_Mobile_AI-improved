@@ -70,8 +70,7 @@ internal fun OpenReportInBatch(report: SavedResearchReport, dismiss: () -> Unit)
 
 @Composable
 internal fun batchResearchImportAction(
-    onSources: (Map<String, String>) -> Unit = {},
-    change: (String, IntelligenceEffort?) -> Unit
+    change: (String, IntelligenceEffort?, Map<String, String>) -> Unit
 ): (() -> Unit)? {
     if (LocalBatchController.current == null || PrivacyModeStore.active()) return null
     val bridge: BatchBridgeViewModel = hiltViewModel()
@@ -87,8 +86,7 @@ internal fun batchResearchImportAction(
     if (settings?.batchResearchEnabled() == true) {
         BatchReportSelection(transfer.report, close) { text, effort, sources ->
             if (!PrivacyModeStore.active() && settings?.batchResearchEnabled() == true) {
-                onSources(sources)
-                change(text, effort?.availableWhen(settings?.ultraIntelligenceEnabled == true))
+                change(text, effort?.availableWhen(settings?.ultraIntelligenceEnabled == true), sources)
                 close()
             }
         }
@@ -192,7 +190,7 @@ private fun BatchReportSelection(
         confirmButton = {
             if (reportId != null) {
                 Button(
-                    onClick = { apply(selectedText, effort, options.orEmpty().selectedSources(selected)) },
+                    onClick = { apply(selectedText, effort, options.orEmpty().selectedRowSources(selected)) },
                     enabled = selectedText.isNotBlank() && fits,
                     modifier = Modifier.testTag("batch_research_replace")
                 ) {

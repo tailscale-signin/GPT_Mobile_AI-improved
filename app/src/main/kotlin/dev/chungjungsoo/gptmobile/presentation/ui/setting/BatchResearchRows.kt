@@ -43,5 +43,11 @@ internal fun SavedResearchReport.batchResearchRows(): List<BatchResearchRow> {
 internal fun List<BatchResearchRow>.selectedSources(selection: Set<Int>): Map<String, String> =
     filterIndexed { index, row -> index in selection && row.source.isNotBlank() }.associate { it.prompt to it.source }
 
+/** The selection follows report order, even when taps arrive out of order. */
+internal fun List<BatchResearchRow>.selectedRowSources(selection: Set<Int>): Map<String, String> =
+    filterIndexed { index, _ -> index in selection }.mapIndexedNotNull { index, row ->
+        row.source.takeIf { it.isNotBlank() }?.let { "row-${index + 1}" to it.take(512) }
+    }.toMap()
+
 internal fun List<BatchResearchRow>.selectedPrompts(selection: Set<Int>): String =
     filterIndexed { index, _ -> index in selection }.joinToString("\n") { it.prompt }

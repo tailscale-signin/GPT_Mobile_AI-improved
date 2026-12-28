@@ -22,7 +22,8 @@ internal data class BatchPreset(
     val effort: IntelligenceEffort,
     val instruction: String? = null,
     val id: String = UUID.randomUUID().toString(),
-    val saved: Long = System.currentTimeMillis()
+    val saved: Long = System.currentTimeMillis(),
+    val rowSources: Map<String, String> = emptyMap()
 ) {
     override fun toString() = "BatchPreset(id=$id)"
 }

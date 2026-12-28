@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,7 +86,8 @@ internal fun BatchExplorer(
     sources: Map<String, String> = emptyMap(),
     runName: String? = null,
     embedded: Boolean = false,
-    chatUnavailable: Boolean = false
+    chatUnavailable: Boolean = false,
+    retryWithSources: (String, Map<String, String>) -> Unit = { text, _ -> retry(text) }
 ) {
     key(raw, level, prompts, sources) {
         var display by retain { mutableStateOf<BatchDisplay?>(null) }
@@ -104,37 +107,46 @@ internal fun BatchExplorer(
                 problem = true
             }
         }
+        val heading: @Composable () -> Unit = {
+            if (embedded) {
+                BatchRunHeader(runName ?: "Batch results", "Results · ${batchEffort(level).title} · Choose run", choosing = true, onClick = close)
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(runName?.takeIf { it.isNotBlank() } ?: "Batch results", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("Results · ${batchEffort(level).title}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                    TextButton(onClick = close) { Text("Close") }
+                }
+            }
+            if (partial) {
+                Text("Partial results only. Missing rows may have been billed. Check usage before sending them again.")
+            } else if (chatUnavailable) {
+                Text(
+                    "Some prompts or replies couldn’t be saved to chat. You can still review and export these results.",
+                    modifier = Modifier.testTag("batch_chat_unavailable"),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
         val content: @Composable () -> Unit = {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(
                     Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("batch_explorer"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (embedded) {
-                        BatchRunHeader(runName ?: "Batch results", "Results · ${batchEffort(level).title} · Choose run", choosing = true, onClick = close)
-                    } else {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(runName?.takeIf { it.isNotBlank() } ?: "Batch results", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("Results · ${batchEffort(level).title}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            }
-                            TextButton(onClick = close) { Text("Close") }
-                        }
-                    }
-                    if (partial) {
-                        Text("Partial results only. Missing rows may have been billed. Check usage before sending them again.")
-                    } else if (chatUnavailable) {
-                        Text(
-                            "Some prompts or replies couldn’t be saved to chat. You can still review and export these results.",
-                            modifier = Modifier.testTag("batch_chat_unavailable"),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                     val loaded = display
-                    when {
-                        problem -> Text("Couldn’t read these results. Refresh the job and try again.")
-                        loaded == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else -> BatchResultsList(raw, loaded, prompts, level, retry, onUseAsPrompts, retryModel, canStage)
+                    if (problem || loaded == null) {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            heading()
+                            if (problem) {
+                                Text("Couldn’t read these results. Refresh the job and try again.")
+                            } else {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                            }
+                        }
+                    } else {
+                        BatchResultsList(raw, loaded, prompts, level, retryWithSources, onUseAsPrompts, retryModel, canStage, heading)
                     }
                 }
             }
@@ -154,10 +166,11 @@ private fun ColumnScope.BatchResultsList(
     data: BatchDisplay,
     prompts: Map<String, String>,
     level: Int,
-    retry: (String) -> Unit,
+    retry: (String, Map<String, String>) -> Unit,
     onUseAsPrompts: (String) -> Unit,
     retryModel: String?,
-    canStage: Boolean
+    canStage: Boolean,
+    heading: @Composable () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
@@ -195,15 +208,17 @@ private fun ColumnScope.BatchResultsList(
     }
     val clipboard = LocalClipboardManager.current
     val list = rememberLazyListState()
-    LaunchedEffect(filter, query) { list.scrollToItem(0) }
+    LaunchedEffect(filter) { list.scrollToItem(0) }
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxWidth().weight(1f),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${ready.size} ready", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            // Tall run names and warnings should scroll with the answers, even with large text.
+            Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { heading() }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${ready.size} ready", style = MaterialTheme.typography.headlineSmall)
                 if (attention > 0) {
                     val label = if (attention == 1) "1 needs review" else "$attention need review"
                     Text(label, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
@@ -225,7 +240,11 @@ private fun ColumnScope.BatchResultsList(
                     Text("Some original prompts are unavailable. Review individual failures that have a matching draft.")
                 } else {
                     OutlinedButton(
-                        onClick = { draft = BatchDraftReview(failedDraft, if (retryable == 1) "Review failed request" else "Review $retryable failed requests") },
+                        onClick = {
+                            val failedRows = data.rows.filter { it.failed && !it.checkUsage }
+                            val title = if (retryable == 1) "Review failed request" else "Review $retryable failed requests"
+                            draft = BatchDraftReview(failedDraft, title, rowSources = retryBatchReferences(failedRows))
+                        },
                         modifier = Modifier.testTag("batch_retry_failed")
                     ) { Text(if (retryable == 1) "Review 1 failure" else "Review $retryable failures") }
                 }
@@ -344,7 +363,7 @@ private fun ColumnScope.BatchResultsList(
                             if (single != null) {
                                 TextButton(onClick = {
                                     val title = if (row.checkUsage) "Check usage before retrying ${row.id}" else "Retry ${row.id}?"
-                                    draft = BatchDraftReview(single, title, checkUsage = row.checkUsage)
+                                    draft = BatchDraftReview(single, title, checkUsage = row.checkUsage, rowSources = retryBatchReferences(listOf(row)))
                                 }) { Text(if (row.checkUsage) "Review this row" else "Retry this row") }
                                 val partial = row.partialAnswer
                                 if (partial != null) {
@@ -353,7 +372,7 @@ private fun ColumnScope.BatchResultsList(
                                             "Continue the answer to this original request. Avoid repeating the partial answer.\n" +
                                                 batchPromptText(single) + "\nPartial answer\n" + partial
                                         )
-                                        draft = BatchDraftReview(continuation, "Review continuation", checkUsage = true)
+                                        draft = BatchDraftReview(continuation, "Review continuation", checkUsage = true, rowSources = retryBatchReferences(listOf(row)))
                                     }) { Text("Continue answer") }
                                 }
                             }
@@ -378,7 +397,8 @@ private fun ColumnScope.BatchResultsList(
         Button(
             enabled = count > 0,
             onClick = { export = if (chosen) data.rows.filter { it.id in selection } else ready },
-            modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("batch_export_ready")
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.weight(1.5f).heightIn(min = 52.dp).testTag("batch_export_ready")
         ) {
             Text(
                 if (chosen) {
@@ -391,9 +411,9 @@ private fun ColumnScope.BatchResultsList(
             )
         }
         if (chosen) {
-            TextButton(onClick = { selection = emptySet() }) { Text("Clear") }
+            TextButton(onClick = { selection = emptySet() }, modifier = Modifier.weight(1f)) { Text("Clear") }
         } else {
-            TextButton(onClick = { export = data.rows }, modifier = Modifier.testTag("batch_export")) { Text("Export all") }
+            TextButton(onClick = { export = data.rows }, modifier = Modifier.weight(1f).testTag("batch_export")) { Text("Export all") }
         }
     }
     draft?.let { pending ->
@@ -408,7 +428,7 @@ private fun ColumnScope.BatchResultsList(
                     val count = if (pending.count > MAX_BATCH_DRAFT_ROWS) "Over 1,000" else pending.count.toString()
                     Text("$count prompts · ${pending.content.length} characters", color = MaterialTheme.colorScheme.primary)
                     if (!pending.useAsPrompts) Text(retryModel ?: "Choose a batch model before submitting again.")
-                    if (!canStage) Text("Resolve the previous submission in Runs first.", color = MaterialTheme.colorScheme.error)
+                    if (!canStage) Text("Resolve the previous submission in Jobs first.", color = MaterialTheme.colorScheme.error)
                     if (!pending.fits) Text("Use 1–1,000 prompts and up to 65,536 characters. Copy the result to edit it first.", color = MaterialTheme.colorScheme.error)
                     if (pending.content.length > 4096) Text("Preview · first 4,096 characters")
                     Text(batchPromptText(pending.content.take(4096)), modifier = Modifier.padding(top = 16.dp))
@@ -417,7 +437,7 @@ private fun ColumnScope.BatchResultsList(
             confirmButton = {
                 Button(enabled = pending.fits && canStage, onClick = {
                     draft = null
-                    if (pending.useAsPrompts) onUseAsPrompts(pending.content) else retry(pending.content)
+                    if (pending.useAsPrompts) onUseAsPrompts(pending.content) else retry(pending.content, pending.rowSources)
                 }) { Text(if (pending.useAsPrompts) "Choose how to add" else "Replace draft") }
             },
             dismissButton = { TextButton(onClick = { draft = null }) { Text("Cancel") } }

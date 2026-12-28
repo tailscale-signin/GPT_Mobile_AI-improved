@@ -89,6 +89,20 @@ class OpenRouterSettingsViewModel @Inject constructor(
     private var nextRefreshAt = Long.MIN_VALUE
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val workspace by lazy { privateQueue?.let { BatchWorkspace(it.vault) } }
+    private val _batchDraft = MutableStateFlow(BatchDraftInfo())
+    internal val batchDraft = _batchDraft.asStateFlow()
+    private val _batchParts = MutableStateFlow<Map<String, BatchPart>>(emptyMap())
+    internal val batchParts = _batchParts.asStateFlow()
+    private var batchSources = emptyMap<String, String>()
+    private var draftOwner: String? = null
+    private var draftWrite: Job? = null
+    private var uncertainPlan = false
+    private var draftLoadFailed = false
+    private val _batchDirty = MutableStateFlow(false)
+    internal val batchDirty = _batchDirty.asStateFlow()
+    internal val pendingPlanner: Boolean get() = uncertainPlan
+
     init {
         loadConnections(savedStateHandle.get<String>("connectionUid"))
     }
@@ -568,21 +582,10 @@ class OpenRouterSettingsViewModel @Inject constructor(
     // Only the Batch screen collects this flow. Do not load feature settings on account setup.
     internal val batchFeatures by lazy { connections.observeFeatureSettings() }
 
-    private val workspace by lazy { privateQueue?.let { BatchWorkspace(it.vault) } }
-    private val _batchDraft = MutableStateFlow(BatchDraftInfo())
-    internal val batchDraft = _batchDraft.asStateFlow()
-    private val _batchParts = MutableStateFlow<Map<String, BatchPart>>(emptyMap())
-    internal val batchParts = _batchParts.asStateFlow()
-    private var batchSources = emptyMap<String, String>()
-    private var draftOwner: String? = null
-    private var draftWrite: Job? = null
-    private var uncertainPlan = false
-    private var draftLoadFailed = false
-    internal val pendingPlanner: Boolean get() = uncertainPlan
-
     private fun resetBatchSession() {
         draftWrite?.cancel()
         draftOwner = null
+        _batchDirty.value = false
         _batchDraft.value = BatchDraftInfo()
         _batchParts.value = emptyMap()
         batchSources = emptyMap()
@@ -647,11 +650,18 @@ class OpenRouterSettingsViewModel @Inject constructor(
     private fun autoSaveDraft() {
         val revision = _state.value.revision ?: return
         if (draftOwner != revision || !_state.value.unlocked || _state.value.batchLoading || _state.value.batchUnconfirmed) return
+        _batchDirty.value = true
         draftWrite?.cancel()
         draftWrite = viewModelScope.launch {
-            kotlinx.coroutines.delay(180)
+            if (_batchText.value.isNotBlank()) kotlinx.coroutines.delay(180)
             saveBatchDraft()
         }
+    }
+
+    internal fun flushBatchDraft() {
+        if (_state.value.batchLoading || draftOwner == null || !_state.value.unlocked) return
+        draftWrite?.cancel()
+        draftWrite = viewModelScope.launch { saveBatchDraft() }
     }
 
     internal suspend fun saveBatchDraft(): Boolean {
@@ -661,7 +671,10 @@ class OpenRouterSettingsViewModel @Inject constructor(
         return try {
             val snapshot = checkpoint(pending = current.unconfirmedRequests, planner = uncertainPlan)
             checkNotNull(workspace).save(revision, snapshot)
-            _state.value.revision == revision && snapshot.text == _batchText.value && snapshot.info == _batchDraft.value
+            val saved = _state.value.revision == revision && snapshot.text == _batchText.value &&
+                snapshot.info == _batchDraft.value && snapshot.pending == _state.value.unconfirmedRequests
+            if (saved) _batchDirty.value = false
+            saved
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -769,7 +782,8 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     return@launch
                 }
                 var completed = 0
-                dispatchBatchPlan(review, text, before.settings.batchSize, send = { part ->
+                val partLimit = if (discounted) before.settings.batchSize else minOf(before.settings.batchSize, 100)
+                dispatchBatchPlan(review, text, partLimit, send = { part ->
                     dispatched = 0
                     val saved = repository.loadSettings(connection.uid)
                     val features = connections.getFeatureSettings()
@@ -838,6 +852,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     }
                     check(current())
                     _batchText.value = next
+                    _batchDirty.value = localIssue
                     _state.update {
                         it.copy(
                             batches = (listOf(receipt) + it.batches.filterNot { row -> row.id == receipt.id }).take(300),

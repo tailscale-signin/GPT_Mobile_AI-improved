@@ -238,7 +238,10 @@ internal class BatchRunCollector {
     fun finish(incomplete: Boolean): BatchRunExport {
         val seed = checkNotNull(first)
         val sorted = results.entries.sortedBy { it.key.removePrefix("row-").toIntOrNull() ?: Int.MAX_VALUE }
-        val json = buildJsonObject { put("results", JsonArray(sorted.map { it.value })) }.toString()
+        val json = buildJsonObject {
+            if (incomplete || partial) put("partial", JsonPrimitive(true))
+            put("results", JsonArray(sorted.map { it.value }))
+        }.toString()
         return BatchRunExport(json, BatchHistory(prompts, seed.modelId, seed.effort), sources, incomplete || partial)
     }
 }

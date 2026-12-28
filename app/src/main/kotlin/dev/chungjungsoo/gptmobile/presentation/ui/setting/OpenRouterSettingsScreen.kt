@@ -112,7 +112,12 @@ fun OpenRouterSettingsScreen(
     val key by viewModel.draftKey.collectAsStateWithLifecycle()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, viewModel) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) viewModel.clearAccountReadSession() }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                if (batchMode) viewModel.flushBatchDraft()
+                viewModel.clearAccountReadSession()
+            }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -123,7 +128,8 @@ fun OpenRouterSettingsScreen(
     var disconnect by remember { mutableStateOf(false) }
     val batchText by viewModel.batchText.collectAsStateWithLifecycle()
     val hasDraft = state.hasConnectionDraft(key)
-    val hasBatchDraft = batchMode && (batchText.isNotBlank() || state.batchUnconfirmed)
+    val batchDirty by viewModel.batchDirty.collectAsStateWithLifecycle()
+    val hasBatchDraft = batchMode && (batchDirty || batchText.isNotBlank() || state.batchUnconfirmed)
     val batchScope = androidx.compose.runtime.rememberCoroutineScope()
     val batchTarget = if (batchMode) LocalBatchController.current?.currentBackStackEntry?.savedStateHandle?.get<String>("batch_target") else null
     var leaving by remember { mutableStateOf(false) }
@@ -162,7 +168,13 @@ fun OpenRouterSettingsScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text(if (showBatch || batchMode && !state.unlocked) "Batch Mode" else state.connection?.name ?: "OpenRouter", maxLines = 1) },
+                title = {
+                    if (showBatch || batchMode && !state.unlocked) {
+                        BatchAppTitle()
+                    } else {
+                        Text(state.connection?.name ?: "OpenRouter", maxLines = 1)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = leave, enabled = !waitingForBatch && !state.saving) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.orw_back)) }
                 },

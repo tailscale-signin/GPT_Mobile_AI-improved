@@ -279,6 +279,7 @@ class BatchPlanTest {
             )
             val export = collector.finish(false)
             assertFalse(export.partial)
+            assertTrue(collector.finish(true).json.contains("\"partial\":true"))
             assertEquals(effort, export.history.effort)
             assertEquals(batchOriginals(draft), export.history.prompts)
             assertEquals("Study v2 · source 4", export.sources["row-4"])

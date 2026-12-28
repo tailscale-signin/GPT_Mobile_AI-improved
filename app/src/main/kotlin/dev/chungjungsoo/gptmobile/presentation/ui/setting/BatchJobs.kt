@@ -97,7 +97,7 @@ internal fun BatchJobs(
     var unavailable by remember(revision) { mutableStateOf(false) }
     var partialUnavailable by remember(revision) { mutableStateOf(false) }
     // Keep a verified export in memory through rotation. Never write provider data to the saved-state bundle.
-    var results by retain(revision) { mutableStateOf<BatchResults?>(null) }
+    var results by retain(revision, resultsTab) { mutableStateOf<BatchResults?>(null) }
     var pending by remember(revision) { mutableStateOf<BatchMeta?>(null) }
     val paused by rememberUpdatedState(reading || results != null || pending != null)
     val parts by vm.batchParts.collectAsStateWithLifecycle()
@@ -184,7 +184,16 @@ internal fun BatchJobs(
             }
         }
     }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Opening Results can display a verified private run immediately. Remote downloads remain explicit.
+    var openedLocal by remember(revision, resultsTab) { mutableStateOf(false) }
+    LaunchedEffect(resultsTab, visible.firstOrNull()?.id, state.batchLoading) {
+        val local = visible.firstOrNull()
+        if (resultsTab && !openedLocal && results == null && !reading && !state.batchLoading && !state.batchUnconfirmed && local != null) {
+            openedLocal = true
+            if (local.first.privateBatch && local.active.isEmpty()) explore(local, local.reviewable)
+        }
+    }
+    if (!resultsTab || results == null) LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         state.batchNotice?.let { notice -> item { Text(notice, color = batchAccent()) } }
         if (state.batchError || unavailable) {
             item {
@@ -302,7 +311,8 @@ internal fun BatchJobs(
             canStage = !state.batchUnconfirmed && !state.batchLoading,
             partial = value.export.partial,
             sources = value.export.sources,
-            runName = value.title
+            runName = value.title,
+            embedded = resultsTab
         )
     }
 }

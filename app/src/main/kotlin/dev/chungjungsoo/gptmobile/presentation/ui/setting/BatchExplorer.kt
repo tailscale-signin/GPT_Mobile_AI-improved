@@ -83,7 +83,8 @@ internal fun BatchExplorer(
     canStage: Boolean = true,
     partial: Boolean = false,
     sources: Map<String, String> = emptyMap(),
-    runName: String? = null
+    runName: String? = null,
+    embedded: Boolean = false
 ) {
     key(raw, level, prompts, sources) {
         var display by retain { mutableStateOf<BatchDisplay?>(null) }
@@ -103,18 +104,22 @@ internal fun BatchExplorer(
                 problem = true
             }
         }
-        Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val content: @Composable () -> Unit = {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(
                     Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("batch_explorer"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(runName?.takeIf { it.isNotBlank() } ?: "Batch results", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("Results · ${batchEffort(level).title}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    if (embedded) {
+                        BatchRunHeader(runName ?: "Batch results", "Results · ${batchEffort(level).title} · Choose run", choosing = true, onClick = close)
+                    } else {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(runName?.takeIf { it.isNotBlank() } ?: "Batch results", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("Results · ${batchEffort(level).title}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                            TextButton(onClick = close) { Text("Close") }
                         }
-                        TextButton(onClick = close) { Text("Close") }
                     }
                     if (partial) {
                         Text("Partial results only. Missing rows may have been billed. Check usage before sending them again.")
@@ -127,6 +132,12 @@ internal fun BatchExplorer(
                     }
                 }
             }
+        }
+        if (embedded) {
+            androidx.activity.compose.BackHandler(onBack = close)
+            content()
+        } else {
+            Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false), content = content)
         }
     }
 }

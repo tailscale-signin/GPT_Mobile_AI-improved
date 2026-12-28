@@ -144,7 +144,7 @@ internal fun BatchModeComposer(
     val busy = state.catalogLoading || state.batchLoading || state.loading || state.validating || state.saving
     val rows = remember(prompts) { if (prompts.isEmpty()) emptyList() else prompts.lines() }
     val count = remember(rows) { rows.count { it.isNotBlank() } }
-    val limit = state.settings.batchSize.coerceIn(1, 1000)
+    val limit = state.settings.batchSize.coerceIn(1, if (execution == BatchExecution.PRIVATE) 100 else 1000)
     val parts = (count + limit - 1) / limit
     val runParts by vm.batchParts.collectAsStateWithLifecycle()
     val active = remember(state.batches, runParts) {

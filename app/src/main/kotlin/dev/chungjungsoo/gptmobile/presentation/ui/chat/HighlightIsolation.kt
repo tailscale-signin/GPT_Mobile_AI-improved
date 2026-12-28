@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -60,7 +61,17 @@ internal fun highlightInk(fill: Color): Color = if (fill.luminance() > .179f) Co
 
 internal data class HighlightEntry(val mark: ResponseMark, val text: String)
 internal data class HighlightFragment(val mark: ResponseMark, val rect: Rect)
-internal data class HighlightPlacement(val origin: Offset, val clip: Rect)
+internal data class HighlightPlacement(val origin: Offset, val clip: Rect, val coordinates: LayoutCoordinates)
+
+// A scrolled-out paragraph can still be an Extend endpoint. Only discard detached
+// or invalid geometry, not a valid placement with an empty visible clip.
+internal fun LayoutCoordinates.highlightPlacement(): HighlightPlacement? {
+    if (!isAttached) return null
+    val origin = positionInRoot()
+    val clip = boundsInRoot()
+    if (!origin.isFinite || !clip.topLeft.isFinite || !clip.bottomRight.isFinite) return null
+    return HighlightPlacement(origin, clip, this)
+}
 
 // A collapsed layout retains the complete input. Compose only creates paragraph
 // geometry up to the last measured line, including when a mark spans that cut.
@@ -119,17 +130,25 @@ internal class HighlightPage(val text: String, val marks: List<ResponseMark>) {
     }
 
     fun position(coordinates: LayoutCoordinates) {
-        placement = HighlightPlacement(coordinates.positionInRoot(), coordinates.boundsInRoot())
+        placement = coordinates.highlightPlacement()
+    }
+
+    fun detach() {
+        placement = null
     }
 
     fun isVisible(fragment: HighlightFragment): Boolean {
-        val bounds = placement ?: return false
+        val bounds = placement?.takeIf { it.coordinates.isAttached } ?: return false
         return !bounds.clip.isEmpty && bounds.clip.overlaps(fragment.rect.translate(bounds.origin))
     }
 
-    fun hit(point: Offset): ResponseMark? = fragments.lastOrNull { point in it.rect }?.mark
+    fun hit(point: Offset): ResponseMark? {
+        if (placement?.coordinates?.isAttached != true) return null
+        return fragments.lastOrNull { point in it.rect }?.mark
+    }
 
     suspend fun reveal(mark: ResponseMark) {
+        if (placement?.coordinates?.isAttached != true) return
         val start = fragments.firstOrNull { it.mark == mark }?.rect ?: return
         requester.bringIntoView(start)
     }
@@ -209,7 +228,7 @@ private fun HighlightIsolation.holes(origin: Offset, radius: CornerRadius): Path
     val mask = Path()
     for (page in pages) {
         val placement = page.placement ?: continue
-        if (placement.clip.isEmpty) continue
+        if (!placement.coordinates.isAttached || placement.clip.isEmpty) continue
         val visible = placement.clip.translate(-origin)
         val offset = placement.origin - origin
         page.fragments.forEach { piece ->
@@ -241,7 +260,7 @@ internal fun HighlightIsolationHost(sessionKey: Any? = Unit, content: @Composabl
     LaunchedEffect(state, state.session, state.exiting, motion) { state.animate(motion) }
     Box(
         Modifier.fillMaxSize()
-            .onGloballyPositioned { origin = it.positionInRoot() }
+            .onGloballyPositioned { if (it.isAttached) origin = it.positionInRoot() }
             .drawWithContent {
                 drawContent()
                 val alpha = state.shade.value

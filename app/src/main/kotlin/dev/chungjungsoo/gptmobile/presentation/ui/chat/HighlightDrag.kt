@@ -16,8 +16,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
@@ -37,13 +36,20 @@ internal class HighlightViewport {
     val requester = BringIntoViewRequester()
     var coordinates: LayoutCoordinates? = null
 
+    fun owns(field: HighlightField): Boolean {
+        val host = coordinates?.takeIf { it.isAttached } ?: return false
+        val child = field.placement?.coordinates?.takeIf { it.isAttached } ?: return false
+        return field in fields && field.layout != null && host.findRootCoordinates() === child.findRootCoordinates()
+    }
+
     // Request a small strip just outside the visible text. The scrollable parent
     // handles its own direction and bounds, even in a reversed chat list.
     fun edgeStrip(pointer: Offset, edge: Float): Rect? {
-        val layout = coordinates?.takeIf { it.isAttached } ?: return null
-        val origin = layout.positionInRoot()
-        val clip = layout.boundsInRoot().translate(-origin)
-        if (clip.isEmpty) return null
+        val layout = coordinates ?: return null
+        val bounds = layout.highlightPlacement() ?: return null
+        val origin = bounds.origin
+        val clip = bounds.clip.translate(-origin)
+        if (clip.isEmpty || !pointer.isFinite) return null
         val local = pointer - origin
         val threshold = minOf(edge, clip.height / 4)
         val top = when {
@@ -144,7 +150,8 @@ internal data class HighlightStroke(
 
     /** A second tap can grow either end without changing the original source offsets. */
     fun extendTo(viewport: HighlightViewport?, destination: HighlightField, word: TextRange): HighlightStroke? {
-        if (!extending || word.collapsed || word.max > destination.page.text.length) return null
+        if (!extending || ranges.isEmpty() || word.collapsed || word.max > destination.page.text.length) return null
+        if (viewport != null && (!viewport.owns(destination) || ranges.keys.any { !viewport.owns(it) })) return null
         val first = ranges.keys.first()
         val last = ranges.keys.last()
         val fields = if (first === destination && last === first) {
@@ -152,7 +159,7 @@ internal data class HighlightStroke(
         } else {
             if (!destination.prose || viewport == null) return null
             viewport.fields.filter {
-                it.prose && it.page.block == destination.page.block && it.placement != null && it.layout != null
+                it.prose && it.page.block == destination.page.block && viewport.owns(it)
             }.sortedBy { it.placement?.origin?.y }
         }
         if (destination !in fields || !fields.containsAll(ranges.keys)) return null
@@ -216,7 +223,8 @@ private fun HighlightField.strokeAt(
 ): HighlightStroke? {
     val origin = placement?.origin ?: return null
     val height = layout?.size?.height ?: return null
-    val clip = viewport?.coordinates?.takeIf { it.isAttached }?.boundsInRoot()
+    if (!pointer.isFinite) return null
+    val clip = viewport?.let { it.coordinates?.highlightPlacement()?.clip ?: return null }
     val point = if (clip != null && clip.height >= 1f) {
         pointer.copy(y = pointer.y.coerceIn(clip.top, clip.bottom - 1f))
     } else {
@@ -230,6 +238,7 @@ private fun HighlightField.strokeAt(
     }
     val upwards = point.y < origin.y
     val crossed = viewport.fields.filter { other ->
+        if (!viewport.owns(other)) return@filter false
         val top = other.placement?.origin?.y ?: return@filter false
         val bottom = top + (other.layout?.size?.height ?: return@filter false)
         other.prose &&
@@ -252,6 +261,8 @@ internal fun Modifier.selectHighlightText(
     coroutineScope {
         awaitEachGesture {
             val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            fun active() = state.editing && state.sheet == null && (viewport == null || viewport.owns(field))
+            if (!active()) return@awaitEachGesture
             val extension = (state.selectionOwner as? HighlightStroke)?.takeIf { it.extending }
             if (down.type == PointerType.Mouse && extension == null) return@awaitEachGesture
             val anchor = field.wordAt(down.position) ?: return@awaitEachGesture
@@ -260,7 +271,7 @@ internal fun Modifier.selectHighlightText(
             var pointer = Offset.Zero
 
             fun update(moving: Boolean): Boolean {
-                if (stroke != null && state.selectionOwner !== stroke) return false
+                if (!active() || stroke != null && state.selectionOwner !== stroke) return false
                 val next = field.strokeAt(viewport, anchor, pointer, moving) ?: return false
                 if (next != stroke) {
                     stroke = next
@@ -273,7 +284,7 @@ internal fun Modifier.selectHighlightText(
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.singleOrNull() ?: break
-                    if (change.id != down.id || change.isConsumed || !state.editing || state.sheet != null) break
+                    if (change.id != down.id || change.isConsumed || !active()) break
                     if (stroke == null) {
                         val elapsed = change.uptimeMillis - down.uptimeMillis
                         val delta = change.position - down.position
@@ -289,7 +300,7 @@ internal fun Modifier.selectHighlightText(
                             }
                             // Let the field focus and handle its native caret first.
                             awaitPointerEvent(PointerEventPass.Final)
-                            if (elapsed < viewConfiguration.longPressTimeoutMillis) select(anchor)
+                            if (active() && elapsed < viewConfiguration.longPressTimeoutMillis) select(anchor)
                             break
                         }
                         // Between taps even a slow swipe is navigation.
@@ -307,7 +318,7 @@ internal fun Modifier.selectHighlightText(
                         if (scroll?.isActive != true) {
                             scroll = launch {
                                 delay(220)
-                                while (state.selectionOwner === stroke) {
+                                while (active() && state.selectionOwner === stroke) {
                                     val strip = viewport.edgeStrip(pointer, edge) ?: break
                                     val before = field.placement?.origin
                                     viewport.requester.bringIntoView(strip)

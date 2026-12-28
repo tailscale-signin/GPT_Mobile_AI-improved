@@ -700,6 +700,8 @@ for test in (
     'briefHoldThenVerticalDragShowsPaletteOnlyAfterRelease',
     'cancelledDragDiscardsThePartialSelection',
     'edgeHoldContinuesSelectionWhileScrolling',
+    'multilineExtendAndColourStayIndependentOfDocumentSelection',
+    'leavingExtendDiscardsTheDetachedAnchorAndAllowsANewColour',
     'extendTapAcrossThreeParagraphsPreservesTheChosenEndpoints',
     'reverseDragKeepsOnePaletteAfterTheEndpointScrollsAway',
     'cancellingExtendRestoresThePaletteAndOrdinaryWordTaps',

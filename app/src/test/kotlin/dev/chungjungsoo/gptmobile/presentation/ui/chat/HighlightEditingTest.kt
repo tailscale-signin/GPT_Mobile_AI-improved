@@ -91,6 +91,15 @@ class HighlightEditingTest {
         assertNull(both.copy(extending = true).extendTo(null, field("other", "One"), TextRange(0, 3)))
     }
 
+    @Test fun extendRejectsAnUnplacedAnchorEvenWhenItIsStillRegistered() {
+        val body = field("text", "One two")
+        val viewport = HighlightViewport()
+        viewport.fields.add(body)
+        val stroke = HighlightStroke(mapOf(body to body.page.copy(end = 3)), body, false, false, extending = true)
+        assertNull(stroke.extendTo(viewport, body, TextRange(4, 7)))
+        assertEquals(TextRange(0, 3), stroke.selection(body))
+    }
+
     @Test fun paletteLeavesTheMovingEndOfATallSelectionClearInBothDirections() {
         fun position(reversed: Boolean) = HighlightMenuPosition(-10, 620, reversed, handleGap = 32, edge = 8)
             .calculatePosition(IntRect(0, 0, 320, 640), IntSize(320, 640), LayoutDirection.Ltr, IntSize(300, 140))

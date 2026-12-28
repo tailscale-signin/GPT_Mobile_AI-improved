@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
@@ -35,9 +36,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -258,7 +261,7 @@ internal fun ResponseActionHost(
                 modifier = Modifier.padding(8.dp)
             )
         }
-        HighlightSheetForReply(highlights)
+        DisableSelection { HighlightSheetForReply(highlights) }
         highlights.error?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -358,13 +361,27 @@ internal fun ResponseDocument(identity: Any, content: @Composable () -> Unit) {
         return
     }
     val viewport = if (highlights.editing) remember(highlights, identity) { HighlightViewport() } else null
-    val modifier = if (viewport == null) {
-        Modifier
-    } else {
-        Modifier.bringIntoViewRequester(viewport.requester)
-            .onGloballyPositioned { viewport.coordinates = it }
-    }
+    // Move the prepared Markdown between hosts without restarting formatting or losing scroll state.
+    val latestContent by rememberUpdatedState(content)
+    val body = remember { movableContentOf { latestContent() } }
     CompositionLocalProvider(LocalResponseDocument provides identity.toString(), LocalHighlightViewport provides viewport) {
-        SelectionContainer(modifier = modifier, content = content)
+        if (viewport == null) {
+            SelectionContainer(content = body)
+        } else {
+            // Read-only text fields own editing gestures. Never register their popup labels
+            // with a document selection container in a different Android window (#4335).
+            DisposableEffect(viewport) {
+                onDispose { viewport.coordinates = null }
+            }
+            DisableSelection {
+                Box(
+                    Modifier.bringIntoViewRequester(viewport.requester)
+                        .onGloballyPositioned { layout -> viewport.coordinates = layout.takeIf { it.isAttached } },
+                    propagateMinConstraints = true
+                ) {
+                    body()
+                }
+            }
+        }
     }
 }

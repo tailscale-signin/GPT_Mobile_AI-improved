@@ -33,6 +33,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -400,6 +401,74 @@ class HighlightEditorInstrumentedTest {
     private fun extendSelection() {
         compose.onNodeWithTag("highlight_extend").assertIsDisplayed().performTouchInput { click() }
         compose.onNodeWithTag("highlight_extend_cancel").assertIsDisplayed()
+    }
+
+    @Test fun multilineExtendAndColourStayIndependentOfDocumentSelection() {
+        val text = "One\ntwo\nthree"
+        lateinit var reply: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost("windows", emptyList(), persistentChatId = null, allowHighlight = true, startHighlight = true) {
+                    reply = checkNotNull(LocalResponseHighlights.current)
+                    ResponseDocument("windows") {
+                        Column {
+                            Text("Heading", Modifier.testTag("document_heading"))
+                            ResponsePage("body", AnnotatedString(text), MaterialTheme.typography.bodyMedium) { value, ink, report ->
+                                Text(value, ink, onTextLayout = report)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val heading = compose.onNodeWithTag("document_heading")
+        field.selectHighlightRange(0, 7)
+        compose.onNodeWithTag("highlight_quick_actions").assertIsDisplayed()
+        // A long press on a regular Text used to sort popup labels against the
+        // document's layout coordinates. Exercise both independent windows.
+        heading.performTouchInput { longClick() }
+        extendSelection()
+        heading.performTouchInput { longClick() }
+        val last = field.editorLayout().getBoundingBox(text.lastIndex - 1).center
+        field.performTouchInput { click(last) }
+        compose.onNodeWithTag("highlight_extend_cancel").assertDoesNotExist()
+        compose.onAllNodesWithTag("highlight_quick_actions").assertCountEquals(1)
+        compose.onNodeWithTag("highlight_quick_66BB6A").assertIsDisplayed().performTouchInput { click() }
+        compose.runOnIdle {
+            val expected = ResponseMark(sharedHighlightPageKey("body", text), 0, text.length, 0xFF66BB6A.toInt(), "Green")
+            assertEquals(listOf(expected), reply.marks)
+            assertTrue(!reply.editing)
+        }
+        field.assertDoesNotExist()
+        compose.onNodeWithText(text).assertExists()
+    }
+
+    @Test fun leavingExtendDiscardsTheDetachedAnchorAndAllowsANewColour() {
+        val text = "One\ntwo"
+        val reply = mountScrollableReply(text)
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        field.selectHighlightRange(0, 3)
+        val previous = compose.onNodeWithTag("highlight_quick_64B5F6").fetchSemanticsNode()
+        val delayed = checkNotNull(previous.config[SemanticsActions.OnClick].action)
+        extendSelection()
+        val anchor = compose.runOnIdle {
+            val stroke = reply.selectionOwner as HighlightStroke
+            assertTrue(stroke.extending && stroke.target.placement != null && stroke.target.layout != null)
+            reply.editing = false
+            stroke.target
+        }
+        compose.onNodeWithTag("highlight_extend_cancel").assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(reply.selectionOwner == null && anchor.placement == null && anchor.layout == null)
+            reply.editing = true
+        }
+        field.selectHighlightRange(4, 7)
+        compose.runOnIdle { assertTrue(!delayed() && reply.marks.isEmpty()) }
+        compose.onNodeWithTag("highlight_quick_64B5F6").assertIsDisplayed().performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals(ResponseMark(sharedHighlightPageKey("prose:0:0", text), 4, 7, blue, "Blue"), reply.marks.single())
+        }
     }
 
     @Test fun extendTapAcrossThreeParagraphsPreservesTheChosenEndpoints() = with(ThreeParagraphReply()) {

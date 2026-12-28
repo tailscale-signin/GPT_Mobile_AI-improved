@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -93,17 +94,19 @@ internal fun HighlightExtendHint(state: ResponseHighlights, stroke: HighlightStr
         }
     }
     BackHandler(onBack = ::cancel)
-    Popup(popupPositionProvider = ExtendHintPosition) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 8.dp,
-            modifier = Modifier.padding(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
-                Text(stringResource(R.string.highlighter_extend_hint), Modifier.weight(1f, fill = false))
-                IconButton(onClick = ::cancel, modifier = Modifier.testTag("highlight_extend_cancel")) {
-                    Icon(Icons.Rounded.Close, stringResource(R.string.cancel))
+    DisableSelection {
+        Popup(popupPositionProvider = ExtendHintPosition) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 8.dp,
+                modifier = Modifier.padding(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
+                    Text(stringResource(R.string.highlighter_extend_hint), Modifier.weight(1f, fill = false))
+                    IconButton(onClick = ::cancel, modifier = Modifier.testTag("highlight_extend_cancel")) {
+                        Icon(Icons.Rounded.Close, stringResource(R.string.cancel))
+                    }
                 }
             }
         }
@@ -123,6 +126,7 @@ internal fun HighlightQuickActions(
     owner: Any,
     clearFocus: () -> Unit
 ) {
+    if (!top.isFinite() || !bottom.isFinite()) return
     val density = LocalDensity.current
     val position = remember(top, bottom, reversed, density) {
         HighlightMenuPosition(
@@ -133,8 +137,10 @@ internal fun HighlightQuickActions(
             edge = with(density) { 8.dp.roundToPx() }
         )
     }
-    Popup(popupPositionProvider = position) {
-        HighlightPalette(ranges, expand, extend, state, owner, clearFocus)
+    DisableSelection {
+        Popup(popupPositionProvider = position) {
+            HighlightPalette(ranges, expand, extend, state, owner, clearFocus)
+        }
     }
 }
 
@@ -294,20 +300,22 @@ private fun HighlightPalette(
 
 @Composable
 internal fun HighlightIsolationPicker(title: String, colours: List<ResponseMark>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            LazyColumn(Modifier.testTag("highlight_isolation_colours")) {
-                items(colours, key = { it.color }) { mark ->
-                    val colour = Color(mark.color)
-                    TextButton(onClick = { onPick(mark.color) }, modifier = Modifier.fillMaxWidth()) {
-                        Box(Modifier.size(20.dp).background(colour, CircleShape))
-                        Text("${mark.label} · #${colour.highlightHex()}", Modifier.weight(1f).padding(start = 12.dp))
+    DisableSelection {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(title) },
+            text = {
+                LazyColumn(Modifier.testTag("highlight_isolation_colours")) {
+                    items(colours, key = { it.color }) { mark ->
+                        val colour = Color(mark.color)
+                        TextButton(onClick = { onPick(mark.color) }, modifier = Modifier.fillMaxWidth()) {
+                            Box(Modifier.size(20.dp).background(colour, CircleShape))
+                            Text("${mark.label} · #${colour.highlightHex()}", Modifier.weight(1f).padding(start = 12.dp))
+                        }
                     }
                 }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
-    )
+            },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
 }

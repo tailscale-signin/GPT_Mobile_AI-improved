@@ -26,9 +26,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -147,6 +145,7 @@ internal fun ResponsePage(
             state.pages.add(drawing)
             if (!state.readOnly) overlay?.pages?.add(drawing)
             onDispose {
+                drawing.detach()
                 state.pages.remove(drawing)
                 overlay?.pages?.remove(drawing)
             }
@@ -313,6 +312,8 @@ private fun SelectionEditor(
     DisposableEffect(state, field) {
         document?.fields?.add(field)
         onDispose {
+            field.placement = null
+            field.layout = null
             document?.fields?.remove(field)
             val stroke = state.selectionOwner as? HighlightStroke
             if (state.selectionOwner === owner || stroke?.ranges?.containsKey(field) == true) state.selectionOwner = null
@@ -339,9 +340,7 @@ private fun SelectionEditor(
                     if (focused && acceptsNativeSelection()) state.selectionOwner = owner
                 }
                 .selectHighlightText(state, document, field, ::select)
-                .onGloballyPositioned { coordinates ->
-                    field.placement = HighlightPlacement(coordinates.positionInRoot(), coordinates.boundsInRoot())
-                }
+                .onGloballyPositioned { field.placement = it.highlightPlacement() }
                 .drawBehind {
                     fragments.forEach {
                         drawRoundRect(fills.getValue(it.mark), it.rect.topLeft, it.rect.size, highlightRadius())
@@ -394,10 +393,10 @@ internal fun highlightMenuAnchor(ranges: Map<HighlightField, HighlightSelection>
     var first: HighlightMenuAnchor? = null
     var last: HighlightMenuAnchor? = null
     for ((field, range) in ranges) {
-        val placement = field.placement ?: continue
+        val placement = field.placement?.takeIf { it.coordinates.isAttached } ?: return null
         val clip = placement.clip.translate(-placement.origin)
         if (clip.isEmpty) continue
-        val measured = field.layout ?: continue
+        val measured = field.layout ?: return null
         // Native selection can arrive before layout or between two UTF-16 units.
         if (measured.layoutInput.text.text != range.text ||
             range.end > measured.highlightLayoutEnd() ||

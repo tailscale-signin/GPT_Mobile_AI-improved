@@ -99,6 +99,39 @@ class GitHubPinnedTreeComparisonTest {
         assertEquals(3, requests.size)
     }
 
+    @Test fun aSmallComparisonWithoutPatchesStillNamesItsChangedLines() = runTest {
+        var comparisons = 0
+        fun client(compare: () -> JsonElement) = session { path ->
+            when (path) {
+                "$root/git/trees/$left?recursive=1" -> tree(left, listOf(entry("A.kt", id(1)), entry("B.kt", id(2))))
+                "$root/git/trees/$right?recursive=1" -> tree(right, listOf(entry("A.kt", id(3)), entry("B.kt", id(4))))
+                "$root/compare/$base...$head?per_page=1&page=1" -> {
+                    comparisons++
+                    compare()
+                }
+                else -> error(path)
+            }
+        }
+        val request = JsonObject(args + ("include_patches" to JsonPrimitive(false)))
+        val located = client {
+            kotlinx.serialization.json.Json.parseToJsonElement("""{"files":[{"filename":"A.kt","sha":"${id(3)}","patch":"@@ -40,2 +41,3 @@ fun a() {\n private line"},{"filename":"B.kt","sha":"${id(9)}","patch":"@@ -1 +1 @@"}]}""")
+        }.execute("changed_since", "owner", "repo", request).jsonObject
+        val files = located.getValue("files").jsonArray.map { it.jsonObject }
+        assertEquals(JsonPrimitive("@@ -40,2 +41,3 @@"), files[0]["hunk_headers"])
+        assertFalse("A different blob has other lines", "hunk_headers" in files[1])
+        assertFalse(located.toString().contains("private line"))
+        assertFalse("patch_state" in files[0])
+
+        // The ranges are optional. Without them the file list is still complete.
+        for (failure in listOf(GitHubResponseTooLarge(), java.io.IOException("offline"))) {
+            val plain = client { throw failure }.execute("changed_since", "owner", "repo", request).jsonObject
+            assertEquals(JsonPrimitive(2), plain["files_total"])
+            assertFalse("patches_unavailable_reason" in plain)
+            assertTrue(plain.getValue("files").jsonArray.none { "hunk_headers" in it.jsonObject })
+        }
+        assertEquals(3, comparisons)
+    }
+
     @Test fun oversizedPatchKeepsThePinnedInventoryAndDoesNotRetryOnAnotherPage() = runTest {
         var attempts = 0
         val client = session { path ->

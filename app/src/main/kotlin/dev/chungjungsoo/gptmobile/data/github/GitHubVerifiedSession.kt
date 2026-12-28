@@ -3291,6 +3291,12 @@ internal class GitHubVerifiedSession(
             emit(ProviderEvent.Completed)
             return
         }
+        if (currentFailure == null && !unresolved && !waitingApproval && GitHubTurnOutcome.of(delivered) == GitHubTurnOutcome.DONE_WITH_GAPS) {
+            // The report is finished and names what GitHub refused. The criterion stays unverified.
+            emit(ProviderEvent.Notice(GitHubTurnOutcome.notice(delivered), persistent = true))
+            emit(ProviderEvent.Completed)
+            return
+        }
         if (partial || delivered["completion_verified"] != kotlinx.serialization.json.JsonPrimitive(true)) {
             lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.VERIFICATION_REJECTED)
             emit(

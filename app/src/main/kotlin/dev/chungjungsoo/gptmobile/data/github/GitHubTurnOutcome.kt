@@ -1,0 +1,92 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * Decides how a delivered GitHub report ends.
+ *
+ * A read that GitHub refused leaves its criterion unverified, in the saved checkpoint and in the report. It
+ * must not turn everything else that the task established into a failed run. This rule accepts only finished
+ * read-only work whose every gap has a recorded reason outside the app. It never verifies a criterion.
+ */
+internal enum class GitHubTurnOutcome {
+    DONE,
+    DONE_WITH_GAPS,
+    UNFINISHED;
+
+    companion object {
+        /** The durable acceptance state of [DONE_WITH_GAPS], next to the unchanged criterion counts. */
+        const val ACCEPTANCE_STATE = "VERIFIED_WITH_GAPS"
+        private val refused = setOf(403, 404)
+
+        fun of(report: JsonObject): GitHubTurnOutcome = when {
+            report["completion_verified"] == JsonPrimitive(true) -> DONE
+            settledReadOnly(report) && (statusGaps(report).isNotEmpty() || conformance(report) != null) -> DONE_WITH_GAPS
+            else -> UNFINISHED
+        }
+
+        /** One sentence for the conversation. The report above it already explains each gap. */
+        fun notice(report: JsonObject): String {
+            val gaps = statusGaps(report)
+            if (gaps.isNotEmpty()) return "Done, with ${count(gaps.size, "gap")}: ${gaps.joinToString("; ")}. GitHub does not give this connection access to it."
+            val summary = conformance(report) ?: return "Done."
+            val open = summary.number("not_verified") ?: 0
+            return "Done, with ${count(open, "gap")}: ${summary.number("verified")} of ${summary.number("requested")} checks passed, none failed, and $open could not be confirmed. The report names each reason."
+        }
+
+        private fun count(value: Int, noun: String) = "$value $noun" + if (value == 1) "" else "s"
+
+        private fun settledReadOnly(report: JsonObject): Boolean {
+            val execution = report["execution_ledger"] as? JsonObject ?: return false
+            val kinds = execution["observation_kinds"] as? JsonObject ?: return false
+            return report["response_delivered"] == JsonPrimitive(true) &&
+                report["evidence_retention_complete"] == JsonPrimitive(true) &&
+                report["owned_descendants_settled"] != JsonPrimitive(false) &&
+                report["verification_internal_error"] != JsonPrimitive(true) &&
+                report["requires_reconciliation"] != JsonPrimitive(true) &&
+                execution.number("unresolved_remote_outcomes") == 0 &&
+                (execution["pending_approvals"] as? JsonArray)?.isEmpty() == true &&
+                (execution.number("receipt_count") ?: 0) > 0 &&
+                kinds.keys.containsAll(setOf("MUTATION_COMPLETED", "MUTATION_ACCEPTED", "MUTATION_VERIFIED")) &&
+                kinds.filterKeys { it.startsWith("MUTATION_") || it in setOf("PROPOSAL_PREPARED", "PENDING_APPROVAL", "UNKNOWN_OUTCOME") }.values.all { it == JsonPrimitive(0) }
+        }
+
+        /** Names of the missing status items, or nothing when even one of them lacks a recorded refusal. */
+        private fun statusGaps(report: JsonObject): List<String> {
+            if (report.text("task_kind") !in setOf("STATUS_HEALTH", "STATUS_SNAPSHOT")) return emptyList()
+            val stop = report["stop_reason"] as? JsonObject ?: return emptyList()
+            if (stop.text("code") != "STATUS_OBSERVATION_UNAVAILABLE" || stop.number("pending_continuations") != 0) return emptyList()
+            val items = (report["status_coverage"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            val missing = items.filter { it["observed"] != JsonPrimitive(true) }
+            val explained = missing.all { row -> listOf("branch_protection_http_status", "branch_rules_http_status").any { row.number(it) in refused } }
+            return if (missing.isEmpty() || missing.size == items.size || !explained) emptyList() else missing.map { it.text("item") }
+        }
+
+        /** The self-test ends when every requested check has a final result, none failed and most passed. */
+        private fun conformance(report: JsonObject): JsonObject? {
+            val result = (report["test_checklist"] as? JsonObject)?.get("conformance_report") as? JsonObject ?: return null
+            val summary = result["verification_summary"] as? JsonObject ?: return null
+            val counts = result["requested_counts"] as? JsonObject ?: return null
+            val requested = summary.number("requested") ?: return null
+            val verified = summary.number("verified") ?: return null
+            return summary.takeIf {
+                result["catalog_denominator_final"] == JsonPrimitive(true) &&
+                    result["all_requested_capabilities_have_terminal_result"] == JsonPrimitive(true) &&
+                    result.text("cleanup_status") == "NO_OWNED_RESOURCES_OBSERVED" &&
+                    result.text("source_changes_made") == "NOT_OBSERVED" &&
+                    summary.number("failed") == 0 &&
+                    summary.number("cleanup_unverified_count") == 0 &&
+                    listOf("FAILED", "INCONCLUSIVE", "CLEANUP_FAILED").all { counts.number(it) == 0 } &&
+                    verified < requested &&
+                    verified * 2 > requested
+            }
+        }
+
+        private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+        private fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+    }
+}

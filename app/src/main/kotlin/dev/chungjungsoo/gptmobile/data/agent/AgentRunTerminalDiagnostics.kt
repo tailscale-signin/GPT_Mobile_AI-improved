@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceExplanation
 import dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance
+import dev.chungjungsoo.gptmobile.data.github.GitHubTurnOutcome
 
 /** Flow termination is delivery evidence only. Objective acceptance lives in the task/evidence ledger. */
 internal data class AgentRunTerminalDiagnostics(
@@ -23,10 +24,12 @@ internal data class AgentRunTerminalDiagnostics(
     val memoryWaitFields: Map<String, Any> = emptyMap()
 ) {
     companion object {
+        private val settledAcceptance = setOf("VERIFIED", GitHubTurnOutcome.ACCEPTANCE_STATE)
+
         fun from(status: String, failure: ProfileFailureRecord?, acceptance: GitHubRunAcceptance.Assessment? = null, lastObservedStage: ObservedProgressStage? = null): AgentRunTerminalDiagnostics {
             val completed = status == AgentRunStatus.COMPLETED
             val unknown = failure?.category in setOf("TOOL_OUTCOME_UNKNOWN", "GATEWAY_OUTCOME_UNKNOWN") || acceptance?.verification == "UNKNOWN_OUTCOME"
-            val acceptanceIncomplete = acceptance != null && acceptance.verification != "VERIFIED"
+            val acceptanceIncomplete = acceptance != null && acceptance.verification !in settledAcceptance
             val waitingForApproval = acceptance?.verification == "WAITING_FOR_APPROVAL" || acceptance?.taskOutcome == "WAITING_FOR_APPROVAL" || failure?.category == "WAITING_FOR_APPROVAL"
             val rejectedApproval = acceptance?.verification == "REJECTED" || acceptance?.taskOutcome == "REJECTED" || failure?.category == "APPROVAL_REJECTED"
             // A completed response stream is not a completed engineering task.
@@ -75,7 +78,7 @@ internal data class AgentRunTerminalDiagnostics(
                     unknown && acceptance != null -> "UNKNOWN_OUTCOME"
                     waitingForApproval -> "WAITING_FOR_APPROVAL"
                     rejectedApproval -> "REJECTED"
-                    acceptance?.verification == "VERIFIED" && !completed -> "PARTIAL"
+                    acceptance?.verification in settledAcceptance && !completed -> "PARTIAL"
                     else -> acceptance?.verification ?: "NOT_MEASURED"
                 },
                 // A rejected recovery attempt does not prove an earlier remote

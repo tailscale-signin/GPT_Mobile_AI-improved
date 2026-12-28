@@ -1355,7 +1355,8 @@ class AgentRunner(
         exchanges: List<AgentToolExchange>,
         pendingSavedPages: Map<String, String?>
     ): List<AgentToolDefinition>? = with(state) {
-        val candidates = if (owedSchema == null) selected else listOf(owedSchema) + selected.filterNot { ProgressiveToolCatalog.isGitHubTool(it) }
+        val active = selected.filterNot { it.name in pausedTools }.ifEmpty { selected }
+        val candidates = if (owedSchema == null) active else listOf(owedSchema) + active.filterNot { ProgressiveToolCatalog.isGitHubTool(it) }
         val savedPageReserve = SavedPageReading.reservation(savedPageReading, false)
 
         fun fit(tokens: Long) = fitProviderToolSchemas(
@@ -1548,7 +1549,7 @@ class AgentRunner(
                     }
                 } else {
                     null
-                }
+                } ?: if (stalled != null && mayRead) pauseStalledTools(state, exchanges, consumedCallIds) else null
                 if (replan != null) {
                     unsuccessfulGitHubRounds = 0
                     consecutiveGitHubDispatchFailures = 0
@@ -1897,6 +1898,27 @@ class AgentRunner(
         return "The investigation stalled on repeated reads. Continuing with remaining authorized observations."
     }
 
+    /**
+     * A stall says that some tools stopped helping, not that all of them did. Pause those once and let the model
+     * use the rest. The same guard still ends the task if the remaining tools add nothing either.
+     */
+    private fun pauseStalledTools(state: LoopState, exchanges: MutableList<AgentToolExchange>, consumedCallIds: MutableSet<String>): String? = with(state) {
+        if (pausedTools.isNotEmpty() || pendingInvestigationSchema != null || pendingIssueRead != null) return@with null
+        val stalled = exchanges.takeLast(STALLED_ROUNDS).flatMap { it.calls }.mapTo(linkedSetOf()) { it.name }
+        val remaining = exposedDefinitions.filter { it.modelVisible && it.name in executableToolByName && it.name !in stalled && ProgressiveToolCatalog.isGitHubTool(it) }
+        val last = exchanges.lastOrNull()
+        val result = last?.results?.lastOrNull()
+        if (stalled.isEmpty() || remaining.isEmpty() || result == null) return@with null
+        pausedTools = stalled
+        investigation.resume()
+        val instruction = "Paused for the rest of this task, because the last $STALLED_ROUNDS rounds added nothing new: ${stalled.joinToString()}. " +
+            "GitHub is still connected and these tools still work: ${remaining.joinToString { it.name }}. " +
+            "Use them for what is still missing, or answer with the saved results and name what is missing."
+        exchanges[exchanges.lastIndex] = last.copy(results = last.results.dropLast(1) + appendInstruction(result, instruction))
+        consumedCallIds.remove(result.callId)
+        "The last steps added nothing new. Continuing with ${remaining.size} other GitHub tools."
+    }
+
     private data class AutomaticRead(val call: ProviderEvent.ToolCall, val notice: String)
 
     private fun sessionPreflightRequired(exchanges: List<AgentToolExchange>): Boolean {
@@ -2057,6 +2079,9 @@ class AgentRunner(
         var localRefusalRounds = 0
         var pendingIssueRead: ProviderEvent.ToolCall? = null
         var pendingInvestigationSchema: AgentToolDefinition? = null
+
+        /** Tools whose last rounds added nothing. The others keep working until the task stalls again. */
+        var pausedTools: Set<String> = emptySet()
         var lastRoundDefinitions: List<AgentToolDefinition> = emptyList()
         var rounds = initialRounds
         var toolCallCount = initialToolCallCount
@@ -4714,7 +4739,7 @@ class AgentRunner(
         SavedPageInstruction.retireCountdown(exchanges)
         val previous = exchanges.lastOrNull() ?: return
         val result = previous.results.lastOrNull() ?: return
-        val updated = appendInstruction(result, "Continue with a text answer and no further tool calls. Report verified outcomes from saved receipts, the concrete failure and any unfinished work. Do not claim changes were applied without a successful receipt or repeat a completed action.")
+        val updated = appendInstruction(result, "Continue with a text answer and no further tool calls. Report verified outcomes from saved receipts, the concrete failure and any unfinished work. Do not claim changes were applied without a successful receipt or repeat a completed action. The app withheld the tools for this answer only: do not say that a connection or tool is missing or unavailable unless a receipt shows it.")
         if (updated === result) return
         // The changed payload needs to reach the provider with its new instruction.
         consumedCallIds.remove(result.callId)
@@ -4931,6 +4956,9 @@ class AgentRunner(
     companion object {
         private const val MAX_SAME_TOOL_CALLS_PER_RUN = 24
         private const val MAX_CONSECUTIVE_TOOL_FAILURES = 3
+
+        /** The investigation guard reports a stall after this many rounds without new evidence. */
+        private const val STALLED_ROUNDS = 4
         private val CONTROL_FAILURE_MARKERS = listOf(
             "tool-call allowance is exhausted",
             "tool result budget exhausted",

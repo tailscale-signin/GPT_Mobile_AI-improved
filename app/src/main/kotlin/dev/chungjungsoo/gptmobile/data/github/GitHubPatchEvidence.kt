@@ -10,6 +10,9 @@ import kotlinx.serialization.json.put
 internal object GitHubPatchEvidence {
     private enum class State { COMPLETE, TRUNCATED, UNAVAILABLE }
 
+    private const val MAX_LOCATIONS = 16
+    private val hunk = Regex("(?m)^@@ -\\d+(?:,\\d+)? \\+\\d+(?:,\\d+)? @@")
+
     fun present(
         value: JsonElement?,
         maximumBytes: Int,
@@ -36,6 +39,10 @@ internal object GitHubPatchEvidence {
             }
         }
     }
+
+    /** Changed line ranges only. They tell a reader where to look and are never proof of the changed text. */
+    fun locations(value: JsonElement?): String? = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+        ?.let { patch -> hunk.findAll(patch).take(MAX_LOCATIONS).joinToString("\n") { it.value } }?.takeIf(String::isNotEmpty)
 
     fun display(evidence: JsonObject): String {
         val patch = (evidence["patch"] as? JsonPrimitive)?.takeIf { it.isString }?.content

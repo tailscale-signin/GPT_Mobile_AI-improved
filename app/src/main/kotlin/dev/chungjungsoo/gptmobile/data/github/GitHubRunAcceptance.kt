@@ -65,7 +65,7 @@ internal object GitHubRunAcceptance {
         check(acceptance.verification != "REJECTED") {
             "APPROVAL_REJECTED: The exact staged mutation was rejected; do not retry or report the change as completed."
         }
-        check(acceptance.verification == "VERIFIED") {
+        check(acceptance.verification == "VERIFIED" || acceptance.verification == GitHubTurnOutcome.ACCEPTANCE_STATE) {
             (if (acceptance.verification == "UNKNOWN_OUTCOME" || acceptance.unresolvedOutcomes > 0) "RECONCILIATION_REQUIRED" else "GITHUB_TASK_INCOMPLETE") +
                 ": The delivered response does not satisfy this run's verified acceptance criteria."
         }
@@ -148,6 +148,7 @@ internal object GitHubRunAcceptance {
             rejectedApproval -> "REJECTED"
             !diagnosticsComplete -> "PARTIAL_EVIDENCE"
             complete -> "VERIFIED"
+            responseHash != null && !primaryFailure && GitHubTurnOutcome.of(report) == GitHubTurnOutcome.DONE_WITH_GAPS -> GitHubTurnOutcome.ACCEPTANCE_STATE
             report.text("task_outcome") in setOf("BLOCKED", "CONFIGURATION_INVALIDATED") -> "BLOCKED"
             report.text("task_outcome") == "FAILED" || criteria.any { it["state"] == JsonPrimitive("FAIL") } -> "FAILED"
             else -> "PARTIAL"
@@ -200,7 +201,7 @@ internal object GitHubRunAcceptance {
         val required = value.number("required_criteria")?.takeIf { it >= 0 } ?: return null
         val verified = value.number("verified_criteria")?.takeIf { it in 0..required } ?: return null
         val unresolved = value.number("unresolved_remote_outcomes") ?: return null
-        val recorded = value.text("verification").takeIf { it in setOf("VERIFIED", "PARTIAL", "PARTIAL_EVIDENCE", "BLOCKED", "FAILED", "UNKNOWN_OUTCOME", "WAITING_FOR_APPROVAL", "REJECTED") } ?: return null
+        val recorded = value.text("verification").takeIf { it in setOf("VERIFIED", GitHubTurnOutcome.ACCEPTANCE_STATE, "PARTIAL", "PARTIAL_EVIDENCE", "BLOCKED", "FAILED", "UNKNOWN_OUTCOME", "WAITING_FOR_APPROVAL", "REJECTED") } ?: return null
         val state = when {
             unresolved > 0 -> "UNKNOWN_OUTCOME"
             recorded == "VERIFIED" &&
@@ -208,6 +209,14 @@ internal object GitHubRunAcceptance {
                     unresolved != 0 ||
                         required == 0 ||
                         verified != required ||
+                        value["response_delivered"] != JsonPrimitive(true) ||
+                        value.text("response_sha256") != GitHubEvidenceBook.digest(response)
+                    ) -> "PARTIAL"
+            // A finished report with gaps is bound to the exact text that names them.
+            recorded == GitHubTurnOutcome.ACCEPTANCE_STATE &&
+                (
+                    unresolved != 0 ||
+                        required == 0 ||
                         value["response_delivered"] != JsonPrimitive(true) ||
                         value.text("response_sha256") != GitHubEvidenceBook.digest(response)
                     ) -> "PARTIAL"

@@ -1,0 +1,55 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Build 155 resumed "Fix all issues" with four issue titles and read the same four texts again, one page at a time. */
+class GitHubSavedResultsTest {
+    private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
+    private fun issue(number: Int, body: String, extra: String = "") = json(
+        """{"trusted":true,"success":true,"tool":"github_issue__api","arguments":{"action":"context","issue_number":$number$extra},"result":{"issue":{"url":"https://api.github.com/x","number":$number,"title":"Issue $number","state":"open","user":{"login":"owner","avatar_url":"https://a"},"body":"$body"}}}"""
+    )
+
+    @Test fun aResumedTaskGetsTheWholeTextOfEveryIssueItHasRead() {
+        val receipts = linkedMapOf(
+            "ev_1" to issue(4342, "Research price unknown"),
+            "ev_2" to issue(4344, "Branch protection refused"),
+            // The same issue again: the newest answer is enough.
+            "ev_3" to issue(4342, "Research price unknown, updated", ""","verify_live":true"""),
+            "ev_4" to json("""{"trusted":true,"success":true,"tool":"github_issue__api","arguments":{"view_cursor":"a:1:1536"},"result":{"fragments":[]}}"""),
+            "ev_5" to JsonObject(issue(9, "Refused") + ("success" to JsonPrimitive(false))),
+            "ev_6" to JsonObject(issue(10, "Untrusted") + ("trusted" to JsonPrimitive(false)))
+        )
+        val section = GitHubSavedResults.section(receipts) { true }
+        assertTrue("Research price unknown, updated" in section)
+        assertTrue("Branch protection refused" in section)
+        assertEquals(1, Regex("\"number\":4342").findAll(section).count())
+        listOf("view_cursor", "Refused\"", "Untrusted", "avatar_url", "api.github.com").forEach { assertFalse(it, it in section) }
+        assertTrue(section.indexOf("4342") < section.indexOf("4344"))
+    }
+
+    @Test fun aRecordIsCompleteOrAbsent() {
+        val receipts = linkedMapOf("ev_1" to issue(1, "small"), "ev_2" to issue(2, "x".repeat(2_000)), "ev_3" to issue(3, "y".repeat(20_000)))
+        val tight = GitHubSavedResults.section(receipts) { it.length < 1_000 }
+        assertTrue("small" in tight)
+        assertFalse("xxx" in tight)
+        assertFalse("yyy" in GitHubSavedResults.section(receipts) { true })
+        assertEquals("", GitHubSavedResults.section(receipts) { false })
+        assertEquals("", GitHubSavedResults.section(emptyMap()) { true })
+    }
+
+    @Test fun onlyAWindowWithRoomReceivesTheSavedTexts() {
+        val receipts = linkedMapOf("ev_1" to issue(4342, "Research price unknown"))
+        val wide = GitHubContinuationBudget(200_000, 4_096, "System", emptyList(), 8_000)
+        val prompt = GitHubExecutionContinuation.prompt("Fix all issues", "Fix all issues", receipts, null, budget = wide)
+        assertTrue("Research price unknown" in prompt)
+        assertTrue("Saved read results, newest first" in prompt)
+        assertFalse("Saved read results" in GitHubExecutionContinuation.prompt("Fix all issues", "Fix all issues", receipts, null))
+    }
+}

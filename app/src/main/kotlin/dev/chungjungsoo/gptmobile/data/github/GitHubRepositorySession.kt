@@ -2891,13 +2891,16 @@ internal class GitHubRepositorySession(
         val pagePaths = if (discovering) emptyList() else changes.subList(window.from, window.until)
         val includePatches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val comparePath = "$repository/compare/${base.commitSha}...${context.commitSha}?per_page=1&page=1"
-        val hint = if (adaptive && includePatches && paired == null) {
+        // A file list alone does not show where a file changed, so a review would read each file from line 1.
+        // A small comparison also reports its changed line ranges, without the text of the diffs.
+        val locate = adaptive && !includePatches && paired == null && changes.size in 1..MAX_LOCATED_FILES
+        val hint = if (adaptive && (includePatches || locate) && paired == null) {
             store.comparisonRefusals.identity(accountId, connectionUid, conversationId, repository, base.commitSha, context.commitSha)
         } else {
             null
         }
         var unavailable = when {
-            !includePatches || !adaptive -> null
+            !includePatches && !locate || !adaptive -> null
             paired?.complete == false -> "TREE_DISCOVERY_INCOMPLETE"
             paired != null -> "PINNED_TREE_METADATA_ONLY"
             synchronized(oversizedComparisons) { comparePath in oversizedComparisons } -> "GITHUB_RESPONSE_TOO_LARGE"
@@ -2906,7 +2909,7 @@ internal class GitHubRepositorySession(
         }
         // A rejected optional patch response must never discard the exact
         // endpoint inventory or trigger the same oversized GET for every page.
-        val patches = if (includePatches && unavailable == null) {
+        val patches = if ((includePatches || locate) && unavailable == null) {
             try {
                 val comparison = request(comparePath).jsonObject
                 val mergeBase = (comparison["merge_base_commit"] as? JsonObject)?.get("sha")
@@ -2925,6 +2928,12 @@ internal class GitHubRepositorySession(
                 }
                 unavailable = "GITHUB_RESPONSE_TOO_LARGE"
                 emptyMap()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // The ranges only improve the next read. Their loss must not discard the file list.
+                if (includePatches) throw failure
+                emptyMap()
             }
         } else {
             emptyMap()
@@ -2940,7 +2949,7 @@ internal class GitHubRepositorySession(
                 put("base_tree_sha", base.treeSha)
                 put("head_tree_sha", context.treeSha)
                 paired?.let { put("tree_walk", it.progress) }
-                unavailable?.let { put("patches_unavailable_reason", it) }
+                unavailable?.takeIf { includePatches }?.let { put("patches_unavailable_reason", it) }
             }
             if (paired?.complete == false) {
                 put("files_observed", changes.size)
@@ -2960,6 +2969,7 @@ internal class GitHubRepositorySession(
                             row.forEach { (key, value) ->
                                 if (adaptive || key in setOf("filename", "status", "sha", "previous_sha")) put(key, value)
                             }
+                            if (locate) GitHubPatchEvidence.locations(patches[path]?.takeIf { "sha" !in it || it["sha"] == (after[path] ?: before[path])?.get("sha") }?.get("patch"))?.let { put("hunk_headers", it) }
                             if (includePatches) {
                                 GitHubPatchEvidence.present(
                                     patches[path]?.takeIf { !adaptive || "sha" !in it || it["sha"] == (after[path] ?: before[path])?.get("sha") }?.get("patch"),
@@ -3007,6 +3017,9 @@ internal class GitHubRepositorySession(
 
         const val MAX_BLOB_BYTES = 2 * 1024 * 1024
         const val MAX_EXCERPT_BYTES = 32 * 1024
+
+        /** Above this many files, a review selects files first and asks for their diffs itself. */
+        private const val MAX_LOCATED_FILES = 100
         internal fun utf8Prefix(value: String, bytes: Int): String = GitHubPatchEvidence.utf8Prefix(value, bytes)
     }
 }

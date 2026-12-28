@@ -29,6 +29,21 @@ internal val BatchRun.completedForChat: Boolean
 
 internal fun BatchRun.chatKey(revision: String): String = batchNotificationKey(revision, "run:$id")
 
+internal const val BATCH_CHAT_PREFIX = "batch-chat:"
+
+/** Keep an imported reply selected, but never select its empty history slot on a follow-up. */
+internal fun batchReplyIndex(row: List<MessageV2>, selected: Int, active: List<String>): Int {
+    val slot = row.getOrNull(selected) ?: return selected
+    if (slot.platformType?.startsWith(BATCH_CHAT_PREFIX) != true || slot.id > 0 || slot.content.isNotEmpty()) return selected
+    val answered = row.indexOfFirst { it.id > 0 || it.currentRunId != null || it.content.isNotEmpty() }
+    if (answered >= 0) return answered
+    return row.indexOfFirst { it.platformType in active }.takeIf { it >= 0 } ?: selected
+}
+
+/** After job grouping expires, each remaining job is identified by its account-scoped job key. */
+internal fun BatchRun.jobChatKeys(revision: String): Set<String> =
+    if (info == null) emptySet() else jobs.mapTo(hashSetOf()) { batchNotificationKey(revision, "run:job:${it.id}") }
+
 internal data class BatchChatTurn(val prompt: String, val answer: String)
 
 /** Only the collector's original row IDs define order, including gaps, repeated prompts and split jobs. */
@@ -56,13 +71,22 @@ internal fun batchChatProfile(profiles: List<PlatformV2>, connectionUid: String,
         ?: matching.firstOrNull { it.model == model && !model.isNullOrBlank() }
 }
 
-/** A reopened conversation is independent of the provider's download window and local job retention. */
-internal suspend fun ChatDatabaseV2.savedBatchConversation(key: String): BatchChatDestination? {
-    val record = workspaceDao().get("batch-chat:$key") ?: return null
-    check(record.kind == "batch_chat")
-    val id = checkNotNull(record.chatId)
-    return BatchChatDestination(id, messageDao().userAfter(id, 0, 0))
+private suspend fun ChatDatabaseV2.linkBatchJobs(record: WorkspaceRecord, jobKeys: Set<String>) {
+    for (jobKey in jobKeys) {
+        val alias = BATCH_CHAT_PREFIX + jobKey
+        if (workspaceDao().get(alias) == null) workspaceDao().save(record.copy(id = alias))
+    }
 }
+
+/** Backfill links for earlier imports while the run manifest is still available. */
+internal suspend fun ChatDatabaseV2.savedBatchConversation(key: String, jobKeys: Set<String> = emptySet()): BatchChatDestination? =
+    withTransaction {
+        val record = workspaceDao().get(BATCH_CHAT_PREFIX + key) ?: return@withTransaction null
+        check(record.kind == "batch_chat")
+        val id = checkNotNull(record.chatId)
+        linkBatchJobs(record, jobKeys)
+        BatchChatDestination(id, messageDao().userAfter(id, 0, 0))
+    }
 
 /** One atomic, encrypted standard conversation per account and run. No provider, draft or queue work. */
 internal suspend fun ChatDatabaseV2.openBatchConversation(
@@ -72,21 +96,27 @@ internal suspend fun ChatDatabaseV2.openBatchConversation(
     modelId: String?,
     expected: Int,
     export: BatchRunExport,
+    jobKeys: Set<String> = emptySet(),
     current: () -> Boolean
 ): BatchChatDestination? = withContext(Dispatchers.IO) {
     val turns = export.chatTurns(expected) ?: return@withContext null
     val model = (export.history.modelId ?: modelId)?.removeSuffix(":batch")?.takeIf { it.isNotBlank() }
     val title = name?.takeUnless { it.isBlank() || it == "New batch" }
         ?: turns.first().prompt.trim().lineSequence().first().take(80)
-    val link = "batch-chat:$key"
+    val link = BATCH_CHAT_PREFIX + key
     withTransaction {
         check(current())
-        savedBatchConversation(key)?.let { return@withTransaction it }
+        savedBatchConversation(key, jobKeys)?.let { return@withTransaction it }
 
         // If no linked text profile is available, use a historical slot. Never send to another account.
         val profile = batchChatProfile(platformDao().enabledPlatforms(), connectionUid, model)
         val slot = profile?.uid ?: link
-        val room = ChatRoomV2(title = title, enabledPlatform = listOf(slot), isTitleCustomized = true)
+        val room = ChatRoomV2(
+            title = title,
+            enabledPlatform = listOf(slot),
+            activePlatform = listOfNotNull(profile?.uid),
+            isTitleCustomized = true
+        )
         val dao = agentPersistenceDao()
         val id = Math.toIntExact(dao.insertChatRoom(room))
         if (model != null) dao.upsertModels(listOf(ChatPlatformModelV2(id, slot, model)))
@@ -97,7 +127,9 @@ internal suspend fun ChatDatabaseV2.openBatchConversation(
             if (first == null) first = promptId
             dao.insertMessage(user.copy(content = answer, platformType = slot, linkedMessageId = promptId))
         }
-        workspaceDao().save(WorkspaceRecord(link, "batch_chat", "Batch chat", "{}", id))
+        val record = WorkspaceRecord(link, "batch_chat", "Batch chat", "{}", id)
+        workspaceDao().save(record)
+        linkBatchJobs(record, jobKeys)
         check(current())
         BatchChatDestination(id, first)
     }

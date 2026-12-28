@@ -42,9 +42,15 @@ internal fun NavHostController.openBatchConversation(destination: BatchChatDesti
     currentBackStackEntry?.takeIf { it.destination.route == Route.CHAT_ROOM }?.savedStateHandle?.set(BATCH_CHAT_SOURCE, key)
 }
 
+private fun leaveBatchConversation(entry: NavBackStackEntry, done: () -> Unit) {
+    val transfer = entry.batchTransfer()
+    val chat = transfer.owner?.get() ?: return
+    if (chat.chatRoom.value.id == transfer.roomId) chat.leaveConversation(done)
+}
+
 /** Only chats entered from Jobs can return to the originating run's export, compare and retry tools. */
 @Composable
-internal fun BatchChatToolsMenuItem(dismiss: () -> Unit) {
+internal fun BatchChatToolsMenuItem(dismiss: () -> Unit, leave: (NavBackStackEntry, () -> Unit) -> Unit = ::leaveBatchConversation) {
     val nav = LocalBatchController.current ?: return
     val entry = LocalViewModelStoreOwner.current as? NavBackStackEntry ?: return
     val key = entry.savedStateHandle.get<String>(BATCH_CHAT_SOURCE) ?: return
@@ -55,12 +61,12 @@ internal fun BatchChatToolsMenuItem(dismiss: () -> Unit) {
         modifier = Modifier.testTag("chat_batch_tools"),
         onClick = {
             dismiss()
-            val transfer = entry.batchTransfer()
-            val chat = transfer.owner?.get()
-            if (chat != null && chat.chatRoom.value.id == transfer.roomId && nav.currentBackStackEntry == entry && nav.previousBackStackEntry == parent) {
-                chat.leaveConversation {
-                    parent.savedStateHandle[BATCH_TOOLS_TARGET] = key
-                    nav.navigateUp()
+            if (nav.currentBackStackEntry == entry && nav.previousBackStackEntry == parent) {
+                leave(entry) {
+                    if (nav.currentBackStackEntry == entry && nav.previousBackStackEntry == parent) {
+                        parent.savedStateHandle[BATCH_TOOLS_TARGET] = key
+                        nav.navigateUp()
+                    }
                 }
             }
         }

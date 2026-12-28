@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogSnapshotStore
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelsResponse
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterRouteWindow
+import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccountClient
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -20,7 +21,8 @@ import kotlinx.serialization.json.Json
 
 @Singleton
 class OpenRouterModelRepository internal constructor(
-    private val snapshotStore: OpenRouterCatalogSnapshotStore? = null
+    private val snapshotStore: OpenRouterCatalogSnapshotStore? = null,
+    private val accountClient: OpenRouterAccountClient = OpenRouterAccountClient()
 ) {
     @Inject constructor(@ApplicationContext context: Context) : this(
         OpenRouterCatalogSnapshotStore(File(context.filesDir, "openrouter/public-capabilities-v1.json"))
@@ -168,7 +170,7 @@ class OpenRouterModelRepository internal constructor(
             return@withLock Result.success(it.models to it.observedAt)
         }
         try {
-            val body = dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccountClient().get(endpoint, credential, "models/user")
+            val body = accountClient.get(endpoint, credential, "models/user")
             val models = json.decodeFromString<OpenRouterModelsResponse>(body).data.sortedBy { it.name ?: it.id }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val entry = UserCatalog(models, System.currentTimeMillis(), System.nanoTime())

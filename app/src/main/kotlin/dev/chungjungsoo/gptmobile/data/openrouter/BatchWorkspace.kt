@@ -229,15 +229,20 @@ internal class BatchRunCollector {
         if (first == null) first = history
         val rows = (Json.parseToJsonElement(payload) as JsonObject).getValue("results") as JsonArray
         partial = partial || incomplete
+        val received = hashSetOf<String>()
         rows.forEach { value ->
             val row = value as JsonObject
             val local = (row.getValue("custom_id") as JsonPrimitive).content
+            require(received.add(local))
             val original = if (part != null) part.rows.getValue(local) else local
             require(original !in results && results.size < MAX_BATCH_DRAFT_ROWS)
             results[original] = JsonObject(row + ("custom_id" to JsonPrimitive(original)))
             history.prompts[local]?.let { prompts[original] = it }
             part?.sources?.get(original)?.let { sources[original] = it }
         }
+        // Counts can be omitted by the provider. Never drop trailing prompts from the completeness check.
+        if (history.prompts.isNotEmpty() && received != history.prompts.keys) partial = true
+        if (part != null && received != part.rows.keys) partial = true
     }
 
     fun finish(incomplete: Boolean): BatchRunExport {

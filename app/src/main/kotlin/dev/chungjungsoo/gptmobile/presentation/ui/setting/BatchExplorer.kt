@@ -83,7 +83,8 @@ internal fun BatchExplorer(
     partial: Boolean = false,
     sources: Map<String, String> = emptyMap(),
     runName: String? = null,
-    embedded: Boolean = false
+    embedded: Boolean = false,
+    chatUnavailable: Boolean = false
 ) {
     key(raw, level, prompts, sources) {
         var display by retain { mutableStateOf<BatchDisplay?>(null) }
@@ -122,6 +123,12 @@ internal fun BatchExplorer(
                     }
                     if (partial) {
                         Text("Partial results only. Missing rows may have been billed. Check usage before sending them again.")
+                    } else if (chatUnavailable) {
+                        Text(
+                            "Some prompts or replies couldn’t be saved to chat. You can still review and export these results.",
+                            modifier = Modifier.testTag("batch_chat_unavailable"),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                     val loaded = display
                     when {

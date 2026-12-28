@@ -34,17 +34,18 @@ internal class BatchBridgeViewModel @Inject constructor(
 ) : ViewModel() {
     val features = settings.observeFeatureSettings()
 
-    suspend fun savedConversation(key: String): BatchChatDestination? = database.savedBatchConversation(key)
+    suspend fun savedConversation(key: String, jobKeys: Set<String>): BatchChatDestination? = database.savedBatchConversation(key, jobKeys)
 
     suspend fun openCompleted(
         key: String,
+        jobKeys: Set<String>,
         connectionUid: String,
         run: dev.chungjungsoo.gptmobile.data.openrouter.BatchRun,
         export: dev.chungjungsoo.gptmobile.data.openrouter.BatchRunExport,
         current: () -> Boolean
     ): BatchChatDestination? {
         if (!run.completedForChat) return null
-        return database.openBatchConversation(key, connectionUid, run.info?.name, run.first.model, run.total, export, current)
+        return database.openBatchConversation(key, connectionUid, run.info?.name, run.first.model, run.total, export, jobKeys, current)
     }
 
     suspend fun destinations(): List<BatchChatChoice> = withContext(Dispatchers.IO) {

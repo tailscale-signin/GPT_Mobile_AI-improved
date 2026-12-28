@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.BatchPart
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRun
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunCollector
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunExport
+import dev.chungjungsoo.gptmobile.data.openrouter.groupBatchRuns
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
@@ -89,17 +90,78 @@ class BatchChatTest {
     }
 
     @Test
+    fun expiredRunGroupsReopenOneChatAndDeletingItRemovesAllJobLinks() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
+        try {
+            val jobs = listOf(BatchMeta("a", "completed"), BatchMeta("b", "completed"))
+            val part = BatchPart("run", "a", "Types", 1, 2, mapOf("row-1" to "row-1"), emptyMap(), "0", 1, 2, 3)
+            val parts = mapOf("a" to part, "b" to part.copy(jobId = "b", part = 2))
+            val run = groupBatchRuns(jobs, parts).single()
+            val key = run.chatKey("owner")
+            val keys = run.jobChatKeys("owner")
+            val expired = groupBatchRuns(jobs, emptyMap())
+            assertEquals(2, keys.size)
+            assertEquals(keys, expired.map { it.chatKey("owner") }.toSet())
+            val opened = checkNotNull(db.openBatchConversation(key, "account", null, null, 3, completedExport(), keys) { true })
+            val room = checkNotNull(db.chatRoomDao().getChatRoom(opened.roomId))
+            assertTrue(room.activePlatform.isEmpty())
+            assertTrue(room.enabledPlatform.single().startsWith(BATCH_CHAT_PREFIX))
+            for (job in expired) {
+                assertEquals(opened, db.savedBatchConversation(job.chatKey("owner")))
+                assertNull(db.savedBatchConversation(job.chatKey("other")))
+            }
+            db.workspaceDao().delete(BATCH_CHAT_PREFIX + keys.first())
+            assertEquals(opened, db.savedBatchConversation(key, keys))
+            assertEquals(opened, db.savedBatchConversation(keys.first()))
+            db.chatRoomDao().deleteChatRooms(room)
+            for (lookup in keys + key) assertNull(db.savedBatchConversation(lookup))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun historySlotsShowOriginalAnswersAndNeverHideSubsequentReplies() {
+        val old = MessageV2(id = 2, platformType = BATCH_CHAT_PREFIX + "history", content = "Original")
+        val blank = old.copy(id = 0, content = "")
+        val pending = blank.copy(platformType = profile.uid)
+        val reply = pending.copy(id = 4, content = "Follow-up")
+        val active = listOf(profile.uid)
+        assertEquals(0, batchReplyIndex(listOf(old, pending), 0, active))
+        assertEquals(1, batchReplyIndex(listOf(blank, pending), 0, active))
+        assertEquals(1, batchReplyIndex(listOf(blank, reply), 0, emptyList()))
+        assertEquals(0, batchReplyIndex(listOf(pending, reply), 0, active))
+        assertEquals(1, batchReplyIndex(listOf(old, reply), 1, active))
+    }
+
+    @Test
+    fun unknownProviderCountsCannotHideAMissingOriginalRow() {
+        val collector = BatchRunCollector()
+        collector.add(
+            """{"results":[{"custom_id":"row-1","response":"One"}]}""",
+            BatchHistory(mapOf("row-1" to "First", "row-2" to "Missing")),
+            null,
+            false
+        )
+        val export = collector.finish(false)
+        assertTrue(export.partial)
+        assertNull(export.chatTurns(0))
+        assertEquals("One", batchOutputs(export.json).single().text)
+    }
+
+    @Test
     fun changedAccountRollsBackEveryMessageAndTheLink() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), ChatDatabaseV2::class.java).build()
         try {
             var checks = 0
-            val result = runCatching { db.openBatchConversation("key", "account", null, null, 3, completedExport()) { ++checks == 1 } }
+            val result = runCatching { db.openBatchConversation("key", "account", null, null, 3, completedExport(), setOf("job")) { ++checks == 1 } }
             assertTrue(result.isFailure)
             assertEquals(2, checks)
             assertTrue(result.exceptionOrNull() is IllegalStateException)
             assertTrue(db.chatRoomDao().existingChatIds().isEmpty())
             assertTrue(db.messageDao().getMessageList().isEmpty())
             assertNull(db.workspaceDao().get("batch-chat:key"))
+            assertNull(db.workspaceDao().get("batch-chat:job"))
         } finally {
             db.close()
         }

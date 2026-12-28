@@ -97,6 +97,8 @@ import dev.chungjungsoo.gptmobile.data.research.restoredResearchEffort
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTurnAdmission
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.BATCH_CHAT_PREFIX
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.batchReplyIndex
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.DownloadedLocalModelOption
 import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
 import dev.chungjungsoo.gptmobile.presentation.ui.workspace.inspectionAction
@@ -1270,7 +1272,8 @@ class ChatViewModel @Inject constructor(
                 )
             )
         }
-        _indexStates.update { it + listOf(0) }
+        val initialIndex = batchReplyIndex(_groupedMessages.value.assistantMessages.lastOrNull().orEmpty(), 0, _activePlatformUids.value)
+        _indexStates.update { it + initialIndex }
     }
 
     private suspend fun restoreStartupSelection() {
@@ -7596,7 +7599,7 @@ class ChatViewModel @Inject constructor(
             .filter(String::isNotBlank)
             .distinct()
             .ifEmpty { slots }
-            .filter { it in slots }
+            .filter { it in slots && !it.startsWith(BATCH_CHAT_PREFIX) }
 
         platformSlotUids.value = slots
         _activePlatformUids.value = active
@@ -7724,7 +7727,16 @@ class ChatViewModel @Inject constructor(
                     if (changedWindow) selectionMemory.retain(previousUsers.map { it.id }, _indexStates.value)
                     _groupedMessages.update { groupedMessages }
                     latestHistoryJump.value = page.latestJump
-                    if (changedWindow) _indexStates.value = selectionMemory.restore(groupedMessages.userMessages.map { it.id })
+                    if (changedWindow) {
+                        val restored = selectionMemory.restore(groupedMessages.userMessages.map { it.id })
+                        _indexStates.value = if (enabledPlatformsInChat.any { it.startsWith(BATCH_CHAT_PREFIX) }) {
+                            restored.mapIndexed { turn, selected ->
+                                batchReplyIndex(groupedMessages.assistantMessages.getOrNull(turn).orEmpty(), selected, _activePlatformUids.value)
+                            }
+                        } else {
+                            restored
+                        }
+                    }
                     if (!searchRevisionApplied && searchTarget.revisionKey.isNotBlank()) {
                         val turn = groupedMessages.assistantMessages.indexOfFirst { row -> row.any { it.id == targetMessageId } }
                         val slot = groupedMessages.assistantMessages.getOrNull(turn)?.indexOfFirst { it.id == targetMessageId } ?: -1

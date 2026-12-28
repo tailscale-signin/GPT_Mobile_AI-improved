@@ -123,7 +123,8 @@ internal fun BatchModeComposer(
     }
     val blocked = prerequisite ?: connectionBlock?.message
     val standard = remember(state.catalog) { batchModeModels(state.catalog, BatchExecution.PRIVATE) }
-    val discounted = remember(state.catalog) { batchModeModels(state.catalog, BatchExecution.DISCOUNTED) }
+    val discounted = remember(state.catalog, state.batchOffers) { batchModeModels(state.discountedCatalog, BatchExecution.DISCOUNTED) }
+    val checkingOffers = execution == BatchExecution.DISCOUNTED && discounted.isEmpty() && state.batchOffers == null
     val models = if (execution == BatchExecution.PRIVATE) standard else discounted
     val offers = remember(draft.modelId, standard, discounted) { matchingBatchOffers(draft.modelId, standard, discounted) }
     val selected = offers.forRoute(execution)
@@ -215,6 +216,9 @@ internal fun BatchModeComposer(
     LaunchedEffect(revision, blocked) {
         if (blocked == null && needsRefresh) vm.refreshCatalog()
     }
+    LaunchedEffect(revision, execution, state.catalogAt, busy, blocked, checkingOffers) {
+        if (checkingOffers && blocked == null && !needsRefresh && !busy) vm.discoverBatchOffers()
+    }
     if (picker && page == BatchWorkspaceTab.CREATE && blocked == null) {
         BatchModelPicker(models, selected?.id, { picker = false }) { model ->
             configure(model = model.id)
@@ -246,7 +250,7 @@ internal fun BatchModeComposer(
         } else if (state.batchUnconfirmed) {
             Column(Modifier.padding(20.dp)) {
                 Text("Check the last submission before editing your remaining prompts.")
-                TextButton(onClick = { page = BatchWorkspaceTab.RUNS }) { Text("Review in Runs") }
+                TextButton(onClick = { page = BatchWorkspaceTab.RUNS }) { Text("Review in Jobs") }
             }
         } else if (blocked != null) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -288,7 +292,17 @@ internal fun BatchModeComposer(
                         state.catalogError,
                         needsRefresh,
                         pick = { picker = true },
-                        refresh = vm::refreshCatalog
+                        refresh = {
+                            if (execution == BatchExecution.DISCOUNTED && state.batchOfferError && !needsRefresh) {
+                                vm.discoverBatchOffers(retry = true)
+                            } else {
+                                vm.refreshCatalog()
+                            }
+                        },
+                        checkingOffers = checkingOffers,
+                        batchOfferError = state.batchOfferError,
+                        published = execution == BatchExecution.DISCOUNTED && !state.batchOffers.isNullOrEmpty(),
+                        privateBatch = { vm.selectBatchExecution(BatchExecution.PRIVATE) }
                     )
                 }
                 if (!state.batchLoading) {
@@ -462,7 +476,11 @@ private fun BatchModelControl(
     catalogError: Boolean,
     needsRefresh: Boolean,
     pick: () -> Unit,
-    refresh: () -> Unit
+    refresh: () -> Unit,
+    checkingOffers: Boolean,
+    batchOfferError: Boolean,
+    published: Boolean,
+    privateBatch: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -488,8 +506,22 @@ private fun BatchModelControl(
             catalogError -> Text("Couldn’t load prices. Refresh to retry.")
             busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
             needsRefresh -> Text("Refresh model prices before submitting.")
-            empty -> Text("No priced text models for ${route.title}. Check your account or choose another route.")
+            checkingOffers -> Text("Checking OpenRouter batch prices…")
+            empty && route == BatchExecution.DISCOUNTED -> {
+                Text(
+                    if (batchOfferError) {
+                        "Couldn’t load batch prices. Tap refresh to retry."
+                    } else {
+                        "No published batch prices match the text models on this connection."
+                    }
+                )
+                TextButton(onClick = privateBatch, modifier = Modifier.testTag("batch_switch_private")) { Text("Use Private Batch") }
+            }
+            empty -> Text("No priced text models found. Refresh prices or check the connection.")
             unsupported -> Text("No offer for this model in ${route.title}. Choose a compatible model or switch back.", color = MaterialTheme.colorScheme.error)
+        }
+        if (published && !busy && !needsRefresh) {
+            Text("Published batch prices. OpenRouter checks account eligibility when you submit.", style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider()
     }
@@ -624,7 +656,7 @@ private fun BatchReviewSheet(
             } else if (!planner) {
                 Text("Prompt checks passed", color = batchAccent())
             }
-            if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Runs.")
+            if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Jobs.")
             Text(
                 if (execution == BatchExecution.PRIVATE) {
                     "Each request asks OpenRouter for zero data retention and denies provider data collection. Caching is off. To exclude Safety Retention endpoints, choose ZDR only in OpenRouter privacy settings. Results and retry history are encrypted on this device."

@@ -44,6 +44,21 @@ class BatchModeTest {
     }
 
     @Test
+    fun publishedOffersAreLimitedToExactAccountBasesAndKeepTheirOwnPrices() {
+        val base = model.copy(id = "studio/model", pricing = OpenRouterPricing("0.01", "0.02"))
+        val published = listOf(model, model.copy(id = "other/model:batch"), base)
+        val extra = supplementalBatchOffers(listOf(base), published)
+        assertEquals(listOf(model), extra)
+        assertEquals("0.025", batchModeModels(extra).single().inputPrice)
+        assertTrue(supplementalBatchOffers(emptyList(), published).isEmpty())
+        assertTrue(supplementalBatchOffers(listOf(base.copy(id = "studio/model:free")), published).isEmpty())
+        assertTrue(supplementalBatchOffers(listOf(base, model), published).isEmpty())
+        assertTrue(supplementalBatchOffers(listOf(base), listOf(base)).isEmpty())
+        assertTrue(supplementalBatchOffers(listOf(base), published + model.copy(pricing = base.pricing)).isEmpty())
+        assertTrue(supplementalBatchOffers(listOf(base), listOf(model.copy(architecture = null))).isEmpty())
+    }
+
+    @Test
     fun requestsKeepSourceLineIdsAndLiteralTextWithoutSharingHistory() {
         val prompt = "  \"quoted\" café 🐈  "
         val rows = batchModeRequests("$prompt\r\n \r\n$prompt\n", 2)

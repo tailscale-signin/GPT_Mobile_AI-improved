@@ -1,19 +1,15 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.progressSemantics
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
@@ -33,22 +29,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.retain.retain
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavBackStackEntry
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchMeta
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
@@ -63,6 +59,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.batchRetryModel
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.data.openrouter.groupBatchRuns
 import dev.chungjungsoo.gptmobile.data.openrouter.processed
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
@@ -92,6 +89,10 @@ internal fun BatchJobs(
     val owner = LocalLifecycleOwner.current
     val revision = state.revision ?: return
     val haptics = LocalHapticFeedback.current
+    val nav = LocalBatchController.current
+    val entry = remember(owner, nav) { owner as? NavBackStackEntry ?: nav?.currentBackStackEntry }
+    val bridge: BatchBridgeViewModel = hiltViewModel()
+    var chatIssue by remember(revision) { mutableStateOf<String?>(null) }
     var resolving by remember(revision, state.unconfirmedRequests) { mutableStateOf(false) }
     var reading by remember(revision) { mutableStateOf(false) }
     var unavailable by remember(revision) { mutableStateOf(false) }
@@ -102,7 +103,8 @@ internal fun BatchJobs(
     val paused by rememberUpdatedState(reading || results != null || pending != null)
     val parts by vm.batchParts.collectAsStateWithLifecycle()
     val runs = remember(state.batches, parts) { groupBatchRuns(state.batches, parts) }
-    val target = LocalBatchController.current?.currentBackStackEntry?.savedStateHandle?.get<String>("batch_target")
+    val target = entry?.savedStateHandle?.get<String>("batch_target")
+    val toolsTarget = entry?.savedStateHandle?.get<String>(BATCH_TOOLS_TARGET)
     val preferred = remember(target, runs, revision) {
         target?.let { hash ->
             runs.firstOrNull { run -> run.jobs.any { job -> batchNotificationKey(revision, job.id) == hash } }
@@ -111,10 +113,11 @@ internal fun BatchJobs(
     val visible = remember(runs, resultsTab, preferred) {
         runs.filter { !resultsTab || it.reviewable.isNotEmpty() }.sortedByDescending { it == preferred }
     }
-    val explore: (BatchRun, List<BatchMeta>) -> Unit = { run, jobs ->
+    fun explore(run: BatchRun, jobs: List<BatchMeta>, chat: Boolean = false) {
         if (!reading && jobs.isNotEmpty()) {
             reading = true
             unavailable = false
+            chatIssue = null
             scope.launch {
                 try {
                     val collector = BatchRunCollector()
@@ -135,9 +138,30 @@ internal fun BatchJobs(
                     val snapshot = vm.state.value
                     if (available > 0 && snapshot.revision == revision && snapshot.unlocked && snapshot.batches.containsAll(jobs)) {
                         val export = withContext(Dispatchers.Default) { collector.finish(missing) }
-                        if (vm.state.value.revision == revision && vm.state.value.unlocked) {
-                            results = BatchResults(export, run.first.model, run.name)
+                        val connection = snapshot.connection?.uid
+                        fun current(): Boolean {
+                            val live = vm.state.value
+                            return live.revision == revision && live.connection?.uid == connection && live.unlocked &&
+                                jobs.all { job -> job in live.batches && vm.batchParts.value[job.id] == run.parts[job.id] }
                         }
+                        if (!current()) return@launch
+                        if (chat && run.completedForChat && !missing && connection != null && nav != null) {
+                            if (PrivacyModeStore.active()) {
+                                chatIssue = "Leave the private conversation before saving a batch as a standard chat."
+                                return@launch
+                            }
+                            val key = run.chatKey(revision)
+                            val destination = bridge.openCompleted(key, connection, run, export) {
+                                current() && !PrivacyModeStore.active()
+                            }
+                            if (!current() || entry != nav.currentBackStackEntry) return@launch
+                            if (destination != null) {
+                                nav.openBatchConversation(destination, key)
+                                return@launch
+                            }
+                            chatIssue = "Some original prompts or replies couldn’t be imported. Review the available results in Batch tools."
+                        }
+                        results = BatchResults(export, run.first.model, run.name)
                     } else {
                         partialUnavailable = missing
                         unavailable = true
@@ -184,23 +208,27 @@ internal fun BatchJobs(
             }
         }
     }
-    // Opening Results can display a verified private run immediately. Remote downloads remain explicit.
-    var openedLocal by remember(revision, resultsTab) { mutableStateOf(false) }
-    LaunchedEffect(resultsTab, visible.firstOrNull()?.id, state.batchLoading) {
-        val local = visible.firstOrNull()
-        if (resultsTab && !openedLocal && results == null && !reading && !state.batchLoading && !state.batchUnconfirmed && local != null) {
-            openedLocal = true
-            if (local.first.privateBatch && local.active.isEmpty()) explore(local, local.reviewable)
+    // A regular Back restores Jobs without reopening the last completed run.
+    LaunchedEffect(toolsTarget, runs, state.batchLoading, state.batchUpdatedAt) {
+        if (toolsTarget == null || state.batchLoading || reading) return@LaunchedEffect
+        val selected = runs.firstOrNull { it.chatKey(revision) == toolsTarget }
+        if (selected == null && state.batchUpdatedAt == null) return@LaunchedEffect
+        entry?.savedStateHandle?.remove<String>(BATCH_TOOLS_TARGET)
+        if (selected != null && selected.reviewable.isNotEmpty()) {
+            explore(selected, selected.reviewable)
+        } else {
+            chatIssue = "This job is no longer available. Refresh Jobs to check again."
         }
     }
     if (!resultsTab || results == null) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             state.batchNotice?.let { notice -> item { Text(notice, color = batchAccent()) } }
+            chatIssue?.let { issue -> item { Text(issue, color = MaterialTheme.colorScheme.error) } }
             if (state.batchError || unavailable) {
                 item {
                     val message = when {
                         unavailable && partialUnavailable -> "No verified partial results are available. Check OpenRouter usage before retrying missing prompts."
-                        unavailable -> "Couldn’t verify the complete results. Try opening individual jobs or refresh Runs."
+                        unavailable -> "Couldn’t verify the complete results. Try opening individual jobs or refresh Jobs."
                         else -> "Couldn’t update jobs. Check your connection."
                     }
                     Text(message, color = MaterialTheme.colorScheme.error)
@@ -219,9 +247,10 @@ internal fun BatchJobs(
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (resultsTab) "Results" else "Runs", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (resultsTab) "Jobs with results" else "Recent jobs", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     TextButton(onClick = {
                         unavailable = false
+                        chatIssue = null
                         vm.refreshBatches()
                     }, enabled = !state.batchLoading && !reading, modifier = Modifier.testTag("batch_refresh")) {
                         Icon(Icons.Rounded.Refresh, null)
@@ -230,20 +259,24 @@ internal fun BatchJobs(
                 }
                 if (reading) Text("Verifying results…")
                 if (visible.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
-                    Text(if (resultsTab) "Results appear as jobs finish." else "No runs yet", Modifier.padding(top = 16.dp))
-                    Button(onClick = create) { Text("Create batch") }
+                    Text(if (resultsTab) "Results appear as jobs finish." else "No jobs yet", Modifier.padding(top = 16.dp))
                 }
             }
             items(visible, key = { it.id }) { run ->
                 BatchRunCard(
                     run,
-                    resultsTab,
                     !reading && !state.batchLoading,
-                    run == preferred || run == visible.first(),
                     vm,
+                    openChat = { explore(run, run.reviewable, chat = true) },
                     open = { explore(run, it) },
                     manage = { pending = it }
                 )
+            }
+            item {
+                Button(onClick = create, enabled = !reading, modifier = Modifier.fillMaxWidth().testTag("batch_new")) {
+                    Icon(Icons.Rounded.Add, null)
+                    Text("New batch")
+                }
             }
         }
     }
@@ -257,8 +290,8 @@ internal fun BatchJobs(
                     when {
                         !job.finished && !job.privateBatch -> "OpenRouter cancellation depends on your account and provider. Completed work may still be billed."
                         !job.finished -> "Completed work may still be billed. Remaining prompts will be cancelled."
-                        job.privateBatch -> "This removes the encrypted results and retry history from this device."
-                        else -> "This removes the job, any remaining remote results and local retry history."
+                        job.privateBatch -> "This removes the encrypted job and retry history from this device. Saved chats are kept."
+                        else -> "This removes the job, any remaining remote results and local retry history. Saved chats are kept."
                     }
                 )
             },
@@ -328,72 +361,17 @@ internal fun BatchJobs(
 @Composable
 private fun BatchRunCard(
     run: BatchRun,
-    resultsTab: Boolean,
     enabled: Boolean,
-    expandedInitially: Boolean,
     vm: OpenRouterSettingsViewModel,
+    openChat: () -> Unit,
     open: (List<BatchMeta>) -> Unit,
     manage: (BatchMeta) -> Unit
 ) {
-    var expanded by remember(run.id, resultsTab, expandedInitially) { mutableStateOf(expandedInitially) }
+    var expanded by rememberSaveable(run.id) { mutableStateOf(false) }
     val paused = run.active.any { it.status == "paused" }
-    val waiting = run.active.any { it.status == "waiting" }
     val pausing = run.active.any { it.status == "pausing" }
-    val state = when {
-        pausing -> "Pausing"
-        paused -> "Paused"
-        waiting -> "Waiting for rate limit"
-        run.active.any { it.status == "validating" } -> "Validating"
-        run.active.any { it.status == "finalizing" } -> "Finalizing"
-        run.active.isNotEmpty() -> "Running"
-        run.missing > 0 || run.failed + run.uncertain + run.unsent > 0 || run.jobs.any { it.status != "completed" } -> "Needs review"
-        else -> "Finished"
-    }
-    val type = if (run.first.privateBatch) "Private Batch" else "Discounted Batch"
     BatchPanel {
-        BatchRunHeader(run.name, "$type · $state")
-        if (run.total > 0) {
-            Text(
-                if (resultsTab) "${run.completed} completed" else "${run.processed} of ${run.total} processed",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            val fraction by animateFloatAsState((run.processed.toFloat() / run.total).coerceIn(0f, 1f), tween(300), label = "Run progress")
-            val accent = batchAccent()
-            val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
-            Canvas(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp).height(12.dp)
-                    .progressSemantics(fraction).testTag("batch_run_progress")
-            ) {
-                val n = minOf(run.total, 32)
-                val gap = minOf(3.dp.toPx(), size.width / n / 3)
-                val width = (size.width + gap) / n - gap
-                repeat(n) { i ->
-                    val start = Offset(i * (width + gap), 0f)
-                    val radius = CornerRadius(2.dp.toPx())
-                    drawRoundRect(track, start, Size(width, size.height), radius)
-                    val filled = (fraction * n - i).coerceIn(0f, 1f)
-                    if (filled > 0f) drawRoundRect(accent, start, Size(width * filled, size.height), radius)
-                }
-            }
-        } else {
-            Text("Waiting for request counts")
-        }
-        Text(
-            listOfNotNull(
-                "${run.completed} complete",
-                "${run.failed} failed".takeIf { run.failed > 0 },
-                "${run.unsent} not sent".takeIf { run.unsent > 0 },
-                "${run.uncertain} check usage".takeIf { run.uncertain > 0 },
-                "${run.missing} jobs unavailable".takeIf { run.missing > 0 }
-            ).joinToString(" · "),
-            color = if (state == "Needs review") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-        )
-        run.first.model?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        if (run.estimate != null || run.charged != null) {
-            val estimate = run.estimate?.let { "Est. USD $it · " }.orEmpty()
-            Text(estimate + (run.charged?.let { "Reported USD $it" } ?: "Awaiting usage"), style = MaterialTheme.typography.bodySmall)
-        }
+        BatchJobSummary(run, enabled, openChat, tools = { open(run.reviewable) })
         if (run.first.privateBatch && run.active.isNotEmpty()) {
             OutlinedButton(
                 onClick = { vm.controlPrivateBatch(run.active.mapTo(mutableSetOf()) { it.id }, paused) },
@@ -411,28 +389,32 @@ private fun BatchRunCard(
                 )
             }
         }
-        if (run.reviewable.isNotEmpty()) {
-            Button(
-                onClick = { open(run.reviewable) },
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().testTag("batch_open_run")
-            ) {
-                Text(if (run.active.isEmpty() && run.missing == 0) "View results" else "Review available results")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.weight(1f)) {
+                Text(if (expanded) "Hide details" else if (run.expectedJobs == 1) "Details" else "Details · ${run.jobs.size}/${run.expectedJobs} jobs")
+            }
+            if (run.completedForChat) {
+                TextButton(onClick = { open(run.reviewable) }, enabled = enabled, modifier = Modifier.testTag("batch_tools")) { Text("Batch tools") }
+            }
+            val single = run.jobs.singleOrNull()
+            if (single != null && (single.finished || single.canRequestCancellation)) {
+                TextButton(onClick = { manage(single) }, enabled = enabled) { Text(if (single.finished) "Delete" else "Cancel job") }
             }
         }
-        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            Text((if (expanded) "Hide jobs" else "Show jobs") + " · ${run.jobs.size} of ${run.expectedJobs}")
-        }
         if (expanded) {
+            if (run.estimate != null || run.charged != null) {
+                val estimate = run.estimate?.let { "Est. USD $it · " }.orEmpty()
+                Text(estimate + (run.charged?.let { "Reported USD $it" } ?: "Awaiting usage"), style = MaterialTheme.typography.bodySmall)
+            }
             for (job in run.jobs) {
-                BatchJobLine(job, run.parts[job.id], vm, enabled, { open(listOf(job)) }, { manage(job) })
+                BatchJobLine(job, run.parts[job.id], vm, enabled, run.jobs.size > 1, { open(listOf(job)) }, { manage(job) })
             }
         }
     }
 }
 
 @Composable
-private fun BatchJobLine(job: BatchMeta, part: BatchPart?, vm: OpenRouterSettingsViewModel, enabled: Boolean, open: () -> Unit, manage: () -> Unit) {
+private fun BatchJobLine(job: BatchMeta, part: BatchPart?, vm: OpenRouterSettingsViewModel, enabled: Boolean, individual: Boolean, open: () -> Unit, manage: () -> Unit) {
     val range = part?.rows?.values?.map { it.removePrefix("row-") }.orEmpty()
     val title = when (range.size) {
         0 -> job.id
@@ -479,9 +461,10 @@ private fun BatchJobLine(job: BatchMeta, part: BatchPart?, vm: OpenRouterSetting
     }
     job.retryAtMillis?.let { Text("Next attempt after " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) }
     deleted?.let { Text(if (it) "Remote copy unavailable" else "Remote deletion pending", style = MaterialTheme.typography.bodySmall) }
+    if (!individual) return
     Row {
         if (job.hasResults || job.mayHavePartialResults) {
-            TextButton(onClick = open, enabled = enabled) { Text(if (job.hasResults) "Open job" else "Check partial results") }
+            TextButton(onClick = open, enabled = enabled) { Text(if (job.hasResults) "Job tools" else "Check partial results") }
         }
         if (job.finished || job.canRequestCancellation) {
             TextButton(onClick = manage, enabled = enabled) { Text(if (job.finished) "Delete" else "Cancel job") }

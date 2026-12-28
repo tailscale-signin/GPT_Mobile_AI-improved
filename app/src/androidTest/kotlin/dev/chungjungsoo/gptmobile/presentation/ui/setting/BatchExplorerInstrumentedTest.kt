@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,23 +21,37 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
 import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
 import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchHistory
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchMeta
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchRun
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunExport
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeRequests
 import dev.chungjungsoo.gptmobile.data.openrouter.forBatch
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
+import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.theme.rememberThemeColorScheme
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.OpponentChatBubble
+import dev.chungjungsoo.gptmobile.presentation.ui.chat.UserChatBubble
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
 import java.io.File
 import org.json.JSONObject
@@ -223,6 +238,78 @@ class BatchExplorerInstrumentedTest {
             compose.onNodeWithTag("batch_create").performClick().assertIsSelected()
         }
         compose.runOnIdle { assertEquals(0, edits) }
+    }
+
+    @Test
+    fun completedJobOpensStandardTurnsAndReturnsToJobsInEveryPalette() {
+        val themes = NexusPalettes.profiles
+        assertTrue(themes.size >= 19)
+        val theme = mutableStateOf(themes.first())
+        val job = BatchMeta("job", "completed", model = "studio/text", totalRequests = 1, completedRequests = 1)
+        val run = BatchRun("run", listOf(job), emptyMap())
+        val pending = BatchRun("pending", listOf(job.copy(status = "in_progress", totalRequests = 3, completedRequests = 2, privateBatch = true)), emptyMap())
+        val export = BatchRunExport(
+            """{"results":[{"custom_id":"row-1","response":{"output_text":"Inspect the edges with a checker texture."}}]}""",
+            BatchHistory(mapOf("row-1" to "Check the UV seams")),
+            emptyMap(),
+            false
+        )
+        val turn = checkNotNull(export.chatTurns(1)).single()
+        lateinit var nav: NavHostController
+        compose.setContent {
+            val p = theme.value
+            val colors = rememberThemeColorScheme(DynamicTheme.OFF, p.mode == ThemeMode.DARK, p.palette.primary, p.palette)
+            nav = rememberNavController()
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalBatchController provides nav) {
+                    NavHost(nav, startDestination = Route.BATCH_MODE) {
+                        composable(Route.BATCH_MODE) {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                BatchPanel { BatchJobSummary(pending, true, { error("Still running") }, {}) }
+                                BatchPanel {
+                                    BatchJobSummary(
+                                        run,
+                                        true,
+                                        openChat = { nav.openBatchConversation(BatchChatDestination(7, 12), "run-key") },
+                                        tools = { error("Completed should open the conversation") }
+                                    )
+                                }
+                            }
+                        }
+                        composable(
+                            Route.CHAT_ROOM,
+                            arguments = listOf(
+                                navArgument("chatRoomId") { type = NavType.IntType },
+                                navArgument("targetMessageId") { type = NavType.IntType }
+                            )
+                        ) { entry ->
+                            check(entry.arguments?.getInt("chatRoomId") == 7)
+                            check(entry.arguments?.getInt("targetMessageId") == 12)
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                BatchChatToolsMenuItem {}
+                                UserChatBubble(text = turn.prompt)
+                                OpponentChatBubble(canRetry = false, isLoading = false, text = turn.answer)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        themes.forEach { profile ->
+            compose.runOnIdle { theme.value = profile }
+            compose.onNodeWithTag("batch_run_progress").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("batch_open_run").performScrollTo().assertTextContains("Completed").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(turn.answer, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("batch_explorer").assertDoesNotExist()
+            compose.onNodeWithTag("chat_batch_tools").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("user_prompt_face", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(turn.prompt).assertIsDisplayed()
+            compose.onNodeWithTag("assistant_response_icon", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(turn.answer, substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("assistant_response_progress", useUnmergedTree = true).assertDoesNotExist()
+            compose.runOnIdle { assertTrue(nav.navigateUp()) }
+            compose.onNodeWithTag("batch_open_run").performScrollTo().assertIsDisplayed()
+        }
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,8 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,25 +53,39 @@ import kotlinx.coroutines.launch
 
 internal enum class BatchWorkspaceTab(val title: String, val tag: String) {
     CREATE("Create", "batch_create"),
-    RUNS("Runs", "batch_jobs"),
+    RUNS("Jobs", "batch_jobs"),
     RESULTS("Results", "batch_results")
 }
 
 @Composable
 internal fun BatchWorkspaceTabs(current: BatchWorkspaceTab, active: Int, open: (BatchWorkspaceTab) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        BatchWorkspaceTab.entries.forEach { item ->
-            val selected = item == current
-            val label = if (item == BatchWorkspaceTab.RUNS && active > 0) "Runs · $active" else item.title
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(BatchWorkspaceTab.CREATE, BatchWorkspaceTab.RUNS).forEach { item ->
+            val selected = item == current || item == BatchWorkspaceTab.RUNS && current == BatchWorkspaceTab.RESULTS
+            val label = if (item == BatchWorkspaceTab.RUNS && active > 0) "Jobs · $active" else item.title
             Tab(selected = selected, onClick = { open(item) }, modifier = Modifier.weight(1f).testTag(item.tag)) {
                 Text(
                     label,
                     Modifier.padding(vertical = 14.dp),
-                    color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+                    color = if (selected) scheme.primary else scheme.onSurfaceVariant,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                 )
                 HorizontalDivider(thickness = if (selected) 3.dp else 1.dp, color = if (selected) batchAccent() else scheme.outlineVariant)
+            }
+        }
+        if (current != BatchWorkspaceTab.CREATE) {
+            val filtered = current == BatchWorkspaceTab.RESULTS
+            Tab(
+                selected = filtered,
+                onClick = { open(if (filtered) BatchWorkspaceTab.RUNS else BatchWorkspaceTab.RESULTS) },
+                modifier = Modifier.size(48.dp).testTag("batch_results")
+            ) {
+                Icon(
+                    Icons.Rounded.FilterList,
+                    if (filtered) "Show all jobs" else "Only jobs with results",
+                    tint = if (filtered) scheme.primary else scheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -115,7 +128,7 @@ internal fun BatchPromptLine(index: Int, row: String, issue: String?, enabled: B
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = if (scheme.surface.luminance() < 0.35f) Color.White else scheme.onSurface
+                color = scheme.onSurface
             )
             if (issue != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

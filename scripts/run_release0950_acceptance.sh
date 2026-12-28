@@ -795,6 +795,7 @@ for test in (
     'expiredPricesRefreshWithoutReviewingOrSending',
     'failedDraftReadBlocksEditingUntilRetryAndChecksEachAccount',
     'everyNexusPaletteKeepsRunControlsReadableAndAllSixLevelsSelectable',
+    'completedJobOpensStandardTurnsAndReturnsToJobsInEveryPalette',
     'matchingOffersUseOneEstimateAndNeverSubstituteAnotherModel',
     'planningReviewsOneSeparateRequestWithoutEditingTheOriginalRows',
 ):

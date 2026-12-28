@@ -140,6 +140,7 @@ class PrivateBatchTest {
         assertEquals("row-1", result.getJSONObject(0).getString("custom_id"))
         assertEquals("row-3", result.getJSONObject(1).getString("custom_id"))
         assertTrue(result.getJSONObject(1).has("error"))
+        assertFalse(result.getJSONObject(1).has("check_usage"))
         assertEquals(completed, restored.execute(job.id) { error("Replayed completed job") })
         val remote = BatchMeta(job.id, "validating")
         assertTrue(mergeBatchJobs(restored.jobs(revision), listOf(remote)).single().privateBatch)
@@ -172,6 +173,27 @@ class PrivateBatchTest {
         val rows = JSONObject(restored.export(revision, job.id)!!).getJSONArray("results")
         assertTrue(rows.getJSONObject(1).getString("error").contains("Check usage"))
         assertTrue(rows.getJSONObject(2).getString("error").contains("Not sent"))
+        assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
+        assertFalse(rows.getJSONObject(2).has("check_usage"))
+    }
+
+    @Test fun interruptedResponsesRequireIndividualReviewButRejectedOrUnsentRowsCanRetryTogether() = runBlocking {
+        for (status in listOf(403, 408, 429, 502, 503)) {
+            val store = PrivateBatchStore(vault)
+            val job = store.create(review, "one\ntwo")
+            var sent = 0
+            val send: suspend (String) -> String = {
+                sent++
+                throw BatchHttpException(status)
+            }
+            store.execute(job.id) { send }
+            assertEquals(1, sent)
+            val restarted = PrivateBatchStore(vault)
+            val results = JSONObject(restarted.export(revision, job.id)!!).getJSONArray("results")
+            assertEquals(status == 408 || status >= 500, results.getJSONObject(0).optBoolean("check_usage"))
+            assertFalse(results.getJSONObject(1).has("check_usage"))
+            assertTrue(results.getJSONObject(1).getString("error").contains("Not sent"))
+        }
     }
 
     @Test fun explicitCancellationWinsOverLateNetworkCompletion() = runBlocking {

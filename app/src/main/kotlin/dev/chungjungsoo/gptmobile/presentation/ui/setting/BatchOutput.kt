@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-internal data class BatchOutput(val id: String, val text: String, val failed: Boolean) {
+internal data class BatchOutput(val id: String, val text: String, val failed: Boolean, val checkUsage: Boolean = false) {
     val status get() = if (failed) "Failed" else "Complete"
 }
 
@@ -49,17 +49,18 @@ internal fun batchOutputs(raw: String): List<BatchOutput> {
         val content = (choice?.get("message") as? JsonObject)?.get("content")?.takeUnless { it == JsonNull }
             ?: choice?.get("text") ?: body?.get("output_text") ?: body?.get("content")
         val text = (failure as? JsonObject)?.get("message") ?: failure ?: content ?: requireNotNull(response)
-        BatchOutput(id, text.readable(), error != null || batchResponseFailed(response))
+        val failed = error != null || batchResponseFailed(response)
+        BatchOutput(id, text.readable(), failed, failed && row["check_usage"] == JsonPrimitive(true))
     }.sortedBy { it.id.removePrefix("row-").toIntOrNull() ?: Int.MAX_VALUE }
 }
 
+internal fun BatchOutput.retryPrompt(prompts: Map<String, String>): String? =
+    prompts[id]?.takeIf { failed && it.isNotBlank() && '\n' !in it && '\r' !in it }
+
 internal fun failedBatchDraft(outputs: List<BatchOutput>, prompts: Map<String, String>): String? {
-    val failures = outputs.filter { it.failed }
+    val failures = outputs.filter { it.failed && !it.checkUsage }
     if (failures.isEmpty()) return null
-    val lines = failures.map {
-        prompts[it.id]?.takeIf { line -> line.isNotBlank() && '\n' !in line && '\r' !in line } ?: return null
-    }
-    return lines.joinToString("\n")
+    return failures.map { it.retryPrompt(prompts) ?: return null }.joinToString("\n")
 }
 
 internal enum class BatchOutputFormat(val extension: String, val mime: String) {

@@ -570,6 +570,13 @@ class OpenRouterSettingsViewModel @Inject constructor(
         return _batchText.compareAndSet(expected, value)
     }
 
+    // A retry or a result used as a prompt starts a new submission. Never inherit a price override.
+    internal fun stageBatchResults(text: String, expected: String, revision: String): Boolean {
+        if (!_state.value.unlocked || !editBatchText(text, expected, revision)) return false
+        selectBatchExecution(BatchExecution.PRIVATE)
+        return true
+    }
+
     internal fun resolveBatchSubmission(revision: String, alreadySubmitted: Boolean) {
         val current = _state.value
         if (current.revision != revision || current.batchLoading || !current.unlocked || !current.batchUnconfirmed) return
@@ -594,7 +601,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         val connection = before.connection ?: return
         if (before.batchLoading || before.revision != review.revision || before.batchExecution != review.execution) return
         if (!before.canSubmitBatch || _draftKey.value.isNotBlank()) {
-            _state.update { it.copy(batchNotice = "Refresh your model prices and review the batch again.") }
+            _state.update { it.finishBatchSubmission("Refresh your model prices and review the batch again.") }
             return
         }
         val key = activeKey
@@ -603,15 +610,15 @@ class OpenRouterSettingsViewModel @Inject constructor(
         _state.update { it.copy(batchLoading = true, batchNotice = null, batchError = false) }
         viewModelScope.launch {
             var dispatched = 0
+            var localIssue = false
             fun current() = _state.value.revision == review.revision && _state.value.connection?.uid == connection.uid
             try {
                 val discounted = review.execution == BatchExecution.DISCOUNTED
                 if (discounted && followUp?.canTrackDiscounted(review.revision, review.jobs) != true) {
-                    if (current()) _state.update { it.copy(batchLoading = false, batchNotice = "No room for these results. Delete old discounted jobs or use Private Batch.") }
+                    if (current()) _state.update { it.finishBatchSubmission("No room for these results. Delete old discounted jobs or use Private Batch.") }
                     return@launch
                 }
                 var completed = 0
-                var localIssue = false
                 dispatchBatchPlan(review, text, before.settings.batchSize, send = { part ->
                     dispatched = 0
                     val saved = repository.loadSettings(connection.uid)
@@ -676,11 +683,9 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 })
                 if (current()) {
                     _state.update {
-                        it.copy(
-                            batchLoading = false,
-                            batchExecution = BatchExecution.PRIVATE,
-                            batchNotice = "$completed of ${review.jobs} jobs " + (if (discounted) "submitted." else "queued on this device.") +
-                                if (localIssue) " Check Jobs. Local history or automatic deletion may be unavailable." else ""
+                        it.finishBatchSubmission(
+                            "$completed of ${review.jobs} jobs " + if (discounted) "submitted." else "queued on this device.",
+                            localIssue = localIssue
                         )
                     }
                 }
@@ -689,7 +694,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
             } catch (error: Exception) {
                 if (current()) {
                     val failure = batchSubmissionFailure(error, dispatched)
-                    _state.update { it.copy(batchLoading = false, batchNotice = failure.notice, unconfirmedRequests = failure.unconfirmedRequests) }
+                    _state.update { it.finishBatchSubmission(failure.notice, failure.unconfirmedRequests, localIssue) }
                 }
             }
         }
@@ -955,6 +960,13 @@ data class OpenRouterWorkspaceState(
     val unlocked: Boolean get() = access.unlocked(revision)
     internal fun hasConnectionDraft(key: String): Boolean =
         dirty || key.isNotBlank() || (connection != null && endpointDraft != connection.apiUrl)
+
+    internal fun finishBatchSubmission(notice: String, unconfirmed: Int = unconfirmedRequests, localIssue: Boolean = false) = copy(
+        batchLoading = false,
+        batchExecution = BatchExecution.PRIVATE,
+        batchNotice = notice + if (localIssue) " Check Jobs. Local history or automatic deletion may be unavailable." else "",
+        unconfirmedRequests = unconfirmed
+    )
 
     internal val canSubmitBatch: Boolean
         get() = unlocked &&

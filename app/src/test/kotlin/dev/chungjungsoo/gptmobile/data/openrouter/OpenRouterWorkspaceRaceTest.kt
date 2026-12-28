@@ -123,6 +123,44 @@ class OpenRouterWorkspaceRaceTest {
         }
     }
 
+    @Test fun stagingJobResultsResetsOnlyTheAcceptedDraftToPrivate() = runBlocking {
+        fixture { client ->
+            val vm = client.vm
+            vm.editKey("active")
+            vm.validate()
+            await { vm.state.value.unlocked }
+            val saved = vm.state.value.settings
+            val revision = requireNotNull(vm.state.value.revision)
+            vm.selectBatchExecution(BatchExecution.DISCOUNTED)
+            assertTrue(vm.editBatchText("newer draft"))
+            assertFalse(vm.stageBatchResults("old", "", revision))
+            assertFalse(vm.stageBatchResults("old", "newer draft", "other"))
+            assertEquals("newer draft", vm.batchText.value)
+            assertEquals(BatchExecution.DISCOUNTED, vm.state.value.batchExecution)
+            assertTrue(vm.stageBatchResults("retry", "newer draft", revision))
+            assertEquals("retry", vm.batchText.value)
+            assertEquals(BatchExecution.PRIVATE, vm.state.value.batchExecution)
+            assertEquals(saved, vm.state.value.settings)
+            assertEquals(saved, vm.state.value.draft)
+        }
+    }
+
+    @Test fun partialFailureClearsTheOverrideWhilePreservingChargeAndCleanupWarnings() {
+        val sending = dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState(
+            batchLoading = true,
+            batchExecution = BatchExecution.DISCOUNTED
+        )
+        val failed = sending.finishBatchSubmission("Check the last job.", unconfirmed = 2, localIssue = true)
+        assertFalse(failed.batchLoading)
+        assertEquals(BatchExecution.PRIVATE, failed.batchExecution)
+        assertEquals(2, failed.unconfirmedRequests)
+        assertTrue(failed.batchUnconfirmed)
+        assertTrue(failed.batchNotice.orEmpty().contains("Check the last job."))
+        assertTrue(failed.batchNotice.orEmpty().contains("automatic deletion"))
+        assertEquals(2, failed.finishBatchSubmission("Refresh prices.").unconfirmedRequests)
+        assertEquals("Done.", sending.finishBatchSubmission("Done.").batchNotice)
+    }
+
     @Test fun accountRefreshDoesNotCommitOrDiscardAReplacementDraft() = runBlocking {
         fixture { client ->
             client.vm.editKey("active")

@@ -105,6 +105,41 @@ class DiscountedBatchArchiveTest {
     }
 
     @Test
+    fun restartHandlesLostDeleteAcknowledgementOnlyAfterVerifiedDownload() = runBlocking {
+        for (absent in listOf(404, 410)) {
+            val storage = MemoryVault()
+            val original = DiscountedBatchArchive(storage)
+            original.track("owner", "batch-1", "studio/model:batch", setOf("row-1", "row-3"))
+            for (status in listOf(404, 410)) {
+                val result = runCatching {
+                    original.finish("owner", "batch-1", { throw BatchHttpException(status) }) { error("Deleted without results") }
+                }
+                assertEquals(status, (result.exceptionOrNull() as BatchHttpException).status)
+                assertNull(original.savedExport("owner", "batch-1"))
+            }
+            val lost = runCatching {
+                original.finish("owner", "batch-1", { response }) { throw java.io.IOException("Lost acknowledgement") }
+            }
+            assertTrue(lost.exceptionOrNull() is java.io.IOException)
+            val restarted = DiscountedBatchArchive(storage)
+            for (status in listOf(403, 429, 503)) {
+                val failed = runCatching {
+                    restarted.finish("owner", "batch-1", { error("Repeated download") }) { throw BatchHttpException(status) }
+                }
+                assertEquals(status, (failed.exceptionOrNull() as BatchHttpException).status)
+                assertFalse(restarted.remoteDeleted("owner", "batch-1"))
+                assertEquals(1, restarted.pending("owner").size)
+            }
+            val done = restarted.finish("owner", "batch-1", { error("Repeated download") }) { throw BatchHttpException(absent) }
+            assertEquals("completed", done?.status)
+            assertTrue(restarted.remoteDeleted("owner", "batch-1"))
+            assertTrue(restarted.pending("owner").isEmpty())
+            assertEquals(response.exportJson(response.meta), restarted.savedExport("owner", "batch-1"))
+            restarted.finish("owner", "batch-1", { error("Repeated download") }) { error("Repeated delete") }
+        }
+    }
+
+    @Test
     fun multiPageReadBackAndRestartResumeOnlyThePendingDelete() = runBlocking {
         track()
         val rows = response.results!!

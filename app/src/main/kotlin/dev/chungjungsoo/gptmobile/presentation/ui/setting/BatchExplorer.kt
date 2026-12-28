@@ -130,6 +130,8 @@ private fun BatchResultsList(
     var export by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     val failed = data.rows.count { it.failed }
+    val uncertain = data.rows.count { it.checkUsage }
+    val retryable = failed - uncertain
     val matches = remember(data, filter, compare, query, prompts) {
         data.rows.filter { row ->
             when (filter) {
@@ -156,15 +158,19 @@ private fun BatchResultsList(
             }
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             if (data.insights.isNotBlank()) Text(data.insights, style = MaterialTheme.typography.bodyMedium)
-            if (failed > 0) {
+            if (uncertain > 0) {
+                val message = if (uncertain == 1) "1 request may already have been billed." else "$uncertain requests may already have been billed."
+                Text("$message Check OpenRouter usage before retrying these rows individually. Bulk retry skips them.")
+            }
+            if (retryable > 0) {
                 val failedDraft = data.retry
                 if (failedDraft == null) {
                     Text("Some original prompts are unavailable. Review individual failures that have a matching draft.")
                 } else {
                     OutlinedButton(
-                        onClick = { draft = BatchDraftReview(failedDraft, if (failed == 1) "Review failed request" else "Review $failed failed requests") },
+                        onClick = { draft = BatchDraftReview(failedDraft, if (retryable == 1) "Review failed request" else "Review $retryable failed requests") },
                         modifier = Modifier.testTag("batch_retry_failed")
-                    ) { Text(if (failed == 1) "Review 1 failure" else "Review $failed failures") }
+                    ) { Text(if (retryable == 1) "Review 1 failure" else "Review $retryable failures") }
                 }
             }
             if (filter != "Compare") {
@@ -242,11 +248,12 @@ private fun BatchResultsList(
                             }
                         }) { Text("Copy") }
                         if (row.failed) {
-                            val single = failedBatchDraft(listOf(row), prompts)
+                            val single = row.retryPrompt(prompts)
                             if (single != null) {
                                 TextButton(onClick = {
-                                    draft = BatchDraftReview(single, "Retry ${row.id}?")
-                                }) { Text("Retry this row") }
+                                    val title = if (row.checkUsage) "Check usage before retrying ${row.id}" else "Retry ${row.id}?"
+                                    draft = BatchDraftReview(single, title)
+                                }) { Text(if (row.checkUsage) "Review this row" else "Retry this row") }
                             }
                         } else if (row.text.isNotBlank()) {
                             TextButton(onClick = {
@@ -266,6 +273,7 @@ private fun BatchResultsList(
             text = {
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.batch_review_replace))
+                    Text("This draft opens in Private Batch at standard rates.")
                     val count = if (pending.count > MAX_BATCH_DRAFT_ROWS) "Over 1,000" else pending.count.toString()
                     Text("$count prompts · ${pending.content.length} characters", color = MaterialTheme.colorScheme.primary)
                     if (!pending.useAsPrompts) Text(retryModel ?: "Choose a batch model before submitting again.")

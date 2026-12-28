@@ -192,9 +192,11 @@ internal fun BatchModeComposer(
                 features?.openRouterBatchProcessing == true,
                 features?.ultraIntelligenceEnabled == true,
                 stage = { text, model, effort, retry ->
-                    if (replace(text)) {
-                        if (retry) selectedId = model?.id
+                    if (vm.stageBatchResults(text, prompts, revision)) {
+                        selectedId = if (retry) model?.id else null
                         level = effort
+                        overflow = false
+                        jobs = false
                     }
                 },
                 create = { jobs = false }

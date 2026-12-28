@@ -18,7 +18,7 @@ private const val MAX_JOB_BYTES = 8 * 1024 * 1024
 private const val UNCERTAIN = "Response interrupted. Check usage before retrying this prompt."
 
 @Serializable
-internal data class PrivateRow(val pieces: Int = 0, val error: String? = null)
+internal data class PrivateRow(val pieces: Int = 0, val error: String? = null, val retryable: Boolean = false)
 
 @Serializable
 internal data class PrivateJob(
@@ -158,7 +158,9 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
     suspend fun stop(revision: String, id: String, reason: String): PrivateJob? = lock.withLock {
         val job = read(id)?.takeIf { it.revision == revision } ?: return@withLock null
         if (job.done) return@withLock job
-        val unsent = List(job.count - job.rows.size) { PrivateRow(error = if (it == 0 && job.inFlight) UNCERTAIN else reason) }
+        val unsent = List(job.count - job.rows.size) {
+            if (it == 0 && job.inFlight) PrivateRow(error = UNCERTAIN) else PrivateRow(error = reason, retryable = true)
+        }
         save(job.copy(rows = job.rows + unsent, cancelled = true, inFlight = false))
     }
 
@@ -184,6 +186,7 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
             }
             var error: String? = null
             var halt = false
+            var retryable = false
             val response = try {
                 val raw = send(batchPromptText(prompts[row]))
                 val body = Json.parseToJsonElement(raw) as? JsonObject
@@ -196,7 +199,8 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: BatchHttpException) {
-                halt = failure.status in setOf(401, 402, 403, 404, 429)
+                retryable = failure.status in 400..499 && failure.status != 408
+                halt = !retryable || failure.status in setOf(401, 402, 403, 404, 429)
                 error = "OpenRouter returned HTTP ${failure.status}."
                 null
             } catch (_: Exception) {
@@ -204,18 +208,18 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
                 halt = true
                 null
             }
-            job = finishRow(job, response, error) ?: return null
+            job = finishRow(job, response, error, retryable) ?: return null
             if (halt || job.bytes >= MAX_JOB_BYTES) return stop(job.revision, id, "Not sent. Review the previous row before retrying.")
         }
         return job
     }
 
-    private suspend fun finishRow(job: PrivateJob, response: String?, error: String?): PrivateJob? = lock.withLock {
+    private suspend fun finishRow(job: PrivateJob, response: String?, error: String?, retryable: Boolean = false): PrivateJob? = lock.withLock {
         if (read(job.id) != job) return@withLock null
         val bytes = response?.encodeToByteArray()
         val total = job.bytes + (bytes?.size ?: 0)
         val result = when {
-            bytes == null -> PrivateRow(error = requireNotNull(error))
+            bytes == null -> PrivateRow(error = requireNotNull(error), retryable = retryable)
             total > MAX_JOB_BYTES -> PrivateRow(error = "Result exceeded device storage limit. Check usage before retrying.")
             else -> PrivateRow(pieces = writePieces("${job.id}_${job.rows.size}", bytes))
         }
@@ -230,7 +234,8 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
             if (row.error == null) {
                 BatchResultEntry(ids[index], response = readPieces("${id}_$index", row.pieces))
             } else {
-                BatchResultEntry(ids[index], error = JsonPrimitive(row.error).toString())
+                // Older records lack dispatch evidence. They remain available for individual review.
+                BatchResultEntry(ids[index], error = JsonPrimitive(row.error).toString(), checkUsage = !row.retryable)
             }
         }
         BatchStatusResponse(job.meta(), results).exportJson(job.meta())

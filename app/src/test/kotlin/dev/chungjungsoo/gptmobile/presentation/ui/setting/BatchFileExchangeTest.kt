@@ -40,6 +40,25 @@ class BatchFileExchangeTest {
     }
 
     @Test
+    fun uncertainChargesStayVisibleButOnlySafeFailuresEnterTheBulkDraft() {
+        val output = batchOutputs(
+            """{"results":[
+                {"custom_id":"row-1","response":{"output_text":"Complete"}},
+                {"custom_id":"row-2","error":"Interrupted","check_usage":true},
+                {"custom_id":"row-3","error":"Not sent"}
+            ]}"""
+        )
+        val prompts = mapOf("row-1" to "one", "row-2" to "two", "row-3" to "three")
+        assertEquals(listOf(false, true, true), output.map { it.failed })
+        assertEquals("three", failedBatchDraft(output, prompts))
+        assertEquals("three", failedBatchDraft(output, prompts - "row-2"))
+        assertNull(failedBatchDraft(output.take(2), prompts))
+        assertNull(failedBatchDraft(output, prompts - "row-3"))
+        assertEquals("two", output[1].retryPrompt(prompts))
+        assertNull(output[0].retryPrompt(prompts))
+    }
+
+    @Test
     fun plainStringsAndWrappedHttpErrorsStayDistinct() {
         val rows = batchOutputs(
             """{"results":[{"custom_id":"row-1","response":"null"},{"custom_id":"row-2","response":{"status_code":429,"body":{"error":{"message":"Rate limited"}}}}]}"""

@@ -376,6 +376,7 @@ data class BatchStatusResponse(
                                 put("custom_id", JsonPrimitive(row.customId))
                                 row.response?.let { put("response", Json.parseToJsonElement(it)) }
                                 row.error?.let { put("error", Json.parseToJsonElement(it)) }
+                                if (meta.privateBatch && row.error != null && row.checkUsage) put("check_usage", JsonPrimitive(true))
                             }
                         )
                     }
@@ -388,7 +389,8 @@ data class BatchStatusResponse(
 data class BatchResultEntry(
     val customId: String,
     val response: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val checkUsage: Boolean = false
 )
 
 class BatchHttpException(val status: Int) : java.io.IOException("OpenRouter batch request failed: HTTP $status")

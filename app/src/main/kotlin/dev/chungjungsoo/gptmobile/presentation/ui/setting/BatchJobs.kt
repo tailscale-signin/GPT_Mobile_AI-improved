@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchHistory
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchMeta
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
@@ -260,7 +261,9 @@ internal fun BatchJobs(
     }
     results?.let { value ->
         val effort = (value.history.effort ?: batchEffort(level)).availableWhen(ultraEnabled).ordinal
-        val model = remember(state.catalog, value, state.batchExecution) { batchRetryModel(batchModeModels(state.catalog, state.batchExecution), value.history.modelId ?: value.model) }
+        val model = remember(state.catalog, value) {
+            batchRetryModel(batchModeModels(state.catalog, BatchExecution.PRIVATE), value.history.modelId ?: value.model)
+        }
         BatchExplorer(
             value.json,
             value.history.prompts,

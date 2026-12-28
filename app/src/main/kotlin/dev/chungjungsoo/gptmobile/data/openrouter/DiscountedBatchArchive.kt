@@ -196,7 +196,13 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
                 }
                 save(ref, tracked, response)
             }
-            delete(id)
+            // A previous DELETE may have succeeded before the worker lost its connection.
+            // Only accept an absent remote job after verifying the encrypted local copy.
+            try {
+                delete(id)
+            } catch (failure: BatchHttpException) {
+                if (failure.status != 404 && failure.status != 410) throw failure
+            }
             publish(ref, saved.copy(deleted = true))
             saved.meta()
         }

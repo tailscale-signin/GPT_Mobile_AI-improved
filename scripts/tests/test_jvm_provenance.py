@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_jvm_call_index import add_runtime_coverage, create, generated_sources, git_blob
+from collect_app_audit_qualification import MAX_COVERAGE_REPORT_BYTES
 from v14.code_graph.jvm_impact import Index
 from v14.code_graph.jvm_index_wire import decode_index, encode_index
 
@@ -93,6 +94,19 @@ class RealGeneratedSourceTest(unittest.TestCase):
         self.assertEqual(5, measured['lines'][0]['executed_instructions'])
         self.assertEqual(self.index['commit_sha'], self.index['runtime_coverage']['source_sha'])
         self.assertEqual('UNOBSERVED', measured['runtime_receiver'])
+
+    def test_whole_app_report_uses_the_shared_coverage_limit(self):
+        # The full application report passed 64 MiB on 28 December 2026.
+        with self.report.open('ab') as aggregate:
+            for _ in range(65):
+                aggregate.write(b' ' * (1024 * 1024))
+        add_runtime_coverage(self.index, self.report, self.started, self.root)
+        self.assertEqual(1, len(self.index.pop('runtime_coverage')['lines']))
+        with self.report.open('r+b') as oversized:
+            oversized.truncate(MAX_COVERAGE_REPORT_BYTES + 1)
+        with self.assertRaisesRegex(ValueError, 'exceeds its bound'):
+            add_runtime_coverage(self.index, self.report, self.started, self.root)
+        self.assertNotIn('runtime_coverage', self.index)
 
     def test_compact_artifact_retains_generated_origins_and_runtime_augmentation(self):
         compact = decode_index(json.loads(json.dumps(encode_index(self.index))))

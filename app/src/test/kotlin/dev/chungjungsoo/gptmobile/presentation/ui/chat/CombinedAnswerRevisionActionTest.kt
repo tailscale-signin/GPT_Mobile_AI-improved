@@ -156,7 +156,7 @@ class CombinedAnswerRevisionActionTest {
     }
 
     private fun clickRevision() {
-        compose.onNodeWithText("Answer needs correction").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Draft saved").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Try another writer").assertDoesNotExist()
         compose
             .onNodeWithText("Fix answer")

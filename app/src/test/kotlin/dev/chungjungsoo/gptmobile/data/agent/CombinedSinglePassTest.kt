@@ -144,8 +144,11 @@ class CombinedSinglePassTest {
             }
         }
         val session = CombinedDeliverySession(
-            base, listOf(CombinedModelResponse("p", "Primary", content = sentence)), 10000,
-            validateAccess = {}, originalRequest = "Explain photosynthesis",
+            base,
+            listOf(CombinedModelResponse("p", "Primary", content = sentence)),
+            10000,
+            validateAccess = {},
+            originalRequest = "Explain photosynthesis",
             combined = context().forRole(CombinedRunRole.SYNTHESIS),
             layoutContract = CombinedLayoutContract(tableExpected = true)
         ) { _, _ -> error("An editorial preference must not open another request") }

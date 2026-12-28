@@ -22,6 +22,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -56,11 +57,10 @@ internal fun PreviewTaskRow(
     identity: Any = text,
     motion: Boolean = rememberPreviewMotionAllowed(),
     active: Boolean = live,
+    background: Color = previewCanvas(appBaseBackground()),
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    // Navigation leaves the nested Material background transparent over the painted scene.
-    val background = appBaseBackground()
     val accent = remember(colors.primary, colors.onBackground, background) { previewAccent(colors.primary, colors.onBackground, background) }
     val highlighted = active && live
     val settled = remember(background) { previewSettledInk(background) }

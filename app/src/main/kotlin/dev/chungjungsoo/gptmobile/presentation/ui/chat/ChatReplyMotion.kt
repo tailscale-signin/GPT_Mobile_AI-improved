@@ -64,6 +64,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled
 import kotlin.math.abs
@@ -286,6 +287,7 @@ internal fun ChatReplyPresentation(
     origin: @Composable () -> Unit = {},
     delivery: GhostDelivery? = null,
     stars: QuietStars? = null,
+    previewBackground: Color = previewCanvas(appBaseBackground()),
     answer: @Composable () -> Unit
 ) {
     val motion = LocalReadingMotionEnabled.current && !LocalReadingComfort.current.reduceDecorativeEffects
@@ -347,7 +349,8 @@ internal fun ChatReplyPresentation(
                     visible.opening,
                     // Cached work can outlive the actual task during a delivery hold or handoff.
                     history = merging || visible !== projected || !running,
-                    summaryModifier = if (merging) Modifier else summaryTap
+                    summaryModifier = if (merging) Modifier else summaryTap,
+                    background = previewBackground
                 )
             } else if (hasHistory) {
                 val duration = if (motion) 300 else 0
@@ -356,7 +359,15 @@ internal fun ChatReplyPresentation(
                     enter = expandVertically(tween(duration), expandFrom = Alignment.Top) + fadeIn(tween(duration)),
                     exit = shrinkVertically(tween(duration), shrinkTowards = Alignment.Top) + fadeOut(tween(duration))
                 ) {
-                    PreviewTaskGroups(history.groups, events, false, opening = history.opening, history = true, summaryModifier = summaryTap)
+                    PreviewTaskGroups(
+                        history.groups,
+                        events,
+                        false,
+                        opening = history.opening,
+                        history = true,
+                        summaryModifier = summaryTap,
+                        background = previewBackground
+                    )
                 }
             }
         }

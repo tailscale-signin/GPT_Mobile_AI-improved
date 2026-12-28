@@ -1,7 +1,11 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import dev.chungjungsoo.gptmobile.data.dto.ThemePresets
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.presentation.common.APP_BOTTOM_GRADIENT_DARKNESS
 import dev.chungjungsoo.gptmobile.presentation.theme.contrastRatio
 import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import kotlin.math.abs
@@ -54,6 +58,39 @@ class PreviewTaskMotionTest {
         assertEquals(0f, previewSquareShift(0), 0f)
         assertEquals(1f, previewSquareShift((PREVIEW_ARRANGEMENT_MILLIS * 0.75f).toLong()), 0.01f)
         for (millis in 0L..30_000L step 16L) assertTrue(abs(previewSquareShift(millis + 16) - previewSquareShift(millis)) < 0.05f)
+    }
+
+    @Test fun summariesRetainFullContrastUnderBothActivityTintsAndTheBottomGradient() {
+        for (preset in ThemePresets.profiles) {
+            val base = Color(preset.palette.background)
+            val expected = if (preset.mode == ThemeMode.DARK) Color.White else Color.Black
+            for (alpha in listOf(0f, .069f, .138f)) {
+                val tint = Color(preset.palette.primary).copy(alpha = alpha)
+                val ink = previewSummaryInk(previewCanvas(base, tint))
+                assertEquals("${preset.name} alpha=$alpha", expected, ink)
+                for (stop in 0..16) {
+                    val t = stop / 16f
+                    val scrim = Color.Black.copy(alpha = APP_BOTTOM_GRADIENT_DARKNESS * t * t * (3 - 2 * t))
+                    val painted = tint.compositeOver(scrim.compositeOver(base))
+                    assertTrue("${preset.name} alpha=$alpha stop=$stop", contrastRatio(ink, painted) >= 4.5)
+                }
+            }
+        }
+    }
+
+    @Test fun restoredCanvasAndActivityTintAreResolvedBeforeChoosingInk() {
+        val dark = Color(0xFF040A0E)
+        val light = Color(0xFFFFFBF3)
+        for (base in listOf(dark, light)) {
+            val restored = previewCanvas(base.copy(alpha = 0f), Color.Red.copy(alpha = 0f))
+            assertEquals(base, restored)
+            assertEquals(if (base == dark) Color.White else Color.Black, previewSummaryInk(restored))
+        }
+        val base = Color(0xFF808080)
+        val tinted = previewCanvas(base, Color.Black.copy(alpha = .138f))
+        assertEquals(Color.Black, previewSummaryInk(base))
+        assertEquals(Color.White, previewSummaryInk(tinted))
+        assertTrue(contrastRatio(previewAccent(Color.Black, Color.Black, tinted), tinted) >= 4.5)
     }
 
     @Test fun customBackgroundsKeepNeutralLabelsReadableAndSummariesOpaque() {

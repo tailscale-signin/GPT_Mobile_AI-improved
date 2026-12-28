@@ -399,7 +399,9 @@ fun OpponentChatBubble(
     // Restored Voice transcripts can have chronological text but no aggregate to speak or copy.
     val hasDocument = combinedManifest != null || originalSource != null
     val progressOnly = githubPresentation?.progressOnly == true
-    val progressInk = if (progressOnly) previewSummaryInk(appBaseBackground()) else null
+    val showActivityBackground = effectiveExecutionTrace && activityExpanded
+    val responseSurface = previewCanvas(appBaseBackground(), if (showActivityBackground) bubbleColor else Color.Transparent)
+    val progressInk = if (progressOnly) previewSummaryInk(responseSurface) else null
     val useTimeline = !isLoading &&
         !holdGitHubAnswer &&
         !hasDocument &&
@@ -522,7 +524,7 @@ fun OpponentChatBubble(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().then(
-                        if (effectiveExecutionTrace && activityExpanded) {
+                        if (showActivityBackground) {
                             Modifier.background(bubbleColor, RoundedCornerShape(32.dp))
                         } else {
                             Modifier
@@ -553,6 +555,7 @@ fun OpponentChatBubble(
                         delivery = delivery,
                         stars = stars.takeIf { hasAnswer },
                         input = previews,
+                        previewBackground = responseSurface,
                         combined = combinedPreview,
                         events = previewEvents,
                         timing = generationTiming,
@@ -609,13 +612,10 @@ fun OpponentChatBubble(
                                         finalGitHubColor
                                     } else {
                                         profileColorIdentity?.let {
-                                            ProfileAttributionPalette.foreground(
-                                                it,
-                                                bubbleColor.compositeOver(MaterialTheme.colorScheme.background)
-                                            )
+                                            ProfileAttributionPalette.foreground(it, responseSurface)
                                         }
                                     },
-                                    responseSurface = bubbleColor.compositeOver(MaterialTheme.colorScheme.background),
+                                    responseSurface = responseSurface,
                                     toolEvents = processToolEvents,
                                     fallbackText = restoredText ?: voiceRichText,
                                     fallbackThoughts = if (voicePresentation) "" else visibleThoughts,

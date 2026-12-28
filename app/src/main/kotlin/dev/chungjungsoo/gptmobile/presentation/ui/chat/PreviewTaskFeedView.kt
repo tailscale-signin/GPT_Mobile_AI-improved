@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -82,9 +83,12 @@ internal fun PreviewTaskGroups(
     modifier: Modifier = Modifier,
     opening: PreviewSummary? = null,
     history: Boolean = false,
-    summaryModifier: Modifier = Modifier
+    summaryModifier: Modifier = Modifier,
+    background: Color = previewCanvas(appBaseBackground())
 ) {
     if (groups.isEmpty()) return
+    // Paragraphs switch immediately with their canvas. Only the task labels animate.
+    val summaryInk = remember(background) { previewSummaryInk(background) }
     PreviewTimelineHost {
         val controller = LocalPreviewTimeline.current
         SideEffect { controller?.publish(groups) }
@@ -111,7 +115,7 @@ internal fun PreviewTaskGroups(
                 key(group.id) {
                     val live = !history && group.live
                     if (index == 0 && opening != null) {
-                        PreviewSummaryParagraph(opening, summaryModifier, incoming = false, history = history)
+                        PreviewSummaryParagraph(opening, summaryModifier, summaryInk, incoming = false, history = history)
                     }
                     PreviewTaskRow(
                         text = if (history) group.headline else previewHeadline(group),
@@ -122,10 +126,11 @@ internal fun PreviewTaskGroups(
                         modifier = if (index == activeIndex) trackVisibility else Modifier,
                         motion = motion,
                         active = index == activeIndex,
+                        background = background,
                         onOpen = if (group.expandable && controller != null) ({ controller.open(group) }) else null
                     )
                     group.summary?.let { summary ->
-                        PreviewSummaryParagraph(summary, summaryModifier, incoming = !history && summary.id !in initialSummaries, history = history)
+                        PreviewSummaryParagraph(summary, summaryModifier, summaryInk, incoming = !history && summary.id !in initialSummaries, history = history)
                     }
                 }
             }
@@ -149,12 +154,12 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
 
 /** Two to five lines after the task it belongs to. It is content, not a subtitle of the row. */
 @Composable
-private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, incoming: Boolean, history: Boolean) {
+private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, ink: Color, incoming: Boolean, history: Boolean) {
     val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = incoming)
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
-        color = previewSummaryInk(appBaseBackground()),
+        color = ink,
         minLines = 2,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,

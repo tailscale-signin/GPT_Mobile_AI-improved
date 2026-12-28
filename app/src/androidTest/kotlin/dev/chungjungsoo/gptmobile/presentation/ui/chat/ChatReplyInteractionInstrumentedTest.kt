@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -41,6 +42,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
 import dev.chungjungsoo.gptmobile.presentation.common.AppSceneBackground
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import org.junit.Assert.assertArrayEquals
@@ -61,6 +63,7 @@ class ChatReplyInteractionInstrumentedTest {
     private var delivered by mutableStateOf(false)
     private var checking by mutableStateOf(false)
     private var replyCanvas by mutableStateOf(Color.Black)
+    private var activityTint by mutableStateOf(Color.Transparent)
 
     private var replyPreset by mutableStateOf<SavedThemeProfile?>(null)
 
@@ -93,9 +96,10 @@ class ChatReplyInteractionInstrumentedTest {
                 CompositionLocalProvider(LocalReadingComfort provides reading) {
                     AppSceneBackground {
                         ResponseActionHost("run", emptyList(), null, allowHighlight = false, timestamp = "12:00", reserveToolbar = true) {
-                            Column {
+                            Column(Modifier.background(activityTint)) {
                                 ChatReplyPresentation(
                                     identity = "run",
+                                    previewBackground = previewCanvas(appBaseBackground(), activityTint),
                                     input = PreviewTaskInput(
                                         "run",
                                         emptyList(),
@@ -237,6 +241,16 @@ class ChatReplyInteractionInstrumentedTest {
         assertTrue("Text must switch to black on the first light frame", light.count { it == android.graphics.Color.BLACK } > 5)
         nextFrame { replyCanvas = Color.Black }
         assertArrayEquals(first, pixels("preview_task_summary"))
+
+        // The expanded activity tint can cross the contrast threshold without changing the theme.
+        nextFrame { replyCanvas = Color(0xFF808080) }
+        val plain = pixels("preview_task_summary")
+        assertTrue("Expected black on the untinted canvas", plain.count { it == android.graphics.Color.BLACK } > 5)
+        nextFrame { activityTint = Color.Black.copy(alpha = .138f) }
+        val tinted = pixels("preview_task_summary")
+        assertTrue("Expected opaque white as soon as the tint appears", tinted.count { it == android.graphics.Color.WHITE } > 5)
+        nextFrame { activityTint = Color.Transparent }
+        assertArrayEquals(plain, pixels("preview_task_summary"))
     }
 
     @Test fun liveAndReopenedSummariesUseOpaqueInkAcrossThemes() {
@@ -269,6 +283,10 @@ class ChatReplyInteractionInstrumentedTest {
         nextFrame { delivered = true }
         advance(1_200)
         node("preview_task_feed").assertDoesNotExist()
+        node("answer").assertIsDisplayed()
+        tap("answer")
+        advance(CHAT_CONTROLS_REVEAL_MS + 100L)
+        node("reply_preview_toggle").assertIsDisplayed()
         tap("reply_preview_toggle")
         advance(400)
         node("preview_active_icon").assertDoesNotExist()

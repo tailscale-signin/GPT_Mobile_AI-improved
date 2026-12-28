@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
@@ -161,6 +162,13 @@ internal fun rememberPreviewInk(active: Boolean, animate: Boolean, accent: Color
     return if (active) rememberUpdatedState(target) else fade
 }
 
+/** Resolve the scene before applying the optional, animated activity background. */
+internal fun previewCanvas(base: Color, tint: Color = Color.Transparent): Color {
+    // A restored RGB canvas may lack the alpha byte. Transparent overlays must stay transparent.
+    val canvas = if (base.alpha == 0f) base.copy(alpha = 1f) else base
+    return if (tint.alpha == 0f) canvas else tint.compositeOver(canvas)
+}
+
 /** Summaries keep full contrast, even while the activity above them settles. */
 internal fun previewSummaryInk(background: Color): Color =
     if (contrastRatio(Color.White, background) >= contrastRatio(Color.Black, background)) Color.White else Color.Black
@@ -175,7 +183,7 @@ internal fun previewSettledInk(background: Color): Color {
 internal fun previewAccent(accent: Color, text: Color, background: Color): Color {
     val opaque = accent.copy(alpha = 1f)
     if (contrastRatio(opaque, background) >= MINIMUM_CONTRAST) return opaque
-    val ink = text.copy(alpha = 1f)
+    val ink = text.copy(alpha = 1f).takeIf { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: previewSummaryInk(background)
     return (1..10).asSequence().map { lerp(opaque, ink, it / 10f) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: ink
 }
 

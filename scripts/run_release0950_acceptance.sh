@@ -814,6 +814,7 @@ for test in (
 ):
     check_instrumentation(folder / 'reply-suggestions-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ReplySuggestionsInstrumentedTest', test)
 for test in (
+    'localInferenceIsOnlyOnPrivacyAndPreservesTheLockWhileBusy',
     'turningDebugOffRemovesPreparationDetailsAndSpacingWithoutRestartingTheRun',
 ):
     check_instrumentation(folder / 'inference-origin-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.InferenceOriginInstrumentedTest', test)

@@ -84,6 +84,20 @@ internal object ResearchDeliveryValidator {
         return if (through == 0) paragraph else body.append(paragraph, through, paragraph.length).toString()
     }
 
+    private val recordIdentifiers = Regex("""(?i)\b(?:PMID\s*:?\s*\d{1,12}|PMC\d{1,12}|NCT\d{8})\b""")
+    private val calendarDate = Regex("""\b(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b""")
+    private val sourceCount = Regex("""(?i)\b(\d+)\s+(?:readable\s+|distinct\s+|saved\s+)?(?:sources?|papers?|articles?)\b""")
+
+    /** Only an actual count of this packet's sources is bookkeeping. Trial sizes remain measurements. */
+    internal fun measurementProse(value: String, packet: ResearchDeliveryPacket): String {
+        val withoutDates = calendarDate.replace(value) {
+            if (runCatching { java.time.LocalDate.parse(it.value) }.isSuccess) "" else it.value
+        }
+        return sourceCount.replace(recordIdentifiers.replace(withoutDates, "")) {
+            if (it.groupValues[1].toIntOrNull() == packet.studies.size) "sources" else it.value
+        }
+    }
+
     fun validate(text: String, packet: ResearchDeliveryPacket): Result = inspect(text, packet, sectionOnly = false)
 
     /** Local replacement eligibility never grants acceptance of the full report. */
@@ -137,8 +151,9 @@ internal object ResearchDeliveryValidator {
             // Factual headings are checked independently; their citations cannot support following prose.
             val cited = ResearchReportReferences.cited(paragraph, packet)
             if (paragraph.isBlank() || paragraph == confidence) continue
-            val measurements = measurementText(paragraph)
-            if (measurements != paragraph && cited.isEmpty()) issues += "UNSOURCED_RESEARCH_VISUAL"
+            val projected = measurementText(paragraph)
+            val measurements = measurementProse(projected, packet)
+            if (projected != paragraph && cited.isEmpty()) issues += "UNSOURCED_RESEARCH_VISUAL"
             val scientific = scientificLanguage.containsMatchIn(paragraph) || headingFinding.containsMatchIn(paragraph)
             if (scientific && cited.isEmpty() && !Regex("(?i)unknown|unavailable|could not|not established|no verified|not verified").containsMatchIn(paragraph)) {
                 issues += "UNSOURCED_SCIENTIFIC_PARAGRAPH"
@@ -155,18 +170,29 @@ internal object ResearchDeliveryValidator {
             val readable = cited.mapNotNull { id -> packet.studies.firstOrNull { it.id == id } }
             if (cited.any { id -> packet.unread.any { it.id == id } } && !Regex("(?i)unread|not read|metadata.only|retrieval failed").containsMatchIn(paragraph)) issues += "METADATA_PRESENTED_AS_READ"
             if (readable.isNotEmpty()) {
-                val support = readable.joinToString("\n") { it.passage + "\n" + it.publishedAt + " " + it.publicationYear?.toString().orEmpty() + "\n" + ResearchDeliveryPacket.bibliography(it) + "\n" + packet.studyFieldsFor(it) }
+                val passages = readable.flatMap { source ->
+                    listOf(source.passage) + packet.claimsFor(source).map { source.forQuote(it.quote, it.passageHash).passage }
+                }.distinct()
+                val support = passages.joinToString("\n") + "\n" + readable.joinToString("\n") { it.publishedAt + " " + it.publicationYear?.toString().orEmpty() }
                 val allowed = numbers.findAll(support).map { it.value.replace(",", "") }.toSet()
                 val withoutLinks = measurements.replace(Regex("https?://[^\\s)]+|\\[S[0-9a-f]+\\]|10\\.\\d{4,9}/[^\\s]+"), "")
-                issues += ResearchNumericalGrounding.issues(withoutLinks, readable.map { it.passage }, readable.flatMap { source -> packet.claimsFor(source).filter { it.verdict == "Supported" && it.exactQuoteVerified }.flatMap { it.facts } }, packet.snapshot.numericalFactBindingRequired || packet.claims.any { it.numericalFactBindingRequired })
+                val grounding = ResearchNumericalGrounding.issues(withoutLinks, passages, readable.flatMap { source -> packet.claimsFor(source).filter { it.verdict == "Supported" && it.exactQuoteVerified }.flatMap { it.facts } }, packet.snapshot.numericalFactBindingRequired || packet.claims.any { it.numericalFactBindingRequired })
+                issues += grounding
                 val unsupported = numbers.findAll(withoutLinks).filter { it.value.replace(",", "") !in allowed }
                     .map { it.value.take(32) }.distinct().take(4).toList()
-                if (unsupported.isNotEmpty()) {
-                    issues += "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"
-                    if (repairHints.size < 12) {
-                        val labels = readable.take(4).joinToString(" ") { "[${it.id.take(64)}]" }
-                        repairHints += "Paragraph ${index + 1} contains values missing from $labels (${unsupported.joinToString()}). " +
-                            "Remove each unsupported measurement or replace that finding with an exact supported statement from its cited passage. Never guess a replacement value."
+                if (unsupported.isNotEmpty()) issues += "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"
+                if (unsupported.isNotEmpty() || grounding.isNotEmpty()) {
+                    val labels = readable.take(4).joinToString(" ") { "[${it.id.take(64)}]" }
+                    val excerpts = readable.take(3).joinToString(" ") { source ->
+                        val quote = packet.claimsFor(source).firstOrNull { it.exactQuoteVerified }?.quote
+                        "[${source.id}] " + (quote ?: packet.passageExcerpts[source.id] ?: source.passage).take(400)
+                    }
+                    paragraph.split(sentenceBreak).filter { sentence ->
+                        numbers.findAll(measurementProse(sentence, packet)).any { it.value in unsupported || grounding.isNotEmpty() }
+                    }.take((12 - repairHints.size).coerceAtLeast(0)).forEach { sentence ->
+                        repairHints += "Correct only this sentence in paragraph ${index + 1} using $labels. " +
+                            "Values to check: ${unsupported.ifEmpty { numbers.findAll(sentence).map { it.value }.take(8).toList() }.joinToString()}. " +
+                            "Sentence: ${sentence.take(600)}. Cited passages: $excerpts. Remove an unsupported measurement. Never guess."
                     }
                 }
             }
@@ -272,10 +298,18 @@ internal object ResearchDeliveryValidator {
         append("## Executive findings\n\n")
         ResearchReportReviewStatus.confidence(packet).takeIf(String::isNotEmpty)?.let { append(it).append("\n\n") }
         append(if (packet.snapshot.complete) "The research collection finished. " else "Partial coverage: the research run did not complete. ")
-        append("A complete report is unavailable. The captured evidence below remains available. Scientific interpretation and independent verification are not established.\n\n")
-        append("## Scientific background\n\nA verified background synthesis is unavailable in this delivery.\n\n")
-        append("## Leading studies\n\n")
-        if (packet.studies.isEmpty()) append("No readable, relevant study was retained.\n\n")
+        append("The evidence below supports only a partial report. ")
+        if (packet.claims.any { it.extractedBy.isNotBlank() && it.extractedBy == it.reviewedBy }) {
+            append("The same model extracted and checked some claims. Those checks are not independent. ")
+        }
+        append("Scientific interpretation and independent verification are not established.\n\n")
+        val gaps = packet.gaps()
+        if (gaps.isNotEmpty()) {
+            append("## Questions without supporting evidence\n\n")
+            gaps.forEach { append("- ").append(it).append('\n') }
+            append('\n')
+        }
+        if (packet.studies.isNotEmpty()) append("## Leading studies\n\n")
         packet.studies.forEach { source ->
             append("### [${source.id}] ${source.title}\n\n")
             append("Source coverage: ${source.retrievalQuality.lowercase().replace('_', ' ')}. ")
@@ -285,16 +319,19 @@ internal object ResearchDeliveryValidator {
             }
             val claims = packet.claimsFor(source).filter { it.exactQuoteVerified && it.relevance != "Irrelevant" }
                 .sortedByDescending { it.verdict == "Contradicted" }.distinctBy { it.quote }
-            append(if (claims.any(packet::verifiedIndependentReview)) "Independent review is recorded for some claims; this does not establish scientific truth.\n\n" else "Independent review is not established.\n\n")
+            if (claims.any(packet::verifiedIndependentReview)) append("Independent review is recorded for some claims. ")
+            append("\n\n")
             claims.take(3).forEach { claim -> append("Captured passage [${source.id}] (${claim.verdict.lowercase()}):\n\n> ${claim.quote.replace("\n", "\n> ")}\n\n") }
             if (claims.isEmpty()) append("Unreviewed captured excerpt [${source.id}]:\n\n> ${source.passage.take(1400).replace("\n", "\n> ")}\n\n")
         }
-        append("## Latest papers\n\nPublication chronology is limited to captured bibliographic metadata; issue year alone does not establish a new finding.\n\n")
-        packet.unread.forEach { append("- [${it.id}] ${it.title}: unread; ${it.failureReason.ifBlank { it.status }}. Results were not verified.\n") }
-        append("\n## Comparison of evidence\n\nA verified comparison is unavailable; quotations alone cannot establish agreement, causality or generalizability.\n\n")
-        append("## Safety and limitations\n\nThe retained excerpts may omit methods, adverse events or other limitations. Absence of reported harm does not establish safety.\n\n")
-        append("## Research gaps and outlook\n\nComplete the unread sources and independent review before drawing stronger conclusions.\n\n")
-        append("## References\n\n")
+        if (packet.unread.isNotEmpty()) {
+            append("## Unread sources\n\n")
+            packet.unread.forEach { append("- [${it.id}] ${it.title} — unread. Results were not verified.\n") }
+        }
+        if (packet.studies.isNotEmpty()) {
+            append("\n## Safety and limitations\n\nThe retained excerpts may omit methods, adverse events or other limitations. Absence of reported harm does not establish safety.\n\n")
+        }
+        if (packet.studies.isNotEmpty() || packet.unread.isNotEmpty()) append("## References\n\n")
         (packet.studies + packet.unread).forEach { append("- [${it.id}] [${it.title.replace('[', '(').replace(']', ')')}](${it.url})${if (it.doi.isBlank()) "" else " · DOI: ${it.doi}"}\n") }
         append("\nSearch date: ${packet.searchDate}. Delivery checks are structural and numerical; semantic coverage is unverified.")
     }.let { report ->

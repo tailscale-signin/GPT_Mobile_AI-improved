@@ -28,6 +28,48 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchDeliveryTest {
+    @Test fun citationMetadataIsNotAnOutcomeAndMeasurementErrorsRetainSentenceAndEvidence() {
+        val data = packet()
+        val metadata = "2026-12-27 PMID: 98765432 PMC1234567 NCT12345678 1 source"
+        val prose = ResearchDeliveryValidator.measurementProse(metadata, data)
+        assertFalse(prose.any { it.isDigit() })
+        val result = ResearchDeliveryValidator.validate("The trial enrolled 987654 patients. [S1]", data)
+        assertTrue("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in result.issues)
+        assertTrue(result.repairHints.any { "987654 patients" in it && "20 participants" in it && "[S1]" in it })
+        assertTrue("999" in ResearchDeliveryValidator.measurementProse("999 subjects and 999 papers", data))
+    }
+
+    @Test fun partialReportExplainsGapsWithoutShowingInternalFailureCodes() {
+        val data = packet().copy(unread = listOf(unread.copy(failureReason = "RESEARCH_CLOUD_PRICE_UNKNOWN")))
+        val text = ResearchReportRepair.evidenceFallback("Partial coverage. Independent review is not available.", data, listOf("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"))
+        assertFalse("RESEARCH_CLOUD_PRICE_UNKNOWN" in text)
+        assertFalse("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in text)
+        assertTrue("20 participants" in text)
+        assertTrue("unread" in text)
+    }
+
+    @Test fun lateStudyReviewRebuildsTheWriterRequestAndDiscardsTheStaleDraft() = runTest {
+        val before = packet()
+        val after = before.copy(claims = before.claims.map { it.copy(rationale = "New review arrived") })
+        var latest = before
+        val inputs = mutableListOf<String>()
+        val writer = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                val original = latest === before
+                latest = after
+                emit(ProviderEvent.TextDelta(if (original) "STALE DRAFT" else "Partial coverage. Independent review is not available."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(writer, { latest }, expectResearch = true) { prompt, _ ->
+            inputs += prompt
+            writer
+        }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertTrue(inputs.any { "New review arrived" in it })
+        assertFalse(events.filterIsInstance<ProviderEvent.TextDelta>().any { "STALE DRAFT" in it.text })
+    }
+
     @Test fun unreadOnlyCorpusReturnsPartialWithoutRepeatedWriterRepairs() = runTest {
         val evidence = ResearchDeliveryPacket.build(ResearchSnapshot("Hydrogen inhalation", sources = listOf(unread), complete = false), ResearchReportDetail.BRIEF)
         var writerCalls = 0

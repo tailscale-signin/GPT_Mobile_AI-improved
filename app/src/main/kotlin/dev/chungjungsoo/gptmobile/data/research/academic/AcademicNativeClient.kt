@@ -143,7 +143,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
         val rotation = Math.floorMod(searchRotation.getAndIncrement(), CORE.size)
         val rotated = CORE.drop(rotation) + CORE.take(rotation)
         val planned = (routed.take(if (routed.first() == "pubmed") 2 else 1) + rotated + routed).distinct()
-            .filter { selection.enabledProviders.isEmpty() || it in selection.enabledProviders }.take(if (selection.depth == 100) CORE.size else request.maxProviderCalls.coerceIn(1, CORE.size))
+            .filter { selection.enabledProviders.isEmpty() || it in selection.enabledProviders }.take(request.maxProviderCalls.coerceIn(1, CORE.size))
         val results = planned.map { provider ->
             async(Dispatchers.IO) {
                 val receipt = UUID.randomUUID().toString()
@@ -373,7 +373,7 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             document.select("script,style,nav,form,header,footer").remove()
             val fullText = (if (pmc.isNotBlank()) document.selectFirst("body")?.text() else (document.selectFirst("article") ?: document.selectFirst("main") ?: document.selectFirst(".ltx_document"))?.text()).orEmpty()
             val challenge = Regex("(?i)verify you are human|enable javascript and cookies|access denied|captcha").containsMatchIn(fullText.take(1000))
-            val text = fullText.take(maxTextCharacters.coerceIn(24000, 240000))
+            val text = fullText.take(maxTextCharacters.coerceIn(24000, 240000)).trimEnd { it.isHighSurrogate() }
             val admission = dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(text, url = sourceUrl)
             val evidence = AcademicEvidence(
                 paper.paperId, paper.versionId + ":" + researchHash(body.first), sourceUrl, System.currentTimeMillis(), researchHash(text), text,
@@ -472,6 +472,12 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             val records = evidenceDirectory.listFiles { entry -> entry.extension == "json" }.orEmpty().sortedBy { it.lastModified() }
             var total = evidenceDirectory.listFiles().orEmpty().sumOf { it.length() }
             var count = records.size
+            val references = if (total > 64L * 1024 * 1024) {
+                records.associateWith { entry -> runCatching { json.decodeFromString<AcademicEvidence>(entry.readText()).bodyReference }.getOrNull() }
+            } else {
+                emptyMap()
+            }
+            val users = references.values.filterNotNull().groupingBy { it }.eachCount().toMutableMap()
             for (record in records) {
                 if (total <= 64L * 1024 * 1024 && count <= 256) break
                 if (record.name == "$identity.json") continue
@@ -479,6 +485,14 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
                 if (record.delete()) {
                     total -= size
                     count--
+                    val ref = references[record] ?: continue
+                    val left = users.getValue(ref) - 1
+                    users[ref] = left
+                    if (left == 0 && ref.matches(Regex("[a-f0-9]{64}\\.body"))) {
+                        val file = File(evidenceDirectory, ref)
+                        val length = file.length()
+                        if (file.delete()) total -= length
+                    }
                 }
             }
             val liveBodies = evidenceDirectory.listFiles { entry -> entry.extension == "json" }.orEmpty().mapNotNull { entry -> runCatching { json.decodeFromString<AcademicEvidence>(entry.readText()).bodyReference }.getOrNull() }.toSet()

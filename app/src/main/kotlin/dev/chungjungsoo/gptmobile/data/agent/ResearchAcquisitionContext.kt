@@ -7,6 +7,13 @@ internal class ResearchAcquisitionContext(
     val retainBody: suspend (String) -> List<String>
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ResearchAcquisitionContext>
+    var pendingQueries: Int = 1
+}
+
+/** In-process handoff. No file references are accepted from a model or remote tool. */
+internal class ResearchPaperCapture : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ResearchPaperCapture>
+    var text: String? = null
 }
 
 internal suspend fun researchCaptureCachingAllowed(): Boolean =

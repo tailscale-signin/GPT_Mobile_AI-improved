@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.agent.providerInvocation
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
+import dev.chungjungsoo.gptmobile.data.research.evidenceRevisionDigest
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -299,9 +300,16 @@ internal class ResearchDeliverySession(
             if (completed && failure == null) emit(ProviderEvent.Completed)
             return@flow
         }
-        if (handlesToolsInternally || evidence == null) evidence = withContext(Dispatchers.Default) { packet() }
+        // Reviews and journal checkpoints can finish while the writer is running. A stale
+        // draft cannot inherit a newer packet's receipt, even on a tool-free writer.
+        val latest = withContext(Dispatchers.Default) { packet() }
         validateAccess()
-        val delivery = evidence
+        val startedWith = evidence
+        val delivery = latest ?: startedWith
+        val packetChanged = startedWith != null && latest != null && (
+            startedWith.snapshot.evidenceRevisionDigest() != latest.snapshot.evidenceRevisionDigest() ||
+                startedWith.claims != latest.claims || startedWith.studyFields != latest.studyFields
+            )
         if (delivery == null && expectResearch) {
             val partial = ResearchStatusReport.render(null, "NO_ACQUISITION_PACKET")
             receipt(ResearchReportValidity.INCOMPLETE, null, partial, listOf("NO_ACQUISITION_PACKET"))
@@ -327,7 +335,23 @@ internal class ResearchDeliverySession(
             emit(partialResearch(message, if (captured) "delivery" else "retrieval", reason, delivery))
             return@flow
         }
-        val segmented = planned != null && !fullySaved
+        if (packetChanged && !handlesToolsInternally) {
+            emit(ProviderEvent.Notice("New source reviews arrived. Updating the report from the saved evidence."))
+            validateAccess()
+            val refreshed = refreshDraft(delivery)
+            validateAccess()
+            if (refreshed == null) {
+                val partial = ResearchDeliveryValidator.fallback(delivery)
+                receipt(ResearchReportValidity.EVIDENCE_ONLY, delivery, partial, listOf("RESEARCH_RETRY_WRITING_AVAILABLE"))
+                publish(partial, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+                emit(partialResearch("The evidence changed during writing. Retry writing from the latest saved findings.", "delivery", "RESEARCH_RETRY_WRITING_AVAILABLE", delivery))
+                return@flow
+            }
+            draft.clear()
+            draft.append(refreshed)
+            overflow = false
+        }
+        val segmented = !packetChanged && planned != null && !fullySaved
         val assembled = if (segmented) {
             emit(ProviderEvent.Notice("Saving completed sections and writing the remaining research findings."))
             trySectionedRepair(delivery, draft.toString())
@@ -338,6 +362,11 @@ internal class ResearchDeliverySession(
         var text = ResearchReportReviewStatus.disclose(ResearchReportReferences.render(body, delivery), delivery)
         var partialFallback = false
         val result = withContext(Dispatchers.Default) { ResearchDeliveryValidator.validate(text, delivery) }
+        if (result.issues.any { it.startsWith("NUMERICAL_") } && result.repairHints.isNotEmpty()) {
+            // Separate from reusable report prose. The same persistence guard excludes temporary chats.
+            val key = researchHash("measurement-checks:" + sectionDigest(delivery) + researchHash(text))
+            saveSection(key, "Measurement checks", result.repairHints.joinToString("\n\n").take(32_000))
+        }
         var finalValidation: ResearchDeliveryValidator.Result? = result.takeIf { result.accepted }
         var deliveryIssues = result.issues
         var repairRejection: ResearchRepairResult.Reason? = null
@@ -473,11 +502,43 @@ internal class ResearchDeliverySession(
             val issues = deliveryIssues.map { it.substringBefore(':') }.distinct()
             val criteria = dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics.researchCriteria
             val criterion = issues.firstOrNull { it in criteria } ?: "DELIVERY_VERIFICATION"
-            val details = issues.filter { it in criteria }.take(4).joinToString { it.lowercase().replace('_', ' ') }
-            emit(partialResearch("The saved report includes ${delivery.studies.size} readable sources and ${delivery.unread.size} unread leads. Outstanding checks: ${details.ifBlank { "delivery verification" }}.$correctionStatus Resume from the saved evidence.", "verification", criterion, delivery))
+            val details = issues.mapNotNull(ResearchStatusReport::recoveryMessage).distinct().take(2).joinToString(" ")
+            emit(partialResearch("The saved report includes ${delivery.studies.size} readable sources and ${delivery.unread.size} unread leads. ${details.ifBlank { "Some findings still need verification." }}$correctionStatus Resume from the saved evidence.", "verification", criterion, delivery))
         } else {
             emit(ProviderEvent.Completed)
         }
+    }
+
+    /** At most one refresh, with no new tools. A changing collection remains resumable. */
+    private suspend fun refreshDraft(evidence: ResearchDeliveryPacket): String? {
+        val text = StringBuilder()
+        var completed = false
+        var failed = false
+        try {
+            val finished = withTimeoutOrNull(45_000L) {
+                create(evidence.writerContext(), true).streamRound(emptyList(), emptyList()).collect { event ->
+                    when (event) {
+                        is ProviderEvent.TextDelta -> if (text.length + event.text.length <= MAX_REPORT_CHARACTERS) text.append(event.text) else failed = true
+                        is ProviderEvent.Failed -> {
+                            if (isAuthorizationFailure(event)) throw SecurityException("Research access changed during writing")
+                            failed = true
+                        }
+                        is ProviderEvent.ToolCall -> failed = true
+                        ProviderEvent.Completed -> completed = true
+                        else -> Unit
+                    }
+                }
+                true
+            }
+            if (finished != true || failed || !completed || text.isBlank()) return null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (failure is SecurityException || isAuthorizationFailure(failure)) throw failure
+            return null
+        }
+        val current = withContext(Dispatchers.Default) { packet() } ?: return null
+        return text.toString().takeIf { current.json() == evidence.json() }
     }
 
     private fun chapters(packet: ResearchDeliveryPacket): List<List<String>> =

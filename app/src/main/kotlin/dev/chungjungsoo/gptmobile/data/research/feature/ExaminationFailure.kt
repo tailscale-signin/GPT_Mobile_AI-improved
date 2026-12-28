@@ -4,11 +4,25 @@ import dev.chungjungsoo.gptmobile.data.research.academic.AcademicEvidence
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class ExaminationFailure(val code: String, val stage: ExaminationStage, val retryable: Boolean, val retryAtMs: Long? = null, val detail: String = "", val sourceUrl: String = "", val redirectChain: List<String> = emptyList())
+data class ExaminationFailure(val code: String, val stage: ExaminationStage, val retryable: Boolean, val retryAtMs: Long? = null, val detail: String = "", val sourceUrl: String = "", val redirectChain: List<String> = emptyList(), val localRejection: Boolean = false)
+internal class ExaminationPreflightRejected(code: String?) : IllegalStateException(
+    code?.takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{1,95}")) } ?: "EXAMINATION_LOCAL_REJECTED"
+)
+
+internal fun repeatedExaminationBlocker(failures: Sequence<ExaminationFailure>): String? {
+    val previous = mutableSetOf<String>()
+    return failures.firstOrNull { it.localRejection && !previous.add(it.code) }?.code
+}
+
 internal class ExaminationRetrievalException(val evidence: AcademicEvidence) : java.io.IOException(evidence.failureCode ?: evidence.retrievalStatus)
 
 internal fun examinationFailure(error: Exception, attempt: Int, now: Long = System.currentTimeMillis()): ExaminationFailure {
     val causes = generateSequence<Throwable>(error) { it.cause?.takeUnless { cause -> cause === it } }.take(16).toList()
+    val rejected = causes.filterIsInstance<ExaminationPreflightRejected>().firstOrNull()
+        ?: causes.filterIsInstance<dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected>().firstOrNull()?.let { ExaminationPreflightRejected(it.message) }
+    if (rejected != null) {
+        return ExaminationFailure(requireNotNull(rejected.message), ExaminationStage.WAITING_CAPACITY, false, detail = "Blocked before inference. Check the examiner and resume the saved study.", localRejection = true)
+    }
     val evidence = causes.filterIsInstance<ExaminationRetrievalException>().firstOrNull()?.evidence
     val delegated = causes.filterIsInstance<dev.chungjungsoo.gptmobile.data.agent.tool.DelegateGenerationException>().firstOrNull()
     val code = evidence?.failureCode ?: when {

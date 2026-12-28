@@ -68,7 +68,10 @@ data class ResearchSource(
     val metadataProvenance: List<String> = emptyList(),
     val discoveredByProfiles: Set<String> = emptySet(),
     val readByProfiles: Set<String> = emptySet(),
-    val publicationStatusObservations: List<ResearchPublicationStatusObservation> = emptyList()
+    val publicationStatusObservations: List<ResearchPublicationStatusObservation> = emptyList(),
+    val supportingExcerpts: Map<Int, String> = emptyMap(),
+    val savedCharacters: Int = 0,
+    val analyzedCharacters: Int = 0
 ) {
     private val validatedContent by lazy { SourceContentValidator.validate(passage, abstractOnly = retrievalQuality == "ABSTRACT", url = url) }
 
@@ -76,7 +79,24 @@ data class ResearchSource(
     // normalized full-text identity; copy(passage=...) gets a fresh lazy value.
     internal val diversityTextIdentity by lazy { ResearchSourceDiversity.textKey(passage) }
     val readable: Boolean get() = originId.isBlank() && retrievalQuality in setOf("FULL_TEXT", "PARTIAL_TEXT") && status in setOf("Read", "Partially read", "Used as evidence") && passage.isNotBlank() && validatedContent.usable
+    /** Keep the original preview and its claims immutable. Each additional quote has its own exact window. */
+    internal fun forQuote(quote: String, hash: String = ""): ResearchSource {
+        if (quote.isBlank() || quote in passage && (hash.isBlank() || hash == researchHash(passage))) return this
+        val window = supportingExcerpts.entries.firstOrNull { quote in it.value && (hash.isBlank() || hash == researchHash(it.value)) } ?: return this
+        return copy(
+            passage = window.value,
+            versionId = capturedResearchVersion(this),
+            location = "Saved text at UTF-16 offset ${window.key}",
+            supportingExcerpts = emptyMap()
+        )
+    }
+
     fun json() = buildJsonObject {
+        if (supportingExcerpts.isNotEmpty()) {
+            put("supportingExcerpts", JsonObject(supportingExcerpts.mapKeys { it.key.toString() }.mapValues { JsonPrimitive(it.value) }))
+        }
+        if (savedCharacters > 0) put("savedCharacters", savedCharacters)
+        if (analyzedCharacters > 0) put("analyzedCharacters", analyzedCharacters)
         put("structuredFullText", structuredFullText)
         put("sectionNames", JsonArray(sectionNames.map(::JsonPrimitive)))
         captureTruncated?.let { put("captureTruncated", it) }
@@ -230,6 +250,9 @@ data class ResearchSnapshot(
     val reviewedFormat: ResearchOutputFormat? = null,
     val pendingQueries: List<String> = emptyList()
 ) {
+    internal val discoveredWorks by lazy { sources.distinctBy { it.equivalenceGroup.ifBlank { it.id } }.size }
+    internal val readableWorks by lazy { sources.readableWorkCount() }
+
     fun json() = buildJsonObject {
         put("version", 6)
         deferredStage?.let { put("deferredStage", kotlinx.serialization.json.Json.encodeToJsonElement(ResearchStageCursor.serializer(), it)) }
@@ -291,11 +314,19 @@ data class ResearchSnapshot(
                 // restore, which changes its hash and discards valid late quotes.
                 val passage = s.text("passage").also { require(it.length <= 64 * 1024) }
                 val source = ResearchSource(
-                    id, url, s.text("title").take(240), status, passage, s.number("depth").coerceIn(0, 2),
+                    id, url, s.text("title").take(1024).trimEnd { it.isHighSurrogate() }, status, passage, s.number("depth").coerceIn(0, 2),
                     (s["retrievedAt"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0) ?: 0, s.text("publishedAt").take(80),
                     s.strings("engines").take(20).map { it.take(120) }, s.text("fingerprint").take(64), s.text("originId").take(64), s.text("location").take(240)
                 )
                 source.copy(
+                    savedCharacters = s.number("savedCharacters").coerceAtLeast(0),
+                    analyzedCharacters = s.number("analyzedCharacters").coerceIn(0, s.number("savedCharacters").coerceAtLeast(0)),
+                    supportingExcerpts = (s["supportingExcerpts"] as? JsonObject).orEmpty().entries.associate { (position, raw) ->
+                        val offset = position.toInt()
+                        val window = raw.jsonPrimitive.content
+                        require(offset >= 0 && window.length in 20..1800 && offset.toLong() + window.length <= s.number("savedCharacters"))
+                        offset to window
+                    },
                     bibliographyJson = s.text("bibliographyJson").ifBlank { "{}" },
                     structuredFullText = (s["structuredFullText"] as? JsonPrimitive)?.booleanOrNull == true,
                     sectionNames = s.strings("sectionNames").take(100).toSet(),
@@ -416,7 +447,9 @@ fun validatedResearchClaims(rows: List<JsonObject>, sources: List<ResearchSource
     val factRows = (row["facts"] as? JsonArray).orEmpty()
     val factBindingRequired = requireNumericalFacts || (row["numericalFactBindingRequired"] as? JsonPrimitive)?.booleanOrNull == true
     if (factRows.size > 8 || factRows.any { it !is JsonObject }) return@mapNotNull null
-    sources.asSequence().filter { it.id == row.text("sourceId") && it.readable && quote in it.passage }
+    sources.asSequence().filter { it.id == row.text("sourceId") && it.readable }
+        .map { it.forQuote(quote, row.text("passageHash")) }
+        .filter { quote in it.passage }
         .mapNotNull candidate@{ source ->
             if (row.text("reviewedSourceVersion").let { it.isNotBlank() && it != capturedResearchVersion(source) } ||
                 row.text("sourceVersion").let { it.isNotBlank() && it != capturedResearchVersion(source) } ||
@@ -465,6 +498,9 @@ internal fun ResearchSnapshot.withFreshEvidence(nowMillis: Long, maxAgeMillis: L
                 retrievedAt = 0,
                 versionId = "",
                 bodyChunks = emptyList(),
+                supportingExcerpts = emptyMap(),
+                savedCharacters = 0,
+                analyzedCharacters = 0,
                 publicCapture = false,
                 retrievalReceipt = "",
                 readByProfiles = emptySet(),

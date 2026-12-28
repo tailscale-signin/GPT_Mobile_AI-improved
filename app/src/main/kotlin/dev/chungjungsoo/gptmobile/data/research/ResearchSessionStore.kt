@@ -220,11 +220,11 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         val dao = database.research()
         val result = mutableMapOf<String, JsonObject>()
         for (source in session.snapshot.sources.filter { it.readable }.take(64)) {
-            val aliases = listOfNotNull(source.doi.takeIf(String::isNotBlank)?.let { "doi:${SourceIdentity.normalizeDoi(it)}" }, "url:${source.canonicalUrl}")
+            val aliases = listOfNotNull(source.pmcid.takeIf(String::isNotBlank)?.let { "pmcid:$it" }, source.pmid.takeIf(String::isNotBlank)?.let { "pmid:$it" }, source.doi.takeIf(String::isNotBlank)?.let { "doi:${SourceIdentity.normalizeDoi(it)}" }, "url:${source.canonicalUrl}")
             val ids = aliases.mapNotNull { dao.aliasWork("${researchHash(session.authority)}|$it") }.distinct().ifEmpty { aliases.mapNotNull { dao.aliasWork("public|$it") }.distinct() }
             if (ids.size != 1) continue
             val version = dao.versions(ids.single()).singleOrNull { it.sourceVersion == source.versionId && (it.publicSource || it.authority == session.authority) && it.bodyChunksJson == kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>()), source.bodyChunks) } ?: continue
-            val passages = dao.passages(version.versionId).filter { it.quote.isNotBlank() && it.quote in source.passage && researchHash(it.quote) == it.textHash }.map { it.passageId }.toSet()
+            val passages = dao.passages(version.versionId).filter { it.quote.isNotBlank() && it.quote in source.forQuote(it.quote).passage && researchHash(it.quote) == it.textHash }.map { it.passageId }.toSet()
             val fields = dao.fields(version.versionId).filter { field ->
                 val refs = runCatching { Json.decodeFromString<List<String>>(field.passageIdsJson) }.getOrDefault(emptyList())
                 refs.isNotEmpty() && refs.all { it in passages }
@@ -641,6 +641,25 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 writeAtomic(File(directory, name), bytes)
                 taskStore.retainPartial(turnId, name, persistent)
                 name
+            }
+        }
+
+        override suspend fun retainedText(source: ResearchSource): String? = withContext(Dispatchers.IO) {
+            journalLock {
+                if (stopRequested() || !source.readable || source.bodyChunks.size !in 1..128) return@journalLock null
+                val result = StringBuilder()
+                for (name in source.bodyChunks) {
+                    if (!name.matches(Regex("[a-f0-9]{64}\\.chunk"))) return@journalLock null
+                    val chunk = if (persistent) ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024) else temporaryBodies["$chatId:$turnId:$name"]
+                    if (chunk == null || researchHash(chunk) + ".chunk" != name || result.length + chunk.length > 2 * 1024 * 1024) return@journalLock null
+                    result.append(chunk)
+                }
+                val body = result.toString()
+                val expected = researchHash(body.lowercase().replace(Regex("\\s+"), " "))
+                body.takeIf {
+                    source.fingerprint.isNotBlank() && (source.fingerprint == expected || source.fingerprint == researchHash(body)) ||
+                        "authorized_capture:${researchHash(body)}" in source.metadataProvenance
+                }
             }
         }
 
@@ -1388,7 +1407,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     }
 
     private fun retainedBytes(session: ResearchSession): Long = 4096L + session.snapshot.sources.sumOf { source ->
-        512L + 2L * (source.passage.length + source.title.length + source.url.length)
+        512L + 2L * (source.passage.length + source.title.length + source.url.length + source.supportingExcerpts.values.sumOf { it.length })
     } + session.snapshot.claims.sumOf { claim -> 384L + 2L * (claim.text.length + claim.quote.length + claim.rationale.length + claim.counterEvidence.length) }
 
     private fun boundedSessions(values: Map<String, ResearchSession>, preferredChat: Int? = null): Map<String, ResearchSession> {

@@ -98,10 +98,12 @@ class ResearchRuntimeFactory @Inject constructor(
         }
     }
 
-    internal suspend fun context(root: String, persistent: Boolean): ResearchRootContext? {
+    internal suspend fun context(root: String, persistent: Boolean, parentRunId: String? = null): ResearchRootContext? {
         val runtime = sessions.rootRuntime(root, persistent) ?: return null
         val accepted = requireNotNull(sessions.acceptedTask(root, persistent))
-        val expectedAttempt = sessions.execution(root, persistent)?.attempt ?: throw PhysicalAttemptRejected("RESEARCH_ACCEPTANCE_UNAVAILABLE")
+        val owner = sessions.execution(root, persistent) ?: throw PhysicalAttemptRejected("RESEARCH_ACCEPTANCE_UNAVAILABLE")
+        if (parentRunId != null && !owner.ownsLiveRun(parentRunId)) throw PhysicalAttemptRejected("RESEARCH_ATTEMPT_SUPERSEDED")
+        val expectedAttempt = owner.attempt
         return ResearchRootContext(runtime) { profileUid, kind, receipt ->
             val execution = sessions.execution(root, persistent)
             if (execution == null || execution.attempt.state.terminal || execution.attempt.attemptId != expectedAttempt.attemptId || execution.attempt.generation != expectedAttempt.generation) throw PhysicalAttemptRejected("RESEARCH_ATTEMPT_SUPERSEDED")
@@ -185,6 +187,11 @@ class ResearchRuntimeFactory @Inject constructor(
 
     internal suspend fun stageContext(root: String, persistent: Boolean, target: PlatformV2, outputTokens: Int): kotlin.coroutines.CoroutineContext? {
         val context = context(root, persistent) ?: return null
+        return stageContext(context, target, outputTokens)
+    }
+
+    /** Retain the original attempt fence even when the examiner or reviewer needs a separate price ceiling. */
+    internal suspend fun stageContext(context: ResearchRootContext, target: PlatformV2, outputTokens: Int): kotlin.coroutines.CoroutineContext {
         if (target.compatibleType != ClientType.OPENROUTER || quote(target, false, outputTokens.toLong()) != null) return context
         val limit = routerLimit(target, refresh = false) ?: throw PhysicalAttemptRejected("RESEARCH_CLOUD_PRICE_UNKNOWN")
         return context + limit

@@ -14,6 +14,16 @@ class ResearchAttemptTest {
         requestedModels = mapOf("a" to "model-a", "b" to "model-b")
     )
 
+    @Test fun parentReceiptsCannotAuthorizeAutomaticExaminationAfterResume() {
+        val first = ResearchExecutionRecord.accept(task())
+        val running = first.transition(first.attempt.attemptId, first.attempt.generation, ResearchAttemptState.SEARCHING, 15, runId = "parent", profileUid = "a")
+        assertTrue(running.ownsLiveRun("parent"))
+        assertFalse(running.ownsLiveRun("unknown"))
+        val stopped = running.transition(first.attempt.attemptId, first.attempt.generation, ResearchAttemptState.FAILED_NO_EVIDENCE, 20, reason = "NO_READABLE_SOURCES")
+        assertFalse(stopped.ownsLiveRun("parent"))
+        assertFalse(stopped.resume("retry-tap", 30).ownsLiveRun("parent"))
+    }
+
     @Test fun queueingAndSiblingDispatchStayWithinOneNonterminalAttempt() {
         val first = ResearchExecutionRecord.accept(task())
         val fence = first.attempt

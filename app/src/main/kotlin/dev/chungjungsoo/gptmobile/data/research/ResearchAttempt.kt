@@ -75,6 +75,9 @@ data class ResearchExecutionRecord(
     val scheduling: ResearchSchedulingAction,
     val receipts: List<ResearchOperationalReceipt> = emptyList()
 ) {
+    internal fun ownsLiveRun(id: String?): Boolean = !id.isNullOrBlank() && !attempt.state.terminal &&
+        (id in attempt.dispatchedRunIds || receipts.any { it.runId == id && it.generation == attempt.generation && it.attemptId == attempt.attemptId })
+
     fun validated(): ResearchExecutionRecord = apply {
         ResearchSchemaCompatibility.requireSupported("execution", schemaVersion)
         ResearchSchemaCompatibility.requireSupported("accepted-task", accepted.schemaVersion)

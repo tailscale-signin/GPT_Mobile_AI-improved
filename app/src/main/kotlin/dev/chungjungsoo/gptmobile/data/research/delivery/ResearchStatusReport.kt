@@ -33,6 +33,7 @@ internal object ResearchStatusReport {
             "QUESTION_EVIDENCE_EXCLUDED_BY_BUDGET" -> "The report could not fit all the evidence. Check the writer context before retrying."
             "QUESTION_EVIDENCE_UNCOVERED" -> "Some questions still need supporting passages. Continue collecting evidence to address them."
             "QUESTION_EVIDENCE_METADATA_REQUIRED" -> "Some sources need publication details. Continue collecting evidence for the unresolved questions."
+            "RESEARCH_RETRY_WRITING_AVAILABLE" -> "Retry writing from the updated evidence."
             "SECTION_INCOMPLETE" -> "A section could not be completed. Retry writing to continue from saved sections."
             "CLAIM_DIRECTION_MISMATCH" -> "The draft reversed the meaning of a cited passage. Check the evidence before relying on that claim."
             "NUMERICAL_OUTCOME_UNIT_MISMATCH" -> "The cited measurement used a different unit. The value needs review."

@@ -17,6 +17,7 @@ interface ResearchJournal {
     suspend fun featurePolicy(): dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings = dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings()
     suspend fun rootRuntime(): ResearchRootRuntime? = null
     suspend fun archiveLeads(task: String): List<ResearchSource> = emptyList()
+    suspend fun retainedText(source: ResearchSource): String? = null
     suspend fun retainBody(text: String): List<String> = emptyList()
     suspend fun retainDeliveryReceipt(receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt): Boolean = false
     suspend fun retainPartial(stage: String, profileUid: String, text: String): String? = null

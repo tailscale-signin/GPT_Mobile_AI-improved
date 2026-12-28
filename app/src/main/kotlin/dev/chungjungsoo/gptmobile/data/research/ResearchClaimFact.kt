@@ -96,6 +96,9 @@ data class ResearchClaimFact(
 
 /** One version, one literal claim span, and any declared facts must all refer to the same capture. */
 fun researchClaimMatchesCapture(claim: ResearchClaim, source: ResearchSource): Boolean =
+    source.id == claim.sourceId && source.readable && claimMatchesWindow(claim, source.forQuote(claim.quote, claim.passageHash))
+
+private fun claimMatchesWindow(claim: ResearchClaim, source: ResearchSource): Boolean =
     source.id == claim.sourceId &&
         source.readable &&
         claim.quote.isNotBlank() &&

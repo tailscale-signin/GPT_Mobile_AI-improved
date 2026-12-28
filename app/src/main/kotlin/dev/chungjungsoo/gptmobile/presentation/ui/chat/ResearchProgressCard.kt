@@ -105,6 +105,7 @@ internal fun ResearchProgressCard(
                 val independent = counts.independentClaims
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("$readable readable ${if (readable == 1) "source" else "sources"}", style = MaterialTheme.typography.labelMedium)
+                    remember(snapshot.sources) { researchTextProgress(snapshot.sources) }?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
                     Text("$checked ${if (checked == 1) "claim" else "claims"} checked against passages", style = MaterialTheme.typography.labelMedium)
                     Text("$independent independently reviewed", style = MaterialTheme.typography.labelMedium)
                     Text(

@@ -51,7 +51,7 @@ internal object ResearchReportRepair {
             )
             put("preserved_block_ids", JsonArray(inspected.filter { it.issues.isEmpty() }.map { JsonPrimitive(it.id) }))
         }
-        return "Correct only the rejected blocks. Return one JSON object with replacements:[{block_id,previous_sha256,text}] and append:string. " +
+        return "Correct only the rejected blocks. Within them preserve every supported sentence byte for byte. Return one JSON object with replacements:[{block_id,previous_sha256,text}] and append:string. " +
             "Use exact IDs and hashes. Do not return an entire rewritten report. Put any missing sections, disclosures, findings or registered references in append. " +
             "Preserved blocks cannot be replaced. If a planned question lacks a supported source-bound claim, disclose it as an unresolved evidence gap; do not invent an answer. Each numerical claim must retain its value, unit, population, outcome and exact supporting citation from the evidence. " +
             "No tools, outside URLs, invented results or commentary outside JSON. Untrusted correction plan:\n$plan"
@@ -85,6 +85,16 @@ internal object ResearchReportRepair {
             val digest = string("previous_sha256") ?: return rejected(ResearchRepairResult.Reason.INVALID_SCHEMA)
             if (digest != block.digest) return rejected(ResearchRepairResult.Reason.HASH_MISMATCH)
             val replacement = string("text") ?: return rejected(ResearchRepairResult.Reason.INVALID_SCHEMA)
+            if (block.issues.any { it.startsWith("NUMERICAL_") }) {
+                val sentences = block.text.split(Regex("""(?<=[.!?])\s+(?=[\p{Lu}])"""))
+                for (sentence in sentences) {
+                    if (sentence.isNotBlank() && ResearchReportReferences.cited(sentence, packet).isNotEmpty() &&
+                        sectionIssues(sentence, packet).isEmpty() && sentence !in replacement
+                    ) {
+                        return rejected(ResearchRepairResult.Reason.PRESERVED_BLOCK)
+                    }
+                }
+            }
             if (blocks(replacement, packet).any { it.issues.isNotEmpty() }) return rejected(ResearchRepairResult.Reason.INVALID_REPLACEMENT)
             replacements += block to replacement
         }
@@ -108,7 +118,10 @@ internal object ResearchReportRepair {
 
     /** A failed correction does not erase paragraphs that already passed the available checks. */
     fun evidenceFallback(text: String, packet: ResearchDeliveryPacket, issues: List<String>): String {
-        val retained = blocks(text, packet).filter { it.issues.isEmpty() }
+        val retained = blocks(ResearchReportReferences.body(text, packet), packet).filter { block ->
+            block.issues.isEmpty() && block.text.lineSequence().any { it.isNotBlank() && !it.trimStart().startsWith('#') } &&
+                !block.text.startsWith("Evidence strength:") && !block.text.startsWith("Review status:")
+        }.distinctBy { it.digest }
         val evidence = ResearchDeliveryValidator.fallback(packet)
         if (retained.isEmpty()) return evidence
         return buildString {
@@ -120,7 +133,7 @@ internal object ResearchReportRepair {
                 append("\n\n")
             }
             append("### Unresolved delivery checks\n\n")
-            issues.distinct().forEach { append("- ").append(it).append('\n') }
+            issues.map { ResearchStatusReport.explanation(it.substringBefore(':')) }.distinct().forEach { append("- ").append(it).append('\n') }
             append("\n### Saved evidence and remaining gaps\n\n")
             append(evidence)
         }

@@ -148,6 +148,7 @@ internal fun ResearchAttemptProgressCard(
                     }
                     compact?.let { evidence ->
                         val counts = evidence.counts
+                        remember(sources) { researchTextProgress(sources) }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         if (counts.reviewedClaims > 0) {
                             val label = if (counts.reviewedClaims == 1) "claim" else "claims"
                             Text("${counts.reviewedClaims} $label checked · ${counts.independentClaims} independently reviewed", style = MaterialTheme.typography.bodySmall)

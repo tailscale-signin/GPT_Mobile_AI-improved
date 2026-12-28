@@ -139,6 +139,18 @@ internal fun projectResearchRunEvidence(
     )
 }
 
+/** Session siblings may reference the same saved work. Count its furthest verified progress once. */
+internal fun researchTextProgress(sources: Collection<ResearchSource>): String? {
+    val selected = sources.asSequence().filter { it.readable && it.isRetracted != true && it.savedCharacters > 0 }
+        .sortedByDescending { it.analyzedCharacters }
+        .distinctBy { it.equivalenceGroup.ifBlank { it.canonicalUrl } }
+        .toList()
+    if (selected.isEmpty()) return null
+    val saved = selected.sumOf { it.savedCharacters.toLong() }
+    val analyzed = selected.sumOf { it.analyzedCharacters.toLong() }
+    return "$saved characters saved · $analyzed analyzed"
+}
+
 internal data class CompactResearchEvidence(val counts: ResearchProgressCounts, val finding: String?)
 
 /** Resolve the same finding as the monitor. Bind every claim locally before combining counters. */

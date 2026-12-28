@@ -327,6 +327,19 @@ class MultiEngineSearchTool(
                 Triple(index, if (weatherRoute(index) && blocked(index) == null) Long.MIN_VALUE else rank(index), fit)
             }.sortedWith(compareBy<Triple<Int, Long, Int>> { it.second }.thenByDescending { it.third }).map { it.first }
         }
+        // The effort ledger is shared by the complete plan. Leave a dispatch for later questions.
+        val research = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]
+        val remainingQueries = research?.pendingQueries ?: 1
+        val researchShare = if (effort != null && remainingQueries > 1) {
+            ((effort.dispatches - effort.usedSearches) / remainingQueries).coerceAtLeast(1)
+        } else {
+            selected.size
+        }
+        val researchMinimum = if (research != null && effort?.instant != true && operationEffect == ToolOperationEffect.READ_ONLY) {
+            minOf(3, researchShare, order.count { blocked(it) == null })
+        } else {
+            1
+        }
         effort?.plannedEngines(minOf(order.count { blocked(it) == null }, (effort.dispatches - effort.usedSearches).coerceAtLeast(0)))
         fun acceptedSources(result: AgentToolResult): List<JsonObject> = resultSources(result).filter { source ->
             matchesSearchDomains((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), includes, excludes) &&
@@ -423,7 +436,7 @@ class MultiEngineSearchTool(
             for (index in order) {
                 // An engine outside this topic's share stays available if both chosen engines fail.
                 if (share != null && index !in share) continue
-                if (index in previousEngines || admitted >= (effort?.let { it.dispatches - it.usedSearches } ?: Int.MAX_VALUE)) continue
+                if (index in previousEngines || admitted >= researchShare || admitted >= (effort?.let { it.dispatches - it.usedSearches } ?: Int.MAX_VALUE)) continue
                 val ready = prepare(index, fetchRequest, false)
                 prepared[index] = ready
                 if (ready.effectiveCount > 0) admitted++
@@ -654,7 +667,7 @@ class MultiEngineSearchTool(
             val responses = MutableList(selected.size, ::skipped)
             // A focused question can finish on the first sufficient source at every
             // level. Failed/empty sources must not collapse Deep/Pro to two attempts.
-            val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
+            val focusLimit = minOf(researchShare, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
             var dispatched = 0
             val evidence = mutableListOf<JsonObject>()
 
@@ -747,8 +760,9 @@ class MultiEngineSearchTool(
                         }
                     }
                 }
-                if (handled.any { terminal(responses[it]) } ||
-                    effort?.instant == true &&
+                if (handled.any { terminal(responses[it]) }) break
+                if (researchMinimum > 1 && handled.count { accepted(responses[it]).isNotEmpty() } < researchMinimum) continue
+                if (effort?.instant == true &&
                     hasPassage(evidence) &&
                     !temperature &&
                     !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.currency(query) ||
@@ -789,13 +803,18 @@ class MultiEngineSearchTool(
                 // topic. An engine that hangs gets a short extra wait instead of its complete timeout.
                 val running = LinkedHashMap(attempts)
                 val found = mutableListOf<JsonObject>()
-                fun enough() = if (topicSearch) found.size >= 4 else AuthoritativeSearchEvidence.sufficient(query, found)
+                var contributing = 0
+                fun enough() = contributing >= researchMinimum && (if (topicSearch) found.size >= 4 else AuthoritativeSearchEvidence.sufficient(query, found))
                 while (running.isNotEmpty() && !enough()) {
                     val (index, response) = select<Pair<Int, Response>> {
                         running.forEach { (id, attempt) -> attempt.onAwait { id to it } }
                     }
                     running.remove(index)
-                    if (!response.result.isError) found += acceptedSources(response.result)
+                    if (!response.result.isError) {
+                        val accepted = acceptedSources(response.result)
+                        if (accepted.isNotEmpty()) contributing++
+                        found += accepted
+                    }
                 }
                 val grace = when {
                     topicSearch -> 1_500L
@@ -836,9 +855,12 @@ class MultiEngineSearchTool(
                 policy.recoverTransientReadMembers &&
                 effort != null &&
                 operationEffect == ToolOperationEffect.READ_ONLY &&
-                initial.all { it.result.isError || it.outcome == "empty" }
+                (initial.all { it.result.isError || it.outcome == "empty" } ||
+                    researchMinimum > 1 && initial.none { it.needsReconciliation || it.budgetSpent || it.authorityInvalidated } &&
+                    initial.count { !it.result.isError && acceptedSources(it.result).isNotEmpty() } < researchMinimum)
             ) {
                 for (index in order) {
+                    if (remainingQueries > 1 && initial.count { it.result.dispatched } >= researchShare) break
                     if (initial[index].outcome != "policy_skipped" || blocked(index) != null) continue
                     if (effort.usedSearches >= effort.dispatches || remainingMillis() <= 0 || !optionalWorkAvailable()) break
                     val ready = prepareOptional(index, false) ?: continue
@@ -846,7 +868,8 @@ class MultiEngineSearchTool(
                     val replacement = queuedAttempt(index, ready, false)
                     initial[index] = replacement
                     allAttempts += replacement
-                    if (!replacement.result.isError && acceptedSources(replacement.result).isNotEmpty()) break
+                    if (replacement.needsReconciliation || replacement.budgetSpent || replacement.authorityInvalidated) break
+                    if (initial.count { !it.result.isError && acceptedSources(it.result).isNotEmpty() } >= researchMinimum) break
                 }
             }
         }

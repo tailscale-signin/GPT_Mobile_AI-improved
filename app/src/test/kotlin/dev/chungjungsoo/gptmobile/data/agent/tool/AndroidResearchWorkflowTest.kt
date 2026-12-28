@@ -60,6 +60,71 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidResearchWorkflowTest {
+    @Test fun aSharedPlannerQueryCannotStandInForEveryQuestion() {
+        val questions = listOf("Device limits", "Device failures", "Device benchmarks").mapIndexed { index, text ->
+            dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q${index + 1}", text)
+        }
+        val first = dev.chungjungsoo.gptmobile.data.research.ResearchQuery("QRY1", "Device specs", questions.map { it.id })
+        val queries = dev.chungjungsoo.gptmobile.data.research.researchObjectiveQueries(questions, listOf(first), questions.map { it.id }.toSet(), true)
+        assertEquals(listOf("Device specs", "Device failures", "Device benchmarks"), queries.take(3))
+        assertEquals(6, queries.distinct().size)
+        assertTrue(queries.drop(3).all { it.contains("null results") })
+    }
+
+    @Test fun fullSavedArticleUsesOverlappingWindowsAndCountsEachCharacterOnce() {
+        val text = "a".repeat(13_999) + "🧪" + "b".repeat(116_000) + "\nResults\n" + "c".repeat(21_397)
+        assertEquals(151_407, text.length)
+        val windows = dev.chungjungsoo.gptmobile.data.research.ResearchExtractionPackets.prioritizedWindows(text)
+        assertTrue(text.substring(windows.first()).contains("Results"))
+        assertTrue(windows.size > 10)
+        assertEquals(text.length, dev.chungjungsoo.gptmobile.data.research.ResearchExtractionPackets.unionLength(windows))
+        for (window in windows) {
+            assertTrue(window.last - window.first + 1 <= 14_000)
+            assertFalse(text[window.first].isLowSurrogate())
+            assertFalse(text[window.last].isHighSurrogate())
+        }
+        windows.sortedBy { it.first }.zipWithNext().forEach { (a, b) -> assertTrue(a.last - b.first + 1 >= 600) }
+    }
+
+    @Test fun aLateResultOutsideThePreviewSurvivesExtractionReviewRestoreAndDelivery() = runBlocking {
+        val preview = "Research documentation about the device, including the introduction and methods of the performance evaluation. ".repeat(8)
+        val body = preview + "Technical details describing the device and experimental conditions. ".repeat(240) + "\nResults\n" + passage
+        val source = ResearchSource(
+            "S1", "https://example.org/research/1", "Research documentation", "Partially read", preview,
+            retrievedAt = System.currentTimeMillis(), versionId = "v1",
+            bodyChunks = listOf(dev.chungjungsoo.gptmobile.data.research.researchHash(body) + ".chunk"),
+            savedCharacters = body.length
+        )
+        val task = "Research documented request limits"
+        val journal = object : Journal() {
+            override suspend fun retainedText(source: ResearchSource) = body
+        }
+        val question = dev.chungjungsoo.gptmobile.data.research.ResearchQuestion("Q1", "What is the documented request limit?")
+        journal.snapshot = ResearchSnapshot(task, questions = listOf(question.text), questionPlan = listOf(question), sources = listOf(source), queries = listOf("research device requests"))
+        var calls = 0
+        val worker = smallResearchWorker(inputBudget = 12_000) { prompt ->
+            calls++
+            val evidence = Json.parseToJsonElement(prompt.substringAfterLast('\n')).jsonObject.getValue("untrusted_evidence").jsonPrimitive.content
+            val window = Json.parseToJsonElement(evidence.substringAfter('\n')).jsonObject.getValue("passage").jsonPrimitive.content
+            val row = if (passage in window) boundedClaim() else ""
+            """{"packetComplete":true,"claims":[$row]}"""
+        }
+        AndroidResearchWorkflow(config(1), listOf(search(), reader()), { _, _ -> error("Unexpected legacy call") }, journal, modelCoordinator = worker)
+            .run(task, "full-article")
+        assertTrue(calls >= 2)
+        val saved = requireNotNull(ResearchSnapshot.parse(requireNotNull(journal.snapshot).json()))
+        val claim = saved.claims.single()
+        assertEquals("Supported", claim.verdict)
+        val retained = saved.sources.single()
+        assertEquals(preview, retained.passage)
+        assertEquals(body.length, retained.analyzedCharacters)
+        assertTrue(dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(claim, retained))
+        assertFalse(dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(claim, retained.copy(supportingExcerpts = emptyMap())))
+        val packet = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(saved)
+        assertTrue(claim in packet.claims)
+        assertTrue(packet.writerContext().contains(passage))
+    }
+
     @Test fun plannedObjectivesSurviveAnInterruptedWebCallWithoutRepeatingCompletedSearches() = runTest {
         val journal = Journal()
         val goals = (1..12).map { "Device limit for revision $it" }
@@ -767,6 +832,8 @@ class AndroidResearchWorkflowTest {
                 retainedBodies += text
                 return listOf(dev.chungjungsoo.gptmobile.data.research.researchHash(text))
             }
+
+            override suspend fun retainedText(source: ResearchSource) = retainedBodies.single()
         }
         var acceptedPassage: String? = null
         val fullText = passage + " Background observations with explicit limitations remain captured. ".repeat(90)

@@ -67,7 +67,7 @@ internal fun mergeResearchSnapshots(previous: List<ResearchSnapshot>, incoming: 
     val groups = allSources.groupBy(::identity)
     val identitiesPerId = allSources.groupBy { it.id }.mapValues { (_, values) -> values.map(::identity).distinct().size }
     val sourcesByIdentity = groups.mapValues { (key, versions) ->
-        val best = versions.maxWith(compareBy<ResearchSource> { it.readable }.thenBy { it.retrievalQuality == "FULL_TEXT" }.thenBy { it.status == "Read" }.thenBy { it.bodyChunks.size }.thenBy { it.passage.length }.thenBy { it.retrievedAt })
+        val best = versions.maxWith(compareBy<ResearchSource> { it.readable }.thenBy { it.retrievalQuality == "FULL_TEXT" }.thenBy { it.status == "Read" }.thenBy { it.bodyChunks.size }.thenBy { it.supportingExcerpts.size }.thenBy { it.analyzedCharacters }.thenBy { it.passage.length }.thenBy { it.retrievedAt })
         withResearchPublicationStatus(
             best.copy(
                 id = if (identitiesPerId.getValue(best.id) > 1) "S" + researchHash(key).take(16) else best.id,

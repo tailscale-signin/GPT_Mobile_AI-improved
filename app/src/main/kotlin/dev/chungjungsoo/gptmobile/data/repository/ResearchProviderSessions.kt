@@ -71,7 +71,7 @@ internal class ResearchProviderSessions(
         // The scientific contract is admitted by the shared ledger. Never silently
         // replace it with the unrelated lightweight verification allowance.
         check(platform.compatibleType != ClientType.FREE || FreeAiProvider.fromApiUrl(platform.apiUrl) != FreeAiProvider.HUGGING_FACE) { "RESEARCH_OUTPUT_LIMIT_UNSUPPORTED: This Space cannot enforce the bounded Research generation allowance." }
-        val researchOutputTokens = ResearchProviderBudget.output(platform, outputTokens, settingRepository.getFeatureSettings().tokenBudget.normalized().outputTokens)
+        val researchOutputTokens = ResearchProviderBudget.examinationOutput(platform, outputTokens, settingRepository.getFeatureSettings().tokenBudget.normalized().outputTokens)
         ExaminationOutputBudget.requireCapacity(role, researchOutputTokens.toLong())
         val turns = listOf(ConversationTurn(MessageV2(content = prompt, platformType = null), null, true))
         val constraints = RequestConstraints(maxOutputTokens = researchOutputTokens, allowTools = false, allowReasoning = false, allowGatewayLocalTools = false, requestRole = role, freshResponse = true, combined = combined)

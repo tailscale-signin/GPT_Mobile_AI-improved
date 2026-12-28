@@ -11,7 +11,7 @@ internal fun remainingResearchQueries(plan: ResearchPlanContract, claims: List<R
 
 private val queryWhitespace = Regex("\\s+")
 
-private fun researchQueryKey(value: String): String =
+internal fun researchQueryKey(value: String): String =
     value.trim().replace(queryWhitespace, " ").lowercase(java.util.Locale.ROOT)
 
 /** Filter proposals before applying the batch limit so duplicates do not displace new work. */
@@ -22,6 +22,33 @@ internal fun unusedResearchQueries(proposals: List<String>, previousQueries: Col
         .filter { it.length in 3..500 && seen.add(researchQueryKey(it)) }
         .take(limit)
         .toList()
+}
+
+/** A broad query can seed one objective. Its list of references is not a receipt for every objective. */
+internal fun researchObjectiveQueries(
+    questions: List<ResearchQuestion>,
+    proposals: List<ResearchQuery>,
+    weak: Set<String>,
+    seekCounterEvidence: Boolean
+): List<String> {
+    val used = hashSetOf<String>()
+    val ordered = questions.sortedByDescending { it.id in weak }
+    fun assign(question: ResearchQuestion): String? = proposals.asSequence()
+        .filter { question.id in it.questionIds && it.text.trim().length in 3..500 }
+        .sortedWith(compareBy<ResearchQuery> { it.questionIds.size }.thenByDescending { it.text.equals(question.text, true) })
+        .firstOrNull { used.add(researchQueryKey(it.text)) }?.text
+    val first = ordered.map { question ->
+        assign(question) ?: question.text.trim().take(500).trimEnd { it.isHighSurrogate() }
+            .let { if (it.length < 3) "$it evidence" else it }.also { used.add(researchQueryKey(it)) }
+    }
+    val second = if (seekCounterEvidence) {
+        ordered.mapIndexedNotNull { index, question ->
+            assign(question) ?: first[index].takeIf { it.length <= 464 }?.let { "$it independent evidence null results" }
+        }
+    } else {
+        emptyList()
+    }
+    return unusedResearchQueries(first + second + proposals.map { it.text }, emptyList(), 64)
 }
 
 /** One broader web query from a previously dispatched plain query, never from private task text. */
@@ -48,6 +75,7 @@ internal fun researchGapQueries(
     previousQueries: Collection<String>
 ): List<String> {
     val used = previousQueries.map(::researchQueryKey).toMutableSet()
+    val supported = claims.filter { it.exactQuoteVerified && it.verdict == "Supported" && it.relevance == "Relevant" }.mapTo(hashSetOf()) { it.questionId }
     val conflicts = claims.filter { it.verdict == "Contradicted" && it.exactQuoteVerified }.map { it.questionId }.toSet()
     val ordered = questions.sortedWith(
         compareByDescending<ResearchQuestion> { it.id in missingIds }.thenByDescending { it.id in conflicts }
@@ -56,6 +84,8 @@ internal fun researchGapQueries(
     for (question in ordered) {
         val suffixes = if (question.id in conflicts) {
             listOf("contradictory evidence", "primary sources", "limitations")
+        } else if (question.id in supported) {
+            listOf("independent replication null results", "contrary evidence", "limitations")
         } else {
             listOf("primary evidence", "research findings", "limitations")
         }

@@ -20,7 +20,12 @@ fun enrichResearchSourceMetadata(source: ResearchSource, captured: String, citat
         if ("meta analys" in designText) add("META_ANALYSIS")
     }
     val labeledDesigns = designsIn(labeled)
-    val titleDesigns = designsIn(source.title)
+    val title = meta("citation_title").trim().ifBlank { source.title }.take(1024).trimEnd { it.isHighSurrogate() }
+    val date = source.publishedAt.ifBlank { meta("citation_publication_date").ifBlank { meta("citation_date") }.trim().take(80) }
+    val year = source.publicationYear ?: date.take(4).toIntOrNull()?.takeIf { it in 1500..3000 }
+    val headings = Regex("""(?im)^\s*(abstract|introduction|methods?|materials and methods|results?|findings|discussion|limitations?|conclusions?)\s*[:.]?\s*$""")
+        .findAll(captured.take(240_000)).map { it.groupValues[1].lowercase() }.toSet()
+    val titleDesigns = designsIn(title)
     val designs = labeledDesigns + titleDesigns
     val inferredDesigns = titleDesigns - labeledDesigns - source.studyDesigns
     val existingType = source.publicationType.takeUnless { it.isBlank() || it == "unknown" }
@@ -32,12 +37,17 @@ fun enrichResearchSourceMetadata(source: ResearchSource, captured: String, citat
         else -> null
     }
     return source.copy(
+        title = title,
+        titleFingerprint = if (title == source.title) source.titleFingerprint else researchHash(title.lowercase()),
+        publishedAt = date,
+        publicationYear = year,
+        sectionNames = source.sectionNames + headings,
         doi = doi,
         pmid = pmid.takeIf { it.matches(Regex("[0-9]{1,12}")) }.orEmpty(),
         pmcid = pmcid,
         publicationType = type,
         studyDesigns = source.studyDesigns + designs,
-        equivalenceGroup = SourceIdentity.create(source.url, source.title, source.passage, doi, pmid, pmcid, source.publicationYear).equivalenceKey,
+        equivalenceGroup = SourceIdentity.create(source.url, title, source.passage, doi, pmid, pmcid, year).equivalenceKey,
         metadataProvenance = (
             source.metadataProvenance.filterNot { replacingInference && it == "publication_type:title_inference" || it.removePrefix("study_design:title_inference:") in labeledDesigns } +
                 inferredDesigns.map { "study_design:title_inference:$it" } + "authorized_capture:${researchHash(captured)}" +

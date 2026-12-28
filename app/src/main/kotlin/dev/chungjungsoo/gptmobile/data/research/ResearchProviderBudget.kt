@@ -107,6 +107,12 @@ internal object ResearchProviderBudget {
         return compile(profile, ResearchModelStage.REPORT, prompt, adjusted, settings, observed)
     }
 
+    /** These requests disable reasoning. Do not inflate compact slices to a reasoning model's usual floor. */
+    fun examinationOutput(profile: PlatformV2, requested: Int, configuredOutput: Int): Int {
+        val admitted = output(profile, requested, configuredOutput)
+        return if (profile.compatibleType == ClientType.FREE) admitted else minOf(admitted, requested)
+    }
+
     fun output(profile: PlatformV2, requested: Int, configuredOutput: Int = 0): Int {
         require(requested > 0)
         val hardOutput = listOfNotNull(profile.maxTokens?.takeIf { it > 0 }, configuredOutput.takeIf { it > 0 }).minOrNull()

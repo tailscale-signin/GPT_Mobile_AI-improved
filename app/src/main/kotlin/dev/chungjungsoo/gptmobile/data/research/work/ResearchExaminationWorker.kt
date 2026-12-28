@@ -121,6 +121,7 @@ class ResearchExaminationWorker @AssistedInject constructor(
         for (job in archive.dao.allJobs().filter { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.waiting }) {
             val checkpoint = runCatching { Json.decodeFromString<dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint>(job.checkpointJson) }.getOrNull() ?: continue
             if (checkpoint.failure?.retryable != true) continue
+            if (!parentTurnAvailable(job, checkpoint)) continue
             if ((checkpoint.failure.retryAtMs ?: Long.MAX_VALUE) > System.currentTimeMillis()) {
                 pass.pending = true
                 continue
@@ -170,6 +171,8 @@ class ResearchExaminationWorker @AssistedInject constructor(
     }
 
     private suspend fun parentTurnAvailable(job: dev.chungjungsoo.gptmobile.data.research.feature.ExaminationJob, checkpoint: dev.chungjungsoo.gptmobile.data.research.feature.ExaminationCheckpoint): Boolean {
+        val parent = checkpoint.rootWorkId?.let { sessions.execution(it) }
+        if (parent != null && !parent.ownsLiveRun(checkpoint.parentRunId)) return false
         val combined = checkpoint.combined ?: return true
         val budget = dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore.installedOrNull()?.open(combined)?.snapshot()
         if (budget != null && !budget.cancelled && !budget.closed) return true
@@ -197,6 +200,12 @@ class ResearchExaminationWorker @AssistedInject constructor(
     private suspend fun processScheduledRow(pass: OutboxPass, row: dev.chungjungsoo.gptmobile.data.research.feature.ResearchOutbox, features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2>) {
         try {
             val scheduled = Json.decodeFromString<ScheduledExamination>(row.operation)
+            val parent = scheduled.request.rootWorkId?.let { sessions.execution(it) }
+            if (parent != null && !parent.ownsLiveRun(scheduled.request.parentRunId)) {
+                // Only acknowledge the obsolete queue row. Captured evidence and user pauses survive.
+                archive.dao.acknowledge(row.id, row.createdAt)
+                return
+            }
             val revision = examinationConfigurationRevision(features, profiles, scheduled.request.chatId, scheduled.request.profileUid, scheduled.tools, coordinator.acceptedConfigurationPolicyJson(scheduled.request))
             if (examinationOutboxDecision(scheduled.waitingReason, scheduled.waitingRevision, revision) != ExaminationOutboxDecision.RECONSIDER) return
             val policy = settings.getFeatureSettings().researchFeature
@@ -215,7 +224,13 @@ class ResearchExaminationWorker @AssistedInject constructor(
                 return
             }
             if (existingExecutionBlocks(pass, row, scheduled, revision, examinerProfile.uid)) return
-            val admittedJob = coordinator.automaticExamine(scheduled.request) { scheduled.tools }
+            val admittedJob = try {
+                coordinator.automaticExamine(scheduled.request) { scheduled.tools }
+            } catch (blocked: dev.chungjungsoo.gptmobile.data.research.feature.ExaminationPreflightRejected) {
+                retainWaitingRow(row, scheduled, "DETERMINISTIC_FAILURE", revision)
+                pass.waitForConfiguration(blocked.message.orEmpty())
+                return
+            }
             pass.admitted++
             pass.processedItems++
             AppLogRecorder.record("ResearchExamine", "AUTO_ADMITTED · actionId=${row.id} · jobId=$admittedJob · workId=${scheduled.request.workId} · chatId=${scheduled.request.chatId}")

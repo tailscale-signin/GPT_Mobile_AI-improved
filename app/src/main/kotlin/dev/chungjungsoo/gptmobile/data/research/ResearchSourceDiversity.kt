@@ -191,7 +191,9 @@ internal object ResearchSourceDiversity {
                 nearDuplicate -> 0.6
                 else -> 0.0
             }
-            val value = 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
+            val accessible = source.pmcid.isNotBlank() || source.accessUrl.startsWith("https://")
+            val accessBonus = if (accessible && relevant > 0 && !duplicate) 0.12 else 0.0
+            val value = accessBonus + 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
                 primaryBonus - duplicatePenalty - (if (source.isRetracted == true) 1.0 else 0.0) -
                 (if (relevant > 0 && source.host.isNotBlank() && source.host.lowercase(Locale.ROOT).removePrefix("www.") in priorPublishers) 0.08 else 0.0) -
                 (if (source.isPreprint == true && source.reviewStatus != "peer_reviewed") 0.03 else 0.0)

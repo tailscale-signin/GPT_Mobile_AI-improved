@@ -13,6 +13,16 @@ class GitHubIntegrationStopReasonTest {
         GitHubIntegrationFinalization.failure(true, false, "Test all GitHub integration tools.\n[github-integration-scope:v4 catalog=full pagination=bounded]", true, false, reason, rounds, calls, 50, 50)
     )
 
+    @Test fun clippedLongRunKeepsItsMinimumWindowOnlyWithinTheAcceptedDeadline() {
+        val policy = GitHubIntegrationFinalization
+        assertFalse(policy.inAnswerWindow(59_999, 53_998, 60_000))
+        assertEquals(true, policy.inAnswerWindow(59_999, 53_999, 60_000))
+        assertEquals(true, policy.inAnswerWindow(4_000, 0, 600_000))
+        assertFalse(policy.inAnswerWindow(4_000, 4_000, 600_000))
+        assertFalse(policy.inAnswerWindow(4_000, 0, Long.MAX_VALUE))
+        assertFalse(policy.inAnswerWindow(4_000, 0, 4_000))
+    }
+
     @Test fun longRunsReserveBoundedAnswerTimeWithoutRenewalOrInventedCompletion() {
         val policy = GitHubIntegrationFinalization
         assertFalse(policy.inAnswerWindow(Long.MAX_VALUE, Long.MAX_VALUE - 1))

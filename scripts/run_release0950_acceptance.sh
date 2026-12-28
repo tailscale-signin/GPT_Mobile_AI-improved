@@ -107,6 +107,8 @@ timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.d
 profile_tool_registry_status=${PIPESTATUS[0]}
 timeout 120s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.agent.IntelligenceRestoreInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/intelligence-restore-instrumentation.txt"
 intelligence_restore_status=${PIPESTATUS[0]}
+timeout 120s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.data.agent.IssueRecoveryInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/issue-recovery-instrumentation.txt"
+issue_recovery_status=${PIPESTATUS[0]}
 timeout 240s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.home.PlatformPickerInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/picker-instrumentation.txt"
 picker_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.home.GatewayProfileCardInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/gateway-profile-card-instrumentation.txt"
@@ -287,6 +289,7 @@ if [ "$privacy_migration_status" -ne 0 ]; then exit "$privacy_migration_status";
 if [ "$agent_persistence_status" -ne 0 ]; then exit "$agent_persistence_status"; fi
 if [ "$backup_restore_status" -ne 0 ]; then exit "$backup_restore_status"; fi
 if [ "$intelligence_restore_status" -ne 0 ]; then exit "$intelligence_restore_status"; fi
+if [ "$issue_recovery_status" -ne 0 ]; then exit "$issue_recovery_status"; fi
 if [ "$profile_tool_registry_status" -ne 0 ]; then exit "$profile_tool_registry_status"; fi
 if [ "$bubble_status" -ne 0 ]; then exit "$bubble_status"; fi
 if [ "$response_actions_status" -ne 0 ]; then exit "$response_actions_status"; fi
@@ -505,6 +508,14 @@ for test in ('encryptedCutoverPreservesIdentityAndRejectsStaleWrites', 'portable
 check_instrumentation(folder / 'tool-budget-fence-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetFenceInstrumentedTest', 'privateFilesystemFenceSurvivesPayloadLossAndRejectsDeletedChatWrites')
 for test in ('restoredTurnsKeepDepthAndRespectRevokedTools', 'translationOnlyDoesNotInheritSearchOrReasoningDepth'):
     check_instrumentation(folder / 'intelligence-restore-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.IntelligenceRestoreInstrumentedTest', test)
+for test in (
+    'catalogAndPullRequestChecksStayBoundToTheRequest',
+    'pendingChecksRemainUnverifiedAtTheDeadline',
+    'issuePagesSurviveSerializationWithoutCrossingScopes',
+    'retainedReadNeverClearsUncertainWrites',
+    'quotaAndPaidPagesCannotSilentlyReplayOrInventFindings',
+):
+    check_instrumentation(folder / 'issue-recovery-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.agent.IssueRecoveryInstrumentedTest', test)
 for test in (
     'restartRestoresFullSchemaWithZeroDiscoveryCalls',
     'warmReadsDoNotDecodeSchemasAndOneChangedContractWritesOnlyItsDeclaration',

@@ -1195,7 +1195,7 @@ class GitHubWorkspaceClient(
         val (pr, head, base) = trace.observe("METADATA") {
             val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
             trace.decode {
-                val document = GitHubPrReadStage.metadata(raw)
+                val document = GitHubPrReadStage.metadata(raw, number)
                 val head = GitHubPrReadStage.revisionOf(document, "head")
                 val base = GitHubPrReadStage.revisionOf(document, "base")
                 Triple(document, head, base)
@@ -1225,7 +1225,7 @@ class GitHubWorkspaceClient(
             trace.observe("REVISION_RECHECK", base, head) {
                 val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
                 val sameRevision = trace.decode {
-                    val after = GitHubPrReadStage.metadata(raw)
+                    val after = GitHubPrReadStage.metadata(raw, number)
                     GitHubPrReadStage.revisionOf(after, "head") == head &&
                         GitHubPrReadStage.revisionOf(after, "base") == base &&
                         after["changed_files"] == pr["changed_files"]
@@ -1289,7 +1289,7 @@ class GitHubWorkspaceClient(
         if (includeChecks || health != null) {
             trace.observe("REVISION_RECHECK", base, head) {
                 val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
-                val after = GitHubPrReadStage.metadata(raw)
+                val after = GitHubPrReadStage.metadata(raw, number)
                 if (GitHubPrReadStage.revisionOf(after, "head") != head || GitHubPrReadStage.revisionOf(after, "base") != base) {
                     throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
                 }

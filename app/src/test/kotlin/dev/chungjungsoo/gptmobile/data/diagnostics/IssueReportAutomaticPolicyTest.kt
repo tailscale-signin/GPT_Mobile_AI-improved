@@ -152,6 +152,11 @@ class IssueReportAutomaticPolicyTest {
         assertTrue(IssueReportAutomaticPolicy.external(failed.copy(context = cached)))
         for (ambiguous in listOf(
             cached.copy(dispatched = true),
+            cached.copy(diagnostics = diagnostics.copy(values = values + ("http_request_dispatched" to JsonPrimitive(true)))),
+            cached.copy(diagnostics = diagnostics.copy(values = values + ("reasoning_output_bytes" to JsonPrimitive(12)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("failed_event_provider_text_seen" to JsonPrimitive(true)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("failed_event_answer_emitted" to JsonPrimitive(true)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("http_request_dispatched" to JsonPrimitive(false)))),
             context.copy(requiresReconciliation = true),
             context.copy(remoteAcceptance = "YES"),
             context.copy(diagnostics = diagnostics.copy(values = values - "upstream_error_type")),

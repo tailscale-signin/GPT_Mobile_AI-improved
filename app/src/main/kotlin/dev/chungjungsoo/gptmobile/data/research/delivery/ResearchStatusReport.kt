@@ -9,6 +9,7 @@ internal object ResearchStatusReport {
             "RESEARCH_DEADLINE_REACHED", "RESEARCH_COMPLETION_RESERVE_REACHED" -> "The accepted research time limit was reached."
             "RESEARCH_INTELLIGENCE_DISABLED", "RESEARCH_POLICY_DISABLED" -> "Research intelligence is disabled for this accepted task."
             "NO_ACQUISITION_PACKET" -> "Source collection did not save any evidence. Check the selected search tools, then resume collection."
+            "NO_READABLE_SOURCES" -> "Check that a search tool is enabled and can reach the selected sources. Try a broader query or resume collection with another authorized source."
             "RESEARCH_ROOT_UNAVAILABLE", "RESEARCH_COMPLETION_ROOT_UNAVAILABLE", "RESEARCH_ROOT_STORAGE_UNAVAILABLE" ->
                 "The app could not load this research task. Reopen it from Research history to check its saved progress before retrying."
             "RESEARCH_WORKER_PRICE_UNKNOWN" ->
@@ -27,7 +28,7 @@ internal object ResearchStatusReport {
             else -> "Research could not produce a verified answer from the evidence retained for this task."
         }
         if (packet == null || packet.unread.isEmpty() && packet.snapshot.sources.isEmpty()) {
-            val progress = if (packet != null && packet.snapshot.searches == 0 && packet.snapshot.attempts == 0) {
+            val progress = if (packet != null && packet.snapshot.phase != "No acquisition evidence retained" && packet.snapshot.searches == 0 && packet.snapshot.attempts == 0) {
                 "No searches ran."
             } else {
                 "No readable sources were saved."

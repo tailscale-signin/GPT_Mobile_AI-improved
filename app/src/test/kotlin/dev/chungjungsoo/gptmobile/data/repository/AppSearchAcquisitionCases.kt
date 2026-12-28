@@ -2443,10 +2443,106 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    suspend fun secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() {
+        for ((code, reason) in listOf(
+            "DISPATCH_OUTCOME_UNKNOWN" to "RECONCILIATION_REQUIRED",
+            "UNSETTLED_SUCCESS" to "RECONCILIATION_REQUIRED",
+            "PERMISSION_REVOKED" to "READER_PERMISSION_DENIED",
+            "REVOKED_SUCCESS" to "READER_PERMISSION_DENIED",
+            "TOOL_BUDGET_EXHAUSTED" to "PAGE_BUDGET_EXHAUSTED"
+        )) {
+            val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 6, 8, 4_000L)
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val runId = "terminal-$code"
+            val sources = (1..4).map { source("https://publisher-$it.example/analysis", "Battery research preview $it") }
+            val evidence = withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search the web and compare battery technologies", platformType = null)),
+                    listOf(aggregateSearch(runId, sources)),
+                    trace(),
+                    runId,
+                    16_000,
+                    { events += it },
+                    policy,
+                    pageReaders = listOf(
+                        reader { id, _ ->
+                            assertTrue(policy.reservePage())
+                            AgentToolResult(id, ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT", executionReceipt = readUrlFailureReceipt(id, true, null, "TIMEOUT"))
+                        }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
+                        tool("secondary", "jina_crawler_fetch") { id, _ ->
+                            assertTrue(policy.reservePage())
+                            val text = ToolResultContent.Text("Unsettled battery research cannot be cited.")
+                            when (code) {
+                                "UNSETTLED_SUCCESS" -> AgentToolResult(id, text, false, executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+                                "REVOKED_SUCCESS" -> AgentToolResult(id, text, false, executionReceipt = buildJsonObject { put("authority_invalidation_code", "PERMISSION_REVOKED") })
+                                else -> AgentToolResult(id, text, true, errorCode = code)
+                            }
+                        }.copy(connectionUid = null)
+                    )
+                )
+            }
+            assertEquals(code, 2, policy.usedPages)
+            assertEquals(code, 2, state.evidenceReceipt?.pageReadAttempts)
+            assertEquals(code, 0, state.evidenceReceipt?.pagesRead)
+            assertFalse(code, state.preparedEvidence.contains("Unsettled battery"))
+            if (reason == "RECONCILIATION_REQUIRED") {
+                assertEquals(code, null, evidence)
+                assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+                val failure = events.filterIsInstance<ApiState.Error>().single()
+                assertEquals(reason, failure.errorCode)
+                assertEquals(JsonPrimitive("jina_crawler_fetch"), failure.failureDetails?.get("operation"))
+                assertEquals(JsonPrimitive("$runId:app-read:0:second"), failure.failureDetails?.get("causal_id"))
+            } else {
+                assertEquals(code, reason, state.evidenceReceipt?.completionReason)
+                assertFalse(code, requireNotNull(evidence).contains("Unsettled battery"))
+            }
+        }
+    }
+
+    suspend fun pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() {
+        for (mode in listOf("native", "wrapped", "warning")) {
+            val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 3, 4, 4_000L)
+            val state = AppSearchContext()
+            val runId = "refusal-$mode"
+            val evidence = withContext(state + policy) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    listOf(aggregateSearch(runId, orionSources.take(1))),
+                    trace(),
+                    runId,
+                    16_000,
+                    {},
+                    policy,
+                    pageReaders = listOf(
+                        reader { id, _ ->
+                            assertTrue(policy.reservePage())
+                            val receipt = buildJsonObject { if (mode == "native") put("sourceHttpStatus", 402) }
+                            AgentToolResult(id, ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT", executionReceipt = receipt)
+                        }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
+                        tool("secondary", "jina_crawler_fetch") { id, _ ->
+                            assertTrue(policy.reservePage())
+                            val page = buildJsonObject {
+                                if (mode == "wrapped") put("httpStatus", 402)
+                                val header = if (mode == "warning") "Warning: Target URL returned error 402: Payment Required\n" else ""
+                                put("content", "${header}Subscription wall, no article available.")
+                            }
+                            AgentToolResult(id, ToolResultContent.Json(page), false)
+                        }.copy(connectionUid = null)
+                    )
+                )
+            }
+            assertEquals(mode, if (mode == "native") 1 else 2, policy.usedPages)
+            assertEquals(mode, 0, state.evidenceReceipt?.pagesRead)
+            assertFalse(mode, requireNotNull(evidence).contains("Subscription wall"))
+        }
+    }
+
     suspend fun nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() {
         val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 2, 4, 3_000L, acquisitionTimeoutMillis = 8_000L)
         val attempts = mutableListOf<String>()
-        val evidence = withContext(AppSearchContext() + policy) {
+        val state = AppSearchContext()
+        val evidence = withContext(state + policy) {
             AppAssistedSearch.prepare(
                 listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
                 listOf(aggregateSearch("timed-reader", orionSources.take(1))),
@@ -2472,6 +2568,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
         assertEquals(listOf("native", "secondary"), attempts)
         assertEquals(2, policy.usedPages)
+        assertEquals(2, state.evidenceReceipt?.pageReadAttempts)
         assertTrue("The authorized reader opened this page" in requireNotNull(evidence))
     }
 

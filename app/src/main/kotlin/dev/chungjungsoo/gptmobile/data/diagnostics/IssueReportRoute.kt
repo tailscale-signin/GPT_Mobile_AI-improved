@@ -69,6 +69,18 @@ internal object IssueReportAutomaticPolicy {
         ) {
             return false
         }
+        // A failed invocation can report zero bytes after an earlier stream already displayed text.
+        // A cached denial must also agree with any transport measurements we retained.
+        fun contradicts(key: String, expected: JsonPrimitive) = key in evidence && evidence[key] != expected
+        if (contradicts("failed_event_provider_text_seen", JsonPrimitive(false)) ||
+            contradicts("failed_event_answer_emitted", JsonPrimitive(false)) ||
+            contradicts("generation_completed", JsonPrimitive(false)) ||
+            contradicts("visible_output_bytes", JsonPrimitive(0)) ||
+            contradicts("reasoning_output_bytes", JsonPrimitive(0)) ||
+            contradicts("http_request_dispatched", JsonPrimitive(context.dispatched))
+        ) {
+            return false
+        }
         if (context.stage == "provider_admission") return context.dispatched == false && context.remoteAcceptance == "NO"
         return context.stage == "response_stream" &&
             context.dispatched == true &&

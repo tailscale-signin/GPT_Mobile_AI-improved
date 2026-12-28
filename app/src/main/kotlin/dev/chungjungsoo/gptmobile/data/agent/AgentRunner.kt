@@ -514,7 +514,7 @@ class AgentRunner(
                         restoredCalls.isEmpty() &&
                         !retainedUnknownOutcome &&
                         unknownOutcomes.isEmpty() &&
-                        GitHubIntegrationFinalization.inAnswerWindow(runWindowMillis, started.elapsedNow().inWholeMilliseconds) &&
+                        GitHubIntegrationFinalization.inAnswerWindow(runWindowMillis, started.elapsedNow().inWholeMilliseconds, limits.runTimeoutMillis) &&
                         savedResultRecovery.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).isEmpty()
                     ) {
                         finalResponseRequested = true

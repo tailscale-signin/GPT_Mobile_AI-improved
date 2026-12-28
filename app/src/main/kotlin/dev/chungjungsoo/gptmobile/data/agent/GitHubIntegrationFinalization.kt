@@ -29,9 +29,16 @@ internal object GitHubIntegrationFinalization {
     }
 
     /** Reserve the last tenth of a long run, capped at 30 seconds, inside its original timeout. */
-    fun inAnswerWindow(limitMillis: Long, elapsedMillis: Long): Boolean {
-        if (limitMillis < 60_000L || limitMillis == Long.MAX_VALUE || elapsedMillis !in 0 until limitMillis) return false
-        return limitMillis - elapsedMillis <= minOf(limitMillis / 10, 30_000L)
+    fun inAnswerWindow(limitMillis: Long, elapsedMillis: Long, configuredLimitMillis: Long = limitMillis): Boolean {
+        if (limitMillis == Long.MAX_VALUE || elapsedMillis !in 0 until limitMillis) return false
+        // Setup or resume may leave less than a minute of a long task. Preserve
+        // its minimum answer window without extending the accepted deadline.
+        val reserve = when {
+            limitMillis >= 60_000L -> minOf(limitMillis / 10, 30_000L)
+            configuredLimitMillis in 60_000L until Long.MAX_VALUE -> 6_000L
+            else -> return false
+        }
+        return limitMillis - elapsedMillis <= reserve
     }
 
     fun runTimeout(limitMillis: Long): ProviderEvent.Failed = ProviderEvent.Failed(

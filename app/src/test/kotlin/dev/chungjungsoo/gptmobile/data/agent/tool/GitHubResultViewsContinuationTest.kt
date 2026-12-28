@@ -71,6 +71,10 @@ class GitHubResultViewsContinuationTest {
     }
 
     @Test fun smallIssueRecoveryAfterRestartKeepsExactCommentsAndHistoryCalls() {
+        for (maximum in listOf(2048, 4096, 8192)) checkCommentsAndHistoryCalls(maximum)
+    }
+
+    private fun checkCommentsAndHistoryCalls(maximum: Int) {
         val scope = "issue-report"
         val name = "github_issue__" + "a".repeat(36)
         val request = buildJsonObject {
@@ -87,7 +91,8 @@ class GitHubResultViewsContinuationTest {
             put("history_continuation", JsonObject(request + ("action" to JsonPrimitive("issue_events"))))
         }
         val views = GitHubResultViews()
-        val first = views.present(scope, "github_issue", name, AgentToolResult("first", ToolResultContent.Json(source), false), request)
+        val first = views.present(scope, "github_issue", name, AgentToolResult("first", ToolResultContent.Json(source), false), request, maxPageBytes = maximum)
+        assertFalse(first.errorCode, first.isError)
         val checkpoint = requireNotNull(views.checkpoint(scope, first)).second
         val expected = checkpoint.getValue("continuations") as JsonArray
         assertEquals(2, expected.size)
@@ -150,7 +155,15 @@ class GitHubResultViewsContinuationTest {
     }
 
     @Test fun finalIssueInventoryWindowReturnsTheExactLongAfterCursorOnce() {
-        val views = GitHubResultViews()
+        for (maximum in listOf(2048, 4096, 8192)) checkInventoryCursor(maximum)
+    }
+
+    @Test fun compressedIssueInventoryKeepsTheSameLongAfterCursor() {
+        checkInventoryCursor(2048, compressed = true)
+    }
+
+    private fun checkInventoryCursor(maximum: Int, compressed: Boolean = false) {
+        val views = if (compressed) GitHubResultViews(capacityBytes = 8192) else GitHubResultViews()
         val name = "github_issue__" + "c".repeat(36)
         val request = buildJsonObject {
             put("action", "list")
@@ -164,10 +177,13 @@ class GitHubResultViewsContinuationTest {
         val after = "a".repeat(64) + ":2:" + "z".repeat(512)
         val expected = JsonObject(request + mapOf("after" to JsonPrimitive(after), "page" to JsonPrimitive(2)))
         val source = buildJsonObject {
+            if (compressed) put("description", "inventory".repeat(600))
             put("items", JsonArray(listOf(buildJsonObject { put("number", 4329) })))
             put("continuation", JsonObject(expected + ("action" to JsonPrimitive("list_issues"))))
         }
-        val first = views.present("scope", "github_issue", name, AgentToolResult("first", ToolResultContent.Json(source), false), request)
+        val first = views.present("scope", "github_issue", name, AgentToolResult("first", ToolResultContent.Json(source), false), request, maxPageBytes = maximum)
+        assertFalse(first.errorCode, first.isError)
+        if (compressed) assertEquals(JsonPrimitive("GZIP_JSON_UTF8"), first.executionReceipt?.get("saved_result_encoding"))
         var next = cursor(data(first).getValue("recovery_call").jsonObject)
         val seen = mutableSetOf<String>()
         while (true) {
@@ -183,6 +199,29 @@ class GitHubResultViewsContinuationTest {
             }
             next = cursor(call)
         }
+    }
+
+    @Test fun restoringAViewRemovesExpiredPagesBeforeEvictingLiveResults() {
+        var now = 1L
+        val views = GitHubResultViews(now = { now }, pageBytes = 2048)
+        val name = "github_issue"
+        val large = AgentToolResult("long", ToolResultContent.Json(JsonPrimitive("details ".repeat(520))), false)
+        val expired = views.present("scope", name, name, large)
+        val old = cursor(data(expired).getValue("continuation_call").jsonObject)
+        now += 1_000
+        val current = (1..31).map {
+            val first = views.present("scope", name, name, AgentToolResult("report-$it", ToolResultContent.Json(JsonPrimitive("ok")), false))
+            cursor(data(first).getValue("recovery_call").jsonObject)
+        }
+        val source = GitHubResultViews(pageBytes = 2048)
+        val first = source.present("scope", name, name, large.copy(callId = "restore"))
+        val next = cursor(data(first).getValue("continuation_call").jsonObject)
+        val checkpoint = requireNotNull(source.checkpoint("scope", first)).second
+        now = 1L + 10 * 60_000
+        assertTrue(views.restore("scope", name, name, next, checkpoint))
+        assertEquals(JsonPrimitive("EXPIRED"), data(views.read("scope", name, name, old, "expired"))["reason"])
+        assertUseful(views.read("scope", name, name, current.first(), "live"), 1536)
+        assertUseful(views.read("scope", name, name, next, "next"), 2048)
     }
 
     @Test fun allPendingViewsStillEvictTheOldestAtTheEntryLimit() {

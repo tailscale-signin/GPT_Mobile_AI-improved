@@ -20,19 +20,27 @@ internal object ToolReconciliationEvidence {
 
     /** Explicit retained debt overrides a static read trait, even when siblings produced useful output. */
     fun requiresReconciliation(result: AgentToolResult, replayableRead: Boolean = false): Boolean =
-        !settledReadProjection(result.errorCode, result.executionReceipt, result.isError) &&
+        mismatchedRead(result) ||
+            !settledReadProjection(result.errorCode, result.executionReceipt, result.isError) &&
             requiresReconciliation(result.errorCode, result.executionReceipt, replayableRead)
+
+    // Restored results can be inspected before receipt() binds the outer tool.
+    private fun mismatchedRead(result: AgentToolResult, tool: String? = null): Boolean {
+        val receipt = result.executionReceipt ?: return false
+        if (!result.isError || result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes) return false
+        return listOf("call_id", "callId").any { it in receipt && receipt[it] != JsonPrimitive(result.callId) } ||
+            tool != null &&
+            "tool" in receipt &&
+            receipt["tool"] != JsonPrimitive(tool)
+    }
 
     /** Restore only a bound transport failure before adding another layer of receipt metadata. */
     fun unwrapFailedRead(result: AgentToolResult, tool: String): AgentToolResult {
         val receipt = result.executionReceipt ?: return result
-        if (!settledReadProjection(result.errorCode, receipt, result.isError)) return result
-        if (listOf("call_id", "callId").any { it in receipt && receipt[it] != JsonPrimitive(result.callId) } ||
-            "tool" in receipt &&
-            receipt["tool"] != JsonPrimitive(tool)
-        ) {
-            return result.copy(executionReceipt = JsonObject(receipt + ("requires_reconciliation" to JsonPrimitive(true))))
+        if (mismatchedRead(result, tool)) {
+            return result.copy(executionReceipt = JsonObject(receipt + ("requires_reconciliation" to JsonPrimitive(true)) + ("retryable" to JsonPrimitive(false))))
         }
+        if (!settledReadProjection(result.errorCode, receipt, result.isError)) return result
         val observed = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)
         return result.copy(errorCode = observed.originalCode)
     }
@@ -72,7 +80,7 @@ internal object ToolReconciliationEvidence {
     }
 
     fun isProvenReadTransportFailure(result: AgentToolResult): Boolean =
-        result.isError && ObservedExecutionOutcome.provesReadTransportFailure(result.errorCode, result.executionReceipt)
+        result.isError && !mismatchedRead(result) && ObservedExecutionOutcome.provesReadTransportFailure(result.errorCode, result.executionReceipt)
 
     /** The durable journal checks the same facts without parsing or resurrecting an evicted body. */
     fun requiresRetainedReconciliation(code: String?, receipt: JsonObject?, isError: Boolean): Boolean {
@@ -82,7 +90,7 @@ internal object ToolReconciliationEvidence {
     }
 
     fun requiresRetainedReconciliation(result: AgentToolResult): Boolean =
-        requiresRetainedReconciliation(result.errorCode, result.executionReceipt, result.isError)
+        mismatchedRead(result) || requiresRetainedReconciliation(result.errorCode, result.executionReceipt, result.isError)
 
     /** A changed tool catalog cannot turn a proven historical read into a possible write.
      * This classifies a saved receipt only. Replay still requires current authorization. */

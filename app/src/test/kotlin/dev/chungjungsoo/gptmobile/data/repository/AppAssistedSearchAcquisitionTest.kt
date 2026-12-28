@@ -40,6 +40,10 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() = runBlocking { cases().ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() }
 
+    @Test fun secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() = runBlocking { cases().secondReaderTerminalOutcomesStopAcquisitionAndRejectUnsettledText() }
+
+    @Test fun pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() = runBlocking { cases().pageAccessRefusalOverridesTransportLabelsAndSuccessfulWrappers() }
+
     @Test fun nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() = runBlocking { cases().nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() }
 
     @Test fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() = runBlocking { cases().secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() }

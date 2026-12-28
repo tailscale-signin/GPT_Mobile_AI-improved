@@ -146,7 +146,17 @@ internal class ResearchDeliverySession(
             }
             return@flow
         }
-        val blocked = inferenceBlocker() ?: if (expectResearch && evidence?.snapshot?.phase == "No acquisition evidence retained") "NO_ACQUISITION_PACKET" else null
+        // A text-only writer cannot collect missing evidence. Leave acquisition rounds
+        // available to native providers and to models with visible collection tools.
+        val writeOnly = evidence?.snapshot?.let { it.complete || it.cancellationOrigin == "USER_STOP_RESEARCH_AND_SUMMARIZE" } == true
+        val blocked = inferenceBlocker() ?: when {
+            !expectResearch -> null
+            evidence?.snapshot?.phase == "No acquisition evidence retained" -> "NO_ACQUISITION_PACKET"
+            handlesToolsInternally || !writeOnly && tools.any { it.modelVisible && it.name != SAVED_READER } -> null
+            evidence == null -> "NO_ACQUISITION_PACKET"
+            evidence.snapshot.sources.isEmpty() -> "NO_READABLE_SOURCES"
+            else -> null
+        }
         if (blocked != null) {
             val retained = ResearchStatusReport.render(evidence, blocked)
             receipt(if (evidence?.studies?.isNotEmpty() == true) ResearchReportValidity.EVIDENCE_ONLY else ResearchReportValidity.INCOMPLETE, evidence, retained, listOf(blocked))
@@ -156,7 +166,8 @@ internal class ResearchDeliverySession(
             } else {
                 "No readable sources were saved. See Research status for the next step."
             }
-            emit(partialResearch(message, "delivery", blocked, evidence))
+            val stage = if (blocked == "NO_ACQUISITION_PACKET" || blocked == "NO_READABLE_SOURCES") "retrieval" else "delivery"
+            emit(partialResearch(message, stage, blocked, evidence))
             return@flow
         }
         val initialContext = evidence?.writerContext().orEmpty()
@@ -168,7 +179,6 @@ internal class ResearchDeliverySession(
         emit(ProviderEvent.Notice("Preparing the research report and checking its citations."))
         // A complete corpus must not reopen external acquisition. The explicitly
         // authorized saved-evidence reader remains available for paging retained work.
-        val writeOnly = evidence?.snapshot?.let { it.complete || it.cancellationOrigin == "USER_STOP_RESEARCH_AND_SUMMARIZE" } == true
         val draftTools = if (writeOnly) tools.filter { it.modelVisible && it.name == SAVED_READER } else tools
         val draftExchanges = when {
             !writeOnly -> exchanges

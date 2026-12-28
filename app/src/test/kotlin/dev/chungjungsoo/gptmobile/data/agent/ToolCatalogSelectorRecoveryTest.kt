@@ -206,6 +206,31 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(0, coldCalls)
     }
 
+    @Test fun revokedAndCrossConnectionSavedQueryBatchesCannotSplitIntoSeparateActions() = runTest {
+        val pull = GitHubOperationTool.definition("github_pr", "github_pr__one")
+        val search = GitHubOperationTool.definition("github_search", "github_search__one")
+        val foreign = GitHubOperationTool.definition("github_search", "github_search__two")
+        val catalog = ProgressiveToolCatalog(listOf(pull, search, foreign), "Review repository", githubMode = true, acquireCold = { _, _ ->
+            error("A rejected saved-query batch cannot acquire schemas")
+        })
+        val available = listOf(pull, foreign, catalog.definition)
+        val before = catalog.selected(available)
+        for (other in listOf(search, foreign)) {
+            val request = buildJsonObject {
+                put("action", "saved_query")
+                put("names", JsonArray(listOf(JsonPrimitive(pull.name), JsonPrimitive(other.name))))
+                put("catalog_only", true)
+            }
+            val result = catalog.execute("rejected-${other.name}", request)
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            val payload = (result.content as ToolResultContent.Json).value.jsonObject
+            assertFalse("correction_calls" in payload)
+            assertEquals(JsonObject(request - "action"), payload.getValue("correction_call").jsonObject["arguments"])
+            assertEquals(before, catalog.selected(available))
+        }
+    }
+
     @Test fun onlyQueryCapableToolsAdvertiseSavedQueriesAndMixedSelectionStaysLocal() = runTest {
         val pull = GitHubOperationTool.definition("github_pr", "github_pr__selected")
         val release = GitHubOperationTool.definition("github_release", "github_release__selected")

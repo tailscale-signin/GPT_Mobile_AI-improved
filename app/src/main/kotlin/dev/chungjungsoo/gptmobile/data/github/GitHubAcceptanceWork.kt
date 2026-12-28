@@ -290,7 +290,10 @@ internal object GitHubAcceptanceWork {
         nextProof(row)?.let { proof ->
             if (gated(proof)) return Step("Wait for the recorded subordinate decision or permission.")
             if ((proof["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()) return Step("Verify the listed subordinate proof prerequisites under the original criterion.")
-            if (proof.text("phase") in setOf("CONDITIONAL_RESOLUTION", "ACCEPTED_CONDITIONS")) {
+            if (proof.text("phase") == "CONDITIONAL_RESOLUTION" ||
+                proof.text("phase") == "ACCEPTED_CONDITIONS" &&
+                proof.text("evidence_producer") == "REQUEST_SPECIFIC"
+            ) {
                 return Step("Verify the complete original condition and requested resolution from retained observations. Keep any required decision or permission pending until it is established.", listOf("github_read", "github_issue", "github_ci"))
             }
             val projected = buildJsonObject {

@@ -168,7 +168,9 @@ internal object ToolArgumentValidator {
             toolName.length in 1..160 &&
             arguments.keys == setOf("action", "owner", "repo", "ref") &&
             arguments.values.all { it is JsonPrimitive && it.isString && it.content.isNotBlank() } &&
-            (receipt["invalid_field_classes"] as? JsonArray).orEmpty().any { it in setOf(JsonPrimitive("PATTERN_MISMATCH"), JsonPrimitive("INVALID_ENUM")) }
+            (receipt["invalid_field_classes"] as? JsonArray).orEmpty().any { it in setOf(JsonPrimitive("PATTERN_MISMATCH"), JsonPrimitive("INVALID_ENUM")) } &&
+            GitHubActionSchema.project(GitHubOperationTool.definition(toolName.substringBefore("__"), toolName), requireNotNull(refAction))
+                ?.let { errors(arguments, it.inputSchema).isEmpty() } == true
         val savedView = canonicalSavedViewCorrection(toolName, arguments, schema)
         val correction = when {
             selectors.isNotEmpty() -> null

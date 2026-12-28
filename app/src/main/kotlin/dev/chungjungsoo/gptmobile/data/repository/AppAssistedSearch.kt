@@ -1208,7 +1208,7 @@ internal object AppAssistedSearch {
     fun pageReaders(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> =
         tools.filter { it.connectionUid == null && it.realToolName in setOf("read_url", SECOND_READER) }
 
-    /** One attempt through the optional reader for a page this device could not reach. Null keeps the original failure. */
+    /** Null means no second attempt was made. Preserve the exact call for any unresolved outcome. */
     private suspend fun readElsewhere(
         reader: ResolvedAgentTool,
         callId: String,
@@ -1220,7 +1220,7 @@ internal object AppAssistedSearch {
         traceLock: Mutex?,
         emit: suspend (ApiState) -> Unit,
         remainingPageMillis: Long
-    ): AgentToolResult? {
+    ): Pair<ProviderEvent.ToolCall, AgentToolResult>? {
         val window = minOf(SECOND_READER_MILLIS, remainingPageMillis, policy.remainingAcquisitionMillis(), deadline?.optionalMillis() ?: Long.MAX_VALUE)
         if (window < 1_000L || policy.usedPages >= policy.pages) return null
         val arguments = buildJsonObject { put("url", url) }
@@ -1240,7 +1240,7 @@ internal object AppAssistedSearch {
         }
         val finished = if (traceLock != null) traceLock.withLock { trace.finish(call, result) } else trace.finish(call, result)
         finished?.let { emit(it) }
-        return result.takeIf { !it.isError && !SearchFailureRecovery.requiresReconciliation(it) }
+        return call to result
     }
 
     /** Distinct leads for this round. A page that this turn already opened is not opened again. */
@@ -1518,6 +1518,19 @@ internal object AppAssistedSearch {
         return Enrichment(updated, attempts, reason)
     }
 
+    // A reader may return HTTP 200 for its own response while reporting a refusal at the source.
+    private val targetRefusal = Regex("""(?im)^Warning: Target URL returned error (401|402|403)\b""")
+
+    private fun sourceRefusal(page: AgentToolResult): String? {
+        val envelope = (page.content as? ToolResultContent.Json)?.value as? JsonObject
+        val status = listOfNotNull(page.executionReceipt, envelope).firstNotNullOfOrNull { fields ->
+            listOf("sourceHttpStatus", "httpStatus", "statusCode").firstNotNullOfOrNull { field ->
+                (fields[field] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 401..403 }
+            }
+        } ?: return null
+        return if (status == 402) "SOURCE_PAYMENT_REQUIRED" else "SOURCE_ACCESS_BLOCKED"
+    }
+
     /** The passage from one opened page, or the reason why it gives no usable evidence. */
     private fun capturePage(source: JsonObject, page: AgentToolResult, task: String, contract: SearchEvidenceContract): Pair<String, JsonObject?> {
         val text = when (val content = page.content) {
@@ -1537,6 +1550,8 @@ internal object AppAssistedSearch {
             else -> ""
         }
         if (text.isBlank()) return "PAGE_EVIDENCE_EMPTY" to null
+        val refusal = targetRefusal.find(text.take(2048))?.groupValues?.get(1)
+        if (refusal != null) return (if (refusal == "402") "SOURCE_PAYMENT_REQUIRED" else "SOURCE_ACCESS_BLOCKED") to null
         if (looksLikeConsentOrScriptShell(text)) return "PAGE_ACCESS_CHALLENGE" to null
         val capture = (page.content as? ToolResultContent.Json)?.value as? JsonObject
         val cut = "\n[Source excerpt truncated; the full document was not examined.]"
@@ -1749,6 +1764,7 @@ internal object AppAssistedSearch {
                     nativeRead &&
                     page.isError &&
                     page.errorCode in unreachable &&
+                    sourceRefusal(page) == null &&
                     !pageBudgetSpent(page) &&
                     !SearchFailureRecovery.blocked(page) &&
                     (remainingCalls() ?: Int.MAX_VALUE) > 0
@@ -1757,14 +1773,29 @@ internal object AppAssistedSearch {
                     // resetting the timer after a timeout in an otherwise fast wave.
                     val elapsed = (System.nanoTime() - pageStarted).coerceAtLeast(0L) / 1_000_000L
                     val remaining = pageWindow - elapsed
-                    readElsewhere(alternate, "$runId:app-read:${indexOffset + index}:second", url, task, policy, deadline, trace, traceLock, emit, remaining)?.let { page = it }
+                    readElsewhere(alternate, "$runId:app-read:${indexOffset + index}:second", url, task, policy, deadline, trace, traceLock, emit, remaining)?.let { (call, result) ->
+                        if (result.dispatched && !result.sharedResult) attemptedReads++
+                        if (SearchFailureRecovery.requiresReconciliation(result)) {
+                            return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(call, result, SECOND_READER), leadShown)
+                        }
+                        page = result
+                    }
+                }
+                if (authorityLost(page)) {
+                    stopReason = "READER_PERMISSION_DENIED"
+                    break
                 }
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {
                     stopReason = "JAVA_HEAP_PRESSURE"
                     emit(ApiState.Notice("There isn’t enough memory to open more pages. I can still use the search previews.", true))
                     break
                 }
-                if (!page.isError) {
+                val refusal = sourceRefusal(page)
+                if (refusal != null) {
+                    stopReason = refusal
+                } else if (page.isError) {
+                    stopReason = readFailure(page)
+                } else {
                     val captured = capturePage(source, page, task, contract)
                     stopReason = captured.first
                     captured.second?.let { enriched[index] = it }
@@ -1774,11 +1805,6 @@ internal object AppAssistedSearch {
                     emit(ApiState.Notice("I’ve reached this turn’s limit for opening pages. The search results are still available.", true))
                     break
                 }
-                if (authorityLost(page)) {
-                    stopReason = "READER_PERMISSION_DENIED"
-                    break
-                }
-                if (page.isError) stopReason = readFailure(page)
                 history.observe(index, stopReason, enriched[index].hasPageText())
                 if (!page.isError && contract.acquisitionReady(enriched) && policy?.effort?.isProOrUltra != true) {
                     // Spend at most two more reads on leads that are still adding

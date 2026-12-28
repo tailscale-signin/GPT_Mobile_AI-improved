@@ -1128,6 +1128,9 @@ class ProgressiveToolCatalog(
             return emptyList()
         }
         val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return emptyList()
+        // Saved queries share one connection and must pass as a complete batch.
+        // Splitting a rejected batch into individual actions loses that invariant.
+        if (action == GitHubSavedQuerySelection.ACTION) return emptyList()
         val names = arguments["names"] as? JsonArray ?: ToolArgumentValidator.encodedDiscoveryNames(arguments["names"]) ?: return emptyList()
         if (names.size !in 2..12 || names.distinct().size != names.size) return emptyList()
         return names.map { name ->
@@ -1318,7 +1321,7 @@ class ProgressiveToolCatalog(
             val batch = if (githubMode) {
                 GitHubSavedQuerySelection.resolve(arguments) { literal ->
                     val tool = candidates[literal]
-                    tool?.modelVisible == true && schemaProjections.project(tool, GitHubSavedQuerySelection.ACTION) != null
+                    literal in liveVisibleNames && tool?.modelVisible == true && schemaProjections.project(tool, GitHubSavedQuerySelection.ACTION) != null
                 }
             } else {
                 null

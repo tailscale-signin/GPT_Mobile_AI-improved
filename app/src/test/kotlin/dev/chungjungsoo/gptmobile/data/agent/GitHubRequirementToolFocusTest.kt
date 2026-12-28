@@ -83,6 +83,31 @@ class GitHubRequirementToolFocusTest {
         }
     }
 
+    @Test fun conditionalProofUsesBoundReadActionsAndDraftVerificationUsesItsOwnProducer() {
+        fun target(phase: String, producer: String) = JsonObject(
+            row("condition", state = "BLOCKED") + buildJsonObject {
+                put("criterion_contract", buildJsonObject { put("evidence_producer", "REVISION_AND_TESTS") })
+                put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                val proof = buildJsonObject {
+                    put("acceptance_state", "NOT_TESTED")
+                    put("phase", phase)
+                    put("evidence_producer", producer)
+                }
+                put("proof_obligations", JsonArray(listOf(proof)))
+            }
+        )
+        val condition = target("CONDITIONAL_RESOLUTION", "REQUEST_SPECIFIC")
+        val read = GitHubNextActionPolicy.decide(checkpoint(condition)) { tool, action -> tool == "github_issue" && action == "context" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, read.action)
+        assertEquals(mapOf("github_issue" to "context"), read.focus?.actions)
+        val draft = target("ACCEPTED_CONDITIONS", "DRAFT_PULL_REQUEST")
+        val verify = GitHubNextActionPolicy.decide(checkpoint(draft)) { tool, action -> tool == "github_pr" && action == "list" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, verify.action)
+        assertEquals(mapOf("github_pr" to "list"), verify.focus?.actions)
+        val write = GitHubNextActionPolicy.decide(checkpoint(draft)) { _, action -> action == "create" }
+        assertNull(write.focus)
+    }
+
     @Test fun selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_pr"), "Verify CI before merge", githubMode = true)
         val checks = JsonObject(row("github_ci:runs") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") }))

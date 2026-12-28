@@ -241,6 +241,26 @@ class ToolReconciliationEvidenceTest {
         }
     }
 
+    @Test fun conflictingReceiptCannotSettleAnotherReadBeforeOrAfterWrapping() {
+        val failed = ToolResultEnvelope.error("read", "TIMEOUT_OUTCOME_UNKNOWN", "timeout", dispatched = true)
+        val observed = ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+        for (code in listOf(failed.errorCode, "RECONCILIATION_REQUIRED")) {
+            for (conflict in listOf(
+                buildJsonObject { put("callId", "other") },
+                buildJsonObject { put("call_id", "other") },
+                buildJsonObject { put("reconciliation_tracked_operation_count", 1) },
+                buildJsonObject { put("causal_failure_code", "REMOTE_OUTCOME_UNKNOWN") }
+            )) {
+                val result = observed.copy(errorCode = code, executionReceipt = JsonObject(observed.executionReceipt.orEmpty() + conflict))
+                assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(result))
+                assertTrue(ToolReconciliationEvidence.requiresRestoredReconciliation(result, replayableRead = true))
+                val rebound = ToolFailureMetadata.receipt(result, "read_url", replaySafe = true)
+                assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(rebound))
+                assertFalse(ToolFailureMetadata.retryable(rebound))
+            }
+        }
+    }
+
     @Test fun readApprovalCannotOverrideAnUnmatchedReceiptOrMutationDebt() {
         for (code in ToolResultEnvelope.unknownOutcomeCodes) {
             val failed = ToolResultEnvelope.error("read", code, "result unavailable", dispatched = true)

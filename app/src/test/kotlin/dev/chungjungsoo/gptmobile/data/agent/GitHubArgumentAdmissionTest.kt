@@ -69,6 +69,15 @@ class GitHubArgumentAdmissionTest {
         assertNull(((incomplete.content as ToolResultContent.Json).value as JsonObject)["correction_call"])
     }
 
+    @Test fun refRecoveryNeverOffersAnActionMissingFromTheSelectedFacade() {
+        val tool = GitHubOperationTool.definition("github_context_inspect", "github_context_inspect__selected")
+        val input = args("""{"action":"index","owner":"team","repo":"project","ref":"feature/topic"}""")
+        assertTrue(ToolArgumentValidator.errors(input, tool.inputSchema).isNotEmpty())
+        val rejected = ToolArgumentValidator.rejection("compact-index", tool.name, input, tool.inputSchema)
+        assertFalse(rejected.dispatched)
+        assertNull(((rejected.content as ToolResultContent.Json).value as JsonObject)["correction_call"])
+    }
+
     @Test fun commitChecksPreserveStringRefsInBothAdvertisedSchemas() = runBlocking {
         for (projected in listOf(false, true)) {
             val backend = RecordingBackend()

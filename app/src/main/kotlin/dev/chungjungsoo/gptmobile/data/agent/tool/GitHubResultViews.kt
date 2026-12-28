@@ -156,7 +156,7 @@ internal class GitHubResultViews(
         val buffer = FragmentBuffer(capacityBytes)
         // Continuations too large for the final envelope remain exact, retrievable records.
         // They are appended only after every data fragment; no remote record is discarded.
-        val lastContinuations = if (continuations.toString().toByteArray().size <= pageBytes / 4) continuations else emptyList()
+        val lastContinuations = if (keepFinalCalls(operation, continuations, pageBytes)) continuations else emptyList()
         try {
             // Overflow must not expand the requested semantic projection back into signatures and raw metadata.
             fragment("", if (compactOverflow) displayBody else body, buffer, minOf(pageBytes, MIN_RECOVERY_PAGE_BYTES))
@@ -770,6 +770,7 @@ internal class GitHubResultViews(
         val size = (compressed?.size?.toLong() ?: fragments.sumOf { it.toString().encodeToByteArray().size * 2L + 256 }) + (querySource?.size ?: 0) + metadata.toString().encodeToByteArray().size * 2L +
             continuations.sumOf { it.toString().encodeToByteArray().size * 2L + 256 } + context.toString().encodeToByteArray().size * 2L + recovery.toString().encodeToByteArray().size * 2L + 1024
         if (size > capacityBytes || fragments.any { it.toString().encodeToByteArray().size > pageSize / 3 }) return false
+        purge()
         entries.remove(id)?.let { retainedBytes -= it.bytes }
         while (entries.isNotEmpty() && (entries.size >= 32 || retainedBytes + size > capacityBytes)) evictForCapacity()
         val entry = Entry(
@@ -863,34 +864,40 @@ internal class GitHubResultViews(
         var compactIssueCalls = false
         fun envelope(): JsonObject = buildJsonObject {
             val complete = next == entry.fragmentCount
+            // Compressed views finish with a hashed text fragment instead of a
+            // short continuation boundary. Keep the fragment, recovery cursor
+            // and exact calls ahead of repeated hints on a constrained final page.
+            val omitHints = complete && compactIssueCalls && compact && source != null
             put("schema", SCHEMA)
             put("operation", entry.operation)
             put("local_page_complete", complete)
             if (entry.compactProjection) put("projection", "COMPACT")
-            put("saved_query_available", entry.operation in QUERY_OPERATIONS && (entry.querySource != null || entry.compressedSource != null && !entry.compactProjection))
+            if (!omitHints) put("saved_query_available", entry.operation in QUERY_OPERATIONS && (entry.querySource != null || entry.compressedSource != null && !entry.compactProjection))
             if (entry.originalError) {
                 put("source_operation_failed", true)
                 entry.originalErrorCode?.let { put("source_error_code", it) }
             }
-            put("metadata", if (compact) JsonObject(emptyMap()) else metadata)
+            if (!omitHints) put("metadata", if (compact) JsonObject(emptyMap()) else metadata)
             put("fragments", JsonArray(records))
             put("fragment_offset", offset)
             put("fragment_end", next)
             put("total_fragments", entry.fragmentCount)
-            put(
-                "reconstruction",
-                if (entry.compactProjection) {
-                    "Compact projection fragments; source_sha256 identifies retained original evidence. Use response_detail=full for raw fields."
-                } else if (compact) {
-                    "Use fragment offsets to reconstruct the original result."
-                } else if (source != null) {
-                    "Join json_text values by UTF-16 offset, verify each chunk and the source SHA-256, then parse JSON. Finish local pages before remote continuation."
-                } else if (pageBytes < 2048) {
-                    "JSON pointers; UTF-16 string offsets. Read every local page before remote continuation."
-                } else {
-                    "JSON pointers refer to the original result; string offsets count UTF-16 characters. Finish all local pages before executing any remote continuation."
-                }
-            )
+            if (!omitHints) {
+                put(
+                    "reconstruction",
+                    if (entry.compactProjection) {
+                        "Compact projection fragments; source_sha256 identifies retained original evidence. Use response_detail=full for raw fields."
+                    } else if (compact) {
+                        "Use fragment offsets to reconstruct the original result."
+                    } else if (source != null) {
+                        "Join json_text values by UTF-16 offset, verify each chunk and the source SHA-256, then parse JSON. Finish local pages before remote continuation."
+                    } else if (pageBytes < 2048) {
+                        "JSON pointers; UTF-16 string offsets. Read every local page before remote continuation."
+                    } else {
+                        "JSON pointers refer to the original result; string offsets count UTF-16 characters. Finish all local pages before executing any remote continuation."
+                    }
+                )
+            }
             entry.sourceSha256?.let { put("source_sha256", it) }
             put("recovery_call", savedCall(modelName, "$id:$offset:${recoveryPageBytes(pageBytes)}"))
             // Recovery stays bounded by the current page; continuation options
@@ -965,6 +972,15 @@ internal class GitHubResultViews(
 
     private fun largerSavedOptions(modelName: String, id: String, offset: Int, requested: Int, maximum: Int): JsonArray =
         JsonArray(listOf(2048, 4096, 8192).filter { it > requested && it < maximum }.map { bytes -> savedCall(modelName, "$id:$offset:$bytes") })
+
+    private fun keepFinalCalls(operation: String, continuations: List<JsonObject>, pageBytes: Int): Boolean {
+        // A smaller initial page must not turn the issue list cursor or the pair
+        // of comments/history calls into opaque fragments. Retain at most the
+        // normal 8 KiB view's recipe budget. page() measures the actual envelope
+        // and can omit duplicate native selectors, even during 1536-byte replay.
+        val limit = if (operation == "github_issue" && continuations.size in 1..2) maxOf(pageBytes / 4, 2048) else pageBytes / 4
+        return ReplayJsonBytes.countUpTo(JsonArray(continuations), limit) <= limit
+    }
 
     private fun retainContinuations(value: JsonElement, pointer: String, operation: String, modelName: String, request: JsonObject, target: MutableList<JsonObject>): JsonElement = when (value) {
         is JsonObject -> JsonObject(
@@ -1142,7 +1158,7 @@ internal class GitHubResultViews(
         retainContinuations(value, "", operation, modelName, request, continuations)
         // This fallback is for large bodies. Oversized continuation graphs still
         // fail explicitly, with the original operation receipt intact.
-        if (continuations.toString().encodeToByteArray().size > pageBytes / 4) return overflow(upstream, operation, modelName, value, request)
+        if (!keepFinalCalls(operation, continuations, pageBytes)) return overflow(upstream, operation, modelName, value, request)
         val metadata = JsonObject((value as? JsonObject).orEmpty().filter { (key, item) -> key in METADATA && ReplayJsonBytes.countUpTo(item, 128) <= 128 }.entries.take(8).associate { it.toPair() })
         val context = JsonObject(request.filterKeys { it in SAVED_CONTEXT_KEYS })
         val recovery = immutableRecovery(operation, modelName, request, value)

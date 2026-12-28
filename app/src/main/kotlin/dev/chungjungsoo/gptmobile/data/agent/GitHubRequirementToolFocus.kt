@@ -89,6 +89,11 @@ internal object GitHubRequirementToolFocus {
                 "COMPARISON_OBSERVATION", "DIFF_REVIEW" -> mapOf("github_pr" to "context", "github_context" to "changes")
                 "REVISION_AND_TESTS", "REGRESSION_AND_TESTS" -> mapOf("github_context" to "status", "github_ci" to "runs")
                 "VALIDATION_JOBS" -> mapOf("github_ci" to "runs")
+                "REQUEST_SPECIFIC" -> if (step == "ACCEPTANCE_GAP") {
+                    mapOf("github_issue" to "context", "github_ci" to "runs")
+                } else {
+                    emptyMap()
+                }
                 "DRAFT_PULL_REQUEST" -> mapOf("github_pr" to "list")
                 else -> when (step) {
                     "CI" -> mapOf("github_ci" to "runs", "github_context" to "checks")

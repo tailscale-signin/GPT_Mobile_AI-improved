@@ -26,7 +26,10 @@ class GitHubAuthorizationBoundaryTest {
     private val connection = ToolConnection("github", "GitHub", "github", "GITHUB", null, "BEARER", null, null, toolPolicy = "TRUSTED")
     private val dao = mockk<ToolApprovalDao>(relaxed = true)
     private val database = mockk<ChatDatabaseV2> { every { toolApprovalDao() } returns dao }
-    private val connections = mockk<ToolConnectionRepository> { coEvery { getConnection("github") } returns connection }
+    private val connections = mockk<ToolConnectionRepository> {
+        coEvery { getConnection("github") } returns connection
+        coEvery { gitHubWriteRisk(any()) } returns dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk.UNCONFIRMED
+    }
     private val manager = ToolApprovalManager(database, connections)
 
     @Test fun copilotTaskDiscoveryAndResumeAreReadsButCreationAlwaysNeedsWriteAuthority() {

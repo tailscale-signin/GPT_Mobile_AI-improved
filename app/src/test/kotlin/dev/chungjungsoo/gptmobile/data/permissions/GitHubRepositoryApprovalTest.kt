@@ -527,7 +527,10 @@ class GitHubRepositoryApprovalTest {
         private val consent = FreeModelToolConsentStore(context)
         private val dao = mockk<ToolApprovalDao>(relaxed = true)
         private val database = mockk<ChatDatabaseV2>(relaxed = true) { every { toolApprovalDao() } returns dao }
-        private val connections = mockk<ToolConnectionRepository> { coEvery { getConnection(nonce) } answers { live } }
+        private val connections = mockk<ToolConnectionRepository> {
+            coEvery { getConnection(nonce) } answers { live }
+            coEvery { gitHubWriteRisk(any()) } returns dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk.UNCONFIRMED
+        }
         private val settings = mockk<SettingRepository>()
         private val states = mutableMapOf<String, MutableStateFlow<ToolApproval?>>()
         val pending = MutableStateFlow<List<ToolApproval>>(emptyList())

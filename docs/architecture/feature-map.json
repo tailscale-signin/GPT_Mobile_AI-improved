@@ -1000,7 +1000,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayReadRouteHandoffTest.kt":"89c1d2b8af56eef71529e2a0b5831cd3ed2d920d",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewaySavedJobObservationTest.kt":"3177dbcbe56f174746a350be9e617e345a2b6ccc",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterCatalogSnapshotStoreTest.kt":"b914d6ba8f7f9fe3f02706b1ccaade138cd77c6a",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt":"f9fb9f334c54c0b947a6afe8feac7d2bf343a3e2",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubRepositoryApprovalTest.kt":"1cb0ca9e41ec803d57197bb268322f04f45f8e22",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewOperationResolverTest.kt":"2c41f9aa3f54815db1145fec7be5fbb73f350ff9",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewSummaryEngineTest.kt":"e44fdc9f9949ba9606cbabb9f387687ff81ffb9a",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/preview/PreviewTaskProjectorTest.kt":"5b94c22e6eb40a21f5580256a5481698e76e218c",

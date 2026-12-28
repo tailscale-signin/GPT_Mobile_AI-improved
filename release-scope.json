@@ -587,6 +587,10 @@
     "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/studio": [
       "StudioInteractionInstrumentedTest.kt"
     ],
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
+      "TranslationSetupInstrumentedTest.kt",
+      "VoiceFirstUseInstrumentedTest.kt"
+    ],
     "app/src/main": [
       "AndroidManifest.xml"
     ],
@@ -1763,6 +1767,11 @@
       "OpenRouterWorkspaceRaceTest.kt",
       "PrivateBatchTest.kt"
     ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions": [
+      "GitHubAuthorizationBoundaryTest.kt",
+      "GitHubRepositoryApprovalTest.kt",
+      "WorkspaceGitHubAuthorizationTest.kt"
+    ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/photos": [
       "FreePhotoPlanTest.kt",
       "FreePhotoSearchTest.kt",
@@ -1817,6 +1826,9 @@
       "ResearchSourceDiversityTest.kt",
       "ResearchSourceReservationsTest.kt",
       "ReviewedResearchPlanTest.kt"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
+      "ResearchDeliveryBoundaryTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice": [
       "AndroidVoiceAudioTest.kt",
@@ -2242,13 +2254,6 @@
       "NexusHandoff.cpp",
       "NexusRecipe.cpp",
       "NexusGeometry.cpp"
-    ],
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
-      "ResearchDeliveryBoundaryTest.kt"
-    ],
-    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice": [
-      "TranslationSetupInstrumentedTest.kt",
-      "VoiceFirstUseInstrumentedTest.kt"
     ]
   }
 }

@@ -42,7 +42,10 @@ class WorkspaceGitHubAuthorizationTest {
         every { agentRunDao() } returns runs
     }
     private val connection = ToolConnection("github", "GitHub", "github", "GITHUB", null, "BEARER", null, null, toolPolicy = "READ_ONLY")
-    private val connections = mockk<ToolConnectionRepository> { coEvery { getConnection("github") } returns connection }
+    private val connections = mockk<ToolConnectionRepository> {
+        coEvery { getConnection("github") } returns connection
+        coEvery { gitHubWriteRisk(any()) } returns dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk.UNCONFIRMED
+    }
     private val settings = mockk<SettingRepository>()
     private val state = MutableStateFlow<ToolApproval?>(null)
     private val context = GitHubConversationContext("github", "owner", "repo", "working", "a".repeat(40), "profile", autoApproveTools = true)
@@ -67,6 +70,17 @@ class WorkspaceGitHubAuthorizationTest {
             assertTrue(manager.authorize("github", "run", action, "github", buildJsonObject { put("action", action) }))
             assertEquals("APPROVED", state.value?.state)
         }
+    }
+
+    @Test fun excessiveCredentialsCannotInheritWorkspaceApproval() = runTest {
+        configure()
+        coEvery { connections.gitHubWriteRisk(any()) } returns dev.chungjungsoo.gptmobile.data.github.GitHubCredentialScope.Risk.EXCESSIVE
+        val failure = runCatching {
+            manager.authorizeOrThrow("github", "run", "write", "github", buildJsonObject { put("action", "create_branch") })
+        }.exceptionOrNull()
+        assertEquals("GITHUB_CREDENTIAL_OVERPRIVILEGED", (failure as? ToolAuthorizationRejected)?.code)
+        coVerify(exactly = 0) { dao.insert(any()) }
+        coVerify(exactly = 0) { dao.claim(any()) }
     }
 
     @Test fun unrelatedRepositoryAndOrdinaryConversationRetainTheirPolicy() = runTest {

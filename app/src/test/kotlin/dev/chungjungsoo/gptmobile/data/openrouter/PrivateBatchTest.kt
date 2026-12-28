@@ -337,6 +337,34 @@ class PrivateBatchTest {
         assertEquals(0, finished.rateLimits)
     }
 
+    @Test fun longPauseDoesNotAgeNewRepliesAndTruncationStillAllowsContinuation() = runBlocking {
+        var time = 1_000L
+        val day = 86_400_000L
+        val store = PrivateBatchStore(vault) { time }
+        val job = store.create(review, "length\nmax_tokens\ncomplete")
+        store.pause(revision, job.id)
+        time += 31 * day
+        val restarted = PrivateBatchStore(vault) { time }
+        assertEquals("paused", restarted.jobs(revision).single().status)
+        assertNotNull(restarted.resumeJob(revision, job.id))
+        val send: suspend (String) -> String = { reason ->
+            if (reason == "complete") answer else """{"choices":[{"message":{"content":"first half"},"finish_reason":"$reason"}]}"""
+        }
+        restarted.execute(job.id) { send }
+        val summary = restarted.jobs(revision).single()
+        assertEquals(1, summary.completedRequests)
+        assertEquals(2, summary.failedRequests)
+        assertEquals(2, summary.uncertainRequests)
+        val results = JSONObject(requireNotNull(restarted.export(revision, job.id))).getJSONArray("results")
+        assertEquals(3, results.length())
+        val choice = results.getJSONObject(0).getJSONObject("response").getJSONArray("choices").getJSONObject(0)
+        assertEquals("length", choice.getString("finish_reason"))
+        assertEquals("first half", choice.getJSONObject("message").getString("content"))
+        time += 31 * day
+        assertTrue(restarted.jobs(revision).isEmpty())
+        assertNull(restarted.export(revision, job.id))
+    }
+
     @Test fun repeatedRejectionsBackOffThenLeaveRemainingPromptsUnsent() = runBlocking {
         var time = 1_000L
         val store = PrivateBatchStore(vault) { time }

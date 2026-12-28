@@ -1028,7 +1028,15 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     }
                     _state.update { if (it.revision == revision) it.copy(batchNotice = notice) else it }
                 }
-                if (delete) workspace?.forget(revision, id)
+                if (delete) {
+                    try {
+                        workspace?.forget(revision, id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        _state.update { if (it.revision == revision) it.copy(batchNotice = "Job deleted. Couldn’t remove its local run details.") else it }
+                    }
+                }
                 if (_state.value.revision == before.revision) {
                     if (delete) _batchParts.update { it - id }
                     _state.update {

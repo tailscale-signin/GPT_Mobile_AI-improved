@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -391,7 +390,6 @@ private fun ColumnScope.BatchResultsList(
         }
     }
     draft?.let { pending ->
-        var checked by remember(pending) { mutableStateOf(false) }
         FadingAlertDialog(
             onDismissRequest = { draft = null },
             title = { Text(pending.title) },
@@ -399,12 +397,7 @@ private fun ColumnScope.BatchResultsList(
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     if (pending.useAsPrompts) Text("Choose how to add these prompts in Create.") else Text(stringResource(R.string.batch_review_replace))
                     Text("This draft opens in Private Batch at standard rates.")
-                    if (pending.checkUsage) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked, { checked = it })
-                            Text("I checked usage. A new request may be billed.")
-                        }
-                    }
+                    if (pending.checkUsage) Text("Check usage before submitting. A new request may be billed.")
                     val count = if (pending.count > MAX_BATCH_DRAFT_ROWS) "Over 1,000" else pending.count.toString()
                     Text("$count prompts · ${pending.content.length} characters", color = MaterialTheme.colorScheme.primary)
                     if (!pending.useAsPrompts) Text(retryModel ?: "Choose a batch model before submitting again.")
@@ -415,7 +408,7 @@ private fun ColumnScope.BatchResultsList(
                 }
             },
             confirmButton = {
-                Button(enabled = pending.fits && canStage && (!pending.checkUsage || checked), onClick = {
+                Button(enabled = pending.fits && canStage, onClick = {
                     draft = null
                     if (pending.useAsPrompts) onUseAsPrompts(pending.content) else retry(pending.content)
                 }) { Text(if (pending.useAsPrompts) "Choose how to add" else "Replace draft") }

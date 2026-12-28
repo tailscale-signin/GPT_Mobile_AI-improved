@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.text.StaticLayout
 import android.text.TextPaint
+import dev.chungjungsoo.gptmobile.data.openrouter.batchAnswerIncomplete
 import dev.chungjungsoo.gptmobile.data.openrouter.batchAnswerIssue
 import dev.chungjungsoo.gptmobile.data.openrouter.batchAnswerText
 import dev.chungjungsoo.gptmobile.data.openrouter.batchResponseFailed
@@ -54,6 +55,26 @@ private fun JsonElement.readable(): String = when (this) {
 
 private fun JsonElement.toStringValue() = (this as? JsonPrimitive)?.content ?: toString()
 
+/** Responses API batches may contain reasoning, tools and messages. Display only assistant output text. */
+private fun JsonObject.responseMessageText(): JsonPrimitive? {
+    val items = this["output"] as? JsonArray ?: return null
+    val text = buildList<String> {
+        for (item in items) {
+            val message = item as? JsonObject ?: continue
+            if (message["type"] != JsonPrimitive("message")) continue
+            if ("role" in message && message["role"] != JsonPrimitive("assistant")) continue
+            val content = message["content"] as? JsonArray ?: continue
+            for (value in content) {
+                val part = value as? JsonObject ?: continue
+                if (part["type"] != JsonPrimitive("output_text")) continue
+                val fragment = part["text"] as? JsonPrimitive ?: continue
+                if (fragment.isString && fragment.content.isNotBlank()) add(fragment.content)
+            }
+        }
+    }
+    return if (text.isEmpty()) null else JsonPrimitive(text.joinToString("\n"))
+}
+
 /** Consume only the already validated output of BatchStatusResponse.exportJson. */
 internal fun batchOutputs(raw: String): List<BatchOutput> {
     val rows = (Json.parseToJsonElement(raw) as JsonObject).getValue("results") as JsonArray
@@ -75,9 +96,9 @@ internal fun batchOutputs(raw: String): List<BatchOutput> {
             ?: choice?.get("text")?.takeUnless { it == JsonNull }
             ?: body?.get("output_text")?.takeUnless { it == JsonNull }
             ?: body?.get("content")?.takeUnless { it == JsonNull }
+            ?: body?.responseMessageText()
         // A transport success can still be unfinished. Keep the original receipt and text intact.
-        val reason = (choice?.get("finish_reason") as? JsonPrimitive)?.content
-        val incomplete = reason == "length" || reason == "max_tokens" || (body?.get("status") as? JsonPrimitive)?.content == "incomplete"
+        val incomplete = body != null && batchAnswerIncomplete(body)
         val issue = when {
             incomplete -> "Incomplete answer. Check usage before continuing."
             body != null && failure == null && content == null -> batchAnswerIssue(body) ?: "No usable answer was returned."

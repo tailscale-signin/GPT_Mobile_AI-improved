@@ -47,7 +47,9 @@ class DiscountedBatchArchiveTest {
 
     @Test
     fun onlyAcknowledgedDiscountedJobsOnTheSameConnectionCanBeDeleted() = runBlocking {
+        assertNull(archive.remoteDeleted("owner", "batch-1"))
         track()
+        assertEquals(false, archive.remoteDeleted("owner", "batch-1"))
         for ((revision, id) in listOf("different" to "batch-1", "owner" to "external")) {
             assertNull(archive.finish(revision, id, { error("Untracked download") }) { error("Untracked delete") })
             assertTrue(archive.archived(revision).isEmpty())
@@ -145,12 +147,12 @@ class DiscountedBatchArchiveTest {
                     restarted.finish("owner", "batch-1", { error("Repeated download") }) { throw BatchHttpException(status) }
                 }
                 assertEquals(status, (failed.exceptionOrNull() as BatchHttpException).status)
-                assertFalse(restarted.remoteDeleted("owner", "batch-1"))
+                assertEquals(false, restarted.remoteDeleted("owner", "batch-1"))
                 assertEquals(1, restarted.pending("owner").size)
             }
             val done = restarted.finish("owner", "batch-1", { error("Repeated download") }) { throw BatchHttpException(absent) }
             assertEquals("completed", done?.status)
-            assertTrue(restarted.remoteDeleted("owner", "batch-1"))
+            assertEquals(true, restarted.remoteDeleted("owner", "batch-1"))
             assertTrue(restarted.pending("owner").isEmpty())
             assertEquals(response.exportJson(response.meta), restarted.savedExport("owner", "batch-1"))
             restarted.finish("owner", "batch-1", { error("Repeated download") }) { error("Repeated delete") }
@@ -171,7 +173,7 @@ class DiscountedBatchArchiveTest {
         val restarted = DiscountedBatchArchive(vault)
         assertEquals(expected, restarted.savedExport("owner", "batch-1"))
         assertNull(restarted.savedExport("different", "batch-1"))
-        assertFalse(restarted.remoteDeleted("owner", "batch-1"))
+        assertEquals(false, restarted.remoteDeleted("owner", "batch-1"))
         assertEquals(1, restarted.archived("owner").single().failedRequests)
         var deletes = 0
         vault.corruptPage = true
@@ -185,7 +187,7 @@ class DiscountedBatchArchiveTest {
             }
         }
         assertEquals(1, deletes)
-        assertTrue(restarted.remoteDeleted("owner", "batch-1"))
+        assertEquals(true, restarted.remoteDeleted("owner", "batch-1"))
         restarted.forget("owner", "batch-1")
         assertNull(restarted.savedExport("owner", "batch-1"))
         assertTrue(vault.pages.isEmpty())

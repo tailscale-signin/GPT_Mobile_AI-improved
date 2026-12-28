@@ -26,7 +26,8 @@ internal data class PrivateRow(
     val retryable: Boolean = false,
     val notSent: Boolean = false,
     val rejected: Boolean = false,
-    val chargedUsd: String? = null
+    val chargedUsd: String? = null,
+    val incomplete: Boolean = false
 )
 
 @Serializable
@@ -46,7 +47,8 @@ internal data class PrivateJob(
     val bytes: Int = 0,
     val paused: Boolean = false,
     val rateLimits: Int = 0,
-    val retryAtMillis: Long? = null
+    val retryAtMillis: Long? = null,
+    val finishedAt: Long? = null
 ) {
     val done get() = rows.size == count
 
@@ -59,8 +61,10 @@ internal data class PrivateJob(
         return total.stripTrailingZeros().toPlainString()
     }
 
-    fun meta(): BatchMeta {
-        val failed = rows.count { it.error != null }
+    fun meta(forExport: Boolean = false): BatchMeta {
+        // A truncated reply needs review, but its raw HTTP response is still a successful receipt.
+        fun needsReview(row: PrivateRow) = row.error != null || (!forExport && row.incomplete)
+        val failed = rows.count { needsReview(it) }
         return BatchMeta(
             id,
             when {
@@ -79,7 +83,7 @@ internal data class PrivateJob(
             privateBatch = true,
             unsentRequests = rows.count { it.notSent },
             rejectedRequests = rows.count { it.rejected },
-            uncertainRequests = rows.count { it.error != null && !it.retryable },
+            uncertainRequests = rows.count { needsReview(it) && !it.retryable },
             retryAtMillis = retryAtMillis,
             chargedUsd = reportedCost()
         )
@@ -148,7 +152,8 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
         val jobs = refs.filter { it.startsWith("private-") && '_' !in it }.mapNotNull { read(it) }
         val cutoff = now() - TimeUnit.DAYS.toMillis(30)
         val (active, finished) = jobs.partition { !it.done }
-        val keep = active + finished.filter { it.created >= cutoff }.sortedByDescending { it.created }
+        val keep = active + finished.filter { (it.finishedAt ?: it.created) >= cutoff }
+            .sortedByDescending { it.finishedAt ?: it.created }
             .take((MAX_BATCH_JOBS - reserve - active.size).coerceAtLeast(0))
         val ids = keep.mapTo(hashSetOf()) { it.id }
         for (ref in refs) if (ref.startsWith("private-") && ref.substringBefore('_') !in ids) vault.delete(ref)
@@ -204,7 +209,7 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
         val unsent = List(job.count - job.rows.size) {
             if (it == 0 && job.inFlight) PrivateRow(error = UNCERTAIN) else PrivateRow(error = reason, retryable = true, notSent = true)
         }
-        return save(job.copy(rows = job.rows + unsent, cancelled = true, inFlight = false, paused = false, retryAtMillis = null))
+        return save(job.copy(rows = job.rows + unsent, cancelled = true, inFlight = false, paused = false, retryAtMillis = null, finishedAt = now()))
     }
 
     /** An overlapping worker must never mistake a live request for interrupted work. */
@@ -245,6 +250,7 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
             }
             var error: String? = null
             var chargedUsd: String? = null
+            var incomplete = false
             var halt = false
             var retryable = false
             val response = try {
@@ -257,6 +263,7 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
                     body == null || batchResponseFailed(body) -> "OpenRouter returned a generation error."
                     else -> batchAnswerIssue(body) ?: if (answer == null) "OpenRouter returned no usable text." else null
                 }
+                incomplete = body != null && error == null && batchAnswerIncomplete(body)
                 // Store partial text in bounded vault pages rather than in the job header.
                 if (error == null) raw else answer
             } catch (cancelled: CancellationException) {
@@ -277,7 +284,7 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
                 halt = true
                 null
             }
-            job = finishRow(job, response, error, retryable, chargedUsd) ?: return null
+            job = finishRow(job, response, error, retryable, chargedUsd, incomplete) ?: return null
             if (halt || job.bytes >= MAX_JOB_BYTES) return stop(job.revision, id, "Not sent. Review the previous row before retrying.")
         }
         return job
@@ -297,7 +304,8 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
         response: String?,
         error: String?,
         retryable: Boolean = false,
-        chargedUsd: String? = null
+        chargedUsd: String? = null,
+        incomplete: Boolean = false
     ): PrivateJob? = lock.withLock {
         val current = currentFlight(job) ?: return@withLock null
         val bytes = response?.encodeToByteArray()
@@ -307,7 +315,9 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
             total > MAX_JOB_BYTES -> PrivateRow(error = "Result exceeded device storage limit. Check usage before retrying.")
             else -> PrivateRow(pieces = writePieces("${job.id}_${job.rows.size}", bytes), error = error)
         }
-        save(current.copy(inFlight = false, rows = job.rows + result.copy(chargedUsd = chargedUsd), bytes = total, rateLimits = 0))
+        val rows = job.rows + result.copy(chargedUsd = chargedUsd, incomplete = incomplete && result.error == null)
+        val finishedAt = if (rows.size == job.count) now() else null
+        save(current.copy(inFlight = false, rows = rows, bytes = total, rateLimits = 0, finishedAt = finishedAt))
     }
 
     suspend fun export(revision: String, id: String): String? = lock.withLock {
@@ -333,6 +343,7 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
                 )
             }
         }
-        BatchStatusResponse(job.meta(), results).exportJson(job.meta())
+        val receipt = job.meta(forExport = true)
+        BatchStatusResponse(receipt, results).exportJson(receipt)
     }
 }

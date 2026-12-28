@@ -440,15 +440,23 @@ private fun BatchJobLine(job: BatchMeta, part: BatchPart?, vm: OpenRouterSetting
         else -> "Prompts ${range.first()}–${range.last()}"
     }
     val warning = job.failedRequests > 0 || job.status in setOf("expired", "failed")
-    var deleted by remember(job.id) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(job.id, job.status, part) {
-        if (!job.privateBatch && job.hasResults && part != null) {
-            try {
-                deleted = vm.batchCleanup(job.id)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                deleted = null
+    val owner = LocalLifecycleOwner.current
+    var deleted by remember(job.id, part) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(owner, job, part, enabled) {
+        if (!job.privateBatch && job.hasResults && part != null && enabled) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // A background worker can finish cleanup without changing the job status.
+                while (isActive) {
+                    deleted = try {
+                        vm.batchCleanup(job.id)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (deleted != false) break
+                    delay(15_000)
+                }
             }
         }
     }
@@ -470,7 +478,7 @@ private fun BatchJobLine(job: BatchMeta, part: BatchPart?, vm: OpenRouterSetting
         if (job.totalRequests > 0) Text("${job.processed - job.unsentRequests} / ${job.totalRequests}")
     }
     job.retryAtMillis?.let { Text("Next attempt after " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) }
-    deleted?.let { Text(if (it) "Remote copy deleted" else "Remote deletion pending", style = MaterialTheme.typography.bodySmall) }
+    deleted?.let { Text(if (it) "Remote copy unavailable" else "Remote deletion pending", style = MaterialTheme.typography.bodySmall) }
     Row {
         if (job.hasResults || job.mayHavePartialResults) {
             TextButton(onClick = open, enabled = enabled) { Text(if (job.hasResults) "Open job" else "Check partial results") }

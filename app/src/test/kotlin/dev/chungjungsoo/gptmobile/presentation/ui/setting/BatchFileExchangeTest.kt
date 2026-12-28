@@ -59,6 +59,32 @@ class BatchFileExchangeTest {
     }
 
     @Test
+    fun responsesApiExtractsOnlyAssistantTextAndPreservesIncompleteOutput() {
+        val items = """[
+            {"type":"reasoning","content":[{"type":"output_text","text":"hidden"}]},
+            {"type":"message","role":"user","content":[{"type":"output_text","text":"prompt"}]},
+            {"type":"message","role":"assistant","content":[
+                {"type":"output_text","text":"positive"},
+                {"type":"tool_result","text":"private"},
+                {"type":"output_text","text":"verified"}
+            ]}
+        ]"""
+        val rows = batchOutputs(
+            """{"results":[
+                {"custom_id":"row-1","response":{"body":{"output":$items}}},
+                {"custom_id":"row-2","response":{"body":{"status":"incomplete","output":$items}}},
+                {"custom_id":"row-3","response":{"body":{"output":[{"type":"function_call","arguments":"hidden"}]}}}
+            ]}"""
+        )
+        assertTrue(rows[0].ready)
+        assertEquals("positive\nverified", rows[0].text)
+        assertTrue(rows[1].incomplete && rows[1].checkUsage)
+        assertEquals(rows[0].text, rows[1].partialAnswer)
+        assertFalse(rows[2].ready)
+        assertFalse(rows[2].text.contains("hidden"))
+    }
+
+    @Test
     fun incompleteAndUnknownAnswersDoNotEnterBulkRetryOrReadyExports() {
         val data = """{"results":[
             {"custom_id":"row-1","response":{"choices":[{"message":{"content":"Half an answer"},"finish_reason":"length"}]}},

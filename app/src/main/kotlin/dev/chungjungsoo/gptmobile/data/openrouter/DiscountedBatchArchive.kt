@@ -120,8 +120,8 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
         }.sortedByDescending { it.createdAt }
     }
 
-    suspend fun remoteDeleted(revision: String, id: String): Boolean = withContext(Dispatchers.IO) {
-        receipt(reference(revision, id))?.deleted == true
+    suspend fun remoteDeleted(revision: String, id: String): Boolean? = withContext(Dispatchers.IO) {
+        receipt(reference(revision, id))?.deleted
     }
 
     private suspend fun readExport(ref: String, saved: Receipt): String {

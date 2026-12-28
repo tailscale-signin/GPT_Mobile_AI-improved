@@ -442,6 +442,12 @@ internal fun batchAnswerText(body: JsonObject): String? {
     return answer?.takeIf { it.isNotBlank() }
 }
 
+internal fun batchAnswerIncomplete(body: JsonObject): Boolean {
+    val choice = (body["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val reason = (choice?.get("finish_reason") as? JsonPrimitive)?.content
+    return reason == "length" || reason == "max_tokens" || (body["status"] as? JsonPrimitive)?.content == "incomplete"
+}
+
 internal fun batchAnswerIssue(body: JsonObject): String? {
     val choice = (body["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
     val finish = (choice?.get("finish_reason") as? JsonPrimitive)?.content

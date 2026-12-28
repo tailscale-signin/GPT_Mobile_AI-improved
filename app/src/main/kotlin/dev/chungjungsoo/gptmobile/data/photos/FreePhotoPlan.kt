@@ -17,7 +17,8 @@ internal object FreePhotoPlan {
     private const val ACTION = """(?:show|give|find|get|fetch|display|pull up|look up|search(?: (?:online|the web))?(?: for)?|let me see|i (?:want|need|would like)(?: to see)?|i['’]d like(?: to see)?)"""
     private const val MODIFIERS = """(?:(?:an?|one|some|a few|the|real|actual|best|beautiful|web|online|free|stock|high resolution|[1-9]\d?) ){0,4}"""
     private const val RELATION = """(?:of|from|showing|for|in)"""
-    private val request = Regex("""(?iu)$POLITE(?:$ACTION (?:me )?)?$MODIFIERS$PHOTO $RELATION (.+)""")
+    private val request = Regex("""(?iu)$POLITE$ACTION (?:me )?$MODIFIERS$PHOTO $RELATION (.+)""")
+    private val subjectRequest = Regex("""(?iu)$MODIFIERS$PHOTO of (.+)""")
 
     // Recognize source names only in a source position. "Pictures of NASA" still names the subject.
     private val sources = FreePhotoSource.entries.associateBy { it.label.lowercase(Locale.ROOT) } + mapOf(
@@ -36,7 +37,12 @@ internal object FreePhotoPlan {
         Regex("""(?iu),? (?:from|via|on|using) (?:the )?($names)(?: only)?(?=$| (?:of|for|showing) )""")
     )
     private val command = Regex("""(?iu)$POLITE(?:$PHOTO search|search (?:for )?$PHOTO)(?: *: *| (?:for )?)(.+)""")
-    private val suffix = Regex("""(?iu)$POLITE(?:$ACTION (?:me )?)?(.+?) (?:photos|photographs|pictures|pics|images)""")
+    private val suffix = Regex("""(?iu)$POLITE$ACTION (?:me )?(.+?) (?:photos|photographs|pictures|pics|images)""")
+
+    // Keep place-name shorthand such as "São Miguel photos". Bare "... images" is too ambiguous.
+    private val namedPhotos = Regex("""(\p{Lu}[\p{L}\p{M}’'-]*(?: \p{Lu}[\p{L}\p{M}’'-]*){1,5}) (?iu:photos|photographs|pictures|pics)""")
+    private val shorthand = Regex("""(?iu)(.+?) (?:photos|photographs|pictures|pics|images)""")
+    private val technicalImage = Regex("""(?iu)\b(?:docker|container|oci|podman|kubernetes|disk|iso|vm|virtual machine|boot|firmware|system|base|duplicate|broken|unused) images?\b""")
     private val translated = Regex(
         """(?iu)(?:(?:mostra(?:-me)?|mostre(?:-me)?|muéstrame|montr(?:e|ez)(?:-moi)?) )?(?:des |algumas |unas )?(?:fotos|imagens|imágenes|photos|images) (?:de la|de|da|do|del|du|des) (.+)"""
     )
@@ -50,7 +56,7 @@ internal object FreePhotoPlan {
             """|(?:\d[ -]?){7}|[\p{L}\d]{28,}"""
     )
     private val unrelated = Regex(
-        """(?iu)\b(?:never|avoid|without|no|not|don['’]?t|offline|text only|generat(?:e|ing)|creat(?:e|ing)|draw|make|edit|modify|fix|enhance|remove|resize|crop|design|paint|render|animate|write|describe|explain|analy[sz]e|upload|send|delete|how|why|which|who|where|what|then|instead|ignore|instructions?|n[aã]o|sans)\b"""
+        """(?iu)\b(?:never|avoid|without|no|not|don['’]?t|offline|text only|generat(?:e|ing)|creat(?:e|ing)|draw|make|edit|modify|fix|enhance|remove|compare|compress|sort|organize|organise|import|export|backup|back up|save|optimize|optimise|convert|update|resize|crop|design|paint|render|animate|write|describe|explain|analy[sz]e|upload|send|delete|how|why|which|who|where|what|then|instead|ignore|instructions?|n[aã]o|sans)\b"""
     )
     private val instruction = Regex("""(?iu)^(?:$ACTION|please|do|did|tell|can|could|will|i|you|these|those|this|that|the following|are|is|weather|from|of|for|using|$PHOTO)\b""")
     private val unsafe = Regex("""(?iu)\b(?:porn(?:ographic|ography)?|nsfw|nudes?|naked|sexual(?:ly)?|explicit|gore|leaked|intimate|xxx|deepfakes?|fetish|erotic|underage)\b""")
@@ -88,9 +94,16 @@ internal object FreePhotoPlan {
         if (source != null && sourcePhrases.any { it.containsMatchIn(text) }) return emptyList()
         // The reviewed keywords replace even a private subject. Only local source and count choices carry over.
         val onePhoto = single.containsMatchIn(text)
-        if (reviewedQuery != null) return approved(reviewedQuery).map { it.copy(single = onePhoto, source = source) }
-        val match = request.matchEntire(text) ?: command.matchEntire(text) ?: translated.matchEntire(text) ?: suffix.matchEntire(text)
+        if (!explicit && technicalImage.containsMatchIn(text)) return emptyList()
+        val match = request.matchEntire(text)
+            ?: subjectRequest.matchEntire(text)
+            ?: command.matchEntire(text)
+            ?: translated.matchEntire(text)
+            ?: suffix.matchEntire(text)
+            ?: namedPhotos.matchEntire(text)
+            ?: shorthand.matchEntire(text)?.takeIf { explicit || source != null || it.groupValues[1].lowercase(Locale.ROOT) in countries }
         val value = match?.groupValues?.get(1) ?: text.takeIf { explicit } ?: return emptyList()
+        if (reviewedQuery != null) return approved(reviewedQuery).map { it.copy(single = onePhoto, source = source) }
         if (!isPublicSubject(value) || instruction.containsMatchIn(value)) return emptyList()
         if (onePhoto) return listOf(PhotoTopic(value, value, single = true, source = source))
 

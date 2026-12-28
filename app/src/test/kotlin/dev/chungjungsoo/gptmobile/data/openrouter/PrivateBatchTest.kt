@@ -1,5 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import android.app.Notification
+import android.content.Context
+import android.content.pm.ServiceInfo
+import androidx.test.core.app.ApplicationProvider
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
@@ -168,6 +172,67 @@ class PrivateBatchTest {
         assertTrue(mergeBatchJobs(restored.jobs(revision), listOf(remote)).single().privateBatch)
         restored.forget(revision, job.id)
         assertTrue(vault.data.isEmpty())
+    }
+
+    @Test fun finishedResultsOlderThanThirtyDaysSurviveListingAndNewJobs() = runBlocking {
+        val store = PrivateBatchStore(vault) { 1_000L }
+        val job = store.create(review, "keep this prompt")
+        val send: suspend (String) -> String = { answer }
+        val finished = requireNotNull(store.execute(job.id) { send })
+        val workspace = BatchWorkspace(vault)
+        val plan = BatchRunPlan(review, "keep this prompt", emptyMap())
+        val part = plan.receipt(job.id, 1, "keep this prompt").copy(created = 1_000L)
+        workspace.record(revision, part)
+        val restored = PrivateBatchStore(vault) { 1_000L + 31L * 24 * 60 * 60 * 1000 }
+        assertTrue(restored.jobs("other").isEmpty())
+        assertEquals(finished.meta(), restored.jobs(revision).single())
+        restored.create(review, "new prompt")
+        assertEquals("keep this prompt", restored.history(revision, job.id).prompts.getValue("row-1"))
+        assertTrue(requireNotNull(restored.export(revision, job.id)).contains("answer"))
+        assertEquals(part, BatchWorkspace(vault).parts(revision)[job.id])
+        workspace.forget(revision, job.id)
+        assertTrue(workspace.parts(revision).isEmpty())
+    }
+
+    @Test fun fullHistoryBlocksNewWorkUntilExplicitDeletionWithoutEvictingResults() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "saved")
+        val send: suspend (String) -> String = { answer }
+        store.execute(job.id) { send }
+        val saved = requireNotNull(store.export(revision, job.id))
+        repeat(MAX_BATCH_JOBS - 2) { store.create(review, "pending") }
+        val failure = assertThrows(PrivateBatchCapacityExceeded::class.java) {
+            runBlocking { store.requireSpace(revision, 2) }
+        }
+        val feedback = batchSubmissionFailure(failure, 0)
+        assertEquals(0, feedback.unconfirmedRequests)
+        assertTrue(feedback.notice.contains("Export"))
+        store.requireSpace(revision, 1)
+        val last = store.create(review, "last slot")
+        val restored = PrivateBatchStore(vault)
+        val refs = vault.references()
+        assertThrows(PrivateBatchCapacityExceeded::class.java) {
+            runBlocking { restored.create(review, "one too many") }
+        }
+        assertEquals(refs, vault.references())
+        assertEquals(MAX_BATCH_JOBS, restored.jobs(revision).size)
+        assertEquals(saved, restored.export(revision, job.id))
+        val separate = restored.create(review.copy(revision = "other"), "separate")
+        assertEquals(separate.meta(), restored.jobs("other").single())
+        assertEquals(saved, restored.export(revision, job.id))
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { restored.forget("other", job.id) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { restored.forget(revision, last.id) }
+        }
+        assertEquals(saved, restored.export(revision, job.id))
+        restored.forget(revision, job.id)
+        assertNull(restored.export(revision, job.id))
+        assertTrue(vault.references().none { it.startsWith(job.id) })
+        restored.create(review, "after freeing a slot")
+        assertEquals(MAX_BATCH_JOBS, restored.jobs(revision).size)
+        assertEquals(last, restored.get(last.id))
     }
 
     @Test fun interruptedPaidRowIsNeverResentAndProgressSurvivesCancellation() = runBlocking {
@@ -361,8 +426,9 @@ class PrivateBatchTest {
         assertEquals("length", choice.getString("finish_reason"))
         assertEquals("first half", choice.getJSONObject("message").getString("content"))
         time += 31 * day
-        assertTrue(restarted.jobs(revision).isEmpty())
-        assertNull(restarted.export(revision, job.id))
+        assertEquals(summary, restarted.jobs(revision).single())
+        val retained = JSONObject(requireNotNull(restarted.export(revision, job.id))).getJSONArray("results")
+        assertEquals(results.toString(), retained.toString())
     }
 
     @Test fun repeatedRejectionsBackOffThenLeaveRemainingPromptsUnsent() = runBlocking {
@@ -409,5 +475,77 @@ class PrivateBatchTest {
             val unknown = store.create(review, "0.1\n$prompt")
             assertNull(requireNotNull(store.execute(unknown.id) { send }).meta().chargedUsd)
         }
+    }
+
+    @Test fun foregroundPromotionHappensOnceBeforeAnyRowAndSkipsCompletedWork() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "first\nsecond")
+        val events = mutableListOf<String>()
+        val send: suspend (String) -> String = { prompt ->
+            events += prompt
+            answer
+        }
+        val finished = store.execute(job.id, beforeDispatch = {
+            startPrivateBatchForeground(0) {
+                assertFalse(requireNotNull(store.get(job.id)).inFlight)
+                events += "foreground"
+            }
+        }) { send }
+        assertEquals(listOf("foreground", "first", "second"), events)
+        assertEquals(2, requireNotNull(finished).meta().completedRequests)
+        assertEquals(finished, store.execute(job.id, beforeDispatch = { error("Already complete") }) { error("Replayed row") })
+    }
+
+    @Test fun blockedForegroundStartPreservesEveryPromptForResume() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "first\nsecond")
+        suspend fun blocked(attempt: Int) = store.execute(job.id, beforeDispatch = {
+            startPrivateBatchForeground(attempt) { throw SecurityException() }
+        }) { error("Prepared a billable request without a foreground worker") }
+        try {
+            blocked(0)
+            error("Expected a retry")
+        } catch (_: SecurityException) {
+            assertEquals(job, store.get(job.id))
+        }
+        val paused = requireNotNull(blocked(3))
+        assertEquals("paused", paused.meta().status)
+        assertTrue(paused.rows.isEmpty())
+        assertFalse(paused.inFlight)
+        val restored = PrivateBatchStore(vault)
+        assertEquals(paused, restored.execute(job.id, beforeDispatch = { error("Paused") }) { error("Sent while paused") })
+        assertNotNull(restored.resumeJob(revision, job.id))
+        val sent = mutableListOf<String>()
+        val send: suspend (String) -> String = { prompt ->
+            sent += prompt
+            answer
+        }
+        restored.execute(job.id, beforeDispatch = { startPrivateBatchForeground(0) {} }) { send }
+        assertEquals(listOf("first", "second"), sent)
+    }
+
+    @Test fun cancellationWhilePromotingNeverMarksTheFirstPromptInFlight() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "one")
+        try {
+            store.execute(job.id, beforeDispatch = {
+                startPrivateBatchForeground(3) { throw CancellationException() }
+            }) { error("Prepared a cancelled request") }
+            error("Expected cancellation")
+        } catch (_: CancellationException) {
+            assertEquals(job, store.get(job.id))
+        }
+    }
+
+    @Test fun privateBatchNotificationUsesDataSyncAndKeepsTheContentPrivate() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val info = privateBatchForegroundInfo(context, 0)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, info.foregroundServiceType)
+        assertTrue(info.notificationId != 0)
+        val notification = info.notification
+        assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        assertEquals("Private Batch in progress", notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals("Open Batch Mode to review or cancel.", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
     }
 }

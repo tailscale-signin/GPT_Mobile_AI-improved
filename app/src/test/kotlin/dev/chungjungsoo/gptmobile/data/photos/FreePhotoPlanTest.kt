@@ -120,6 +120,24 @@ class FreePhotoPlanTest {
     }
 
     @Test
+    fun ordinaryImageWorkStaysInChatAtEveryEffort() {
+        val messages = listOf(
+            "compare docker images", "compress images", "update docker images", "How to compress images?",
+            "please compare two images", "Find Docker images", "Show me container images", "Search disk images",
+            "Find duplicate images", "Sort Family Photos", "Back Up Vacation Photos", "Images in Markdown", "Images for CSS", "optimize thumbnails and images", "Compress photos"
+        )
+        for (effort in IntelligenceEffort.entries) {
+            for (prompt in messages) {
+                assertTrue(prompt, FreePhotoPlan.topics(prompt, effort).isEmpty())
+                assertTrue(prompt, FreePhotoPlan.topics(prompt, effort, reviewedQuery = "Paris").isEmpty())
+            }
+            assertEquals("Kyoto", FreePhotoPlan.topics("Show me Kyoto images", effort).single().query)
+            assertEquals("Kyoto", FreePhotoPlan.topics("Find images of Kyoto", effort).single().query)
+            assertEquals("Kyoto", FreePhotoPlan.topics("Kyoto images", effort, explicit = true).single().query)
+        }
+    }
+
+    @Test
     fun unrelatedConversationDoesNotTriggerPhotoTraffic() {
         for (prompt in listOf("France", "Explain pictures of flowers", "Who took the photos of the moon?", "How do I search for photos?", "Show me France", "Show me photos", "Show pictures", "Do you like sunset photos?", "Tell me about tourist photos", "Images of", "Analyze these photos", "I like pictures of France")) {
             assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra).isEmpty())

@@ -31,11 +31,24 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The app owns this result. Never send photos, search results or fallback prompts to a model. */
+/** False leaves the original chat request untouched. A deliberate gallery or its retry stays local. */
+internal suspend fun FlowCollector<ApiState>.photoUnavailable(
+    tools: ChatMcpToolConfig?,
+    reason: String,
+    code: String = "PHOTO_SEARCH_UNAVAILABLE"
+): Boolean {
+    currentCoroutineContext().ensureActive()
+    if (tools?.galleryOnly != true && tools?.webSearch?.photoMode != WebPhotoMode.PHOTOS) return false
+    emit(ApiState.Error(reason, errorCode = code, taskOutcome = "BLOCKED"))
+    return true
+}
+
+/** Only a delivered gallery owns an automatic turn. Never add search results to the model request. */
 internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     context: Context,
     settings: SettingRepository,
@@ -69,10 +82,6 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     val config = features.photoConfig()
     if (options.photoMode == WebPhotoMode.OFF || !explicit && !config.freePhotoSearch) return false
 
-    suspend fun stop(reason: String, code: String = "PHOTO_SEARCH_UNAVAILABLE"): Boolean {
-        emit(ApiState.Error(reason, errorCode = code, taskOutcome = "BLOCKED"))
-        return true
-    }
     val denied = "Photo search needs Web access, built-in search and Free photo search enabled for this chat."
     fun AppFeatureSettings.allowsGallery(): Boolean {
         val workspace = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.settings(this, platform.uid, tools?.github)
@@ -82,8 +91,8 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
             !dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.requiresGatewayOwnership(platform, gatewayExclusiveConnections) &&
             (tools?.github == null || workspace?.webSearch == true && workspace.gatewayExecutionPolicy != dev.chungjungsoo.gptmobile.data.github.GatewayExecutionPolicy.GATEWAY_REQUIRED)
     }
-    if (!features.allowsGallery()) return stop(denied)
-    options.validationError()?.let { return stop(it) }
+    if (!features.allowsGallery()) return photoUnavailable(tools, denied)
+    options.validationError()?.let { return photoUnavailable(tools, it) }
     val web = WebTurnBindings.capture(context, features, platform.uid, tools, message.content)
     val rules = web.rules
     val budget = turn[AdaptiveWebSearch] ?: requireNotNull(AdaptiveWebSearch.forEffort(effort, web.search, rules = rules))
@@ -101,11 +110,11 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         !features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) ||
         !features.isToolPluginEnabledForProfile(platform.uid, ToolPluginId.WEB_SEARCH)
     ) {
-        return stop(denied)
+        return photoUnavailable(tools, denied)
     }
-    if (!rules.acceptsDate(null)) return stop("These photo sources lack reliable publication dates. Allow undated results to search them.")
+    if (!rules.acceptsDate(null)) return photoUnavailable(tools, "These photo sources lack reliable publication dates. Allow undated results to search them.")
     val topics = FreePhotoPlan.topics(message.content, effort, explicit, rules.conserve, reviewedQuery = rules.publicQuery)
-    if (topics.isEmpty()) return stop("Enter a short, public photo subject without private details or links.", "PHOTO_SUBJECT_REQUIRED")
+    if (topics.isEmpty()) return photoUnavailable(tools, "Enter a short, public photo subject without private details or links.", "PHOTO_SUBJECT_REQUIRED")
 
     // Reuse the same native grant as web_search. Never execute a connected search tool.
     val grant = resolver.resolve(
@@ -115,21 +124,21 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         cachedCataloguesOnly = true,
         requestedModel = platform.model,
         webEvidenceOnly = true
-    ).firstOrNull { it.connectionUid == null && it.realToolName == "web_search" }?.canReuseResult ?: return stop(denied)
+    ).firstOrNull { it.connectionUid == null && it.realToolName == "web_search" }?.canReuseResult ?: return photoUnavailable(tools, denied)
     suspend fun permitted(): Boolean {
         turn[RequestAuthorizationGuard]?.validate?.invoke()
         if (PrivacyModeStore.active() || !grant()) return false
         val live = settings.getFeatureSettings()
         return live.allowsGallery() && live.photoConfig() == config && live.options() == options
     }
-    if (!permitted()) return stop(denied)
-    emit(ApiState.Notice("Searching free photo sources…"))
+    if (!permitted()) return photoUnavailable(tools, denied)
+    if (explicit || tools?.galleryOnly == true) emit(ApiState.Notice("Searching free photo sources…"))
     val transport = resolver.freePhotoTransport(::permitted)
     if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, transport::search, transport::preview, tools?.voiceResponsePolicy?.let { it.targetLanguageTag ?: "en" })) {
-        if (!permitted()) return stop(denied)
-        if (transport.accessDenied) return stop("The source declined access to these previews. Try a different photo source.", "PHOTO_PREVIEW_DENIED")
-        if (transport.rateLimitEncountered) return stop("A photo source is temporarily limiting requests. Wait before trying again or choose another source.", "PHOTO_SOURCE_LIMITED")
-        return stop("No pictures were available from the allowed free sources. Try a shorter subject or retry later.", "PHOTO_RESULTS_EMPTY")
+        if (!permitted()) return photoUnavailable(tools, denied)
+        if (transport.accessDenied) return photoUnavailable(tools, "The source declined access to these previews. Try a different photo source.", "PHOTO_PREVIEW_DENIED")
+        if (transport.rateLimitEncountered) return photoUnavailable(tools, "A photo source is temporarily limiting requests. Wait before trying again or choose another source.", "PHOTO_SOURCE_LIMITED")
+        return photoUnavailable(tools, "No pictures were available from the allowed free sources. Try a shorter subject or retry later.", "PHOTO_RESULTS_EMPTY")
     }
     return true
 }

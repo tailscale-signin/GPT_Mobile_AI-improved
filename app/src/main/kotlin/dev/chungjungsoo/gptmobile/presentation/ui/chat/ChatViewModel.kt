@@ -2158,7 +2158,21 @@ class ChatViewModel @Inject constructor(
                 research?.scope == dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.PAPERS_ONLY ||
                 research?.gatewayConnectionUid != null &&
                 !research.allowNativeFallback,
-            textOnly = hasAttachments || savedStateHandle.get<Boolean>("photoTextOnly") == true
+            textOnly = hasAttachments || savedStateHandle.get<Boolean>("photoTextOnly") == true,
+            canSearch = { uid ->
+                val profile = _platformsInApp.value.firstOrNull { it.uid == uid }
+                profile != null &&
+                    profile.enabled &&
+                    !profile.disableAllTools &&
+                    !profile.disableRemoteTools &&
+                    profile.maxToolCalls > 0 &&
+                    (config.maxTools ?: 1) > 0 &&
+                    (config.maxToolCalls ?: 1) > 0 &&
+                    config.isToolEnabled("web_search") &&
+                    (config.github == null || github?.webSearch == true) &&
+                    features.isToolPluginEnabled(ToolPluginId.WEB_ACCESS) &&
+                    features.isToolPluginEnabledForProfile(uid, ToolPluginId.WEB_SEARCH)
+            }
         )
     }
 
@@ -2192,7 +2206,7 @@ class ChatViewModel @Inject constructor(
                         selected.profileUids.forEach { uid ->
                             val profile = liveProfiles.getValue(uid)
                             require(!settingRepository.providerActivationRequired(profile)) { "Review ${profile.name}'s data policy in AI profile settings before starting." }
-                            if (galleryDraft == null) {
+                            if (galleryDraft?.explicit != true) {
                                 val unavailable = dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)
                                 require(unavailable == null) { unavailable?.message.orEmpty() }
                             }
@@ -2495,7 +2509,8 @@ class ChatViewModel @Inject constructor(
                     config.copy(
                         combined = null,
                         research = null,
-                        galleryOnly = true,
+                        galleryOnly = gallery.explicit,
+                        autoGallery = !gallery.explicit,
                         intelligenceEffort = selection?.let { it.effortPreset ?: researchPresetForDepth(it.depth) } ?: config.intelligenceEffort
                     )
                 }
@@ -5664,7 +5679,7 @@ class ChatViewModel @Inject constructor(
                     _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
                     return@withChatGate
                 }
-                if (galleryRetry && (acceptedIntelligence?.galleryOnly != true || expectedResearch != null)) {
+                if (galleryRetry && (acceptedIntelligence?.isPhotoTurn != true || expectedResearch != null)) {
                     _attachmentNotice.value = "The original photo search settings are unavailable. Choose Photos and review your public keywords before sending again."
                     _loadingStates.update { states -> states.mapIndexed { index, state -> if (enabledPlatformsInChat.getOrNull(index) == ownerProfileUid) LoadingState.Idle else state } }
                     return@withChatGate
@@ -5686,7 +5701,7 @@ class ChatViewModel @Inject constructor(
                     }
                 }
                 val liveTools = _chatToolConfig.value
-                val baseTools = (accepted?.tools?.copy(combined = accepted.context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR, platform.uid)) ?: acceptedIntelligence?.applyTo(liveTools) ?: liveTools).let { tools ->
+                val baseTools = (accepted?.tools?.copy(combined = accepted.context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.CONTRIBUTOR, platform.uid)) ?: acceptedIntelligence?.applyTo(liveTools, galleryRetry) ?: liveTools).let { tools ->
                     tools.copy(
                         voiceResponsePolicy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(contextMessages.userMessages, tools.voiceResponsePolicy),
                         voicePortuguesePlayback = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolvePortuguesePlayback(contextMessages.userMessages, tools.voiceResponsePolicy, tools.voicePortuguesePlayback)
@@ -6821,7 +6836,7 @@ class ChatViewModel @Inject constructor(
                         modelSnapshot = platform.model,
                         createdAt = timestamp,
                         synthesisSnapshot = acceptedRecord,
-                        displayRole = if (dispatchTools.galleryOnly && _chatRoom.value.conversationMode == ConversationMode.COMBINED) dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole.DIRECT else null,
+                        displayRole = if (dispatchTools.isPhotoTurn && _chatRoom.value.conversationMode == ConversationMode.COMBINED) dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole.DIRECT else null,
                         acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)
                     )
                 }
@@ -6929,7 +6944,7 @@ class ChatViewModel @Inject constructor(
                                 }
                             )
                         }
-                        if (!dispatchTools.galleryOnly && displayOwner == null && dispatchTools.voiceResponsePolicy?.translationOnly != true && persisted.userMessage.content.isNotBlank()) {
+                        if (!dispatchTools.isPhotoTurn && displayOwner == null && dispatchTools.voiceResponsePolicy?.translationOnly != true && persisted.userMessage.content.isNotBlank()) {
                             val recoveryTask = dev.chungjungsoo.gptmobile.data.agent.resolveTaskRecovery(contextMessages.userMessages)
                             val originalMessageId = recoveryTask?.sourceMessageId ?: persisted.userMessage.id
                             val taskText = recoveryTask?.originalRequest ?: persisted.userMessage.content

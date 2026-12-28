@@ -45,7 +45,8 @@ internal data class BatchPart(
     val estimate: String,
     val created: Long,
     val level: Int,
-    val plannedRows: Int
+    val plannedRows: Int,
+    val privateBatch: Boolean = jobId.startsWith("private-")
 )
 
 /** Provider custom IDs restart at each job. Keep original physical line numbers across blank lines and out-of-order responses. */
@@ -77,7 +78,8 @@ internal class BatchRunPlan(
         val title = review.name.trim().ifEmpty { "New batch" }.take(80)
         return BatchPart(
             runId, id, title, part, review.jobs,
-            mapping, provenance, cost.movePointLeft(6).stripTrailingZeros().toPlainString(), created, review.level, originals.size
+            mapping, provenance, cost.movePointLeft(6).stripTrailingZeros().toPlainString(), created, review.level, originals.size,
+            privateBatch = review.execution == BatchExecution.PRIVATE
         )
     }
 }
@@ -169,7 +171,10 @@ internal class BatchWorkspace(private val vault: SecretVault) {
                 val value = read(key) ?: return@mapNotNull null
                 Json.decodeFromString<BatchPart>(value).takeIf { ref(revision, it.jobId) == key }
             }.sortedByDescending { it.created }
-            val keep = entries.filter { System.currentTimeMillis() - it.created < 30L * 86_400_000 }.take(2 * MAX_BATCH_JOBS)
+            // Preserve private run grouping and original row IDs until the user deletes the job.
+            val (local, remote) = entries.partition { it.privateBatch }
+            val keep = local + remote.filter { System.currentTimeMillis() - it.created < 30L * 86_400_000 }
+                .take((2 * MAX_BATCH_JOBS - local.size).coerceAtLeast(0))
             val retained = keep.mapTo(hashSetOf()) { it.jobId }
             entries.filterNot { it.jobId in retained }.forEach { delete(ref(revision, it.jobId)) }
             keep.associateBy { it.jobId }

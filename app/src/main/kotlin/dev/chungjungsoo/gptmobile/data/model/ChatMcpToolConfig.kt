@@ -63,8 +63,13 @@ data class ChatMcpToolConfig(
     @kotlinx.serialization.Transient val githubReportingAllowed: Boolean = false,
     /** Routes an accepted gallery through the queue. Never grants web access. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val galleryOnly: Boolean = false
+    val galleryOnly: Boolean = false,
+    /** An automatic suggestion may fall through to the accepted model when no gallery was delivered. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val autoGallery: Boolean = false
 ) {
+    val isPhotoTurn: Boolean get() = galleryOnly || autoGallery
+
     fun withVoicePolicy(
         policy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy?,
         portuguesePlayback: dev.chungjungsoo.gptmobile.data.voice.VoicePortuguesePlayback? = null

@@ -1,10 +1,16 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -104,6 +110,36 @@ internal fun PrivateJob.matches(uid: String, key: String, settings: OpenRouterSe
         OpenRouterIdentity.revision(uid, settings.baseUrl, key) == revision &&
         executionBlock(settings, BatchExecution.PRIVATE) == null
 
+internal fun privateBatchForegroundInfo(context: Context, notificationId: Int): ForegroundInfo {
+    val channel = "private_batch_processing"
+    val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+    manager.createNotificationChannel(NotificationChannel(channel, "Private Batch", NotificationManager.IMPORTANCE_LOW))
+    val notification = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+        .setContentTitle("Private Batch in progress")
+        .setContentText("Open Batch Mode to review or cancel.")
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setProgress(0, 0, true)
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
+        notification.setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+    }
+    return ForegroundInfo(if (notificationId == 0) 1 else notificationId, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+}
+
+// Let WorkManager back off on transient denials. If Android keeps blocking the
+// service, leave all unsent prompts paused for the user's existing Resume action.
+internal suspend fun startPrivateBatchForeground(attempt: Int, promote: suspend () -> Unit): Boolean = try {
+    promote()
+    true
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (blocked: Exception) {
+    if (attempt < 3) throw blocked
+    false
+}
+
 @HiltWorker
 class PrivateBatchWorker @AssistedInject constructor(
     @Assisted context: Context,
@@ -116,12 +152,19 @@ class PrivateBatchWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         StartupRecoveryGate.await()
         val uid = inputData.getString("connection") ?: return@withContext Result.failure()
-        val id = inputData.getString("job") ?: return@withContext Result.failure()
+        val jobId = inputData.getString("job") ?: return@withContext Result.failure()
         try {
             val job = queue.slots.withPermit {
                 // A resume appended while the previous worker was exiting may find the job complete.
-                if (queue.store.get(id)?.done != false) return@withPermit null
-                queue.store.execute(id) { current -> prepare(uid, current) }
+                if (queue.store.get(jobId)?.done != false) return@withPermit null
+                queue.store.execute(
+                    jobId,
+                    beforeDispatch = {
+                        startPrivateBatchForeground(runAttemptCount) {
+                            setForeground(privateBatchForegroundInfo(applicationContext, id.hashCode()))
+                        }
+                    }
+                ) { current -> prepare(uid, current) }
             } ?: return@withContext Result.success()
             if (!job.done) {
                 if (!job.paused && job.retryAtMillis != null) queue.continueAfterRateLimit(uid, job)
@@ -130,15 +173,15 @@ class PrivateBatchWorker @AssistedInject constructor(
             if (job.alerts && settings.getFeatureSettings().responseNotifications) {
                 val current = accounts.loadSettings(uid)
                 val key = ApiCredentialRotator.parseKeys(current.apiKey).firstOrNull()
-                if (key != null && job.matches(uid, key, current)) notifyBatchCompletion(applicationContext, job.meta(), batchNotificationKey(job.revision, id))
+                if (key != null && job.matches(uid, key, current)) notifyBatchCompletion(applicationContext, job.meta(), batchNotificationKey(job.revision, jobId))
             }
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             if (runAttemptCount < 3) return@withContext Result.retry()
-            val current = queue.store.get(id)
-            if (current != null && !current.paused) queue.store.stop(current.revision, id, "Queue unavailable. Review the connection before retrying.")
+            val current = queue.store.get(jobId)
+            if (current != null && !current.paused) queue.store.stop(current.revision, jobId, "Queue unavailable. Review the connection before retrying.")
             Result.failure()
         }
     }

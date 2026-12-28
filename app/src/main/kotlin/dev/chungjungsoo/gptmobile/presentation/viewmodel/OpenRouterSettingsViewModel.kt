@@ -778,6 +778,9 @@ class OpenRouterSettingsViewModel @Inject constructor(
             fun current() = _state.value.revision == review.revision && _state.value.connection?.uid == connection.uid
             try {
                 val discounted = review.execution == BatchExecution.DISCOUNTED
+                if (!discounted) {
+                    withContext(Dispatchers.IO) { checkNotNull(privateQueue).store.requireSpace(review.revision, review.jobs) }
+                }
                 if (discounted && followUp?.canTrackDiscounted(review.revision, review.jobs) != true) {
                     if (current()) _state.update { it.finishBatchSubmission("No room for these results. Delete old discounted jobs or use Private Batch.") }
                     return@launch

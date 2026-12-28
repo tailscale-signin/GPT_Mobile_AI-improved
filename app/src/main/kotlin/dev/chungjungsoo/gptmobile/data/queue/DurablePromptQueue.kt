@@ -465,7 +465,7 @@ class DurablePromptQueue @Inject constructor(
             chatRoom = room,
             userMessage = MessageV2(chatId = chatId, content = prompt.text, attachments = payload.attachments, platformType = null)
                 .withPromptPresentation(dispatchTools, ultraEnabled),
-            runs = resolved.map { AgentRunDraft(UUID.randomUUID().toString(), it.uid, it.compatibleType.name, it.model, synthesisSnapshot = acceptedRecord, displayRole = if (dispatchTools.galleryOnly && room.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.COMBINED) dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole.DIRECT else null, acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)) },
+            runs = resolved.map { AgentRunDraft(UUID.randomUUID().toString(), it.uid, it.compatibleType.name, it.model, synthesisSnapshot = acceptedRecord, displayRole = if (dispatchTools.isPhotoTurn && room.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.COMBINED) dev.chungjungsoo.gptmobile.data.chat.ReplyDisplayRole.DIRECT else null, acceptedIntelligenceSettings = dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings.capture(dispatchTools)) },
             chatPlatformModels = chats.fetchChatPlatformModels(chatId),
             queuedPromptId = prompt.id,
             queuedPausedProfiles = pausedProfiles

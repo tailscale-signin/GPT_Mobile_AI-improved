@@ -228,6 +228,9 @@ internal fun BatchJobs(
                         Text("Refresh")
                     }
                 }
+                if (state.batches.any { it.privateBatch }) {
+                    Text("Private results stay on this device until you delete them. Export a copy before deleting a job or clearing app data.", style = MaterialTheme.typography.bodySmall)
+                }
                 if (reading) Text("Verifying results…")
                 if (visible.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
                     Text(if (resultsTab) "Results appear as jobs finish." else "No runs yet", Modifier.padding(top = 16.dp))
@@ -257,7 +260,7 @@ internal fun BatchJobs(
                     when {
                         !job.finished && !job.privateBatch -> "OpenRouter cancellation depends on your account and provider. Completed work may still be billed."
                         !job.finished -> "Completed work may still be billed. Remaining prompts will be cancelled."
-                        job.privateBatch -> "This removes the encrypted results and retry history from this device."
+                        job.privateBatch -> "This permanently deletes the encrypted results and retry history from this device. Export a copy first if you need it."
                         else -> "This removes the job, any remaining remote results and local retry history."
                     }
                 )

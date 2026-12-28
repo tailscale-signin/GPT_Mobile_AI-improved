@@ -68,6 +68,23 @@ class BatchFileExchangeTest {
     }
 
     @Test
+    fun providerGenerationErrorsPreservePartialOutputWithoutChangingTransportCounts() {
+        val status = OpenRouterBatchClient("test").parseBatchStatus(
+            """{"id":"job","status":"completed","request_counts":{"total":3,"completed":3,"failed":0},"results":[
+                {"custom_id":"row-1","response":{"status_code":200,"body":{"choices":[{"message":{"content":"partial"},"finish_reason":"error"}]}}},
+                {"custom_id":"row-2","response":{"status_code":200,"body":{"status":"failed"}}},
+                {"custom_id":"row-3","response":{"status_code":200,"body":{"choices":[{"message":{"content":[{"type":"text","text":"Complete"}]}}]}}}
+            ]}"""
+        )
+        val rows = batchOutputs(requireNotNull(status.exportJson(status.meta)))
+        assertEquals(listOf(true, true, false), rows.map { it.failed })
+        assertEquals(listOf(true, true, false), rows.map { it.checkUsage })
+        assertTrue(rows.first().text.contains("partial"))
+        assertEquals("Complete", rows.last().text)
+        assertNull(failedBatchDraft(rows, mapOf("row-1" to "first", "row-2" to "second")))
+    }
+
+    @Test
     fun countedWrapperErrorsMakeItThroughVerificationAndRetrySelection() {
         val client = OpenRouterBatchClient("fixture")
         val status = client.parseBatchStatus(

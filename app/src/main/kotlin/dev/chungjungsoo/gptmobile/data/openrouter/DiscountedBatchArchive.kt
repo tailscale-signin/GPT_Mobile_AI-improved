@@ -31,7 +31,8 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
         val completed: Int = 0,
         val size: Int = 0,
         val digest: String = "",
-        val deleted: Boolean = false
+        val deleted: Boolean = false,
+        val acceptedModel: String? = null
     ) {
         fun meta() = BatchMeta(
             id = id,
@@ -77,15 +78,29 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
         jobs in 1..MAX_BATCH_JOBS && receipts(revision).size <= MAX_BATCH_JOBS - jobs
     }
 
-    suspend fun track(revision: String, id: String, model: String, rows: Set<String>, alerts: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun track(
+        revision: String,
+        id: String,
+        model: String,
+        rows: Set<String>,
+        alerts: Boolean = false,
+        acknowledgement: BatchMeta? = null
+    ) = withContext(Dispatchers.IO) {
         require(revision.isNotBlank() && id.matches(Regex("[A-Za-z0-9_-]{1,256}")))
         require(rows.size in 1..MAX_BATCH_DRAFT_ROWS && model.endsWith(":batch"))
+        // A 202 receipt may pin a dated model even when the request used an alias.
+        val accepted = acknowledgement?.let {
+            require(it.id == id && !it.privateBatch)
+            require(it.endpoint == null || it.endpoint == "/v1/chat/completions")
+            require(it.totalRequests == 0 || it.totalRequests == rows.size)
+            it.model?.removeSuffix(":batch")?.takeIf { value -> value.isNotBlank() && value.length <= 4096 }
+        }
         val ref = reference(revision, id)
         admission.withLock {
             lock(ref).withLock {
                 // Never evict the user's only remaining copy to make room for another remote deletion.
                 check(receipt(ref) == null && receipts(revision).size < MAX_BATCH_JOBS)
-                publish(ref, Receipt(id, model.removeSuffix(":batch"), rows, System.currentTimeMillis() / 1000, alerts))
+                publish(ref, Receipt(id, model.removeSuffix(":batch"), rows, System.currentTimeMillis() / 1000, alerts, acceptedModel = accepted))
             }
         }
     }
@@ -134,7 +149,9 @@ internal class DiscountedBatchArchive(private val vault: SecretVault) {
 
     private suspend fun save(ref: String, pending: Receipt, result: BatchStatusResponse): Receipt {
         val meta = result.meta
-        check(!meta.privateBatch && meta.id == pending.id && (meta.model == null || meta.model.removeSuffix(":batch") == pending.model))
+        check(!meta.privateBatch && meta.id == pending.id)
+        val returned = meta.model?.removeSuffix(":batch")
+        check(returned == null || returned == pending.model || returned == pending.acceptedModel)
         check(meta.endpoint == null || meta.endpoint == "/v1/chat/completions")
         val json = checkNotNull(result.exportJson(meta))
         val rows = result.results.orEmpty()

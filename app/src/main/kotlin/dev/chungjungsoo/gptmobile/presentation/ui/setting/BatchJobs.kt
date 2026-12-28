@@ -67,7 +67,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private class BatchResults(val json: String, val history: BatchHistory, val model: String?)
+private class BatchResults(val json: String, val history: BatchHistory, val model: String?, val partial: Boolean)
 
 @Composable
 internal fun BatchJobs(
@@ -86,6 +86,7 @@ internal fun BatchJobs(
     var resolving by remember(revision, state.unconfirmedRequests) { mutableStateOf(false) }
     var reading by remember(revision) { mutableStateOf(false) }
     var unavailable by remember(revision) { mutableStateOf(false) }
+    var partialUnavailable by remember(revision) { mutableStateOf(false) }
     // Keep a verified export in memory through rotation. Never write provider data to the saved-state bundle.
     var results by retain(revision) { mutableStateOf<BatchResults?>(null) }
     var pending by remember(revision) { mutableStateOf<BatchMeta?>(null) }
@@ -101,8 +102,9 @@ internal fun BatchJobs(
                     val json = vm.exportBatch(job.id)
                     val history = if (json != null) vm.batchHistory(job.id) else BatchHistory()
                     if (json != null && vm.state.value.revision == revision && vm.state.value.unlocked && job in vm.state.value.batches) {
-                        results = BatchResults(json, history, job.model)
+                        results = BatchResults(json, history, job.model, job.mayHavePartialResults)
                     } else {
+                        partialUnavailable = job.mayHavePartialResults
                         unavailable = true
                     }
                 } finally {
@@ -146,7 +148,12 @@ internal fun BatchJobs(
         state.batchNotice?.let { notice -> item { Text(notice, color = batchAccent()) } }
         if (state.batchError || unavailable) {
             item {
-                Text(if (unavailable) "Couldn’t verify the complete results. Refresh Jobs and try again." else "Couldn’t update jobs. Check your connection.", color = MaterialTheme.colorScheme.error)
+                val message = when {
+                    unavailable && partialUnavailable -> "No verified partial results are available. Check OpenRouter usage before retrying missing prompts."
+                    unavailable -> "Couldn’t verify the complete results. Check the job in OpenRouter or refresh Jobs."
+                    else -> "Couldn’t update jobs. Check your connection."
+                }
+                Text(message, color = MaterialTheme.colorScheme.error)
             }
         }
         if (state.batchUnconfirmed) {
@@ -207,8 +214,12 @@ internal fun BatchJobs(
                     }
                 }
                 Row {
-                    if (job.hasResults) TextButton(onClick = { explore(job) }, enabled = !reading && !state.batchLoading) { Text("View results") }
-                    if (job.finished || job.status == "in_progress") {
+                    if (job.hasResults || job.mayHavePartialResults) {
+                        TextButton(onClick = { explore(job) }, enabled = !reading && !state.batchLoading) {
+                            Text(if (job.mayHavePartialResults) "Check partial results" else "View results")
+                        }
+                    }
+                    if (job.finished || job.canRequestCancellation) {
                         TextButton(onClick = { pending = job }, enabled = !reading && !state.batchLoading) { Text(if (job.finished) "Delete" else "Cancel job") }
                     }
                 }
@@ -223,6 +234,7 @@ internal fun BatchJobs(
             text = {
                 Text(
                     when {
+                        !job.finished && !job.privateBatch -> "OpenRouter cancellation depends on your account and provider. Completed work may still be billed."
                         !job.finished -> "Completed work may still be billed. Remaining prompts will be cancelled."
                         job.privateBatch -> "This removes the encrypted results and retry history from this device."
                         else -> "This removes the job, any remaining remote results and local retry history."
@@ -278,7 +290,8 @@ internal fun BatchJobs(
                 results = null
             },
             retryModel = model?.title,
-            canStage = !state.batchUnconfirmed && !state.batchLoading
+            canStage = !state.batchUnconfirmed && !state.batchLoading,
+            partial = value.partial
         )
     }
 }

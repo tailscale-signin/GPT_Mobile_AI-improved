@@ -58,6 +58,24 @@ class DiscountedBatchArchiveTest {
     }
 
     @Test
+    fun datedModelMustBeBoundToTheActualSubmissionReceiptBeforeCleanup() = runBlocking {
+        val accepted = response.meta.copy(status = "validating", model = "studio/model-20261007")
+        val ids = setOf("row-1", "row-3")
+        val wrong = accepted.copy(id = "someone-else")
+        assertTrue(runCatching { archive.track("owner", "batch-1", "studio/model:batch", ids, acknowledgement = wrong) }.isFailure)
+        archive.track("owner", "batch-1", "studio/model:batch", ids, acknowledgement = accepted)
+        val restarted = DiscountedBatchArchive(vault)
+        var deletions = 0
+        val other = response.copy(meta = response.meta.copy(model = "studio/other"))
+        assertTrue(runCatching { restarted.finish("owner", "batch-1", { other }) { deletions++ } }.isFailure)
+        assertEquals(0, deletions)
+        val done = response.copy(meta = response.meta.copy(model = accepted.model))
+        restarted.finish("owner", "batch-1", { done }) { deletions++ }
+        assertEquals(1, deletions)
+        assertEquals(done.exportJson(done.meta), restarted.savedExport("owner", "batch-1"))
+    }
+
+    @Test
     fun pendingCancelledAndPartialResultsNeverTriggerDeletion() = runBlocking {
         track()
         val rows = response.results!!

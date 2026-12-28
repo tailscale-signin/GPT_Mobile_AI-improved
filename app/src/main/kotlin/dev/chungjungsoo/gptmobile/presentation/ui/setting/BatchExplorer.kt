@@ -67,7 +67,8 @@ internal fun BatchExplorer(
     close: () -> Unit,
     onUseAsPrompts: (String) -> Unit = retry,
     retryModel: String? = null,
-    canStage: Boolean = true
+    canStage: Boolean = true,
+    partial: Boolean = false
 ) {
     key(raw) {
         var display by retain { mutableStateOf<BatchDisplay?>(null) }
@@ -99,6 +100,9 @@ internal fun BatchExplorer(
                             Text(batchEffort(level).title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         TextButton(onClick = close) { Text("Close") }
+                    }
+                    if (partial) {
+                        Text("Partial results only. Missing rows may have been billed. Check usage before sending them again.")
                     }
                     val loaded = display
                     when {

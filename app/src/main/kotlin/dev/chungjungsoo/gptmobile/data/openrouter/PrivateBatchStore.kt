@@ -9,7 +9,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -190,12 +189,13 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
             val response = try {
                 val raw = send(batchPromptText(prompts[row]))
                 val body = Json.parseToJsonElement(raw) as? JsonObject
-                if (body == null || batchResponseFailed(body) || (body["choices"] as? JsonArray).isNullOrEmpty()) {
-                    error = "OpenRouter returned no usable answer."
-                    null
-                } else {
-                    raw
+                val answer = body?.let { batchAnswerText(it) }
+                error = when {
+                    body == null || batchResponseFailed(body) -> "OpenRouter returned a generation error."
+                    else -> batchAnswerIssue(body) ?: if (answer == null) "OpenRouter returned no usable text." else null
                 }
+                // Store partial text in bounded vault pages rather than in the job header.
+                if (error == null) raw else answer
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: BatchHttpException) {
@@ -221,7 +221,7 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
         val result = when {
             bytes == null -> PrivateRow(error = requireNotNull(error), retryable = retryable)
             total > MAX_JOB_BYTES -> PrivateRow(error = "Result exceeded device storage limit. Check usage before retrying.")
-            else -> PrivateRow(pieces = writePieces("${job.id}_${job.rows.size}", bytes))
+            else -> PrivateRow(pieces = writePieces("${job.id}_${job.rows.size}", bytes), error = error)
         }
         save(job.copy(inFlight = false, rows = job.rows + result, bytes = total))
     }
@@ -235,7 +235,12 @@ internal class PrivateBatchStore(private val vault: SecretVault) {
                 BatchResultEntry(ids[index], response = readPieces("${id}_$index", row.pieces))
             } else {
                 // Older records lack dispatch evidence. They remain available for individual review.
-                BatchResultEntry(ids[index], error = JsonPrimitive(row.error).toString(), checkUsage = !row.retryable)
+                val detail = if (row.pieces == 0) {
+                    row.error
+                } else {
+                    row.error + "\n\nPartial answer\n" + readPieces("${id}_$index", row.pieces)
+                }
+                BatchResultEntry(ids[index], error = JsonPrimitive(detail).toString(), checkUsage = !row.retryable)
             }
         }
         BatchStatusResponse(job.meta(), results).exportJson(job.meta())

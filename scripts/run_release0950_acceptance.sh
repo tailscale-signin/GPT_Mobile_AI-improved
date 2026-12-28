@@ -780,6 +780,7 @@ for test in (
 ):
     check_instrumentation(folder / 'batch-research-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.BatchResearchPickerInstrumentedTest', test)
 for test in (
+    'privateAndDiscountedRequestsKeepPrivacyScopedToBatch',
     'reviewOnlyStagesExplicitlyConfirmedFailuresAtAllSixLevels',
     'longAnswersProduceReadableMultiplePdfPages',
     'expiredPricesRefreshWithoutReviewingOrSending',

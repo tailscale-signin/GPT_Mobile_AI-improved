@@ -87,12 +87,13 @@ class BatchFollowUp @Inject constructor(
         text: String,
         alerts: Boolean,
         review: BatchModeReview? = null,
-        discounted: Boolean = false
+        discounted: Boolean = false,
+        acknowledgement: BatchMeta? = null
     ) = withContext(Dispatchers.IO) {
         val token = identity(revision, id)
         if (discounted) {
             require(review != null && review.execution == BatchExecution.DISCOUNTED && review.revision == revision)
-            archive.track(revision, id, review.model.id, batchOriginals(text).keys, alerts)
+            archive.track(revision, id, review.model.id, batchOriginals(text).keys, alerts, acknowledgement)
         }
         try {
             lock.withLock {

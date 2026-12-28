@@ -116,6 +116,28 @@ class PrivateBatchTest {
         }
     }
 
+    @Test fun nonStreamingProviderFailuresKeepPartialTextWithoutBulkReplay() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val responses = listOf(
+            """{"choices":[{"message":{"content":"partial text"},"finish_reason":"error","error":{"code":500}}]}""",
+            """{"choices":[{"message":{"content":null}}]}""",
+            """{"choices":[{"message":{"content":"   "}}]}""",
+            """{"choices":[{"message":{"content":"blocked"},"finish_reason":"content_filter"}]}""",
+            """{"choices":[{"message":{"content":"started"},"error":{"code":422}}]}""",
+            """{"choices":[{"message":{"content":[{"type":"text","text":"Valid"}]}}]}"""
+        )
+        val prompts = responses.indices.joinToString("\n")
+        val job = store.create(review, prompts)
+        val send: suspend (String) -> String = { responses[it.toInt()] }
+        val finished = requireNotNull(store.execute(job.id) { send })
+        assertEquals(1, finished.meta().completedRequests)
+        assertEquals(5, finished.meta().failedRequests)
+        val result = JSONObject(PrivateBatchStore(vault).export(revision, job.id)!!).getJSONArray("results")
+        assertTrue(result.getJSONObject(0).getString("error").contains("partial text"))
+        for (index in 0..4) assertTrue(result.getJSONObject(index).getBoolean("check_usage"))
+        assertTrue(result.getJSONObject(5).has("response"))
+    }
+
     @Test fun restartKeepsLargeRowsFailedRetriesAndAccountIsolation() = runBlocking {
         val store = PrivateBatchStore(vault)
         val large = "雪".repeat(40_000)

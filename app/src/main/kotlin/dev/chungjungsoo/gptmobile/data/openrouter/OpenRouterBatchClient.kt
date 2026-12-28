@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -116,7 +117,11 @@ class OpenRouterBatchClient(
     /**
      * Retrieves status and inlined results (if completed) for a batch via GET /api/v1/batches/{id}
      */
-    suspend fun status(batchId: String): BatchStatusResponse = withContext(Dispatchers.IO) {
+    suspend fun status(batchId: String): BatchStatusResponse = readBatch(batchId, null)
+
+    internal suspend fun download(job: BatchMeta): BatchStatusResponse = readBatch(job.id, job)
+
+    private suspend fun readBatch(batchId: String, listed: BatchMeta?): BatchStatusResponse = withContext(Dispatchers.IO) {
         val encodedId = URLEncoder.encode(batchId, "UTF-8")
         val request = Request.Builder()
             .url("${batchesUrl()}/$encodedId")
@@ -124,15 +129,18 @@ class OpenRouterBatchClient(
             .addHeader("Authorization", "Bearer $apiKey")
             .build()
 
-        val response = client.newCall(request).awaitBoundedText()
-        val responseBody = response.text
-
-        if (!response.successful) {
-            if (response.code == 404) throw Exception("Batch not found ($batchId)")
-            throw BatchHttpException(response.code)
+        val response = try {
+            client.newCall(request).awaitBoundedText()
+        } catch (_: IllegalArgumentException) {
+            // The inline response exceeded the bounded reader. Obtain metadata separately.
+            val known = listed ?: list(100).singleOrNull { it.id == batchId } ?: throw BatchDownloadLimit()
+            if (!known.hasResults && !known.mayHavePartialResults) throw BatchDownloadLimit()
+            return@withContext readResultPages(known)
         }
-
-        parseBatchStatus(responseBody)
+        if (!response.successful) throw BatchHttpException(response.code)
+        val result = parseBatchStatus(response.text)
+        require(result.meta.id == batchId)
+        if (result.meta.status == "completed" && result.results.isNullOrEmpty()) readResultPages(result.meta) else result
     }
 
     /**
@@ -211,7 +219,8 @@ class OpenRouterBatchClient(
             totalRequests = count("total"),
             completedRequests = count("completed"),
             failedRequests = count("failed"),
-            reportedCounts = reported
+            reportedCounts = reported,
+            provider = json.opt("provider") as? String
         )
     }
 
@@ -222,23 +231,60 @@ class OpenRouterBatchClient(
         return if (value is String) JSONObject.quote(value) else value.toString()
     }
 
+    private fun parseRows(rows: JSONArray): List<BatchResultEntry> = List(rows.length()) { index ->
+        val row = rows.getJSONObject(index)
+        val customId = row.opt("custom_id") as? String ?: ""
+        BatchResultEntry(customId, row.encodedValue("response"), row.encodedValue("error"))
+    }
+
     fun parseBatchStatus(jsonString: String): BatchStatusResponse {
         val json = JSONObject(jsonString)
-        val meta = parseBatchMetaJson(json)
-        val resultsArray = json.optJSONArray("results")
-        val results = if (resultsArray != null) {
-            val list = mutableListOf<BatchResultEntry>()
-            for (i in 0 until resultsArray.length()) {
-                val resObj = resultsArray.getJSONObject(i)
-                val customId = resObj.opt("custom_id") as? String ?: ""
-                list.add(BatchResultEntry(customId, resObj.encodedValue("response"), resObj.encodedValue("error")))
-            }
-            list
-        } else {
-            null
-        }
+        return BatchStatusResponse(parseBatchMetaJson(json), json.optJSONArray("results")?.let(::parseRows))
+    }
 
-        return BatchStatusResponse(meta = meta, results = results)
+    private suspend fun readResultPages(job: BatchMeta): BatchStatusResponse {
+        val id = URLEncoder.encode(job.id, "UTF-8")
+        return collectResultPages(job) { cursor ->
+            val after = cursor?.let { "&cursor=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            val request = Request.Builder()
+                .url("${batchesUrl()}/$id/results?limit=100$after")
+                .addHeader("Authorization", "Bearer $apiKey")
+                .build()
+            val response = client.newCall(request).awaitBoundedText()
+            if (response.code == 413) throw BatchDownloadLimit()
+            if (!response.successful) throw BatchHttpException(response.code)
+            response.text
+        }
+    }
+
+    // Do not infer completion from a short page. Cursors are opaque and scoped to one batch.
+    internal suspend fun collectResultPages(job: BatchMeta, fetch: suspend (String?) -> String): BatchStatusResponse {
+        require(!job.privateBatch && (job.hasResults || job.mayHavePartialResults))
+        val rows = mutableListOf<BatchResultEntry>()
+        val cursors = mutableSetOf<String>()
+        val ids = mutableSetOf<String>()
+        var cursor: String? = null
+        var remaining = 8 * 1024 * 1024
+        repeat(32) {
+            val raw = fetch(cursor)
+            remaining -= raw.encodeToByteArray().size
+            if (remaining < 0) throw BatchDownloadLimit()
+            val page = JSONObject(raw)
+            val data = page.getJSONArray("data")
+            if (data.length() > MAX_BATCH_DRAFT_ROWS - rows.size) throw BatchDownloadLimit()
+            val entries = parseRows(data)
+            require(entries.all { it.customId.isNotBlank() && ids.add(it.customId) && ((it.response != null) xor (it.error != null)) })
+            rows.addAll(entries)
+            val more = page.get("has_more") as Boolean
+            if (!more) {
+                require(page.isNull("next_cursor"))
+                return BatchStatusResponse(job, rows)
+            }
+            val next = page.get("next_cursor") as String
+            require(entries.isNotEmpty() && next.isNotBlank() && next.length <= 8192 && cursors.add(next))
+            cursor = next
+        }
+        throw BatchDownloadLimit()
     }
 
     // --- Client-side parallel fallback execution ---
@@ -322,9 +368,25 @@ data class BatchMeta(
     val completedRequests: Int = 0,
     val failedRequests: Int = 0,
     private val reportedCounts: Set<String> = emptySet(),
-    val privateBatch: Boolean = false
+    val privateBatch: Boolean = false,
+    val provider: String? = null
 ) {
     val hasResults: Boolean get() = status == "completed" || (privateBatch && status == "cancelled")
+    val mayHavePartialResults: Boolean get() = !privateBatch && status in setOf("cancelled", "expired")
+    val canRequestCancellation: Boolean
+        get() {
+            if (status != "in_progress") return false
+            if (privateBatch || provider.isNullOrBlank()) return true
+            return provider.lowercase() in setOf("openai", "google", "google vertex", "google vertex ai", "google-vertex", "vertex")
+        }
+
+    internal fun permitsPartialCount(total: Int, completed: Int): Boolean {
+        fun within(key: String, limit: Int, value: Int) = value <= limit || (limit == 0 && key !in reportedCounts)
+        return mayHavePartialResults &&
+            within("total", totalRequests, total) &&
+            within("completed", completedRequests, completed) &&
+            within("failed", failedRequests, total - completed)
+    }
 
     // An explicit zero rules out that outcome. An omitted count makes no claim.
     internal fun matchesResults(total: Int, completed: Int): Boolean {
@@ -342,6 +404,34 @@ internal fun batchResponseFailed(response: JsonElement?): Boolean {
     val error = body?.get("error")?.takeUnless { it == JsonNull } ?: envelope["error"]?.takeUnless { it == JsonNull }
     val status = (envelope["status_code"] as? JsonPrimitive)?.content?.toIntOrNull()
     return error != null || (status != null && status >= 400)
+}
+
+/** Inspect chat content separately from the provider counts used to verify a native download. */
+internal fun batchAnswerText(body: JsonObject): String? {
+    val choice = (body["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+    val content = (choice["message"] as? JsonObject)?.get("content")?.takeUnless { it == JsonNull } ?: choice["text"]
+    fun text(value: JsonElement?): String? = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+    val answer = if (content is JsonArray) {
+        content.mapNotNull { part ->
+            if (part is JsonObject) text(part["text"]) else text(part)
+        }.joinToString("\n")
+    } else {
+        text(content)
+    }
+    return answer?.takeIf { it.isNotBlank() }
+}
+
+internal fun batchAnswerIssue(body: JsonObject): String? {
+    val choice = (body["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val finish = (choice?.get("finish_reason") as? JsonPrimitive)?.content
+    val status = (body["status"] as? JsonPrimitive)?.content
+    return when {
+        finish == "content_filter" -> "The provider filtered this answer."
+        finish == "error" || status == "failed" || choice?.get("error")?.let { it != JsonNull } == true ->
+            "The provider reported a generation error."
+        "choices" in body && batchAnswerText(body) == null -> "OpenRouter returned no usable text."
+        else -> null
+    }
 }
 
 data class BatchStatusResponse(
@@ -362,9 +452,24 @@ data class BatchStatusResponse(
         }
     }
 
+    /** Only for on-demand viewing. Never use a subset to verify a download or authorize deletion. */
+    internal fun partialJson(job: BatchMeta): String? {
+        if (meta.id != job.id || meta.status != job.status || results.isNullOrEmpty()) return null
+        val ids = hashSetOf<String>()
+        if (results.any { it.customId.isBlank() || !ids.add(it.customId) || ((it.response == null) == (it.error == null)) }) return null
+        val completed = results.count { it.response != null && !batchResponseFailed(Json.parseToJsonElement(it.response)) }
+        if (!meta.permitsPartialCount(results.size, completed) || !job.permitsPartialCount(results.size, completed)) return null
+        return encodeRows(partial = true)
+    }
+
     internal fun exportJson(job: BatchMeta): String? {
         if (!readyToExport(job.id, job)) return null
-        return buildJsonObject {
+        return encodeRows(partial = false)
+    }
+
+    private fun encodeRows(partial: Boolean): String =
+        buildJsonObject {
+            if (partial) put("partial", JsonPrimitive(true))
             put("id", JsonPrimitive(meta.id))
             put("status", JsonPrimitive(meta.status))
             put(
@@ -383,8 +488,9 @@ data class BatchStatusResponse(
                 }
             )
         }.toString()
-    }
 }
+
+internal class BatchDownloadLimit : java.io.IOException("Batch exceeds the on-device download limit.")
 
 data class BatchResultEntry(
     val customId: String,

@@ -38,7 +38,7 @@ internal fun BatchExecutionSelector(execution: BatchExecution, enabled: Boolean,
                     Text(option.title, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (privateJob) {
-                            "Standard rates · Individual OpenRouter requests with zero-retention routing."
+                            "Standard rates · Requests zero data retention. OpenRouter account rules apply."
                         } else {
                             "Batch rates · OpenRouter may store prompts and results for 30 days."
                         },

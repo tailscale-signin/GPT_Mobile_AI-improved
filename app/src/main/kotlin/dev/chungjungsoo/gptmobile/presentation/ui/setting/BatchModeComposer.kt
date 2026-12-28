@@ -249,7 +249,14 @@ internal fun BatchModeComposer(
                         }
                         if (state.catalogLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (state.catalogError) Text("Couldn’t load prices. Refresh to retry.")
-                        if (!needsRefresh && !state.catalogLoading && models.isEmpty()) Text("No priced text batch models available.")
+                        if (!needsRefresh && !state.catalogLoading && models.isEmpty()) {
+                            val message = if (execution == BatchExecution.DISCOUNTED) {
+                                "No discounted text models are available for this account. Check your OpenRouter provider and privacy settings or choose Private Batch."
+                            } else {
+                                "No priced text models are available for this account. Check your OpenRouter connection and refresh prices."
+                            }
+                            Text(message)
+                        }
                         if (needsRefresh && !state.catalogError && !state.catalogLoading) Text("Refresh model prices before submitting.")
                     }
                 }
@@ -448,7 +455,7 @@ private fun BatchReviewSheet(
     close: () -> Unit,
     submit: (Boolean) -> Unit
 ) {
-    var output by remember { mutableStateOf("512") }
+    var output by remember(execution) { mutableStateOf(if (execution == BatchExecution.DISCOUNTED) "1024" else "512") }
     var alerts by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -483,9 +490,9 @@ private fun BatchReviewSheet(
             if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Jobs.")
             Text(
                 if (execution == BatchExecution.PRIVATE) {
-                    "This device sends individual prompts to OpenRouter at standard rates. Zero-retention routing is required and remote caching is off. Results and retry history are encrypted on this device."
+                    "Each request asks OpenRouter for zero data retention and denies provider data collection. Caching is off. To exclude Safety Retention endpoints, choose ZDR only in OpenRouter privacy settings. Results and retry history are encrypted on this device."
                 } else {
-                    "Only this submission uses Batch routing without the three connection privacy restrictions. OpenRouter may retain data for 30 days. After a verified download, the app requests deletion and keeps encrypted results on this device."
+                    "Only this submission relaxes the three connection privacy settings. OpenRouter account rules still apply. OpenRouter may store data for 30 days. After verifying a complete download, the app requests deletion and keeps encrypted results on this device."
                 },
                 style = MaterialTheme.typography.bodySmall
             )

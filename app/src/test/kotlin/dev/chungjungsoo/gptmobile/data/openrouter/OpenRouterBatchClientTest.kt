@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.domain.model.BatchConfig
 import dev.chungjungsoo.gptmobile.domain.model.BatchRequest
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterBatchSettings
 import dev.chungjungsoo.gptmobile.domain.model.PlatformType
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
-@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
+@org.robolectric.annotation.Config(sdk = [34, 36], application = android.app.Application::class)
 class OpenRouterBatchClientTest {
 
     @Test
@@ -92,6 +93,59 @@ class OpenRouterBatchClientTest {
 
         assertTrue(payload.contains("req-0001"))
         assertTrue(payload.contains("req-0002"))
+    }
+
+    @Test
+    fun shortPagesUseOpaqueCursorsAndRejectTruncationOrDuplicates() = runBlocking {
+        val client = OpenRouterBatchClient("test")
+        val job = BatchMeta("job", "completed", totalRequests = 2, completedRequests = 1, failedRequests = 1)
+        val start = """{"data":[{"custom_id":"row-2","error":"busy"}],"has_more":true,"next_cursor":"opaque+/="}"""
+        val end = """{"data":[{"custom_id":"row-1","response":{"text":"answer"}}],"has_more":false,"next_cursor":null}"""
+        val cursors = mutableListOf<String?>()
+        val complete = client.collectResultPages(job) { cursor ->
+            cursors += cursor
+            if (cursor == null) start else end
+        }
+        assertEquals(listOf(null, "opaque+/="), cursors)
+        assertTrue(complete.readyToExport("job"))
+        assertFalse(client.collectResultPages(job) { end }.readyToExport("job"))
+        for (bad in listOf(
+            start.replace("opaque+/=", ""),
+            """{"data":[],"has_more":true,"next_cursor":"next"}""",
+            """{"data":[],"has_more":false,"next_cursor":"stale"}"""
+        )) {
+            assertTrue(runCatching { client.collectResultPages(job) { bad } }.isFailure)
+        }
+        for (badEnd in listOf(end.replace("row-1", "row-2"), start.replace("row-2", "row-1"))) {
+            assertTrue(runCatching { client.collectResultPages(job) { if (it == null) start else badEnd } }.isFailure)
+        }
+    }
+
+    @Test
+    fun onlyEligibleProvidersOfferCancellationAndPartialRowsNeverAuthorizeCleanup() {
+        val client = OpenRouterBatchClient("test")
+        val running = BatchMeta("job", "in_progress")
+        assertTrue(running.copy(provider = "OpenAI").canRequestCancellation)
+        assertTrue(running.copy(provider = "Google Vertex").canRequestCancellation)
+        assertTrue(running.copy(privateBatch = true).canRequestCancellation)
+        assertFalse(running.copy(provider = "Anthropic").canRequestCancellation)
+        assertFalse(running.copy(status = "finalizing").canRequestCancellation)
+        for (state in listOf("cancelled", "expired")) {
+            val status = client.parseBatchStatus(
+                """{"id":"job","status":"$state","request_counts":{"total":3,"completed":1,"failed":2},
+                    "results":[{"custom_id":"row-2","response":{"text":"kept"}}]}"""
+            )
+            val result = JSONObject(requireNotNull(status.partialJson(status.meta)))
+            assertTrue(result.getBoolean("partial"))
+            assertEquals(1, result.getJSONArray("results").length())
+            assertNull(status.exportJson(status.meta))
+            assertNull(status.partialJson(status.meta.copy(id = "other")))
+            assertNull(status.partialJson(status.meta.copy(status = "completed")))
+            assertNull(status.copy(results = null).partialJson(status.meta))
+            val row = status.results!!.single()
+            assertNull(status.copy(results = listOf(row, row)).partialJson(status.meta))
+            assertNull(status.copy(results = listOf(row, row.copy(customId = "row-3"))).partialJson(status.meta))
+        }
     }
 
     @Test

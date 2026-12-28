@@ -662,7 +662,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         try {
                             // Finish tracking an acknowledged charge even if the user leaves this connection.
                             withContext(NonCancellable) {
-                                checkNotNull(followUp).record(connection.uid, review.revision, receipt.id, part, review.alerts, review, discounted = true)
+                                checkNotNull(followUp).record(connection.uid, review.revision, receipt.id, part, review.alerts, review, discounted = true, acknowledgement = receipt)
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
@@ -797,7 +797,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         val revision = before.revision ?: return
         val job = before.batches.singleOrNull { it.id == id } ?: return
         if (!before.unlocked || before.batchLoading) return
-        if (!delete && job.status != "in_progress") return
+        if (!delete && !job.canRequestCancellation) return
         if (delete && !job.finished) return
         val key = activeKey
         _state.update { it.copy(batchLoading = true) }
@@ -826,7 +826,17 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         _state.update { if (it.revision == before.revision) it.copy(batchNotice = "Job deleted. Local cleanup failed.") else it }
                     }
                 } else {
-                    client.cancel(id)
+                    val notice = try {
+                        client.cancel(id)
+                        "Cancellation requested. Check Jobs for the final status. Finished requests may still be billed."
+                    } catch (failure: dev.chungjungsoo.gptmobile.data.openrouter.BatchHttpException) {
+                        when (failure.status) {
+                            403 -> "OpenRouter did not allow cancellation for this account or key. The job may still run."
+                            409 -> "The provider cannot cancel this job or it has already finished. Check its updated status."
+                            else -> throw failure
+                        }
+                    }
+                    _state.update { if (it.revision == revision) it.copy(batchNotice = notice) else it }
                 }
                 if (_state.value.revision == before.revision) {
                     _state.update {
@@ -851,7 +861,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         val connection = before.connection ?: return null
         val job = before.batches.singleOrNull { it.id == id } ?: return null
         val revision = before.revision ?: return null
-        if (!job.hasResults) return null
+        if (!job.hasResults && !job.mayHavePartialResults) return null
         val ticket = attempt
         fun current(state: OpenRouterWorkspaceState) = ticket == attempt &&
             state.unlocked &&
@@ -867,7 +877,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
             followUp?.savedExport(revision, id)?.let { return it.takeIf { current(_state.value) } }
             if (!current(_state.value)) return null
             val result = try {
-                client.status(id)
+                client.download(job)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -876,6 +886,10 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 return saved.takeIf { current(_state.value) }
             }
             if (!current(_state.value)) return null
+            if (job.mayHavePartialResults) {
+                val partial = withContext(Dispatchers.Default) { result.partialJson(job) }
+                return partial?.takeIf { current(_state.value) }
+            }
             val output = withContext(Dispatchers.Default) { result.exportJson(job) } ?: return null
             if (current(_state.value) && followUp?.archiveDiscounted(revision, result, client) == false) {
                 _state.update { if (current(it)) it.copy(batchNotice = "Results downloaded. Remote cleanup is pending.") else it }
@@ -883,6 +897,11 @@ class OpenRouterSettingsViewModel @Inject constructor(
             output.takeIf { current(_state.value) }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: dev.chungjungsoo.gptmobile.data.openrouter.BatchDownloadLimit) {
+            _state.update {
+                if (current(it)) it.copy(batchNotice = "Results exceed the device download limit. Open the batch in OpenRouter to retrieve them.") else it
+            }
+            null
         } catch (_: Exception) {
             _state.update { if (current(it)) it.copy(batchError = true) else it }
             null

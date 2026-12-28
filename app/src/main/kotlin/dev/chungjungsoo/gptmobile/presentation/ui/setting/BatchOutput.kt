@@ -5,6 +5,8 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.text.StaticLayout
 import android.text.TextPaint
+import dev.chungjungsoo.gptmobile.data.openrouter.batchAnswerIssue
+import dev.chungjungsoo.gptmobile.data.openrouter.batchAnswerText
 import dev.chungjungsoo.gptmobile.data.openrouter.batchResponseFailed
 import java.io.FilterOutputStream
 import java.io.OutputStream
@@ -48,9 +50,14 @@ internal fun batchOutputs(raw: String): List<BatchOutput> {
         val choice = (body?.get("choices") as? JsonArray)?.firstOrNull() as? JsonObject
         val content = (choice?.get("message") as? JsonObject)?.get("content")?.takeUnless { it == JsonNull }
             ?: choice?.get("text") ?: body?.get("output_text") ?: body?.get("content")
-        val text = (failure as? JsonObject)?.get("message") ?: failure ?: content ?: requireNotNull(response)
-        val failed = error != null || batchResponseFailed(response)
-        BatchOutput(id, text.readable(), failed, failed && row["check_usage"] == JsonPrimitive(true))
+        val issue = body?.let { batchAnswerIssue(it) }
+        val partial = if (issue != null || failure != null) body?.let { batchAnswerText(it) } else null
+        val detail = (failure as? JsonObject)?.get("message") ?: failure
+        val text = detail?.readable() ?: issue ?: (content ?: requireNotNull(response)).readable()
+        val failed = error != null || batchResponseFailed(response) || issue != null
+        val checkUsage = issue != null || partial != null || row["check_usage"] == JsonPrimitive(true)
+        val display = if (partial == null) text else "$text\n\nPartial answer\n$partial"
+        BatchOutput(id, display, failed, failed && checkUsage)
     }.sortedBy { it.id.removePrefix("row-").toIntOrNull() ?: Int.MAX_VALUE }
 }
 

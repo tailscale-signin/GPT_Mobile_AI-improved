@@ -810,7 +810,7 @@ internal class AndroidResearchWorkflow(
         val planned = when {
             proposed.isEmpty() && (issued.isNotEmpty() || collectionWorkCount() > 0) -> {
                 val missing = coverage().missingQuestionIds
-                if (objectives.size < 2) emptyList() else objectives.filter { it.id in missing }.map { it.text }
+                if (objectives.size < 2) emptyList() else objectives.filter { it.id in missing }.map { dev.chungjungsoo.gptmobile.data.research.ResearchSubject.searchText(it.text) }
             }
             proposed.isEmpty() && objectives.isEmpty() -> ResearchPlanContract.fallback(state.task, requiresEvidence = true).queries.map { it.text }
             else -> dev.chungjungsoo.gptmobile.data.research.researchObjectiveQueries(
@@ -1169,10 +1169,7 @@ internal class AndroidResearchWorkflow(
         val abstract = paper.text("abstract")
         val doi = SourceIdentity.normalizeDoi(paper.text("doi"))
         if (doi.isNotEmpty() && state.task.contains(doi, true)) return true
-        val objectives = questions().take(12).map { it.text }
-        return (objectives + state.task).any { objective ->
-            dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.relevance(objective, title, abstract) > 0
-        }
+        return dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.onSubject(state.task, questions().take(12).map { it.text }, title, abstract)
     }
 
     private val expandedPapers = mutableSetOf<String>()

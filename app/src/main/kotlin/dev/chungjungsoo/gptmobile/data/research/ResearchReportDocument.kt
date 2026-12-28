@@ -33,7 +33,8 @@ internal data class ReportCheck(
 )
 
 internal sealed interface ReportBlock {
-    data class Paragraph(val value: String, val heading: Boolean = false) : ReportBlock
+    /** [literal] lines sit inside a code fence and are shown exactly as written. */
+    data class Paragraph(val value: String, val heading: Boolean = false, val level: Int = 0, val literal: Boolean = false) : ReportBlock
     data class Table(val columns: List<String>, val rows: List<List<String>>) : ReportBlock
 }
 
@@ -89,11 +90,11 @@ internal fun reportBlocks(text: String): List<ReportBlock> = buildList {
             } else if (line.length >= fence.length && line.all { it == fence.first() }) {
                 fence = ""
             }
-            add(ReportBlock.Paragraph(raw))
+            add(ReportBlock.Paragraph(raw, literal = true))
             continue
         }
         if (fence.isNotBlank()) {
-            add(ReportBlock.Paragraph(raw))
+            add(ReportBlock.Paragraph(raw, literal = true))
             continue
         }
         if (line.isEmpty()) continue
@@ -117,6 +118,6 @@ internal fun reportBlocks(text: String): List<ReportBlock> = buildList {
             }
         }
         val title = heading.containsMatchIn(line)
-        add(ReportBlock.Paragraph(if (title) line.replaceFirst(heading, "") else raw, title))
+        add(ReportBlock.Paragraph(if (title) line.replaceFirst(heading, "") else raw, title, if (title) line.takeWhile { it == '#' }.length else 0))
     }
 }

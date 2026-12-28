@@ -38,10 +38,14 @@ internal object ChatPluginSuggestions {
     // trigger permission requests or suggest installing a service.
     fun find(text: String): List<ChatPluginSuggestion> {
         val prompt = text.trim().lowercase(java.util.Locale.ROOT)
-        if (prompt.length !in 1..500 || prompt.contains('`') || prompt.contains('"') ||
+        if (prompt.length !in 1..500 ||
+            prompt.contains('`') ||
+            prompt.contains('"') ||
             Regex("\\b(?:without|do not|don't|never|explain|how do|how does)\\b").containsMatchIn(prompt) ||
             (prompt.startsWith("what is ") && !prompt.startsWith("what is my "))
-        ) return emptyList()
+        ) {
+            return emptyList()
+        }
         val namedServices = ToolServiceCatalog.integrated.filter { service -> builtIns.none { it.id == service.id } }.map { service ->
             ChatPluginSuggestion(service.id, service.name, listOf(service.name.lowercase(java.util.Locale.ROOT)))
         }

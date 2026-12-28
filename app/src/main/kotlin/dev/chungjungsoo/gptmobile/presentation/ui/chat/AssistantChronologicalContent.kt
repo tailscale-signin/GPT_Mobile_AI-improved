@@ -82,7 +82,7 @@ internal fun AssistantChronologicalContent(
     onExpandedChange: (Boolean) -> Unit,
     isError: Boolean = false,
     outputTrace: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner? = null,
-    articleCards: @Composable (String) -> Unit = {},
+    articleCards: @Composable () -> Unit = {},
     combinedWording: CombinedWordingPresentation? = null,
     splitForPassageIndicators: Boolean = false,
     passageIndicators: @Composable (String) -> Unit = {},
@@ -177,9 +177,9 @@ internal fun AssistantChronologicalContent(
                     LocalPrivacyProtectedValues provides privacyProtectedValues
                 ) {
                     if (originalSource != null) {
-                        BoundedOriginalAssistantDocument(answerIdentity, originalSource, proseColor, outputTrace, articleCards)
+                        BoundedOriginalAssistantDocument(answerIdentity, originalSource, proseColor, outputTrace)
                     } else if (combinedManifest != null) {
-                        BoundedAssistantDocument(answerIdentity, combinedManifest, loadCombinedBlocks, combinedWording, proseColor, outputTrace, animateResponse, articleCards)
+                        BoundedAssistantDocument(answerIdentity, combinedManifest, loadCombinedBlocks, combinedWording, proseColor, outputTrace, animateResponse)
                     }
                 }
             }
@@ -249,7 +249,7 @@ internal fun AssistantChronologicalContent(
                                             }
                                         } else {
                                             if (requiresPagedAssistantResponse(response.length)) {
-                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = preparedDisplay.streaming, animateStreaming = animateResponse)
+                                                BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), streaming = preparedDisplay.streaming, animateStreaming = animateResponse)
                                             } else {
                                                 val split = !preparedDisplay.streaming && (splitForPassageIndicators || debugSettings.researchFeature.articleCards)
                                                 val blocks = if (split) {
@@ -314,7 +314,8 @@ internal fun AssistantChronologicalContent(
                     }
                 }
             }
-            if (combinedManifest == null && originalSource == null && fallbackText.length <= dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.INLINE_CHARACTERS) articleCards(fallbackText)
+            // Once per answer. A long answer is split into pages, and none of them owns the source list.
+            articleCards()
         }
     }
 }

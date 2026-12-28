@@ -15,6 +15,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gateway'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from collect_app_audit_qualification import MAX_COVERAGE_REPORT_BYTES
 from v14.code_graph.jvm_index_limits import JSON_LIMIT, MAX_SOURCE_FILES
 from v14.code_graph.jvm_index_wire import IndexBoundsError, decode_index, encode_index
 
@@ -294,7 +296,7 @@ def add_runtime_coverage(index, report, started_at, repo):
         with selected.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != digest:
                 raise ValueError('Compiler output changed before runtime observation')
-    if report.stat().st_mtime < start or report.stat().st_size > 64 * 1024 * 1024:
+    if report.stat().st_mtime < start or report.stat().st_size > MAX_COVERAGE_REPORT_BYTES:
         raise ValueError('Runtime coverage is stale or exceeds its bound')
     raw = report.read_bytes()
     if b'<!ENTITY' in raw.upper():

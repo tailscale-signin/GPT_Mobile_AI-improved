@@ -4,6 +4,8 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Research searches for your subject and skips unrelated papers. If a report reaches the model's answer limit, it keeps the finished sections and writes the rest separately. A study examination no longer pauses while the app saves sources.
+- Each Research answer ends with one source list that you can filter and search. The report reader shows key figures first and formats quotes, lists and links.
 - Batch Research tries the next approved link when a page fails, within your source and request limits. Gateway photo search keeps previews it already received and tells you when a source is unavailable.
 - Private Batch saves encrypted results on this device until you delete them. If Android interrupts a job, go to Jobs to resume unsent prompts. Check OpenRouter usage before retrying any prompt marked uncertain. Unlock Results from previous keys with your screen lock or biometrics.
 - Photo search keeps programming requests such as comparing Docker images in chat. If an automatic photo search finds nothing, the selected model can still answer.

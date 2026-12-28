@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -644,26 +645,32 @@ class ArticleExaminationCoordinator @Inject constructor(
             return dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget.examinationOutput(actor, requested, limit)
         }
 
-        suspend fun <T> artifact(actor: PlatformV2, prompt: String, kind: String, tokens: Int, maxChars: Int, validate: (String) -> T): T {
+        suspend fun <T> artifact(actor: PlatformV2, prompt: String, kind: String, tokens: Int, maxChars: Int, salvage: (String) -> String? = { null }, validate: (String) -> T): T {
             val requestKey = ExaminationArtifactBudget.key(actor, kind, prompt)
             val storageStage = ExaminationArtifactBudget.storageStage(kind, requestKey)
             val root = checkpoint.rootWorkId ?: "examination:${record.jobId}"
+            suspend fun ownsJob(): Boolean {
+                val live = archive.dao.job(record.jobId)
+                return live?.lease == record.lease && live.stage in ExaminationLifecycle.active && archive.dao.deleted("archive:${record.workId}") == null && archive.dao.deleted("chat:${request.chatId}") == null
+            }
             suspend fun retainOutput(output: String, complete: Boolean) = withContext(NonCancellable) {
-                if (output.isBlank()) return@withContext
-                withTimeout(10_000) {
-                    archive.database.withTransaction {
-                        val live = archive.dao.job(record.jobId)
-                        if (live?.lease != record.lease || live.stage !in ExaminationLifecycle.active || archive.dao.deleted("archive:${record.workId}") != null || archive.dao.deleted("chat:${request.chatId}") != null) return@withTransaction
-                        val retained = sessions.journal("examination:${record.jobId}", request.chatId, true, root, authority = request.authority, shareEnabled = false, acceptedTools = checkpoint.acceptedTools).retainPartial(storageStage, actor.uid, output)
-                        check(retained != null) { "EXAMINATION_CHECKPOINT_UNAVAILABLE: Received model output could not be retained; no later stage was dispatched." }
-                        if (complete) {
-                            check(sessions.loadPartial(root, retained, request.chatId, request.authority, storageStage, actor.uid, "examination:${record.jobId}") == output) {
-                                "EXAMINATION_CHECKPOINT_UNAVAILABLE: The complete model artifact exceeds durable retention or could not be read back; no later stage was dispatched."
-                            }
+                if (output.isBlank() || !ownsJob()) return@withContext
+                // The journal waits for session locks, and their holders open archive transactions.
+                // Waiting for it inside a transaction stalls both until this limit, then loses a finished reply.
+                val retained = withTimeoutOrNull(ExaminationLifecycle.CHECKPOINT_MS) {
+                    val saved = sessions.journal("examination:${record.jobId}", request.chatId, true, root, authority = request.authority, shareEnabled = false, acceptedTools = checkpoint.acceptedTools).retainPartial(storageStage, actor.uid, output)
+                    check(saved != null) { "EXAMINATION_CHECKPOINT_UNAVAILABLE: Received model output could not be retained; no later stage was dispatched." }
+                    if (complete) {
+                        check(sessions.loadPartial(root, saved, request.chatId, request.authority, storageStage, actor.uid, "examination:${record.jobId}") == output) {
+                            "EXAMINATION_CHECKPOINT_UNAVAILABLE: The complete model artifact exceeds durable retention or could not be read back; no later stage was dispatched."
                         }
-                        checkpoint = checkpoint.copy(modelProgress = ExaminationArtifactProgress(requestKey, retained, complete), unfinishedModelCheckpoint = retained.takeUnless { complete })
-                        check(archive.dao.advanceJob(record.jobId, record.lease, currentStage, Json.encodeToString(checkpoint), "Model ${if (complete) "artifact" else "partial output"} saved", System.currentTimeMillis()) == 1) { "Examination ownership changed" }
                     }
+                    saved
+                } ?: error("EXAMINATION_CHECKPOINT_UNAVAILABLE: Saving the model output took too long; no later stage was dispatched.")
+                archive.database.withTransaction {
+                    if (!ownsJob()) return@withTransaction
+                    checkpoint = checkpoint.copy(modelProgress = ExaminationArtifactProgress(requestKey, retained, complete), unfinishedModelCheckpoint = retained.takeUnless { complete })
+                    check(archive.dao.advanceJob(record.jobId, record.lease, currentStage, Json.encodeToString(checkpoint), "Model ${if (complete) "artifact" else "partial output"} saved", System.currentTimeMillis()) == 1) { "Examination ownership changed" }
                 }
             }
             checkpoint.modelProgress?.takeIf { it.requestKey == requestKey && it.complete }?.let { saved ->
@@ -779,6 +786,7 @@ class ArticleExaminationCoordinator @Inject constructor(
                     checkpoint = checkpoint.copy(failure = ExaminationFailure(if (reply.isBlank()) "OUTPUT_EMPTY" else "OUTPUT_INVALID", currentStage, false, detail = examinationFailureDetail(failure, includeFrames = false)))
                     dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "OUTPUT_INVALID · jobId=${record.jobId} · lease=${record.lease} · stage=$currentStage · kind=$kind · profile=${actor.uid} · attempt=$attempt · outputChars=${reply.length} · outputHash=${researchHash(reply)} · detail=${examinationFailureDetail(failure)}", "W")
                 },
+                salvage = salvage,
                 validate = { output -> validate(output).also { validatedOutput = output } }
             )
             retainOutput(requireNotNull(validatedOutput), complete = true)
@@ -934,7 +942,7 @@ Source UTF-16 offset ${chunk.first}: ${chunk.second}
                             val chunk = chunks[index]
                             val prompt = "Appraisal mode: ${features.researchFeature.appraisalMode}. ${if (features.researchFeature.appraisalMode == ScientificAppraisalMode.EXPERT) "Provide detailed domain-by-domain rationales and applicability limitations." else "Prioritize decisive design concerns, reported method metrics and unresolved gaps; keep rationales concise."}\n" + scientificPrompt(captured, chunk.first, chunk.second, index, slices[index].compact)
                             val verified = try {
-                                artifact(profile, prompt, if (slices[index].compact) "research-appraisal-part" else "research-appraisal", if (slices[index].compact) ExaminationOutputBudget.PART else ExaminationOutputBudget.APPRAISAL, 96 * 1024) { reply ->
+                                artifact(profile, prompt, if (slices[index].compact) "research-appraisal-part" else "research-appraisal", if (slices[index].compact) ExaminationOutputBudget.PART else ExaminationOutputBudget.APPRAISAL, 96 * 1024, salvage = { withoutUnlocatedQuotes(it, chunk.first, chunk.second) }) { reply ->
                                     val value = ScientificAppraisalContract.validate(locateExaminationQuotes(reply, chunk.first, chunk.second), captured, sourceText, retainFieldGaps = true)
                                     require(value.passages.all { it.start >= chunk.first && it.end <= chunk.first + chunk.second.length && it.passageId.substringAfterLast(':').removePrefix("P").toInt() in (index * 24 + 1)..(index * 24 + 24) }) { "Passage is outside the inspected batch" }
                                     value
@@ -994,7 +1002,7 @@ Coverage: ${captured.coverage}; inspected scope ${Json.encodeToString(checkpoint
 Outcome: ${Json.encodeToString(outcome)}
 <evidence>$packetJson</evidence>"""
                             val artifact = resumeStudyReview(prompt, checkpoint.studyReviewParts, complete = {
-                                artifact(profile, prompt, "research-study-review", ExaminationOutputBudget.STUDY_REVIEW, 48000) { reply -> ResearchReviewScoreCalculator.validate(reply, outcome, packet) }
+                                artifact(profile, prompt, "research-study-review", ExaminationOutputBudget.STUDY_REVIEW, 48000, salvage = { withoutUngroundedStatements(it, packet) }) { reply -> ResearchReviewScoreCalculator.validate(reply, outcome, packet) }
                             }, parts = {
                                 chunkedStudyReview(prompt, outcome, packet, checkpoint.studyReviewParts, generate = { instruction ->
                                     stage(ExaminationStage.APPRAISING, "Reviewing one evidence domain; completed domains retained")

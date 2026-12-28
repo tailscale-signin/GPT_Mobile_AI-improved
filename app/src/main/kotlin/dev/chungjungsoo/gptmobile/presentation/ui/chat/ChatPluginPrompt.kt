@@ -62,7 +62,9 @@ internal fun rememberPluginAwareSubmission(chat: ChatViewModel, submit: () -> Un
                 applying = false
                 if (success) {
                     sendDraft()
-                } else message = "Open your AI profile settings to allow this tool."
+                } else {
+                    message = "Open your AI profile settings to allow this tool."
+                }
             }
         } else if (suggestion != null) {
             message = "Location permission was not granted. You can still send your message."
@@ -81,7 +83,9 @@ internal fun rememberPluginAwareSubmission(chat: ChatViewModel, submit: () -> Un
             applying = false
             if (success) {
                 sendDraft()
-            } else message = "Open your AI profile settings to allow this tool."
+            } else {
+                message = "Open your AI profile settings to allow this tool."
+            }
         }
     }
     pending?.let { suggestion ->
@@ -113,22 +117,27 @@ internal fun rememberPluginAwareSubmission(chat: ChatViewModel, submit: () -> Un
                         else -> use(suggestion)
                     }
                 }) {
-                    Text(when {
-                        busy -> "Working…"
-                        entry == null -> "Enable"
-                        entry.runtime != MarketplaceRuntime.NATIVE -> "Open Marketplace"
-                        installation == null -> "Install"
-                        !installation.ready(entry) -> "Save required settings"
-                        !installation.enabled -> "Enable"
-                        else -> "Use in chat"
-                    })
+                    Text(
+                        when {
+                            busy -> "Working…"
+                            entry == null -> "Enable"
+                            entry.runtime != MarketplaceRuntime.NATIVE -> "Open Marketplace"
+                            installation == null -> "Install"
+                            !installation.ready(entry) -> "Save required settings"
+                            !installation.enabled -> "Enable"
+                            else -> "Use in chat"
+                        }
+                    )
                 }
             },
             dismissButton = {
                 Column {
                     if (message != null) {
                         chat.pluginSuggestionProfileUid()?.let { uid ->
-                            TextButton(onClick = { pending = null; openProfileSettings(uid) }) { Text("Profile settings") }
+                            TextButton(onClick = {
+                                pending = null
+                                openProfileSettings(uid)
+                            }) { Text("Profile settings") }
                         }
                     }
                     TextButton(enabled = !busy, onClick = ::sendDraft) { Text("Send anyway") }
@@ -143,18 +152,27 @@ internal fun rememberPluginAwareSubmission(chat: ChatViewModel, submit: () -> Un
     }
     return {
         val privateChat = chat.pluginSuggestionsPrivate()
-        val suggestion = if (privateChat) null else ChatPluginSuggestions.find(chat.question.text.toString()).firstOrNull { candidate ->
-            val entry = candidate.marketplace
-            val installation = entry?.let { installations[it.id] }
-            if (entry != null && (entry.runtime != MarketplaceRuntime.NATIVE || installation == null || !installation.ready(entry) || !installation.enabled)) {
-                true
-            } else {
-                chat.needsSuggestedPlugin(candidate) || (candidate.id == ToolPluginId.DEVICE_LOCATION &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+        val suggestion = if (privateChat) {
+            null
+        } else {
+            ChatPluginSuggestions.find(chat.question.text.toString()).firstOrNull { candidate ->
+                val entry = candidate.marketplace
+                val installation = entry?.let { installations[it.id] }
+                if (entry != null && (entry.runtime != MarketplaceRuntime.NATIVE || installation == null || !installation.ready(entry) || !installation.enabled)) {
+                    true
+                } else {
+                    chat.needsSuggestedPlugin(candidate) ||
+                        (
+                            candidate.id == ToolPluginId.DEVICE_LOCATION &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                            )
+                }
             }
         }
-        if (suggestion == null) submit() else {
+        if (suggestion == null) {
+            submit()
+        } else {
             message = null
             pendingText = chat.question.text.toString()
             pending = suggestion
@@ -168,6 +186,7 @@ private fun MarketplaceSetupForChat(onClose: () -> Unit) {
     McpMarketplaceScreen(
         onNavigationClick = onClose,
         onOpenWebSearch = onClose,
+        onOpenAmazon = onClose,
         onInstallPresetWithConfig = { preset, name, alias, endpoint, auth, credential, cleartext ->
             connections.saveConnection(
                 existing = null,

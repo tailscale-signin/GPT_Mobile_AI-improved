@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchContextCapacity
 import dev.chungjungsoo.gptmobile.data.research.ResearchProviderBudget
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.research.ResearchSubject
 import dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState
 import dev.chungjungsoo.gptmobile.data.research.applicablePublicationObservations
 import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
@@ -301,6 +302,29 @@ data class ResearchDeliveryPacket(
         fun relevance(task: String, title: String, abstract: String = ""): Int =
             score(topicTerms(task), topicTerms(title + " " + abstract))
 
+        /** Words about the review itself. They never show that a source is on the subject. */
+        private val reviewTerms = setOf("where", "when", "why", "who", "source", "strongest", "disagree", "conclusion", "show", "effect", "benefit", "limit", "gap", "gaps")
+
+        private class Topic(task: String, questions: List<String>) {
+            private val subject = topicTerms(task) - reviewTerms
+            private val asked = questions.map { topicTerms(ResearchSubject.of(it)) - reviewTerms }.filter { it.isNotEmpty() }.distinct()
+
+            /** A question can add its own wording, but the match must still touch the accepted subject. */
+            fun score(body: Set<String>): Int {
+                if (subject.isEmpty() && asked.isEmpty()) return 1
+                val direct = if (subject.isEmpty()) 0 else score(subject, body)
+                val question = asked.maxOfOrNull { terms ->
+                    val shared = terms intersect subject
+                    if (shared.isEmpty() || shared.any(body::contains)) score(terms, body) else 0
+                } ?: 0
+                return maxOf(direct, question)
+            }
+        }
+
+        /** Decides whether a discovered paper is about the accepted request at all. */
+        fun onSubject(task: String, questions: List<String>, title: String, abstract: String = ""): Boolean =
+            Topic(task, questions).score(topicTerms("$title $abstract")) > 0
+
         fun bibliography(source: ResearchSource): JsonObject {
             val raw = runCatching { Json.parseToJsonElement(source.bibliographyJson) as? JsonObject }.getOrNull() ?: return JsonObject(emptyMap())
             return JsonObject(raw.filterKeys { it in setOf("authors", "journal", "publicationDate", "year", "publicationType", "reviewStatus") })
@@ -392,8 +416,10 @@ data class ResearchDeliveryPacket(
             fun identityOf(claim: ResearchClaim) = Triple(claim.questionId, claim.verdict, claim.quote.trim().replace(spaces, " "))
             val reviewed = snapshot.claims.filter { it.exactQuoteVerified && it.relevance != "Irrelevant" && it.verdict in setOf("Supported", "Contradicted", "Insufficient") }.groupBy { it.sourceId }
             fun retainedReview(source: ResearchSource) = reviewed[source.id].orEmpty().asSequence().filter { researchClaimMatchesCapture(it, source) }.distinctBy(::identityOf).count()
-            val taskTerms = topicTerms(relevanceTask)
-            val questionTerms = snapshot.questionPlan.map { topicTerms(it.text) }.filter { it.isNotEmpty() }
+            val topic = Topic(relevanceTask, snapshot.questionPlan.map { it.text })
+            // A reviewer read these captures and found nothing in them for this request.
+            val offTopic = snapshot.claims.filter { it.exactQuoteVerified && it.verdict in setOf("Supported", "Contradicted", "Insufficient") }
+                .groupBy { it.sourceId }.filterValues { rows -> rows.all { it.relevance == "Irrelevant" } }.keys
             val bound = reviewed.mapValues { (_, items) ->
                 items.filter { it.questionId in activeQuestions && it.relevance == "Relevant" }
             }
@@ -404,11 +430,9 @@ data class ResearchDeliveryPacket(
                 val projected = source.hasPublicCaptureProjection()
                 if (!projected && source.isPublicCaptureProjectionCandidate()) return 0
                 val text = if (projected) source.passage else source.title + " " + source.passage
-                val terms = topicTerms(text)
-                val query = score(taskTerms, terms)
-                val question = questionTerms.maxOfOrNull { score(it, terms) } ?: 0
+                if (source.id in offTopic) return 0
                 val anchored = bound[source.id].orEmpty().any { researchClaimMatchesCapture(it, source) }
-                return maxOf(query, question) + if (anchored) 4 else 0
+                return topic.score(topicTerms(text)) + if (anchored) 4 else 0
             }
             val priorities = snapshot.sources.associateWith(::priority)
             val relevant = snapshot.sources.filter { identity(it) !in retracted && priorities.getValue(it) > 0 }

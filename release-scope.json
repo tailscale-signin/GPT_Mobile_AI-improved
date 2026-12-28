@@ -4,6 +4,8 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Research searches for your subject and skips unrelated papers. If a report reaches the model's answer limit, it keeps the finished sections and writes the rest separately. A study examination no longer pauses while the app saves sources.",
+    "Each Research answer ends with one source list that you can filter and search. The report reader shows key figures first and formats quotes, lists and links.",
     "Batch Research tries the next approved link when a page fails, within your source and request limits. Gateway photo search keeps previews it already received and tells you when a source is unavailable.",
     "GitHub continuations retain evidence for the active requirement and restore omitted commit pins only for exact trusted search recipes. Windows Gateway packages include the 3D Studio sources and required photo search configuration.",
     "Recover incomplete GitHub reads at the selected commit and keep unfinished findings and multi-step requests tied to their own evidence.",
@@ -615,6 +617,7 @@
       "AppFeatureInventory.kt",
       "ChartIntelligence.kt",
       "ChartTurn.kt",
+      "ChatPluginSuggestions.kt",
       "CitationLinks.kt",
       "ClaimCitationCheck.kt",
       "CombinedMarkdownPaging.kt",
@@ -1055,7 +1058,8 @@
       "ResearchTaskStore.kt",
       "ResearchWordExport.kt",
       "ReviewedResearchPlan.kt",
-      "SharedResearchSources.kt"
+      "SharedResearchSources.kt",
+      "ResearchSubject.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
       "ResearchDeliveryPacket.kt",
@@ -1066,7 +1070,8 @@
       "ResearchReportReferences.kt",
       "ResearchReportRepair.kt",
       "ResearchReportReviewStatus.kt",
-      "ResearchStatusReport.kt"
+      "ResearchStatusReport.kt",
+      "ResearchExcerpt.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/feature": [
       "ArticleExaminationCoordinator.kt",
@@ -1074,7 +1079,10 @@
       "ResearchDatabase.kt",
       "ResearchFeatureSettings.kt",
       "ResearchIntelligenceResolver.kt",
-      "ResearchResponseBlock.kt"
+      "ResearchResponseBlock.kt",
+      "ExaminationLifecycle.kt",
+      "ExaminationOutput.kt",
+      "ResearchStudyReview.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice": [
       "AndroidVoiceAudio.kt",
@@ -1154,6 +1162,7 @@
       "ChatPhotoDestination.kt",
       "ChatPhotoOptions.kt",
       "ChatPhotoPreview.kt",
+      "ChatPluginPrompt.kt",
       "ChatPromptBoundary.kt",
       "ChatReplyMotion.kt",
       "ChatReplyPrediction.kt",
@@ -1230,6 +1239,7 @@
       "ResearchLauncher.kt",
       "ResearchLiveProgress.kt",
       "ResearchProgressCard.kt",
+      "ResearchProgressCounts.kt",
       "ResearchReview.kt",
       "ResearchReviewState.kt",
       "ResearchRunMonitor.kt",
@@ -1323,7 +1333,11 @@
       "ResearchReportActions.kt",
       "ResearchReportDialog.kt",
       "ResearchTheme.kt",
-      "ResearchVersionSheet.kt"
+      "ResearchVersionSheet.kt",
+      "ResearchCitationCards.kt",
+      "ReportProse.kt",
+      "ResearchDesign.kt",
+      "ResearchSourceList.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting": [
       "AdvancedSettingsScreen.kt",
@@ -1580,6 +1594,7 @@
       "AppFeatureInventoryTest.kt",
       "ChartIntelligenceTest.kt",
       "ChartTurnTest.kt",
+      "ChatPluginSuggestionsTest.kt",
       "CitationLinksTest.kt",
       "ClaimCitationCheckTest.kt",
       "CombinedLifecycleIntegrationTest.kt",
@@ -1838,10 +1853,13 @@
       "ResearchRootRuntimeTest.kt",
       "ResearchSourceDiversityTest.kt",
       "ResearchSourceReservationsTest.kt",
-      "ReviewedResearchPlanTest.kt"
+      "ReviewedResearchPlanTest.kt",
+      "ResearchSubjectTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
-      "ResearchDeliveryBoundaryTest.kt"
+      "ResearchDeliveryBoundaryTest.kt",
+      "ResearchExcerptTest.kt",
+      "ResearchTruncatedReportTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice": [
       "AndroidVoiceAudioTest.kt",
@@ -2268,6 +2286,12 @@
       "NexusHandoff.cpp",
       "NexusRecipe.cpp",
       "NexusGeometry.cpp"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/feature": [
+      "ExaminationStageRecoveryTest.kt"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/research": [
+      "ResearchSourceListTest.kt"
     ]
   }
 }

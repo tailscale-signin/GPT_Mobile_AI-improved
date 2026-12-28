@@ -4,6 +4,9 @@ import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
 import dev.chungjungsoo.gptmobile.data.model.AnswerDatasetProjection
 import dev.chungjungsoo.gptmobile.data.model.NumericalClaimCheck
 import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
+import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
+import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.research.ResearchSubject
 import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
 import kotlinx.serialization.json.Json
@@ -305,44 +308,67 @@ internal object ResearchDeliveryValidator {
 
     /** A failed repair delivers captured evidence and honest gaps, never an unchecked scientific answer. */
     fun fallback(packet: ResearchDeliveryPacket): String = buildString {
+        fun claims(source: ResearchSource) = packet.claimsFor(source).filter { it.exactQuoteVerified && it.relevance != "Irrelevant" }
+            .sortedWith(compareByDescending<ResearchClaim> { it.verdict == "Contradicted" }.thenByDescending { it.relevance == "Relevant" })
+            .distinctBy { it.quote }
         append("## Executive findings\n\n")
         ResearchReportReviewStatus.confidence(packet).takeIf(String::isNotEmpty)?.let { append(it).append("\n\n") }
         append(if (packet.snapshot.complete) "The research collection finished. " else "Partial coverage: the research run did not complete. ")
-        append("The evidence below supports only a partial report. ")
+        append("This is a partial report built from saved passages, not a written conclusion. ")
         if (packet.claims.any { it.extractedBy.isNotBlank() && it.extractedBy == it.reviewedBy }) {
             append("The same model extracted and checked some claims. Those checks are not independent. ")
         }
         append("Scientific interpretation and independent verification are not established.\n\n")
         val gaps = packet.gaps()
         if (gaps.isNotEmpty()) {
-            append("## Questions without supporting evidence\n\n")
-            gaps.forEach { append("- ").append(it).append('\n') }
+            append("## Still unanswered\n\n")
+            // Suggested questions repeat one subject. Name it once.
+            val subjects = gaps.map(ResearchSubject::of).distinct()
+            val rows = if (gaps.size > 1 && subjects.size == 1) gaps.map(ResearchSubject::angle) else gaps
+            rows.forEach { append("- ").append(it).append('\n') }
             append('\n')
         }
+        val (withPassages, withoutPassages) = packet.studies.partition { it.readable && it.isRetracted != true && claims(it).isNotEmpty() }
         if (packet.studies.isNotEmpty()) append("## Leading studies\n\n")
-        packet.studies.forEach { source ->
-            append("### [${source.id}] ${source.title}\n\n")
-            append("Source coverage: ${source.retrievalQuality.lowercase().replace('_', ' ')}. ")
-            if (!source.readable || source.isRetracted == true) {
-                append("This source is unavailable for evidence.\n\n")
-                return@forEach
+        withPassages.forEach { source ->
+            append("### ${ResearchExcerpt.title(source.title)} [${source.id}]\n\n")
+            val found = claims(source)
+            found.take(2).forEach { claim ->
+                val label = when (claim.verdict) {
+                    "Supported" -> "Passage check: supported"
+                    "Contradicted" -> "Passage check: contradicted"
+                    "Insufficient" -> "Passage check: not enough evidence"
+                    else -> "Not reviewed yet"
+                }
+                append("> ${claim.quote.trim().replace("\n", "\n> ")}\n\n*$label*")
+                if (packet.verifiedIndependentReview(claim)) append(" *· independently reviewed*")
+                append(" [${source.id}]\n\n")
             }
-            val claims = packet.claimsFor(source).filter { it.exactQuoteVerified && it.relevance != "Irrelevant" }
-                .sortedByDescending { it.verdict == "Contradicted" }.distinctBy { it.quote }
-            if (claims.any(packet::verifiedIndependentReview)) append("Independent review is recorded for some claims. ")
-            append("\n\n")
-            claims.take(3).forEach { claim -> append("Captured passage [${source.id}] (${claim.verdict.lowercase()}):\n\n> ${claim.quote.replace("\n", "\n> ")}\n\n") }
-            if (claims.isEmpty()) append("Unreviewed captured excerpt [${source.id}]:\n\n> ${source.passage.take(1400).replace("\n", "\n> ")}\n\n")
+            if (source.retrievalQuality != "FULL_TEXT") append("Only part of this source was read.\n\n")
+        }
+        if (withoutPassages.isNotEmpty()) {
+            if (withPassages.isNotEmpty()) append("### Read, not yet reviewed\n\n")
+            withoutPassages.forEach { source ->
+                append("- **${ResearchExcerpt.title(source.title)}** [${source.id}]\n\n  ")
+                if (!source.readable || source.isRetracted == true) {
+                    append("This source is unavailable for evidence.\n")
+                } else {
+                    val excerpt = ResearchExcerpt.of(source.passage)
+                    append(if (excerpt == null) "The saved text has no usable findings.\n" else "“$excerpt”\n")
+                }
+            }
+            append('\n')
         }
         if (packet.unread.isNotEmpty()) {
-            append("## Unread sources\n\n")
-            packet.unread.forEach { append("- [${it.id}] ${it.title} — unread. Results were not verified.\n") }
+            append("## Not read yet\n\n")
+            append("These were found but stay unread, so none of their results are used here.\n\n")
+            packet.unread.distinctBy { ResearchExcerpt.title(it.title).lowercase() }.forEach { append("- ${ResearchExcerpt.title(it.title)} [${it.id}]\n") }
         }
         if (packet.studies.isNotEmpty()) {
             append("\n## Safety and limitations\n\nThe retained excerpts may omit methods, adverse events or other limitations. Absence of reported harm does not establish safety.\n\n")
         }
         if (packet.studies.isNotEmpty() || packet.unread.isNotEmpty()) append("## References\n\n")
-        (packet.studies + packet.unread).forEach { append("- [${it.id}] [${it.title.replace('[', '(').replace(']', ')')}](${it.url})${if (it.doi.isBlank()) "" else " · DOI: ${it.doi}"}\n") }
+        (packet.studies + packet.unread).forEach { append("- [${it.id}] [${ResearchExcerpt.title(it.title).replace('[', '(').replace(']', ')')}](${it.url})${if (it.doi.isBlank()) "" else " · DOI: ${it.doi}"}\n") }
         append("\nSearch date: ${packet.searchDate}. Delivery checks are structural and numerical; semantic coverage is unverified.")
     }.let { report ->
         if (packet.contract == ResearchReportContract.SCIENTIFIC) {

@@ -3888,10 +3888,10 @@ internal fun ChatMessagePair(
                             null
                         },
                         // Shared contribution controls render inside the mapped Markdown tree.
-                        articleCards = { segment ->
+                        articleCards = {
                             if (debugSettings.researchFeature.articleCards) {
                                 selectedAssistantMessage?.let { articleMessage ->
-                                    dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchCitationCards(articleMessage, segment, selectedPlatformUid.orEmpty(), debugSettings.researchFeature.compactCards, currentResearchTools, isStreaming = isCurrentPlatformLoading)
+                                    dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchCitationCards(articleMessage, selectedPlatformUid.orEmpty(), debugSettings.researchFeature.compactCards, currentResearchTools, isStreaming = isCurrentPlatformLoading)
                                 }
                             }
                         },

@@ -38,6 +38,45 @@ internal fun locateExaminationQuotes(reply: String, offset: Int, chunk: String):
     return JsonObject(root + ("passages" to JsonArray(located))).toString()
 }
 
+/**
+ * Leaves out quotations that are not in the source, and everything that rested only on them.
+ * Null when no quotation survives. The result still has to pass the full validation.
+ */
+internal fun withoutUnlocatedQuotes(reply: String, offset: Int, chunk: String): String? {
+    val root = runCatching { Json.parseToJsonElement(examinationJson(reply)) as? JsonObject }.getOrNull() ?: return null
+    val passages = root["passages"] as? JsonArray ?: return null
+    val locator = ExaminationQuoteLocator(chunk)
+    fun text(row: JsonObject, key: String) = (row[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    val (found, missing) = passages.partition { element ->
+        val row = element as? JsonObject
+        val quote = row?.let { text(it, "quote") }.orEmpty()
+        val start = (row?.get("start") as? JsonPrimitive)?.intOrNull?.let { it - offset }
+        runCatching { locator.locate(quote, start) }.isSuccess
+    }
+    if (found.isEmpty() || missing.isEmpty()) return null
+    val ids = found.mapNotNullTo(hashSetOf()) { text(it as JsonObject, "id") }
+    fun citing(section: String, withoutEvidence: (JsonObject) -> JsonObject?): JsonArray = JsonArray(
+        (root[section] as? JsonArray).orEmpty().mapNotNull { element ->
+            val row = element as? JsonObject ?: return@mapNotNull null
+            val cited = (row["passageIds"] as? JsonArray).orEmpty()
+            val kept = cited.filter { (it as? JsonPrimitive)?.content in ids }
+            if (kept.size == cited.size) return@mapNotNull row
+            val updated = JsonObject(row + ("passageIds" to JsonArray(kept)))
+            if (kept.isEmpty()) withoutEvidence(updated) else updated
+        }
+    )
+    val note = "${missing.size} of ${passages.size} quotations did not match the saved article and were left out."
+    val limitations = (root["limitations"] as? JsonArray).orEmpty().take(11) + JsonPrimitive(note)
+    return JsonObject(
+        root + mapOf(
+            "passages" to JsonArray(found),
+            "fields" to citing("fields") { null },
+            "judgments" to citing("judgments") { JsonObject(it + ("concern" to JsonPrimitive("UNKNOWN"))) },
+            "limitations" to JsonArray(limitations)
+        )
+    ).toString()
+}
+
 internal enum class ExaminationFieldIssueCode { INVALID_FIELD, DUPLICATE_DOMAIN_CONFLICT }
 internal data class ExaminationFieldIssue(val path: String, val detail: String, val code: ExaminationFieldIssueCode = ExaminationFieldIssueCode.INVALID_FIELD)
 internal class ExaminationFieldValidationException(val issues: List<ExaminationFieldIssue>) :
@@ -72,6 +111,7 @@ internal suspend fun <T> validatedExaminationOutput(
     prompt: String,
     generate: suspend (String, Int) -> String,
     invalid: (Int, String, Exception) -> Unit,
+    salvage: (String) -> String? = { null },
     validate: (String) -> T
 ): T {
     var feedback = ""
@@ -86,6 +126,14 @@ internal suspend fun <T> validatedExaminationOutput(
             throw cancelled
         } catch (failure: Exception) {
             invalid(attempt, reply, failure)
+            if (attempt == 2) {
+                // The model had its chance to correct the bad rows. Keep the rows that hold up on their own.
+                val repaired = repairBase?.let { base -> runCatching { applyExaminationFieldRepair(base, repairIssues, reply) }.getOrNull() }
+                for (artifact in listOfNotNull(repaired, reply.takeIf { repairBase == null }, repairBase)) {
+                    val kept = salvage(artifact) ?: continue
+                    runCatching { validate(kept) }.onSuccess { return it }
+                }
+            }
             if (attempt == 2) throw IllegalStateException("${if (reply.isBlank()) "EXAMINATION_OUTPUT_EMPTY" else "EXAMINATION_OUTPUT_INVALID"}: ${examinationFailureDetail(failure, includeFrames = false)}; failed stage stopped after two attempts; change source, settings or Examiner before retrying", failure)
             val issues = (failure as? ExaminationFieldValidationException)?.issues.orEmpty()
             val targeted = examinationRepairFeedback(reply, issues)

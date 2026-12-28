@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0d1586ce979d726560872a7ee5cbb9493360f23ec61c5ee5dd53b9ae02c27ce9",
+  "source_digest": "15b2d77ca49901af49541b86e67c786d5f11d7f6d7e4a99dea24036844ed2eec",
   "file_count": 4789,
   "indexed_line_count": 865180,
   "line_coverage_available": false,
@@ -21885,7 +21885,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPrompt.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "97e81d34db4ec7bb6e70ed47468c4185031c45f4123049b7a5528c0a00c6275c",
+      "sha256": "715b3c33e8cbd2ef58da16159f17545ccb8fef9f7f9675483b336ad0c4e20588",
       "indexed_lines": 525
     },
     {

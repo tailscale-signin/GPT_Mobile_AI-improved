@@ -44,7 +44,10 @@ jobs:
           export SEARXNG_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
           trap 'docker compose -f photo_search/compose.yaml down' EXIT
           docker compose -f photo_search/compose.yaml up -d
-          curl --fail --silent --retry 15 --retry-connrefused --retry-delay 3 http://127.0.0.1:8787/config >/dev/null
+          # Docker can accept the socket and reset it before the HTTP worker is ready.
+          curl --fail --silent --show-error --connect-timeout 2 --max-time 5 \
+            --retry 15 --retry-all-errors --retry-delay 3 --retry-max-time 75 \
+            --output /dev/null http://127.0.0.1:8787/config
           python3 - <<'PY'
           import uuid
           from v14 import photo_search

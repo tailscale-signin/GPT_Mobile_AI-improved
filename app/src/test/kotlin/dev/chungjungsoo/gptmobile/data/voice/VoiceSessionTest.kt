@@ -65,6 +65,38 @@ class VoiceSessionTest {
         }
     }
 
+    @Test fun restoringMicrophoneAccessCannotReviveAnAutomaticTranslation() {
+        val output = Audio()
+        val admitted = mutableListOf<String>()
+        val callbacks = mutableListOf<(VoiceDraftPreparation) -> Unit>()
+        val voice = VoiceSession(output, { admitted.add(it) }, {})
+        try {
+            voice.access(true, true, true)
+            voice.translationOnly = true
+            voice.editBeforeSend = false
+            voice.prepareDraft = { _, ready -> callbacks += ready }
+            voice.listenForConversation()
+            output.listeners.single().final("Bom dia")
+            assertEquals(VoicePhase.FINALIZING, voice.state.phase)
+            voice.access(true, false, true)
+            assertEquals(VoicePhase.PAUSED, voice.state.phase)
+            assertEquals("Bom dia", voice.state.transcript)
+            voice.access(true, true, true)
+            callbacks.single()(VoiceDraftPreparation(commit = { error("Revoked capture committed") }))
+            assertTrue(admitted.isEmpty())
+            assertTrue(voice.stageTranslation("Good morning"))
+            voice.sendDraft()
+            voice.access(true, false, true)
+            assertEquals(2, callbacks.size)
+            callbacks.first()(VoiceDraftPreparation(commit = { error("Stale capture replaced typed text") }))
+            callbacks.last()(VoiceDraftPreparation())
+            assertEquals(listOf("Good morning"), admitted)
+            assertEquals(1, output.listeners.size)
+        } finally {
+            voice.close()
+        }
+    }
+
     @Test fun editingTranslationDropsRecognizedLanguageAndLatePreparationCannotSubmitAfterStop() {
         val output = Audio()
         var finish: ((VoiceDraftPreparation) -> Unit)? = null

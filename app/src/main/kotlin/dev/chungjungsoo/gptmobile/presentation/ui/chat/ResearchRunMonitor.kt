@@ -177,6 +177,9 @@ internal fun ResearchRunMonitor(
                                 if (attempt.state.terminal) attempt.updatedAt else null,
                                 live && !paused && !waiting
                             )
+                            remember(data) { researchTextProgress(data?.sources.orEmpty()) }?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         item { RunStages(stage, history.mapNotNull { it.state.runStage() }.toSet()) }
                         if (notice != null) item { RunNotice(notice) }

@@ -167,10 +167,14 @@ internal class AndroidResearchWorkflow(
             rootRuntime?.policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT
         )
     }
-    private fun boundedExtractionPending(captured: List<ResearchSource> = sources.values.toList(), extracted: Set<String> = state.extractedSourceVersions): Boolean =
-        options.reviewEvidence &&
-            modelCoordinator?.requestBudget(ResearchModelStage.EXTRACT, minOf(config.maxOutputTokens, 3072))?.bounded == true &&
-            captured.any { source -> source.readable && source.originId.isBlank() && extractionVersion(source) !in extracted }
+    private fun boundedExtractionPending(captured: List<ResearchSource> = sources.values.toList(), extracted: Set<String> = state.extractedSourceVersions): Boolean {
+        if (!options.reviewEvidence || modelCoordinator == null) return false
+        val bounded = modelCoordinator.requestBudget(ResearchModelStage.EXTRACT, minOf(config.maxOutputTokens, 3072)).bounded
+        return captured.any { source ->
+            val extended = source.bodyChunks.isNotEmpty() && source.savedCharacters > source.passage.length
+            (bounded || extended) && source.readable && source.originId.isBlank() && extractionVersion(source) !in extracted
+        }
+    }
 
     private fun boundedAnalysisPending(captured: List<ResearchSource> = sources.values.toList(), extracted: Set<String> = state.extractedSourceVersions, claims: List<dev.chungjungsoo.gptmobile.data.research.ResearchClaim> = state.claims): Boolean =
         boundedExtractionPending(captured, extracted) ||
@@ -804,7 +808,10 @@ internal class AndroidResearchWorkflow(
         val proposed = parsed?.queries.orEmpty()
         val objectives = questions()
         val planned = when {
-            proposed.isEmpty() && (issued.isNotEmpty() || collectionWorkCount() > 0) -> emptyList()
+            proposed.isEmpty() && (issued.isNotEmpty() || collectionWorkCount() > 0) -> {
+                val missing = coverage().missingQuestionIds
+                if (objectives.size < 2) emptyList() else objectives.filter { it.id in missing }.map { it.text }
+            }
             proposed.isEmpty() && objectives.isEmpty() -> ResearchPlanContract.fallback(state.task, requiresEvidence = true).queries.map { it.text }
             else -> dev.chungjungsoo.gptmobile.data.research.researchObjectiveQueries(
                 objectives,
@@ -1337,6 +1344,8 @@ internal class AndroidResearchWorkflow(
                 val duplicate = sources.values.firstOrNull { it.id != source.id && it.readable && hash.isNotBlank() && it.fingerprint == hash }?.id.orEmpty()
                 val selected = if (readable) academicPassage(text) else ""
                 val excerpt = selected.length < text.length
+                val retained = if (readable) journal?.retainBody(text).orEmpty() else emptyList()
+                val truncated = status != "read" || excerpt && retained.isEmpty()
                 sources[key] = source.copy(
                     publicCapture = if (readable) reader.connectionUid == null else source.publicCapture,
                     retrievalReceipt = "$callId:academic:${source.id}",
@@ -1344,7 +1353,7 @@ internal class AndroidResearchWorkflow(
                     supportingExcerpts = emptyMap(),
                     analyzedCharacters = 0,
                     savedCharacters = if (readable) text.length else 0,
-                    bodyChunks = if (readable) journal?.retainBody(text).orEmpty() else emptyList(),
+                    bodyChunks = retained,
                     status = if (denied) {
                         "Blocked"
                     } else if (readable && status == "read" && !excerpt) {
@@ -1370,9 +1379,9 @@ internal class AndroidResearchWorkflow(
                         else -> "PARTIAL_TEXT"
                     },
                     versionId = payload?.text("versionId").orEmpty().ifBlank { source.versionId },
-                    structuredFullText = payload?.get("structuredFullText") == JsonPrimitive(true) && status == "read",
+                    structuredFullText = payload?.get("structuredFullText") == JsonPrimitive(true) && !truncated,
                     sectionNames = payload?.strings("sectionNames").orEmpty().toSet(),
-                    captureTruncated = status != "read",
+                    captureTruncated = truncated,
                     fingerprint = hash,
                     originId = duplicate,
                     location = if (excerpt && readable) {
@@ -1782,6 +1791,10 @@ internal class AndroidResearchWorkflow(
                 supportingExcerpts = emptyMap()
             )
         }
+        val hasSavedRemainder = source.bodyChunks.isNotEmpty() && source.savedCharacters > source.passage.length
+        if (allowance != null && hasSavedRemainder && body.length < source.savedCharacters) {
+            return Extraction(source, null, true, StageOutput())
+        }
         val packetBudget = allowance?.takeIf { it.bounded || body != source.passage }
         val packet = packetBudget?.let {
             ResearchExtractionPackets.next(capture, questions(), state.task, sourceTarget, it, state.extractedSourceVersions, state.claims)
@@ -2037,7 +2050,7 @@ internal class AndroidResearchWorkflow(
             if (lastRouteRecompile) attemptedReviewPackets.remove(claimKey)
             val verdict = result?.text("verdict")?.takeIf { it in setOf("Supported", "Contradicted", "Insufficient") } ?: claim.verdict
             val counterQuote = result?.text("counterEvidence").orEmpty()
-            if (verdict == "Contradicted" && (result?.text("rationale").isNullOrBlank() || counterQuote.isBlank() || counterQuote !in source.passage)) {
+            if (verdict == "Contradicted" && (result?.text("rationale").isNullOrBlank() || counterQuote.isBlank() || counterQuote !in source.forQuote(counterQuote).passage)) {
                 state = state.copy(notes = (state.notes + "A contradiction review lacked grounded counterevidence; that claim remains unfinished.").distinct())
                 checkpoint()
                 continue

@@ -50,11 +50,11 @@ internal class ResearchDeliverySession(
             put("research_output_origin", if (criterion == "SAVED_PARTIAL_REPORT") "RETAINED_CONTENT" else "APPLICATION_REPORT")
             packet?.let {
                 val saved = it.snapshot.sources
-                val read = saved.count { source -> source.readable }
+                val read = it.snapshot.readableWorks
                 if (it.snapshot.phase != "No acquisition evidence retained") {
                     put("research_searches", it.snapshot.searches)
                     put("research_attempts", it.snapshot.attempts)
-                    put("research_discovered_sources", saved.size)
+                    put("research_discovered_sources", it.snapshot.discoveredWorks)
                     put("research_readable_sources", read)
                 }
                 if (publishedDraft.isNotBlank() && stage == "verification") {
@@ -62,7 +62,7 @@ internal class ResearchDeliverySession(
                     put("research_cited_sources", it.studies.count { source -> source.id in cited })
                 }
                 put("research_writer_sources", it.studies.size)
-                put("research_unread_sources", saved.size - read)
+                put("research_unread_sources", (it.snapshot.discoveredWorks - read).coerceAtLeast(0))
                 put("research_read_sources", read)
                 val blocked = saved.filter { source -> source.status in setOf("Blocked", "Failed") }
                 put("research_blocked_sources", blocked.size)
@@ -74,13 +74,18 @@ internal class ResearchDeliverySession(
 
     private var publishedDraft = ""
     private var preparedInitialSession: AgentProviderSession? = null
+    private var preparedRequest = ""
     override val handlesToolsInternally get() = preparedInitialSession?.handlesToolsInternally ?: base.handlesToolsInternally
 
     private suspend fun initialSession(instruction: String, textOnly: Boolean): AgentProviderSession {
-        preparedInitialSession?.let { return it }
+        val request = researchHash("$textOnly:$instruction")
+        preparedInitialSession?.let { if (it.handlesToolsInternally || request == preparedRequest) return it }
         validateAccess()
         val raw = if (instruction.isEmpty()) base else create(instruction, textOnly)
-        return prepareInitial(raw, instruction).also { preparedInitialSession = it }
+        return prepareInitial(raw, instruction).also {
+            preparedRequest = request
+            preparedInitialSession = it
+        }
     }
 
     private fun ProviderEvent.ToolCall.isSavedRead(): Boolean {

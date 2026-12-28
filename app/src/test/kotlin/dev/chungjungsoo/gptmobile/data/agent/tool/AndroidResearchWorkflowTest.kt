@@ -69,6 +69,9 @@ class AndroidResearchWorkflowTest {
         assertEquals(listOf("Device specs", "Device failures", "Device benchmarks"), queries.take(3))
         assertEquals(6, queries.distinct().size)
         assertTrue(queries.drop(3).all { it.contains("null results") })
+        val overlap = first.copy(text = questions.last().text)
+        val reserved = dev.chungjungsoo.gptmobile.data.research.researchObjectiveQueries(questions, listOf(overlap), emptySet(), true)
+        assertEquals(questions.map { it.text }, reserved.take(3))
     }
 
     @Test fun fullSavedArticleUsesOverlappingWindowsAndCountsEachCharacterOnce() {

@@ -351,6 +351,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 class ResearchAcquisitionContext : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<ResearchAcquisitionContext>
+    var pendingQueries: Int = 1
     val root: HostResearchRoot? get() = error("Research context is not installed in this host fixture")
     val budget: HostResearchBudget get() = error("Research context is not installed in this host fixture")
 }

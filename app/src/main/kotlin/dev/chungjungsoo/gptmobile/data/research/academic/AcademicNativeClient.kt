@@ -371,12 +371,24 @@ class AcademicNativeClient @Inject constructor(@param:ApplicationContext context
             }
             val document = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate.run("academic_parse") { Jsoup.parse(body.first, "", if (pmc.isNotBlank()) Parser.xmlParser() else Parser.htmlParser()) }
             document.select("script,style,nav,form,header,footer").remove()
-            val fullText = (if (pmc.isNotBlank()) document.selectFirst("body")?.text() else (document.selectFirst("article") ?: document.selectFirst("main") ?: document.selectFirst(".ltx_document"))?.text()).orEmpty()
+            val article = if (pmc.isNotBlank()) document.selectFirst("body") else document.selectFirst("article") ?: document.selectFirst("main") ?: document.selectFirst(".ltx_document")
+            // Jsoup's text() folds block boundaries. Preserve real section headings for
+            // extraction while keeping the same normalized prose for quote verification.
+            val documentHash = researchHash(body.first)
+            val boundary = "§" + documentHash.take(24) + "§"
+            article?.select("sec > title, h1, h2, h3, h4, h5, h6")?.forEach { heading ->
+                heading.before(org.jsoup.nodes.TextNode(boundary))
+                heading.after(org.jsoup.nodes.TextNode(boundary))
+            }
+            val abstract = if (pmc.isNotBlank()) document.selectFirst("front article-meta abstract")?.text().orEmpty() else ""
+            val prose = article?.text().orEmpty().replace(boundary, "\n").trim()
+            val fullText = if (abstract.isNotBlank() && prose.isNotBlank() && abstract !in prose) "Abstract\n$abstract\n$prose" else prose
             val challenge = Regex("(?i)verify you are human|enable javascript and cookies|access denied|captcha").containsMatchIn(fullText.take(1000))
             val text = fullText.take(maxTextCharacters.coerceIn(24000, 240000)).trimEnd { it.isHighSurrogate() }
             val admission = dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.validate(text, url = sourceUrl)
+            val capturedHash = researchHash(text)
             val evidence = AcademicEvidence(
-                paper.paperId, paper.versionId + ":" + researchHash(body.first), sourceUrl, System.currentTimeMillis(), researchHash(text), text,
+                paper.paperId, paper.versionId + ":" + researchHash(documentHash + capturedHash), sourceUrl, System.currentTimeMillis(), capturedHash, text,
                 if (challenge || !admission.usable) {
                     "unavailable"
                 } else if (fullText.length > text.length) {

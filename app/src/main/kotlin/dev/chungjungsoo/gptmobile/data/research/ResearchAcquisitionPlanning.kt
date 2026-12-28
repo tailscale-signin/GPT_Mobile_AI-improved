@@ -35,6 +35,7 @@ internal fun researchObjectiveQueries(
     val ordered = questions.sortedByDescending { it.id in weak }
     fun assign(question: ResearchQuestion): String? = proposals.asSequence()
         .filter { question.id in it.questionIds && it.text.trim().length in 3..500 }
+        .filter { query -> questions.none { it.id != question.id && researchQueryKey(it.text) == researchQueryKey(query.text) } }
         .sortedWith(compareBy<ResearchQuery> { it.questionIds.size }.thenByDescending { it.text.equals(question.text, true) })
         .firstOrNull { used.add(researchQueryKey(it.text)) }?.text
     val first = ordered.map { question ->

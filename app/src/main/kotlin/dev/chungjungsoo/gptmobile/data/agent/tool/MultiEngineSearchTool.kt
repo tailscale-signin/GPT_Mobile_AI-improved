@@ -330,10 +330,16 @@ class MultiEngineSearchTool(
         // The effort ledger is shared by the complete plan. Leave a dispatch for later questions.
         val research = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]
         val remainingQueries = research?.pendingQueries ?: 1
+        val initialSearches = effort?.usedSearches ?: 0
         val researchShare = if (effort != null && remainingQueries > 1) {
-            ((effort.dispatches - effort.usedSearches) / remainingQueries).coerceAtLeast(1)
+            ((effort.dispatches - initialSearches) / remainingQueries).coerceAtLeast(1)
         } else {
             selected.size
+        }
+        fun remainingShare(): Int = if (remainingQueries > 1 && effort != null) {
+            (researchShare - (effort.usedSearches - initialSearches)).coerceAtLeast(0)
+        } else {
+            Int.MAX_VALUE
         }
         val researchMinimum = if (research != null && effort?.instant != true && operationEffect == ToolOperationEffect.READ_ONLY) {
             minOf(3, researchShare, order.count { blocked(it) == null })
@@ -704,6 +710,7 @@ class MultiEngineSearchTool(
                 // A failed or empty provider can be replaced within the original
                 // deadline. Instant also overlaps one backup when the first is slow.
                 val overlap = effort?.instant == true &&
+                    (remainingQueries <= 1 || dispatched + 1 < focusLimit) &&
                     ready.effectiveCount > 0 &&
                     !temperature &&
                     !dev.chungjungsoo.gptmobile.data.agent.DirectFactRoute.currency(query) &&
@@ -842,6 +849,7 @@ class MultiEngineSearchTool(
         // Even a successful sibling can spend the last shared call or result byte.
         // Keep its evidence but do not start optional work on a closed budget.
         fun optionalWorkAvailable(): Boolean {
+            if (remainingShare() == 0) return false
             if (allAttempts.any { it.needsReconciliation || it.budgetSpent || it.authorityInvalidated }) return false
             val snapshot = budgetSnapshot?.invoke()
             return (snapshot?.canExecute ?: canExecute()) && (snapshot?.remainingOutputBytes ?: remainingBytes()) >= 1024
@@ -979,7 +987,7 @@ class MultiEngineSearchTool(
                     resultSources(response.result).size >= response.effectiveCount &&
                     WebSearchEngineAdapter.forTool(selected[index].realToolName, selected[index].tool.definition)?.nextPage(fetchRequest, clock) != null
             }
-            val refillLimit = effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: Int.MAX_VALUE
+            val refillLimit = minOf(remainingShare(), effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: Int.MAX_VALUE)
             val next = eligible.take(refillLimit).mapNotNull { index -> prepareOptional(index, true)?.let { index to it } }
             next.map { (index, ready) -> async { index to queuedAttempt(index, ready, true) } }.awaitAll().forEach { (index, response) ->
                 refillResponses[index] = response

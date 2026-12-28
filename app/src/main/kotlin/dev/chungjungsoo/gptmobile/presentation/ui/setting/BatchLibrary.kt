@@ -39,6 +39,7 @@ internal fun SaveBatchPreset(
     instruction: String?,
     selected: BatchModeModel?,
     effort: IntelligenceEffort,
+    rowSources: Map<String, String> = emptyMap(),
     onSaved: () -> Unit = {}
 ) {
     val shelf = rememberShelf()
@@ -52,7 +53,7 @@ internal fun SaveBatchPreset(
     OutlinedButton(
         onClick = {
             saving = true
-            val item = BatchPreset(name.trim(), text, selected?.id, effort, instruction)
+            val item = BatchPreset(name.trim(), text, selected?.id, effort, instruction, rowSources = rowSources)
             scope.launch {
                 try {
                     shelf.save(item)
@@ -80,6 +81,7 @@ internal fun BatchLibrary(
     selected: BatchModeModel?,
     models: List<BatchModeModel>,
     ultraEnabled: Boolean,
+    rowSources: Map<String, String>,
     restore: (BatchPreset, BatchModeModel?) -> Unit
 ) {
     val shelf = rememberShelf()
@@ -98,7 +100,7 @@ internal fun BatchLibrary(
             error = "Couldn’t open your encrypted library."
         }
     }
-    if (text.isNotBlank()) SaveBatchPreset(text, null, selected, effort) { reload++ }
+    if (text.isNotBlank()) SaveBatchPreset(text, null, selected, effort, rowSources) { reload++ }
     Text("Saved on this device", style = MaterialTheme.typography.titleMedium)
     if (error.isNotEmpty()) {
         Text(error, color = MaterialTheme.colorScheme.error)

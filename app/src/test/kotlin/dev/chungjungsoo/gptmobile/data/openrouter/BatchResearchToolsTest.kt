@@ -21,6 +21,7 @@ import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.WebSearchMode
 import dev.chungjungsoo.gptmobile.data.model.WebSearchOptions
 import dev.chungjungsoo.gptmobile.data.research.text
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -199,6 +200,45 @@ class BatchResearchToolsTest {
         assertEquals(1L, resumed.usage().logical)
         assertEquals(1L, resumed.usage().physical)
         assertEquals(50L, resumed.usage().downloaded)
+        resumed.close()
+    }
+
+    @Test
+    fun cancelledSearchKeepsReservedCallsBytesAndTime() = runBlocking<Unit> {
+        val access = BatchToolAccess(features, profile, ChatMcpToolConfig(maxToolCalls = 1), null, 5, 2)
+        var reserved: ResearchRunLedger.State? = null
+        val ledger = ResearchRunLedger("stop", access.plan.limits) { reserved = it }
+        var saved = BatchAcquisition(0, runId = "stop")
+        var dispatches = 0
+        val tool = fake("web_search") {
+            check(saved.dispatchPending)
+            dispatches++
+            check(ledger.charge(physical = 1, downloaded = 50, activeMillis = 1))
+            throw CancellationException("Stop after dispatch")
+        }
+        val session = BatchNativeSession(
+            access, "stop", ResearchBudget(1, ledger = ledger), false, tool, tool, tool, tool,
+            reservedUsage = { reserved }
+        ) { true }
+        val failure = runCatching {
+            acquireBatch("Research graphics", saved, session) { next, _ -> saved = next }
+        }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
+        assertEquals(1, dispatches)
+        assertFalse(saved.dispatchPending)
+        val billed = requireNotNull(saved.usage)
+        assertEquals(reserved, billed)
+        assertEquals(1L, billed.logical)
+        assertEquals(1L, billed.physical)
+        assertTrue(billed.downloaded >= 50L && billed.activeMillis >= 1L)
+        session.close()
+
+        val restored = ResearchRunLedger("stop", access.plan.limits)
+        restored.restore(billed)
+        val resumed = BatchNativeSession(access, "stop", ResearchBudget(1, ledger = restored), false, tool, tool, tool, tool) { true }
+        assertTrue(runCatching { resumed.search("graphics", false, 1) }.isFailure)
+        assertEquals(1L, resumed.usage().logical)
+        assertEquals(1, dispatches)
         resumed.close()
     }
 

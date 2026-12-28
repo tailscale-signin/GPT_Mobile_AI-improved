@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioForm
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
+import dev.chungjungsoo.gptmobile.studio.mesh.validRouterMeshModelId
 import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.Dispatchers
@@ -32,13 +33,15 @@ internal data class StudioDefaults(
     val freeOnly: Boolean = false,
     val followChatQuality: Boolean = false,
     val linkEnabled: Boolean = false,
-    @Transient val isLoaded: Boolean = true
+    @Transient val isLoaded: Boolean = true,
+    val meshModelId: String? = null
 ) {
     fun sanitized(): StudioDefaults {
         require(meshRoute in listOf("GATEWAY", "OPENROUTER", "TRIPO"))
         require(mesh.faces in 100..200000 && mesh.seed >= 0 && mesh.texture in listOf(512, 1024, 2048))
         require(mesh.frames in 8..48 && mesh.samples in 1..32 && mesh.device in listOf("auto", "gpu", "cpu"))
         require(meshProfileUid == null || meshProfileUid.isNotBlank() && meshProfileUid.length <= 256)
+        require(meshModelId == null || validRouterMeshModelId(meshModelId))
         require(image.count in 1..4 && image.negative.length <= 2000 && image.style.length <= 160)
         require(image.key == null || image.key.length <= 2048 && image.key.startsWith("${image.route?.name}/"))
         return copy(
@@ -53,6 +56,7 @@ internal data class StudioDefaults(
                 requireSupportedOptions = true
             ),
             meshProfileUid = meshProfileUid.takeUnless { meshRoute == "TRIPO" },
+            meshModelId = meshModelId.takeIf { meshRoute == "OPENROUTER" && meshProfileUid != null },
             isLoaded = true
         )
     }

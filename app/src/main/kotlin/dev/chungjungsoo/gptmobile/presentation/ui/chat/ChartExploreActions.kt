@@ -89,41 +89,43 @@ internal fun EditChartLabels(data: AnswerDataset, onSave: (ChartLabels?) -> Unit
         open = true
     }) { Text("Edit labels") }
     if (open) {
-        val labels = ChartLabels(title.trim(), columns.map(String::trim))
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text("Edit chart labels") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (LocalPrivateChat.current) {
-                        Text("In private chat, labels last only while this chart is open.")
-                    } else {
-                        Text("Changes apply to this chart on this device. Data values stay unchanged.")
+        WithoutResponseSelection {
+            val labels = ChartLabels(title.trim(), columns.map(String::trim))
+            AlertDialog(
+                onDismissRequest = { open = false },
+                title = { Text("Edit chart labels") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (LocalPrivateChat.current) {
+                            Text("In private chat, labels last only while this chart is open.")
+                        } else {
+                            Text("Changes apply to this chart on this device. Data values stay unchanged.")
+                        }
+                        OutlinedTextField(title, { title = it.take(120) }, label = { Text("Title") })
+                        columns.forEachIndexed { index, column ->
+                            OutlinedTextField(
+                                column,
+                                { value -> columns = columns.toMutableList().also { it[index] = value.take(80) } },
+                                label = { Text("Column ${index + 1}") }
+                            )
+                        }
                     }
-                    OutlinedTextField(title, { title = it.take(120) }, label = { Text("Title") })
-                    columns.forEachIndexed { index, column ->
-                        OutlinedTextField(
-                            column,
-                            { value -> columns = columns.toMutableList().also { it[index] = value.take(80) } },
-                            label = { Text("Column ${index + 1}") }
-                        )
-                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onSave(labels)
+                        open = false
+                    }, enabled = ChartLabelStore.valid(labels, data.columns.size)) { Text("Save") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        onSave(null)
+                        open = false
+                    }) { Text("Reset labels") }
+                    TextButton(onClick = { open = false }) { Text("Cancel") }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onSave(labels)
-                    open = false
-                }, enabled = ChartLabelStore.valid(labels, data.columns.size)) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    onSave(null)
-                    open = false
-                }) { Text("Reset labels") }
-                TextButton(onClick = { open = false }) { Text("Cancel") }
-            }
-        )
+            )
+        }
     }
 }
 
@@ -146,26 +148,28 @@ internal fun AskAboutChartPoint(
         Text(if (second == null) "Ask AI about selection" else "Ask AI about both", Modifier.padding(start = 8.dp))
     }
     if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text("Ask about this data") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(data.title)
-                    Text(context)
-                    OutlinedTextField(question, { question = it.take(1500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Question") })
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDraft("${question.trim()}\n\nChart: ${data.title}\n$context")
-                        open = false
-                    },
-                    enabled = question.isNotBlank()
-                ) { Text("Add to draft") }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } }
-        )
+        WithoutResponseSelection {
+            AlertDialog(
+                onDismissRequest = { open = false },
+                title = { Text("Ask about this data") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(data.title)
+                        Text(context)
+                        OutlinedTextField(question, { question = it.take(1500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Question") })
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onDraft("${question.trim()}\n\nChart: ${data.title}\n$context")
+                            open = false
+                        },
+                        enabled = question.isNotBlank()
+                    ) { Text("Add to draft") }
+                },
+                dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } }
+            )
+        }
     }
 }

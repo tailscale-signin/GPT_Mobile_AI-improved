@@ -39,15 +39,18 @@ internal fun copyBounded(input: InputStream, file: File, limit: Long) {
     }
 }
 
-internal fun stagePhoto(context: Context, photo: MeshInput, output: File) {
+internal fun stagePhoto(context: Context, photo: MeshInput, output: File, engine: MeshEngine? = null) {
+    val router = engine?.takeIf { it.cloud && !it.tripo }
+    val minSide = maxOf(128, router?.minImageSide ?: 128)
+    val maxSide = minOf(1024, router?.maxImageSide ?: 1024)
     val source = photo.uri?.let { ImageDecoder.createSource(context.contentResolver, it) }
         ?: ImageDecoder.createSource(File(photo.path))
     val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         val size = info.size
-        val ratio = minOf(1.0, 1024.0 / maxOf(size.width, size.height))
+        val ratio = minOf(1.0, maxSide.toDouble() / maxOf(size.width, size.height))
         val w = (size.width * ratio).toInt()
         val h = (size.height * ratio).toInt()
-        require(minOf(w, h) >= 128) { "Select an image at least 128 pixels on each side after resizing." }
+        require(minOf(w, h) >= minSide) { "3D · Use a reference at least $minSide pixels on each side after resizing to $maxSide pixels." }
         decoder.setTargetSize(w, h)
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
     }

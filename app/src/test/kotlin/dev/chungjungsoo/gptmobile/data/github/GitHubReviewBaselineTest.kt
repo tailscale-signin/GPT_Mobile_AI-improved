@@ -38,6 +38,33 @@ class GitHubReviewBaselineTest {
         AgentToolDefinition("github_pr", "Read pull requests", json("""{"type":"object","properties":{"action":{"type":"string"},"state":{"type":"string"},"per_page":{"type":"integer"}},"required":["action"],"additionalProperties":false}"""))
     )
 
+    @Test fun anUnmeasuredFindingDoesNotAcceptOrRestartAnAlreadyObservedComparison() {
+        val requirement = "Inspect the exact head and base revisions and changed files"
+        val task = "$review\nBaseline: $base\n$requirement"
+        val id = GitHubRequestCompletion.id(requirement)
+        val compared = receipt(
+            "github_context",
+            json("""{"action":"changes","base_sha":"$base","commit_sha":"$head"}"""),
+            json("""{"base_sha":"$base","head_sha":"$head","files":[{"filename":"A.kt"}],"has_more":false}""")
+        )
+        val records = mapOf("status" to context(), "comparison" to compared)
+        fun evaluate(status: String, kind: String): JsonObject {
+            val claims = listOf(
+                json("""{"kind":"fact","status":"VERIFIED","receipt_id":"comparison"}"""),
+                json("""{"kind":"$kind","status":"$status"}""")
+            )
+            val answer = json("""{"requirement_claims":{"$id":[0,1]}}""")
+            val report = GitHubRequestCompletion.evaluate(task, claims, answer, records)
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            return GitHubAcceptanceWork.outstanding(report).single { it["id"] == JsonPrimitive(id) }
+        }
+        val incomplete = evaluate("NOT_MEASURED", "not_measured")
+        assertEquals(JsonPrimitive("BLOCKED"), incomplete["acceptance_state"])
+        assertEquals(JsonPrimitive("ACCEPTANCE_MAPPING_REQUIRED"), incomplete["acceptance_mismatch"])
+        assertTrue(GitHubAcceptanceWork.reuseLinkedEvidence(incomplete))
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(evaluate("CONTRADICTED", "fact")))
+    }
+
     @Test fun discoveryCanRestoreTheBoundReviewStatusToolWithoutReplayingAnAcquisition() {
         val discovery = AgentToolDefinition(GitHubAuthorizedCatalog.TOOL, "Discover", json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}"""))
         val scoped = tools.first().copy(name = "github_context__selected")

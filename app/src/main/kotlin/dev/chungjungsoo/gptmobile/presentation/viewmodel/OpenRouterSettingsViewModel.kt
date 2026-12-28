@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.network.ApiCredentialRotator
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchAcquisition
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchAutoRunner
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchCheckpoint
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchDraftConflict
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchDraftInfo
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchFollowUp
@@ -38,14 +39,18 @@ import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterKeySnapshot
 import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterTab
 import dev.chungjungsoo.gptmobile.data.openrouter.account.money
 import dev.chungjungsoo.gptmobile.data.openrouter.account.text
+import dev.chungjungsoo.gptmobile.data.openrouter.batchOriginals
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPriceLifetimeMs
 import dev.chungjungsoo.gptmobile.data.openrouter.batchSubmissionFailure
 import dev.chungjungsoo.gptmobile.data.openrouter.dispatchBatchPlan
+import dev.chungjungsoo.gptmobile.data.openrouter.editedBatchSources
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.data.openrouter.forBatch
 import dev.chungjungsoo.gptmobile.data.openrouter.mergeBatchJobs
 import dev.chungjungsoo.gptmobile.data.openrouter.missingBatchVariants
 import dev.chungjungsoo.gptmobile.data.openrouter.reconcileBatchDraft
+import dev.chungjungsoo.gptmobile.data.openrouter.referencesForRows
+import dev.chungjungsoo.gptmobile.data.openrouter.remainingBatchSources
 import dev.chungjungsoo.gptmobile.data.openrouter.submitReviewedBatch
 import dev.chungjungsoo.gptmobile.data.openrouter.supplementalBatchOffers
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterSettingsRepository
@@ -104,7 +109,8 @@ class OpenRouterSettingsViewModel @Inject constructor(
     internal val batchDraft = _batchDraft.asStateFlow()
     private val _batchParts = MutableStateFlow<Map<String, BatchPart>>(emptyMap())
     internal val batchParts = _batchParts.asStateFlow()
-    private var batchSources = emptyMap<String, String>()
+    private val _batchSources = MutableStateFlow(emptyMap<String, String>())
+    internal val batchSources = _batchSources.asStateFlow()
     private var acquisition: BatchAcquisition? = null
     private var preparation: Job? = null
     private val _researchDraft = MutableStateFlow<BatchResearchPlan?>(null)
@@ -666,7 +672,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         val rows = runCatching { plan.prompts() }.getOrNull() ?: return false
         if (!_batchText.compareAndSet(expected, rows)) return false
         clearAcquisition()
-        batchSources = emptyMap()
+        _batchSources.value = emptyMap()
         acquisition = BatchAcquisition(plan.level, plan.saved())
         _researchDraft.value = plan
         _batchDraft.value = _batchDraft.value.copy(name = "Research · " + plan.objective.take(60), level = plan.level)
@@ -682,13 +688,14 @@ class OpenRouterSettingsViewModel @Inject constructor(
         _researchDraft.value = null
         _preparingSources.value = null
         _readyForReview.value = null
+        _state.update { it.copy(batchSearchIssue = null) }
     }
 
     internal fun resetBatchSearch(revision: String) {
         val state = _state.value
-        if (state.revision != revision || !state.unlocked || state.batchLoading || state.batchUnconfirmed) return
+        if (state.revision != revision || !state.unlocked || state.batchLoading || state.batchUnconfirmed || state.batchSearchIssue == null) return
         acquisition = _researchDraft.value?.let { BatchAcquisition(it.level, it.saved()) }
-        _state.update { it.copy(batchNotice = "Ready to search again.", batchError = false) }
+        _state.update { it.copy(batchNotice = "Ready to search again.", batchSearchIssue = null) }
         autoSaveDraft()
     }
 
@@ -708,7 +715,12 @@ class OpenRouterSettingsViewModel @Inject constructor(
         if (_batchText.value != text || preparation?.isActive == true || level !in 0..5) return
         val plan = _researchDraft.value
         if (plan != null && (plan.level != level || plan.prompts() != text)) return
-        val work = acquisition?.takeIf { it.level == level && (it.searchCount > 0 || it.pageAttempts > 0) } ?: BatchAcquisition(level, plan?.saved())
+        val work = try {
+            acquisition?.resumeAt(level) ?: BatchAcquisition(level, plan?.saved())
+        } catch (problem: BatchPreparationIssue) {
+            _state.update { it.copy(batchNotice = null, batchSearchIssue = problem.notice) }
+            return
+        }
         val owner = attempt
         fun live() = owner == attempt &&
             _state.value.revision == revision &&
@@ -718,17 +730,17 @@ class OpenRouterSettingsViewModel @Inject constructor(
             _batchText.value == text
         draftWrite?.cancel()
         _preparingSources.value = "Preparing sources…"
-        _state.update { it.copy(batchLoading = true, batchError = false, batchNotice = null) }
+        _state.update { it.copy(batchLoading = true, batchError = false, batchNotice = null, batchSearchIssue = null) }
         preparation = viewModelScope.launch {
             var notice = "Research stopped. Review your draft to resume."
-            var failed = true
+            var searchIssue = true
             try {
                 val storage = checkNotNull(workspace)
                 acquisition = work
                 storage.save(revision, checkpoint())
                 check(live())
                 val prepared = runner.prepare(text, work, connection.uid) { snapshot, status ->
-                    ensureActive()
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     check(live())
                     _preparingSources.value = status
                     val previous = acquisition
@@ -737,28 +749,38 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 }
                 ensureActive()
                 check(live() && _state.value.batchExecution == before.batchExecution)
-                val updated = checkpoint(prepared.text).copy(sources = batchSources + prepared.sources, acquisition = null)
+                val enriched = prepared.referencesForRows(_batchSources.value)
+                val updated = checkpoint(prepared.text).copy(rowSources = enriched, acquisition = null)
                 storage.save(revision, updated)
                 ensureActive()
                 check(live())
                 acquisition = null
                 _researchDraft.value = null
-                rememberBatchSources(prepared.sources)
+                _batchSources.value = enriched
                 _batchText.value = prepared.text
                 _batchDirty.value = false
                 notice = prepared.summary
-                failed = false
+                searchIssue = false
                 _readyForReview.value = prepared.text
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (problem: BatchPreparationIssue) {
                 notice = problem.notice
+            } catch (conflict: BatchDraftConflict) {
+                searchIssue = false
+                notice = conflict.message.orEmpty()
             } catch (_: Exception) {
                 notice = "Couldn’t prepare sources. Check your AI profile, tool permissions and connection. Nothing was submitted."
             } finally {
                 if (owner == attempt && _state.value.revision == revision) {
                     _preparingSources.value = null
-                    _state.update { it.copy(batchLoading = false, batchError = failed, batchNotice = notice) }
+                    _state.update {
+                        it.copy(
+                            batchLoading = false,
+                            batchSearchIssue = notice.takeIf { searchIssue },
+                            batchNotice = notice.takeUnless { searchIssue }
+                        )
+                    }
                 }
             }
         }
@@ -771,7 +793,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         _batchDirty.value = false
         _batchDraft.value = BatchDraftInfo()
         _batchParts.value = emptyMap()
-        batchSources = emptyMap()
+        _batchSources.value = emptyMap()
         uncertainPlan = false
         draftLoadFailed = false
         _batchText.value = ""
@@ -796,7 +818,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 _researchDraft.value = recovered
                 _batchDraft.value = saved.info
                 _batchText.value = saved.text
-                batchSources = saved.sources
+                _batchSources.value = saved.references()
                 uncertainPlan = saved.planner
                 _state.update {
                     it.copy(
@@ -825,14 +847,8 @@ class OpenRouterSettingsViewModel @Inject constructor(
         autoSaveDraft()
     }
 
-    internal fun rememberBatchSources(values: Map<String, String>) {
-        if (!_state.value.unlocked) return
-        batchSources = (batchSources + values.mapValues { it.value.take(512) }).entries.toList()
-            .takeLast(2000).associate { it.toPair() }
-    }
-
     private fun checkpoint(text: String = _batchText.value, pending: Int = 0, planner: Boolean = false) =
-        BatchCheckpoint(text, _batchDraft.value, batchSources, pending, planner, acquisition)
+        BatchCheckpoint(text, _batchDraft.value, pending = pending, planner = planner, acquisition = acquisition, rowSources = _batchSources.value)
 
     private fun autoSaveDraft() {
         val revision = _state.value.revision ?: return
@@ -855,35 +871,57 @@ class OpenRouterSettingsViewModel @Inject constructor(
         val current = _state.value
         val revision = current.revision ?: return false
         if (draftOwner != revision || !current.unlocked || current.batchLoading) return false
+        if (!_batchDirty.value) return true
         return try {
             val snapshot = checkpoint(pending = current.unconfirmedRequests, planner = uncertainPlan)
             checkNotNull(workspace).save(revision, snapshot)
             val saved = _state.value.revision == revision &&
                 snapshot.text == _batchText.value &&
                 snapshot.info == _batchDraft.value &&
+                snapshot.rowSources == _batchSources.value &&
                 snapshot.pending == _state.value.unconfirmedRequests
             if (saved) _batchDirty.value = false
             saved
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (conflict: BatchDraftConflict) {
+            if (_state.value.revision == revision) _state.update { it.copy(batchNotice = conflict.message, batchSearchIssue = null) }
+            false
         } catch (_: Exception) {
             if (_state.value.revision == revision) _state.update { it.copy(batchNotice = "Couldn’t save the draft. Keep Batch open and try again.") }
             false
         }
     }
 
+    private fun canResumeQueue(state: OpenRouterWorkspaceState): Boolean =
+        state.unlocked &&
+            state.settings.batchingEnabled &&
+            !state.stale &&
+            !state.batchUnconfirmed &&
+            !state.loading &&
+            !state.saving &&
+            !state.validating &&
+            state.snapshot?.expired == false &&
+            !state.hasConnectionDraft(_draftKey.value)
+
     internal fun controlPrivateBatch(ids: Set<String>, resume: Boolean) {
         val state = _state.value
         val revision = state.revision ?: return
         val uid = state.connection?.uid ?: return
         val queue = privateQueue ?: return
-        if (!state.unlocked || state.batchLoading || ids.isEmpty()) return
+        if (!state.unlocked || state.batchLoading || ids.isEmpty() || (resume && !canResumeQueue(state))) return
         val jobs = state.batches.filter { it.privateBatch && !it.finished && it.id in ids }
         viewModelScope.launch {
             try {
                 for (job in jobs) {
                     if (_state.value.revision != revision || !_state.value.unlocked) break
-                    if (resume && job.status == "paused") queue.resumeJob(uid, revision, job.id)
+                    if (resume && job.status == "paused") {
+                        val features = connections.getFeatureSettings()
+                        val live = _state.value
+                        if (live.revision != revision || live.connection?.uid != uid || live.batchLoading || !canResumeQueue(live)) break
+                        if (!features.openRouterBatchProcessing || features.spendBudget.enforced) break
+                        queue.resumeJob(uid, revision, job.id)
+                    }
                     if (!resume && job.status in setOf("waiting", "in_progress")) queue.pause(revision, job.id)
                 }
                 refreshPrivateJobs()
@@ -902,19 +940,31 @@ class OpenRouterSettingsViewModel @Inject constructor(
         return followUp?.remoteDeleted(revision, id)
     }
 
-    internal fun editBatchText(value: String, expected: String = _batchText.value, revision: String? = _state.value.revision): Boolean {
+    internal fun editBatchText(
+        value: String,
+        expected: String = _batchText.value,
+        revision: String? = _state.value.revision,
+        references: Map<String, String>? = null
+    ): Boolean {
         val current = _state.value
         if (current.revision != revision || current.batchLoading || current.batchUnconfirmed) return false
         if (value.length > dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS) return false
         if (!_batchText.compareAndSet(expected, value)) return false
-        if (value != expected) clearAcquisition()
+        val previous = _batchSources.value
+        val sources = references ?: editedBatchSources(expected, value, previous)
+        val rows = batchOriginals(value)
+        val next = sources.filterKeys { it in rows }.mapValues { it.value.take(512) }
+        // Saving an unchanged list must not silently reset an interrupted search or its usage.
+        if (value == expected && next == previous) return true
+        _batchSources.value = next
+        if (value != expected || _researchDraft.value != null) clearAcquisition()
         autoSaveDraft()
         return true
     }
 
     // A retry or a result used as a prompt starts a new submission. Never inherit a price override.
-    internal fun stageBatchResults(text: String, expected: String, revision: String): Boolean {
-        if (!_state.value.unlocked || !editBatchText(text, expected, revision)) return false
+    internal fun stageBatchResults(text: String, expected: String, revision: String, references: Map<String, String> = emptyMap()): Boolean {
+        if (!_state.value.unlocked || !editBatchText(text, expected, revision, references)) return false
         selectBatchExecution(BatchExecution.PRIVATE)
         return true
     }
@@ -922,7 +972,12 @@ class OpenRouterSettingsViewModel @Inject constructor(
     internal fun resolveBatchSubmission(revision: String, alreadySubmitted: Boolean) {
         val current = _state.value
         if (current.revision != revision || current.batchLoading || !current.unlocked || !current.batchUnconfirmed) return
-        if (!uncertainPlan) _batchText.value = reconcileBatchDraft(_batchText.value, current.unconfirmedRequests, alreadySubmitted)
+        if (!uncertainPlan) {
+            val text = _batchText.value
+            val next = reconcileBatchDraft(text, current.unconfirmedRequests, alreadySubmitted)
+            _batchSources.value = remainingBatchSources(text, next, _batchSources.value)
+            _batchText.value = next
+        }
         uncertainPlan = false
         _state.update {
             it.copy(
@@ -960,12 +1015,13 @@ class OpenRouterSettingsViewModel @Inject constructor(
         val credentials = committedCredentials
         val ticket = attempt
         val snapshot = checkpoint()
-        val plan = BatchRunPlan(review, text, if (review.planner) emptyMap() else snapshot.sources)
+        val plan = BatchRunPlan(review, text, rowSources = if (review.planner) emptyMap() else snapshot.rowSources)
         draftWrite?.cancel()
         _state.update { it.copy(batchLoading = true, batchNotice = null, batchError = false) }
         viewModelScope.launch {
             var dispatched = 0
             var localIssue = false
+            var dispatch: BatchWorkspace.Dispatch? = null
             fun current() = _state.value.revision == review.revision && _state.value.connection?.uid == connection.uid
             try {
                 val discounted = review.execution == BatchExecution.DISCOUNTED
@@ -976,6 +1032,12 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     if (current()) _state.update { it.finishBatchSubmission("No room for these results. Delete old discounted jobs or use Private Batch.") }
                     return@launch
                 }
+                val storage = checkNotNull(workspace)
+                check(current() && ticket == attempt && _state.value.unlocked)
+                // Commit edits or a just-resolved pending checkpoint before claiming this generation.
+                if (_batchDirty.value) storage.save(review.revision, snapshot)
+                val owner = storage.beginDispatch(review.revision)
+                dispatch = owner
                 var completed = 0
                 val partLimit = if (discounted) before.settings.batchSize else minOf(before.settings.batchSize, 100)
                 dispatchBatchPlan(review, text, partLimit, send = { part ->
@@ -1003,7 +1065,11 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         features.spendBudget.enforced
                     ) { model, rows ->
                         // An interrupted submission is held for reconciliation before any replay.
-                        workspace?.save(review.revision, snapshot.copy(text = _batchText.value, pending = rows.size, planner = review.planner))
+                        storage.save(
+                            review.revision,
+                            snapshot.copy(text = _batchText.value, pending = rows.size, planner = review.planner, rowSources = _batchSources.value),
+                            owner
+                        )
                         ensureActive()
                         check(current() && ticket == attempt && _state.value.unlocked)
                         when (review.execution) {
@@ -1034,18 +1100,20 @@ class OpenRouterSettingsViewModel @Inject constructor(
                         }
                     }
                     val next = if (review.planner) snapshot.text else remaining
+                    val nextSources = remainingBatchSources(snapshot.text, next, snapshot.rowSources)
                     completed++
                     try {
                         withContext(NonCancellable) {
                             val record = plan.receipt(receipt.id, completed, part)
-                            workspace?.record(review.revision, record)
-                            workspace?.save(review.revision, snapshot.copy(text = next))
+                            storage.record(review.revision, record)
+                            storage.save(review.revision, snapshot.copy(text = next, rowSources = nextSources), owner)
                             if (current()) _batchParts.update { it + (receipt.id to record) }
                         }
                     } catch (_: Exception) {
                         localIssue = true
                     }
                     check(current())
+                    _batchSources.value = nextSources
                     _batchText.value = next
                     _batchDirty.value = localIssue
                     _state.update {
@@ -1066,20 +1134,29 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (conflict: BatchDraftConflict) {
+                if (current()) _state.update { it.finishBatchSubmission(conflict.message.orEmpty()).copy(batchSearchIssue = null) }
             } catch (error: Exception) {
                 if (current()) {
                     val failure = batchSubmissionFailure(error, dispatched)
                     uncertainPlan = review.planner && failure.unconfirmedRequests > 0
                     try {
-                        workspace?.save(review.revision, checkpoint(pending = failure.unconfirmedRequests, planner = uncertainPlan))
+                        dispatch?.let { owner ->
+                            workspace?.save(review.revision, checkpoint(pending = failure.unconfirmedRequests, planner = uncertainPlan), owner)
+                        }
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
+                        // A pending marker may still be on disk. Retry this exact resolution on flush
+                        // or before the next dispatch, without resending the original request.
+                        if (current()) _batchDirty.value = true
                         localIssue = true
                     }
                     if (!current()) return@launch
                     _state.update { it.finishBatchSubmission(failure.notice, failure.unconfirmedRequests, localIssue) }
                 }
+            } finally {
+                dispatch?.let { workspace?.endDispatch(it) }
             }
         }
     }
@@ -1158,13 +1235,19 @@ class OpenRouterSettingsViewModel @Inject constructor(
     fun refreshBatches() {
         val before = _state.value
         val revision = before.revision ?: return
-        if (!before.unlocked || before.batchLoading) return
+        if (!before.unlocked || before.batchLoading || before.stale || before.snapshot?.expired != false) return
         val key = activeKey
         _state.update { it.copy(batchLoading = true) }
         viewModelScope.launch {
             try {
                 val connection = requireNotNull(before.connection)
-                if (before.batchUpdatedAt == null && connections.getFeatureSettings().openRouterBatchProcessing) {
+                val features = connections.getFeatureSettings()
+                val live = _state.value
+                if (live.revision != revision || !live.unlocked || live.stale || live.snapshot?.expired != false || !features.openRouterBatchProcessing) {
+                    _state.update { if (it.revision == revision) it.copy(batchLoading = false) else it }
+                    return@launch
+                }
+                if (before.batchUpdatedAt == null && !features.spendBudget.enforced && canResumeQueue(live)) {
                     privateQueue?.resume(connection.uid, revision)
                     followUp?.resumeDiscounted(connection.uid, revision)
                 }
@@ -1302,7 +1385,9 @@ class OpenRouterSettingsViewModel @Inject constructor(
             }
             val client = OpenRouterBatchClient(activeKey, baseUrl = connection.apiUrl)
             followUp?.savedExport(revision, id)?.let { return it.takeIf { current(_state.value) } }
-            if (!current(_state.value)) return null
+            val features = connections.getFeatureSettings()
+            val live = _state.value
+            if (!current(live) || live.stale || live.snapshot?.expired != false || !features.openRouterBatchProcessing) return null
             val result = try {
                 client.download(job)
             } catch (cancelled: CancellationException) {
@@ -1396,6 +1481,7 @@ data class OpenRouterWorkspaceState(
     val batchExecution: BatchExecution = BatchExecution.PRIVATE,
     val batchLoading: Boolean = false,
     val batchNotice: String? = null,
+    val batchSearchIssue: String? = null,
     val unconfirmedRequests: Int = 0,
     val pendingListings: Map<String, Long> = emptyMap(),
     val batchError: Boolean = false,

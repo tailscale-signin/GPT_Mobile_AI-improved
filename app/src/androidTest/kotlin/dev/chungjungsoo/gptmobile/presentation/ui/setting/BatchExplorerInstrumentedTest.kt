@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -13,10 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -29,6 +32,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -48,12 +53,16 @@ import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchHistory
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchMeta
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRun
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchRunExport
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
+import dev.chungjungsoo.gptmobile.data.openrouter.PrivateBatchStore
+import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterAccess
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeRequests
 import dev.chungjungsoo.gptmobile.data.openrouter.forBatch
+import dev.chungjungsoo.gptmobile.data.security.AndroidSecretVault
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 import dev.chungjungsoo.gptmobile.presentation.common.Route
 import dev.chungjungsoo.gptmobile.presentation.theme.rememberThemeColorScheme
@@ -61,8 +70,12 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.OpponentChatBubble
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.UserChatBubble
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterWorkspaceState
 import java.io.File
+import java.security.KeyStore
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +85,57 @@ import org.junit.Test
 
 class BatchExplorerInstrumentedTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun interruptedPrivateBatchReopensFromAndroidKeystoreWithoutReplayingPaidRows() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val alias = "private-batch-test-" + UUID.randomUUID()
+        fun vault() = AndroidSecretVault(context, alias, alias)
+        val sent = mutableListOf<String>()
+        val send: suspend (String) -> String = { prompt ->
+            sent.add(prompt)
+            if (prompt == "interrupted") throw CancellationException()
+            """{"choices":[{"message":{"content":"answer"}}]}"""
+        }
+        try {
+            val review = BatchModeReview("original", 1L, BatchModeModel("studio/text", "Studio", "4", "8"))
+            val original = PrivateBatchStore(vault())
+            val job = original.create(review, "first\ninterrupted\nlast", "account")
+            val blocked = requireNotNull(original.execute(job.id, beforeDispatch = { false }) { send })
+            assertTrue(blocked.meta().backgroundBlocked)
+            assertTrue(sent.isEmpty())
+            requireNotNull(original.resumeJob(review.revision, job.id))
+            try {
+                original.execute(job.id) { send }
+                error("Expected a durable in-flight marker")
+            } catch (_: CancellationException) {
+                assertTrue(requireNotNull(original.get(job.id)).inFlight)
+            }
+
+            val reopened = PrivateBatchStore(vault())
+            val paused = requireNotNull(reopened.execute(job.id) { error("Wait for Resume") })
+            assertTrue(paused.paused && paused.meta().backgroundBlocked)
+            assertEquals(1, paused.meta().uncertainRequests)
+            requireNotNull(reopened.resumeJob(review.revision, job.id))
+            assertTrue(requireNotNull(reopened.execute(job.id) { send }).done)
+            assertEquals(listOf("first", "interrupted", "last"), sent)
+
+            val rotated = PrivateBatchStore(vault())
+            assertTrue(rotated.previousJobs("other", "replacement").isEmpty())
+            val saved = rotated.previousJobs("account", "replacement").single()
+            assertEquals(job.id, saved.id)
+            val rows = JSONObject(requireNotNull(rotated.export(saved.revision, saved.id))).getJSONArray("results")
+            assertEquals(3, rows.length())
+            assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
+            rotated.forget(saved.revision, saved.id)
+            assertTrue(vault().references().isEmpty())
+        } finally {
+            val isolated = vault()
+            isolated.references().forEach { isolated.delete(it) }
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+            File(context.noBackupFilesDir, alias).delete()
+        }
+    }
 
     @Test
     fun privateAndDiscountedRequestsKeepPrivacyScopedToBatch() {
@@ -132,8 +196,14 @@ class BatchExplorerInstrumentedTest {
                         fixture,
                         mapOf("row-1" to "Completed request", "row-2" to "Possibly billed", "row-3" to "Retry ${level.intValue}"),
                         level.intValue,
-                        retry = { drafts.add(it) },
+                        retry = { error("Retry requires source mapping") },
+                        sources = mapOf("row-1" to "Completed source", "row-2" to "Uncertain source", "row-3" to "Study revision X"),
+                        retryWithSources = { text, refs ->
+                            assertEquals(mapOf("row-1" to "Study revision X"), refs)
+                            drafts.add(text)
+                        },
                         close = {},
+                        runName = "Studio lighting tests for the environment and character assets",
                         chatUnavailable = level.intValue == 0
                     )
                 }
@@ -145,7 +215,7 @@ class BatchExplorerInstrumentedTest {
                 compose.onAllNodes(hasTestTag("batch_retry_failed")).fetchSemanticsNodes().isNotEmpty()
             }
             if (i == 0) {
-                compose.onNodeWithTag("batch_chat_unavailable").assertIsDisplayed()
+                compose.onNodeWithTag("batch_chat_unavailable").performScrollTo().assertIsDisplayed()
             } else {
                 compose.onNodeWithTag("batch_chat_unavailable").assertDoesNotExist()
             }
@@ -162,18 +232,27 @@ class BatchExplorerInstrumentedTest {
         val stage = mutableIntStateOf(0)
         var refreshes = 0
         var reviews = 0
+        var resumed = 0
+        val stale = OpenRouterWorkspaceState(loading = false, access = OpenRouterAccess("fixture"), revision = "fixture", stale = true)
+        assertTrue(stale.unlocked)
         compose.setContent {
             MaterialTheme {
-                BatchReviewAction(
-                    count = 2,
-                    needsRefresh = stage.intValue < 2,
-                    busy = stage.intValue == 1,
-                    canReview = stage.intValue == 3,
-                    refresh = { refreshes++ },
-                    review = { reviews++ }
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BatchReviewAction(
+                        count = 2,
+                        needsRefresh = stage.intValue < 2,
+                        busy = stage.intValue == 1,
+                        canReview = stage.intValue == 3,
+                        refresh = { refreshes++ },
+                        review = { reviews++ }
+                    )
+                    BatchConnectionChip(stale) {}
+                    BatchQueueControl(paused = true, pausing = false, enabled = true, canResume = stage.intValue == 3) { resumed++ }
+                }
             }
         }
+        compose.onNodeWithTag("batch_connection").assertTextContains("Check key")
+        compose.onNodeWithTag("batch_pause_resume").assertIsNotEnabled()
         compose.onNodeWithTag("batch_refresh_prices").performClick()
         compose.runOnIdle {
             assertEquals(1, refreshes)
@@ -185,7 +264,9 @@ class BatchExplorerInstrumentedTest {
         compose.onNodeWithTag("batch_review").assertIsNotEnabled()
         compose.runOnIdle { stage.intValue = 3 }
         compose.onNodeWithTag("batch_review").performClick()
+        compose.onNodeWithTag("batch_pause_resume").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle {
+            assertEquals(1, resumed)
             assertEquals(1, reviews)
             assertEquals(1, refreshes)
         }
@@ -221,6 +302,7 @@ class BatchExplorerInstrumentedTest {
         val level = mutableIntStateOf(2)
         val route = mutableStateOf(BatchExecution.PRIVATE)
         val tab = mutableStateOf(BatchWorkspaceTab.CREATE)
+        val preparing = mutableStateOf(true)
         val text = "Check UV seams\nCheck UV seams"
         var edits = 0
         compose.setContent {
@@ -228,7 +310,7 @@ class BatchExplorerInstrumentedTest {
             val colors = rememberThemeColorScheme(DynamicTheme.OFF, profile.mode == ThemeMode.DARK, profile.palette.primary, profile.palette)
             MaterialTheme(colorScheme = colors) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    BatchWorkspaceTabs(tab.value, 1) { tab.value = it }
+                    BatchWorkspaceTabs(tab.value, 1, enabled = !preparing.value) { tab.value = it }
                     BatchRunHeader(profile.name, "2 prompts · 1 job")
                     BatchExecutionSelector(route.value, true) { route.value = it }
                     BatchAssist(text, level.intValue, { level.intValue = it }, emptyList(), null, { edits++ }, { edits++ }, true)
@@ -236,6 +318,9 @@ class BatchExplorerInstrumentedTest {
                 }
             }
         }
+        compose.onNodeWithTag("batch_create").assertIsNotEnabled()
+        compose.onNodeWithTag("batch_jobs").assertIsNotEnabled()
+        compose.runOnIdle { preparing.value = false }
         themes.forEach { profile ->
             compose.runOnIdle { theme.value = profile }
             compose.onNodeWithText(profile.name).performScrollTo().assertIsDisplayed()
@@ -249,8 +334,11 @@ class BatchExplorerInstrumentedTest {
                 compose.onNodeWithTag("batch_prompt_2").assertTextContains("Duplicate", substring = true)
             }
             compose.onNodeWithTag("batch_jobs").performScrollTo().performClick().assertIsSelected()
-            compose.onNodeWithTag("batch_results").performClick().assertIsSelected()
+            compose.onNodeWithTag("batch_results").assertIsOff().performClick().assertIsOn()
+            compose.onNodeWithTag("batch_jobs").assertIsSelected().performClick()
+            compose.onNodeWithTag("batch_results").assertIsOn().performClick().assertIsOff()
             compose.onNodeWithTag("batch_create").performClick().assertIsSelected()
+            compose.onNodeWithTag("batch_results").assertDoesNotExist()
         }
         compose.runOnIdle { assertEquals(0, edits) }
     }
@@ -310,6 +398,11 @@ class BatchExplorerInstrumentedTest {
                                             },
                                             tools = { error("Completed should open the conversation") }
                                         )
+                                        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                                            Column(Modifier.width(256.dp)) {
+                                                BatchJobActions(run, true, false, {}, {}, {})
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -340,6 +433,11 @@ class BatchExplorerInstrumentedTest {
             themes.forEachIndexed { index, profile ->
                 compose.runOnIdle { theme.value = profile }
                 compose.onNodeWithTag("batch_run_progress").performScrollTo().assertIsDisplayed()
+                if (index == 0) {
+                    compose.onNodeWithTag("batch_details").performScrollTo().assertIsDisplayed().assertTextContains("Details")
+                    compose.onNodeWithTag("batch_tools").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Delete").performScrollTo().assertIsDisplayed()
+                }
                 compose.onNodeWithTag("batch_open_run").performScrollTo().assertTextContains("Completed").performClick()
                 compose.waitUntil(10_000) { compose.onAllNodesWithText(expected.last(), substring = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("batch_explorer").assertDoesNotExist()

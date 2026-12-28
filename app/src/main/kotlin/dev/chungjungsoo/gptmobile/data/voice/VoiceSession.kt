@@ -210,7 +210,7 @@ class VoiceSession(
     private var waiting = false
     private var draftPending = false
     private var draftGeneration = 0L
-    private class PreparingDraft(val generation: Long, val draftGeneration: Long, val text: String) {
+    private class PreparingDraft(val generation: Long, val draftGeneration: Long, val text: String, val fromCapture: Boolean) {
         var completed = false
     }
     private var preparingDraft: PreparingDraft? = null
@@ -463,7 +463,11 @@ class VoiceSession(
         update(state.copy(phase = VoicePhase.REVIEWING, transcript = prompt.take(8000), followUpsReady = false))
         sendDraft(prompt)
     }
-    fun sendDraft(text: String = state.transcript) {
+
+    fun sendDraft(text: String = state.transcript) = prepareAndSendDraft(text, fromCapture = false)
+
+    private fun prepareAndSendDraft(text: String, fromCapture: Boolean) {
+        if (fromCapture && !permission) return
         if (state.phase != VoicePhase.REVIEWING || !accessAllowed() || submittedDraft != null) return
         val prompt = text.trim().take(8000)
         if (prompt.isEmpty()) return
@@ -476,7 +480,7 @@ class VoiceSession(
             submitPreparedDraft(prompt)
             return
         }
-        val pending = PreparingDraft(generation, draftGeneration, prompt)
+        val pending = PreparingDraft(generation, draftGeneration, prompt, fromCapture)
         preparingDraft = pending
         draftPending = true
         update(state.copy(phase = VoicePhase.FINALIZING, transcript = prompt, translationPrompt = translationPrompt(prompt), recognitionTranscript = state.recognitionTranscript?.withText(prompt), recognitionLanguage = languageForSubmittedDraft(prompt), level = 0f, notice = null))
@@ -506,6 +510,7 @@ class VoiceSession(
 
     private fun ownsPreparation(pending: PreparingDraft, submitting: Boolean = false): Boolean =
         preparingDraft === pending &&
+            (!pending.fromCapture || permission) &&
             generation == pending.generation &&
             draftGeneration == pending.draftGeneration &&
             state.transcript == pending.text &&
@@ -794,8 +799,10 @@ class VoiceSession(
             state.phase in setOf(VoicePhase.THINKING, VoicePhase.PREPARING, VoicePhase.SPEAKING) &&
             playbackAllowed()
         if ((!foreground || !readyForNewWork) && retainedPlayback) return
-        // FINALIZING can be language preparation for a typed draft with no microphone.
-        val capturePermissionMissing = !permission && preparingDraft == null && state.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING)
+        // Only automatic speech still depends on the microphone while preparing a draft.
+        val needsMicrophone = preparingDraft?.fromCapture
+            ?: (state.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING))
+        val capturePermissionMissing = !permission && needsMicrophone
         if ((!accessAllowed() || capturePermissionMissing) && state.phase != VoicePhase.CLOSED) {
             pause(
                 if (!foreground) {
@@ -998,7 +1005,7 @@ class VoiceSession(
                     draftPending = true
                     update(state.copy(phase = VoicePhase.REVIEWING, transcript = prompt, translationPrompt = translationPrompt(prompt, ticket), recognitionTranscript = terminalTiming?.withText(prompt), recognitionLanguage = capturedLanguage(prompt), level = 0f))
                     terminalTiming = null
-                    if (!editBeforeSend) sendDraft()
+                    if (!editBeforeSend) prepareAndSendDraft(prompt, fromCapture = true)
                 }
                 override fun error(message: String) {
                     if (valid()) fail(message)

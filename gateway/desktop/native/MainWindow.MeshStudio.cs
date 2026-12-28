@@ -168,6 +168,7 @@ public partial class MainWindow
         page.Children.Add(StudioHeader(true, headline, Ui.Column(badges, hardware, engineDetails, help, Ui.Actions(refresh))));
 
         page.Children.Add(NexusLinkSettings(view));
+        page.Children.Add(RouterMeshPanel(view));
         RenderStudio.Tool[] available = [];
         var groups = Ui.Actions();
         var settings = Ui.Column(Ui.Text("01    /    WORKSPACE", 12, "PrimaryBrush", true),

@@ -186,6 +186,30 @@ class StudioControlsTest {
     }
 
     @Test
+    fun meshEditorPinsOneOfTwoModelsOnTheSameProfile() {
+        val first = MeshEngine("profile", "account", "Cloud", true, listOf("generate"), "1.4")
+        val second = first.copy(modelId = "example/sculpt", modelName = "Sculpt", supportsFaces = false)
+        val catalog = object : StudioCatalog {
+            override suspend fun models(route: StudioRoute): List<StudioModel> = error("Unexpected image discovery")
+
+            override suspend fun engines(route: String): List<MeshEngine> {
+                assertEquals("OPENROUTER", route)
+                return listOf(first, second)
+            }
+        }
+        compose.setContent {
+            MaterialTheme { StudioDefaultsEditor(StudioKind.MESH, StudioDefaults(meshRoute = "OPENROUTER"), false, catalog) {} }
+        }
+        compose.onNodeWithText("Check profiles and models").performScrollTo().performClick()
+        compose.onNodeWithText("Profile and 3D model").performScrollTo().performClick()
+        compose.onNodeWithText("Cloud · Sculpt · example/sculpt").performClick()
+        compose.onNodeWithText("Target faces").assertDoesNotExist()
+        compose.onNodeWithTag("studio.defaults.save").assertIsEnabled().performClick()
+        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).meshModelId == second.modelId }
+        assertEquals(first.uid, StudioPreferences.read(context).meshProfileUid)
+    }
+
+    @Test
     @Config(qualifiers = "w320dp-h568dp-mdpi")
     fun compactMeshEditorValidatesSeedAndPreservesRenderingChoices() {
         compose.setContent {

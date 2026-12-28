@@ -42,12 +42,14 @@ internal fun AnswerRelationshipDiagram(data: AnswerDataset) {
             Button(onClick = { menu = true }) {
                 Text(selected, Modifier.clearAndSetSemantics { contentDescription = "Selected node $selected. Choose another node." }.then(rememberAnswerTextSweep()))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                nodes.forEach { name ->
-                    DropdownMenuItem(text = { Text(name) }, onClick = {
-                        selected = name
-                        menu = false
-                    })
+            WithoutResponseSelection {
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    nodes.forEach { name ->
+                        DropdownMenuItem(text = { Text(name) }, onClick = {
+                            selected = name
+                            menu = false
+                        })
+                    }
                 }
             }
         }

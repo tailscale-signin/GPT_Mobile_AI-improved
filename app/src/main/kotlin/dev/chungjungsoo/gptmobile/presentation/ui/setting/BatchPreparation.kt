@@ -166,6 +166,21 @@ internal fun cleanBatch(text: String, deduplicate: Boolean): String {
     return if (deduplicate) rows.distinct().joinToString("\n") else rows.joinToString("\n") { it.trim() }
 }
 
+/** For the three built-in cleanups, repeated prompts keep their original occurrence order. */
+internal fun cleanedBatchSources(text: String, next: String, sources: Map<String, String>): Map<String, String> {
+    if (sources.isEmpty() || next.isBlank()) return emptyMap()
+    val trim = next == cleanBatch(text, false)
+    val originals = text.lineSequence().withIndex().filter { it.value.isNotBlank() }
+        .groupBy { if (trim) it.value.trim() else it.value }
+    val offsets = mutableMapOf<String, Int>()
+    return next.lineSequence().mapIndexedNotNull { index, prompt ->
+        val offset = offsets[prompt] ?: 0
+        offsets[prompt] = offset + 1
+        val old = originals[prompt]?.getOrNull(offset) ?: return@mapIndexedNotNull null
+        sources["row-${old.index + 1}"]?.let { "row-${index + 1}" to it }
+    }.toMap()
+}
+
 // Use explicit separator lines only in the bulk editor. Adding a single prompt
 // never interprets its content as multiple billable requests.
 internal fun batchPastedRows(text: String): String {
@@ -309,7 +324,16 @@ internal fun reviewBatchAnswers(
     }
 }
 
-internal class BatchDraftReview(input: String, val title: String, val useAsPrompts: Boolean = false, val checkUsage: Boolean = false) {
+internal fun retryBatchReferences(rows: List<BatchOutput>): Map<String, String> =
+    rows.mapIndexedNotNull { index, row -> row.source?.let { "row-${index + 1}" to it } }.toMap()
+
+internal class BatchDraftReview(
+    input: String,
+    val title: String,
+    val useAsPrompts: Boolean = false,
+    val checkUsage: Boolean = false,
+    val rowSources: Map<String, String> = emptyMap()
+) {
     val content = if (useAsPrompts && input.length <= BATCH_MODE_MAX_CHARS) batchPastedRows(input) else input
     val count = content.lineSequence().filter { it.isNotBlank() }.take(MAX_BATCH_DRAFT_ROWS + 1).count()
     val fits = count in 1..MAX_BATCH_DRAFT_ROWS && content.length <= BATCH_MODE_MAX_CHARS

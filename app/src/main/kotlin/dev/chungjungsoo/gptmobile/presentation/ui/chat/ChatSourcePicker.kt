@@ -150,7 +150,7 @@ internal fun SourceLogo(brand: ChatSourceBrand?, engine: Boolean, modifier: Modi
 }
 
 @Composable
-internal fun SourceListDialog(sources: ChatSources, origin: Offset, review: SourceReviewInput? = null, onDismiss: () -> Unit) {
+internal fun SourceListDialog(sources: ChatSources, origin: Offset, review: SourceReviewInput? = null, onDismiss: () -> Unit) = WithoutResponseSelection {
     var showReview by remember { mutableStateOf(false) }
     if (showReview && review != null) {
         SourceEvidenceDialog(review, onBack = { showReview = false }, onDone = onDismiss)

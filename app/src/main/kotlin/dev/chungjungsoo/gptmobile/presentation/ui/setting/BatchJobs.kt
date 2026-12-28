@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,24 +90,31 @@ internal fun BatchJobs(
     state: OpenRouterWorkspaceState,
     vm: OpenRouterSettingsViewModel,
     level: Int,
-    enabled: Boolean,
+    enabled: Boolean?,
     ultraEnabled: Boolean,
-    stage: (String, BatchModeModel?, Int, Boolean) -> Unit,
+    stage: (String, BatchModeModel?, Int, Boolean, Map<String, String>) -> Unit,
     create: () -> Unit,
-    resultsTab: Boolean = false
+    resultsTab: Boolean,
+    hasDraft: Boolean,
+    spendingLimited: Boolean,
+    editConnection: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     val revision = state.revision ?: return
+    // A filter change leaves this list on screen, but invalidates its in-flight destination.
+    val scope = key(revision, resultsTab) { rememberCoroutineScope() }
+    val verified = state.batchConnectionVerified
+    val canSync = enabled == true && verified && !hasDraft && !state.loading && !state.validating && !state.saving
+    val canResume = canSync && state.settings.batchingEnabled && !spendingLimited && !state.batchUnconfirmed
     val haptics = LocalHapticFeedback.current
     val nav = LocalBatchController.current
     val entry = remember(owner, nav) { owner as? NavBackStackEntry ?: nav?.currentBackStackEntry }
     val bridge: BatchBridgeViewModel = hiltViewModel()
-    var chatIssue by remember(revision) { mutableStateOf<String?>(null) }
+    var chatIssue by remember(revision, resultsTab) { mutableStateOf<String?>(null) }
     var resolving by remember(revision, state.unconfirmedRequests) { mutableStateOf(false) }
-    var reading by remember(revision) { mutableStateOf(false) }
-    var unavailable by remember(revision) { mutableStateOf(false) }
-    var partialUnavailable by remember(revision) { mutableStateOf(false) }
+    var reading by remember(revision, resultsTab) { mutableStateOf(false) }
+    var unavailable by remember(revision, resultsTab) { mutableStateOf(false) }
+    var partialUnavailable by remember(revision, resultsTab) { mutableStateOf(false) }
     // Keep a verified export in memory through rotation. Never write provider data to the saved-state bundle.
     var results by retain(revision, resultsTab) { mutableStateOf<BatchResults?>(null) }
     var pending by remember(revision) { mutableStateOf<BatchMeta?>(null) }
@@ -133,7 +141,7 @@ internal fun BatchJobs(
                     val connection = state.connection?.uid
                     fun current(): Boolean {
                         val live = vm.state.value
-                        return live.revision == revision &&
+                        return scope.isActive && live.revision == revision &&
                             live.connection?.uid == connection &&
                             live.unlocked &&
                             jobs.all { job -> job in live.batches && vm.batchParts.value[job.id] == run.parts[job.id] }
@@ -197,15 +205,18 @@ internal fun BatchJobs(
             }
         }
     }
-    LaunchedEffect(owner, revision, enabled) {
-        if (!enabled) return@LaunchedEffect
+    LaunchedEffect(owner, revision, enabled != null, canSync) {
+        if (!canSync) {
+            if (enabled != null && state.unlocked) vm.refreshPrivateJobs()
+            return@LaunchedEffect
+        }
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var idle = 0
             var last = vm.state.value.batches
             while (isActive) {
                 val current = vm.state.value
-                if (current.revision != revision || !current.unlocked || current.stale) break
-                if (!paused && !current.batchLoading && !current.batchUnconfirmed) {
+                if (current.revision != revision) break
+                if (current.batchConnectionVerified && !paused && !current.batchLoading && !current.batchUnconfirmed) {
                     if (last.any { old -> !old.finished && current.batches.any { it.id == old.id && it.finished } }) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
@@ -220,7 +231,7 @@ internal fun BatchJobs(
         }
     }
     LaunchedEffect(owner, revision, enabled, state.batches.any { it.privateBatch && !it.finished }) {
-        if (!enabled || state.batches.none { it.privateBatch && !it.finished }) return@LaunchedEffect
+        if (enabled != true || state.batches.none { it.privateBatch && !it.finished }) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 if (!paused) vm.refreshPrivateJobs()
@@ -229,7 +240,7 @@ internal fun BatchJobs(
         }
     }
     // A regular Back restores Jobs without reopening the last completed run.
-    LaunchedEffect(toolsTarget, runs, state.batchLoading, state.batchUpdatedAt) {
+    LaunchedEffect(toolsTarget, runs, state.batchLoading, state.batchUpdatedAt, reading) {
         if (toolsTarget == null || state.batchLoading || reading) return@LaunchedEffect
         val selected = runs.firstOrNull { it.chatKey(revision) == toolsTarget }
         if (selected == null && state.batchUpdatedAt == null) return@LaunchedEffect
@@ -241,7 +252,26 @@ internal fun BatchJobs(
         }
     }
     if (!resultsTab || results == null) {
+        val accessNotice = when {
+            enabled == null -> "Checking plugin settings…"
+            !enabled -> "Turn on Batch Mode in Plugins & Tools to refresh or resume jobs."
+            hasDraft -> "Save or discard your connection changes to refresh or resume jobs."
+            !verified -> "Validate your OpenRouter key to refresh or resume jobs."
+            !state.settings.batchingEnabled -> "Turn on the background queue to resume paused jobs."
+            spendingLimited -> "Paused jobs can’t resume while app spending limits are on."
+            else -> null
+        }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (accessNotice != null) {
+                item {
+                    BatchPanel {
+                        Text(accessNotice)
+                        if (enabled == true && (hasDraft || !verified || !state.settings.batchingEnabled)) {
+                            TextButton(onClick = editConnection, enabled = !state.batchLoading && !reading) { Text("Connection and routing") }
+                        }
+                    }
+                }
+            }
             state.batchNotice?.let { notice -> item { Text(notice, color = batchAccent()) } }
             chatIssue?.let { issue -> item { Text(issue, color = MaterialTheme.colorScheme.error) } }
             if (state.batchError || unavailable) {
@@ -272,7 +302,7 @@ internal fun BatchJobs(
                         unavailable = false
                         chatIssue = null
                         vm.refreshBatches()
-                    }, enabled = !state.batchLoading && !reading, modifier = Modifier.testTag("batch_refresh")) {
+                    }, enabled = canSync && !state.batchLoading && !reading, modifier = Modifier.testTag("batch_refresh")) {
                         Icon(Icons.Rounded.Refresh, null)
                         Text("Refresh")
                     }
@@ -298,6 +328,7 @@ internal fun BatchJobs(
                     run,
                     !reading && !state.batchLoading,
                     vm,
+                    canResume = canResume,
                     openChat = { explore(run, run.reviewable, chat = true) },
                     open = { explore(run, it) },
                     manage = { pending = it }
@@ -361,22 +392,19 @@ internal fun BatchJobs(
         val model = remember(state.catalog, value) {
             batchRetryModel(batchModeModels(state.catalog, BatchExecution.PRIVATE), value.export.history.modelId ?: value.model)
         }
+        fun retry(text: String, sources: Map<String, String>) {
+            stage(text, model, effort, true, sources)
+            results = null
+        }
         BatchExplorer(
             value.export.json,
             value.export.history.prompts,
             effort,
-            retry = { text ->
-                vm.rememberBatchSources(
-                    value.export.sources.mapNotNull { (id, source) ->
-                        value.export.history.prompts[id]?.let { it to source }
-                    }.toMap()
-                )
-                stage(text, model, effort, true)
-                results = null
-            },
+            retry = { retry(it, emptyMap()) },
+            retryWithSources = ::retry,
             close = { results = null },
             onUseAsPrompts = { text ->
-                stage(text, null, effort, false)
+                stage(text, null, effort, false, emptyMap())
                 results = null
             },
             retryModel = model?.title,
@@ -387,6 +415,49 @@ internal fun BatchJobs(
             embedded = resultsTab,
             chatUnavailable = value.chatUnavailable
         )
+    }
+}
+
+@Composable
+internal fun BatchQueueControl(paused: Boolean, pausing: Boolean, enabled: Boolean, canResume: Boolean, onAction: () -> Unit) {
+    OutlinedButton(
+        onClick = onAction,
+        enabled = enabled && !pausing && (!paused || canResume),
+        modifier = Modifier.fillMaxWidth().testTag("batch_pause_resume")
+    ) {
+        Text(
+            if (pausing) {
+                "Pausing…"
+            } else if (paused) {
+                "Resume unsent prompts"
+            } else {
+                "Pause after current prompt"
+            }
+        )
+    }
+}
+
+@Composable
+internal fun BatchJobActions(run: BatchRun, enabled: Boolean, expanded: Boolean, toggle: () -> Unit, tools: () -> Unit, manage: (BatchMeta) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = toggle, modifier = Modifier.testTag("batch_details")) {
+            Text(
+                if (expanded) {
+                    "Hide details"
+                } else if (run.expectedJobs == 1) {
+                    "Details"
+                } else {
+                    "Details · ${run.jobs.size}/${run.expectedJobs} jobs"
+                }
+            )
+        }
+        if (run.completedForChat) {
+            TextButton(onClick = tools, enabled = enabled, modifier = Modifier.testTag("batch_tools")) { Text("Batch tools") }
+        }
+        val single = run.jobs.singleOrNull()
+        if (single != null && (single.finished || single.canRequestCancellation)) {
+            TextButton(onClick = { manage(single) }, enabled = enabled) { Text(if (single.finished) "Delete" else "Cancel job") }
+        }
     }
 }
 
@@ -573,6 +644,7 @@ private fun BatchRunCard(
     run: BatchRun,
     enabled: Boolean,
     vm: OpenRouterSettingsViewModel,
+    canResume: Boolean,
     openChat: () -> Unit,
     open: (List<BatchMeta>) -> Unit,
     manage: (BatchMeta) -> Unit
@@ -586,42 +658,11 @@ private fun BatchRunCard(
             Text("Background processing stopped. Check any interrupted charges, then resume unsent prompts while the app is open.", color = MaterialTheme.colorScheme.error)
         }
         if (run.first.privateBatch && run.active.isNotEmpty()) {
-            OutlinedButton(
-                onClick = { vm.controlPrivateBatch(run.active.mapTo(mutableSetOf()) { it.id }, paused) },
-                enabled = enabled && !pausing,
-                modifier = Modifier.fillMaxWidth().testTag("batch_pause_resume")
-            ) {
-                Text(
-                    if (pausing) {
-                        "Pausing…"
-                    } else if (paused) {
-                        "Resume unsent prompts"
-                    } else {
-                        "Pause after current prompt"
-                    }
-                )
+            BatchQueueControl(paused, pausing, enabled, canResume) {
+                vm.controlPrivateBatch(run.active.mapTo(mutableSetOf()) { it.id }, paused)
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.weight(1f)) {
-                Text(
-                    if (expanded) {
-                        "Hide details"
-                    } else if (run.expectedJobs == 1) {
-                        "Details"
-                    } else {
-                        "Details · ${run.jobs.size}/${run.expectedJobs} jobs"
-                    }
-                )
-            }
-            if (run.completedForChat) {
-                TextButton(onClick = { open(run.reviewable) }, enabled = enabled, modifier = Modifier.testTag("batch_tools")) { Text("Batch tools") }
-            }
-            val single = run.jobs.singleOrNull()
-            if (single != null && (single.finished || single.canRequestCancellation)) {
-                TextButton(onClick = { manage(single) }, enabled = enabled) { Text(if (single.finished) "Delete" else "Cancel job") }
-            }
-        }
+        BatchJobActions(run, enabled, expanded, { expanded = !expanded }, { open(run.reviewable) }, manage)
         if (expanded) {
             if (run.estimate != null || run.charged != null) {
                 val estimate = run.estimate?.let { "Est. USD $it · " }.orEmpty()
@@ -683,7 +724,7 @@ private fun BatchJobLine(job: BatchMeta, part: BatchPart?, vm: OpenRouterSetting
     job.retryAtMillis?.let { Text("Next attempt after " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) }
     deleted?.let { Text(if (it) "Remote copy unavailable" else "Remote deletion pending", style = MaterialTheme.typography.bodySmall) }
     if (!individual) return
-    Row {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (job.hasResults || job.mayHavePartialResults) {
             TextButton(onClick = open, enabled = enabled) { Text(if (job.hasResults) "Job tools" else "Check partial results") }
         }

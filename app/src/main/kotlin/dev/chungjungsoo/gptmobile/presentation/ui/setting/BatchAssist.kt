@@ -66,7 +66,8 @@ internal fun BatchAssist(
     change: (String) -> Unit,
     choose: (BatchModeModel) -> Unit,
     ultraEnabled: Boolean = LocalUltraEnabled.current,
-    restore: (String, BatchModeModel?, Int) -> Unit = { value, _, _ -> change(value) },
+    restore: (String, BatchModeModel?, Int, Map<String, String>) -> Unit = { value, _, _, _ -> change(value) },
+    rowSources: Map<String, String> = emptyMap(),
     checksFromDraft: BatchChecks? = null,
     expectedOutput: Int = 512,
     plan: ((String) -> Unit)? = null,
@@ -123,10 +124,12 @@ internal fun BatchAssist(
     }
     val apply: (String) -> Unit = { next ->
         val saved = template
-        if (saved == null) {
+        if (open == BatchTool.CHECKS) {
+            restore(next, selected, effort.ordinal, cleanedBatchSources(text, next, rowSources))
+        } else if (saved == null) {
             change(next)
         } else {
-            restore(next, models.singleOrNull { it.id == saved.modelId }, saved.effort.availableWhen(ultraEnabled).ordinal)
+            restore(next, models.singleOrNull { it.id == saved.modelId }, saved.effort.availableWhen(ultraEnabled).ordinal, emptyMap())
         }
         close()
     }
@@ -147,9 +150,9 @@ internal fun BatchAssist(
                     models.singleOrNull { it.id == template?.modelId } ?: selected,
                     apply
                 )
-                BatchTool.LIBRARY -> BatchLibrary(text, effort, selected, models, ultraEnabled) { item, model ->
+                BatchTool.LIBRARY -> BatchLibrary(text, effort, selected, models, ultraEnabled, rowSources) { item, model ->
                     if (item.instruction == null) {
-                        restore(item.text, model, item.effort.availableWhen(ultraEnabled).ordinal)
+                        restore(item.text, model, item.effort.availableWhen(ultraEnabled).ordinal, item.rowSources)
                         close()
                     } else {
                         template = item

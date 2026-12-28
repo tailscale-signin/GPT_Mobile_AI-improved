@@ -95,7 +95,17 @@ internal data class MeshEngine(
     val setup: String = "",
     // Only provider restrictions, never credentials or asset content. Null means an older, unreviewed offer.
     val reviewedRouting: JsonObject? = null,
-    val tripo: Boolean = false
+    val tripo: Boolean = false,
+    // Older OpenRouter journals predate model selection and always referred to Hunyuan 3.6.
+    val modelId: String = if (cloud && !tripo) HY_MODEL else "",
+    val modelName: String = if (modelId == HY_MODEL) "HY 3D 3.6" else modelId,
+    val supportsFaces: Boolean = true,
+    val explicitGlb: Boolean = true,
+    val promptLimit: Int = 1024,
+    val maxImageBytes: Int = 4 * 1024 * 1024,
+    val maxTotalImageBytes: Int = 18 * 1024 * 1024,
+    val minImageSide: Int = 128,
+    val maxImageSide: Int = 5000
 ) {
     fun price(photos: Int) = if (photos > 0) imagePrice else textPrice
 }
@@ -117,7 +127,7 @@ internal fun MeshOptions.validFor(target: MeshEngine, operation: String): Boolea
     val facesAvailable = faces in target.minFaces..target.maxFaces
     val textureAvailable = texture in listOf(512, 1024, 2048)
     if (target.tripo && !target.cloud) return false
-    if (target.cloud) return operation == "generate" && facesAvailable
+    if (target.cloud) return operation == "generate" && (facesAvailable || (!target.tripo && !target.supportsFaces))
     if (operation == "smoke") return true // The Gateway supplies the entire sample request.
     if (target.limit <= 0) return false
     return when (operation) {
@@ -174,7 +184,7 @@ internal fun safeRemote(id: String, cloud: Boolean): String {
     return id
 }
 
-internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean): MeshEngine {
+internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name: String, cloud: Boolean, modelId: String = HY_MODEL): MeshEngine {
     if (!cloud) {
         check(doc["schemaVersion"] == JsonPrimitive(1) && doc["operations"] is JsonArray) {
             "3D · Update the selected Gateway and check its 3D engines again."
@@ -191,21 +201,8 @@ internal fun discoverMesh(doc: JsonObject, uid: String, authority: String, name:
         val setup = doc.arr("models").filterIsInstance<JsonObject>().firstOrNull { it.str("id") != "blender" }?.str("message").orEmpty().take(200)
         return MeshEngine(uid, authority, name, false, ops, minFaces = 100, limit = (doc.str("max_input_bytes").toIntOrNull() ?: INPUT_LIMIT).coerceIn(0, INPUT_LIMIT), setup = setup)
     }
-    val model = doc.arr("data").filterIsInstance<JsonObject>().single { it.str("id") == HY_MODEL }
-    val params = model.obj("supported_parameters")
-    require(JsonPrimitive("glb") in params.obj("output_format").arr("values"))
-    val price = model.obj("pricing")
-    fun usd(key: String) = price.str(key).takeIf { it.matches(Regex("[0-9]{1,6}([.][0-9]{1,8})?")) }.orEmpty()
-    val inputs = model.arr("input_modalities").filterIsInstance<JsonObject>()
-    fun available(input: String) = "input_modalities" !in model || inputs.any { it.str("type") == input }
-    val limits = params.obj("face_count")
-    return MeshEngine(
-        uid, authority, name, true, listOf("generate"),
-        if (available("text")) usd("request") else "",
-        if (available("image")) usd("image_request") else "",
-        "enable_pbr" in params, "images" in params, maxOf(3000, limits.str("min").toInt()),
-        minOf(200000, limits.str("max").toInt())
-    )
+    return discoverRouterMeshes(doc, uid, authority, name).singleOrNull { it.modelId == modelId }
+        ?: error("3D · The reviewed OpenRouter model is unavailable. Refresh and select a model before sending.")
 }
 
 internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonObject(emptyMap())): JsonObject = buildJsonObject {
@@ -214,13 +211,14 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
     require(data.size == refs && options.validFor(target, operation)) { "3D · Review the input and selected engine settings before sending." }
     if (target.cloud) {
         require(operation == "generate" && target.price(refs).isNotBlank())
-        put("model", HY_MODEL)
-        put("output_format", "glb")
-        put("face_count", options.faces)
+        require(validRouterMeshModelId(target.modelId))
+        put("model", target.modelId)
+        if (target.explicitGlb) put("output_format", "glb")
+        if (target.supportsFaces) put("face_count", options.faces)
         if (target.pbr) put("enable_pbr", options.pbr)
         if (routing.isNotEmpty()) put("provider", routing)
         if (refs == 0) {
-            require(title.isNotBlank() && title.length <= 1024)
+            require(title.isNotBlank() && title.length <= target.promptLimit) { "3D · Shorten the prompt for this model." }
             put("prompt", title)
         } else {
             require(refs in 1..(if (target.multi) 4 else 1))
@@ -277,12 +275,17 @@ internal fun MeshRecord.payload(data: List<String>, routing: JsonObject = JsonOb
 internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
     require(remote.isNotBlank() && doc.str("id") == remote)
     if (engine?.cloud == false) require(doc.str("operation") == operation)
-    if (engine?.cloud == true && "model" in doc) require(doc.str("model") == HY_MODEL)
+    if (engine?.cloud == true && "model" in doc) require(doc.str("model") == engine.modelId)
     val state = doc.str("status")
     val pct = doc.str("progress").toIntOrNull()?.coerceIn(0, 100)
     val localMessage = if (engine?.cloud == false) doc.str("message").filterNot { it.isISOControl() }.trim().take(150) else ""
     return when (state) {
-        "completed" -> copy(phase = "downloading", status = "Saving output", percent = 100)
+        "completed" -> copy(
+            phase = "downloading",
+            status = "Saving output",
+            percent = 100,
+            receipt = if (engine?.cloud == true && !engine.tripo) routerReceipt(engine, doc) else receipt
+        )
         "failed", "expired", "cancelled" -> copy(
             phase = "failed",
             status = when (state) {
@@ -311,10 +314,18 @@ internal fun MeshRecord.reconcile(doc: JsonObject): MeshRecord {
 /** A paid POST can already be in flight. Keep the worker alive until it has journalled the task ID. */
 internal fun MeshRecord.stopTracking(): MeshRecord = when {
     !active -> this
-    engine?.tripo == true && phase == "sending" && remote.isEmpty() ->
-        copy(pauseAfterSubmit = true, status = "Stopping tracking after Tripo returns the task ID")
+    engine?.cloud == true && phase == "sending" && remote.isEmpty() -> {
+        val service = if (engine.tripo) "Tripo" else "OpenRouter"
+        copy(pauseAfterSubmit = true, status = "Stopping tracking after $service returns the task ID")
+    }
     remote.isBlank() -> copy(phase = "stopped", status = "Tracking stopped. Remote work may continue.")
     else -> copy(phase = "paused", status = "Tracking stopped. Remote work may continue.")
+}
+
+internal fun MeshRecord.acceptRouterTask(remoteId: String): MeshRecord {
+    check(engine?.cloud == true && !engine.tripo && phase == "sending" && remote.isEmpty())
+    val accepted = copy(phase = "running", remote = safeRemote(remoteId, true), status = "Submitted", pauseAfterSubmit = false)
+    return if (pauseAfterSubmit) accepted.stopTracking() else accepted
 }
 
 /** Only the transport can establish that the body has not been submitted. */
@@ -324,7 +335,7 @@ internal fun MeshRecord.disabledBeforeUpload(): MeshRecord {
     check(phase == "sending" && engine?.tripo == false)
     // Gateway reserves the request UUID before dispatch. It is not an accepted job ID yet.
     check(remote.isEmpty() || (!engine.cloud && remote == id))
-    return copy(phase = "unsent", remote = "", status = "Not sent. Enable 3D Studio and retry.")
+    return copy(phase = "unsent", remote = "", pauseAfterSubmit = false, status = "Not sent. Enable 3D Studio and retry.")
 }
 
 /** A preassigned Gateway UUID is not proof of admission. Only retry polling, never a dispatched POST. */
@@ -363,10 +374,18 @@ internal fun MeshRecord.confirmCurrentOffer(current: MeshEngine) {
     check(operation in current.operations) { "3D · This operation is no longer available. Refresh the engine before sending." }
     check(options.validFor(current, operation)) { "3D · The engine limits changed. Review your settings before sending." }
     if (current.cloud) {
+        check(current.modelId == reviewed.modelId) { "3D · The selected model changed. Review it before sending." }
         check(current.price(refs).isNotEmpty() && reviewed.price(refs).isNotEmpty() && current.price(refs).toBigDecimal().compareTo(reviewed.price(refs).toBigDecimal()) == 0) {
             "3D · The base price changed. Review it before sending a new request."
         }
-        check(current.pbr == reviewed.pbr && (refs < 2 || current.multi) && options.faces in current.minFaces..current.maxFaces) {
+        val compatibleInput = if (refs == 0) {
+            title.length <= current.promptLimit
+        } else {
+            (refs == 1 || (current.multi && reviewed.multi)) &&
+                current.maxImageBytes == reviewed.maxImageBytes && current.maxTotalImageBytes == reviewed.maxTotalImageBytes &&
+                current.minImageSide == reviewed.minImageSide && current.maxImageSide == reviewed.maxImageSide
+        }
+        check(compatibleInput && current.pbr == reviewed.pbr && current.supportsFaces == reviewed.supportsFaces && current.explicitGlb == reviewed.explicitGlb) {
             "3D · The model options changed. Review your settings before sending."
         }
     }

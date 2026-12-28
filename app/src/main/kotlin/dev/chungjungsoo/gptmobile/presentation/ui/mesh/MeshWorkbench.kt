@@ -38,7 +38,8 @@ import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import dev.chungjungsoo.gptmobile.studio.mesh.meshExtensions
 import dev.chungjungsoo.gptmobile.studio.mesh.meshOps
 
-internal fun MeshOptions.outputSummary(operation: String, cloud: Boolean): String {
+internal fun MeshOptions.outputSummary(operation: String, cloud: Boolean, supportsFaces: Boolean = true): String {
+    if (operation == "generate" && !supportsFaces) return "Model sets face count"
     val count = if (faces % 1000 == 0) "${faces / 1000}K" else faces.toString()
     return when (operation) {
         "generate" -> if (cloud) "$count faces" else "$count faces  ·  $texture px"
@@ -127,7 +128,7 @@ internal fun MeshPlan(
             }
         }
         if (onSettings == null || presets.none { it.second.faces == form.options.faces }) {
-            Text(form.options.outputSummary(op, engine?.cloud == true), Modifier.testTag("mesh.plan"), color = colors.primary, style = MaterialTheme.typography.labelLarge)
+            Text(form.options.outputSummary(op, engine?.cloud == true, engine?.supportsFaces != false), Modifier.testTag("mesh.plan"), color = colors.primary, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -140,7 +141,8 @@ internal fun MeshProviderRow(session: MeshSession, onClick: () -> Unit) {
     val label = when {
         session.checking -> "Checking…"
         session.tripoSelected -> "Tripo · H3.5"
-        engine?.cloud == true -> "OpenRouter"
+        engine?.cloud == true -> "OpenRouter · ${engine.modelName}"
+        session.cloudEnabled -> "Choose a 3D model"
         engine != null -> engine.name
         else -> "Choose provider"
     }

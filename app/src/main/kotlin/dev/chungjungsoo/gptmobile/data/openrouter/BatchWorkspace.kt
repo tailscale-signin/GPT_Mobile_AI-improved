@@ -7,6 +7,7 @@ import java.math.BigDecimal
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,8 +33,11 @@ internal data class BatchCheckpoint(
     val sources: Map<String, String> = emptyMap(),
     val pending: Int = 0,
     val planner: Boolean = false,
-    val acquisition: BatchAcquisition? = null
-)
+    val acquisition: BatchAcquisition? = null,
+    val rowSources: Map<String, String> = emptyMap()
+) {
+    fun references(): Map<String, String> = if (rowSources.isNotEmpty()) rowSources else indexedBatchSources(text, sources)
+}
 
 @Serializable
 internal data class BatchPart(
@@ -55,8 +59,9 @@ internal data class BatchPart(
 internal class BatchRunPlan(
     private val review: BatchModeReview,
     text: String,
-    private val sources: Map<String, String>,
-    private val runId: String = UUID.randomUUID().toString()
+    sources: Map<String, String> = emptyMap(),
+    private val runId: String = UUID.randomUUID().toString(),
+    private val rowSources: Map<String, String> = indexedBatchSources(text, sources)
 ) {
     private val originals = batchOriginals(text).entries.toList()
     private val created = System.currentTimeMillis()
@@ -71,7 +76,7 @@ internal class BatchRunPlan(
             val original = originals[offset++]
             check(original.value == prompt)
             mapping[key] = original.key
-            sources[prompt]?.let { provenance[original.key] = it }
+            rowSources[original.key]?.let { provenance[original.key] = it }
             input += 4L + (batchPromptText(prompt).encodeToByteArray().size + 3L) / 4
         }
         val output = review.outputTokens.toLong() * local.size
@@ -86,19 +91,32 @@ internal class BatchRunPlan(
     }
 }
 
+internal class BatchDraftConflict : IllegalStateException(
+    "Another screen changed or is submitting this draft. Copy any edits, then reopen Batch Mode and check Jobs."
+)
+
 /** A manifest is published last. Interruption can leave unused pages but never a mix of two revisions. */
 internal class BatchWorkspace(private val vault: SecretVault) {
     private companion object {
         const val PAGE = 60 * 1024
         const val MAX_PAGES = 64
         val lock = Mutex()
+        val dispatches = mutableMapOf<String, Dispatch>()
     }
+
+    class Dispatch internal constructor(internal val key: String)
+
+    private data class Version(val manifest: String?, val pending: Boolean)
+
+    private val observed = mutableMapOf<String, Version>()
 
     private fun owner(revision: String) = OpenRouterIdentity.digest(revision).take(36)
     private fun ref(revision: String, id: String) = "part-" + owner(revision) + "-" + OpenRouterIdentity.digest(id).take(36)
 
-    private suspend fun read(ref: String): String? {
-        val manifest = vault.read(ref)?.decodeToString()?.split('-') ?: return null
+    private suspend fun manifest(ref: String) = vault.read(ref)?.decodeToString()
+
+    private suspend fun read(ref: String, marker: String): String {
+        val manifest = marker.split('-')
         val pages = manifest.last().toInt()
         require(pages in 1..MAX_PAGES && manifest.first() in listOf("a", "b"))
         val data = ByteArrayOutputStream()
@@ -115,8 +133,13 @@ internal class BatchWorkspace(private val vault: SecretVault) {
         vault.references().filter { it.startsWith("${ref}_") }.forEach { vault.delete(it) }
     }
 
-    private suspend fun write(ref: String, data: String) {
-        val slot = if (vault.read(ref)?.decodeToString()?.startsWith("a-") == true) "b" else "a"
+    private suspend fun publish(ref: String, marker: String, pending: Boolean?) {
+        vault.put(ref, marker.encodeToByteArray())
+        if (pending != null) observed[ref] = Version(marker, pending)
+    }
+
+    private suspend fun write(ref: String, data: String, pending: Boolean? = null) {
+        val slot = if (manifest(ref)?.startsWith("a-") == true) "b" else "a"
         val bytes = data.encodeToByteArray()
         try {
             val pages = (bytes.size + PAGE - 1) / PAGE
@@ -129,7 +152,9 @@ internal class BatchWorkspace(private val vault: SecretVault) {
                     chunk.fill(0)
                 }
             }
-            vault.put(ref, "$slot-$pages".encodeToByteArray())
+            // A slot and page count can repeat after just two edits. Keep the old first/last fields readable.
+            val marker = if (pending == null) "$slot-$pages" else "$slot-${UUID.randomUUID()}-$pages"
+            publish(ref, marker, pending)
             val prefix = "${ref}_${slot}_"
             vault.references().filter { it.startsWith("${ref}_") && (!it.startsWith(prefix) || it.removePrefix(prefix).toInt() >= pages) }
                 .forEach { vault.delete(it) }
@@ -138,22 +163,53 @@ internal class BatchWorkspace(private val vault: SecretVault) {
         }
     }
 
-    suspend fun save(revision: String, checkpoint: BatchCheckpoint) = withContext(Dispatchers.IO) {
+    private suspend fun verify(key: String, dispatch: Dispatch?) {
+        if (dispatches[key] !== dispatch || observed[key]?.manifest != manifest(key)) throw BatchDraftConflict()
+    }
+
+    // Reserve the entire run, including the gaps between receipts. No mutex is held during a network call.
+    suspend fun beginDispatch(revision: String): Dispatch = lock.withLock {
+        val key = "draft-" + owner(revision)
+        withContext(Dispatchers.IO) { verify(key, null) }
+        if (observed[key]?.pending == true) throw BatchDraftConflict()
+        Dispatch(key).also { dispatches[key] = it }
+    }
+
+    suspend fun endDispatch(dispatch: Dispatch) = withContext(NonCancellable) {
         lock.withLock {
+            if (dispatches[dispatch.key] === dispatch) dispatches.remove(dispatch.key)
+        }
+    }
+
+    suspend fun save(revision: String, checkpoint: BatchCheckpoint, dispatch: Dispatch? = null) = lock.withLock {
+        withContext(Dispatchers.IO + NonCancellable) {
             val key = "draft-" + owner(revision)
+            verify(key, dispatch)
             if (checkpoint.text.isBlank() && checkpoint.pending == 0) {
-                delete(key)
+                // Keep only a fresh generation so an older empty editor cannot resurrect a submitted draft.
+                publish(key, "empty-${UUID.randomUUID()}", false)
+                vault.references().filter { it.startsWith("${key}_") }.forEach { vault.delete(it) }
             } else {
-                val rows = batchOriginals(checkpoint.text).values.toSet()
-                val saved = checkpoint.copy(sources = checkpoint.sources.filterKeys { it in rows })
-                write(key, Json.encodeToString(saved))
+                val rows = batchOriginals(checkpoint.text)
+                val saved = checkpoint.copy(
+                    sources = emptyMap(),
+                    rowSources = checkpoint.references().filterKeys { it in rows }.mapValues { it.value.take(512) }
+                )
+                write(key, Json.encodeToString(saved), checkpoint.pending > 0)
             }
         }
     }
 
     suspend fun restore(revision: String): BatchCheckpoint? = withContext(Dispatchers.IO) {
         lock.withLock {
-            read("draft-" + owner(revision))?.let { Json.decodeFromString<BatchCheckpoint>(it) }
+            val key = "draft-" + owner(revision)
+            if (key in dispatches) throw BatchDraftConflict()
+            val marker = manifest(key)
+            val saved = marker?.takeUnless { it.startsWith("empty-") }?.let {
+                Json.decodeFromString<BatchCheckpoint>(read(key, it))
+            }
+            observed[key] = Version(marker, (saved?.pending ?: 0) > 0)
+            saved
         }
     }
 
@@ -169,7 +225,10 @@ internal class BatchWorkspace(private val vault: SecretVault) {
     suspend fun recoverPrivateRows(revision: String, id: String, json: String, history: BatchHistory): Pair<String, BatchHistory> = withContext(Dispatchers.IO) {
         val original = json to history
         try {
-            val saved = lock.withLock { read(ref(revision, id)) } ?: return@withContext original
+            val saved = lock.withLock {
+                val key = ref(revision, id)
+                manifest(key)?.let { read(key, it) }
+            } ?: return@withContext original
             val part = Json.decodeFromString<BatchPart>(saved)
             require(part.privateBatch && part.jobId == id && part.part in 1..part.jobs)
             require(part.rows.isNotEmpty() && part.rows.keys == history.prompts.keys)
@@ -207,7 +266,7 @@ internal class BatchWorkspace(private val vault: SecretVault) {
             val prefix = "part-" + owner(revision) + "-"
             val refs = vault.references().filter { it.startsWith(prefix) && '_' !in it }
             val entries = refs.mapNotNull { key ->
-                val value = read(key) ?: return@mapNotNull null
+                val value = read(key, manifest(key) ?: return@mapNotNull null)
                 Json.decodeFromString<BatchPart>(value).takeIf { ref(revision, it.jobId) == key }
             }.sortedByDescending { it.created }
             // Preserve private run grouping and original row IDs until the user deletes the job.

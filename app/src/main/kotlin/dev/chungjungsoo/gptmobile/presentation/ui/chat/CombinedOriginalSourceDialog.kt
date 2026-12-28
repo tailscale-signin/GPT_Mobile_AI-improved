@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
@@ -166,7 +165,7 @@ private data class OriginalSourcePage(val block: CombinedDocumentBlock? = null, 
 
 // A dialog has its own layout root. Its selectable passages must stay local to this window.
 @Composable
-internal fun CombinedOriginalSourceDialog(passage: String, owners: Set<String>, wording: CombinedWordingPresentation, onDismiss: () -> Unit) = DisableSelection {
+internal fun CombinedOriginalSourceDialog(passage: String, owners: Set<String>, wording: CombinedWordingPresentation, onDismiss: () -> Unit) = WithoutResponseSelection {
     val sources = wording.inspectionSources.filter { it.platformUid in owners }
     var selectedUid by remember(passage, owners, sources) { mutableStateOf(sources.firstOrNull()?.platformUid) }
     val source = sources.firstOrNull { it.platformUid == selectedUid }

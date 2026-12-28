@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -94,7 +93,7 @@ internal fun HighlightExtendHint(state: ResponseHighlights, stroke: HighlightStr
         }
     }
     BackHandler(onBack = ::cancel)
-    DisableSelection {
+    WithoutResponseSelection {
         Popup(popupPositionProvider = ExtendHintPosition) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -137,7 +136,7 @@ internal fun HighlightQuickActions(
             edge = with(density) { 8.dp.roundToPx() }
         )
     }
-    DisableSelection {
+    WithoutResponseSelection {
         Popup(popupPositionProvider = position) {
             HighlightPalette(ranges, expand, extend, state, owner, clearFocus)
         }
@@ -300,7 +299,7 @@ private fun HighlightPalette(
 
 @Composable
 internal fun HighlightIsolationPicker(title: String, colours: List<ResponseMark>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    DisableSelection {
+    WithoutResponseSelection {
         AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(title) },

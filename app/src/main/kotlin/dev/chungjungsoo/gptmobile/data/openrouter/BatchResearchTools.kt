@@ -53,6 +53,7 @@ import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -110,7 +111,10 @@ internal class BatchResearchTools @Inject constructor(
             network
         )
         val reader = ReadUrlTool(documentContext = context)
-        val ledger = ResearchRunLedger(runId, access.plan.limits)
+        // The encrypted draft has a pending marker during transport. When workers settle, checkpoint
+        // the ledger's reserved upper bounds, including byte/time chunks still ahead of live usage.
+        val reserved = AtomicReference<ResearchRunLedger.State?>(previous)
+        val ledger = ResearchRunLedger(runId, access.plan.limits) { reserved.set(it) }
         if (previous != null) ledger.restore(previous)
         val budget = ResearchBudget(1, ledger = ledger)
         val paperBudget = AcademicRunBudget(shared = budget, goalDriven = true)
@@ -146,7 +150,8 @@ internal class BatchResearchTools @Inject constructor(
             ConfiguredPluginTool(reader, access.plugin(ToolPluginId.READ_URL)),
             ConfiguredPluginTool(paper("search_papers"), access.plugin(ToolPluginId.DEEP_RESEARCH)),
             ConfiguredPluginTool(paper("read_paper"), access.plugin(ToolPluginId.DEEP_RESEARCH)),
-            ::current
+            reservedUsage = reserved::get,
+            current = ::current
         )
     }
 }
@@ -261,6 +266,7 @@ internal class BatchNativeSession(
     private val reader: AgentTool,
     private val paperSearch: AgentTool,
     private val paperRead: AgentTool,
+    private val reservedUsage: () -> ResearchRunLedger.State? = { null },
     private val current: suspend () -> Boolean
 ) : BatchResearchSession {
     private val ledger = requireNotNull(budget.ledger)
@@ -425,7 +431,10 @@ internal class BatchNativeSession(
         return url.takeIf { access.siteAllowed(it, rules) && !sensitiveUrl.containsMatchIn(it) }
     }
 
-    override fun usage(): ResearchRunLedger.State = ledger.snapshot()
+    override fun usage(): ResearchRunLedger.State {
+        ledger.tick(System.nanoTime() / 1_000_000)
+        return reservedUsage() ?: ledger.snapshot()
+    }
 
     override fun mayReuse(url: String, papers: Boolean, page: Boolean): Boolean {
         if (closed.get() || safeLink(url) == null) return false

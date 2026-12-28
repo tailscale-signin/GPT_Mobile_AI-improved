@@ -58,7 +58,10 @@ internal enum class StudioKind(val entry: SettingsSearchEntry, val description: 
         IMAGE -> with(settings.image) {
             listOf(route?.title ?: "Auto", quality.name.lowercase().replaceFirstChar { it.titlecase() }, if (custom) "$width×$height" else ratio.ifBlank { "Auto size" }).joinToString(" · ")
         }
-        MESH -> "${meshRouteLabel(settings.meshRoute)} · ${settings.mesh.faces} faces · GLB"
+        MESH -> {
+            val detail = settings.meshModelId ?: "${settings.mesh.faces} faces"
+            "${meshRouteLabel(settings.meshRoute)} · $detail · GLB"
+        }
     }
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import org.junit.After
@@ -425,6 +428,61 @@ class HighlightEditorInstrumentedTest {
         compose.onNodeWithText("Reply behind the dialog").assertIsDisplayed().performTouchInput { longClick() }
         compose.runOnIdle { visible.value = true }
         passage.assertIsDisplayed().performTouchInput { longClick() }
+    }
+
+    @Test fun toolbarHighlightKeepsPopupTextOutOfTheReplyAcrossModeChanges() {
+        val text = "One\ntwo\nthree"
+        lateinit var reply: ResponseHighlights
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost("reply", emptyList(), persistentChatId = null, allowHighlight = true, reserveToolbar = true) {
+                    reply = checkNotNull(LocalResponseHighlights.current)
+                    ResponseDocument("reply") {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text("Heading", Modifier.testTag("reply_heading"))
+                            ResponsePage("body", AnnotatedString(text), MaterialTheme.typography.bodyMedium) { value, ink, report ->
+                                Text(value, ink.testTag("reply_body"), onTextLayout = report)
+                            }
+                            // A non-focusable window stays mounted when switching between reading
+                            // and editing. Its text must never become a second reply editor.
+                            WithoutResponseSelection {
+                                Popup(alignment = Alignment.TopEnd) {
+                                    ResponsePage("menu", AnnotatedString("Menu"), MaterialTheme.typography.bodyMedium) { value, ink, report ->
+                                        Text(value, ink.testTag("popup_label"), onTextLayout = report)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val heading = compose.onNodeWithTag("reply_heading")
+        val start = compose.onNodeWithTag("response_highlight_start")
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        val label = compose.onNodeWithTag("popup_label")
+        label.assertIsDisplayed()
+        heading.performTouchInput { click() }
+        start.assertIsDisplayed().performTouchInput { click() }
+        compose.onAllNodesWithTag("response_highlight_editor").assertCountEquals(1)
+        label.assertIsDisplayed()
+        val first = field.editorLayout().getBoundingBox(1).center
+        field.performTouchInput { click(first) }
+        extendSelection()
+        val last = field.editorLayout().getBoundingBox(text.lastIndex - 1).center
+        field.performTouchInput { click(last) }
+        compose.onNodeWithTag("highlight_quick_64B5F6").assertIsDisplayed().performTouchInput { click() }
+        field.assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(ResponseMark(sharedHighlightPageKey("body", text), 0, text.length, blue, "Blue"), reply.marks.single())
+        }
+        // Sorting the normal text selection while the other window is attached used to crash.
+        heading.performTouchInput { longClick() }
+        label.assertIsDisplayed()
+        start.assertIsDisplayed().performClick()
+        field.assertIsDisplayed()
+        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        label.assertIsDisplayed()
     }
 
     @Test fun multilineExtendAndColourStayIndependentOfDocumentSelection() {

@@ -109,7 +109,7 @@ internal class MeshSession(
         if (value.mesh != preferences.mesh ||
             !generationEnabled ||
             value.meshRoute != preferences.meshRoute ||
-            value.meshProfileUid != preferences.meshProfileUid
+            value.meshChoice != preferences.meshChoice
         ) {
             composerOptions = value.mesh
         }
@@ -134,11 +134,11 @@ internal class MeshSession(
 
     // Library and model tools can interrupt Create inside the dialog. Keep the user's choices
     // separately from any engine, pricing, authorization or ready-to-send request.
-    private class CreationDraft(val form: MeshDraft, val route: MeshReview?, val profiles: Map<MeshReview, String>)
+    private class CreationDraft(val form: MeshDraft, val route: MeshReview?, val profiles: Map<MeshReview, MeshChoice>)
     private var creationDraft: CreationDraft? = null
 
     // Keep a one-job choice through a failed refresh. A PC is never a preference for a paid account.
-    private val draftProfiles = mutableMapOf<MeshReview, String>()
+    private val draftProfiles = mutableMapOf<MeshReview, MeshChoice>()
     var detail by mutableStateOf<String?>(null)
     var linkId by mutableStateOf<String?>(null)
     private var linkRoom: Pair<Int, Long>? = null
@@ -162,7 +162,7 @@ internal class MeshSession(
             val form = draft ?: return null
             if (form.operation !in listOf("generate", "lod", "remesh")) return null
             val faces = form.options.faces
-            if (faces in target.minFaces..target.maxFaces) return null
+            if (!target.supportsFaces || faces in target.minFaces..target.maxFaces) return null
             return "This engine cannot use $faces faces. Select a target between ${target.minFaces} and ${target.maxFaces} or change connection."
         }
 
@@ -440,7 +440,7 @@ internal class MeshSession(
         if (!busy && selected in engines && selected.cloud == cloudEnabled && selected.tripo == tripoSelected) {
             error = null
             engine = selected
-            if (!selected.tripo) draftProfiles[remote ?: MeshReview.GATEWAY] = selected.uid
+            if (!selected.tripo) draftProfiles[remote ?: MeshReview.GATEWAY] = selected.choice
         }
     }
 
@@ -450,8 +450,8 @@ internal class MeshSession(
         val previous = engine?.takeUnless { it.cloud }
         val localOptions = engines.filterNot { it.cloud }
         val route = if (cloud) MeshReview.OPENROUTER else MeshReview.GATEWAY
-        val pinned = preferences.meshProfileUid.takeIf { preferences.meshRoute == route.name }
-        val prior = preferred ?: draftProfiles[route] ?: pinned
+        val pinned = preferences.meshChoice.takeIf { preferences.meshRoute == route.name }
+        val prior = preferred?.takeUnless { cloud }?.let { MeshChoice(it) } ?: draftProfiles[route] ?: pinned
         cloudNotice = null
         engines = emptyList()
         engine = null
@@ -477,16 +477,16 @@ internal class MeshSession(
         currentCoroutineContext().ensureActive()
         engines = found.filter { it.cloud == cloud && !it.tripo }
         if (prior != null) {
-            engine = engines.singleOrNull { it.uid == prior }
-            if (engine == null) error = "Selected 3D profile unavailable. Restore it or select another connection."
+            engine = engines.singleOrNull { it.choice == prior }
+            if (engine == null) error = "Selected 3D profile or model unavailable. Restore it or choose another."
         } else if (cloud && engines.size > 1) {
-            error = "Choose an OpenRouter profile to review the price."
+            error = "Choose an OpenRouter profile and 3D model to review the price."
         } else {
             engine = engines.firstOrNull { draft?.operation in it.operations }
                 ?: engines.firstOrNull { "smoke" in it.operations }
                 ?: engines.firstOrNull()
         }
-        engine?.let { draftProfiles[route] = it.uid }
+        engine?.let { draftProfiles[route] = it.choice }
     }
 
     fun testGateway() = action {

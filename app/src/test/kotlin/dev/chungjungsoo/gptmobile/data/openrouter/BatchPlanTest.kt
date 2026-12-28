@@ -210,32 +210,36 @@ class BatchPlanTest {
         assertEquals(90000L, batchRefreshDelay(2, true))
     }
 
-    @Test
-    fun journalRestoresLargeUnicodeDraftAndKeepsLastCompleteGeneration() = runBlocking {
+    private class DraftVault : SecretVault {
         val files = mutableMapOf<String, ByteArray>()
         var interrupt = false
-        val vault = object : SecretVault {
-            override suspend fun put(secretRef: String, secret: ByteArray) {
-                require(secretRef.matches(Regex("[A-Za-z0-9_-]{1,128}")) && secret.size <= 65536)
-                if (interrupt && secretRef.endsWith("_1")) error("Power loss")
-                files[secretRef] = secret.copyOf()
-            }
-            override suspend fun read(secretRef: String) = files[secretRef]?.copyOf()
-            override suspend fun references() = files.keys.toSet()
-            override suspend fun delete(secretRef: String) {
-                files.remove(secretRef)
-            }
+
+        override suspend fun put(secretRef: String, secret: ByteArray) {
+            require(secretRef.matches(Regex("[A-Za-z0-9_-]{1,128}")) && secret.size <= 65536)
+            if (interrupt && secretRef.endsWith("_1")) error("Power loss")
+            files[secretRef] = secret.copyOf()
         }
+
+        override suspend fun read(secretRef: String) = files[secretRef]?.copyOf()
+        override suspend fun references() = files.keys.toSet()
+        override suspend fun delete(secretRef: String) {
+            files.remove(secretRef)
+        }
+    }
+
+    @Test
+    fun journalRestoresLargeUnicodeDraftAndKeepsLastCompleteGeneration() = runBlocking {
+        val vault = DraftVault()
         val vaultA = BatchWorkspace(vault)
         val long = "材質".repeat(24_000)
-        val saved = BatchCheckpoint(long, BatchDraftInfo("Alley", "studio/demo", 5, 768), pending = 1)
+        val saved = BatchCheckpoint(long, BatchDraftInfo("Alley", "studio/demo", 5, 768), pending = 1, rowSources = mapOf("row-1" to "Study · v2"))
         vaultA.save("account-A", saved)
         assertEquals(null, vaultA.restore("account-B"))
-        interrupt = true
+        vault.interrupt = true
         assertTrue(runCatching { vaultA.save("account-A", saved.copy(text = long + "!")) }.isFailure)
         val reopened = BatchWorkspace(vault)
         assertEquals(saved, reopened.restore("account-A"))
-        interrupt = false
+        vault.interrupt = false
         val plan = BatchRunPlan(review, draft, mapOf("third" to "Study v2 · source 4"))
         val part = plan.receipt("job-1", 1, batchParts(draft, 2).first())
         reopened.record("account-A", part)
@@ -244,7 +248,88 @@ class BatchPlanTest {
         vaultA.forget("account-A", "job-1")
         vaultA.save("account-A", saved.copy(text = "", pending = 0))
         assertEquals(null, reopened.restore("account-A"))
-        assertTrue(files.isEmpty())
+        assertTrue(vault.files.keys.single().startsWith("draft-"))
+        assertTrue(vault.files.values.single().decodeToString().startsWith("empty-"))
+    }
+
+    @Test
+    fun failedRejectionCheckpointCanBeFlushedBeforeTheNextDispatch() = runBlocking<Unit> {
+        val vault = DraftVault()
+        val editor = BatchWorkspace(vault)
+        val draft = BatchCheckpoint("材質".repeat(24_000), BatchDraftInfo(), rowSources = mapOf("row-1" to "Revision B"))
+        editor.save("account", draft)
+        val lease = editor.beginDispatch("account")
+        try {
+            editor.save("account", draft.copy(pending = 1), lease)
+            vault.interrupt = true
+            assertTrue(runCatching { editor.save("account", draft, lease) }.isFailure)
+        } finally {
+            editor.endDispatch(lease)
+        }
+        assertTrue(runCatching { editor.beginDispatch("account") }.exceptionOrNull() is BatchDraftConflict)
+        vault.interrupt = false
+        editor.save("account", draft)
+        val retry = editor.beginDispatch("account")
+        editor.endDispatch(retry)
+        assertEquals(draft, BatchWorkspace(vault).restore("account"))
+    }
+
+    @Test
+    fun onlyOneEditorCanDispatchEvenWhenBothStartAndFinishEmpty() = runBlocking {
+        val vault = DraftVault()
+        val first = BatchWorkspace(vault)
+        val second = BatchWorkspace(vault)
+        val saved = BatchCheckpoint(draft, BatchDraftInfo())
+        assertEquals(null, first.restore("account"))
+        assertEquals(null, second.restore("account"))
+        val owner = first.beginDispatch("account")
+        try {
+            assertTrue(runCatching { second.beginDispatch("account") }.exceptionOrNull() is BatchDraftConflict)
+            assertTrue(runCatching { first.save("account", saved) }.exceptionOrNull() is BatchDraftConflict)
+            first.save("account", saved.copy(pending = 2), owner)
+            assertTrue(runCatching { second.restore("account") }.exceptionOrNull() is BatchDraftConflict)
+            first.save("account", saved.copy(text = "third"), owner)
+            assertTrue(runCatching { second.save("account", saved) }.exceptionOrNull() is BatchDraftConflict)
+            second.save("another", saved)
+            first.save("account", saved.copy(text = "third", pending = 1), owner)
+            first.save("account", saved.copy(text = ""), owner)
+        } finally {
+            first.endDispatch(owner)
+        }
+        assertTrue(runCatching { first.save("account", saved, owner) }.exceptionOrNull() is BatchDraftConflict)
+        assertTrue(runCatching { second.beginDispatch("account") }.exceptionOrNull() is BatchDraftConflict)
+        assertTrue(runCatching { second.save("account", saved) }.exceptionOrNull() is BatchDraftConflict)
+        assertEquals(null, second.restore("account"))
+        second.save("account", saved)
+        assertEquals(saved, first.restore("account"))
+        assertEquals(saved, first.restore("another"))
+    }
+
+    @Test
+    fun recycledPageSlotCannotOverwritePendingWorkOrReopenItForDispatch() = runBlocking {
+        val vault = DraftVault()
+        val first = BatchWorkspace(vault)
+        val second = BatchWorkspace(vault)
+        val saved = BatchCheckpoint(draft, BatchDraftInfo())
+        first.save("account", saved)
+        assertEquals(saved, second.restore("account"))
+        // Recycle the first slot with the same page count, ending on a saved pending job.
+        first.save("account", saved.copy(text = "changed"))
+        val owner = first.beginDispatch("account")
+        try {
+            first.save("account", saved.copy(pending = 2), owner)
+        } finally {
+            first.endDispatch(owner)
+        }
+        assertTrue(runCatching { second.save("account", saved) }.exceptionOrNull() is BatchDraftConflict)
+        assertTrue(runCatching { second.beginDispatch("account") }.exceptionOrNull() is BatchDraftConflict)
+        assertEquals(saved.copy(pending = 2), second.restore("account"))
+        assertTrue(runCatching { second.beginDispatch("account") }.exceptionOrNull() is BatchDraftConflict)
+        second.save("account", saved.copy(text = reconcileBatchDraft(draft, 2, true)))
+        val next = second.beginDispatch("account")
+        second.endDispatch(next)
+        assertTrue(runCatching { first.save("account", saved) }.exceptionOrNull() is BatchDraftConflict)
+        assertEquals("third", first.restore("account")?.text)
     }
 
     @Test
@@ -291,6 +376,39 @@ class BatchPlanTest {
             assertThrows(IllegalArgumentException::class.java) {
                 collector.add("""{"results":[{"custom_id":"row-1","response":"second"}]}""", history(chunks.last()), second, false)
             }
+        }
+    }
+
+    @Test
+    fun distinctReferencesFollowMovesDeletionPartialApprovalAndPreparedEvidence() {
+        val prompt = "Check seams"
+        val text = "$prompt\n\n$prompt"
+        val first = "Review A · v1"
+        val second = "Review B · v2"
+        val refs = mapOf("row-1" to first, "row-3" to second)
+        val moved = editedBatchSources(text, "\n$prompt\n$prompt", refs, 0, 2)
+        assertEquals(mapOf("row-2" to second, "row-3" to first), moved)
+        assertEquals(mapOf("row-2" to second), editedBatchSources(text, "\n$prompt", refs, 0, null))
+        assertEquals(mapOf("row-3" to second), editedBatchSources(text, "Changed\n\n$prompt", refs, 0, 0))
+        assertEquals(mapOf("row-1" to second), remainingBatchSources(text, prompt, refs))
+        assertEquals(emptyMap<String, String>(), remainingBatchSources(text, "Different", refs))
+        assertEquals(emptyMap<String, String>(), indexedBatchSources(text, mapOf(prompt to first)))
+        assertEquals(mapOf("row-1" to first), BatchCheckpoint(prompt, BatchDraftInfo(), mapOf(prompt to first)).references())
+        val enriched = "$prompt | Sources: []"
+        val prepared = PreparedBatch("$enriched\n\n$enriched", mapOf(enriched to "Auto · 0 sources"), "")
+        val updated = prepared.referencesForRows(refs)
+        assertEquals("$first · Auto · 0 sources", updated["row-1"])
+        assertEquals("$second · Auto · 0 sources", updated["row-3"])
+        for (effort in IntelligenceEffort.entries) {
+            val run = BatchRunPlan(review.copy(level = effort.ordinal), prepared.text, rowSources = updated)
+            val a = run.receipt("a", 1, enriched)
+            val b = run.receipt("b", 2, enriched)
+            val history = BatchHistory(mapOf("row-1" to enriched), "studio/demo", effort)
+            val collector = BatchRunCollector()
+            val json = """{"results":[{"custom_id":"row-1","response":"Answer"}]}"""
+            collector.add(json, history, b, false)
+            collector.add(json, history, a, false)
+            assertEquals(updated, collector.finish(false).sources)
         }
     }
 

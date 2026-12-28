@@ -3348,24 +3348,26 @@ internal class GitHubVerifiedSession(
             progressCorrections == 0 &&
             ((report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true) || verificationRead)
         val currentSessionReview = GitHubRequestCompletion.requiresLiveSessionReviewRefresh(task)
+        val repositoryReview = GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview
         if (partial &&
             originalFailure == null &&
             publication.extractionFailure == null &&
             !delegate.handlesToolsInternally &&
-            (GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview)
+            !toolsExplicitlyDisabled &&
+            !GitHubTaskContinuity.offlineEvidence(task) &&
+            (repositoryReview || GitHubExecutionContinuation.selectedSourceGap(report))
         ) {
-            val comparisonRead = GitHubExecutionContinuation.nextComparisonGapRead(
-                report,
-                retained,
-                continuationTools.filter { evidence.trustsTool(it.name) },
-                remainingToolCalls(),
-                evidence.remainingTaskMillis()
-            )
+            val trusted = continuationTools.filter { evidence.trustsTool(it.name) }
+            val comparisonRead = if (repositoryReview) {
+                GitHubExecutionContinuation.nextComparisonGapRead(report, retained, trusted, remainingToolCalls(), evidence.remainingTaskMillis())
+            } else {
+                null
+            }
             val next = comparisonRead ?: evidence.acceptedHeadSha()?.let { currentHead ->
                 GitHubExecutionContinuation.nextFocusedSourceRead(
                     report,
                     retained,
-                    continuationTools.filter { evidence.trustsTool(it.name) },
+                    trusted,
                     currentHead,
                     remainingToolCalls(),
                     evidence.remainingTaskMillis()
@@ -3380,7 +3382,12 @@ internal class GitHubVerifiedSession(
                 reservedVerificationReads = verificationRead
                 readOnlyEvidenceRecovery = true
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                progress(if (comparisonRead != null) "Recovering the exact unread comparison page from retained native evidence" else "Reading the next focused source range from retained native evidence")
+                val message = when {
+                    comparisonRead != null -> "Recovering the exact unread comparison page from retained native evidence"
+                    next.name.githubOperationFamily() == "github_search" -> "Looking for source files at the selected revision"
+                    else -> "Reading the next focused source range from retained native evidence"
+                }
+                progress(message)
                 emit(next)
                 emit(ProviderEvent.Completed)
                 return true

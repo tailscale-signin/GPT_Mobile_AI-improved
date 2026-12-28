@@ -137,26 +137,28 @@ internal fun ChartPaletteMenu(
             Text(if (originalSelected) originalLabel.orEmpty() else selection.label, Modifier.padding(start = 6.dp))
             Icon(Icons.Rounded.KeyboardArrowDown, "Chart colours")
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ChartPalette.entries.forEach { palette ->
-                DropdownMenuItem(
-                    text = { Text(palette.label) },
-                    leadingIcon = { Swatch(palette) },
-                    modifier = Modifier.testTag("chart_palette_" + palette.name.lowercase()),
-                    onClick = {
-                        onPalette(palette)
-                        open = false
-                    }
-                )
-            }
-            if (originalLabel != null) {
-                DropdownMenuItem(
-                    text = { Text(originalLabel) },
-                    onClick = {
-                        onPalette(null)
-                        open = false
-                    }
-                )
+        WithoutResponseSelection {
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                ChartPalette.entries.forEach { palette ->
+                    DropdownMenuItem(
+                        text = { Text(palette.label) },
+                        leadingIcon = { Swatch(palette) },
+                        modifier = Modifier.testTag("chart_palette_" + palette.name.lowercase()),
+                        onClick = {
+                            onPalette(palette)
+                            open = false
+                        }
+                    )
+                }
+                if (originalLabel != null) {
+                    DropdownMenuItem(
+                        text = { Text(originalLabel) },
+                        onClick = {
+                            onPalette(null)
+                            open = false
+                        }
+                    )
+                }
             }
         }
     }
@@ -241,15 +243,17 @@ internal fun ChartOverview(
                 Text(selection.order.label)
                 Icon(Icons.Rounded.KeyboardArrowDown, null)
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                ChartOrder.entries.forEach { order ->
-                    DropdownMenuItem(
-                        text = { Text(order.label) },
-                        onClick = {
-                            onChange(selection.copy(order = order))
-                            open = false
-                        }
-                    )
+            WithoutResponseSelection {
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    ChartOrder.entries.forEach { order ->
+                        DropdownMenuItem(
+                            text = { Text(order.label) },
+                            onClick = {
+                                onChange(selection.copy(order = order))
+                                open = false
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -498,35 +502,37 @@ internal fun HeadToHeadChart(
                 ChartTrack(AnswerDataset.number(data.rows[index][selection.column]), scale, gradients[slot], animate, large = true)
             }
             if (open) {
-                AlertDialog(
-                    onDismissRequest = { open = false },
-                    title = { Text("$label observation") },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                            data.rows.forEachIndexed { id, row ->
-                                val available = id != pair[1 - slot]
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                        .testTag("chart_choice_$id")
-                                        .selectable(index == id, enabled = available, role = Role.RadioButton) {
-                                            onChange(if (slot == 0) selection.select(id) else selection.copy(second = id))
-                                            open = false
-                                        }.padding(vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    val ink = when {
-                                        !available -> colors.onSurface.copy(alpha = .38f)
-                                        index == id -> colors.primary
-                                        else -> colors.onSurface
+                WithoutResponseSelection {
+                    AlertDialog(
+                        onDismissRequest = { open = false },
+                        title = { Text("$label observation") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                                data.rows.forEachIndexed { id, row ->
+                                    val available = id != pair[1 - slot]
+                                    Row(
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                            .testTag("chart_choice_$id")
+                                            .selectable(index == id, enabled = available, role = Role.RadioButton) {
+                                                onChange(if (slot == 0) selection.select(id) else selection.copy(second = id))
+                                                open = false
+                                            }.padding(vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        val ink = when {
+                                            !available -> colors.onSurface.copy(alpha = .38f)
+                                            index == id -> colors.primary
+                                            else -> colors.onSurface
+                                        }
+                                        Text(row.first(), Modifier.weight(1f), color = ink)
+                                        Text(data.chartValue(id, selection.column), Modifier.weight(.75f), color = ink, textAlign = TextAlign.End)
                                     }
-                                    Text(row.first(), Modifier.weight(1f), color = ink)
-                                    Text(data.chartValue(id, selection.column), Modifier.weight(.75f), color = ink, textAlign = TextAlign.End)
                                 }
                             }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } }
-                )
+                        },
+                        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } }
+                    )
+                }
             }
         }
         if (dial) {

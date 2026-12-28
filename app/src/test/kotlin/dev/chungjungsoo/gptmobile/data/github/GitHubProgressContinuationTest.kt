@@ -89,6 +89,10 @@ class GitHubProgressContinuationTest {
         val receipts = book.snapshot().first
         assertNull(GitHubExecutionContinuation.nextIssueSource(work, receipts, tools, head, slots = 1))
         assertNull(GitHubExecutionContinuation.nextIssueSource(work, receipts, tools, "main", slots = 2))
+        val crash = JsonObject(work.groups.single() + ("title" to JsonPrimitive("[Debug] app · JVM_CRASH")))
+        val crashWork = work.copy(cohort = JsonObject(work.cohort + ("groups" to JsonArray(listOf(crash)))))
+        val crashSearch = requireNotNull(GitHubExecutionContinuation.nextIssueSource(crashWork, receipts, tools, head, slots = 2))
+        assertEquals(JsonPrimitive("JVM_CRASH"), crashSearch.arguments["query"])
         val fake = JsonObject(work.groups.single() + ("title" to JsonPrimitive("[Debug] tools · UNRECOGNIZED_CODE · tool_precheck")))
         val unrecognized = work.copy(cohort = JsonObject(work.cohort + ("groups" to JsonArray(listOf(fake)))))
         assertNull(GitHubExecutionContinuation.nextIssueSource(unrecognized, receipts, tools, head, slots = 2))
@@ -139,6 +143,10 @@ class GitHubProgressContinuationTest {
         val read = plannedRead()
         assertEquals("github_read__selected", read.name)
         assertEquals(recipe["arguments"], read.arguments)
+        val searches = book.snapshot().first
+        assertEquals(read.arguments, requireNotNull(GitHubExecutionContinuation.nextIssueSource(work, searches, tools.takeLast(1), head, slots = 1)).arguments)
+        assertNull(GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 1))
+        assertEquals(crashSearch, GitHubExecutionContinuation.nextIssueSource(crashWork, searches, tools, head, slots = 2))
         book.observe(read, AgentToolResult(read.callId, ToolResultContent.Json(page), false, dispatched = true))
         assertNull(GitHubExecutionContinuation.nextIssueSource(work, book.snapshot().first, tools, head, slots = 2))
     }

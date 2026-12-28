@@ -4,6 +4,9 @@
   "qualification": "scoped",
   "baseCommit": "c048f2a492aaba8f3df7d99721273c7143782eac",
   "changes": [
+    "Recover incomplete GitHub reads at the selected commit and keep unfinished findings and multi-step requests tied to their own evidence.",
+    "Protect concurrent Batch drafts and Research budgets, preserve references through edits and retries, and improve accessible job filters and queue controls.",
+    "3D Studio lists compatible OpenRouter models and base prices. Android can remember the selected profile and model. Windows offers a separate paid panel alongside local GPU tools.",
     "Bind the preview test to the Voice setup callback so the Android test suite compiles with the current first-use parameter.",
     "Research plans and reads Web and Papers within one approved budget. It tracks unfinished questions, checks citations and measurements, and can retry writing with saved evidence. Reports distinguish limited coverage and archive failures.",
     "GitHub keeps issue pages available during longer tasks and checks the next unfinished requirement. Research can use an approved fallback when its worker has no valid price. Chat distinguishes API quota refusals from website payment requests.",
@@ -819,7 +822,6 @@
       "GitHubAcceptanceReportDiagnostics.kt",
       "GitHubAcceptanceWork.kt",
       "GitHubAdaptiveReview.kt",
-      "GitHubAnswerPresentation.kt",
       "GitHubApiContract.kt",
       "GitHubCapabilityConformance.kt",
       "GitHubChatPolicy.kt",
@@ -828,7 +830,6 @@
       "GitHubCredentialScope.kt",
       "GitHubDesignChecklist.kt",
       "GitHubEffectiveRecovery.kt",
-      "GitHubEvidencePolicy.kt",
       "GitHubExecutionContinuation.kt",
       "GitHubFailurePresentation.kt",
       "GitHubInspectionPlan.kt",
@@ -844,6 +845,7 @@
       "GitHubReportingProfile.kt",
       "GitHubRepositorySession.kt",
       "GitHubRepresentativeScope.kt",
+      "GitHubRequestCompletion.kt",
       "GitHubReviewComparison.kt",
       "GitHubReviewSourceHints.kt",
       "GitHubReviewSourceQueue.kt",
@@ -855,7 +857,9 @@
       "GitHubVerificationCheckpoint.kt",
       "GitHubVerifiedSession.kt",
       "GitHubWorkspaceClient.kt",
-      "PhoneRepositoryGraph.kt"
+      "PhoneRepositoryGraph.kt",
+      "GitHubAnswerPresentation.kt",
+      "GitHubEvidencePolicy.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace": [
       "NativeMarketplaceCatalog.kt",
@@ -896,6 +900,7 @@
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network": [
       "ModelRequestPreparation.kt",
+      "NetworkClient.kt",
       "OpenAIAPIImpl.kt",
       "ProviderContinuationConnectivity.kt",
       "ProviderLimitDecision.kt",
@@ -992,9 +997,9 @@
       "SettingRepository.kt",
       "SettingRepositoryImpl.kt",
       "ToolConnectionRepository.kt",
-      "ToolEventRecorder.kt",
       "UltraSearchEvidence.kt",
-      "WebTurnBindings.kt"
+      "WebTurnBindings.kt",
+      "ToolEventRecorder.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research": [
       "DirectResearchModelFactory.kt",
@@ -1126,7 +1131,6 @@
       "ChatCompletionTracker.kt",
       "ChatDialogs.kt",
       "ChatExportContent.kt",
-      "ChatExportDialog.kt",
       "ChatMarkdown.kt",
       "ChatPhotoDestination.kt",
       "ChatPhotoOptions.kt",
@@ -1242,7 +1246,8 @@
       "UltraSliderTrack.kt",
       "UniversalChatActivityFeed.kt",
       "VoiceAssistant.kt",
-      "WebSearchComposer.kt"
+      "WebSearchComposer.kt",
+      "ChatExportDialog.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistGreeting.kt",
@@ -1524,6 +1529,7 @@
       "MeshLibrary.kt",
       "MeshManager.kt",
       "MeshProtocol.kt",
+      "MeshRouterModels.kt",
       "OrbitSample.kt",
       "ScoutSample.kt",
       "TripoClient.kt",
@@ -1677,7 +1683,6 @@
       "GitHubAcceptanceCompactionTest.kt",
       "GitHubAcceptanceReportDiagnosticsTest.kt",
       "GitHubAcceptanceWorkTest.kt",
-      "GitHubAnswerPresentationTest.kt",
       "GitHubComparisonRecoveryTest.kt",
       "GitHubCredentialScopeTest.kt",
       "GitHubDesignChecklistTest.kt",
@@ -1704,9 +1709,10 @@
       "GitHubSearchTraversalTest.kt",
       "GitHubSelectedProfileIdentityTest.kt",
       "GitHubSelfTestGraphTest.kt",
-      "GitHubStatusCorrectnessTest.kt",
       "GitHubVerifiedSessionTest.kt",
-      "PhoneRepositoryGraphSessionTest.kt"
+      "PhoneRepositoryGraphSessionTest.kt",
+      "GitHubAnswerPresentationTest.kt",
+      "GitHubStatusCorrectnessTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model": [
       "ChartDeliveryTest.kt",
@@ -1787,8 +1793,8 @@
       "SearchTaskRecoveryTest.kt",
       "SettingRepositoryConfigBackupTest.kt",
       "SettingRepositorySecretMigrationTest.kt",
-      "ToolEventRecorderTest.kt",
-      "WebSearchDeliveryTest.kt"
+      "WebSearchDeliveryTest.kt",
+      "ToolEventRecorderTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research": [
       "CompiledResearchEnvelopeTest.kt",
@@ -1859,7 +1865,6 @@
       "ChatClarificationCardTest.kt",
       "ChatClarificationTest.kt",
       "ChatCompletionSignalTest.kt",
-      "ChatExportDialogPrivacyTest.kt",
       "ChatMarkdownWordingTest.kt",
       "ChatModeReplyPresentationTest.kt",
       "ChatPhotoWorkflowTest.kt",
@@ -1886,11 +1891,9 @@
       "GhostRevealTest.kt",
       "GhostScrollTest.kt",
       "GhostWriterTest.kt",
-      "GitHubAttachmentReminderTest.kt",
       "GitHubCompletionMotionTest.kt",
       "GitHubLineAutoScrollerTest.kt",
       "GitHubLinePacingQueueTest.kt",
-      "GitHubSignInNoticeTest.kt",
       "HighlightEditingTest.kt",
       "InferenceOriginTest.kt",
       "IntelligenceSliderTest.kt",
@@ -1924,7 +1927,10 @@
       "UiDemoCardRenderTest.kt",
       "UiDemoStateTest.kt",
       "UltraPromptTrailTest.kt",
-      "VoiceAssistantTest.kt"
+      "VoiceAssistantTest.kt",
+      "ChatExportDialogPrivacyTest.kt",
+      "GitHubAttachmentReminderTest.kt",
+      "GitHubSignInNoticeTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistHomeTest.kt",
@@ -2039,6 +2045,7 @@
       "GlbTest.kt",
       "MeshProtocolTest.kt",
       "MeshReviewedRoutingTest.kt",
+      "MeshRouterModelsTest.kt",
       "OrbitSampleTest.kt",
       "ScoutSampleTest.kt",
       "TripoClientTest.kt",
@@ -2094,6 +2101,7 @@
       "MainWindow.Pairing.cs",
       "MainWindow.PhoneApprovals.cs",
       "MainWindow.RenderStudio.cs",
+      "MainWindow.RouterMesh.cs",
       "MainWindow.Saved.cs",
       "MainWindow.Setup.cs",
       "MainWindow.Shell.cs",
@@ -2108,6 +2116,7 @@
       "PhoneApprovalSignals.cs",
       "PluginCatalog.cs",
       "RenderStudio.cs",
+      "RouterMesh.cs",
       "UiDemo.cs",
       "UiDemoExport.cs"
     ],
@@ -2115,6 +2124,7 @@
       "Gateway.Native.Contracts.csproj",
       "Program.cs",
       "RenderStudioTests.cs",
+      "RouterMeshTests.cs",
       "demo-fixtures.json"
     ],
     "gateway/tests": [
@@ -2131,10 +2141,7 @@
       "test_gateway_exclusive_vision.py",
       "test_gateway_package_runtime.py",
       "test_gateway_pairing_notifications.py",
-      "test_gateway_photo_search.py",
       "test_gateway_plugins.py",
-      "test_gateway_sparse_checkout.py",
-      "test_gateway_unreal_link.py",
       "test_gateway_v14.py",
       "test_gateway_workspace_profiles.py",
       "test_mesh_blender.py",
@@ -2142,7 +2149,10 @@
       "test_paired_mcp.py",
       "test_paired_plugins.py",
       "test_web_crawl_auto.py",
-      "test_web_intelligence.py"
+      "test_web_intelligence.py",
+      "test_gateway_unreal_link.py",
+      "test_gateway_photo_search.py",
+      "test_gateway_sparse_checkout.py"
     ],
     "gateway/v14": [
       "__init__.py",
@@ -2168,18 +2178,18 @@
       "paired_catalog.py",
       "paired_mcp.py",
       "paired_plugins.py",
-      "photo_search.py",
-      "repository_lifecycle.py",
       "research.py",
       "service.py",
-      "unreal_jobs.py",
-      "unreal_mcp.py",
-      "unreal_routes.py",
       "web_crawl_policy.py",
       "web_discovery.py",
       "web_filters.py",
       "web_intelligence.py",
-      "web_intelligence_routes.py"
+      "web_intelligence_routes.py",
+      "unreal_jobs.py",
+      "unreal_mcp.py",
+      "unreal_routes.py",
+      "photo_search.py",
+      "repository_lifecycle.py"
     ],
     "scripts/tests": [
       "test_github_issue_metrics.py",

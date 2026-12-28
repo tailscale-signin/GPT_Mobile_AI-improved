@@ -43,6 +43,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -97,7 +98,8 @@ internal fun meshCloudRouting(endpoint: String, policy: StudioRouterPolicy): Jso
     }
     if (restrictions.isNotEmpty()) throw MeshCloudBlocked(restrictions)
     // The image policy synthesizes zdr for deny. Keep the provider restriction without the image-only flag.
-    val params = policy.parameters(StudioModel(StudioRoute.OPENROUTER, HY_MODEL, HY_MODEL), StudioQuality.BALANCED, null)
+    // Discovery precedes model selection. Only account rules apply to the entire 3D catalog.
+    val params = policy.parameters(StudioModel(StudioRoute.OPENROUTER, "", ""), StudioQuality.BALANCED, null)
     return JsonObject(params.filterKeys { it in setOf("only", "ignore", "order", "allow_fallbacks", "data_collection") })
 }
 
@@ -114,7 +116,10 @@ internal fun confirmMeshRouting(reviewed: JsonObject, current: JsonObject) {
     if (current != reviewed) throw MeshCloudBlocked(setOf(MeshCloudRestriction.CHANGED))
 }
 
-internal suspend fun <T> meshCandidates(profiles: List<T>, probe: suspend (T) -> MeshEngine): List<MeshEngine> {
+internal suspend fun <T> meshCandidates(profiles: List<T>, probe: suspend (T) -> MeshEngine): List<MeshEngine> =
+    meshOffers(profiles) { listOf(probe(it)) }
+
+internal suspend fun <T> meshOffers(profiles: List<T>, probe: suspend (T) -> List<MeshEngine>): List<MeshEngine> {
     val found = mutableListOf<MeshEngine>()
     val blocked = mutableSetOf<MeshCloudRestriction>()
     var failure: Exception? = null
@@ -233,15 +238,36 @@ internal suspend fun MeshRecord.checkMeshAccess(
     return source
 }
 
+/** Validate staged PNGs again after a worker restart, before allocating any upload buffers. */
+internal fun MeshEngine.checkReferences(files: List<File>) {
+    if (!cloud || tripo || files.isEmpty()) return
+    check(files.sumOf { it.length() } <= maxTotalImageBytes.toLong()) {
+        "3D · These views exceed the model’s combined image limit. Use fewer or smaller images."
+    }
+    val sides = minImageSide..maxImageSide
+    for (file in files) {
+        check(file.length() in 24L..maxImageBytes.toLong()) { "3D · A reference is missing or too large for this model." }
+        DataInputStream(file.inputStream().buffered()).use { input ->
+            check(input.readLong() == 0x89504E470D0A1A0AuL.toLong() && input.readInt() == 13 && input.readInt() == 0x49484452) {
+                "3D · Invalid reference. Choose the image again."
+            }
+            check(input.readInt() in sides && input.readInt() in sides) {
+                "3D · The selected model requires each image side to be between $minImageSide and $maxImageSide pixels."
+            }
+        }
+    }
+}
+
 /** Called for a new submission only. Discovery and POST must share the same authorized transport. */
 internal suspend fun MeshRecord.uploadBody(dir: File, policy: JsonObject, models: suspend (String) -> JsonObject): JsonObject {
     check(phase == "queued" && remote.isEmpty())
     val reviewed = requireNotNull(engine)
     val capabilities = meshModels(reviewed.cloud, models)
-    val current = discoverMesh(capabilities, reviewed.uid, reviewed.authority, reviewed.name, reviewed.cloud)
+    val current = discoverMesh(capabilities, reviewed.uid, reviewed.authority, reviewed.name, reviewed.cloud, reviewed.modelId)
     confirmCurrentOffer(current)
     val inputs = List(refs) { File(dir, "ref-$it") }
-    val limit = if (current.cloud) 4 * 1024 * 1024 else minOf(reviewed.limit, current.limit, INPUT_LIMIT)
+    current.checkReferences(inputs)
+    val limit = if (current.cloud) current.maxImageBytes else minOf(reviewed.limit, current.limit, INPUT_LIMIT)
     check(inputs.all { it.length() in 1L..limit.toLong() }) { "3D · Input file missing or too large. Select a smaller input." }
     return payload(inputs.map { Base64.getEncoder().encodeToString(it.readBytes()) }, policy)
 }
@@ -391,11 +417,16 @@ class MeshManager @Inject constructor(
 
     internal suspend fun discover(cloud: Boolean): List<MeshEngine> = withContext(Dispatchers.IO) {
         requireEnabled()
-        val found = meshCandidates(profiles(cloud)) { profile ->
+        val found = meshOffers(profiles(cloud)) { profile ->
             val reviewedRouting = if (cloud) routing(profile) else null
             val client = providers.transport(profile, route(cloud))
             val doc = meshModels(cloud) { client.json(it) }
-            discoverMesh(doc, profile.uid, client.authority, profile.name.take(64), cloud).copy(reviewedRouting = reviewedRouting)
+            val name = profile.name.take(64)
+            if (cloud) {
+                discoverRouterMeshes(doc, profile.uid, client.authority, name).map { it.copy(reviewedRouting = reviewedRouting) }
+            } else {
+                listOf(discoverMesh(doc, profile.uid, client.authority, name, false))
+            }
         }
         if (found.isEmpty()) {
             error(if (cloud) "3D · Enable an OpenRouter Global profile first." else "3D · Connect an owner Gateway profile first.")
@@ -496,13 +527,14 @@ class MeshManager @Inject constructor(
             inputs.forEachIndexed { index, input ->
                 val file = File(dir, "ref-$index")
                 if (row.operation == "generate") {
-                    stagePhoto(context, input, file)
+                    stagePhoto(context, input, file, engine)
                 } else {
                     val source = library.artifact(requireNotNull(parent))
                     require(source.length() <= engine.limit) { "3D · Model exceeds the Gateway upload limit." }
                     source.inputStream().use { copyBounded(it, file, engine.limit.toLong()) }
                 }
             }
+            engine.checkReferences(List(row.refs) { File(dir, "ref-$it") })
             if (engine.tripo) {
                 checkTripoAccess(staged)
             } else if (reviewed != null && inputs.isNotEmpty()) {
@@ -652,7 +684,12 @@ class MeshManager @Inject constructor(
             }
             val remote = safeRemote(response.str("id"), engine.cloud)
             check(engine.cloud || remote == id)
-            row = active(id) { it.copy(phase = "running", remote = remote, status = "Submitted") }
+            row = if (engine.cloud) {
+                withContext(NonCancellable) { library.change(id) { it.acceptRouterTask(remote) } }
+            } else {
+                active(id) { it.copy(phase = "running", remote = remote, status = "Submitted") }
+            }
+            if (!row.active) return true
         }
         library.purgeInputs(row)
         if (row.remote.isBlank()) {
@@ -677,8 +714,7 @@ class MeshManager @Inject constructor(
                         }
                         authorize(row, provider)
                         StudioDownloads.mesh(signed) { streamMeshArtifact(it.bodyAsChannel(), tmp, null) }
-                        val cost = doc.obj("usage").str("cost").toDoubleOrNull()
-                        "OpenRouter · HY 3D 3.6" + (cost?.let { " · USD $it" } ?: "")
+                        row.receipt
                     } else {
                         val artifact = doc.arr("artifacts").filterIsInstance<JsonObject>().first { a -> a.str("name").endsWith(".$ext", true) }
                         val name = artifact.str("name")

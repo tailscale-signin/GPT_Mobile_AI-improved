@@ -25,6 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.ConnectionPool
+import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
 
 @Singleton
 class NetworkClient @Inject constructor(
@@ -87,6 +90,7 @@ class NetworkClient @Inject constructor(
                     addInterceptor(ReadinessHttpTrace.stripHeader)
                     addInterceptor(PrivateGatewayMetadata.stripHeader)
                     addInterceptor(ConversationPrivacyHttp.bridge)
+                    addInterceptor { chain -> chain.proceed(chain.request().protectMeshSubmission()) }
                     addNetworkInterceptor { chain ->
                         val request = chain.request()
                         val privacy = ConversationPrivacyHttp.policy(request)
@@ -227,6 +231,20 @@ class NetworkClient @Inject constructor(
             "content-type"
         )
     }
+}
+
+/** A 503 with Retry-After 0 must not replay a chargeable 3D creation, even on a healthy connection. */
+internal fun Request.protectMeshSubmission(): Request {
+    if (method != "POST" || url.host != "openrouter.ai" || !url.isHttps || url.port != 443 || url.encodedPath != "/api/alpha/3d") return this
+    val original = body ?: return this
+    if (original.isOneShot()) return this
+    val once = object : RequestBody() {
+        override fun isOneShot() = true
+        override fun contentType() = original.contentType()
+        override fun contentLength() = original.contentLength()
+        override fun writeTo(sink: BufferedSink) = original.writeTo(sink)
+    }
+    return newBuilder().method(method, once).build()
 }
 
 internal suspend fun NetworkClient.inferenceClient(): HttpClient =

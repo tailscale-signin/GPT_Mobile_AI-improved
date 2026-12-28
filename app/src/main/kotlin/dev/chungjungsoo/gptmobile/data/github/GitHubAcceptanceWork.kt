@@ -198,8 +198,27 @@ internal object GitHubAcceptanceWork {
     /** Only a missing mapping can justify reuse; rejected evidence needs a different observation. */
     fun reuseLinkedEvidence(row: JsonObject): Boolean =
         !invalidated(row) &&
+            !deferred(row) &&
+            !proofDeferred(row) &&
             ((row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 &&
-            row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED")
+            (row.text("acceptance_mismatch") in setOf("NO_MATCHING_CLAIMS", "ACCEPTANCE_MAPPING_REQUIRED") || missingOperationLink(row))
+
+    private fun missingOperationLink(row: JsonObject): Boolean {
+        if (row.text("acceptance_mismatch") != "SUBORDINATE_PROOF_REQUIRED" ||
+            row.text("blocker_code") !in setOf("", "MATCHING_EVIDENCE_MISSING") ||
+            row.text("state").ifBlank { row.text("acceptance_state") } != "NOT_TESTED" ||
+            row["excluded_receipt_count"] != JsonPrimitive(0)
+        ) {
+            return false
+        }
+        val proof = nextProof(row) ?: return false
+        return proof.text("phase") == "ACCEPTED_CONDITIONS" &&
+            proof.text("evidence_producer") == "REQUEST_SPECIFIC" &&
+            proof.text("acceptance_state") == "NOT_TESTED" &&
+            proof["conditional"] == JsonPrimitive(false) &&
+            proof["execution_authority"] == JsonPrimitive(false) &&
+            GitHubOperationAcceptance.supports(proof.text("text"))
+    }
 
     fun rejectedLinkedEvidence(row: JsonObject): Boolean =
         invalidated(row) || row.text("acceptance_mismatch") in setOf("UNSUPPORTED_CLAIMS", "LINKED_RECEIPT_INELIGIBLE")
@@ -307,11 +326,14 @@ internal object GitHubAcceptanceWork {
         nextProof(row)?.let { proof ->
             if (gated(proof)) return Step("Wait for the recorded subordinate decision or permission.")
             if ((proof["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()) return Step("Verify the listed subordinate proof prerequisites under the original criterion.")
+            if (missingOperationLink(row)) {
+                return Step("Check retained operation and verification receipts against this exact clause. Link only the matching action and fresh final state. Keep missing proof open and do not repeat a write.")
+            }
             if (proof.text("phase") == "CONDITIONAL_RESOLUTION" ||
                 proof.text("phase") == "ACCEPTED_CONDITIONS" &&
                 proof.text("evidence_producer") == "REQUEST_SPECIFIC"
             ) {
-                return Step("Verify the complete original condition and requested resolution from retained observations. Keep any required decision or permission pending until it is established.", listOf("github_read", "github_issue", "github_ci"))
+                return Step("Verify the complete original condition and requested resolution from retained observations. Keep any required decision or permission pending until it is established.", listOf("github_read", "github_issue", "github_ci", "github_pr", "github_context"))
             }
             val projected = buildJsonObject {
                 put("criterion_contract", buildJsonObject { put("evidence_producer", proof.text("evidence_producer")) })
@@ -370,6 +392,15 @@ internal object GitHubAcceptanceWork {
                 nextProof(row)?.let { proof ->
                     put("proof_obligation_id", proof.text("id").take(64))
                     put("proof_phase", proof.text("phase").take(64))
+                    // Only quote an intact part of the accepted task. A retained receipt
+                    // cannot introduce new instructions or grant permission to act.
+                    val clause = proof.text("text")
+                    if (clause.isNotBlank() && clause.length <= 320 && clause in criterion && criterion in acceptedRequest &&
+                        proof["parent_criterion_id"] == row["id"] && proof["execution_authority"] == JsonPrimitive(false)
+                    ) {
+                        put("proof_clause", clause)
+                        put("execution_authority", false)
+                    }
                 }
                 val deps = (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().take(3)
                 if (deps.isNotEmpty()) put("depends_on", JsonArray(deps.map { JsonPrimitive(it.content.take(64)) }))

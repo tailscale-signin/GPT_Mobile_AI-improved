@@ -53,7 +53,8 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import java.util.Locale
 
-internal fun languageName(tag: String, region: Boolean = false, displayLocale: Locale = Locale.getDefault()): String {
+@Composable
+internal fun languageName(tag: String, region: Boolean = false, displayLocale: Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT): String {
     val locale = Locale.forLanguageTag(tag)
     val name = locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
     return if (region) "$name · ${locale.getDisplayCountry(displayLocale)}" else name

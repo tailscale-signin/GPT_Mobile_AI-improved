@@ -54,7 +54,7 @@ internal object FreePhotoSources {
             FreePhotoSource.GOOGLE -> "https://www.google.com/search?q=$q&tbm=isch&asearch=isch&async=_fmt:json,p:1,ijn:0&hl=en&safe=active&tbs=itp:photo"
             FreePhotoSource.BING -> "https://www.bing.com/images/async?q=$q&mmasync=1&first=1&count=24&adlt=strict"
             FreePhotoSource.DUCKDUCKGO -> "https://duckduckgo.com/?q=$q&iar=images&t=h_&kp=1"
-            FreePhotoSource.GOOGLE_CSE -> "https://www.google.com/cse/cse.js?cx=$CSE"
+            FreePhotoSource.GOOGLE_CSE -> "https://cse.google.com/cse.js?cx=$CSE"
             FreePhotoSource.QWANT -> "https://api.qwant.com/v3/search/images?t=images&q=$q&count=24&locale=en_US&offset=0&tgp=1&device=desktop&safesearch=2"
         }
         return PhotoRequest(url, source, query)
@@ -140,7 +140,15 @@ internal object FreePhotoSources {
         val results = when (source) {
             FreePhotoSource.BING -> Jsoup.parse(text).select("a.iusc[m]").take(36).mapNotNull { link ->
                 val row = json(link.attr("m")) ?: return@mapNotNull null
-                hit(source, row.str("t").ifBlank { link.selectFirst("img")?.attr("alt").orEmpty() }, row.str("purl"), row.str("turl"), row.str("murl"))
+                // Some cards defer the preview to a second metadata object or a lazy image.
+                // Keep the publisher and thumbnail on the same card. Never fetch the original.
+                val image = link.selectFirst("img.mimg") ?: link.selectFirst("img")
+                val preview = https(row.str("turl"), bing)
+                    ?: link.attr("mad").takeIf { it.length in 2..16_384 }?.let { https(json(it)?.str("turl").orEmpty(), bing) }
+                    ?: https(image?.attr("data-src").orEmpty(), bing)
+                    ?: https(image?.attr("src").orEmpty(), bing)
+                    ?: return@mapNotNull null
+                hit(source, row.str("t").ifBlank { image?.attr("alt").orEmpty() }, row.str("purl"), preview, row.str("murl"))
             }
             FreePhotoSource.BRAVE -> brave(json(text) ?: return emptyList())
             FreePhotoSource.GOOGLE, FreePhotoSource.GOOGLE_CSE -> {

@@ -15,14 +15,24 @@ internal fun batchPriceLifetimeMs(observedAt: Long?, now: Long = System.currentT
     return (900_001L - (now - observedAt)).coerceAtLeast(0L)
 }
 
+enum class BatchExecution(val title: String) {
+    PRIVATE("Private Batch"),
+    DISCOUNTED("Discounted Batch")
+}
+
+private val standardVariant = Regex("~?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?::free)?")
 private val batchVariant = Regex("~?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:batch")
 
 /** Keep the exact variant for price display and selection. Only submission uses the base slug. */
 internal data class BatchModeModel(val id: String, val title: String, val inputPrice: String, val outputPrice: String)
 
-internal fun batchModeModels(catalog: List<OpenRouterModelItem>): List<BatchModeModel> =
+internal fun batchModeModels(
+    catalog: List<OpenRouterModelItem>,
+    execution: BatchExecution = BatchExecution.DISCOUNTED
+): List<BatchModeModel> =
     catalog.mapNotNull { model ->
-        if (!batchVariant.matches(model.id)) return@mapNotNull null
+        val pattern = if (execution == BatchExecution.PRIVATE) standardVariant else batchVariant
+        if (!pattern.matches(model.id)) return@mapNotNull null
         val architecture = model.architecture ?: return@mapNotNull null
         fun allowsText(key: String) = (architecture[key] as? JsonArray)?.contains(JsonPrimitive("text")) == true
         if (!allowsText("input_modalities") || !allowsText("output_modalities")) return@mapNotNull null
@@ -70,4 +80,29 @@ internal fun batchModeBlock(settings: OpenRouterSettings): BatchModeBlock? {
     }
     return OpenRouterPolicy.batchRestriction(settings.routing ?: OpenRouterProviderRouting(), settings.noRemoteResponseStorage)
         ?.let { BatchModeBlock(it, reviewRouting = true) }
+}
+
+/** A per-submission copy. Never save it as connection defaults or use it for other chat modes. */
+internal fun OpenRouterSettings.forBatch(execution: BatchExecution): OpenRouterSettings {
+    val policy = routing ?: OpenRouterProviderRouting()
+    OpenRouterPolicy.validate(policy)
+    val privateJob = execution == BatchExecution.PRIVATE
+    return copy(
+        noRemoteResponseStorage = privateJob,
+        responseCachingEnabled = false,
+        routing = if (privateJob) policy.copy(zdr = true, dataCollection = "deny") else policy.copy(zdr = null, dataCollection = null)
+    )
+}
+
+internal fun executionBlock(settings: OpenRouterSettings, execution: BatchExecution): BatchModeBlock? {
+    val effective = try {
+        settings.forBatch(execution)
+    } catch (_: IllegalArgumentException) {
+        return BatchModeBlock("Check your OpenRouter routing settings for conflicts.", true)
+    }
+    if (execution == BatchExecution.DISCOUNTED || !effective.batchingEnabled) return batchModeBlock(effective)
+    if (effective.baseUrl.trim().trimEnd('/') !in dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterIdentity.endpoints) {
+        return BatchModeBlock("Choose a verified OpenRouter endpoint.", false)
+    }
+    return null
 }

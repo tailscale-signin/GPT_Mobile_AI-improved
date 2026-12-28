@@ -99,6 +99,30 @@ class OpenRouterWorkspaceRaceTest {
         }
     }
 
+    @Test fun discountedChoiceIsSeparateFromTheConnectionAndResetsOnReplacement() = runBlocking {
+        fixture { client ->
+            val vm = client.vm
+            vm.selectBatchExecution(BatchExecution.DISCOUNTED)
+            assertEquals(BatchExecution.PRIVATE, vm.state.value.batchExecution)
+            vm.editKey("active")
+            vm.validate()
+            await { vm.state.value.unlocked }
+            val saved = vm.state.value.settings
+            assertTrue(vm.editBatchText("one\ntwo"))
+            vm.selectBatchExecution(BatchExecution.DISCOUNTED)
+            assertEquals(BatchExecution.DISCOUNTED, vm.state.value.batchExecution)
+            assertEquals("one\ntwo", vm.batchText.value)
+            assertEquals(saved, vm.state.value.settings)
+            assertEquals(saved, vm.state.value.draft)
+            assertFalse(vm.state.value.dirty)
+            vm.editKey("replacement")
+            vm.validate()
+            await { client.credential == "replacement" && !vm.state.value.validating }
+            assertEquals(BatchExecution.PRIVATE, vm.state.value.batchExecution)
+            assertTrue(vm.batchText.value.isEmpty())
+        }
+    }
+
     @Test fun accountRefreshDoesNotCommitOrDiscardAReplacementDraft() = runBlocking {
         fixture { client ->
             client.vm.editKey("active")

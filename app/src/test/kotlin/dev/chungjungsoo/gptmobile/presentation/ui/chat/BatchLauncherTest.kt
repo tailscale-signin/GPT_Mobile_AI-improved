@@ -5,17 +5,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.presentation.common.BatchPrivacyControl
 import dev.chungjungsoo.gptmobile.presentation.ui.home.NewChatTypeScreen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,6 +34,39 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w360dp-h768dp-xhdpi")
 class BatchLauncherTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun batchShowsDisabledPrivacyAndReturnsToAnIndependentChatSwitch() {
+        val batchOpen = mutableStateOf(false)
+        val privateChat = mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                if (batchOpen.value) {
+                    BatchPrivacyControl()
+                } else {
+                    NewChatTypeScreen(
+                        privacySelected = privateChat.value,
+                        onPrivacyChanged = { privateChat.value = it },
+                        features = AppFeatureSettings(openRouterBatchProcessing = true),
+                        onBack = {},
+                        onOpenBatch = { batchOpen.value = true },
+                        onChoose = { error("Batch must not create a conversation") }
+                    )
+                }
+            }
+        }
+        val chatSwitch = compose.onNodeWithTag("new_chat_privacy")
+        val batchSwitch = compose.onNodeWithTag("batch_privacy_mode")
+        chatSwitch.assertIsEnabled().assertIsOff()
+        compose.onNodeWithTag("new_chat_type_screen").performScrollToNode(hasTestTag("new_chat_type_BATCH"))
+        compose.onNodeWithTag("new_chat_type_BATCH").performClick()
+        chatSwitch.assertDoesNotExist()
+        batchSwitch.assertIsDisplayed().assertIsOff().assertIsNotEnabled().performTouchInput { click() }
+        batchSwitch.assertIsOff()
+        compose.onNodeWithTag("batch_privacy_mode_options").assertDoesNotExist()
+        compose.runOnIdle { batchOpen.value = false }
+        batchSwitch.assertDoesNotExist()
+        chatSwitch.assertIsEnabled().assertIsOff().performClick().assertIsOn()
+    }
 
     @Test fun startupOpensBatchSeparatelyAndKeepsChatSelection() {
         val allowed = mutableStateOf(false)

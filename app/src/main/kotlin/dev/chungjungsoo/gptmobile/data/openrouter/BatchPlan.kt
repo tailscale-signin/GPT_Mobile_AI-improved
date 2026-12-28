@@ -70,7 +70,8 @@ internal fun decodeBatchHistory(payload: String, versioned: Boolean): BatchHisto
 
 internal fun batchRetryModel(models: List<BatchModeModel>, id: String?): BatchModeModel? {
     if (id.isNullOrBlank()) return null
-    val variant = id.removeSuffix(":batch") + ":batch"
+    val base = id.removeSuffix(":batch")
+    val variant = if (models.any { it.id == base }) base else base + ":batch"
     return models.singleOrNull { it.id == variant }
 }
 
@@ -90,3 +91,7 @@ internal fun pendingBatchListings(accepted: Map<String, Long>, listed: List<Batc
     val seen = listed.mapTo(hashSetOf()) { it.id }
     return accepted.filter { (id, at) -> id !in seen && now - at in 0..300_000L }
 }
+
+/** Local jobs take precedence over remote IDs. Never mistake a private job for a remote delete target. */
+internal fun mergeBatchJobs(local: List<BatchMeta>, remote: List<BatchMeta>): List<BatchMeta> =
+    (local + remote).distinctBy { it.id }.sortedByDescending { it.createdAt }

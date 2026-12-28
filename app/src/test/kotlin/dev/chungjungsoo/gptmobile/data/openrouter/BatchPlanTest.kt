@@ -27,7 +27,7 @@ class BatchPlanTest {
             architecture = Json.parseToJsonElement("""{"input_modalities":["text"],"output_modalities":["text"]}""").jsonObject
         )
     )
-    private val review = BatchModeReview("owner", 7, batchModeModels(catalog).single(), jobs = 2)
+    private val review = BatchModeReview("owner", 7, batchModeModels(catalog).single(), jobs = 2, execution = BatchExecution.DISCOUNTED)
     private val settings = OpenRouterSettings("", batchSize = 2, revision = 7)
     private val draft = " alpha \n\nbeta\nthird"
 

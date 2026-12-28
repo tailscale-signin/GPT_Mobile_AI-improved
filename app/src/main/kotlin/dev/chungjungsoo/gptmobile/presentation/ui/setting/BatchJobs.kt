@@ -90,7 +90,7 @@ internal fun BatchJobs(
     var pending by remember(revision) { mutableStateOf<BatchMeta?>(null) }
     val paused by rememberUpdatedState(reading || results != null || pending != null)
     val active = state.batches.firstOrNull { !it.finished }
-    val failures = state.batches.firstOrNull { it.status == "completed" && it.failedRequests > 0 }
+    val failures = state.batches.firstOrNull { it.hasResults && it.failedRequests > 0 }
     val explore: (BatchMeta) -> Unit = { job ->
         if (!reading) {
             reading = true
@@ -124,9 +124,20 @@ internal fun BatchJobs(
                     }
                     idle = if (last == current.batches) idle + 1 else 0
                     last = current.batches
-                    if (current.batchUpdatedAt == null || current.pendingListings.isNotEmpty() || last.any { !it.finished } || current.batchError) vm.refreshBatches()
+                    if (current.batchUpdatedAt == null || current.pendingListings.isNotEmpty() || last.any { !it.privateBatch && !it.finished } || current.batchError) {
+                        vm.refreshBatches()
+                    }
                 }
                 delay(batchRefreshDelay(idle, current.batchError))
+            }
+        }
+    }
+    LaunchedEffect(owner, revision, enabled, state.batches.any { it.privateBatch && !it.finished }) {
+        if (!enabled || state.batches.none { it.privateBatch && !it.finished }) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                if (!paused) vm.refreshPrivateJobs()
+                delay(2_000)
             }
         }
     }
@@ -160,7 +171,7 @@ internal fun BatchJobs(
                     Text("Refresh")
                 }
             }
-            Text("OpenRouter account · Up to 100 jobs" + (state.batchUpdatedAt?.let { " · " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) } ?: ""), style = MaterialTheme.typography.bodySmall)
+            Text("This device and OpenRouter" + (state.batchUpdatedAt?.let { " · " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)) } ?: ""), style = MaterialTheme.typography.bodySmall)
             if (reading) Text("Verifying results…")
             if (state.batches.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
                 Text("No jobs yet", Modifier.padding(top = 16.dp))
@@ -190,11 +201,12 @@ internal fun BatchJobs(
                     Column(Modifier.weight(1f)) {
                         Text(job.model ?: job.id, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (job.model != null) Text(job.id, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (job.privateBatch) "Private Batch · This device" else "OpenRouter Batch", style = MaterialTheme.typography.labelMedium, color = batchAccent())
                         Text("${job.status.replace('_', ' ')} · ${job.completedRequests} complete · ${job.failedRequests} failed", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row {
-                    if (job.status == "completed") TextButton(onClick = { explore(job) }, enabled = !reading && !state.batchLoading) { Text("View results") }
+                    if (job.hasResults) TextButton(onClick = { explore(job) }, enabled = !reading && !state.batchLoading) { Text("View results") }
                     if (job.finished || job.status == "in_progress") {
                         TextButton(onClick = { pending = job }, enabled = !reading && !state.batchLoading) { Text(if (job.finished) "Delete" else "Cancel job") }
                     }
@@ -207,7 +219,15 @@ internal fun BatchJobs(
         FadingAlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("$verb this job?") },
-            text = { Text(if (job.finished) "This removes the job, its remote results and local retry history." else "Completed work may still be billed. Remaining prompts will be cancelled.") },
+            text = {
+                Text(
+                    when {
+                        !job.finished -> "Completed work may still be billed. Remaining prompts will be cancelled."
+                        job.privateBatch -> "This removes the encrypted results and retry history from this device."
+                        else -> "This removes the job, any remaining remote results and local retry history."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     vm.cancelBatch(job.id, job.finished)
@@ -240,7 +260,7 @@ internal fun BatchJobs(
     }
     results?.let { value ->
         val effort = (value.history.effort ?: batchEffort(level)).availableWhen(ultraEnabled).ordinal
-        val model = remember(state.catalog, value) { batchRetryModel(batchModeModels(state.catalog), value.history.modelId ?: value.model) }
+        val model = remember(state.catalog, value, state.batchExecution) { batchRetryModel(batchModeModels(state.catalog, state.batchExecution), value.history.modelId ?: value.model) }
         BatchExplorer(
             value.json,
             value.history.prompts,

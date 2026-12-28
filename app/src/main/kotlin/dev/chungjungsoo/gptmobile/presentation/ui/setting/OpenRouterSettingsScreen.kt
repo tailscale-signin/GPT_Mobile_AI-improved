@@ -877,7 +877,7 @@ private fun OpenRouterBatchWorkspace(state: OpenRouterWorkspaceState, vm: OpenRo
             if (batch.model != null) Text(batch.id, style = MaterialTheme.typography.bodySmall)
             Text(batch.status + " · ${batch.completedRequests}/${batch.totalRequests} · ${batch.failedRequests} " + stringResource(R.string.orw_failures))
             if (batch.totalRequests > 0) LinearProgressIndicator(progress = { ((batch.completedRequests + batch.failedRequests).toFloat() / batch.totalRequests).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            if (batch.status == "completed") {
+            if (batch.hasResults) {
                 TextButton(onClick = {
                     exportId = batch.id
                     launcher.launch("openrouter-batch-results.json")

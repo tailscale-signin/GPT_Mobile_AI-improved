@@ -17,6 +17,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -27,6 +28,7 @@ import dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore
 import dev.chungjungsoo.gptmobile.data.readiness.StartupRecoveryGate
 import dev.chungjungsoo.gptmobile.data.repository.OpenRouterSettingsRepository
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import dev.chungjungsoo.gptmobile.data.security.AndroidSecretVault
 import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -43,13 +45,31 @@ private const val CHANNEL = "batch_completion"
 
 private fun identity(revision: String, id: String) = OpenRouterIdentity.digest("$revision|$id")
 
-/** Only local retry material. The account revision binds it to the validated key and endpoint. */
+/** The account revision binds retry material and downloaded results to the validated key and endpoint. */
 @Singleton
 class BatchFollowUp @Inject constructor(
     @ApplicationContext private val context: Context,
     private val vault: SecretVault
 ) {
     private val lock = Mutex()
+    internal val archive by lazy {
+        DiscountedBatchArchive(AndroidSecretVault(context, "nexus-discount-batch-v1", "discount-batch"))
+    }
+
+    internal suspend fun canTrackDiscounted(revision: String, jobs: Int) = archive.hasSpace(revision, jobs)
+    internal suspend fun archived(revision: String) = archive.archived(revision)
+    internal suspend fun savedExport(revision: String, id: String) = archive.savedExport(revision, id)
+    internal suspend fun remoteDeleted(revision: String, id: String) = archive.remoteDeleted(revision, id)
+
+    /** A cleanup failure must never make a good download inaccessible or cause resubmission. */
+    internal suspend fun archiveDiscounted(revision: String, result: BatchStatusResponse, client: OpenRouterBatchClient): Boolean = try {
+        archive.finish(revision, result.meta.id, { result }, client::delete)
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 
     private suspend fun retained(): Set<String> {
         val records = vault.references().filter { it.startsWith(PREFIX) }.groupBy { it.substringBeforeLast('_') }
@@ -60,8 +80,20 @@ class BatchFollowUp @Inject constructor(
         return keep
     }
 
-    internal suspend fun record(uid: String, revision: String, id: String, text: String, alerts: Boolean, review: BatchModeReview? = null) = withContext(Dispatchers.IO) {
+    internal suspend fun record(
+        uid: String,
+        revision: String,
+        id: String,
+        text: String,
+        alerts: Boolean,
+        review: BatchModeReview? = null,
+        discounted: Boolean = false
+    ) = withContext(Dispatchers.IO) {
         val token = identity(revision, id)
+        if (discounted) {
+            require(review != null && review.execution == BatchExecution.DISCOUNTED && review.revision == revision)
+            archive.track(revision, id, review.model.id, batchOriginals(text).keys, alerts)
+        }
         try {
             lock.withLock {
                 val bytes = if (review == null) text.encodeToByteArray() else encodeBatchHistory(text, review)
@@ -83,16 +115,26 @@ class BatchFollowUp @Inject constructor(
                 }
             }
         } finally {
-            if (alerts) {
-                val request = OneTimeWorkRequestBuilder<BatchCompletionWorker>()
-                    .setInputData(workDataOf("connection" to uid, "job" to id, "identity" to token))
-                    .setInitialDelay(1, TimeUnit.MINUTES)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
-                    .build()
-                WorkManager.getInstance(context).enqueueUniqueWork("batch_$token", ExistingWorkPolicy.KEEP, request)
+            if (discounted || alerts && review?.execution != BatchExecution.PRIVATE) {
+                schedule(uid, id, token, discounted, alerts)
             }
         }
+    }
+
+    internal suspend fun resumeDiscounted(uid: String, revision: String) = withContext(Dispatchers.IO) {
+        for ((id, alerts) in archive.pending(revision)) {
+            schedule(uid, id, identity(revision, id), discounted = true, alerts = alerts)
+        }
+    }
+
+    private suspend fun schedule(uid: String, id: String, token: String, discounted: Boolean, alerts: Boolean) {
+        val request = OneTimeWorkRequestBuilder<BatchCompletionWorker>()
+            .setInputData(workDataOf("connection" to uid, "job" to id, "identity" to token, "discounted" to discounted, "alerts" to alerts))
+            .setInitialDelay(1, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 1, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("batch_$token", ExistingWorkPolicy.KEEP, request).await()
     }
 
     internal suspend fun originals(revision: String, id: String): Map<String, String> = history(revision, id).prompts
@@ -116,6 +158,7 @@ class BatchFollowUp @Inject constructor(
     internal suspend fun forget(revision: String, id: String) = withContext(Dispatchers.IO) {
         val token = identity(revision, id)
         WorkManager.getInstance(context).cancelUniqueWork("batch_$token")
+        archive.forget(revision, id)
         lock.withLock {
             vault.references().filter { it.startsWith(PREFIX) && it.contains("_${token}_") }.forEach { vault.delete(it) }
         }
@@ -128,42 +171,49 @@ class BatchCompletionWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val settings: SettingRepository,
     private val accounts: OpenRouterSettingsRepository,
-    private val privacy: PrivacyModeStore
+    private val privacy: PrivacyModeStore,
+    private val followUp: BatchFollowUp
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         StartupRecoveryGate.await()
         val uid = inputData.getString("connection") ?: return Result.failure()
         val id = inputData.getString("job") ?: return Result.failure()
         val token = inputData.getString("identity") ?: return Result.failure()
-        fun later() = if (runAttemptCount < 60) Result.retry() else Result.failure()
-        suspend fun enabled(): Boolean {
-            val features = settings.getFeatureSettings()
-            return features.openRouterBatchProcessing &&
-                features.responseNotifications &&
-                !privacy.snapshot().enabled &&
-                (Build.VERSION.SDK_INT < 33 || applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-        }
+        val discounted = inputData.getBoolean("discounted", false)
+        val alerts = inputData.getBoolean("alerts", true)
+
+        // Linear backoff spans longer than the 96h window of the slowest native provider.
+        fun later() = if (runAttemptCount < 120) Result.retry() else Result.failure()
+
+        // Cleanup only transfers a previously submitted batch. Never use a chat's privacy preference
+        // to resubmit prompts, alter connection defaults, or prevent removal of a remote copy.
+        suspend fun enabled() = settings.getFeatureSettings().openRouterBatchProcessing &&
+            !PrivacyModeStore.active() &&
+            (discounted || !privacy.snapshot().enabled)
+        suspend fun shouldNotify() = alerts && settings.getFeatureSettings().responseNotifications && !privacy.snapshot().enabled
         return try {
-            if (!enabled()) return Result.success()
+            if (!enabled()) return if (discounted) later() else Result.success()
+            if (!discounted && !shouldNotify()) return Result.success()
             val account = accounts.loadSettings(uid)
             val key = ApiCredentialRotator.parseKeys(account.apiKey).firstOrNull() ?: return Result.success()
-            if (identity(OpenRouterIdentity.revision(uid, account.baseUrl, key), id) != token) return Result.success()
-            val client = OpenRouterBatchClient(key, baseUrl = account.baseUrl)
-            val status = client.list(MAX_BATCH_JOBS).firstOrNull { it.id == id } ?: client.status(id).meta
-            if (status.id != id || !status.finished) return later()
-            if (!enabled() || accounts.loadSettings(uid).apiKey != account.apiKey) return Result.success()
-            val manager = applicationContext.getSystemService(NotificationManager::class.java) ?: return Result.failure()
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Batch jobs", NotificationManager.IMPORTANCE_DEFAULT))
-            val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-                .setContentTitle(if (status.status == "completed" && status.failedRequests == 0) "Batch complete" else "Batch needs attention")
-                .setContentText("Open Batch Mode to review your jobs.")
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setAutoCancel(true)
-            applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)?.let { intent ->
-                notification.setContentIntent(PendingIntent.getActivity(applicationContext, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+            val revision = OpenRouterIdentity.revision(uid, account.baseUrl, key)
+            if (identity(revision, id) != token) return Result.success()
+            suspend fun stillEnabled(): Boolean {
+                if (!enabled()) return false
+                val current = accounts.loadSettings(uid)
+                return current.apiKey == account.apiKey && current.baseUrl == account.baseUrl
             }
-            manager.notify(token, 310, notification.build())
+            val client = OpenRouterBatchClient(key, baseUrl = account.baseUrl)
+            val status = if (discounted) {
+                followUp.archive.finish(revision, id, { client.status(id) }) { job ->
+                    check(stillEnabled())
+                    client.delete(job)
+                } ?: return Result.success()
+            } else {
+                client.list(MAX_BATCH_JOBS).firstOrNull { it.id == id } ?: client.status(id).meta
+            }
+            if (status.id != id || !status.finished) return later()
+            if (shouldNotify() && stillEnabled()) notifyBatchCompletion(applicationContext, status, token)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -171,4 +221,20 @@ class BatchCompletionWorker @AssistedInject constructor(
             later()
         }
     }
+}
+
+internal fun notifyBatchCompletion(context: Context, status: BatchMeta, token: String) {
+    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Batch jobs", NotificationManager.IMPORTANCE_DEFAULT))
+    val notification = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+        .setContentTitle(if (status.status == "completed" && status.failedRequests == 0) "Batch complete" else "Batch needs attention")
+        .setContentText("Open Batch Mode to review your jobs.")
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setAutoCancel(true)
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
+        notification.setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+    }
+    manager.notify(token, 310, notification.build())
 }

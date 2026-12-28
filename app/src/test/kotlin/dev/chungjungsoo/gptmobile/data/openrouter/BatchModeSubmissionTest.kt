@@ -24,7 +24,7 @@ class BatchModeSubmissionTest {
         architecture = Json.parseToJsonElement("""{"input_modalities":["text"],"output_modalities":["text"]}""").jsonObject
     )
     private val settings = OpenRouterSettings("", batchSize = 2, revision = 7)
-    private val review = BatchModeReview("account", settings.revision, batchModeModels(listOf(offer)).single())
+    private val review = BatchModeReview("account", settings.revision, batchModeModels(listOf(offer)).single(), execution = BatchExecution.DISCOUNTED)
     private var calls = 0
 
     private fun submit(

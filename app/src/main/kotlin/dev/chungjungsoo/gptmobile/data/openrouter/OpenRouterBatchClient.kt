@@ -266,6 +266,25 @@ class OpenRouterBatchClient(
             .put("temperature", request.temperature.toDouble())
             .put("max_tokens", request.maxTokens)
 
+        return sendChat(body)
+    }
+
+    internal fun privateBody(model: String, prompt: String): JSONObject {
+        require(model.isNotBlank() && !model.endsWith(":batch") && prompt.isNotBlank())
+        OpenRouterPolicy.validate(policy)
+        require(noRemoteStorage && policy.zdr == true && policy.dataCollection == "deny")
+        return JSONObject()
+            .put("model", model)
+            .put("provider", JSONObject(Json.encodeToString(policy.normalized())))
+            .put("store", false)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+    }
+
+    internal suspend fun privateCompletion(model: String, prompt: String): String = withContext(Dispatchers.IO) {
+        sendChat(privateBody(model, prompt))
+    }
+
+    private suspend fun sendChat(body: JSONObject): String {
         val requestBody = body.toString().toRequestBody(
             "application/json".toMediaTypeOrNull()
         )
@@ -302,8 +321,11 @@ data class BatchMeta(
     val totalRequests: Int = 0,
     val completedRequests: Int = 0,
     val failedRequests: Int = 0,
-    private val reportedCounts: Set<String> = emptySet()
+    private val reportedCounts: Set<String> = emptySet(),
+    val privateBatch: Boolean = false
 ) {
+    val hasResults: Boolean get() = status == "completed" || (privateBatch && status == "cancelled")
+
     // An explicit zero rules out that outcome. An omitted count makes no claim.
     internal fun matchesResults(total: Int, completed: Int): Boolean {
         fun matches(key: String, expected: Int, actual: Int) = expected == actual || (expected == 0 && key !in reportedCounts)
@@ -327,9 +349,9 @@ data class BatchStatusResponse(
     val results: List<BatchResultEntry>? = null
 ) {
     internal fun readyToExport(id: String, listed: BatchMeta = meta): Boolean {
-        if (meta.id != id || meta.status != "completed" || results.isNullOrEmpty()) return false
+        if (meta.id != id || !meta.hasResults || results.isNullOrEmpty()) return false
         // Some status responses omit counts that were available in the job list.
-        if (listed.id != id || listed.status != "completed") return false
+        if (listed.id != id || !listed.hasResults || listed.privateBatch != meta.privateBatch || listed.status != meta.status) return false
         val completed = results.count { row ->
             row.response != null && !batchResponseFailed(Json.parseToJsonElement(row.response))
         }

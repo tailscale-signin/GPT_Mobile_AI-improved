@@ -62,15 +62,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS
+import dev.chungjungsoo.gptmobile.data.openrouter.BatchExecution
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeModel
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
 import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_DRAFT_ROWS
 import dev.chungjungsoo.gptmobile.data.openrouter.MAX_BATCH_JOBS
-import dev.chungjungsoo.gptmobile.data.openrouter.batchModeBlock
 import dev.chungjungsoo.gptmobile.data.openrouter.batchModeModels
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPriceLifetimeMs
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptRow
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPromptText
+import dev.chungjungsoo.gptmobile.data.openrouter.executionBlock
 import dev.chungjungsoo.gptmobile.data.openrouter.finished
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
@@ -89,7 +90,8 @@ internal fun BatchModeComposer(
     val features by vm.batchFeatures.collectAsStateWithLifecycle(initialValue = null)
     val prompts by vm.batchText.collectAsStateWithLifecycle()
     val revision = state.revision ?: return
-    val connectionBlock = remember(state.settings) { batchModeBlock(state.settings) }
+    val execution = state.batchExecution
+    val connectionBlock = remember(state.settings, execution) { executionBlock(state.settings, execution) }
     val prerequisite = when {
         features == null -> "Checking plugin settings…"
         features?.openRouterBatchProcessing != true -> "Turn on Batch Mode in Plugins & Tools to submit new jobs."
@@ -99,7 +101,7 @@ internal fun BatchModeComposer(
         else -> null
     }
     val blocked = prerequisite ?: connectionBlock?.message
-    val models = remember(state.catalog) { batchModeModels(state.catalog) }
+    val models = remember(state.catalog, execution) { batchModeModels(state.catalog, execution) }
     var selectedId by rememberSaveable(revision) { mutableStateOf<String?>(null) }
     val selected = models.firstOrNull { it.id == selectedId }
     var picker by rememberSaveable(revision) { mutableStateOf(false) }
@@ -109,7 +111,7 @@ internal fun BatchModeComposer(
         expired = true
     }
     val needsRefresh = expired || state.catalogError || batchPriceLifetimeMs(state.catalogAt) == 0L
-    var reviewing by remember(revision, state.settings.revision, selected, prompts, state.catalogAt, needsRefresh, blocked) { mutableStateOf(false) }
+    var reviewing by remember(revision, execution, state.settings.revision, selected, prompts, state.catalogAt, needsRefresh, blocked) { mutableStateOf(false) }
     var jobs by rememberSaveable(revision) { mutableStateOf(false) }
     var level by rememberSaveable(revision) { mutableStateOf(2) }
     val effectiveLevel = level.coerceIn(0, if (features?.ultraIntelligenceEnabled == true) 5 else 4)
@@ -145,6 +147,18 @@ internal fun BatchModeComposer(
         }
     }
     val stage: (String) -> Unit = { propose(PendingBatchDraft(it, null, effectiveLevel)) }
+    val options: @Composable () -> Unit = {
+        BatchPanel {
+            BatchExecutionSelector(execution, !state.batchLoading) { next ->
+                if (next != execution) {
+                    vm.selectBatchExecution(next)
+                    selectedId = null
+                    picker = false
+                    reviewing = false
+                }
+            }
+        }
+    }
     LaunchedEffect(revision, blocked) {
         if (blocked == null && needsRefresh) vm.refreshCatalog()
     }
@@ -192,7 +206,8 @@ internal fun BatchModeComposer(
             }
         } else if (blocked != null) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-                Text(blocked)
+                options()
+                Text(blocked, Modifier.padding(top = 12.dp))
                 if (prerequisite == null && connectionBlock?.reviewRouting == true) {
                     TextButton(onClick = reviewRouting, modifier = Modifier.testTag("batch_review_routing")) { Text("Review routing settings") }
                 }
@@ -213,6 +228,7 @@ internal fun BatchModeComposer(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item { options() }
                 item {
                     BatchPanel(
                         Modifier.testTag("batch_pick_model").clickable(enabled = models.isNotEmpty() && !state.catalogLoading && !state.batchLoading) { picker = true },
@@ -338,6 +354,7 @@ internal fun BatchModeComposer(
             count,
             parts,
             selected,
+            execution,
             features?.responseNotifications == true,
             effectiveLevel,
             close = { reviewing = false }
@@ -348,7 +365,7 @@ internal fun BatchModeComposer(
                 return@BatchReviewSheet
             }
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            vm.submitBatch(BatchModeReview(revision, state.settings.revision, selected, parts, alerts, effectiveLevel), prompts)
+            vm.submitBatch(BatchModeReview(revision, state.settings.revision, selected, parts, alerts, effectiveLevel, execution), prompts)
             if (vm.state.value.batchLoading) jobs = true
         }
     }
@@ -423,6 +440,7 @@ private fun BatchReviewSheet(
     count: Int,
     jobs: Int,
     model: BatchModeModel,
+    execution: BatchExecution,
     notifications: Boolean,
     level: Int,
     close: () -> Unit,
@@ -439,8 +457,8 @@ private fun BatchReviewSheet(
     val tokens = output.toIntOrNull()?.takeIf { it in 1..1_000_000 }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Review batch", style = MaterialTheme.typography.headlineSmall)
-            Text("$connection · $count requests · $jobs billable " + if (jobs == 1) "job" else "jobs")
+            Text("Review ${execution.title}", style = MaterialTheme.typography.headlineSmall)
+            Text("$connection · $count requests · $jobs " + if (jobs == 1) "job" else "jobs")
             BatchPanel(hero = true) {
                 Text(model.title, style = MaterialTheme.typography.titleLarge)
                 Text("Intelligence · ${batchEffort(level).title}", color = batchAccent())
@@ -461,7 +479,14 @@ private fun BatchReviewSheet(
                 isError = tokens == null
             )
             if (jobs > 1) Text("Requests will be split into $jobs jobs. Submission stops on the first error. Accepted jobs stay in Jobs.")
-            Text("OpenRouter may keep prompts and results for 30 days. Retry history is encrypted on this device for up to $MAX_BATCH_JOBS recent jobs.", style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (execution == BatchExecution.PRIVATE) {
+                    "This device sends individual prompts to OpenRouter at standard rates. Zero-retention routing is required and remote caching is off. Results and retry history are encrypted on this device."
+                } else {
+                    "Only this submission uses Batch routing without the three connection privacy restrictions. OpenRouter may retain data for 30 days. After a verified download, the app requests deletion and keeps encrypted results on this device."
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
             if (notifications) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(alerts, { enabled ->

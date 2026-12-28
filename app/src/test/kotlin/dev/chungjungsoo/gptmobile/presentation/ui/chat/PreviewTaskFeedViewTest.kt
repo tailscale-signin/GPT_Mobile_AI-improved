@@ -47,10 +47,14 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewFixtures.tool
 import dev.chungjungsoo.gptmobile.data.preview.PreviewNotes
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
 import dev.chungjungsoo.gptmobile.data.preview.PreviewSummary
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
+import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.presentation.common.SettingsGlassBackdropHost
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import java.io.File
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -468,6 +472,51 @@ class PreviewTaskFeedViewTest {
         assertTrue("Expected green near $expectedGreen, got $darkestGreen", darkestGreen in (expectedGreen - 3)..(expectedGreen + 12))
         compose.mainClock.advanceTimeBy(700)
         assertTrue("A settled row is still", settled.sameAs(pixels()))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun githubSummariesUseThePaintedBackdropAcrossThemeChanges() {
+        var dark by mutableStateOf(true)
+        val opening = PreviewSummary("opening", "repo", "I’ll check the available GitHub tools.", emptyList(), "opening")
+        val result = PreviewSummary("result", "repo", "The repository has two open issues.", emptyList(), "result")
+        val groups = listOf(
+            PreviewTaskGroup(
+                "repo", "run", "Repository investigation", null, PreviewOperation.GITHUB_OPERATION, null,
+                PreviewTaskState.COMPLETED, emptyList(), summary = result
+            ),
+            PreviewTaskGroup(
+                "map", "run", "Source map", "Mapping the source", PreviewOperation.CODE_GRAPH, PreviewOperation.CODE_GRAPH,
+                PreviewTaskState.ACTIVE, emptyList(), live = true
+            )
+        )
+        compose.setContent {
+            val scheme = if (dark) darkColorScheme(background = Color(0xFF040A0E), primary = Color.Cyan) else lightColorScheme(background = Color.White)
+            MaterialTheme(colorScheme = scheme) {
+                // Navigation paints the base once and makes the nested Material background transparent.
+                SettingsGlassBackdropHost(settings = false) {
+                    PreviewTaskGroups(groups, emptyList(), animate = false, opening = opening)
+                }
+            }
+        }
+        fun assertTextColor(tag: String, index: Int, expected: Color) {
+            val image = compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].captureToImage()
+            val pixels = IntArray(image.width * image.height)
+            image.readPixels(pixels)
+            val matches = pixels.count {
+                val ink = Color(it)
+                abs(ink.red - expected.red) < .04f && abs(ink.green - expected.green) < .04f && abs(ink.blue - expected.blue) < .04f
+            }
+            assertTrue("Expected $expected in $tag[$index], found $matches matching pixels", matches >= 10)
+        }
+        for (isDark in listOf(true, false, true)) {
+            compose.runOnIdle { dark = isDark }
+            val foreground = if (isDark) Color.White else Color.Black
+            assertTextColor("preview_task_summary", 0, foreground)
+            assertTextColor("preview_task_summary", 1, foreground)
+            assertTextColor("preview_task_text", 0, if (isDark) Color(0xFFA6A6A6) else Color(0xFF646464))
+            if (isDark) assertTextColor("preview_task_text", 1, Color.Cyan)
+        }
     }
 
     @Test

@@ -101,6 +101,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.GPTMobileTheme
 import dev.chungjungsoo.gptmobile.presentation.theme.fastEffectsSpec
 import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
@@ -398,7 +399,7 @@ fun OpponentChatBubble(
     // Restored Voice transcripts can have chronological text but no aggregate to speak or copy.
     val hasDocument = combinedManifest != null || originalSource != null
     val progressOnly = githubPresentation?.progressOnly == true
-    val progressInk = if (progressOnly) previewSummaryInk(MaterialTheme.colorScheme.background) else null
+    val progressInk = if (progressOnly) previewSummaryInk(appBaseBackground()) else null
     val useTimeline = !isLoading &&
         !holdGitHubAnswer &&
         !hasDocument &&

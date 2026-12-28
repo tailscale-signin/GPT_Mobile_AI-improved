@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.preview.PreviewOperation
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 
@@ -58,9 +59,11 @@ internal fun PreviewTaskRow(
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = remember(colors.primary, colors.onBackground, colors.background) { previewAccent(colors.primary, colors.onBackground, colors.background) }
+    // Navigation leaves the nested Material background transparent over the painted scene.
+    val background = appBaseBackground()
+    val accent = remember(colors.primary, colors.onBackground, background) { previewAccent(colors.primary, colors.onBackground, background) }
     val highlighted = active && live
-    val settled = remember(colors.background) { previewSettledInk(colors.background) }
+    val settled = remember(background) { previewSettledInk(background) }
     val ink by rememberPreviewInk(highlighted, motion, accent, settled)
     val displayed by rememberCoalescedText(text, PREVIEW_MINIMUM_READ_MILLIS, live && motion)
     val announced by rememberCoalescedText(text, PREVIEW_ANNOUNCEMENT_MILLIS, live)
@@ -83,7 +86,7 @@ internal fun PreviewTaskRow(
             }
             // Keep the gradient layer tightly scoped to the glyphs, excluding the icon and dots.
             val sweep = if (highlighted && motion) {
-                val highlight = remember(accent, colors.onBackground, colors.background) { previewHighlight(accent, colors.onBackground, colors.background) }
+                val highlight = remember(accent, colors.onBackground, background) { previewHighlight(accent, colors.onBackground, background) }
                 Modifier.previewGradient(clock, accent, highlight)
             } else {
                 Modifier

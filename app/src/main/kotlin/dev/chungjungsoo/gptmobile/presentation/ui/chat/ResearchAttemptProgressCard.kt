@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState
@@ -151,7 +152,7 @@ internal fun ResearchAttemptProgressCard(
                             val label = if (counts.reviewedClaims == 1) "claim" else "claims"
                             Text("${counts.reviewedClaims} $label checked · ${counts.independentClaims} independently reviewed", style = MaterialTheme.typography.bodySmall)
                         }
-                        if (live) evidence.finding?.let { ResearchFindingPreview(it) }
+                        if (live) evidence.finding?.let { ResearchFindingPreview(it, MaterialTheme.colorScheme.surfaceContainer) }
                         if (debugMode) Text(counts.summary, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -230,17 +231,18 @@ internal fun ResearchAttemptProgressCard(
 
 /** Uses the same summary renderer as the standard chat activity feed. */
 @Composable
-internal fun ResearchFindingPreview(snapshot: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot) {
+internal fun ResearchFindingPreview(snapshot: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot, background: Color) {
     val finding = remember(snapshot.sources, snapshot.claims, snapshot.questionPlan) { latestResearchFinding(snapshot) } ?: return
-    ResearchFindingPreview(finding)
+    ResearchFindingPreview(finding, background)
 }
 
 @Composable
-private fun ResearchFindingPreview(finding: String) {
+private fun ResearchFindingPreview(finding: String, background: Color) {
     PublicActivitySummary(
         text = "Supported finding: $finding",
         animateEntry = true,
         lineIdentity = "research-finding:" + dev.chungjungsoo.gptmobile.data.research.researchHash(finding),
-        sourceOwned = false
+        sourceOwned = false,
+        background = background
     )
 }

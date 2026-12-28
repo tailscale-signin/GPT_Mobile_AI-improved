@@ -35,6 +35,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
 import dev.chungjungsoo.gptmobile.data.preview.PreviewWait
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -150,11 +151,10 @@ private fun previewHeadline(group: PreviewTaskGroup): String {
 @Composable
 private fun PreviewSummaryParagraph(summary: PreviewSummary, modifier: Modifier, incoming: Boolean, history: Boolean) {
     val reportLayout = rememberGitHubTextLayout("summary" to summary.id, firstAppearanceAddsLines = incoming)
-    val colors = MaterialTheme.colorScheme
     Text(
         summary.text,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 1.5.em),
-        color = previewSummaryInk(colors.background),
+        color = previewSummaryInk(appBaseBackground()),
         minLines = 2,
         // Whole sentences already fit. Large text settings keep every word instead of a fixed height.
         maxLines = if (LocalDensity.current.fontScale <= 1.3f) 5 else Int.MAX_VALUE,

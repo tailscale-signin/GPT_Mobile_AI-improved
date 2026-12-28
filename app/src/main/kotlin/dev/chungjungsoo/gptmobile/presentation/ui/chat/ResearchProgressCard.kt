@@ -26,10 +26,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.research.ResearchSession
 import dev.chungjungsoo.gptmobile.data.research.readableWorkCount
+import dev.chungjungsoo.gptmobile.presentation.common.appBaseBackground
 import dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchSheet
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -70,10 +72,11 @@ internal fun ResearchProgressCard(
     val readable = remember(snapshot.sources) { snapshot.sources.readableWorkCount() }
     val counts = remember(snapshot) { researchProgressCounts(snapshot) }
     val complete = deliveryComplete ?: (displayedValidity == dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.ACCEPTED)
+    val container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f))
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = container)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -95,7 +98,7 @@ internal fun ResearchProgressCard(
             }
             ResearchLiveProgress(snapshot.rootWorkId.ifBlank { latest.turnId }, readable, snapshot.targetSources, active, paused, snapshot.sources)
             if (debugMode) Text(counts.summary, style = MaterialTheme.typography.bodySmall)
-            if (collecting) ResearchFindingPreview(snapshot)
+            if (collecting) ResearchFindingPreview(snapshot, container.compositeOver(appBaseBackground()))
             if (debugMode) ResearchProfileStatisticsPanel(profileStatistics, profileNames)
             dev.chungjungsoo.gptmobile.presentation.common.DetailsSection {
                 val checked = counts.reviewedClaims

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +33,7 @@ import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskGroup
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskState
+import dev.chungjungsoo.gptmobile.presentation.common.AppSceneBackground
 import dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingComfort
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -68,7 +68,7 @@ class ChatReplyInteractionInstrumentedTest {
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color.Cyan, background = Color.Black)) {
                 CompositionLocalProvider(LocalReadingComfort provides reading) {
-                    Surface(color = Color.Black) {
+                    AppSceneBackground {
                         ResponseActionHost("run", emptyList(), null, allowHighlight = false, timestamp = "12:00", reserveToolbar = true) {
                             Column {
                                 ChatReplyPresentation(
@@ -153,7 +153,7 @@ class ChatReplyInteractionInstrumentedTest {
         )
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, onSurface = Color.Gray, primary = Color.Cyan)) {
-                Surface(color = Color.Black) {
+                AppSceneBackground {
                     Column {
                         PublicActivitySummary("Plain result", animateEntry = false, lineIdentity = "plain", sourceOwned = false)
                         PublicActivitySummary("**Rich result**", animateEntry = false, lineIdentity = "rich", sourceOwned = false)

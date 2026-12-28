@@ -71,6 +71,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 
@@ -535,13 +536,9 @@ class MeshChatEntryInstrumentedTest {
 
     // The Studio fixture must never start audio or submit a transcript.
     private object OfflineAudio : VoiceAudio {
-        override fun listen(listener: VoiceAudio.Listener) {
-            throw AssertionError("Unexpected microphone capture")
-        }
+        override fun listen(listener: VoiceAudio.Listener) = fail("Unexpected microphone capture")
 
-        override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) {
-            throw AssertionError("Unexpected speech")
-        }
+        override fun speak(text: String, complete: () -> Unit, error: (String) -> Unit) = fail("Unexpected speech")
 
         override fun stop() = Unit
         override fun close() = Unit

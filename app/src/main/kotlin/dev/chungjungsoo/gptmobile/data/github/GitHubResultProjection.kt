@@ -13,8 +13,24 @@ internal object GitHubResultProjection {
     private val actions = mapOf(
         "github_context" to setOf("commits", "checks", "repository", "status"),
         "github_ci" to setOf("runs", "workflows", "jobs", "status"),
-        "github_pr" to setOf("list")
+        "github_pr" to setOf("list"),
+        "github_issue" to setOf("list", "context", "headers", "comments", "history")
     )
+
+    // The report is the evidence. In REST order it follows some forty account and link fields, so a small
+    // first page held only URLs and the body took several more model rounds to reach.
+    private val issueLead = listOf("number", "title", "state", "body", "labels", "created_at", "updated_at", "html_url")
+    private val issueLinks = setOf("url", "repository_url", "labels_url", "comments_url", "timeline_url", "user_view_type", "reactions", "sub_issues_summary", "issue_dependencies_summary")
+
+    private fun issue(value: JsonObject): JsonObject {
+        val author = (value["user"] as? JsonObject)?.get("login")
+        val kept = value.filterKeys { it !in issueLinks && it != "user" }
+        return JsonObject(
+            issueLead.mapNotNull { key -> kept[key]?.let { key to it } }.toMap() +
+                listOfNotNull(author?.let { "author" to it }) +
+                kept.filterKeys { it !in issueLead }
+        )
+    }
 
     // Large check pages often repeat the same 40-character revision 100 times.
     // Preserve all projected fields, including absent values and null conclusions.
@@ -195,7 +211,7 @@ internal object GitHubResultProjection {
         fun status(value: JsonObject): JsonObject = JsonObject(value.filterKeys { it in setOf("id", "context", "state", "target_url", "description", "created_at", "updated_at") })
         fun visit(value: JsonElement): JsonElement = when (value) {
             is JsonObject -> JsonObject(
-                value.mapNotNull { (key, child) ->
+                (if (operation == "github_issue" && "number" in value && "title" in value) issue(value).also { omitted += value.size - it.size } else value).mapNotNull { (key, child) ->
                     if (key in noise) {
                         omitted++
                         null

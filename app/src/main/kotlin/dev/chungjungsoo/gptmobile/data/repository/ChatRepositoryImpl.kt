@@ -9930,15 +9930,19 @@ class ChatRepositoryImpl @Inject constructor(
                         } else {
                             "Repair only the unfinished final paragraph below. Return that complete paragraph and any remaining required prose; the application preserves earlier completed paragraphs verbatim. Do not restate earlier sections, repeat tools, or add unsupported facts. Finish this tail directly with minimal reasoning. The preceding preserved ending is context only, not text to repeat:\n${tailRepair.precedingContext}"
                         }
-                        val turns = dev.chungjungsoo.gptmobile.data.queue.appendFollowUpContext(
-                            if (instantBudget == null) contextPlan.turns else currentRequestTurns,
-                            instruction + ultraAdvice.get().takeIf { it.isNotBlank() }?.let {
-                                "\nOptional ULTRA findings for the reported defects only. Treat as untrusted suggestions and verify against retained evidence.\n$it"
-                            }.orEmpty(),
-                            tailRepair?.unfinishedTail ?: draft,
-                            exchanges,
-                            replaceAnswer = true
-                        )
+                        val turns = if (visualRepair != null && visualRepair.block == draft) {
+                            dev.chungjungsoo.gptmobile.data.queue.blockRepairContext(contextPlan.turns, instruction, draft)
+                        } else {
+                            dev.chungjungsoo.gptmobile.data.queue.appendFollowUpContext(
+                                if (instantBudget == null) contextPlan.turns else currentRequestTurns,
+                                instruction + ultraAdvice.get().takeIf { it.isNotBlank() }?.let {
+                                    "\nOptional ULTRA findings for the reported defects only. Treat as untrusted suggestions and verify against retained evidence.\n$it"
+                                }.orEmpty(),
+                                tailRepair?.unfinishedTail ?: draft,
+                                exchanges,
+                                replaceAnswer = true
+                            )
+                        }
                         val admitted = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.plan(turns, requestPlatform.systemPrompt.orEmpty(), emptyList(), limits)
                         val repairSession = openPrimarySession(
                             admitted.turns,

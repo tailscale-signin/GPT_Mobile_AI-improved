@@ -20,6 +20,13 @@ internal class AnswerBlockRepair private constructor(private val draft: String, 
         return draft.substring(0, start) + text + (if (block.endsWith('\n')) "\n" else "") + draft.substring(end)
     }
 
+    /**
+     * A chart decorates the answer; it is not the answer. When its one correction is unusable, keep every
+     * word of the original draft and replace only the rejected fence with a plain note.
+     */
+    fun withoutVisual(): String? =
+        if (isDemo) null else draft.substring(0, start) + OMITTED_VISUAL + (if (block.endsWith('\n')) "\n" else "") + draft.substring(end)
+
     /** Only the isolated visual may change. Never rebase onto another draft, even if the same label appears. */
     fun permitsRetry(published: String, corrected: String): Boolean {
         if (isDemo || draft != published || corrected == published) return false
@@ -30,6 +37,7 @@ internal class AnswerBlockRepair private constructor(private val draft: String, 
 
     companion object {
         const val INVALID_DEMO = "INVALID_OR_INCOMPLETE_UI_DEMO"
+        const val OMITTED_VISUAL = "*One chart is left out because its data did not fit the chart format. The text of the answer is complete.*"
 
         fun eligible(failures: List<String>): Boolean = "INVALID_OR_INCOMPLETE_VISUAL" in failures &&
             failures.all { it in setOf("INVALID_OR_INCOMPLETE_VISUAL", "REQUESTED_TIMELINE_MISSING", "REQUESTED_GRAPH_MISSING") }

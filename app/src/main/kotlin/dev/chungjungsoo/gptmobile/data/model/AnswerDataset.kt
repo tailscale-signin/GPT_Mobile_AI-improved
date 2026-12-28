@@ -255,6 +255,9 @@ internal data class AnswerDataset(
                     !authorityClaim.containsMatchIn(status)
                 )
 
+        /** Longest text that a diagram node can show. */
+        const val DIAGRAM_LABEL = 64
+
         fun parse(raw: String): AnswerDataset? {
             if (raw.length !in 2..32768 || raw.lastOrNull { !it.isWhitespace() } != '}' || !boundedNesting(raw)) return null
             val normalized = VisualSpecV2.normalize(raw) ?: return null
@@ -378,11 +381,14 @@ internal data class AnswerDataset(
                         data.rows.size > 32 ||
                         data.rows.flatten().distinct().size > 16 ||
                         data.rows.distinct().size != data.rows.size ||
-                        data.rows.any { edge -> edge.any { !label(it, 64) } }
+                        data.rows.any { edge -> edge.any { !label(it, 256) } }
                     )
             ) {
                 return null
             }
+            // A node box cannot hold a long label, but its facts are still valid.
+            // Show the same edges as a table instead of rejecting the whole answer.
+            if (data.type == "diagram" && data.rows.any { edge -> edge.any { it.length > DIAGRAM_LABEL } }) return data.copy(type = "table")
             return data
         }
 

@@ -214,15 +214,27 @@ internal class AnswerValidationSession(
                 return@flow
             }
             var candidate = text.toString()
+            var visualOmitted = false
             blockRepair?.let { repair ->
-                val replacement = repair.apply(candidate)
-                if (replacement == null || replacement.length > (maximumCharacters.takeIf { it > 0 } ?: 1_048_576)) {
-                    failure = failure ?: validationFailure("VISUAL_REPAIR_REJECTED", "The replacement visual was not valid. The original draft is retained.", partial = true, invocationId = candidateLineage?.invocationId)
-                } else {
+                val replacement = repair.apply(candidate)?.takeIf { failure == null && completed }
+                if (replacement != null && replacement.length <= (maximumCharacters.takeIf { it > 0 } ?: 1_048_576)) {
                     candidate = replacement
+                } else {
+                    val prose = repair.withoutVisual()
+                    if (prose == null) {
+                        failure = failure ?: validationFailure("VISUAL_REPAIR_REJECTED", "The replacement visual was not valid. The original draft is retained.", partial = true, invocationId = candidateLineage?.invocationId)
+                    } else {
+                        // The first round already completed this prose. A chart that cannot be
+                        // redrawn, or a correction that never arrived, is not a failed answer.
+                        candidate = prose
+                        visualOmitted = true
+                        failure = null
+                        completed = true
+                        finish = null
+                    }
                 }
             }
-            var lineage = candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
+            var lineage = if (visualOmitted) retainedLineage else candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
             val reviewed = if (attempt == 0 && failure == null && completed) reviewedRevision?.take() else null
             if (reviewed != null) {
                 val replaceable = streamInitialDraft &&
@@ -257,7 +269,7 @@ internal class AnswerValidationSession(
                     return@flow
                 }
             }
-            var correctionNotice: ProviderEvent.Notice? = null
+            var correctionNotice: ProviderEvent.Notice? = if (visualOmitted) ProviderEvent.Notice("One chart could not be drawn. The answer is shown without it.", false) else null
             val structured = if (validationPrefix.isEmpty()) StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema) else null
             if (failure == null && structuredMapping && finish?.lowercase() in setOf("content_filter", "refusal", "safety", "blocked")) {
                 failure = validationFailure("STRUCTURED_PROVIDER_LIMITED", "The provider limited this structured answer. The original draft is retained without local correction or a completed-answer claim.", invocationId = lineage.invocationId)

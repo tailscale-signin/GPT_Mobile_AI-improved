@@ -2120,6 +2120,12 @@ internal class GitHubVerifiedSession(
                     return
                 }
             }
+            // The answer was written and then failed a check of its own form. No retry follows, so
+            // verify and show that text. Reporting only the failure would discard the finished work.
+            if (!calls && draft.isNotBlank() && providerFailure != null && providerFailure.errorCode in RETAINED_DRAFT_FAILURES && GitHubAnswerPresentation.canShowDraft(evidence.snapshot().first.values)) {
+                emitAll(publish(draft, GitHubAcceptancePublicationEvidence.Entry.RETAINED_FAILURE, providerFailure.errorCode, providerFailure))
+                return
+            }
             // The runner owns retries and protocol repair. Do not turn a transient
             // failure into completion before that policy has had a chance to run.
             // Failure prose is published by retainedFailureResponse after the
@@ -2267,7 +2273,7 @@ internal class GitHubVerifiedSession(
         var failed = false
         var providerFailure: ProviderEvent.Failed? = null
         val textLineages = mutableSetOf<dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage>()
-        draftEvents(session, tools, exchanges).collect { event ->
+        draftEvents(session, GitHubReviewComparison.withoutSettledQuestion(task, evidence.snapshot().first, tools), exchanges).collect { event ->
             when (event) {
                 is ProviderEvent.RequestConfigured -> {
                     event.advertisedToolCount?.takeIf { it in 0..16_000_000 }?.let { observedAdvertisedToolCount = it }
@@ -3171,8 +3177,7 @@ internal class GitHubVerifiedSession(
             finalOutput.text == null &&
                 finalOutput.diagnostic == null &&
                 !draft.isNullOrBlank() &&
-                entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT &&
-                originalFailure == null &&
+                (entry == GitHubAcceptancePublicationEvidence.Entry.COMPLETED_DRAFT && originalFailure == null || originalFailure?.errorCode in RETAINED_DRAFT_FAILURES) &&
                 !internalFault &&
                 publication.extractionFailure == null &&
                 report["verification_strategy"] != JsonPrimitive("READ_ONLY_ISSUE_CHECKPOINT") &&
@@ -4159,5 +4164,8 @@ internal class GitHubVerifiedSession(
         const val OWNED_DESCENDANT_WAIT_MILLIS = 30_000L
         const val MAX_VERIFICATION_RESTARTS = 2
         const val PROGRESS_INTERVAL_MILLIS = 15_000L
+
+        /** The provider finished this text; only a later check or its single correction did not succeed. */
+        val RETAINED_DRAFT_FAILURES = setOf("VISUAL_REPAIR_REJECTED", "ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")
     }
 }

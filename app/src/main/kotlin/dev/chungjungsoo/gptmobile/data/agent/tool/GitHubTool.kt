@@ -1381,7 +1381,7 @@ class GitHubTool(
             items.forEach { item ->
                 add(
                     buildJsonObject {
-                        listOf("number", "title", "state", "draft", "html_url", "created_at").forEach { key -> item.jsonObject[key]?.let { put(key, it) } }
+                        listOf("number", "title", "state", "draft", "html_url", "created_at", "updated_at").forEach { key -> item.jsonObject[key]?.let { put(key, it) } }
                         listOf("head", "base").forEach { key -> item.jsonObject[key]?.let { put(key, compactGitRef(it.jsonObject)) } }
                     }
                 )

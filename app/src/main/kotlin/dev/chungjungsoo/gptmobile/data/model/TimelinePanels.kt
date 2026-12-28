@@ -61,7 +61,7 @@ internal object TimelinePanels {
     }
 
     fun problem(block: String): String {
-        var problem = "The visual failed syntax or schema validation."
+        var problem = "The visual failed syntax or schema validation. Diagram labels must be unique steps of 1 to ${AnswerDataset.DIAGRAM_LABEL} characters, with at most 16 distinct labels and 32 rows. Table cells hold at most 256 characters."
         AnswerDatasetProjection.scan(block) { _, _, first, last ->
             if (last - first in 2..32768) {
                 val data = decode(block.substring(first, last).trim())

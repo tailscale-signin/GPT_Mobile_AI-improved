@@ -6,6 +6,18 @@ import kotlinx.serialization.json.longOrNull
 
 internal const val GITHUB_INSPECTION_BYTES = 4 * 1024 * 1024
 
+/** GitHub itself ends a recursive tree at 7 MB or 100,000 entries, so this limit admits every listing it can send. */
+internal const val GITHUB_TREE_INSPECTION_BYTES = 8 * 1024 * 1024
+
+private val recursiveTreeEndpoint = Regex("""/repos/[^/]+/[^/]+/git/trees/(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})\?recursive=1""")
+
+/** Only an immutable recursive listing gets the larger limit. Every other response keeps the ordinary one. */
+internal fun githubInspectionLimit(url: String): Int {
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return GITHUB_INSPECTION_BYTES
+    val target = uri.rawPath.orEmpty().removePrefix("/api/v3") + uri.rawQuery?.let { "?$it" }.orEmpty()
+    return if (recursiveTreeEndpoint.matches(target)) GITHUB_TREE_INSPECTION_BYTES else GITHUB_INSPECTION_BYTES
+}
+
 internal object GitHubComparisonPreflight {
     // The REST file ceiling and the local byte cap have different remedies.
     // Blob sizes estimate a whole-file rewrite, not actual diff bytes. A small

@@ -21,6 +21,13 @@ internal fun appendFollowUpContext(turns: List<ConversationTurn>, additions: Str
 internal fun appendLiveFollowUp(turns: List<ConversationTurn>, additions: String, draft: String, exchanges: List<AgentToolExchange>): List<ConversationTurn> =
     turns.withUpdatedRequest { original -> followUpRequestText(original, additions, draft, exchanges) }
 
+/**
+ * Correcting one block needs the rule and the block, not the task. With the full request and its tool
+ * evidence in front, a model answers the task again and the reply cannot replace a single fence.
+ */
+internal fun blockRepairContext(turns: List<ConversationTurn>, instruction: String, block: String): List<ConversationTurn> =
+    turns.takeLast(1).withUpdatedRequest { "$instruction\n\nBlock to correct:\n$block" }
+
 private inline fun List<ConversationTurn>.withUpdatedRequest(update: (String) -> String): List<ConversationTurn> =
     mapIndexed { index, turn ->
         if (index != lastIndex) {

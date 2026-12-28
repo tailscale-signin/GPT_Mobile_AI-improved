@@ -253,6 +253,28 @@ class BatchPlanTest {
     }
 
     @Test
+    fun failedRejectionCheckpointCanBeFlushedBeforeTheNextDispatch() = runBlocking<Unit> {
+        val vault = DraftVault()
+        val editor = BatchWorkspace(vault)
+        val draft = BatchCheckpoint("材質".repeat(24_000), BatchDraftInfo(), rowSources = mapOf("row-1" to "Revision B"))
+        editor.save("account", draft)
+        val lease = editor.beginDispatch("account")
+        try {
+            editor.save("account", draft.copy(pending = 1), lease)
+            vault.interrupt = true
+            assertTrue(runCatching { editor.save("account", draft, lease) }.isFailure)
+        } finally {
+            editor.endDispatch(lease)
+        }
+        assertTrue(runCatching { editor.beginDispatch("account") }.exceptionOrNull() is BatchDraftConflict)
+        vault.interrupt = false
+        editor.save("account", draft)
+        val retry = editor.beginDispatch("account")
+        editor.endDispatch(retry)
+        assertEquals(draft, BatchWorkspace(vault).restore("account"))
+    }
+
+    @Test
     fun onlyOneEditorCanDispatchEvenWhenBothStartAndFinishEmpty() = runBlocking {
         val vault = DraftVault()
         val first = BatchWorkspace(vault)

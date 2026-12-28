@@ -247,7 +247,7 @@ fun OpenRouterSettingsScreen(
         AlertDialog(
             onDismissRequest = { saveFailed = false },
             title = { Text("Couldn’t save the batch") },
-            text = { Text("Leaving now may lose your latest edits. Check Runs before resubmitting any prompts.") },
+            text = { Text("Leaving now may lose your latest edits. Check Jobs before resubmitting any prompts.") },
             confirmButton = {
                 TextButton(onClick = {
                     saveFailed = false

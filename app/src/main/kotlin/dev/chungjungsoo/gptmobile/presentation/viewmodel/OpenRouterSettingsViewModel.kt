@@ -686,13 +686,14 @@ class OpenRouterSettingsViewModel @Inject constructor(
         _researchDraft.value = null
         _preparingSources.value = null
         _readyForReview.value = null
+        _state.update { it.copy(batchSearchIssue = null) }
     }
 
     internal fun resetBatchSearch(revision: String) {
         val state = _state.value
-        if (state.revision != revision || !state.unlocked || state.batchLoading || state.batchUnconfirmed) return
+        if (state.revision != revision || !state.unlocked || state.batchLoading || state.batchUnconfirmed || state.batchSearchIssue == null) return
         acquisition = _researchDraft.value?.let { BatchAcquisition(it.level, it.saved()) }
-        _state.update { it.copy(batchNotice = "Ready to search again.", batchError = false) }
+        _state.update { it.copy(batchNotice = "Ready to search again.", batchSearchIssue = null) }
         autoSaveDraft()
     }
 
@@ -712,7 +713,12 @@ class OpenRouterSettingsViewModel @Inject constructor(
         if (_batchText.value != text || preparation?.isActive == true || level !in 0..5) return
         val plan = _researchDraft.value
         if (plan != null && (plan.level != level || plan.prompts() != text)) return
-        val work = acquisition?.takeIf { it.level == level && (it.searchCount > 0 || it.pageAttempts > 0) } ?: BatchAcquisition(level, plan?.saved())
+        val work = try {
+            acquisition?.resumeAt(level) ?: BatchAcquisition(level, plan?.saved())
+        } catch (problem: BatchPreparationIssue) {
+            _state.update { it.copy(batchNotice = null, batchSearchIssue = problem.notice) }
+            return
+        }
         val owner = attempt
         fun live() = owner == attempt &&
             _state.value.revision == revision &&
@@ -722,10 +728,10 @@ class OpenRouterSettingsViewModel @Inject constructor(
             _batchText.value == text
         draftWrite?.cancel()
         _preparingSources.value = "Preparing sources…"
-        _state.update { it.copy(batchLoading = true, batchError = false, batchNotice = null) }
+        _state.update { it.copy(batchLoading = true, batchError = false, batchNotice = null, batchSearchIssue = null) }
         preparation = viewModelScope.launch {
             var notice = "Research stopped. Review your draft to resume."
-            var failed = true
+            var searchIssue = true
             try {
                 val storage = checkNotNull(workspace)
                 acquisition = work
@@ -752,20 +758,27 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 _batchText.value = prepared.text
                 _batchDirty.value = false
                 notice = prepared.summary
-                failed = false
+                searchIssue = false
                 _readyForReview.value = prepared.text
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (problem: BatchPreparationIssue) {
                 notice = problem.notice
             } catch (conflict: BatchDraftConflict) {
+                searchIssue = false
                 notice = conflict.message.orEmpty()
             } catch (_: Exception) {
                 notice = "Couldn’t prepare sources. Check your AI profile, tool permissions and connection. Nothing was submitted."
             } finally {
                 if (owner == attempt && _state.value.revision == revision) {
                     _preparingSources.value = null
-                    _state.update { it.copy(batchLoading = false, batchError = failed, batchNotice = notice) }
+                    _state.update {
+                        it.copy(
+                            batchLoading = false,
+                            batchSearchIssue = notice.takeIf { searchIssue },
+                            batchNotice = notice.takeUnless { searchIssue }
+                        )
+                    }
                 }
             }
         }
@@ -870,7 +883,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (conflict: BatchDraftConflict) {
-            if (_state.value.revision == revision) _state.update { it.copy(batchNotice = conflict.message, batchError = true) }
+            if (_state.value.revision == revision) _state.update { it.copy(batchNotice = conflict.message, batchSearchIssue = null) }
             false
         } catch (_: Exception) {
             if (_state.value.revision == revision) _state.update { it.copy(batchNotice = "Couldn’t save the draft. Keep Batch open and try again.") }
@@ -935,10 +948,14 @@ class OpenRouterSettingsViewModel @Inject constructor(
         if (current.revision != revision || current.batchLoading || current.batchUnconfirmed) return false
         if (value.length > dev.chungjungsoo.gptmobile.data.openrouter.BATCH_MODE_MAX_CHARS) return false
         if (!_batchText.compareAndSet(expected, value)) return false
-        val sources = references ?: editedBatchSources(expected, value, _batchSources.value)
+        val previous = _batchSources.value
+        val sources = references ?: editedBatchSources(expected, value, previous)
         val rows = batchOriginals(value)
-        _batchSources.value = sources.filterKeys { it in rows }.mapValues { it.value.take(512) }
-        if (value != expected || references != null) clearAcquisition()
+        val next = sources.filterKeys { it in rows }.mapValues { it.value.take(512) }
+        // Saving an unchanged list must not silently reset an interrupted search or its usage.
+        if (value == expected && next == previous) return true
+        _batchSources.value = next
+        if (value != expected || _researchDraft.value != null) clearAcquisition()
         autoSaveDraft()
         return true
     }
@@ -1113,7 +1130,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (conflict: BatchDraftConflict) {
-                if (current()) _state.update { it.finishBatchSubmission(conflict.message.orEmpty()).copy(batchError = true) }
+                if (current()) _state.update { it.finishBatchSubmission(conflict.message.orEmpty()).copy(batchSearchIssue = null) }
             } catch (error: Exception) {
                 if (current()) {
                     val failure = batchSubmissionFailure(error, dispatched)
@@ -1125,6 +1142,9 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
+                        // A pending marker may still be on disk. Retry this exact resolution on flush
+                        // or before the next dispatch, without resending the original request.
+                        if (current()) _batchDirty.value = true
                         localIssue = true
                     }
                     if (!current()) return@launch
@@ -1423,6 +1443,7 @@ data class OpenRouterWorkspaceState(
     val batchExecution: BatchExecution = BatchExecution.PRIVATE,
     val batchLoading: Boolean = false,
     val batchNotice: String? = null,
+    val batchSearchIssue: String? = null,
     val unconfirmedRequests: Int = 0,
     val pendingListings: Map<String, Long> = emptyMap(),
     val batchError: Boolean = false,

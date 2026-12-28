@@ -333,9 +333,9 @@ internal fun BatchModeComposer(
                     BatchRunHeader(title, summary) { if (!state.batchLoading) rename = true }
                 }
                 item { options() }
-                if (state.batchError && auto && !busy) {
+                if (state.batchSearchIssue != null && auto && !busy) {
                     item {
-                        Text(state.batchNotice.orEmpty(), color = MaterialTheme.colorScheme.error)
+                        Text(state.batchSearchIssue.orEmpty(), color = MaterialTheme.colorScheme.error)
                         TextButton(onClick = { vm.resetBatchSearch(revision) }) { Text("Reset search progress") }
                     }
                 }
@@ -438,7 +438,7 @@ internal fun BatchModeComposer(
                 }
                 item {
                     if (rows.size > 4 && !expanded) TextButton(onClick = { expanded = true }) { Text("View all ${rows.size} lines") }
-                    if (!state.batchError || !auto) state.batchNotice?.let { Text(it, color = batchAccent()) }
+                    state.batchNotice?.let { Text(it, color = batchAccent()) }
                 }
             }
             if (parts > MAX_BATCH_JOBS) {

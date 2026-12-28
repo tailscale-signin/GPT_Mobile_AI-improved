@@ -42,6 +42,16 @@ internal data class BatchAcquisition(
     val usage: ResearchRunLedger.State? = null,
     val dispatchPending: Boolean = false
 ) {
+    /** Check the saved run before deciding whether to allocate a fresh search budget. */
+    fun resumeAt(requestedLevel: Int): BatchAcquisition? {
+        requireSettled()
+        if (searchCount == 0 && pageAttempts == 0 && usage == null) return null
+        if (requestedLevel != level) {
+            throw BatchPreparationIssue("Choose the previous intelligence level to resume, or reset search progress to start a new run.")
+        }
+        return this
+    }
+
     fun requireSettled() {
         if (dispatchPending) {
             throw BatchPreparationIssue(

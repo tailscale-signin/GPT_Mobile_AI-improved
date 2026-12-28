@@ -200,6 +200,22 @@ class BatchAcquisitionTest {
         assertFalse("texture" in again.text.lines().first())
     }
 
+    @Test
+    fun changingTheLevelDoesNotSilentlyRestartInterruptedSearches() {
+        for (effort in IntelligenceEffort.entries) {
+            val level = effort.ordinal
+            val different = (level + 1) % IntelligenceEffort.entries.size
+            val draft = BatchAcquisition(level)
+            assertNull(draft.resumeAt(different))
+            val paused = draft.copy(searchCount = 1)
+            assertEquals(paused, paused.resumeAt(level))
+            assertThrows(BatchPreparationIssue::class.java) { paused.resumeAt(different) }
+            val interrupted = paused.copy(dispatchPending = true)
+            assertThrows(BatchPreparationIssue::class.java) { interrupted.resumeAt(level) }
+            assertThrows(BatchPreparationIssue::class.java) { interrupted.resumeAt(different) }
+        }
+    }
+
     @Test fun interruptedAcquisitionDoesNotReplenishBudgets() {
         val tools = Fixture()
         assertThrows(BatchPreparationIssue::class.java) {

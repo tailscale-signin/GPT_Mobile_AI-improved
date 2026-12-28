@@ -21,9 +21,11 @@ internal data class BatchChatDestination(val roomId: Int, val firstPromptId: Int
 }
 
 internal val BatchRun.completedForChat: Boolean
-    get() = missing == 0 && jobs.size == expectedJobs && jobs.all {
-        it.status == "completed" && it.failedRequests == 0 && (it.totalRequests == 0 || it.matchesResults(it.totalRequests, it.totalRequests))
-    }
+    get() = missing == 0 &&
+        jobs.size == expectedJobs &&
+        jobs.all {
+            it.status == "completed" && it.failedRequests == 0 && (it.totalRequests == 0 || it.matchesResults(it.totalRequests, it.totalRequests))
+        }
 
 internal fun BatchRun.chatKey(revision: String): String = batchNotificationKey(revision, "run:$id")
 

@@ -66,6 +66,34 @@ class CompactIndexTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'No compiler output directory'):
                     create(root, [], None)
 
+    def test_generator_visibility_uses_one_manifest_pass_per_task_and_snapshot(self):
+        class Manifest(dict):
+            lookups = 0
+
+            def get(self, key, default=None):
+                self.lookups += 1
+                return super().get(key, default)
+
+        data = fixture()
+        manifest = Manifest(snapshot(data)['manifest'])
+        inputs = [row[:2] for row in data['files']]
+        task = {'task': ':generateMain', 'task_type': 'demo.Generate',
+                'input_coverage': 'TRACKED_TASK_INPUTS_AND_BUILD_DEFINITIONS', 'inputs': inputs}
+        data['generation_tasks'] = [task, dict(task, task=':generateTest', inputs=inputs[1:])]
+        for i in range(256):
+            data['generated_origins'].append({'file': len(data['files']), 'task_index': i % 2})
+            data['files'].append([f'build/generated/G{i}.java', 'b' * 40, 1])
+        wire = encode_index(data)
+        self.assertEqual(258, len(Index(wire, {'manifest': manifest}).visible_files))
+        self.assertLessEqual(manifest.lookups, len(data['files']) + 3)
+        del manifest[inputs[0][0]]
+        visible = Index(wire, {'manifest': manifest}).visible_files
+        self.assertEqual({1, *range(3, 258, 2)}, visible)
+        # Missing earlier inputs cannot hide a later mismatched blob.
+        manifest[inputs[1][0]]['sha'] = '0' * 40
+        with self.assertRaisesRegex(Unavailable, 'GENERATOR_INPUT_BLOB_MISMATCH'):
+            Index(wire, {'manifest': manifest})
+
     def test_large_index_preserves_fingerprints_and_room_for_runtime_lines(self):
         data = fixture()
         data['methods'][0][3] = bytes(range(32)).hex()

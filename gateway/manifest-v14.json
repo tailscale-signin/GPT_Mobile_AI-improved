@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.8",
   "schemaVersion": 1,
-  "sourceCommit": "510e88d3dda5cac46cc5bf8ff92670e2e82d09c0",
+  "sourceCommit": "bde55eee308a876762b476ca5b74b532d5567613",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -698,7 +698,7 @@
     "v14/code_graph/index_jobs.py": "2933f2568744b714bf1a839b9273be355cec0aa436459263bf0e23afbadbf9bc",
     "v14/code_graph/index_priority.py": "7e9b55b1e3fd9f53237efd551035e2f5ea01b82175dce925a34757c1b84ccdaf",
     "v14/code_graph/jvm_hierarchy.py": "07b7fe4079c5f19b0efa96ff9bf0df9f062099093899f92c12420860aa605914",
-    "v14/code_graph/jvm_impact.py": "3f0245f74ef3c2784e9d0dbd136708b05ff9019a3640dd414fdd87fcb29522b8",
+    "v14/code_graph/jvm_impact.py": "e6be4c3d28365babf6ff926d2a848b6206c0b2c1086895fc5efa9f5b18873762",
     "v14/code_graph/jvm_index_limits.py": "59d651bc57c7cff59cb85c68efb979c69d904efb303f57a144b054c8c6788eed",
     "v14/code_graph/jvm_index_wire.py": "7dc0f1728a417b839cb438cd44caa9152a2c1d5771abcd680a7316254e32d2e0",
     "v14/code_graph/jvm_origin.py": "ba80cf874d19d03c5f0c221ac48720cd77b07c20e001e97e262154b252a7ffcf",

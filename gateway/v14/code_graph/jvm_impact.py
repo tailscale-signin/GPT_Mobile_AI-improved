@@ -87,7 +87,10 @@ class Index:
         if (not isinstance(origins, list) or len(origins) > len(files)
                 or not isinstance(tasks, list) or len(tasks) > 256):
             raise Unavailable('INVALID_GENERATED_ORIGINS')
-        for task in tasks:
+        # Validate each generator's inputs once, even when thousands of output
+        # files share it. A partial manifest must still hide all affected rows.
+        visible_tasks = set()
+        for index, task in enumerate(tasks):
             inputs = task.get('inputs')
             if (not isinstance(task.get('task'), str) or not re.fullmatch(r'(?::[A-Za-z0-9_.-]+)+', task['task'])
                     or not isinstance(task.get('task_type'), str) or not re.fullmatch(r'[A-Za-z0-9_.$]{1,300}', task['task_type'])
@@ -95,18 +98,26 @@ class Index:
                     or not isinstance(inputs, list) or not 1 <= len(inputs) <= 16000):
                 raise Unavailable('INVALID_GENERATED_ORIGIN')
             paths = set()
+            complete = True
             for path, blob in inputs:
                 if not source_path(path) or path in paths or not isinstance(blob, str) or not SHA.fullmatch(blob):
                     raise Unavailable('INVALID_GENERATOR_INPUT')
                 paths.add(path)
                 current = snapshot['manifest'].get(path)
-                if current is not None and current['sha'] != blob:
+                if current is None:
+                    complete = False
+                elif current['sha'] != blob:
                     raise Unavailable('GENERATOR_INPUT_BLOB_MISMATCH')
+            if complete:
+                visible_tasks.add(index)
+        visible_generated = set()
         for origin in origins:
             file, task = origin.get('file'), origin.get('task_index')
             if not numbered(file, len(files)) or file in self.generated or not numbered(task, len(tasks)):
                 raise Unavailable('INVALID_GENERATED_ORIGIN')
             self.generated[file] = tasks[task]
+            if task in visible_tasks:
+                visible_generated.add(file)
         visible, source_paths = set(), set()
         for i, (path, blob, lines) in enumerate(files):
             if (not source_path(path) or not path.endswith(('.kt', '.java'))
@@ -116,10 +127,7 @@ class Index:
             current = snapshot['manifest'].get(path)
             if current is not None and current['sha'] != blob:
                 raise Unavailable('INDEX_SOURCE_BLOB_MISMATCH')
-            if current is not None:
-                visible.add(i)
-            elif i in self.generated and all(snapshot['manifest'].get(path, {}).get('sha') == blob
-                                             for path, blob in self.generated[i]['inputs']):
+            if current is not None or i in visible_generated:
                 visible.add(i)
         self.visible_files = visible
         self.all_keys = set()

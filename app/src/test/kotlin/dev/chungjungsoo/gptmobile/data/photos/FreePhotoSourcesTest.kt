@@ -179,6 +179,20 @@ class FreePhotoSourcesTest {
     }
 
     @Test
+    fun librarySkipsTheGifAfterDuplicateSmallJpegsAndPicksTheOfferedMediumRendition() {
+        val response = """
+            {"results":[{"url":"https://www.loc.gov/item/123/","title":"Paris",
+            "image_url":["//cdn.loc.gov/service/pnp/123_150px.jpg","//cdn.loc.gov/service/pnp/123_150px.jpg#h=150&w=100",
+            "//cdn.loc.gov/service/pnp/123t.gif#h=150&w=100","//cdn.loc.gov/service/pnp/123r.jpg#h=640&w=425",
+            "//cdn.loc.gov/service/pnp/123v.jpg#h=1024&w=680","//cdn.loc.gov/service/pnp/123u.tif"]}]}
+        """.trimIndent()
+        fun selected(data: String) = FreePhotoSources.parse(FreePhotoSource.LIBRARY_OF_CONGRESS, data).singleOrNull()?.thumbnail
+        assertEquals("https://cdn.loc.gov/service/pnp/123r.jpg", selected(response))
+        assertEquals("https://cdn.loc.gov/service/pnp/123.JPG", selected(response.replace("r.jpg", ".JPG")))
+        assertEquals(null, selected(response.replace(".jpg", ".gif")))
+    }
+
+    @Test
     fun libraryDiscardsPlaceholderAndDuplicateImagesAndFindsAlternateCredits() {
         val response = """
             {"results":[{"url":"https://other.example/item/","id":"//www.loc.gov/item/3/","title":"Paris",

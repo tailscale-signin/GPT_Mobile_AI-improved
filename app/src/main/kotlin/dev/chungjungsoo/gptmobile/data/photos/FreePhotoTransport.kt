@@ -34,13 +34,17 @@ private const val MAX_PREVIEW = 1024 * 1024
 private const val MAX_TURN = 14 * MAX_PREVIEW
 private const val MAX_EDGE = 1024
 private const val MAX_PIXELS = 512_000
+private val libraryHosts = setOf("www.loc.gov", "tile.loc.gov", "cdn.loc.gov")
 private val imageTypes = setOf("image/jpeg", "image/png", "image/webp")
 
 /** A new instance owns each accepted turn. No profile headers, automatic retries or redirect hops. */
 internal class FreePhotoTransport(
     private val networkClient: NetworkClient,
+    private val cooldowns: PhotoHostCooldowns,
     private val permitted: suspend () -> Boolean
 ) {
+    constructor(networkClient: NetworkClient, permitted: suspend () -> Boolean) : this(networkClient, sharedCooldowns, permitted)
+
     private val budget = PhotoByteBudget()
     private val previews = PhotoPreviewSession()
     private val refusedHosts = ConcurrentHashMap.newKeySet<String>()
@@ -76,7 +80,7 @@ internal class FreePhotoTransport(
 
     private fun available(host: String): Boolean {
         if (host in refusedHosts) return false
-        if (rateLimited(host)) {
+        if (cooldowns.limited(host)) {
             rateLimitEncountered = true
             return false
         }
@@ -109,7 +113,7 @@ internal class FreePhotoTransport(
                     response.headers["MediaWiki-API-Error"]?.split(',')?.any { it.trim() == "cirrussearch-too-busy-error" } == true
                 if (code == 429 || code == 503 || overloaded) {
                     rateLimitEncountered = true
-                    defer(host, response.headers[HttpHeaders.RetryAfter], code == 429)
+                    cooldowns.defer(host, response.headers[HttpHeaders.RetryAfter], code == 429)
                     return@execute null
                 }
                 if (code != 200) return@execute null
@@ -150,24 +154,28 @@ internal class FreePhotoTransport(
     private companion object {
         // Keys are restricted to the fixed endpoint and thumbnail sets, never a user query.
         // The Library of Congress allows 20 metadata and 150 image requests per minute.
-        private val libraryHosts = setOf("www.loc.gov", "tile.loc.gov", "cdn.loc.gov")
         private val librarySearch = PhotoRequestGate(3_100L)
         private val libraryImages = PhotoRequestGate(410L)
         private val keylessSearch = PhotoRequestGate(1_000L)
         private val commonsSearch = PhotoRequestGate(500L)
         private val artworkImages = PhotoRequestGate(250L)
-        private val blockedUntil = ConcurrentHashMap<String, Long>()
-        private fun rateLimited(host: String): Boolean = (blockedUntil[host] ?: 0L) > System.currentTimeMillis()
+        private val sharedCooldowns = PhotoHostCooldowns()
+    }
+}
 
-        private fun defer(host: String, header: String?, limited: Boolean) {
-            val now = System.currentTimeMillis()
-            val seconds = header?.toLongOrNull() ?: header?.let {
-                runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() - now / 1000 }.getOrNull()
-            } ?: 60L
-            val library = limited && host in libraryHosts
-            val until = now + seconds.coerceIn(if (library) 3_600L else 1L, 86_400L) * 1_000L
-            for (target in if (library) libraryHosts else setOf(host)) blockedUntil.merge(target, until, ::maxOf)
-        }
+/** Production turns share one host cooldown table. Offline tests use their own clock and table. */
+internal class PhotoHostCooldowns(private val clock: () -> Long = System::currentTimeMillis) {
+    private val blockedUntil = ConcurrentHashMap<String, Long>()
+    fun limited(host: String): Boolean = (blockedUntil[host] ?: 0L) > clock()
+
+    fun defer(host: String, header: String?, limited: Boolean) {
+        val now = clock()
+        val seconds = header?.toLongOrNull() ?: header?.let {
+            runCatching { ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() - now / 1000 }.getOrNull()
+        } ?: 60L
+        val library = limited && host in libraryHosts
+        val until = now + seconds.coerceIn(if (library) 3_600L else 1L, 86_400L) * 1_000L
+        for (target in if (library) libraryHosts else setOf(host)) blockedUntil.merge(target, until, ::maxOf)
     }
 }
 

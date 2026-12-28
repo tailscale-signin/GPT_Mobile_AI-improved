@@ -52,7 +52,7 @@ class FreePhotoTransportTest {
     @Test
     fun allProvidersRejectRevokedAccessAndUnsafeHostsBeforeIo() = runBlocking {
         var checks = 0
-        val transport = FreePhotoTransport(NetworkClient(CIO)) {
+        val transport = FreePhotoTransport(NetworkClient(CIO), PhotoHostCooldowns()) {
             checks++
             false
         }
@@ -74,6 +74,37 @@ class FreePhotoTransportTest {
         assertNull(transport.search(PhotoRequest("https://api.tavily.com/search", body = "{}")))
         assertNull(transport.search(PhotoRequest("https://www.loc.gov/photos/", headers = mapOf("Authorization" to "unexpected"))))
         assertEquals(accepted, checks)
+    }
+
+    @Test
+    fun liveCooldownsStayWithTheirOwnerAndPreventRequestsAcrossTurns() = runBlocking {
+        var now = 10_000L
+        val limits = PhotoHostCooldowns { now }
+        val isolated = PhotoHostCooldowns { now }
+        limits.defer("api.tavily.com", "120", true)
+        limits.defer("www.loc.gov", "4", true)
+        for (source in listOf(FreePhotoSource.TAVILY, FreePhotoSource.LIBRARY_OF_CONGRESS)) {
+            val request = FreePhotoSources.request(source, "Paris")
+            repeat(2) {
+                val blocked = FreePhotoTransport(NetworkClient(CIO), limits) { error("A blocked host cannot dispatch") }
+                assertNull(blocked.search(request))
+                assertTrue(blocked.rateLimitEncountered)
+            }
+            var checks = 0
+            val denied = FreePhotoTransport(NetworkClient(CIO), isolated) {
+                checks++
+                false
+            }
+            assertNull(denied.search(request))
+            assertEquals(1, checks)
+            assertFalse(denied.rateLimitEncountered)
+        }
+        now += 120_000L
+        assertFalse(limits.limited("api.tavily.com"))
+        assertTrue(limits.limited("tile.loc.gov"))
+        now += 3_480_000L
+        assertFalse(limits.limited("www.loc.gov"))
+        assertFalse(limits.limited("tile.loc.gov"))
     }
 
     @Test
@@ -145,7 +176,7 @@ class FreePhotoTransportTest {
 
     @Test
     fun cancellationPropagates() {
-        val transport = FreePhotoTransport(NetworkClient(CIO)) { throw CancellationException("cancel") }
+        val transport = FreePhotoTransport(NetworkClient(CIO), PhotoHostCooldowns()) { throw CancellationException("cancel") }
         assertThrows(CancellationException::class.java) { runBlocking { transport.preview(hit) } }
     }
 
@@ -227,7 +258,18 @@ class FreePhotoLiveTest {
                             response.status.value in 300..399 -> " redirect"
                             else -> ""
                         }
-                        events.add("HTTP ${response.status.value}$category")
+                        // Classify public headers only. Never print arbitrary header values or URLs.
+                        val image = when (response.headers["Content-Type"]?.substringBefore(';')?.trim()?.lowercase()) {
+                            "image/jpeg", "image/png", "image/webp" -> " raster"
+                            "image/jpg", "image/pjpeg" -> " jpeg-alias"
+                            "image/gif" -> " gif"
+                            "text/html" -> " html"
+                            "application/octet-stream" -> " binary"
+                            else -> ""
+                        }
+                        val size = if ((response.headers["Content-Length"]?.toLongOrNull() ?: 0L) > 1_048_576L) " oversized" else ""
+                        val wait = response.headers["Retry-After"]?.toLongOrNull()?.takeIf { it in 0..86_400 }?.let { " ${it}s" }.orEmpty()
+                        events.add("HTTP ${response.status.value}$category$image$size$wait")
                     }
                 } catch (failure: Exception) {
                     events.add(failure.javaClass.simpleName)

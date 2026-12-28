@@ -34,6 +34,7 @@ internal object FreePhotoSources {
     private const val OPENVERSE = "https://api.openverse.org/v1/images/"
     private val commonsImages = setOf("upload.wikimedia.org", "thumb.wikimedia.org")
     private val libraryImages = setOf("tile.loc.gov", "cdn.loc.gov", "www.loc.gov")
+    private val libraryFormats = setOf("jpg", "jpeg", "png", "webp")
     private val wordpressImages = setOf("wordpress.org", "s.w.org")
     private val uuid = Regex("""(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}""")
     private val nasaId = Regex("""[a-zA-Z0-9][a-zA-Z0-9_. ()-]{0,159}""")
@@ -191,10 +192,19 @@ internal object FreePhotoSources {
 
     private fun library(row: JsonObject): PhotoHit? {
         val page = listOf("url", "id").firstNotNullOfOrNull { pinned(row.field(it), setOf("www.loc.gov")) } ?: return null
-        val images = row.array("image_url").mapNotNull {
-            pinned(it.scalar(), libraryImages)?.takeUnless { link -> "/images/" in link || "/static/" in link }
-        }.distinct()
-        val thumb = images.getOrNull(1) ?: images.firstOrNull() ?: return null
+        // LoC lists small duplicates, a GIF, then medium and large JPEGs. Select a
+        // decodable rendition from the record before removing the size fragments.
+        val images = row.array("image_url").mapNotNull { element ->
+            val raw = element.scalar()
+            val link = pinned(raw, libraryImages) ?: return@mapNotNull null
+            val path = URI(link).path.lowercase(Locale.ROOT)
+            if ("/images/" in path || "/static/" in path || path.substringAfterLast('.') !in libraryFormats) return@mapNotNull null
+            val medium = path.endsWith("r.jpg") ||
+                path.endsWith("_640px.jpg") ||
+                raw.substringAfter('#', "").split('&').any { it == "w=640" || it == "h=640" }
+            link to medium
+        }
+        val thumb = images.firstOrNull { it.second }?.first ?: images.map { it.first }.distinct().let { it.getOrNull(1) ?: it.firstOrNull() } ?: return null
         val author = row.array("contributor").firstNotNullOfOrNull { it.scalar().ifBlank { null } }
             ?: row.rows("contributors").firstOrNull()?.keys?.firstOrNull().orEmpty()
         val source = FreePhotoSource.LIBRARY_OF_CONGRESS.label

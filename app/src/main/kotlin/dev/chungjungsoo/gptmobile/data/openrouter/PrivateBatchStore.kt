@@ -192,7 +192,10 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
     suspend fun previousJobs(connectionId: String, currentRevision: String): List<PrivateJob> = lock.withLock {
         require(connectionId.isNotBlank() && currentRevision.isNotBlank())
         savedJobs(vault.references())
-            .filter { it.revision != currentRevision && (it.connectionId == connectionId || (it.connectionId == null && it.done)) }
+            .filter { job ->
+                val legacy = job.connectionId == null && (job.done || (job.paused && !job.inFlight))
+                job.revision != currentRevision && (job.connectionId == connectionId || legacy)
+            }
             .sortedByDescending { it.finishedAt ?: it.created }
     }
 
@@ -245,12 +248,12 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
         return try {
             runJob(id, beforeDispatch, prepare)
         } catch (cancelled: CancellationException) {
-            // WorkManager can stop a running foreground service. Reconcile the one
-            // outstanding charge before releasing this worker's exclusive slot.
+            // Commit the stop before releasing the slot, even if Android
+            // interrupted preparation between requests.
             if (onInterrupted != null) {
                 withContext(NonCancellable) {
                     try {
-                        recordInterruptedFlight(id)?.let { onInterrupted(it) }
+                        recordWorkerStop(id)?.let { onInterrupted(it) }
                     } catch (_: Exception) {
                         // On a failed vault write the original in-flight marker still protects recovery.
                     }
@@ -262,8 +265,13 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
         }
     }
 
-    private suspend fun recordInterruptedFlight(id: String): PrivateJob? = lock.withLock {
-        val job = read(id)?.takeIf { it.inFlight && !it.done } ?: return@withLock null
+    private suspend fun recordWorkerStop(id: String): PrivateJob? = lock.withLock {
+        val job = read(id)?.takeUnless { it.done } ?: return@withLock null
+        if (!job.inFlight) {
+            // Keep explicit pauses and scheduled rate-limit waits intact.
+            if (job.paused || (job.retryAtMillis ?: 0L) > now()) return@withLock null
+            return@withLock save(job.copy(paused = true, backgroundBlocked = true))
+        }
         val rows = job.rows + PrivateRow(error = UNCERTAIN)
         val remaining = rows.size < job.count
         save(

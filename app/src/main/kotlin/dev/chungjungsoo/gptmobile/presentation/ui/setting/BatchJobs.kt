@@ -434,11 +434,13 @@ private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, re
     }
 
     // Only the explicitly requested export survives the document picker leaving the app.
-    var pendingExport by remember { mutableStateOf<String?>(null) }
+    var pendingExport by retain(uid, revision) { mutableStateOf<String?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val json = pendingExport
         pendingExport = null
-        if (uri != null && json != null) {
+        if (uri != null && json == null) {
+            message = "Export interrupted. Open the previous results and export again."
+        } else if (uri != null && json != null) {
             perform {
                 withContext(Dispatchers.IO) {
                     checkNotNull(activity.contentResolver.openOutputStream(uri, "wt")).use { it.write(json.encodeToByteArray()) }

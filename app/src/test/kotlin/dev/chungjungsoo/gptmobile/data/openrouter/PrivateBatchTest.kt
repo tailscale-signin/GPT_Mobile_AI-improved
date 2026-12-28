@@ -201,6 +201,13 @@ class PrivateBatchTest {
         restored.forget(saved.revision, saved.id)
         assertTrue(vault.references().none { it.startsWith(saved.id) })
         assertEquals(legacy.id, restored.previousJobs("connection", rotated).single().id)
+        restored.pause(unknownActive.revision, unknownActive.id)
+        val pausedLegacy = restored.previousJobs("connection", rotated).single { it.id == unknownActive.id }
+        assertTrue(pausedLegacy.paused)
+        assertFalse(pausedLegacy.inFlight)
+        restored.stop(pausedLegacy.revision, pausedLegacy.id, "Cancelled")
+        restored.forget(pausedLegacy.revision, pausedLegacy.id)
+        assertNull(restored.get(pausedLegacy.id))
         assertEquals(current, restored.get(current.id))
         assertNotNull(restored.export(other.revision, other.id))
     }
@@ -345,6 +352,36 @@ class PrivateBatchTest {
         assertFalse(complete.meta().backgroundBlocked)
         val rows = JSONObject(restored.export(revision, job.id)!!).getJSONArray("results")
         assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
+    }
+
+    @Test fun workerStopBetweenPromptsDoesNotInventAnUncertainCharge() = runBlocking {
+        val store = PrivateBatchStore(vault)
+        val job = store.create(review, "first\nsecond", "connection")
+        val sent = mutableListOf<String>()
+        val send: suspend (String) -> String = {
+            sent.add(it)
+            answer
+        }
+        var notice: PrivateJob? = null
+        try {
+            store.execute(job.id, onInterrupted = { notice = it }) { current ->
+                if (current.rows.size == 1) throw CancellationException()
+                send
+            }
+            error("Expected cancellation")
+        } catch (_: CancellationException) {
+            assertNotNull(notice)
+        }
+        val restored = PrivateBatchStore(vault)
+        val saved = requireNotNull(restored.get(job.id))
+        assertEquals(saved, notice)
+        assertTrue(saved.meta().backgroundBlocked)
+        assertEquals(1, saved.meta().completedRequests)
+        assertEquals(0, saved.meta().uncertainRequests)
+        assertEquals(listOf("first"), sent)
+        assertNotNull(restored.resumeJob(revision, job.id))
+        assertTrue(requireNotNull(restored.execute(job.id) { send }).done)
+        assertEquals(listOf("first", "second"), sent)
     }
 
     @Test fun interruptedResponsesRequireIndividualReviewButRejectedOrUnsentRowsCanRetryTogether() = runBlocking {

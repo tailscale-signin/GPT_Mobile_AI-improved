@@ -186,6 +186,7 @@ class PrivateBatchWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val accounts: OpenRouterSettingsRepository,
     private val settings: SettingRepository,
+    private val privacy: PrivacyModeStore,
     private val queue: PrivateBatchQueue,
     private val receipts: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptStore
 ) : CoroutineWorker(context, params) {
@@ -229,7 +230,8 @@ class PrivateBatchWorker @AssistedInject constructor(
             if (!settings.getFeatureSettings().responseNotifications) return
             val current = accounts.loadSettings(uid)
             val key = ApiCredentialRotator.parseKeys(current.apiKey).firstOrNull() ?: return
-            if (!job.matches(uid, key, current) || queue.store.get(job.id) != job || PrivacyModeStore.active()) return
+            if (!job.matches(uid, key, current) || queue.store.get(job.id) != job) return
+            if (PrivacyModeStore.active() || privacy.snapshot().enabled) return
             notifyBatchCompletion(applicationContext, job.meta(), batchNotificationKey(job.revision, job.id))
         } catch (cancelled: CancellationException) {
             throw cancelled

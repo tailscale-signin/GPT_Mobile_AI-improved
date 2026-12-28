@@ -211,7 +211,9 @@ internal object ToolFailureMetadata {
     }
 
     fun receipt(result: AgentToolResult, tool: String, diagnosticCode: String? = null, replaySafe: Boolean? = null): AgentToolResult {
-        val normalized = normalize(result)
+        // Re-wrapping a failed read with the generic terminal code used to overwrite
+        // its original transport code and manufacture reconciliation debt on restore.
+        val normalized = ToolReconciliationEvidence.unwrapFailedRead(normalize(result), tool)
         if (!normalized.isError) {
             val local = completionMetadata(normalized, tool)
             return if (local.isEmpty()) normalized else normalized.copy(executionReceipt = JsonObject(normalized.executionReceipt.orEmpty() + local))

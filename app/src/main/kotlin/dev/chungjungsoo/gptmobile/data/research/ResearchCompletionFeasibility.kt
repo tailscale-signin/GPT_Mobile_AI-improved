@@ -38,12 +38,27 @@ internal data class ResearchCompletionFeasibility(
     }
 }
 
-internal data class ResearchCompletionRoute(val profile: PlatformV2, val local: Boolean, val price: ModelPrice?, val capacity: ResearchContextCapacity? = null)
+internal data class ResearchCompletionRoute(val profile: PlatformV2, val local: Boolean, val price: ModelPrice?, val capacity: ResearchContextCapacity? = null) {
+    fun priced(nowMillis: Long): Boolean = local ||
+        price != null &&
+        price.model == profile.model &&
+        price.source.isNotBlank() &&
+        price.checkedAt > 0 &&
+        nowMillis - price.checkedAt in 0..30L * 86_400_000L &&
+        price.inputMicrosPerMillion >= 0 &&
+        price.outputMicrosPerMillion >= 0
+}
 
 /** Necessary conditions checked before optional preparation; later exact envelopes still need admission. */
 internal object ResearchCompletionPlanner {
     private const val MIN_EVIDENCE_TOKENS = 512
     private const val COMPLETION_STAGE_WINDOW_MS = 90_000L
+
+    /** The caller resolves both routes under the same frozen permissions. No speculative fallback lookup. */
+    suspend fun selectWorker(primary: ResearchCompletionRoute?, fallback: suspend () -> ResearchCompletionRoute?, now: () -> Long = System::currentTimeMillis): ResearchCompletionRoute? {
+        if (primary?.priced(now()) == true) return primary
+        return fallback() ?: primary
+    }
 
     fun assess(
         policy: ResearchIntelligencePolicy,
@@ -77,7 +92,7 @@ internal object ResearchCompletionPlanner {
             val evidence = minOf(evidenceTarget.coerceAtLeast(MIN_EVIDENCE_TOKENS), available)
             check(evidence >= MIN_EVIDENCE_TOKENS) { "RESEARCH_COMPLETION_CONTEXT_UNFUNDED" }
             val price = route.price
-            if (!route.local) check(price != null && price.model == route.profile.model && price.source.isNotBlank() && price.checkedAt > 0 && nowMillis - price.checkedAt in 0..30L * 86_400_000L && price.inputMicrosPerMillion >= 0 && price.outputMicrosPerMillion >= 0) { "RESEARCH_COMPLETION_PRICE_UNKNOWN" }
+            check(route.priced(nowMillis)) { "RESEARCH_COMPLETION_PRICE_UNKNOWN" }
             val input = envelope.inputTokens.toLong() + evidence + envelope.wrapperTokens + envelope.safetyTokens
             val cost = if (route.local) 0L else requireNotNull(price).cost(input, envelope.outputTokens.toLong())
             return Planned(envelope, evidence, cost)

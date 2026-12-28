@@ -31,7 +31,7 @@ internal class GitHubResultViews(
     init {
         require(pageBytes >= 2048)
     }
-    private data class Entry(val scope: String, val operation: String, val modelName: String, val fragments: List<JsonObject>, val metadata: JsonObject, val continuations: List<JsonObject>, val expires: Long, val bytes: Int, val originalError: Boolean, val originalErrorCode: String?, val pageBytes: Int, val context: JsonObject, val sourceRecovery: JsonObject?, val issuedCursors: MutableSet<String> = mutableSetOf(), val failedPersistenceCursors: MutableSet<String> = mutableSetOf(), val compressedSource: ByteArray? = null, val sourceCharacters: Int = 0, val sourceSha256: String? = null, val sourceCallId: String? = null, val compactProjection: Boolean = false, val payloadSha256: String? = null, val querySource: ByteArray? = null, val queryCharacters: Int = 0) {
+    private data class Entry(val scope: String, val operation: String, val modelName: String, val fragments: List<JsonObject>, val metadata: JsonObject, val continuations: List<JsonObject>, val expires: Long, val bytes: Int, val originalError: Boolean, val originalErrorCode: String?, val pageBytes: Int, val context: JsonObject, val sourceRecovery: JsonObject?, val issuedCursors: MutableSet<String> = mutableSetOf(), val failedPersistenceCursors: MutableSet<String> = mutableSetOf(), val compressedSource: ByteArray? = null, val sourceCharacters: Int = 0, val sourceSha256: String? = null, val sourceCallId: String? = null, val compactProjection: Boolean = false, val payloadSha256: String? = null, val querySource: ByteArray? = null, val queryCharacters: Int = 0, var pendingLocalPage: Boolean = false) {
         val fragmentCount: Int get() = if (compressedSource == null) fragments.size else (sourceCharacters + SOURCE_FRAGMENT_CHARACTERS - 1) / SOURCE_FRAGMENT_CHARACTERS
     }
     private data class EvictedView(
@@ -771,7 +771,7 @@ internal class GitHubResultViews(
             continuations.sumOf { it.toString().encodeToByteArray().size * 2L + 256 } + context.toString().encodeToByteArray().size * 2L + recovery.toString().encodeToByteArray().size * 2L + 1024
         if (size > capacityBytes || fragments.any { it.toString().encodeToByteArray().size > pageSize / 3 }) return false
         entries.remove(id)?.let { retainedBytes -= it.bytes }
-        while (entries.isNotEmpty() && (entries.size >= 32 || retainedBytes + size > capacityBytes)) evict(entries.keys.first())
+        while (entries.isNotEmpty() && (entries.size >= 32 || retainedBytes + size > capacityBytes)) evictForCapacity()
         val entry = Entry(
             scope, operation, modelName, fragments, metadata, continuations, now() + 10 * 60_000, size.toInt(),
             originalError, text("original_error_code"), pageSize, context, recovery, issued.toMutableSet(), failed.toMutableSet(), compressed, sourceCharacters, sourceHash, sourceCallId, compactProjection, payloadHash, querySource, queryCharacters
@@ -786,6 +786,9 @@ internal class GitHubResultViews(
         // Only cursors actually emitted by this view may advance it. Source evidence
         // and a guessed fragment offset never grant pagination access.
         entry.issuedCursors.addAll(savedCursors(page))
+        if (page["schema"] == JsonPrimitive(SCHEMA) && page["page_capacity_exceeded"] != JsonPrimitive(true)) {
+            entry.pendingLocalPage = page["local_page_complete"] == JsonPrimitive(false)
+        }
     }
 
     private fun savedCursors(page: JsonObject): List<String> {
@@ -857,6 +860,7 @@ internal class GitHubResultViews(
         var next = offset
         var compact = false
         var smallContinuationOptions = pageBytes < 2048
+        var compactIssueCalls = false
         fun envelope(): JsonObject = buildJsonObject {
             val complete = next == entry.fragmentCount
             put("schema", SCHEMA)
@@ -902,7 +906,14 @@ internal class GitHubResultViews(
                     put("continuation_options", savedOptions(modelName, id, next, entry.pageBytes, pageBytes))
                 }
             } else if (entry.continuations.isNotEmpty()) {
-                put("remote_continuations", JsonArray(entry.continuations))
+                // Issue detail repeats the selectors for comments and history in
+                // both native and callable forms. The checkpoint keeps both. A
+                // constrained final page needs each exact executable call only once.
+                if (!compactIssueCalls) {
+                    put("remote_continuations", JsonArray(entry.continuations))
+                } else if (entry.continuations.size > 1) {
+                    put("remote_continuations", JsonArray(entry.continuations.map { JsonObject(it - "native") }))
+                }
                 if (entry.continuations.size == 1) put("continuation_call", entry.continuations.single().getValue("call"))
             }
         }
@@ -922,6 +933,10 @@ internal class GitHubResultViews(
                 }
                 if (next == offset + 1 && smallContinuationOptions) {
                     smallContinuationOptions = false
+                    if (envelope().toString().toByteArray().size <= pageBytes) continue
+                }
+                if (next == entry.fragmentCount && entry.operation == "github_issue" && entry.continuations.isNotEmpty()) {
+                    compactIssueCalls = true
                     if (envelope().toString().toByteArray().size <= pageBytes) continue
                 }
                 if (combined == null) records.removeAt(records.lastIndex) else records[records.lastIndex] = requireNotNull(previous)
@@ -1305,11 +1320,18 @@ internal class GitHubResultViews(
     private fun store(id: String, entry: Entry, capture: ((Pair<String, JsonObject>) -> Unit)?) {
         purge()
         while (entries.isNotEmpty() && (entries.size >= 32 || retainedBytes + entry.bytes > capacityBytes)) {
-            evict(entries.keys.first())
+            evictForCapacity()
         }
         entries[id] = entry
         retainedBytes += entry.bytes
         capture?.invoke(checkpoint(id, entry))
+    }
+
+    // A burst of complete results should not discard the only in-memory copy
+    // of an unfinished page when durable retention is unavailable. Keep LRU
+    // order within each group and enforce the original count, byte and TTL caps.
+    private fun evictForCapacity() {
+        evict(entries.entries.firstOrNull { !it.value.pendingLocalPage }?.key ?: entries.keys.first())
     }
 
     private fun purge() {
@@ -1319,6 +1341,7 @@ internal class GitHubResultViews(
     private fun evict(id: String, reason: String = "CAPACITY_EVICTED") {
         entries.remove(id)?.let {
             retainedBytes -= it.bytes
+            val issueRead = it.operation == "github_issue" && !it.originalError && it.context["action"] == JsonPrimitive("context")
             evicted[id] = EvictedView(
                 scope = it.scope,
                 operation = it.operation,
@@ -1327,16 +1350,25 @@ internal class GitHubResultViews(
                 recovery = it.sourceRecovery,
                 cursors = it.issuedCursors.toList().takeLast(128).toSet(),
                 expires = now() + 24 * 60 * 60_000,
-                context = JsonObject(it.context.filterKeys { key -> key in setOf("owner", "repo") }),
+                context = JsonObject(it.context.filterKeys { key -> key in setOf("owner", "repo") || issueRead && key == "issue_number" }),
                 sourceSha256 = it.sourceSha256
             )
             while (evicted.size > 64) evicted.remove(evicted.keys.first())
         }
     }
 
-    /** A read-only inventory lookup can recover retained handles without replaying the lost operation. */
+    /** Suggest a separately authorized read without replaying the lost operation. */
     private fun scopedRecovery(view: EvictedView): JsonObject? {
         if (view.context["owner"] !is JsonPrimitive || view.context["repo"] !is JsonPrimitive) return null
+        // A missing issue body can only be replaced by a new observation. Offer
+        // its read selectors on the issuing connection, never a write or a replay.
+        val number = (view.context["issue_number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        if (view.operation == "github_issue" && number != null && number > 0) {
+            return buildJsonObject {
+                put("tool", view.modelName)
+                put("arguments", JsonObject(view.context + mapOf("action" to JsonPrimitive("context"), "verify_live" to JsonPrimitive(true))))
+            }
+        }
         val suffix = view.modelName.removePrefix(view.operation)
         return buildJsonObject {
             put("tool", "github_context$suffix")

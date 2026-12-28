@@ -107,6 +107,30 @@ class GitHubPrReadRecoveryTest {
         assertSame(unusedPatch, GitHubPrReadStage.filePage(unusedPatch, false))
     }
 
+    @Test fun malformedSuccessfulMetadataIsATypedDecodeFailureEvenAtTheFinalFence() = runBlocking {
+        val sha = "a".repeat(40)
+        val valid = json("""{"head":{"sha":"$sha"},"base":{"sha":"$sha"}}""")
+        assertSame(valid, GitHubPrReadStage.metadata(valid))
+        for (stage in listOf("METADATA", "REVISION_RECHECK")) {
+            for (raw in listOf("[]", "null", """{"head":{"sha":"$sha"},"base":{"sha":"private"}}""")) {
+                var reads = 0
+                val error = runCatching {
+                    GitHubPrReadStage.readContext(json("{}"), 1) {
+                        reads++
+                        GitHubPrReadStage.Trace().observe(stage) {
+                            GitHubPrReadStage.metadata(Json.parseToJsonElement(raw))
+                        }
+                    }
+                }.exceptionOrNull() as GitHubApiContractFailure
+                val evidence = error.suppressedExceptions.filterIsInstance<GitHubPrReadStage>().single().observation
+                assertEquals(1, reads)
+                assertEquals(JsonPrimitive(stage), evidence["pr_read_stage"])
+                assertEquals(JsonPrimitive("DECODE"), evidence["pr_failure_phase"])
+                assertFalse(error.evidence.toString().contains("private"))
+            }
+        }
+    }
+
     @Test fun nullOrNonTextHeadCannotBecomeARevisionOrTriggerFreshRead() {
         for (body in listOf("{}", """{"head":{"sha":null}}""", """{"head":{"sha":101}}""", """{"head":[]}""")) {
             val failure = runCatching { GitHubPrReadStage.revisionOf(json(body), "head") }.exceptionOrNull()

@@ -39,6 +39,26 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(null, RepositoryToolHint.normalize(oversized))
     }
 
+    @Test fun multiNameDescriptionUsesTheVisibleLocalCatalogWithoutAcquiringSchemas() = runTest {
+        val definitions = listOf("github_context", "github_pr", "github_search", "github_read", "github_issue", "github_ci", "github_commit", "github_release").map {
+            GitHubOperationTool.definition(it, "${it}__selected")
+        }
+        val catalog = ProgressiveToolCatalog(definitions, "Review repository", githubMode = true, acquireCold = { _, _ ->
+            error("A local description cannot acquire schemas")
+        })
+        val request = buildJsonObject {
+            put("action", "describe")
+            put("names", JsonArray(definitions.map { JsonPrimitive(it.name) }))
+        }
+        val expected = JsonObject(request - "action" + ("catalog_only" to JsonPrimitive(true)))
+        assertEquals(expected, catalog.canonicalArguments(request))
+        val result = catalog.execute("describe", request)
+        assertFalse(result.isError)
+        assertFalse(result.dispatched)
+        val explicit = JsonObject(request + ("catalog_only" to JsonPrimitive(false)))
+        assertEquals(explicit, catalog.canonicalArguments(explicit))
+    }
+
     @Test fun mixedActionSelectionOffersLocalContractLookupWithoutDroppingAnyRequestedName() = runTest {
         val definitions = listOf("github_context", "github_pr", "github_read", "github_ci", "github_issue", "github_search").map {
             GitHubOperationTool.definition(it, "${it}__selected")
@@ -215,7 +235,9 @@ class ToolCatalogSelectorRecoveryTest {
         assertEquals(before, catalog.selected(available))
         val receipt = requireNotNull(rejected.executionReceipt)
         assertEquals(JsonPrimitive("TOOL_ARGUMENT_CONSTRAINT_REJECTED"), receipt["reason_code"])
-        val proposal = (rejected.content as ToolResultContent.Json).value.jsonObject.getValue("correction_call").jsonObject
+        val body = (rejected.content as ToolResultContent.Json).value.jsonObject
+        assertTrue(body.getValue("validation_errors").toString().contains("github_release__selected"))
+        val proposal = body.getValue("correction_call").jsonObject
         assertEquals(JsonObject(mixed - "action"), proposal.getValue("arguments"))
     }
 

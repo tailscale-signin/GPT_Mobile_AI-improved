@@ -2443,6 +2443,38 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    suspend fun nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() {
+        val policy = AdaptiveWebSearch(IntelligenceEffort.BALANCED, 2, 2, 4, 3_000L, acquisitionTimeoutMillis = 8_000L)
+        val attempts = mutableListOf<String>()
+        val evidence = withContext(AppSearchContext() + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                listOf(aggregateSearch("timed-reader", orionSources.take(1))),
+                trace(),
+                "timed-reader",
+                16_000,
+                {},
+                policy,
+                pageReaders = listOf(
+                    reader { _, _ ->
+                        attempts += "native"
+                        assertTrue(policy.reservePage())
+                        kotlinx.coroutines.awaitCancellation()
+                    }.copy(operationEffect = ToolOperationEffect.READ_ONLY),
+                    tool("secondary", "jina_crawler_fetch") { id, _ ->
+                        attempts += "secondary"
+                        assertTrue(policy.reservePage())
+                        assertNotNull(currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.PublicSearchPage])
+                        AgentToolResult(id, ToolResultContent.Text("Orion Example has died at age 71. The authorized reader opened this page."), false)
+                    }.copy(connectionUid = null)
+                )
+            )
+        }
+        assertEquals(listOf("native", "secondary"), attempts)
+        assertEquals(2, policy.usedPages)
+        assertTrue("The authorized reader opened this page" in requireNotNull(evidence))
+    }
+
     suspend fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() {
         for ((effort, failure, expected) in listOf(
             Triple(IntelligenceEffort.DEEP, "DNS_FAILED", true),
@@ -2451,6 +2483,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             Triple(IntelligenceEffort.BALANCED, "UNAVAILABLE", false),
             Triple(IntelligenceEffort.BALANCED, "TLS_FAILURE", false),
             Triple(IntelligenceEffort.DEEP, "SOURCE_ACCESS_BLOCKED", false),
+            Triple(IntelligenceEffort.BALANCED, "SOURCE_PAYMENT_REQUIRED", false),
             Triple(IntelligenceEffort.FAST, "DNS_FAILED", false)
         )) {
             val second = mutableListOf<String>()

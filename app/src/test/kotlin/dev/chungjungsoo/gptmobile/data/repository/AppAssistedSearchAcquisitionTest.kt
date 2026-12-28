@@ -40,6 +40,8 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() = runBlocking { cases().ultraCoversMoreThanProInLessTimeWithoutMoreModelInput() }
 
+    @Test fun nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() = runBlocking { cases().nativeReadDeadlineLeavesTimeForAnAuthorizedSecondReader() }
+
     @Test fun secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() = runBlocking { cases().secondReaderIsUsedOnlyWhenAPageCouldNotBeReached() }
 
     @Test fun proPacketSharesCapacityAndPreservesDisputedFigures() = cases().proPacketSharesCapacityAndPreservesDisputedFigures()

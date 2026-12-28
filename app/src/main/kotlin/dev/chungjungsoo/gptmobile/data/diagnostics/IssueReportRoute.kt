@@ -57,9 +57,34 @@ internal object IssueReportAutomaticPolicy {
         return texts("dependency_admission_reasons") == listOf("REPEAT_LIMIT") && outcomes.isNotEmpty() && outcomes.all { it in setOf("DISPATCHED_SUCCESS", "SHARED_RESULT") }
     }
 
+    // An HTTP 200 can carry an explicit response.failed with no generated content.
+    // This only selects automatic reports. Never infer that a request is safe to replay.
+    private fun explicitQuotaRefusal(context: IssueReportContext): Boolean {
+        if (context.source != "CHAT_FAILURE" || context.provider == null || context.retryable == true) return false
+        val evidence = context.diagnostics?.values ?: return false
+        if (evidence["provider_failure_kind"] != JsonPrimitive("BUDGET") ||
+            evidence["provider_budget_kind"] != JsonPrimitive("PROVIDER_QUOTA") ||
+            evidence["provider_budget_retry"] != JsonPrimitive("AFTER_CONFIGURATION_CHANGE") ||
+            evidence["request_replay_allowed"] != JsonPrimitive(false)
+        ) {
+            return false
+        }
+        if (context.stage == "provider_admission") return context.dispatched == false && context.remoteAcceptance == "NO"
+        return context.stage == "response_stream" &&
+            context.dispatched == true &&
+            context.httpStatus == 200 &&
+            evidence["stream_event_type"] == JsonPrimitive("response.failed") &&
+            listOf("upstream_error_code", "upstream_error_type").any { evidence[it] == JsonPrimitive("insufficient_quota") } &&
+            evidence["generation_completed"] == JsonPrimitive(false) &&
+            evidence["visible_output_bytes"] == JsonPrimitive(0) &&
+            evidence["reasoning_output_bytes"] == JsonPrimitive(0)
+    }
+
     fun external(report: IssueReport): Boolean {
         val context = report.context ?: return false
-        if (context.requiresReconciliation == true || context.remoteAcceptance in setOf("YES", "UNKNOWN")) return false
+        if (context.requiresReconciliation == true || context.remoteAcceptance == "YES") return false
+        if (report.errorCode == "SOURCE_PAYMENT_REQUIRED" && explicitQuotaRefusal(context)) return true
+        if (context.remoteAcceptance == "UNKNOWN") return false
         fun observed(key: String) = (context.diagnostics?.values?.get(key) as? JsonPrimitive)?.contentOrNull
         if (context.source == "CHAT_FAILURE") {
             return when (report.errorCode) {

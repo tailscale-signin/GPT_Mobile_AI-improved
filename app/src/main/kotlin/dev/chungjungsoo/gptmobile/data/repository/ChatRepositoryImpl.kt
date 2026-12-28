@@ -4940,6 +4940,7 @@ class ChatRepositoryImpl @Inject constructor(
         val selectedResearchUids = listOfNotNull(frozenPolicy?.worker?.profileUid, frozenPolicy?.fallback?.profileUid, frozenPolicy?.reviewer?.profileUid, frozenPolicy?.writer?.profileUid).toSet()
         val researchCapacities = admittedProfiles.filter { it.uid in selectedResearchUids }.mapNotNull { target -> researchProvider.capacity(target)?.let { target.uid to it } }.toMap()
         var completionBlocker: String? = null
+        var useFallbackWorker = false
         if (frozenPolicy?.enabled == true) {
             val runtime = researchSessions?.rootRuntime(turnKey, admission.researchPersistent)
             if (runtime == null) {
@@ -4960,15 +4961,18 @@ class ChatRepositoryImpl @Inject constructor(
                     val price = researchRuntimeFactory?.completionQuote(target, local, 2048)
                     return dev.chungjungsoo.gptmobile.data.research.ResearchCompletionRoute(target, local, price, researchCapacities[target.uid])
                 }
-                val worker = completionRoute(frozenPolicy.worker)
-                    ?: completionRoute(frozenPolicy.fallback)
+                val worker = dev.chungjungsoo.gptmobile.data.research.ResearchCompletionPlanner.selectWorker(
+                    completionRoute(frozenPolicy.worker),
+                    fallback = { completionRoute(frozenPolicy.fallback) }
+                )
+                useFallbackWorker = worker != null && worker.profile.uid != frozenPolicy.worker.profileUid
                 val writer = completionRoute(frozenPolicy.writer)
                 val reviewer = if (frozenPolicy.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT) completionRoute(frozenPolicy.reviewer) else null
                 val preflight = dev.chungjungsoo.gptmobile.data.research.ResearchCompletionPlanner.assess(
                     frozenPolicy, researchTask, worker?.profile, writer, reviewer, runFeatures.tokenBudget,
                     directConfig.deepResearch.reportDetail.packetTokens, runtime.budget.snapshot().remainingCloudMicros, System.currentTimeMillis()
                 ).let { result ->
-                    if (worker != null && !worker.local && worker.price == null) result.copy(blocker = "RESEARCH_WORKER_PRICE_UNKNOWN") else result
+                    if (result.blocker == null && worker != null && !worker.priced(System.currentTimeMillis())) result.copy(blocker = "RESEARCH_WORKER_PRICE_UNKNOWN") else result
                 }.copy(attemptId = cacheAttempt?.attemptId, attemptGeneration = cacheAttempt?.generation ?: 0L)
                 val currentAttempt = researchSessions?.execution(turnKey, admission.researchPersistent)?.attempt
                 check(cacheAttempt != null && currentAttempt?.attemptId == cacheAttempt.attemptId && currentAttempt.generation == cacheAttempt.generation && !currentAttempt.state.terminal) { "RESEARCH_ATTEMPT_SUPERSEDED" }
@@ -4998,6 +5002,7 @@ class ChatRepositoryImpl @Inject constructor(
             },
             retainPartial = if (admission.researchPersistent && researchJournal != null) { stage, profileUid, text -> researchJournal.retainPartial(stage, profileUid, text) } else null,
             frozenPolicy = frozenPolicy,
+            useFallbackWorker = useFallbackWorker,
             acceptedPrimaryUid = acceptedPrimary,
             contextCapacities = researchCapacities,
             verifyGateway = { target -> researchRuntimeFactory?.verifyGateway(target) == true },

@@ -54,6 +54,15 @@ class ReadUrlFailureReceiptTest {
         }
     }
 
+    @Test fun paymentRefusalDisallowsReplayOnTheFirstResponse() {
+        val receipt = readUrlFailureReceipt("paid", true, true, "SOURCE_PAYMENT_REQUIRED", 402)
+        assertEquals(JsonPrimitive(402), receipt["httpStatus"])
+        assertEquals(JsonPrimitive(false), receipt["retryable"])
+        assertEquals(JsonPrimitive(false), receipt["request_replay_allowed"])
+        assertEquals(JsonPrimitive("USE_RETAINED_EVIDENCE_OR_ANOTHER_AUTHORIZED_SOURCE"), receipt["recovery_action"])
+        assertFalse(receipt.containsKey("requires_reconciliation"))
+    }
+
     @Test fun invalidArgumentsRemainNonretryable() {
         val receipt = readUrlFailureReceipt("invalid", false, false, "INVALID_ARGUMENTS")
         assertEquals(JsonPrimitive(false), receipt["bodyReceived"])

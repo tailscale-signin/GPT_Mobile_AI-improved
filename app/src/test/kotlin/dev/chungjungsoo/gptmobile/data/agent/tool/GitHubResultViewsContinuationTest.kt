@@ -6,9 +6,11 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,6 +70,134 @@ class GitHubResultViewsContinuationTest {
         assertUseful(read(views, primary, "next", model), 1536)
     }
 
+    @Test fun smallIssueRecoveryAfterRestartKeepsExactCommentsAndHistoryCalls() {
+        val scope = "issue-report"
+        val name = "github_issue__" + "a".repeat(36)
+        val request = buildJsonObject {
+            put("owner", "o".repeat(39))
+            put("repo", "r".repeat(100))
+            put("action", "context")
+            put("issue_number", 4328)
+            put("verify_live", true)
+            put("response_detail", "full")
+        }
+        val source = buildJsonObject {
+            put("issue", buildJsonObject { put("body", "diagnostic 🎯".repeat(210)) })
+            put("comments_continuation", JsonObject(request + ("action" to JsonPrimitive("issue_comments"))))
+            put("history_continuation", JsonObject(request + ("action" to JsonPrimitive("issue_events"))))
+        }
+        val views = GitHubResultViews()
+        val first = views.present(scope, "github_issue", name, AgentToolResult("first", ToolResultContent.Json(source), false), request)
+        val checkpoint = requireNotNull(views.checkpoint(scope, first)).second
+        val expected = checkpoint.getValue("continuations") as JsonArray
+        assertEquals(2, expected.size)
+        var next = cursor(data(first).getValue("recovery_call").jsonObject)
+        val restored = GitHubResultViews()
+        assertTrue(restored.restore(scope, "github_issue", name, next, checkpoint))
+        var position = 0
+        while (true) {
+            assertTrue(next.endsWith(":1536"))
+            val result = restored.read(scope, "github_issue", name, next, "read-$position")
+            assertUseful(result, 1536)
+            val page = data(result)
+            assertEquals(JsonPrimitive(position), page["fragment_offset"])
+            position = page.getValue("fragment_end").jsonPrimitive.int
+            if (page["local_page_complete"] == JsonPrimitive(true)) {
+                assertEquals(page["total_fragments"], JsonPrimitive(position))
+                val received = page.getValue("remote_continuations") as JsonArray
+                for (key in listOf("call", "pointer")) {
+                    assertEquals(expected.map { it.jsonObject[key] }, received.map { it.jsonObject[key] })
+                }
+                assertEquals(expected, requireNotNull(restored.checkpoint(scope, result)).second["continuations"])
+                break
+            }
+            assertFalse("remote_continuations" in page)
+            next = cursor(page.getValue("continuation_call").jsonObject)
+        }
+    }
+
+    @Test fun unreadIssuePagesSurviveShortResultsButKeepExpiryAndScope() {
+        var now = 1L
+        val views = GitHubResultViews(now = { now }, pageBytes = 2048)
+        val name = "github_issue"
+        val large = AgentToolResult("long", ToolResultContent.Json(JsonPrimitive("issue report ".repeat(900))), false)
+        val request = buildJsonObject {
+            put("action", "context")
+            put("owner", "owner")
+            put("repo", "repo")
+            put("issue_number", 4325)
+        }
+        val first = views.present("scope", name, name, large, request)
+        val next = cursor(data(first).getValue("continuation_call").jsonObject)
+        repeat(100) { index ->
+            views.present("scope", name, name, AgentToolResult("status-$index", ToolResultContent.Json(JsonPrimitive("ok")), false))
+        }
+        assertTrue(views.read("other", name, name, next, "foreign").isError)
+        val page = views.read("scope", name, name, next, "resumed")
+        assertUseful(page, 2048)
+        assertEquals(JsonPrimitive("long"), page.executionReceipt?.get("saved_view_source_call_id"))
+        now += 10 * 60_000
+        val expired = views.read("scope", name, name, next, "expired")
+        assertEquals("SAVED_VIEW_UNAVAILABLE", expired.errorCode)
+        assertFalse(expired.dispatched)
+        val suggestion = data(expired).getValue("scoped_recovery_call").jsonObject
+        assertEquals(JsonPrimitive(name), suggestion["tool"])
+        assertEquals(JsonObject(request + ("verify_live" to JsonPrimitive(true))), suggestion["arguments"])
+        assertEquals(JsonPrimitive(false), data(expired)["mutation_replay_allowed"])
+        assertFalse("source_recovery_call" in data(expired))
+        assertFalse("scoped_recovery_call" in data(views.read("other", name, name, next, "foreign-expired")))
+        assertFalse("scoped_recovery_call" in data(views.read("scope", name, name, next.substringBefore(':') + ":99999:2048", "unissued")))
+    }
+
+    @Test fun finalIssueInventoryWindowReturnsTheExactLongAfterCursorOnce() {
+        val views = GitHubResultViews()
+        val name = "github_issue__" + "c".repeat(36)
+        val request = buildJsonObject {
+            put("action", "list")
+            put("owner", "o".repeat(39))
+            put("repo", "r".repeat(100))
+            put("state", "open")
+            put("sort", "created")
+            put("direction", "desc")
+            put("per_page", 100)
+        }
+        val after = "a".repeat(64) + ":2:" + "z".repeat(512)
+        val expected = JsonObject(request + mapOf("after" to JsonPrimitive(after), "page" to JsonPrimitive(2)))
+        val source = buildJsonObject {
+            put("items", JsonArray(listOf(buildJsonObject { put("number", 4329) })))
+            put("continuation", JsonObject(expected + ("action" to JsonPrimitive("list_issues"))))
+        }
+        val first = views.present("scope", "github_issue", name, AgentToolResult("first", ToolResultContent.Json(source), false), request)
+        var next = cursor(data(first).getValue("recovery_call").jsonObject)
+        val seen = mutableSetOf<String>()
+        while (true) {
+            assertTrue(seen.add(next))
+            val result = views.read("scope", "github_issue", name, next, "read-${seen.size}")
+            assertUseful(result, 1536)
+            val page = data(result)
+            val call = page.getValue("continuation_call").jsonObject
+            if (page["local_page_complete"] == JsonPrimitive(true)) {
+                assertEquals(expected, call["arguments"])
+                assertEquals(JsonPrimitive(name), call["tool"])
+                break
+            }
+            next = cursor(call)
+        }
+    }
+
+    @Test fun allPendingViewsStillEvictTheOldestAtTheEntryLimit() {
+        val views = GitHubResultViews(pageBytes = 2048)
+        val name = "github_issue"
+        val large = AgentToolResult("long", ToolResultContent.Json(JsonPrimitive("details ".repeat(520))), false)
+        val cursors = (1..33).map {
+            val first = views.present("scope", name, name, large.copy(callId = "report-$it"))
+            cursor(data(first).getValue("continuation_call").jsonObject)
+        }
+        assertEquals("SAVED_VIEW_UNAVAILABLE", views.read("scope", name, name, cursors.first(), "oldest").errorCode)
+        assertUseful(views.read("scope", name, name, cursors[1], "next"), 2048)
+        assertUseful(views.read("scope", name, name, cursors.last(), "latest"), 2048)
+    }
+
     private fun present(views: GitHubResultViews, model: String = "github_release", maximum: Int = 8192): AgentToolResult = views.present(
         "scope",
         "github_release",
@@ -84,7 +214,7 @@ class GitHubResultViewsContinuationTest {
     private fun cursor(call: JsonObject): String = call.getValue("arguments").jsonObject.getValue("view_cursor").jsonPrimitive.content
 
     private fun assertUseful(result: AgentToolResult, maximum: Int) {
-        assertFalse(result.isError)
+        assertFalse(result.errorCode, result.isError)
         assertFalse(result.dispatched)
         val page = data(result)
         assertTrue(page.toString().encodeToByteArray().size <= maximum)

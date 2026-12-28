@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.diagnostics
 
 import java.util.UUID
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -126,6 +128,40 @@ class IssueReportAutomaticPolicyTest {
         assertFalse(IssueReportAutomaticPolicy.external(modelRefusal("PROVIDER_PAYLOAD_ERROR", "INVALID_REQUEST", 400, "ANTHROPIC")))
     }
 
+    @Test fun explicitQuotaRefusalsStayLocalButAmbiguousAndPartialGenerationsRemainReportable() {
+        val values = buildJsonObject {
+            put("provider_failure_kind", JsonPrimitive("BUDGET"))
+            put("provider_budget_kind", JsonPrimitive("PROVIDER_QUOTA"))
+            put("provider_budget_retry", JsonPrimitive("AFTER_CONFIGURATION_CHANGE"))
+            put("request_replay_allowed", JsonPrimitive(false))
+            put("stream_event_type", JsonPrimitive("response.failed"))
+            put("upstream_error_type", JsonPrimitive("insufficient_quota"))
+            put("generation_completed", JsonPrimitive(false))
+            put("visible_output_bytes", JsonPrimitive(0))
+            put("reasoning_output_bytes", JsonPrimitive(0))
+        }
+        val diagnostics = IssueReportDiagnostics(3, "PROVIDER", 1_800_000_000_000L, "INCIDENT", values, emptyList())
+        val context = IssueReportContext(
+            7, 1_800_000_000_000L, "CHAT_FAILURE", emptyList(),
+            provider = "OPENAI", stage = "response_stream", httpStatus = 200, dispatched = true,
+            remoteAcceptance = "UNKNOWN", retryable = false, diagnostics = diagnostics
+        )
+        val failed = report("chat", "SOURCE_PAYMENT_REQUIRED").copy(feature = "chat", context = context)
+        assertTrue(IssueReportAutomaticPolicy.external(failed))
+        val cached = context.copy(stage = "provider_admission", httpStatus = null, dispatched = false, remoteAcceptance = "NO")
+        assertTrue(IssueReportAutomaticPolicy.external(failed.copy(context = cached)))
+        for (ambiguous in listOf(
+            cached.copy(dispatched = true),
+            context.copy(requiresReconciliation = true),
+            context.copy(remoteAcceptance = "YES"),
+            context.copy(diagnostics = diagnostics.copy(values = values - "upstream_error_type")),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("visible_output_bytes" to JsonPrimitive(1)))),
+            context.copy(diagnostics = diagnostics.copy(values = values + ("request_replay_allowed" to JsonPrimitive(true))))
+        )) {
+            assertFalse(IssueReportAutomaticPolicy.external(failed.copy(context = ambiguous)))
+        }
+    }
+
     /** #4212, #4213: the app had answered the same read three times and stopped the fourth. That is no failure of the app. */
     @Test fun aRefusedRepeatOfAnAnsweredReadIsNotFiled() {
         fun repeat(vararg outcomes: String, reason: String = "REPEAT_LIMIT") = report(
@@ -158,8 +194,8 @@ class IssueReportAutomaticPolicyTest {
         assertTrue(batch.incidents.any { !it.complete })
         for ((member, original) in batch.incidents.zip(own)) {
             val context = member.detail?.get("context") as kotlinx.serialization.json.JsonObject
-            assertEquals(kotlinx.serialization.json.JsonPrimitive(original.context?.operation), context["operation"])
-            assertEquals(kotlinx.serialization.json.JsonPrimitive("tool_execution"), context["stage"])
+            assertEquals(JsonPrimitive(original.context?.operation), context["operation"])
+            assertEquals(JsonPrimitive("tool_execution"), context["stage"])
         }
     }
 

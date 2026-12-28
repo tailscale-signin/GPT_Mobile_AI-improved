@@ -17,6 +17,7 @@ internal object GitHubIntegrationFinalization {
         REPEATED_READS("Repeated reads produced no new evidence."),
         DISCOVERY_STALLED("Repeated discovery exposed no additional tools."),
         MODEL_TOOL_ROUND_LIMIT("The accepted execution-loop round limit was reached."),
+        RUN_TIME_RESERVE("The remaining run time was reserved for checking and reporting saved results."),
         COMBINED_WORK_BUDGET_EXHAUSTED("The accepted combined work allowance was exhausted."),
         TOOL_AND_OUTPUT_BUDGET_EXHAUSTED("The shared tool-call and result-byte allowances were exhausted."),
         TOOL_CALL_LIMIT("The accepted executable tool-call allowance was exhausted."),
@@ -26,6 +27,26 @@ internal object GitHubIntegrationFinalization {
         NO_PROGRESS("The GitHub investigation stopped making progress."),
         FINAL_RESPONSE_REQUESTED("The runner stopped execution and requested a final response.")
     }
+
+    /** Reserve the last tenth of a long run, capped at 30 seconds, inside its original timeout. */
+    fun inAnswerWindow(limitMillis: Long, elapsedMillis: Long): Boolean {
+        if (limitMillis < 60_000L || limitMillis == Long.MAX_VALUE || elapsedMillis !in 0 until limitMillis) return false
+        return limitMillis - elapsedMillis <= minOf(limitMillis / 10, 30_000L)
+    }
+
+    fun runTimeout(limitMillis: Long): ProviderEvent.Failed = ProviderEvent.Failed(
+        "The run reached its time limit. Completed results are saved. Review unfinished work and check any unconfirmed operations before continuing.",
+        errorCode = "RUN_DEADLINE_REACHED",
+        taskOutcome = "PARTIAL",
+        failureDetails = buildJsonObject {
+            put("failed_stage", "task_budget")
+            put("stop_reason", "RUN_DEADLINE_REACHED")
+            put("run_timeout_ms", limitMillis)
+            put("budget_exhausted", true)
+            put("request_replay_allowed", false)
+            put("retryable", false)
+        }
+    )
 
     /** The initial schema window is not a measurement of the next provider request. */
     fun contextRequiresStop(limits: AgentRunLimits, replayTokens: Long, nextAdmissionAvailable: Boolean): Boolean {
@@ -84,7 +105,7 @@ internal object GitHubIntegrationFinalization {
         // resumed with a fresh allowance. Use its retained receipts as the
         // durable evidence of work so a stalled continuation remains partial.
         val retainedWorkExists = (toolCalls > 0 || retainedExecutionEvidence) &&
-            stop in setOf(Reason.NO_PROGRESS, Reason.CONSECUTIVE_OPERATION_FAILURES)
+            stop in setOf(Reason.NO_PROGRESS, Reason.CONSECUTIVE_OPERATION_FAILURES, Reason.RUN_TIME_RESERVE)
         val partialOutcome = stop in setOf(Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED, Reason.MODEL_TOOL_ROUND_LIMIT) || retainedWorkExists
         return ProviderEvent.Failed(
             stop.description + " Saved operation receipts and unfinished checks are retained; no additional tool was dispatched for finalization.",

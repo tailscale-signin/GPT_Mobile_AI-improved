@@ -52,6 +52,23 @@ class GitHubArgumentAdmissionTest {
         }
     }
 
+    @Test fun staleRefPatternRequestsOnlyTheOriginalLocalContract() {
+        val full = GitHubOperationTool.definition("github_context", "github_context__selected")
+        val input = args("""{"action":"checks","owner":"team","repo":"project","ref":"feature/topic"}""")
+        val projected = requireNotNull(GitHubActionSchema.project(full, "checks")).inputSchema
+        val fields = projected.getValue("properties") as JsonObject
+        val stale = JsonObject(projected + ("properties" to JsonObject(fields + ("ref" to args("""{"type":"string","pattern":"^[a-f0-9]{40}$"}""")))))
+        assertTrue(ToolArgumentValidator.errors(input, projected).isEmpty())
+        assertTrue(ToolArgumentValidator.errors(input, stale).isNotEmpty())
+        val failure = ToolArgumentValidator.rejection("wrong-pattern", full.name, input, stale)
+        assertFalse(failure.dispatched)
+        val lookup = ((failure.content as ToolResultContent.Json).value as JsonObject)["correction_call"] as JsonObject
+        assertEquals(JsonPrimitive(ProgressiveToolCatalog.NAME), lookup["tool"])
+        assertEquals(args("""{"action":"checks","names":["github_context__selected"],"catalog_only":true}"""), lookup["arguments"])
+        val incomplete = ToolArgumentValidator.rejection("unknown-owner", full.name, JsonObject(input - "owner"), stale)
+        assertNull(((incomplete.content as ToolResultContent.Json).value as JsonObject)["correction_call"])
+    }
+
     @Test fun commitChecksPreserveStringRefsInBothAdvertisedSchemas() = runBlocking {
         for (projected in listOf(false, true)) {
             val backend = RecordingBackend()

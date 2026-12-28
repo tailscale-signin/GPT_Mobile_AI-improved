@@ -56,6 +56,29 @@ class ResearchFrozenRouteFactoryTest {
         assertEquals(listOf(cloud.uid), invoked)
     }
 
+    @Test fun unpricedPrimaryIsExcludedAfterPreflightAndFallbackStillRequiresLiveConsent() = runBlocking {
+        val profiles = listOf(chat, cloud)
+        val allowed = AppFeatureSettings(delegation = ModelDelegationSettings(allowRemoteWorkers = true, localPlatformsOnly = false))
+        val settings = ResearchIntelligenceSettings(defaultProfile = selected(chat.uid), fallbackProfile = selected(cloud.uid))
+        val policy = ResearchIntelligencePolicy.freeze(settings, chat, profiles, emptySet(), System.currentTimeMillis(), cloudProcessingAllowed = true)
+        for (consent in listOf(true, false)) {
+            val invoked = mutableListOf<String>()
+            val worker = DirectResearchModelFactory.create(
+                chat, profiles, allowed, allowed.delegation, "priced-fallback-$consent", { profiles },
+                { if (consent) allowed else AppFeatureSettings() }, { true }, { _, _ -> false },
+                { target, _, _, _ ->
+                    invoked += target.uid
+                    ResearchModelReply("""{"questions":[],"queries":[]}""", target.model, "inv-cloud")
+                },
+                frozenPolicy = policy,
+                useFallbackWorker = true
+            )
+            val answer = worker.generate(ResearchModelStage.PLAN, "task", 128)
+            assertEquals(consent, answer != null)
+            assertEquals(if (consent) listOf(cloud.uid) else emptyList(), invoked)
+        }
+    }
+
     @Test fun cloudConsentCannotBeGrantedByLaterSettingsAndCanBeRevoked() = runBlocking {
         val profiles = listOf(chat, cloud)
         val allowed = AppFeatureSettings(delegation = ModelDelegationSettings(allowRemoteWorkers = true, localPlatformsOnly = false))

@@ -222,12 +222,15 @@ internal object GitHubAcceptanceWork {
         // classification. Keep that criterion visible to the next authorized reader.
         val untested = row.text("state").ifBlank { row.text("acceptance_state") } == "NOT_TESTED" &&
             row.text("blocker_code") in setOf("", "MATCHING_EVIDENCE_MISSING") &&
-            row.text("acceptance_mismatch") in setOf("", "NO_MATCHING_CLAIMS", "ACCEPTANCE_EVIDENCE_MISSING")
+            (
+                row.text("acceptance_mismatch") in setOf("", "NO_MATCHING_CLAIMS", "ACCEPTANCE_EVIDENCE_MISSING") ||
+                    row.text("acceptance_mismatch") == "SUBORDINATE_PROOF_REQUIRED" &&
+                    nextProof(row) != null
+                )
         if (!untested && !recoverableProofGap(row)) return false
         val proof = nextProof(row)
         if (proof != null && deferred(proof)) return false
-        val producer = (proof ?: (row["criterion_contract"] as? JsonObject))?.text("evidence_producer")
-        return when (producer) {
+        return when (pendingProducer(row)) {
             "SOURCE_OBSERVATION", "DEFECT_ANALYSIS", "COMPARISON_OBSERVATION", "DIFF_REVIEW", "VALIDATION_JOBS", "EVIDENCE_REPORT", "REQUEST_SPECIFIC" -> true
             null, "" -> row["acceptance_evaluator_branch"] == JsonPrimitive("INFORMATIONAL_CLAIMS")
             else -> false
@@ -285,6 +288,7 @@ internal object GitHubAcceptanceWork {
             else -> Unit
         }
         nextProof(row)?.let { proof ->
+            if (gated(proof)) return Step("Wait for the recorded subordinate decision or permission.")
             if ((proof["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()) return Step("Verify the listed subordinate proof prerequisites under the original criterion.")
             if (proof.text("phase") in setOf("CONDITIONAL_RESOLUTION", "ACCEPTED_CONDITIONS")) {
                 return Step("Verify the complete original condition and requested resolution from retained observations. Keep any required decision or permission pending until it is established.", listOf("github_read", "github_issue", "github_ci"))
@@ -328,6 +332,10 @@ internal object GitHubAcceptanceWork {
             else -> null
         }
     }
+
+    // The parent can require an implementation while the unfinished proof only needs a CI read.
+    fun pendingProducer(row: JsonObject): String? =
+        (nextProof(row) ?: (row["criterion_contract"] as? JsonObject))?.text("evidence_producer")
 
     private fun nextProof(row: JsonObject): JsonObject? = (row["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         .firstOrNull { it.text("acceptance_state") != "PASS" }

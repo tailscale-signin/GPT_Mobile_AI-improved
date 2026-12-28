@@ -23,6 +23,20 @@ internal object ToolReconciliationEvidence {
         !settledReadProjection(result.errorCode, result.executionReceipt, result.isError) &&
             requiresReconciliation(result.errorCode, result.executionReceipt, replayableRead)
 
+    /** Restore only a bound transport failure before adding another layer of receipt metadata. */
+    fun unwrapFailedRead(result: AgentToolResult, tool: String): AgentToolResult {
+        val receipt = result.executionReceipt ?: return result
+        if (!settledReadProjection(result.errorCode, receipt, result.isError)) return result
+        if (listOf("call_id", "callId").any { it in receipt && receipt[it] != JsonPrimitive(result.callId) } ||
+            "tool" in receipt &&
+            receipt["tool"] != JsonPrimitive(tool)
+        ) {
+            return result.copy(executionReceipt = JsonObject(receipt + ("requires_reconciliation" to JsonPrimitive(true))))
+        }
+        val observed = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)
+        return result.copy(errorCode = observed.originalCode)
+    }
+
     /** A generic terminal label may wrap a proven failed read. Explicit nested debt still wins. */
     private fun settledReadProjection(code: String?, receipt: JsonObject?, isError: Boolean): Boolean {
         if (!isError || code != "RECONCILIATION_REQUIRED" || receipt == null) return false

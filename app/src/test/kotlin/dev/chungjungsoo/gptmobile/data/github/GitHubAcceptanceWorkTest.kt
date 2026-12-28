@@ -124,6 +124,28 @@ class GitHubAcceptanceWorkTest {
         }
     }
 
+    @Test fun missingSubordinateReadRemainsActionableWithoutOverridingAnApproval() {
+        fun target(proof: JsonObject) = JsonObject(
+            row("parent", "NOT_TESTED", "REQUEST_SPECIFIC") + buildJsonObject {
+                put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                put("blocker_code", "MATCHING_EVIDENCE_MISSING")
+                put("proof_obligations", JsonArray(listOf(proof)))
+            }
+        )
+        val proof = buildJsonObject {
+            put("acceptance_state", "NOT_TESTED")
+            put("evidence_producer", "VALIDATION_JOBS")
+        }
+        assertTrue(GitHubAcceptanceWork.readOnlyGap(target(proof)))
+        assertEquals("VALIDATION_JOBS", GitHubAcceptanceWork.pendingProducer(target(proof)))
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(target(proof))?.tools)
+        val denied = target(JsonObject(proof + ("waiting_for_approval" to JsonPrimitive(true))))
+        assertFalse(GitHubAcceptanceWork.readOnlyGap(denied))
+        assertTrue(GitHubAcceptanceWork.step(denied)?.tools?.isEmpty() == true)
+        val edit = target(JsonObject(proof + ("evidence_producer" to JsonPrimitive("REVISION_AND_TESTS"))))
+        assertFalse(GitHubAcceptanceWork.readOnlyGap(edit))
+    }
+
     @Test fun untestedReadHintsRespectPermissionsPrerequisitesAndMutationBoundaries() {
         val row = row("ci", "NOT_TESTED")
         assertTrue(GitHubAcceptanceWork.readOnlyGap(row))

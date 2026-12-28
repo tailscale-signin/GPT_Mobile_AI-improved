@@ -309,7 +309,7 @@ class AgentRunner(
         }
         val finishedInTime = if (runTimeoutMillis < Long.MAX_VALUE) {
             withTimeoutOrNull(runTimeoutMillis) {
-                executeLoop(guardedSession, toolByName, executableToolByName, exposedDefinitions, exchanges, rounds, toolCallCount, toolMayHaveExecuted, retriedWithoutTools, recovery, dynamicTools, selectDefinitions)
+                executeLoop(guardedSession, toolByName, executableToolByName, exposedDefinitions, exchanges, rounds, toolCallCount, toolMayHaveExecuted, retriedWithoutTools, recovery, dynamicTools, selectDefinitions, runTimeoutMillis)
             }
         } else {
             executeLoop(guardedSession, toolByName, executableToolByName, exposedDefinitions, exchanges, rounds, toolCallCount, toolMayHaveExecuted, retriedWithoutTools, recovery, dynamicTools, selectDefinitions)
@@ -328,7 +328,7 @@ class AgentRunner(
             if (limits.githubTask && acceptedRemainingMillis == runTimeoutMillis) {
                 deliverExpiredTask(session, GitHubExecutionLimits.DeadlineCheck.MODEL_LOOP_TIMEOUT)
             } else if (limits.githubTask && exchanges.isNotEmpty()) {
-                finishFromRetained(guardedSession, ProviderEvent.Failed("Agent run timed out after $runTimeoutMillis ms. Completed receipts are retained; unfinished work can be resumed.", errorCode = "RUN_DEADLINE_REACHED"), true)
+                finishFromRetained(guardedSession, GitHubIntegrationFinalization.runTimeout(runTimeoutMillis), true)
             } else {
                 emit(failed("TIMEOUT", "Agent run timed out after $runTimeoutMillis ms."))
             }
@@ -464,8 +464,10 @@ class AgentRunner(
         initialRetriedWithoutTools: Boolean,
         recovery: ToolBatchRecoverySnapshot?,
         dynamicTools: () -> List<AgentTool>,
-        selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>
+        selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>,
+        runWindowMillis: Long = Long.MAX_VALUE
     ) {
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
         if (verificationOnlyRequested) {
             verifyRetainedResults(session, toolByName, recovery, exchanges)
             return
@@ -504,6 +506,23 @@ class AgentRunner(
                     if (!applyIntelligenceBoundary(state, exchanges)) return
                     if (intelligenceRequest == null && intelligenceControl?.snapshot()?.pending == null && completeFromReceipts(session, exchanges, state)) return
                     if (!prepareNextRound(session, exchanges, state, executionToolCallLimit)) return
+                    if (limits.githubTask &&
+                        limits.combined == null &&
+                        !session.handlesToolsInternally &&
+                        !finalResponseRequested &&
+                        exchanges.isNotEmpty() &&
+                        restoredCalls.isEmpty() &&
+                        !retainedUnknownOutcome &&
+                        unknownOutcomes.isEmpty() &&
+                        GitHubIntegrationFinalization.inAnswerWindow(runWindowMillis, started.elapsedNow().inWholeMilliseconds) &&
+                        savedResultRecovery.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).isEmpty()
+                    ) {
+                        finalResponseRequested = true
+                        finalResponseReason = GitHubIntegrationFinalization.Reason.RUN_TIME_RESERVE
+                        exposedDefinitions = emptyList()
+                        executableToolByName = emptyMap()
+                        emit(AgentRunEvent.Notice("Using the remaining time to verify and summarize the results so far.", persistent = false))
+                    }
                     if (intelligenceRequest == null && publishIntegrationFinalization(session, state, executionToolCallLimit, exchanges)) return
                     rounds += 1
                     if (limits.githubTask && limits.maxRounds < Int.MAX_VALUE && loopAllowanceOwner != null) {

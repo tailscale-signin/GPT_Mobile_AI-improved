@@ -64,7 +64,15 @@ class ResearchDeliveryPublicationTest {
     @Test fun blockedBeforeFirstSearchShowsRecoveryWithoutAnEmptyReportOrSavedEvidenceClaim() = runBlocking {
         val packet = ResearchDeliveryPacket.build(ResearchSnapshot("Unresolved question", phase = "Completion needs attention"), ResearchReportDetail.BRIEF)
         val writer = ForbiddenWriter()
-        for ((reason, step) in listOf("RESEARCH_WORKER_UNAVAILABLE" to "Processing", "RESEARCH_WORKER_PRICE_UNKNOWN" to "prices", "RESEARCH_WRITER_UNAVAILABLE" to "Who answers")) {
+        val blockers = listOf(
+            "RESEARCH_WORKER_UNAVAILABLE" to "Processing",
+            "RESEARCH_WORKER_PRICE_UNKNOWN" to "prices",
+            "RESEARCH_COMPLETION_PRICE_UNKNOWN" to "writer and reviewer",
+            "RESEARCH_ROOT_UNAVAILABLE" to "Research history",
+            "NO_ACQUISITION_PACKET" to "resume collection",
+            "RESEARCH_WRITER_UNAVAILABLE" to "Who answers"
+        )
+        for ((reason, step) in blockers) {
             val session = ResearchDeliverySession(writer, { packet }, expectResearch = true, inferenceBlocker = { reason }) { _, _ -> error("No writer") }
             val events = session.streamRound(emptyList(), emptyList()).toList()
             val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text

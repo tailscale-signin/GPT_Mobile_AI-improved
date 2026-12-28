@@ -23,6 +23,24 @@ class GitHubRoundPolicyTest {
         assertNull(GitHubRoundPolicy.stable(emptyList(), listOf("discover_tools"), 330, { it }) { 10L })
     }
 
+    @Test fun localInspectionKeepsAllEightVisibleNamesAndNeverDropsARealAction() {
+        val arguments = parse("""{"action":"describe","names":["a","b","c","d","e","f","g","h"]}""")
+        val verbs = setOf("describe", "inspect")
+        val lookup = GitHubRoundPolicy.localInspection(arguments, verbs) { _, _ -> true }
+        assertEquals(arguments["names"], lookup?.get("names"))
+        assertEquals(JsonPrimitive(true), lookup?.get("catalog_only"))
+        assertFalse(requireNotNull(lookup).containsKey("action"))
+        assertNull(GitHubRoundPolicy.localInspection(arguments, verbs) { name, _ -> name != "h" })
+        for (other in listOf(
+            JsonObject(arguments + ("catalog_only" to JsonPrimitive(false))),
+            JsonObject(arguments + ("action" to JsonPrimitive("saved_query"))),
+            JsonObject(arguments + ("inventory_cursor" to JsonPrimitive(1))),
+            parse("""{"action":"inspect","names":["a","a"]}""")
+        )) {
+            assertNull(GitHubRoundPolicy.localInspection(other, verbs) { _, _ -> true })
+        }
+    }
+
     @Test fun unknownNamesNeverBecomeCallableOrTriggerAcquisition() {
         val known = setOf("github_issue", "github_read__selected")
         val selection = parse("""{"action":"acquire","names":["github_issue","github_read","github_read__selected","github_missing"]}""")

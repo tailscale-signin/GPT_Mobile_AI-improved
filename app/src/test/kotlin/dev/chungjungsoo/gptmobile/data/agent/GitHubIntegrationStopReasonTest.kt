@@ -13,6 +13,26 @@ class GitHubIntegrationStopReasonTest {
         GitHubIntegrationFinalization.failure(true, false, "Test all GitHub integration tools.\n[github-integration-scope:v4 catalog=full pagination=bounded]", true, false, reason, rounds, calls, 50, 50)
     )
 
+    @Test fun longRunsReserveBoundedAnswerTimeWithoutRenewalOrInventedCompletion() {
+        val policy = GitHubIntegrationFinalization
+        assertFalse(policy.inAnswerWindow(Long.MAX_VALUE, Long.MAX_VALUE - 1))
+        assertFalse(policy.inAnswerWindow(1_000, 999))
+        assertFalse(policy.inAnswerWindow(60_000, 53_999))
+        assertEquals(true, policy.inAnswerWindow(60_000, 54_000))
+        assertFalse(policy.inAnswerWindow(600_000, 569_999))
+        assertEquals(true, policy.inAnswerWindow(600_000, 570_000))
+        assertFalse(policy.inAnswerWindow(600_000, 600_000))
+        val result = stopped(GitHubIntegrationFinalization.Reason.RUN_TIME_RESERVE, calls = 12, rounds = 14)
+        assertEquals("PARTIAL", result.taskOutcome)
+        assertEquals(JsonPrimitive(true), result.failureDetails?.get("tools_withheld_for_finalization"))
+        val timeout = policy.runTimeout(600_000)
+        assertEquals("RUN_DEADLINE_REACHED", timeout.errorCode)
+        assertEquals("PARTIAL", timeout.taskOutcome)
+        assertEquals(JsonPrimitive("task_budget"), timeout.failureDetails?.get("failed_stage"))
+        assertEquals(JsonPrimitive(false), timeout.failureDetails?.get("request_replay_allowed"))
+        assertNull(timeout.failureDetails?.get("dispatched"))
+    }
+
     @Test fun toolExhaustionWinsTheNativeLoopTieAndRetainsTheSecondaryBoundary() {
         val failure = stopped(GitHubIntegrationFinalization.Reason.MODEL_TOOL_ROUND_LIMIT)
         assertEquals("TOOL_BUDGET_EXHAUSTED", failure.errorCode)

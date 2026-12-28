@@ -44,7 +44,8 @@ internal object DirectResearchModelFactory {
         verifyGateway: suspend (PlatformV2) -> Boolean = { false },
         contextCapacities: Map<String, ResearchContextCapacity> = emptyMap(),
         cacheAdmission: (suspend (ResearchModelStage) -> Unit)? = null,
-        acceptedPrimaryUid: String? = primary.uid
+        acceptedPrimaryUid: String? = primary.uid,
+        useFallbackWorker: Boolean = false
     ): ResearchModelCoordinator {
         val policy = features.effectiveAssistPolicy()
         val acceptedPolicy = frozenPolicy?.takeUnless { it.provenance == dev.chungjungsoo.gptmobile.data.model.ResearchPolicyProvenance.LEGACY_UNKNOWN }
@@ -212,7 +213,11 @@ internal object DirectResearchModelFactory {
         fun acceptedEndpoint(route: ResearchAcceptedRoute?): ResearchModelEndpoint? =
             route?.currentProfile(profiles)?.let { endpoint(it, route) }
         val workers = if (acceptedPolicy != null) {
-            if (acceptedPolicy.enabled) listOfNotNull(acceptedEndpoint(acceptedPolicy.worker), acceptedEndpoint(acceptedPolicy.fallback)).distinctBy { it.profileUid } else emptyList()
+            when {
+                !acceptedPolicy.enabled -> emptyList()
+                useFallbackWorker -> listOfNotNull(acceptedEndpoint(acceptedPolicy.fallback))
+                else -> listOfNotNull(acceptedEndpoint(acceptedPolicy.worker), acceptedEndpoint(acceptedPolicy.fallback)).distinctBy { it.profileUid }
+            }
         } else {
             listOfNotNull(helper?.let { endpoint(it) }, primary.takeIf { it.compatibleType != ClientType.LITERT_LM }?.let { endpoint(it) })
         }

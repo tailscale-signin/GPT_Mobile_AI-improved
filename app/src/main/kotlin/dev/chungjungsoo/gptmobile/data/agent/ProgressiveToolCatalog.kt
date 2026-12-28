@@ -1065,6 +1065,16 @@ class ProgressiveToolCatalog(
         // "Inspect" or "describe" beside one tool names this lookup, not an operation of that tool.
         // An action that the tool declares keeps its meaning, and any other unknown action is still refused.
         val described = (normalized["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (githubMode && described in lookupVerbs && names != null && names.size > 1) {
+            val lookup = GitHubRoundPolicy.localInspection(JsonObject(normalized), lookupVerbs) { name, verb ->
+                val candidate = candidates[name]
+                candidate?.modelVisible == true &&
+                    name in liveVisibleNames &&
+                    dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(name) != null &&
+                    schemaProjections.project(candidate, verb) == null
+            }
+            if (lookup != null && ToolArgumentValidator.errors(lookup, definition.inputSchema).isEmpty()) return lookup
+        }
         if (described in lookupVerbs && names?.size == 1) {
             val name = (names.single() as? JsonPrimitive)?.takeIf { it.isString }?.content
             val candidate = name?.let { candidates[resolveName(it)] }
@@ -1314,14 +1324,29 @@ class ProgressiveToolCatalog(
                 null
             }
             if (batch == null || batch != names) {
-                // Use the same call-bound precheck as schema failures. Do not
-                // split this selection across accounts or pick a working subset.
+                // Preserve the whole request and explain the incompatible contracts.
+                // Only identify tools that were already visible on this connection.
+                val requested = (arguments["names"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+                val reason = when {
+                    requested.any { it !in liveVisibleNames || candidates[it]?.modelVisible != true } ->
+                        "Use the exact currently visible names returned by the local catalog."
+                    requested.map { it.substringAfter("__", "") }.distinct().size > 1 ->
+                        "Saved queries must use tools from a single connection. Inspect the contracts before selecting a connection."
+                    else -> {
+                        val unsupported = requested.filter { schemaProjections.project(candidates.getValue(it), GitHubSavedQuerySelection.ACTION) == null }
+                        if (unsupported.isEmpty()) {
+                            "The requested tools cannot share a local saved-query selection."
+                        } else {
+                            "No saved_query contract for ${unsupported.joinToString()}. Inspect all requested contracts locally before choosing a supported read."
+                        }
+                    }
+                }
                 return@synchronized ToolArgumentValidator.rejection(
                     callId,
                     definition.name,
                     arguments,
                     definition.inputSchema,
-                    listOf("The requested tools cannot share a local saved-query selection."),
+                    listOf(reason),
                     catalog = this
                 )
             }

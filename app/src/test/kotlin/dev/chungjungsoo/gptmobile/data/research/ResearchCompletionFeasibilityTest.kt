@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileSelection
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -40,6 +41,22 @@ class ResearchCompletionFeasibilityTest {
         settings: TokenBudgetSettings = TokenBudgetSettings(),
         at: Long = now
     ) = ResearchCompletionPlanner.assess(policy, task, worker, writer, reviewer, settings, 2048, budget, at)
+
+    @Test fun unpricedWorkerCanUseOnlyTheResolvedFallbackAndNeverFundsAnUnpricedWriter() = runBlocking {
+        val unpriced = route().copy(price = null)
+        val backup = route(reviewer)
+        val local = backup.copy(local = true, price = null)
+        val current = route()
+        suspend fun choose(primary: ResearchCompletionRoute?, fallback: ResearchCompletionRoute?) =
+            ResearchCompletionPlanner.selectWorker(primary, { fallback }, { now })
+        assertEquals(backup, choose(unpriced, backup))
+        assertEquals(local, choose(unpriced, local))
+        assertEquals(backup, choose(null, backup))
+        assertEquals(backup, choose(current.copy(price = current.price!!.copy(model = "wrong")), backup))
+        assertEquals(current, ResearchCompletionPlanner.selectWorker(current, { error("Unneeded fallback") }, { now }))
+        assertTrue(choose(unpriced, null)?.priced(now) == false)
+        assertEquals("RESEARCH_COMPLETION_PRICE_UNKNOWN", assess(writer = unpriced).blocker)
+    }
 
     @Test fun feasibleMandatoryReviewHasSeparateFloorsAndEnvelopeDigests() {
         val planned = assess(policy(required = true))

@@ -1660,6 +1660,29 @@ internal object AppAssistedSearch {
                 emit(ApiState.ToolCall(started.sequence))
                 val pageStarted = System.nanoTime()
                 val nativeRead = reader.operationEffect == ToolOperationEffect.READ_ONLY && reader.connectionUid == null && reader.realToolName == "read_url"
+                val pageWindow = minOf(
+                    timeLeft,
+                    when {
+                        policy == null -> timeLeft
+                        policy.instant -> minOf(600L, instantRemaining)
+                        contract.focusedFact && policy.effort == IntelligenceEffort.FAST -> minOf(2_500L, policy.timeoutMillis)
+                        contract.narrowLookup && timeoutMillis == null -> minOf(3_000L, policy.timeoutMillis)
+                        else -> policy.timeoutMillis
+                    }
+                )
+                // Leave a usable part of this same deadline for an already authorized reader.
+                // A failed native read still spends a page and a call. Recheck both at fallback.
+                val nativeWindow = if (nativeRead &&
+                    alternate != null &&
+                    policy != null &&
+                    pageWindow >= 3_000L &&
+                    policy.pages - policy.usedPages >= 2 &&
+                    (remainingCalls() ?: Int.MAX_VALUE) >= 2
+                ) {
+                    pageWindow - (pageWindow / 3).coerceIn(1_250L, 3_000L)
+                } else {
+                    pageWindow
+                }
                 fun timedOut() = AgentToolResult(
                     readCall.callId,
                     ToolResultContent.Text("Page reading reached its time budget. Keep available previews and use another source."),
@@ -1679,13 +1702,7 @@ internal object AppAssistedSearch {
                 var page = try {
                     if (policy != null) {
                         withContext(policy + PassageSelection(task)) {
-                            val allowance = when {
-                                policy.instant -> minOf(600L, instantRemaining)
-                                contract.focusedFact && policy.effort == IntelligenceEffort.FAST -> minOf(2_500L, policy.timeoutMillis)
-                                contract.narrowLookup && timeoutMillis == null -> minOf(3_000L, policy.timeoutMillis)
-                                else -> policy.timeoutMillis
-                            }
-                            readWithin(minOf(allowance, timeLeft))
+                            readWithin(nativeWindow)
                         }
                     } else if (deadline != null) {
                         readWithin(timeLeft)
@@ -1739,8 +1756,7 @@ internal object AppAssistedSearch {
                     // An optional reader shares this lead's deadline instead of
                     // resetting the timer after a timeout in an otherwise fast wave.
                     val elapsed = (System.nanoTime() - pageStarted).coerceAtLeast(0L) / 1_000_000L
-                    val pageWindow = timeoutMillis ?: if (contract.narrowLookup) 3_000L else timeLeft
-                    val remaining = minOf(timeLeft, pageWindow) - elapsed
+                    val remaining = pageWindow - elapsed
                     readElsewhere(alternate, "$runId:app-read:${indexOffset + index}:second", url, task, policy, deadline, trace, traceLock, emit, remaining)?.let { page = it }
                 }
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {

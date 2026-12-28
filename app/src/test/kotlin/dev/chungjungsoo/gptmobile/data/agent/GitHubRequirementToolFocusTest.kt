@@ -57,6 +57,32 @@ class GitHubRequirementToolFocusTest {
         assertEquals(GitHubNextActionPolicy.Action.DISCOVER, limited.nextAction(report).action)
     }
 
+    @Test fun unfinishedCiProofSelectsItsReadAndPredicateInsteadOfTheParentContract() {
+        val proof = buildJsonObject {
+            put("acceptance_state", "NOT_TESTED")
+            put("evidence_producer", "VALIDATION_JOBS")
+        }
+        val passed = JsonObject(proof + ("acceptance_state" to JsonPrimitive("PASS")) + ("evidence_producer" to JsonPrimitive("SOURCE_OBSERVATION")))
+        for (state in listOf("BLOCKED", "NOT_TESTED")) {
+            val item = JsonObject(
+                row("review", state = state) + buildJsonObject {
+                    put("criterion_contract", buildJsonObject { put("evidence_producer", "REQUEST_SPECIFIC") })
+                    put("proof_obligations", JsonArray(listOf(passed, proof)))
+                    put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                    if (state == "NOT_TESTED") put("blocker_code", "MATCHING_EVIDENCE_MISSING")
+                }
+            )
+            val decision = GitHubNextActionPolicy.decide(checkpoint(item)) { operation, action -> operation == "github_ci" && action == "runs" }
+            assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+            assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+            val packet = decision.snapshot(GitHubNextActionMode.ACTIVE, null)["proof_obligation"] as JsonObject
+            assertEquals(JsonPrimitive("EXECUTED_VALIDATION_AT_REVISION"), packet["verification_predicate"])
+            assertEquals(JsonPrimitive(false), packet["completion_authority"])
+            val gated = JsonObject(item + ("waiting_for_approval" to JsonPrimitive(true)))
+            assertNull(GitHubNextActionPolicy.decide(checkpoint(gated)) { _, _ -> true }.focus)
+        }
+    }
+
     @Test fun selectedActionCarriesItsAcceptedProofObligationWhilePrerequisitesStillGateWrites() {
         val catalog = ProgressiveToolCatalog(definitions("github_ci", "github_pr"), "Verify CI before merge", githubMode = true)
         val checks = JsonObject(row("github_ci:runs") + ("criterion_contract" to buildJsonObject { put("evidence_producer", "VALIDATION_JOBS") }))

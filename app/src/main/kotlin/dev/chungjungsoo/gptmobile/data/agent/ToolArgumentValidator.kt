@@ -160,6 +160,15 @@ internal object ToolArgumentValidator {
             toolName.length in 1..160 &&
             (((schema["properties"] as? JsonObject)?.get("action") as? JsonObject)?.get("enum") as? JsonArray)
                 ?.let { it.isNotEmpty() && JsonPrimitive("changes") !in it } == true
+        // A projected or stale contract may reject a valid symbolic ref. Reacquire
+        // the requested action locally without rewriting the owner, repo or ref.
+        val refAction = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val selectRefRead = operation == "github_context" &&
+            refAction in setOf("status", "resolve", "branch", "branches", "commits", "commit", "checks", "repository", "index") &&
+            toolName.length in 1..160 &&
+            arguments.keys == setOf("action", "owner", "repo", "ref") &&
+            arguments.values.all { it is JsonPrimitive && it.isString && it.content.isNotBlank() } &&
+            (receipt["invalid_field_classes"] as? JsonArray).orEmpty().any { it in setOf(JsonPrimitive("PATTERN_MISMATCH"), JsonPrimitive("INVALID_ENUM")) }
         val savedView = canonicalSavedViewCorrection(toolName, arguments, schema)
         val correction = when {
             selectors.isNotEmpty() -> null
@@ -167,9 +176,9 @@ internal object ToolArgumentValidator {
             savedView != null -> savedView
             // Reacquire only the same local action schema. The new proposal
             // must still provide the requested baseline on the same connection.
-            selectJobRead || selectComparison -> buildJsonObject {
+            selectJobRead || selectComparison || selectRefRead -> buildJsonObject {
                 put("names", JsonArray(listOf(JsonPrimitive(toolName))))
-                put("action", if (selectComparison) JsonPrimitive("changes") else requireNotNull(jobRead).getValue("action"))
+                put("action", if (selectJobRead) requireNotNull(jobRead).getValue("action") else arguments.getValue("action"))
                 put("catalog_only", true)
             }
             selector?.field == "job_id" -> jobRead
@@ -235,7 +244,7 @@ internal object ToolArgumentValidator {
                         put(
                             "correction_call",
                             buildJsonObject {
-                                put("tool", if (selectJobRead || selectComparison) ProgressiveToolCatalog.NAME else toolName)
+                                put("tool", if (selectJobRead || selectComparison || selectRefRead) ProgressiveToolCatalog.NAME else toolName)
                                 put("arguments", correction)
                             }
                         )

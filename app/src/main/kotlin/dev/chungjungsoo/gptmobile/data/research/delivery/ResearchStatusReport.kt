@@ -7,7 +7,14 @@ internal object ResearchStatusReport {
         val explanation = when (reason) {
             "RESEARCH_FINISH_REQUESTED" -> "Collection ended at your request."
             "RESEARCH_DEADLINE_REACHED", "RESEARCH_COMPLETION_RESERVE_REACHED" -> "The accepted research time limit was reached."
-            "RESEARCH_INTELLIGENCE_DISABLED" -> "Research intelligence is disabled for this accepted task."
+            "RESEARCH_INTELLIGENCE_DISABLED", "RESEARCH_POLICY_DISABLED" -> "Research intelligence is disabled for this accepted task."
+            "NO_ACQUISITION_PACKET" -> "Source collection did not save any evidence. Check the selected search tools, then resume collection."
+            "RESEARCH_ROOT_UNAVAILABLE", "RESEARCH_COMPLETION_ROOT_UNAVAILABLE", "RESEARCH_ROOT_STORAGE_UNAVAILABLE" ->
+                "The app could not load this research task. Reopen it from Research history to check its saved progress before retrying."
+            "RESEARCH_WORKER_PRICE_UNKNOWN" ->
+                "The processing model has no verified price. Refresh model prices or select a priced or local profile in Processing."
+            "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_OVERFLOW" ->
+                "The app could not verify the cost of writing or reviewing the report. Refresh model prices and check the writer and reviewer profiles."
             "RESEARCH_WORKER_UNAVAILABLE" -> "The processing profile is unavailable. Open Processing and choose Active chat or another available profile, then start a new research run."
             "RESEARCH_WRITER_UNAVAILABLE", "RESEARCH_ROLE_ROUTE_UNAVAILABLE" -> "The report writer is unavailable. Check Who answers and the writer profile before starting a new run."
             "RESEARCH_INDEPENDENT_REVIEWER_UNAVAILABLE" -> "This run requires independent review. Select an available reviewer with a different model."
@@ -15,7 +22,7 @@ internal object ResearchStatusReport {
             "RESEARCH_COMPLETION_DEADLINE_UNFUNDED" -> "There is too little time left to write the report. Start a new run with a longer time limit."
             "RESEARCH_COMPLETION_CONTEXT_UNFUNDED" -> "The selected model cannot fit the task and the evidence. Choose a larger context window or narrow the question."
             "RESEARCH_PAGE_ATTEMPT_LIMIT" -> "The accepted page request limit was reached."
-            "RESEARCH_CLOUD_PRICE_UNKNOWN", "RESEARCH_WORKER_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_PRICE_CEILING_MISSING" ->
+            "RESEARCH_CLOUD_PRICE_UNKNOWN", "RESEARCH_PRICE_CEILING_MISSING" ->
                 "The app could not verify a price within the research budget. Refresh the model prices or set a current price for this profile."
             else -> "Research could not produce a verified answer from the evidence retained for this task."
         }

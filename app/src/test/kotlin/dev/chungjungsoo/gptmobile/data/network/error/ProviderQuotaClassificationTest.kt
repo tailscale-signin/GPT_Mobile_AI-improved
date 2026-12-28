@@ -18,6 +18,8 @@ class ProviderQuotaClassificationTest {
                 assertEquals("insufficient_quota", failure.code)
                 assertFalse(failure.retryable)
                 assertTrue(failure.message().contains("insufficient API quota"))
+                assertEquals(status != 200, failure.message().startsWith("HTTP $status"))
+                assertFalse(failure.blockedMessage().contains("HTTP 200"))
                 assertFalse(failure.message().contains("Private account details"))
             }
         }

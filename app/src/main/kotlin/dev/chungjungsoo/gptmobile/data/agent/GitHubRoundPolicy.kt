@@ -13,6 +13,25 @@ internal object GitHubRoundPolicy {
         return all.sortedBy(name)
     }
 
+    /** Keep a batch of schema lookups local. A real tool action or an unknown selector stays untouched. */
+    fun localInspection(arguments: JsonObject, lookupVerbs: Set<String>, visibleWithoutAction: (String, String) -> Boolean): JsonObject? {
+        val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (action !in lookupVerbs ||
+            arguments["catalog_only"] !in setOf(null, JsonPrimitive(true)) ||
+            arguments.keys.any { it !in setOf("names", "query", "action", "catalog_only") }
+        ) {
+            return null
+        }
+        val names = arguments["names"] as? JsonArray ?: return null
+        if (names.size !in 2..12 ||
+            names.distinct().size != names.size ||
+            names.any { it !is JsonPrimitive || !it.isString || it.content.length !in 1..160 || !visibleWithoutAction(it.content, action) }
+        ) {
+            return null
+        }
+        return JsonObject(arguments - "action" + ("catalog_only" to JsonPrimitive(true)))
+    }
+
     // Local multi-name lookup cannot select an action, connect a server, or substitute an alias.
     fun localSelection(arguments: JsonObject, visible: Set<String>): JsonObject? {
         if (arguments["action"] != JsonPrimitive("acquire") ||

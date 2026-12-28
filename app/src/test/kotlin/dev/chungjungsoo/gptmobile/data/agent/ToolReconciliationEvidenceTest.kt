@@ -215,6 +215,32 @@ class ToolReconciliationEvidenceTest {
         assertFalse(blocked.dispatched)
     }
 
+    @Test fun wrappingAProvenFailedReadCannotManufactureAnUnsettledWrite() {
+        val failed = ToolResultEnvelope.error("read", "TIMEOUT_OUTCOME_UNKNOWN", "no response", dispatched = true)
+        val observed = ObservedExecutionOutcome.attach(failed, ToolOperationEffect.READ_ONLY)
+        val wrapped = observed.copy(errorCode = "RECONCILIATION_REQUIRED")
+        val bound = ToolFailureMetadata.receipt(wrapped, "read_url", replaySafe = true)
+        val recorded = ObservedExecutionOutcome.attach(bound, ToolOperationEffect.READ_ONLY)
+        assertTrue(recorded.isError)
+        assertEquals("TIMEOUT_OUTCOME_UNKNOWN", recorded.errorCode)
+        assertEquals("FAILED", ToolResultEnvelope.executionState(recorded))
+        assertFalse(ToolReconciliationEvidence.requiresRetainedReconciliation(recorded))
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(recorded, replayableRead = true))
+        assertFalse(ToolFailureMetadata.retryable(recorded))
+
+        for (extra in listOf(
+            buildJsonObject { put("requires_reconciliation", true) },
+            buildJsonObject { put("mutation_requests", 1) },
+            buildJsonObject { put("call_id", "different") },
+            buildJsonObject { put("cause_code", "GATEWAY_OUTCOME_UNKNOWN") }
+        )) {
+            val conflict = wrapped.copy(executionReceipt = JsonObject(wrapped.executionReceipt.orEmpty() + extra))
+            val receipt = ToolFailureMetadata.receipt(conflict, "read_url", replaySafe = true)
+            assertEquals("RECONCILIATION_REQUIRED", receipt.errorCode)
+            assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(receipt))
+        }
+    }
+
     @Test fun readApprovalCannotOverrideAnUnmatchedReceiptOrMutationDebt() {
         for (code in ToolResultEnvelope.unknownOutcomeCodes) {
             val failed = ToolResultEnvelope.error("read", code, "result unavailable", dispatched = true)

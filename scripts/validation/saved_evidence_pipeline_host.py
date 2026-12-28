@@ -5,7 +5,7 @@ Compiles whole ResultViews, SourcePages, SavedEvidence, SavedReadProgress,
 CiReadProgress, ReplayRecovery, SavedPageReading and InvestigationProgress owners.
 Operation definitions, cursor schema validation, replay classification, payload
 fingerprints and result measurement are exact source declarations. Optional
-semantic display summaries, non-CI planning and unused transport/Android DTOs are
+semantic display summaries, non-CI planning, privacy-off mode, unused batch journal and Android DTOs are
 explicit ports; no port supplies source identity, a cursor, range coverage or
 delivery proof. AgentRunner admission and the Android/provider stack await CI.
 """
@@ -53,6 +53,9 @@ def port(name, text, scope):
 header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.json.*\n'
 for name in ['agent/AgentContracts', 'agent/IntelligenceEffort', 'context/ProfileReasoningPreference', 'context/TextTokenEstimate', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'agent/ProviderToolReplay', 'agent/ToolContractFingerprint', 'agent/CompiledToolContract', 'agent/GitHubActionSchema', 'context/ToolSchemaDocumentation', 'agent/GitHubInvocationReceipt', 'agent/ToolReplayEnvelopeBudget', 'agent/SavedViewRecoveryBatch', 'github/GitHubPatchEvidence', 'agent/ModelCredentialProjection', 'agent/GitHubSavedEvidence', 'agent/GitHubSavedReadProgress', 'agent/GitHubSavedPageRange', 'agent/GitHubCiReadProgress', 'agent/GitHubSavedPageRecoveryMemory', 'agent/GitHubReplayRecovery', 'agent/SavedPageReading', 'agent/SavedPageReadingIntegrity', 'agent/SavedPageDeterministicNotes', 'agent/ToolResultDeliveryProof', 'agent/GitHubInvestigationProgress', 'agent/tool/GitHubResultViews', 'agent/tool/GitHubSourcePages', 'agent/tool/GitHubSavedEvidenceQuery', 'agent/tool/GitHubSavedFragments', 'agent/tool/SavedJsonTextWindow', 'agent/tool/SavedQueryMatchWindow']:
     whole(base + name + '.kt')
+for name in ['agent/ResponseDetail', 'github/GitHubRequestMaterial', 'agent/GitHubDeliveredPage', 'github/GitHubInventoryQuery', 'github/GitHubPullRequestQuery']:
+    whole(base + name + '.kt')
+whole(test + 'agent/tool/GitHubResultViewsContinuationTest.kt')
 for name in ['GitHubSavedEvidencePipelineTest', 'GitHubSavedReadProgressTest']:
     whole(test + 'agent/' + name + '.kt')
 
@@ -81,7 +84,13 @@ code = (root / path).read_text()
 sliced(path, header('github') + code[code.index('internal fun String.githubOperationFamily()'):code.index('\n\ninternal fun String.isGatewayRepositoryTool()')])
 path = base + 'github/GitHubActionIdentity.kt'
 code = (root / path).read_text()
-sliced(path, header('github') + code[code.index('internal object GitHubActionIdentity'):code.index('    fun bind(')] + '}\n')
+sliced(path, header('github') + code[code.index('internal object GitHubActionIdentity'):code.index('    fun bind(')] + code[code.index('    fun readKey('):code.index('    private fun string(')] + code[code.index('    private fun ordered('):])
+path = base + 'github/GitHubIssueManagement.kt'
+code = (root / path).read_text()
+sliced(path, header('github') + code[code.index('internal object GitHubIssueManagement'):code.index('    fun validate(')] + '}\n')
+path = base + 'github/GitHubCollaboration.kt'
+code = (root / path).read_text()
+sliced(path, header('github') + code[code.index('internal object GitHubCollaboration'):code.index('    suspend fun execute(')] + '}\n')
 path = base + 'github/GitHubExecutionJournal.kt'
 code = (root / path).read_text()
 sliced(path, header('github') + 'internal object GitHubExecutionJournal {\n' + code[code.index('        internal fun canonical('):code.index('        private fun JsonObject.text')] + '}\n')
@@ -124,7 +133,7 @@ sliced(path, header('agent') + 'internal object ToolResultEnvelope {\n' + unknow
 path = base + 'github/GitHubSemanticSummary.kt'
 code = (root / path).read_text()
 data_method = code[code.index('    internal fun data('):code.index('    private fun JsonObject.text', code.index('    internal fun data('))]
-optional_summary = """ fun from(operation: String, arguments: JsonObject, source: JsonObject): JsonObject { check(operation in setOf("github_ci", "github_context")); return JsonObject(emptyMap()) }
+optional_summary = """ fun from(operation: String, arguments: JsonObject, source: JsonObject): JsonObject { check(operation in setOf("github_ci", "github_context", "github_issue")); return JsonObject(emptyMap()) }
  fun bounded(value: JsonObject, maxCharacters: Int = 2400): JsonObject = error("Optional semantic summary compaction outside native-page fixture")
 """
 sliced(path, header('github') + 'internal object GitHubSemanticSummary {\n' + data_method + optional_summary + '}\n')
@@ -137,12 +146,6 @@ internal object GitHubEvidenceBook { fun digest(value: String) = ReplayUtf8.obse
 internal object GitHubRepositoryStateStore { fun digest(value: String) = ReplayUtf8.observe(value).sha256 }
 internal object GitHubTransportRecovery { val codes = emptySet<String>() }
 internal object GitHubOrganizationDiscovery { const val SCHEMA = "github.organization-repositories.v1"; const val ACTION = "organization_repositories" }
-internal object GitHubInventoryQuery {
- fun ignoresWorkspaceRef(operation: String, action: String?): Boolean { check(operation in setOf("github_ci", "github_context")); return false }
- fun arguments(tool: String, value: JsonObject): JsonObject = error("Issue inventory outside CI fixture")
-}
-internal object GitHubIssueManagement { val nativeActions: Map<String,String> get() = error("Issue schema outside CI fixture"); val requiredFields: Map<String,List<String>> get() = error("Issue schema outside CI fixture") }
-internal object GitHubCollaboration { val prActions: Set<String> get() = error("PR schema outside CI fixture"); val issueActions: Set<String> get() = error("Issue schema outside CI fixture") }
 internal object GitHubInspection { val issueSearchQualifier: Regex get() = error("Search schema outside CI fixture") }
 internal object GitHubCodeResearch { fun matches(task: String): Boolean = error("Broad task routing outside fixture") }
 internal object GitHubTestChecklist { fun integration(task: String): Boolean = error("Self-test routing outside fixture") }
@@ -159,8 +162,12 @@ internal object GitHubSearchFrontier {
 }
 internal object GitHubRepositorySession { fun utf8Prefix(value: String, bytes: Int): String = GitHubPatchEvidence.utf8Prefix(value, bytes) }
 internal object GitHubTargetPolicy { fun isReadAction(action: String): Boolean = error("Non-native replan outside fixture") }
-''', 'Optional display summary omitted; unrelated search/PR/issue/lifecycle/graph routing fail fast. No fixture port supplies identity, ranges or continuation recipes.')
+''', 'Optional display summary omitted; unrelated search/PR/lifecycle/graph routing fail fast. No fixture port supplies identity, ranges or continuation recipes.')
+port('PrivacyBoundary.kt', header('privacy') + 'internal object PrivacyModeStore { fun active() = false }\n', 'Non-private fixtures only, no Android preference store')
 port('AgentBoundary.kt', header('agent') + '''
+internal class ToolBatchCheckpoint {
+ suspend fun readingSourceBodies(calls: Map<String, ProviderEvent.ToolCall>, bodies: Map<String, String?>): Map<String, ToolResultContent> = error("Disk journal outside fixture")
+}
 internal object GitHubRemotePageRecovery {
  fun expiredRestart(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = error("Remote restart outside local-page fixture")
  fun correction(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = error("Remote correction outside local-page fixture")
@@ -207,7 +214,7 @@ compiled = subprocess.run(['java', '-Xmx700m', '-cp', cp, 'org.jetbrains.kotlin.
 receipt['compile_exit'] = compiled.returncode
 print(compiled.stdout + compiled.stderr)
 if not compiled.returncode:
-    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidencePipelineTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgressTest'], capture_output=True, text=True)
+    tested = subprocess.run(['java', '-Xmx256m', '-cp', str(a.out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidencePipelineTest', 'dev.chungjungsoo.gptmobile.data.agent.GitHubSavedReadProgressTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.GitHubResultViewsContinuationTest'], capture_output=True, text=True)
     (a.out / 'junit.log').write_text(tested.stdout + tested.stderr)
     receipt['test_exit'] = tested.returncode
     print(tested.stdout + tested.stderr)

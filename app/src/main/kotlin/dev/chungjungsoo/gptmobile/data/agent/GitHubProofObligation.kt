@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceContract
+import dev.chungjungsoo.gptmobile.data.github.GitHubAcceptanceWork
 import dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -12,7 +13,11 @@ import kotlinx.serialization.json.put
 internal object GitHubProofObligation {
     fun from(row: JsonObject, stage: String): JsonObject = buildJsonObject {
         val contract = row["criterion_contract"] as? JsonObject
-        val producerName = (contract?.get("evidence_producer") as? JsonPrimitive)?.content
+        val producerName = if (stage == "ACCEPTANCE_GAP") {
+            GitHubAcceptanceWork.pendingProducer(row)
+        } else {
+            (contract?.get("evidence_producer") as? JsonPrimitive)?.content
+        }
         val producer = GitHubAcceptanceContract.Producer.entries.singleOrNull { it.name == producerName }
         val dependencies = (row["pending_dependencies"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>().map { it.content }.distinct()
         put("schema", "github.proof-obligation.v1")

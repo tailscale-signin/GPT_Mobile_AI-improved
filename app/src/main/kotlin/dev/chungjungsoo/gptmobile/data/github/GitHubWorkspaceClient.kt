@@ -1195,14 +1195,12 @@ class GitHubWorkspaceClient(
         val (pr, head, base) = trace.observe("METADATA") {
             val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
             trace.decode {
-                val document = raw.jsonObject
+                val document = GitHubPrReadStage.metadata(raw)
                 val head = GitHubPrReadStage.revisionOf(document, "head")
                 val base = GitHubPrReadStage.revisionOf(document, "base")
                 Triple(document, head, base)
             }
         }
-        if (!head.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("head.sha:full_commit")
-        if (!base.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("base.sha:full_commit")
         val expected = args["expected_head"]?.jsonPrimitive?.content.orEmpty().ifBlank { args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty() }
         if (expected.isNotBlank() && expected != head) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
         val expectedBase = args["expected_base_sha"]?.jsonPrimitive?.content.orEmpty()
@@ -1227,7 +1225,7 @@ class GitHubWorkspaceClient(
             trace.observe("REVISION_RECHECK", base, head) {
                 val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
                 val sameRevision = trace.decode {
-                    val after = raw.jsonObject
+                    val after = GitHubPrReadStage.metadata(raw)
                     GitHubPrReadStage.revisionOf(after, "head") == head &&
                         GitHubPrReadStage.revisionOf(after, "base") == base &&
                         after["changed_files"] == pr["changed_files"]
@@ -1290,7 +1288,8 @@ class GitHubWorkspaceClient(
         val qualification = if (args["include_health"] == JsonPrimitive(true)) prQualification(root, number, head, base, health, total) else null
         if (includeChecks || health != null) {
             trace.observe("REVISION_RECHECK", base, head) {
-                val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
+                val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
+                val after = GitHubPrReadStage.metadata(raw)
                 if (GitHubPrReadStage.revisionOf(after, "head") != head || GitHubPrReadStage.revisionOf(after, "base") != base) {
                     throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
                 }

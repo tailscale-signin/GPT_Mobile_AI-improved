@@ -103,6 +103,9 @@ def main():
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
+        'SubjectContext.kt': selected('agent/SubjectContext.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun writer(') + '}\n',
+        'RequestedFinalOutput.kt': selected('agent/RequestedFinalOutput.kt', 'package dev.chungjungsoo.gptmobile.data.agent', '    fun json()') +
+            selected('agent/RequestedFinalOutput.kt', '    companion object {', '        fun fromJson(') + '    }\n}\n',
         'VisualPolicy.kt': header('model') + 'internal object AnswerDataset {\n' +
             selected('model/AnswerDataset.kt', '        private val textOnly =', '        private const val STATUS_HINT') +
             selected('model/AnswerDataset.kt', '        fun allowsAutomaticVisuals(', '        fun proVisualInstruction(') +
@@ -224,6 +227,8 @@ data class OutputLineage(val origin: OutputOrigin)
 ''',
         'ToolPorts.kt': header('agent.tool') + '''
 import dev.chungjungsoo.gptmobile.data.agent.*
+// Readers in this fixture are callbacks. The native cooldown runs in read_url_crawler_host.py.
+abstract class ReadUrlTool : AgentTool { abstract fun coolingDown(raw: String): Boolean }
 object GitHubOperationTool {
     fun operationName(name: String): String? = null
     fun immutableRead(name: String, arguments: JsonObject) = false

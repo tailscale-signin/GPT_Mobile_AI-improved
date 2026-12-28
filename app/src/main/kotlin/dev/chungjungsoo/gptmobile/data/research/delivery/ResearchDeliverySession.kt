@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -108,48 +109,50 @@ internal class ResearchDeliverySession(
         if (reads.isEmpty()) null else AgentToolExchange(reads, reads.map { results.getValue(it.callId).single() })
     }
 
+    private suspend fun FlowCollector<ProviderEvent>.publish(text: String, origin: dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.UNKNOWN) {
+        validateAccess()
+        check(text.isNotBlank()) { "RESEARCH_EMPTY_REPORT_REJECTED" }
+        if (publishedDraft.isEmpty()) {
+            emit(ProviderEvent.TextDelta(text, lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin)))
+        } else if (publishedDraft != text) {
+            check(replaceDraft(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), text)) { "RESEARCH_REVISION_OWNER_CHANGED: retained draft was preserved" }
+        }
+        publishedDraft = text
+    }
+
+    private suspend fun FlowCollector<ProviderEvent>.receipt(
+        validity: ResearchReportValidity,
+        evidence: ResearchDeliveryPacket?,
+        text: String,
+        issues: List<String> = emptyList(),
+        validation: ResearchDeliveryValidator.Result? = null
+    ) {
+        validateAccess()
+        val value = ResearchDeliveryReceipt(
+            validity,
+            evidence?.studies?.isNotEmpty() == true,
+            evidence?.let { dev.chungjungsoo.gptmobile.data.research.researchHash(it.json().toString()) }.orEmpty(),
+            dev.chungjungsoo.gptmobile.data.research.researchHash(text),
+            issueCodes = issues.distinct().take(64),
+            sourceIds = evidence?.let { (it.studies + it.unread).map { source -> source.id } }.orEmpty(),
+            claimIds = evidence?.claims?.map { dev.chungjungsoo.gptmobile.data.research.researchHash(it.sourceId + it.text + it.quote) }.orEmpty(),
+            blockIds = evidence?.let { ResearchReportRepair.blocks(text, it).map { block -> block.id } }.orEmpty(),
+            outputCap = outputCap,
+            retryEligible = validity != ResearchReportValidity.ACCEPTED &&
+                evidence?.studies?.isNotEmpty() == true &&
+                issues.none { it.substringBefore(':') in setOf("QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED") },
+            semanticCoverageVerified = validity == ResearchReportValidity.ACCEPTED && validation?.semanticCoverageVerified == true,
+            coveredClaimCount = validation?.coveredClaimCount ?: 0,
+            eligibleClaimCount = validation?.eligibleClaimCount ?: 0,
+            reviewStatus = evidence?.let(ResearchReportReviewStatus::status) ?: ResearchReviewStatus.UNREVIEWED
+        )
+        savePublication(text, value)
+        saveReceipt(value)
+        validateAccess()
+        emit(ProviderEvent.Notice("Research delivery: ${validity.name.lowercase().replace('_', ' ')}", researchDelivery = value))
+    }
+
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
-        suspend fun publish(text: String, origin: dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.UNKNOWN) {
-            validateAccess()
-            check(text.isNotBlank()) { "RESEARCH_EMPTY_REPORT_REJECTED" }
-            if (publishedDraft.isEmpty()) {
-                emit(ProviderEvent.TextDelta(text, lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin)))
-            } else if (publishedDraft != text) {
-                check(replaceDraft(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), text)) { "RESEARCH_REVISION_OWNER_CHANGED: retained draft was preserved" }
-            }
-            publishedDraft = text
-        }
-        suspend fun receipt(
-            validity: ResearchReportValidity,
-            evidence: ResearchDeliveryPacket?,
-            text: String,
-            issues: List<String> = emptyList(),
-            validation: ResearchDeliveryValidator.Result? = null
-        ) {
-            validateAccess()
-            val value = ResearchDeliveryReceipt(
-                validity,
-                evidence?.studies?.isNotEmpty() == true,
-                evidence?.let { dev.chungjungsoo.gptmobile.data.research.researchHash(it.json().toString()) }.orEmpty(),
-                dev.chungjungsoo.gptmobile.data.research.researchHash(text),
-                issueCodes = issues.distinct().take(64),
-                sourceIds = evidence?.let { (it.studies + it.unread).map { source -> source.id } }.orEmpty(),
-                claimIds = evidence?.claims?.map { dev.chungjungsoo.gptmobile.data.research.researchHash(it.sourceId + it.text + it.quote) }.orEmpty(),
-                blockIds = evidence?.let { ResearchReportRepair.blocks(text, it).map { block -> block.id } }.orEmpty(),
-                outputCap = outputCap,
-                retryEligible = validity != ResearchReportValidity.ACCEPTED &&
-                    evidence?.studies?.isNotEmpty() == true &&
-                    issues.none { it.substringBefore(':') in setOf("QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED") },
-                semanticCoverageVerified = validity == ResearchReportValidity.ACCEPTED && validation?.semanticCoverageVerified == true,
-                coveredClaimCount = validation?.coveredClaimCount ?: 0,
-                eligibleClaimCount = validation?.eligibleClaimCount ?: 0,
-                reviewStatus = evidence?.let(ResearchReportReviewStatus::status) ?: ResearchReviewStatus.UNREVIEWED
-            )
-            savePublication(text, value)
-            saveReceipt(value)
-            validateAccess()
-            emit(ProviderEvent.Notice("Research delivery: ${validity.name.lowercase().replace('_', ' ')}", researchDelivery = value))
-        }
         suspend fun reportBlocker(evidence: ResearchDeliveryPacket?, reason: String) {
             val retained = ResearchStatusReport.render(evidence, reason)
             val hasEvidence = evidence?.studies?.isNotEmpty() == true
@@ -368,7 +371,15 @@ internal class ResearchDeliverySession(
             draft.append(refreshed)
             overflow = false
         }
-        val segmented = !packetChanged && planned != null && !fullySaved
+        validateAndPublishReport(delivery, draft, !packetChanged && planned != null && !fullySaved, overflow)
+    }
+
+    private suspend fun FlowCollector<ProviderEvent>.validateAndPublishReport(
+        delivery: ResearchDeliveryPacket,
+        draft: StringBuilder,
+        segmented: Boolean,
+        overflow: Boolean
+    ) {
         val assembled = if (segmented) {
             emit(ProviderEvent.Notice("Saving completed sections and writing the remaining research findings."))
             trySectionedRepair(delivery, draft.toString())
@@ -410,7 +421,7 @@ internal class ResearchDeliverySession(
             publish(text, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
             val stage = if (reason == "QUESTION_EVIDENCE_EXCLUDED_BY_BUDGET" || reason == "SECTION_INCOMPLETE") "delivery" else "retrieval"
             emit(partialResearch(action, stage, reason, delivery))
-            return@flow
+            return
         }
         if (!result.accepted || overflow && assembled == null) {
             emit(ProviderEvent.Notice("Checking omitted findings, numerical claims and source links."))
@@ -461,7 +472,7 @@ internal class ResearchDeliverySession(
             // A revoked permission must not reveal a cached evidence fallback after the failed dispatch.
             authorizationFailure?.let { denial ->
                 emit(denial)
-                return@flow
+                return
             }
             val application = if (repairFailed || !repairCompleted) {
                 ResearchRepairResult.Rejected(repairRejection ?: ResearchRepairResult.Reason.INCOMPLETE_RESPONSE)

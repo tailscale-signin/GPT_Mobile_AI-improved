@@ -146,9 +146,6 @@ internal class IntelligenceWorkflowSession(
             startedNanos = System.nanoTime()
             firstAnswerMillis = null
             generationCompleted = false
-            fun markAnswer() {
-                if (firstAnswerMillis == null) firstAnswerMillis = (System.nanoTime() - startedNanos) / 1_000_000
-            }
             restoreOnce()
             if (!policy.active || !stateUsable || delegate.isSourceTranslation || delegate.handlesToolsInternally || delegate.allowsControlJsonText) {
                 if (policy.active) {
@@ -332,343 +329,357 @@ internal class IntelligenceWorkflowSession(
                 if (completed && failed == null) emit(ProviderEvent.Completed)
                 return@withLock
             }
-            var candidate = chunks.joinToString("") { it.text }
-            val draft = candidate
-            var candidateLineage = chunks.first().lineage
-            if (streamDraft) emit(ProviderEvent.Notice(if (supported) "Checking this answer against its sources" else "Checking this answer", false))
-            var reportedGaps = evidenceGaps()
-            var includedGaps = reportedGaps.take(12)
-            var retainedGaps = includedGaps.map { it.take(400) }
-            var gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
-            if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
-            // Only free-form answers may acquire prose or citations. The source owner
-            // supplies exact excerpts for the current attempt, including any recovery.
-            fun citationGaps(text: String) = if (freeForm) ClaimCitationCheck.inspect(text, citationSources()) else emptyList()
-            var unmatched = citationGaps(candidate)
-            var reviewed = 0
-            var repaired = false
-            while (reviewed < policy.reviewPasses) {
-                // Corrections can introduce different claims. Refit the retained
-                // evidence to the actual candidate without acquiring new sources.
-                val destinations = mutableSetOf<String>()
-                var evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
-                val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
-                val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
-                val candidateFailures = outputFailures(candidate) + if (statusPolicy?.unsupportedPlace(candidate, evidenceText) == true) {
-                    setOf("EVENT_LOCATION_CONFLICT")
-                } else {
-                    emptySet()
-                }
-                val citationIssues = JsonArray(
-                    unmatched.map { gap ->
-                        buildJsonObject {
-                            put("reason", gap.reason)
-                            put("claim", gap.claim)
-                        }
+            reviewPrimaryAnswer(tools, exchanges, chunks, streamDraft, supported)
+        }
+    }
+
+    private fun markAnswer() {
+        if (firstAnswerMillis == null) firstAnswerMillis = (System.nanoTime() - startedNanos) / 1_000_000
+    }
+
+    private suspend fun FlowCollector<ProviderEvent>.reviewPrimaryAnswer(
+        tools: List<AgentToolDefinition>,
+        exchanges: List<AgentToolExchange>,
+        chunks: List<ProviderEvent.TextDelta>,
+        streamDraft: Boolean,
+        supported: Boolean
+    ) {
+        var candidate = chunks.joinToString("") { it.text }
+        val draft = candidate
+        var candidateLineage = chunks.first().lineage
+        if (streamDraft) emit(ProviderEvent.Notice(if (supported) "Checking this answer against its sources" else "Checking this answer", false))
+        var reportedGaps = evidenceGaps()
+        var includedGaps = reportedGaps.take(12)
+        var retainedGaps = includedGaps.map { it.take(400) }
+        var gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
+        if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
+        // Only free-form answers may acquire prose or citations. The source owner
+        // supplies exact excerpts for the current attempt, including any recovery.
+        fun citationGaps(text: String) = if (freeForm) ClaimCitationCheck.inspect(text, citationSources()) else emptyList()
+        var unmatched = citationGaps(candidate)
+        var reviewed = 0
+        var repaired = false
+        while (reviewed < policy.reviewPasses) {
+            // Corrections can introduce different claims. Refit the retained
+            // evidence to the actual candidate without acquiring new sources.
+            val destinations = mutableSetOf<String>()
+            var evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate, destinations)
+            val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
+            val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
+            val candidateFailures = outputFailures(candidate) + if (statusPolicy?.unsupportedPlace(candidate, evidenceText) == true) {
+                setOf("EVENT_LOCATION_CONFLICT")
+            } else {
+                emptySet()
+            }
+            val citationIssues = JsonArray(
+                unmatched.map { gap ->
+                    buildJsonObject {
+                        put("reason", gap.reason)
+                        put("claim", gap.claim)
                     }
+                }
+            )
+            val packet = buildJsonObject {
+                if (citationIssues.isNotEmpty()) put("claimCitationGaps", citationIssues)
+                put("task", task.take(12_000))
+                put("candidate", candidate)
+                put("candidateDigest", candidateDigest)
+                put("evidenceDigest", evidenceDigest)
+                put("evidence", evidenceText)
+                put("finalOutputContract", outputDescription)
+                put("candidateContractFailures", JsonArray(candidateFailures.map(::JsonPrimitive)))
+                put("sourceAcquisitionGaps", JsonArray(retainedGaps.map(::JsonPrimitive)))
+            }
+            var reviewKey = "review:$candidateDigest:$evidenceDigest"
+            val focus = if ("FOCUSED_EVIDENCE_REVIEW" in policy.limitReasons) {
+                " Check whether the answer includes distinct, relevant findings from the available sources. Trace shared origins, preserve dates and scope, and flag contradictions or missing decisive evidence. Give corrections keyed to affected claims and source IDs. Preserve supported existing findings when adding material missing context; prioritize distinct evidence, not length. Avoid repeated findings and unrelated context."
+            } else {
+                ""
+            }
+            val brevity = if ("CONCISE_REVIEW_ENVELOPE" in policy.limitReasons) {
+                " Keep the reason to one short sentence. Include only material issues, each in one short sentence. Return the complete JSON object without Markdown."
+            } else {
+                ""
+            }
+            val dateContext = statusPolicy?.let { " ${it.guidance}" }.orEmpty()
+            val citationGuidance = if (freeForm && citationSources().isNotEmpty()) " $CITATION_INSTRUCTION" else ""
+            val instruction = "$REVIEW_INSTRUCTION$citationGuidance$focus$brevity$dateContext\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}"
+            val adaptiveLimit = if ("BOUNDED_FACT_REVIEW" in policy.limitReasons) {
+                AdaptiveIntelligenceController.reviewBudget(
+                    policy.outputFor(REVIEW_ROLE),
+                    candidate.length,
+                    evidenceText.length,
+                    repaired ||
+                        reportedGaps.isNotEmpty() ||
+                        candidateFailures.isNotEmpty() ||
+                        evidenceText.contains("truncated=true") ||
+                        evidence().isBlank() &&
+                        exchanges.isEmpty()
                 )
-                val packet = buildJsonObject {
-                    if (citationIssues.isNotEmpty()) put("claimCitationGaps", citationIssues)
-                    put("task", task.take(12_000))
-                    put("candidate", candidate)
-                    put("candidateDigest", candidateDigest)
-                    put("evidenceDigest", evidenceDigest)
-                    put("evidence", evidenceText)
-                    put("finalOutputContract", outputDescription)
-                    put("candidateContractFailures", JsonArray(candidateFailures.map(::JsonPrimitive)))
-                    put("sourceAcquisitionGaps", JsonArray(retainedGaps.map(::JsonPrimitive)))
-                }
-                var reviewKey = "review:$candidateDigest:$evidenceDigest"
-                val focus = if ("FOCUSED_EVIDENCE_REVIEW" in policy.limitReasons) {
-                    " Check whether the answer includes distinct, relevant findings from the available sources. Trace shared origins, preserve dates and scope, and flag contradictions or missing decisive evidence. Give corrections keyed to affected claims and source IDs. Preserve supported existing findings when adding material missing context; prioritize distinct evidence, not length. Avoid repeated findings and unrelated context."
+            } else {
+                null
+            }
+            var checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction\nUntrusted review packet:\n$packet", 8_000, adaptiveLimit)
+            val compactKey = "$reviewKey:compact"
+            // A confirmed output-limit failure may use one remaining advisory slot.
+            // The same packet and owner retain the original deadline and budget.
+            val settledLimit = stages.any {
+                it.text("key") == reviewKey &&
+                    it.text("status") == "FAILED" &&
+                    it.text("rejectionCode") == AdvisoryRejection.REVIEW_OUTPUT_LIMIT.name
+            }
+            val otherCompact = stages.any {
+                it.text("role") == REVIEW_ROLE && it.text("key").endsWith(":compact") && it.text("key") != compactKey
+            }
+            if (checked == null && stateUsable && compactReviewAllowed && settledLimit && !otherCompact) {
+                reviewKey = compactKey
+                val compact = " The earlier check reached its output limit. Return one complete JSON object with a reason of at most 120 characters and at most two issues of at most 120 characters each. Prioritize material unsupported claims and missing decisive context."
+                checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction$compact\nUntrusted review packet:\n$packet", 8_000)
+            } else if (checked == null && formatRepairAllowed(reviewKey, REVIEW_ROLE)) {
+                reviewKey += ":format"
+                val retryInstruction = if (stages.any { it.text("key") + ":format" == reviewKey && it.text("rejectionCode") == AdvisoryRejection.VERDICT_ISSUES_INCONSISTENT.name }) {
+                    "Return consistent JSON. CONSISTENT requires an empty issues array. For REVISE or INSUFFICIENT_EVIDENCE list at least one specific issue. Preserve both digests."
                 } else {
-                    ""
+                    FORMAT_REPAIR_INSTRUCTION
                 }
-                val brevity = if ("CONCISE_REVIEW_ENVELOPE" in policy.limitReasons) {
-                    " Keep the reason to one short sentence. Include only material issues, each in one short sentence. Return the complete JSON object without Markdown."
-                } else {
-                    ""
-                }
-                val dateContext = statusPolicy?.let { " ${it.guidance}" }.orEmpty()
-                val citationGuidance = if (freeForm && citationSources().isNotEmpty()) " $CITATION_INSTRUCTION" else ""
-                val instruction = "$REVIEW_INSTRUCTION$citationGuidance$focus$brevity$dateContext\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}"
-                val adaptiveLimit = if ("BOUNDED_FACT_REVIEW" in policy.limitReasons) {
-                    AdaptiveIntelligenceController.reviewBudget(
-                        policy.outputFor(REVIEW_ROLE),
-                        candidate.length,
-                        evidenceText.length,
-                        repaired ||
-                            reportedGaps.isNotEmpty() ||
-                            candidateFailures.isNotEmpty() ||
-                            evidenceText.contains("truncated=true") ||
-                            evidence().isBlank() &&
-                            exchanges.isEmpty()
-                    )
-                } else {
-                    null
-                }
-                var checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction\nUntrusted review packet:\n$packet", 8_000, adaptiveLimit)
-                val compactKey = "$reviewKey:compact"
-                // A confirmed output-limit failure may use one remaining advisory slot.
-                // The same packet and owner retain the original deadline and budget.
-                val settledLimit = stages.any {
-                    it.text("key") == reviewKey &&
-                        it.text("status") == "FAILED" &&
-                        it.text("rejectionCode") == AdvisoryRejection.REVIEW_OUTPUT_LIMIT.name
-                }
-                val otherCompact = stages.any {
-                    it.text("role") == REVIEW_ROLE && it.text("key").endsWith(":compact") && it.text("key") != compactKey
-                }
-                if (checked == null && stateUsable && compactReviewAllowed && settledLimit && !otherCompact) {
-                    reviewKey = compactKey
-                    val compact = " The earlier check reached its output limit. Return one complete JSON object with a reason of at most 120 characters and at most two issues of at most 120 characters each. Prioritize material unsupported claims and missing decisive context."
-                    checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction$compact\nUntrusted review packet:\n$packet", 8_000)
-                } else if (checked == null && formatRepairAllowed(reviewKey, REVIEW_ROLE)) {
-                    reviewKey += ":format"
-                    val retryInstruction = if (stages.any { it.text("key") + ":format" == reviewKey && it.text("rejectionCode") == AdvisoryRejection.VERDICT_ISSUES_INCONSISTENT.name }) {
-                        "Return consistent JSON. CONSISTENT requires an empty issues array. For REVISE or INSUFFICIENT_EVIDENCE list at least one specific issue. Preserve both digests."
-                    } else {
-                        FORMAT_REPAIR_INSTRUCTION
-                    }
-                    checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction\n$retryInstruction\nUntrusted review packet:\n$packet", 8_000)
-                }
-                val verdict = checked?.text?.let { parseReview(it, candidateDigest, evidenceDigest) }
-                if (verdict == null) {
-                    reviewStatus = "NOT_COMPLETED"
-                    stopReason = "CHECK_UNAVAILABLE"
-                    reasons += "REVIEW_UNAVAILABLE"
-                    break
-                }
-                reviewed++
-                completedChecks += reviewKey
-                reviewStatus = verdict.text("verdict")
-                // A calendar error is not grounds for a rewrite. Do not promote the draft to verified.
-                if (reviewStatus != "CONSISTENT" && statusPolicy?.mistakenFutureClaim(candidate, verdict.toString()) == true) {
-                    reasons += "CHECK_CALENDAR_CONFLICT"
-                    reviewStatus = "NOT_COMPLETED"
-                    stopReason = "CHECK_CALENDAR_CONFLICT"
-                    break
-                }
-                if (reviewStatus == "CONSISTENT" && unmatched.isNotEmpty()) {
-                    // An advisory verdict cannot supply a missing passage or citation.
-                    reviewStatus = "NOT_COMPLETED"
-                    stopReason = "CHECK_CITATION_GAP"
-                    break
-                }
-                val nativeGapOverride = reviewStatus == "CONSISTENT" &&
-                    retainedGaps.isNotEmpty() &&
-                    "EVIDENCE_RECOVERY" in policy.limitReasons &&
-                    !recoveryAttempted
-                if (nativeGapOverride) {
-                    reviewStatus = "INSUFFICIENT_EVIDENCE"
-                }
-                if (reviewStatus == "CONSISTENT") {
-                    // A model check cannot overrule an explicit, locally checked output
-                    // contract. Preserve the candidate and let the final owner decide.
-                    val explicitFormatFailure = numericOnly &&
-                        RequestedNumericAnswer.failure(task, candidate) != null ||
-                        finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
-                        finalOutputContract.failure(candidate) != null
-                    val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "REQUESTED_TIMELINE_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
-                    if (explicitFormatFailure || visualFailure || "EVENT_LOCATION_CONFLICT" in candidateFailures) {
-                        reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
-                        reviewStatus = "NOT_COMPLETED"
-                        stopReason = "CHECK_OUTPUT_CONTRACT_CONFLICT"
-                    } else {
-                        stopReason = if (retainedGaps.isEmpty()) "SELECTED_MODEL_CHECK_COMPLETED" else "EVIDENCE_GAPS_REMAIN"
-                    }
-                    break
-                }
-                var acquiredEvidenceForCorrection = false
-                reasons += if (reviewStatus == "INSUFFICIENT_EVIDENCE") "EVIDENCE_GAPS_REMAIN" else "ANSWER_CORRECTION_REQUESTED"
-                // A reviewer can request new evidence through the application owner.
-                // Reserve the attempt before dispatch so restart cannot repeat it.
-                if ("EVIDENCE_RECOVERY" in policy.limitReasons &&
-                    !recoveryAttempted &&
-                    (reviewStatus == "INSUFFICIENT_EVIDENCE" || retainedGaps.isNotEmpty())
-                ) {
-                    recoveryAttempted = true
-                    persistStatus()
-                    val remaining = policy.optionalDeadlineMillis - clock()
-                    val acquired = if (stateUsable && remaining > 0) {
-                        try {
-                            withTimeoutOrNull(remaining) { recoverEvidence() } == true
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            false
-                        }
-                    } else {
-                        false
-                    }
-                    if (acquired) {
-                        acquiredEvidenceForCorrection = true
-                        reasons.remove("SOURCE_ACQUISITION_GAPS")
-                        reasons.remove("EVIDENCE_GAPS_REMAIN")
-                        reportedGaps = evidenceGaps()
-                        includedGaps = reportedGaps.take(12)
-                        retainedGaps = includedGaps.map { it.take(400) }
-                        gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
-                        if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
-                        // The new sources are not in the draft yet. Write them in first and
-                        // spend the remaining check on the answer the user will actually read.
-                        destinations.clear()
-                        evidenceText = gapSummary + reviewEvidence(
-                            exchanges,
-                            tools,
-                            policy.evidenceCharacterLimit * (if (freeForm) 2 else 1) - gapSummary.length,
-                            candidate,
-                            destinations
-                        )
-                    } else {
-                        reasons += "EVIDENCE_RECOVERY_UNAVAILABLE"
-                    }
-                }
-                if (nativeGapOverride && !acquiredEvidenceForCorrection) {
-                    // The model found no correction to make. Native gaps remain
-                    // unresolved if acquisition could not establish more support.
-                    stopReason = "EVIDENCE_GAPS_REMAIN"
-                    break
-                }
-                if (repaired) {
-                    stopReason = "UNRESOLVED_AFTER_CORRECTION"
-                    break
-                }
-                val repairPacket = buildJsonObject {
-                    if (citationIssues.isNotEmpty()) put("claimCitationGaps", citationIssues)
-                    put("task", task.take(12_000))
-                    put("candidate", candidate)
-                    put("candidateDigest", candidateDigest)
-                    put("findings", verdict)
-                    put("evidence", evidenceText)
-                    put("finalOutputContract", outputDescription)
-                    put("sourceAcquisitionGaps", JsonArray(retainedGaps.map(::JsonPrimitive)))
-                }
-                val rewrite = acquiredEvidenceForCorrection && freeForm
-                var repairKey = reviewKey.replaceFirst("review:", "repair:") + if (rewrite) REWRITE_SUFFIX else ""
-                val targeted = !rewrite && targetedRepair
-                val repairInstruction = when {
-                    rewrite -> REWRITE_INSTRUCTION
-                    targeted -> ResearchAnswerPatch.INSTRUCTION
-                    else -> REPAIR_INSTRUCTION
-                }
-                val repairPacketText = "$citationGuidance$dateContext\nUntrusted correction packet:\n$repairPacket"
-                val repairCharacters = if (targeted) 8_000 else policy.candidateCharacterLimit
-                val repairTokens = if (targeted) minOf(policy.outputFor(REPAIR_ROLE), 2_048) else null
-                var correction = privatePass(REPAIR_ROLE, repairKey, repairInstruction + repairPacketText, repairCharacters, repairTokens, if (targeted) candidate else null)
-                if (correction == null && targeted && correctionRetryAllowed(repairKey)) {
-                    // The applied correction is recorded under the attempt that completed.
-                    val retry = if (stages.any { it.text("key") == repairKey && it.text("rejectionCode") == AdvisoryRejection.PATCH_TARGET_INVALID.name }) {
-                        "Copy each before passage exactly once from the candidate, including punctuation and links. Choose unique, non-overlapping spans.\n"
-                    } else {
-                        FORMAT_REPAIR_INSTRUCTION
-                    }
-                    repairKey += RETRY_SUFFIX
-                    correction = privatePass(REPAIR_ROLE, repairKey, "$repairInstruction\n$retry$repairPacketText", repairCharacters, repairTokens, candidate)
-                }
-                if (correction == null || correction.text.isBlank()) {
-                    stopReason = "CORRECTION_UNAVAILABLE"
-                    break
-                }
-                val proposedText = if (targeted) {
-                    ResearchAnswerPatch.apply(candidate, candidateDigest, correction.text)
-                } else if (rewrite) {
-                    // One miscopied address must not discard a complete rewrite.
-                    CitationLinks.check(correction.text, destinations + IntelligenceResearchPacket.destinations(candidate) + IntelligenceResearchPacket.destinations(task.take(12_000)))
-                } else {
-                    correction.text
-                }
-                if (proposedText == null) {
-                    reasons += "CORRECTION_PATCH_INVALID"
-                    stopReason = "CORRECTION_PATCH_INVALID"
-                    break
-                }
-                val newLinks = IntelligenceResearchPacket.destinations(proposedText) - IntelligenceResearchPacket.destinations(candidate)
-                if (newLinks.isNotEmpty() && !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))) {
-                    reasons += "CORRECTION_UNOBSERVED_SOURCE"
-                    reviewStatus = "CORRECTION_REJECTED"
-                    stopReason = "CORRECTION_UNOBSERVED_SOURCE"
-                    break
-                }
-                // Corrections skip the streaming renderer. Check their destinations above
-                // before applying the same compact citation policy as the primary answer.
-                val correctedText = if (statusPolicy != null) {
-                    val links = CitationLinks(CitationLinks.observedIn(proposedText), compact = true)
-                    links.accept(proposedText) + links.finish()
-                } else {
-                    proposedText
-                }
-                // A no-op correction does not resolve a defect or supply new evidence.
-                // Do not count it as applied or re-use the same candidate review as a fresh check.
-                if (correctedText == candidate) {
-                    reasons += "CORRECTION_NO_CHANGE"
-                    stopReason = "CORRECTION_NO_CHANGE"
-                    break
-                }
-                val statusConflict = statusPolicy?.correctionConflict(candidate, correctedText, evidenceText)
-                if (statusConflict != null) {
-                    reasons += statusConflict
-                    reviewStatus = "CORRECTION_REJECTED"
-                    stopReason = statusConflict
-                    break
-                }
-                val proposedGaps = citationGaps(correctedText)
-                if (proposedGaps.isNotEmpty()) {
-                    reasons += "CORRECTION_CITATION_GAP"
-                    reviewStatus = "CORRECTION_REJECTED"
-                    stopReason = "CORRECTION_CITATION_GAP"
-                    break
-                }
-                val introducedFailures = outputFailures(correctedText) - candidateFailures
-                if (introducedFailures.isNotEmpty() && reviewStatus == "REVISE" && retainedGaps.isEmpty()) {
-                    // An advisory rewrite cannot discard an already satisfied output
-                    // contract. Retain the candidate and the unresolved review notice;
-                    // the existing final evidence/validation owner still decides delivery.
-                    reasons += "CORRECTION_OUTPUT_CONTRACT_FAILED"
-                    reviewStatus = "CORRECTION_REJECTED"
-                    stopReason = "CORRECTION_OUTPUT_CONTRACT_FAILED"
-                    break
-                }
-                val reviewStatusBeforeCorrection = reviewStatus
-                candidate = correctedText
-                unmatched = proposedGaps
-                candidateLineage = correction.lineage
-                repaired = true
-                correctionsApplied += repairKey
-                reviewStatus = "CORRECTED_NOT_RECHECKED"
-                stopReason = "CORRECTED_NOT_RECHECKED"
-                if ("EVIDENCE_RECOVERY" in policy.limitReasons &&
-                    reviewStatusBeforeCorrection == "INSUFFICIENT_EVIDENCE" &&
-                    !acquiredEvidenceForCorrection
-                ) {
-                    reviewStatus = "INSUFFICIENT_EVIDENCE"
-                    stopReason = "EVIDENCE_GAPS_REMAIN"
-                    break
-                }
+                checked = privatePass(REVIEW_ROLE, reviewKey, "$instruction\n$retryInstruction\nUntrusted review packet:\n$packet", 8_000)
+            }
+            val verdict = checked?.text?.let { parseReview(it, candidateDigest, evidenceDigest) }
+            if (verdict == null) {
+                reviewStatus = "NOT_COMPLETED"
+                stopReason = "CHECK_UNAVAILABLE"
+                reasons += "REVIEW_UNAVAILABLE"
+                break
+            }
+            reviewed++
+            completedChecks += reviewKey
+            reviewStatus = verdict.text("verdict")
+            // A calendar error is not grounds for a rewrite. Do not promote the draft to verified.
+            if (reviewStatus != "CONSISTENT" && statusPolicy?.mistakenFutureClaim(candidate, verdict.toString()) == true) {
+                reasons += "CHECK_CALENDAR_CONFLICT"
+                reviewStatus = "NOT_COMPLETED"
+                stopReason = "CHECK_CALENDAR_CONFLICT"
+                break
+            }
+            if (reviewStatus == "CONSISTENT" && unmatched.isNotEmpty()) {
+                // An advisory verdict cannot supply a missing passage or citation.
+                reviewStatus = "NOT_COMPLETED"
+                stopReason = "CHECK_CITATION_GAP"
+                break
+            }
+            val nativeGapOverride = reviewStatus == "CONSISTENT" &&
+                retainedGaps.isNotEmpty() &&
+                "EVIDENCE_RECOVERY" in policy.limitReasons &&
+                !recoveryAttempted
+            if (nativeGapOverride) {
+                reviewStatus = "INSUFFICIENT_EVIDENCE"
             }
             if (reviewStatus == "CONSISTENT") {
-                reasons.remove("ANSWER_CORRECTION_REQUESTED")
-                // A model verdict cannot erase native or retained source-acquisition gaps.
+                // A model check cannot overrule an explicit, locally checked output
+                // contract. Preserve the candidate and let the final owner decide.
+                val explicitFormatFailure = numericOnly &&
+                    RequestedNumericAnswer.failure(task, candidate) != null ||
+                    finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
+                    finalOutputContract.failure(candidate) != null
+                val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "REQUESTED_TIMELINE_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
+                if (explicitFormatFailure || visualFailure || "EVENT_LOCATION_CONFLICT" in candidateFailures) {
+                    reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
+                    reviewStatus = "NOT_COMPLETED"
+                    stopReason = "CHECK_OUTPUT_CONTRACT_CONFLICT"
+                } else {
+                    stopReason = if (retainedGaps.isEmpty()) "SELECTED_MODEL_CHECK_COMPLETED" else "EVIDENCE_GAPS_REMAIN"
+                }
+                break
             }
-            if (unmatched.isNotEmpty()) {
-                reasons += "CHECK_CITATION_GAP"
-                unmatched.forEach { reasons += it.reason }
+            var acquiredEvidenceForCorrection = false
+            reasons += if (reviewStatus == "INSUFFICIENT_EVIDENCE") "EVIDENCE_GAPS_REMAIN" else "ANSWER_CORRECTION_REQUESTED"
+            // A reviewer can request new evidence through the application owner.
+            // Reserve the attempt before dispatch so restart cannot repeat it.
+            if ("EVIDENCE_RECOVERY" in policy.limitReasons &&
+                !recoveryAttempted &&
+                (reviewStatus == "INSUFFICIENT_EVIDENCE" || retainedGaps.isNotEmpty())
+            ) {
+                recoveryAttempted = true
+                persistStatus()
+                val remaining = policy.optionalDeadlineMillis - clock()
+                val acquired = if (stateUsable && remaining > 0) {
+                    try {
+                        withTimeoutOrNull(remaining) { recoverEvidence() } == true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                } else {
+                    false
+                }
+                if (acquired) {
+                    acquiredEvidenceForCorrection = true
+                    reasons.remove("SOURCE_ACQUISITION_GAPS")
+                    reasons.remove("EVIDENCE_GAPS_REMAIN")
+                    reportedGaps = evidenceGaps()
+                    includedGaps = reportedGaps.take(12)
+                    retainedGaps = includedGaps.map { it.take(400) }
+                    gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
+                    if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
+                    // The new sources are not in the draft yet. Write them in first and
+                    // spend the remaining check on the answer the user will actually read.
+                    destinations.clear()
+                    evidenceText = gapSummary + reviewEvidence(
+                        exchanges,
+                        tools,
+                        policy.evidenceCharacterLimit * (if (freeForm) 2 else 1) - gapSummary.length,
+                        candidate,
+                        destinations
+                    )
+                } else {
+                    reasons += "EVIDENCE_RECOVERY_UNAVAILABLE"
+                }
             }
-            if (!streamDraft && candidate.isNotBlank()) markAnswer()
-            persistStatus()
-            observe(receipt())
-            if (unmatched.isNotEmpty()) {
-                emit(ProviderEvent.Notice(ClaimCitationCheck.NOTICE, true))
-            } else if (retainedGaps.isNotEmpty() || reviewStatus in setOf("NOT_COMPLETED", "REVISE", "INSUFFICIENT_EVIDENCE", "CORRECTED_NOT_RECHECKED", "CORRECTION_REJECTED")) {
-                emit(ProviderEvent.Notice(if (reviewStatus == "CORRECTED_NOT_RECHECKED") "The answer was corrected from a model check; the correction has not been independently verified." else "The answer check did not establish complete support; remaining limitations are retained.", true))
+            if (nativeGapOverride && !acquiredEvidenceForCorrection) {
+                // The model found no correction to make. Native gaps remain
+                // unresolved if acquisition could not establish more support.
+                stopReason = "EVIDENCE_GAPS_REMAIN"
+                break
             }
-            if (!streamDraft) {
-                emit(ProviderEvent.TextDelta(candidate, candidateLineage))
-            } else if (candidate != draft) {
-                requireNotNull(revision).offer(draft, candidate, candidateLineage)
+            if (repaired) {
+                stopReason = "UNRESOLVED_AFTER_CORRECTION"
+                break
             }
-            emit(ProviderEvent.Completed)
+            val repairPacket = buildJsonObject {
+                if (citationIssues.isNotEmpty()) put("claimCitationGaps", citationIssues)
+                put("task", task.take(12_000))
+                put("candidate", candidate)
+                put("candidateDigest", candidateDigest)
+                put("findings", verdict)
+                put("evidence", evidenceText)
+                put("finalOutputContract", outputDescription)
+                put("sourceAcquisitionGaps", JsonArray(retainedGaps.map(::JsonPrimitive)))
+            }
+            val rewrite = acquiredEvidenceForCorrection && freeForm
+            var repairKey = reviewKey.replaceFirst("review:", "repair:") + if (rewrite) REWRITE_SUFFIX else ""
+            val targeted = !rewrite && targetedRepair
+            val repairInstruction = when {
+                rewrite -> REWRITE_INSTRUCTION
+                targeted -> ResearchAnswerPatch.INSTRUCTION
+                else -> REPAIR_INSTRUCTION
+            }
+            val repairPacketText = "$citationGuidance$dateContext\nUntrusted correction packet:\n$repairPacket"
+            val repairCharacters = if (targeted) 8_000 else policy.candidateCharacterLimit
+            val repairTokens = if (targeted) minOf(policy.outputFor(REPAIR_ROLE), 2_048) else null
+            var correction = privatePass(REPAIR_ROLE, repairKey, repairInstruction + repairPacketText, repairCharacters, repairTokens, if (targeted) candidate else null)
+            if (correction == null && targeted && correctionRetryAllowed(repairKey)) {
+                // The applied correction is recorded under the attempt that completed.
+                val retry = if (stages.any { it.text("key") == repairKey && it.text("rejectionCode") == AdvisoryRejection.PATCH_TARGET_INVALID.name }) {
+                    "Copy each before passage exactly once from the candidate, including punctuation and links. Choose unique, non-overlapping spans.\n"
+                } else {
+                    FORMAT_REPAIR_INSTRUCTION
+                }
+                repairKey += RETRY_SUFFIX
+                correction = privatePass(REPAIR_ROLE, repairKey, "$repairInstruction\n$retry$repairPacketText", repairCharacters, repairTokens, candidate)
+            }
+            if (correction == null || correction.text.isBlank()) {
+                stopReason = "CORRECTION_UNAVAILABLE"
+                break
+            }
+            val proposedText = if (targeted) {
+                ResearchAnswerPatch.apply(candidate, candidateDigest, correction.text)
+            } else if (rewrite) {
+                // One miscopied address must not discard a complete rewrite.
+                CitationLinks.check(correction.text, destinations + IntelligenceResearchPacket.destinations(candidate) + IntelligenceResearchPacket.destinations(task.take(12_000)))
+            } else {
+                correction.text
+            }
+            if (proposedText == null) {
+                reasons += "CORRECTION_PATCH_INVALID"
+                stopReason = "CORRECTION_PATCH_INVALID"
+                break
+            }
+            val newLinks = IntelligenceResearchPacket.destinations(proposedText) - IntelligenceResearchPacket.destinations(candidate)
+            if (newLinks.isNotEmpty() && !destinations.containsAll(newLinks - IntelligenceResearchPacket.destinations(task.take(12_000)))) {
+                reasons += "CORRECTION_UNOBSERVED_SOURCE"
+                reviewStatus = "CORRECTION_REJECTED"
+                stopReason = "CORRECTION_UNOBSERVED_SOURCE"
+                break
+            }
+            // Corrections skip the streaming renderer. Check their destinations above
+            // before applying the same compact citation policy as the primary answer.
+            val correctedText = if (statusPolicy != null) {
+                val links = CitationLinks(CitationLinks.observedIn(proposedText), compact = true)
+                links.accept(proposedText) + links.finish()
+            } else {
+                proposedText
+            }
+            // A no-op correction does not resolve a defect or supply new evidence.
+            // Do not count it as applied or re-use the same candidate review as a fresh check.
+            if (correctedText == candidate) {
+                reasons += "CORRECTION_NO_CHANGE"
+                stopReason = "CORRECTION_NO_CHANGE"
+                break
+            }
+            val statusConflict = statusPolicy?.correctionConflict(candidate, correctedText, evidenceText)
+            if (statusConflict != null) {
+                reasons += statusConflict
+                reviewStatus = "CORRECTION_REJECTED"
+                stopReason = statusConflict
+                break
+            }
+            val proposedGaps = citationGaps(correctedText)
+            if (proposedGaps.isNotEmpty()) {
+                reasons += "CORRECTION_CITATION_GAP"
+                reviewStatus = "CORRECTION_REJECTED"
+                stopReason = "CORRECTION_CITATION_GAP"
+                break
+            }
+            val introducedFailures = outputFailures(correctedText) - candidateFailures
+            if (introducedFailures.isNotEmpty() && reviewStatus == "REVISE" && retainedGaps.isEmpty()) {
+                // An advisory rewrite cannot discard an already satisfied output
+                // contract. Retain the candidate and the unresolved review notice;
+                // the existing final evidence/validation owner still decides delivery.
+                reasons += "CORRECTION_OUTPUT_CONTRACT_FAILED"
+                reviewStatus = "CORRECTION_REJECTED"
+                stopReason = "CORRECTION_OUTPUT_CONTRACT_FAILED"
+                break
+            }
+            val reviewStatusBeforeCorrection = reviewStatus
+            candidate = correctedText
+            unmatched = proposedGaps
+            candidateLineage = correction.lineage
+            repaired = true
+            correctionsApplied += repairKey
+            reviewStatus = "CORRECTED_NOT_RECHECKED"
+            stopReason = "CORRECTED_NOT_RECHECKED"
+            if ("EVIDENCE_RECOVERY" in policy.limitReasons &&
+                reviewStatusBeforeCorrection == "INSUFFICIENT_EVIDENCE" &&
+                !acquiredEvidenceForCorrection
+            ) {
+                reviewStatus = "INSUFFICIENT_EVIDENCE"
+                stopReason = "EVIDENCE_GAPS_REMAIN"
+                break
+            }
         }
+        if (reviewStatus == "CONSISTENT") {
+            reasons.remove("ANSWER_CORRECTION_REQUESTED")
+            // A model verdict cannot erase native or retained source-acquisition gaps.
+        }
+        if (unmatched.isNotEmpty()) {
+            reasons += "CHECK_CITATION_GAP"
+            unmatched.forEach { reasons += it.reason }
+        }
+        if (!streamDraft && candidate.isNotBlank()) markAnswer()
+        persistStatus()
+        observe(receipt())
+        if (unmatched.isNotEmpty()) {
+            emit(ProviderEvent.Notice(ClaimCitationCheck.NOTICE, true))
+        } else if (retainedGaps.isNotEmpty() || reviewStatus in setOf("NOT_COMPLETED", "REVISE", "INSUFFICIENT_EVIDENCE", "CORRECTED_NOT_RECHECKED", "CORRECTION_REJECTED")) {
+            emit(ProviderEvent.Notice(if (reviewStatus == "CORRECTED_NOT_RECHECKED") "The answer was corrected from a model check; the correction has not been independently verified." else "The answer check did not establish complete support; remaining limitations are retained.", true))
+        }
+        if (!streamDraft) {
+            emit(ProviderEvent.TextDelta(candidate, candidateLineage))
+        } else if (candidate != draft) {
+            requireNotNull(revision).offer(draft, candidate, candidateLineage)
+        }
+        emit(ProviderEvent.Completed)
     }
 
     private suspend fun restoreOnce() {

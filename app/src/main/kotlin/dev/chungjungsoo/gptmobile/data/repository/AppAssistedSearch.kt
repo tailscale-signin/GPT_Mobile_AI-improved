@@ -718,37 +718,7 @@ internal object AppAssistedSearch {
         val started = trace.start(call)
         emit(ApiState.ToolCall(started.sequence))
         val retrievalStarted = System.nanoTime()
-        val result = try {
-            if (policy == null) {
-                beforeSearchDispatch()
-                withContext(AppOwnsPageEnrichment() + settledReadEvidence) { search.tool.execute(call.callId, arguments) }
-            } else {
-                withContext(policy + AppOwnsPageEnrichment() + settledReadEvidence) {
-                    // Recovery requests a different, deeper query. Replaying the
-                    // original task's cached previews cannot close its evidence gap.
-                    executeWithEvidenceCache(if (recovery) null else cacheAccess, task, call.callId) {
-                        // Cache lookup has a separate bound. Only physical acquisition
-                        // consumes the provider deadline and dispatch admission.
-                        val remaining = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)
-                        withTimeoutOrNull(remaining) {
-                            withContext(RetrievalDeadline.after(remaining)) {
-                                beforeSearchDispatch()
-                                search.tool.execute(call.callId, arguments)
-                            }
-                        } ?: AgentToolResult(call.callId, ToolResultContent.Text("Search reached its time budget."), true, errorCode = "TIMEOUT")
-                    }
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            val failure = SearchTransportFailure.from(error)
-            if (IssueReportCodes.toolResult(failure.code) == "DNS_RESOLUTION_FAILED") {
-                AgentToolResult(call.callId, ToolResultContent.Text(failure.message), true, errorCode = failure.code, dispatched = false)
-            } else {
-                AgentToolResult(call.callId, ToolResultContent.Text(error.message ?: "Search unavailable"), true)
-            }
-        }
+        val result = dispatchInitialSearch(policy, beforeSearchDispatch, settledReadEvidence, search, call, arguments, recovery, cacheAccess, task)
         val acquiredAt = cacheAccess?.receivedAtMillis
         trace.finish(call, result)?.let { emit(it) }
         policy?.observedSearch(result, searchProviderPayload(searchPayload(result)))
@@ -1051,41 +1021,7 @@ internal object AppAssistedSearch {
                 }
             }
         }
-        val ranked = if (policy != null) AuthoritativeSearchEvidence.prioritize(task, validSources) else validSources
-        val combinedSources = if (review.topicGroups.isNotEmpty()) {
-            UltraSearchEvidence.interleave(listOf(ranked) + review.topicGroups, contract.sourceLimit)
-        } else if (review.sources.isEmpty()) {
-            ranked
-        } else {
-            val followups = AuthoritativeSearchEvidence.prioritize(task, review.sources)
-            // Preserve discoveries from later searches when the first search
-            // already filled the source allowance.
-            buildList {
-                for (index in 0 until maxOf(ranked.size, followups.size)) {
-                    ranked.getOrNull(index)?.let(::add)
-                    followups.getOrNull(index)?.let(::add)
-                }
-            }.distinctBy { it["url"] }
-        }
-        val usable = unopenedLeads(task, combinedSources, earlier, contract, policy)
-        val reader = pageReaders.firstOrNull { it.realToolName == "read_url" && it.connectionUid == null }
-        val alternate = pageReaders.firstOrNull { it.realToolName == SECOND_READER && it.connectionUid == null }
-            ?.takeIf { policy != null && !policy.sequential }
-        val readingBlocked = reconciliation != null || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted || review.budgetExhausted
-        val ready = contract.acquisitionReady(usable)
-        val retainedPages = usable.filter { it.hasPageText() }
-        val reusePages = result.sharedResult &&
-            contract.focusedFact &&
-            ready &&
-            reconciliation == null &&
-            contract.acquisitionReady(retainedPages) &&
-            AuthoritativeSearchEvidence.provisionalStatus(task, retainedPages) != null &&
-            ClaimEvidenceGraph(task).apply { add(usable) }.conflicts == 0
-        val readLimit = if (reader == null || readingBlocked || reusePages || ready && policy?.effort?.isProOrUltra != true) {
-            0
-        } else {
-            minOf(usable.size, contract.pageLimit, remainingCalls() ?: Int.MAX_VALUE, (policy?.let { it.pages - it.usedPages } ?: contract.pageLimit).coerceAtLeast(0))
-        }
+        val (usable, reader, alternate, ready, reusePages, readLimit) = planPageReads(policy, task, validSources, review, contract, earlier, pageReaders, reconciliation, result, remainingCalls)
         policy?.plannedPages(readLimit)
         state?.sourceCount = usable.size
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
@@ -1186,6 +1122,107 @@ internal object AppAssistedSearch {
             return completedEvidence(retained, "DISPUTED_PAGE_EVIDENCE", outcome.attempts, outcome.leadShown)
         }
         return completedEvidence(outcome.sources, outcome.reason, outcome.attempts, outcome.leadShown)
+    }
+
+    private suspend fun dispatchInitialSearch(
+        policy: AdaptiveWebSearch?,
+        beforeSearchDispatch: suspend () -> Unit,
+        settledReadEvidence: SettledSearchReadEvidence,
+        search: ResolvedAgentTool,
+        call: ProviderEvent.ToolCall,
+        arguments: JsonObject,
+        recovery: Boolean,
+        cacheAccess: CacheAccess?,
+        task: String
+    ): AgentToolResult = try {
+        if (policy == null) {
+            beforeSearchDispatch()
+            withContext(AppOwnsPageEnrichment() + settledReadEvidence) { search.tool.execute(call.callId, arguments) }
+        } else {
+            withContext(policy + AppOwnsPageEnrichment() + settledReadEvidence) {
+                // Recovery requests a different, deeper query. Replaying the
+                // original task's cached previews cannot close its evidence gap.
+                executeWithEvidenceCache(if (recovery) null else cacheAccess, task, call.callId) {
+                    // Cache lookup has a separate bound. Only physical acquisition
+                    // consumes the provider deadline and dispatch admission.
+                    val remaining = minOf(policy.timeoutMillis, policy.remainingAcquisitionMillis(), kotlinx.coroutines.currentCoroutineContext()[RetrievalDeadline]?.optionalMillis() ?: Long.MAX_VALUE)
+                    withTimeoutOrNull(remaining) {
+                        withContext(RetrievalDeadline.after(remaining)) {
+                            beforeSearchDispatch()
+                            search.tool.execute(call.callId, arguments)
+                        }
+                    } ?: AgentToolResult(call.callId, ToolResultContent.Text("Search reached its time budget."), true, errorCode = "TIMEOUT")
+                }
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        val failure = SearchTransportFailure.from(error)
+        if (IssueReportCodes.toolResult(failure.code) == "DNS_RESOLUTION_FAILED") {
+            AgentToolResult(call.callId, ToolResultContent.Text(failure.message), true, errorCode = failure.code, dispatched = false)
+        } else {
+            AgentToolResult(call.callId, ToolResultContent.Text(error.message ?: "Search unavailable"), true)
+        }
+    }
+
+    private data class PageReadPlan(
+        val usable: List<JsonObject>,
+        val reader: ResolvedAgentTool?,
+        val alternate: ResolvedAgentTool?,
+        val ready: Boolean,
+        val reusePages: Boolean,
+        val readLimit: Int
+    )
+
+    private fun planPageReads(
+        policy: AdaptiveWebSearch?,
+        task: String,
+        validSources: List<JsonObject>,
+        review: ProReview,
+        contract: SearchEvidenceContract,
+        earlier: List<JsonObject>,
+        pageReaders: List<ResolvedAgentTool>,
+        reconciliation: PendingReconciliation?,
+        result: AgentToolResult,
+        remainingCalls: () -> Int?
+    ): PageReadPlan {
+        val ranked = if (policy != null) AuthoritativeSearchEvidence.prioritize(task, validSources) else validSources
+        val combinedSources = if (review.topicGroups.isNotEmpty()) {
+            UltraSearchEvidence.interleave(listOf(ranked) + review.topicGroups, contract.sourceLimit)
+        } else if (review.sources.isEmpty()) {
+            ranked
+        } else {
+            val followups = AuthoritativeSearchEvidence.prioritize(task, review.sources)
+            // Preserve discoveries from later searches when the first search
+            // already filled the source allowance.
+            buildList {
+                for (index in 0 until maxOf(ranked.size, followups.size)) {
+                    ranked.getOrNull(index)?.let(::add)
+                    followups.getOrNull(index)?.let(::add)
+                }
+            }.distinctBy { it["url"] }
+        }
+        val usable = unopenedLeads(task, combinedSources, earlier, contract, policy)
+        val reader = pageReaders.firstOrNull { it.realToolName == "read_url" && it.connectionUid == null }
+        val alternate = pageReaders.firstOrNull { it.realToolName == SECOND_READER && it.connectionUid == null }
+            ?.takeIf { policy != null && !policy.sequential }
+        val readingBlocked = reconciliation != null || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted || review.budgetExhausted
+        val ready = contract.acquisitionReady(usable)
+        val retainedPages = usable.filter { it.hasPageText() }
+        val reusePages = result.sharedResult &&
+            contract.focusedFact &&
+            ready &&
+            reconciliation == null &&
+            contract.acquisitionReady(retainedPages) &&
+            AuthoritativeSearchEvidence.provisionalStatus(task, retainedPages) != null &&
+            ClaimEvidenceGraph(task).apply { add(usable) }.conflicts == 0
+        val readLimit = if (reader == null || readingBlocked || reusePages || ready && policy?.effort?.isProOrUltra != true) {
+            0
+        } else {
+            minOf(usable.size, contract.pageLimit, remainingCalls() ?: Int.MAX_VALUE, (policy?.let { it.pages - it.usedPages } ?: contract.pageLimit).coerceAtLeast(0))
+        }
+        return PageReadPlan(usable, reader, alternate, ready, reusePages, readLimit)
     }
 
     private data class Enrichment(

@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -162,6 +163,43 @@ internal class BatchWorkspace(private val vault: SecretVault) {
 
     suspend fun forget(revision: String, id: String) = withContext(Dispatchers.IO) {
         lock.withLock { delete(ref(revision, id)) }
+    }
+
+    /** Read just this encrypted part. Opening an archive must never prune another job. */
+    suspend fun recoverPrivateRows(revision: String, id: String, json: String, history: BatchHistory): Pair<String, BatchHistory> = withContext(Dispatchers.IO) {
+        val original = json to history
+        try {
+            val saved = lock.withLock { read(ref(revision, id)) } ?: return@withContext original
+            val part = Json.decodeFromString<BatchPart>(saved)
+            require(part.privateBatch && part.jobId == id && part.part in 1..part.jobs)
+            require(part.rows.isNotEmpty() && part.rows.keys == history.prompts.keys)
+            require(part.plannedRows in part.rows.size..MAX_BATCH_DRAFT_ROWS)
+
+            // Splitting preserves blank lines inside each part. All physical IDs
+            // in a part shift by the same amount, including failed responses.
+            fun line(key: String): Int {
+                val value = key.removePrefix("row-").toInt()
+                require(key == "row-$value" && value in 1..BATCH_MODE_MAX_CHARS)
+                return value
+            }
+            val offset = part.rows.map { (local, full) -> line(full) - line(local) }.distinct().single()
+            require(if (part.part == 1) offset == 0 else offset >= part.part - 1)
+            if (offset == 0) return@withContext original
+
+            val payload = Json.parseToJsonElement(json) as JsonObject
+            require(payload["id"] == JsonPrimitive(id))
+            val collector = BatchRunCollector()
+            collector.add(json, history, part, incomplete = false)
+            val mapped = collector.finish(incomplete = false)
+            require(!mapped.partial)
+            val rows = (Json.parseToJsonElement(mapped.json) as JsonObject).getValue("results")
+            JsonObject(payload + ("results" to rows)).toString() to mapped.history
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A damaged or missing optional mapping leaves both local ID sets intact.
+            original
+        }
     }
 
     suspend fun parts(revision: String): Map<String, BatchPart> = withContext(Dispatchers.IO) {

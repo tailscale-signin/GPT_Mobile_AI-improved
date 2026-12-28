@@ -38,6 +38,10 @@ data class AcceptedIntelligenceSettings(
         // A gallery retry cannot become a model request or a new research/synthesis workflow.
         if (galleryOnly || galleryRetry && autoGallery) {
             restored.copy(galleryOnly = true, autoGallery = false, webSearch = galleryOptions, research = null, combined = null)
+        } else if (autoGallery) {
+            // A model fallback retry keeps the reviewed public query and never
+            // reinterprets the original message as a fresh photo search.
+            restored.copy(galleryOnly = false, autoGallery = false, webSearch = galleryOptions)
         } else {
             restored
         }

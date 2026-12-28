@@ -226,8 +226,11 @@ class BatchCompletionWorker @AssistedInject constructor(
     }
 }
 
-internal fun batchNotificationText(status: BatchMeta): String =
-    if (status.backgroundBlocked) "Android paused Private Batch. Open Runs to resume." else "Open Batch Mode to review your jobs."
+internal fun batchNotificationText(status: BatchMeta): String = when {
+    status.backgroundBlocked -> "Android paused Private Batch. Open Runs to resume."
+    status.privateBatch && status.uncertainRequests > 0 -> "Check OpenRouter usage before retrying interrupted prompts."
+    else -> "Open Batch Mode to review your jobs."
+}
 
 internal fun notifyBatchCompletion(context: Context, status: BatchMeta, token: String) {
     if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return

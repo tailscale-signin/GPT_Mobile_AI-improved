@@ -1099,8 +1099,9 @@ class OpenRouterSettingsViewModel @Inject constructor(
         check(job.done && job in store.previousJobs(access.uid, access.revision))
         val json = checkNotNull(store.export(job.revision, job.id))
         val history = store.history(job.revision, job.id)
+        val restored = workspace?.recoverPrivateRows(job.revision, job.id, json, history) ?: (json to history)
         checkArchive(access)
-        json to history
+        restored
     }
 
     internal suspend fun removePreviousPrivateJob(access: PreviousBatchAccess, job: PrivateJob) = withContext(Dispatchers.IO) {

@@ -295,13 +295,11 @@ internal class PrivateBatchStore(private val vault: SecretVault, private val now
     ): PrivateJob? {
         val initial = get(id) ?: return null
         if (initial.done) return initial
+        // A process kill skips the cancellation handler. Recover the same way as
+        // a stopped worker before preparing credentials or sending another row.
+        if (initial.inFlight) return recordWorkerStop(id)
         var job = initial
-        if (job.inFlight) {
-            job = finishRow(job, null, UNCERTAIN) ?: return null
-        }
-        if (job.done || job.paused || (job.retryAtMillis ?: 0L) > now()) return job
-        // Reconcile any interrupted charge before requesting a new execution window.
-        // A paused job or an early cooldown wake never needs a foreground service.
+        if (job.paused || (job.retryAtMillis ?: 0L) > now()) return job
         if (!beforeDispatch()) return pause(job.revision, id, backgroundBlocked = true)
         val prompts = history(initial.revision, id).prompts.values.toList()
         check(prompts.size == initial.count)

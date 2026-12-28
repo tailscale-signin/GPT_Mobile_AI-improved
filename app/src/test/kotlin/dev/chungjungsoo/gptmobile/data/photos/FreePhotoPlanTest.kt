@@ -20,10 +20,17 @@ class FreePhotoPlanTest {
             "Pictures from the Qwant Images of Boston" to PhotoTopic("Boston", "Boston", source = FreePhotoSource.QWANT),
             "Paris photos via DuckDuckGo" to PhotoTopic("Paris", "Paris", source = FreePhotoSource.DUCKDUCKGO),
             "Pictures of Kyoto on Google Images only" to PhotoTopic("Kyoto", "Kyoto", source = FreePhotoSource.GOOGLE),
-            "Pictures of Google" to PhotoTopic("Google", "Google")
+            "Pictures of Google" to PhotoTopic("Google", "Google"),
+            "Pictures of NASA" to PhotoTopic("NASA", "NASA"),
+            "Google images for Kyoto" to PhotoTopic("Kyoto", "Kyoto", source = FreePhotoSource.GOOGLE),
+            "Search Google CSE Images for Kyoto" to PhotoTopic("Kyoto", "Kyoto", source = FreePhotoSource.GOOGLE_CSE)
         )
         for ((prompt, topic) in requests) {
             assertEquals(prompt, listOf(topic), FreePhotoPlan.topics(prompt, ultra))
+        }
+        for (source in FreePhotoSource.entries) {
+            val prompt = "Search ${source.label} for Earth"
+            assertEquals(prompt, listOf(PhotoTopic("Earth", "Earth", source = source)), FreePhotoPlan.topics(prompt, ultra))
         }
         val pair = "Photos of Earth and Mars from Google"
         val plan = FreePhotoPlan.topics(pair, ultra)
@@ -120,6 +127,30 @@ class FreePhotoPlanTest {
     }
 
     @Test
+    fun conflictingOrRetiredSourcesCannotBecomeAnUnrestrictedSearch() {
+        for (prompt in listOf(
+            "Photos of Mars from Google and Bing Images",
+            "Show pictures of Mars using Brave or Google CSE Images",
+            "Search Google, DuckDuckGo for photos of Mars",
+            "Photos of Mars via Google & Qwant Images",
+            "Photos of Mars from NASA and Openverse",
+            "Show pictures of Mars using NASA or Wikimedia Commons",
+            "Photos of Mars from NASA only",
+            "Search Openverse for photos of Mars"
+        )) {
+            for (explicit in listOf(false, true)) {
+                assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra, explicit = explicit).isEmpty())
+                assertTrue(prompt, FreePhotoPlan.topics(prompt, ultra, explicit = explicit, reviewedQuery = "Paris").isEmpty())
+            }
+        }
+        assertEquals(
+            listOf(PhotoTopic("Mars", "Mars", source = FreePhotoSource.GOOGLE)),
+            FreePhotoPlan.topics("Photos of Mars from Google only", ultra)
+        )
+        assertEquals(listOf("cats", "dogs"), FreePhotoPlan.topics("Find images of cats and dogs", ultra).map { it.query })
+    }
+
+    @Test
     fun ordinaryImageWorkStaysInChatAtEveryEffort() {
         val messages = listOf(
             "compare docker images", "compress images", "update docker images", "How to compress images?",
@@ -127,7 +158,13 @@ class FreePhotoPlanTest {
             "Find duplicate images", "Sort Family Photos", "Back Up Vacation Photos", "Images in Markdown", "Images for CSS", "optimize thumbnails and images", "Compress photos",
             "Fetch images from a URL in Python", "Get images from URLs", "Find pictures in a folder",
             "Show images from an API", "Fetch photos from a website", "Display images in HTML",
-            "Get images of Mars using Python", "Search NASA for pictures of Mars with JavaScript"
+            "Get images of Mars using Python", "Search Bing Images for pictures of Mars with JavaScript",
+            "Fetch images from S3 in Java", "Display images in Java", "Display images in Jetpack Compose",
+            "Fetch images from an array in React", "Show images in the README", "Find pictures in a PDF",
+            "Find images from a link", "Show images in Flutter", "Fetch images from Firebase Storage",
+            "Find images in a repository", "Fetch images from the WordPress media library",
+            "Photos of Paris and list sources", "Find images of Kyoto and summarize the results",
+            "Get photos of Paris and identify the landmarks", "Show me photos of Mars and cite the sources"
         )
         for (effort in IntelligenceEffort.entries) {
             for (prompt in messages) {
@@ -135,6 +172,8 @@ class FreePhotoPlanTest {
                 assertTrue(prompt, FreePhotoPlan.topics(prompt, effort, reviewedQuery = "Paris").isEmpty())
             }
             assertEquals("a python", FreePhotoPlan.topics("Show me pictures of a python", effort).single().query)
+            assertEquals("temples in Java", FreePhotoPlan.topics("Photos of temples in Java", effort).single().query)
+            assertEquals("Java", FreePhotoPlan.topics("Show me pictures of Java", effort).single().query)
             assertEquals("Kyoto", FreePhotoPlan.topics("Show me Kyoto images", effort).single().query)
             assertEquals("Kyoto", FreePhotoPlan.topics("Find images of Kyoto", effort).single().query)
             assertEquals("Kyoto", FreePhotoPlan.topics("Kyoto images", effort, explicit = true).single().query)

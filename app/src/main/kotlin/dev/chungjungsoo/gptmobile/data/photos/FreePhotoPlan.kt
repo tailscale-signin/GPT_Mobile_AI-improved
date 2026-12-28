@@ -19,8 +19,9 @@ internal object FreePhotoPlan {
     private const val RELATION = """(?:of|from|showing|for|in)"""
     private val request = Regex("""(?iu)$POLITE$ACTION (?:me )?$MODIFIERS$PHOTO $RELATION (.+)""")
     private val subjectRequest = Regex("""(?iu)$MODIFIERS$PHOTO of (.+)""")
+    private val namedSubject = Regex("""(?iu)$MODIFIERS$PHOTO $RELATION (.+)""")
 
-    // Recognize source names only in a source position. "Pictures of Google" still names the subject.
+    // Recognize source names only in a source position. "Pictures of NASA" still names the subject.
     private val sources = FreePhotoSource.entries.associateBy { it.label.lowercase(Locale.ROOT) } + mapOf(
         "brave" to FreePhotoSource.BRAVE,
         "google" to FreePhotoSource.GOOGLE,
@@ -32,10 +33,22 @@ internal object FreePhotoPlan {
         "ddg" to FreePhotoSource.DUCKDUCKGO,
         "qwant" to FreePhotoSource.QWANT
     )
-    private val names = sources.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+
+    // A saved request can still name a retired collection. Recognize it in a
+    // source position so the lookup fails closed instead of changing providers.
+    private val retired = setOf(
+        "nasa", "openverse", "wordpress", "wordpress photo directory", "wordpress via openverse",
+        "wikimedia", "wikimedia commons", "commons", "aic", "art institute of chicago",
+        "loc", "library of congress", "keyless tavily", "tavily"
+    )
+    private val names = (sources.keys + retired).sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+
+    // A named source list cannot be represented by a single-source topic. Do not
+    // turn it into subject text and send the request to other providers.
+    private val multipleSources = Regex("""(?iu)\b(?:search|from|via|on|using) (?:the )?(?:$names)(?:,? (?:and|or|&) |, *)(?:the )?(?:$names)\b""")
     private val sourcePhrases = listOf(
         Regex("""(?iu)^$POLITE(?:search|search on|look on) (?:the )?($names) for """),
-        // Prefer the complete provider in "from Qwant Images of Boston" over the "Qwant" alias.
+        // Match "from Qwant Images of" before treating "Qwant" as an alias before "images of".
         Regex("""(?iu),? (?:from|via|on|using) (?:the )?($names)(?: only)?(?=$| (?:of|for|showing) )"""),
         Regex("""(?iu)\b(?:the )?($names) (?=$MODIFIERS$PHOTO $RELATION )""")
     )
@@ -53,8 +66,11 @@ internal object FreePhotoPlan {
     private val technicalTask = Regex(
         """(?iu)\b(?:urls?|uris?|https?|apis?|endpoints?|base64|html|css|markdown|json|xml|dataframes?)\b""" +
             """|\b(?:in|for|using|with|via) (?:python|javascript|typescript|kotlin|php|powershell|bash|curl|wget|requests|beautifulsoup|opencv|pillow|sql)\b""" +
-            """|\b(?:from|in|using|via) (?:an? |the )?(?:databases?|folders?|director(?:y|ies)|file ?systems?|files?|web ?pages?|websites?)\b"""
+            """|\b(?:in|using|with|via) (?:jetpack compose|android studio|react(?: native)?|flutter|swiftui)\b""" +
+            """|\b(?:display|fetch) images? (?:in|using|with) java\b""" +
+            """|\b(?:from|in|using|via) (?:an? |the )?(?:databases?|folders?|director(?:y|ies)|file ?systems?|files?|web ?pages?|websites?|links?|arrays?|pdfs?|readme|repos?|repositor(?:y|ies)|(?:aws |amazon )?s3|firebase storage|(?:wordpress )?media librar(?:y|ies))\b"""
     )
+    private val followUpTask = Regex("""(?iu)(?:\b(?:and|also)|,) (?:please )?(?:summari[sz]e|cite|list|identify|caption|classify|extract|rank|label|translate)\b""")
     private val translated = Regex(
         """(?iu)(?:(?:mostra(?:-me)?|mostre(?:-me)?|muéstrame|montr(?:e|ez)(?:-moi)?) )?(?:des |algumas |unas )?(?:fotos|imagens|imágenes|photos|images) (?:de la|de|da|do|del|du|des) (.+)"""
     )
@@ -99,16 +115,17 @@ internal object FreePhotoPlan {
     ): List<PhotoTopic> {
         if (prompt.length !in 1..240 || prompt.any(Char::isISOControl)) return emptyList()
         val input = prompt.trim().trimEnd('?', '.', '!').replace(spaces, " ").replace(trailing, "")
-        if (unrelated.containsMatchIn(input)) return emptyList()
+        if (unrelated.containsMatchIn(input) || multipleSources.containsMatchIn(input)) return emptyList()
         val phrase = sourcePhrases.firstNotNullOfOrNull { it.find(input) }
         val source = phrase?.let { sources[it.groupValues[1].lowercase(Locale.ROOT)] ?: return emptyList() }
         val text = if (phrase == null) input else input.removeRange(phrase.range)
         if (source != null && sourcePhrases.any { it.containsMatchIn(text) }) return emptyList()
         // The reviewed keywords replace even a private subject. Only local source and count choices carry over.
         val onePhoto = single.containsMatchIn(text)
-        if (!explicit && (technicalImage.containsMatchIn(text) || technicalTask.containsMatchIn(text))) return emptyList()
+        if (!explicit && (technicalImage.containsMatchIn(text) || technicalTask.containsMatchIn(text) || followUpTask.containsMatchIn(text))) return emptyList()
         val match = request.matchEntire(text)
             ?: subjectRequest.matchEntire(text)
+            ?: namedSubject.matchEntire(text)?.takeIf { source != null }
             ?: command.matchEntire(text)
             ?: translated.matchEntire(text)
             ?: suffix.matchEntire(text)

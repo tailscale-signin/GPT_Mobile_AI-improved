@@ -53,6 +53,10 @@ internal suspend fun FlowCollector<ApiState>.photoUnavailable(
     return true
 }
 
+/** Re-parsing ordinary text must never start an unreviewed search on a retry. */
+internal fun acceptsPhotoDelivery(tools: ChatMcpToolConfig?): Boolean =
+    tools?.isPhotoTurn == true || tools?.webSearch?.photoMode == WebPhotoMode.PHOTOS
+
 /** Only a delivered gallery owns an automatic turn. Never add search results to the model request. */
 internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     context: Context,
@@ -68,7 +72,7 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         turn[PrivateTurn] != null ||
         turn[ConversationPrivacyContext]?.enabled == true ||
         (turn[LocalGatewayTurn] != null && gateway == null) ||
-        (gateway != null && tools?.galleryOnly != true && tools?.webSearch?.photoMode != WebPhotoMode.PHOTOS) ||
+        !acceptsPhotoDelivery(tools) ||
         PrivacyModeStore.active() ||
         tools?.githubDraftRepair != null ||
         tools?.voiceResponsePolicy?.translationOnly == true ||

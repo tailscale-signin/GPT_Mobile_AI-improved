@@ -160,9 +160,17 @@ class FreePhotoDeliveryTest {
         assertTrue(retry.galleryOnly)
         assertFalse(retry.autoGallery)
         assertEquals(auto.webSearch, retry.webSearch)
-        assertFalse(accepted.applyTo(ChatMcpToolConfig()).galleryOnly)
+        val fallback = accepted.applyTo(ChatMcpToolConfig(webSearch = WebSearchOptions(query = "Rome")))
+        assertEquals(auto.webSearch, fallback.webSearch)
+        assertFalse(fallback.isPhotoTurn)
+        assertFalse(acceptsPhotoDelivery(fallback))
+        assertFalse(acceptsPhotoDelivery(null))
+        assertFalse(acceptsPhotoDelivery(ChatMcpToolConfig()))
+        assertTrue(acceptsPhotoDelivery(auto))
+        assertTrue(acceptsPhotoDelivery(retry))
         val explicit = ChatMcpToolConfig(webSearch = WebSearchOptions(photoMode = WebPhotoMode.PHOTOS))
-        for (tools in listOf(null, ChatMcpToolConfig(), auto, explicit, retry)) {
+        assertTrue(acceptsPhotoDelivery(explicit))
+        for (tools in listOf(null, ChatMcpToolConfig(), auto, fallback, explicit, retry)) {
             val events = flow<ApiState> {
                 if (!photoUnavailable(tools, "No grant")) emit(ApiState.Done)
             }.toList()

@@ -2637,8 +2637,10 @@ class ChatRepositoryImpl @Inject constructor(
                 turn.map { if (it.attachments.isEmpty()) it else it.copy(attachments = emptyList()) }
             }
             emitAll(
-                completeChatWithPrivacy(visibleUsers, visibleAssistants, platform, runId, tools, stage)
-                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get), marketplace, acceptedTools?.maxToolCalls, photoCount, webFilters = webTurn.gateway(gatewaySettings)))
+                completeChatWithPrivacy(
+                    visibleUsers, visibleAssistants, platform, runId, tools, stage,
+                    gatewayPhotoTools = acceptedTools?.takeIf { it.autoGallery && it.combined == null && policy?.translationOnly != true }
+                ).flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level, chatId?.let(gatewaySettings.conversationGateway::get), marketplace, acceptedTools?.maxToolCalls, photoCount, webFilters = webTurn.gateway(gatewaySettings)))
             )
             return@flow
         }
@@ -2670,7 +2672,8 @@ class ChatRepositoryImpl @Inject constructor(
         platform: PlatformV2,
         runId: String,
         chatToolConfig: ChatMcpToolConfig?,
-        stage: dev.chungjungsoo.gptmobile.data.agent.AgentStageRequest?
+        stage: dev.chungjungsoo.gptmobile.data.agent.AgentStageRequest?,
+        gatewayPhotoTools: ChatMcpToolConfig? = null
     ): Flow<ApiState> = dev.chungjungsoo.gptmobile.data.privacy.privateTurnFlow(privacyMode) privateChat@{
         fun preflightError(code: String, message: String, failedStage: String, failure: Throwable, recovery: String, readiness: String? = null): ApiState.Error {
             val capsule = dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportIncidentCapsule
@@ -2797,7 +2800,9 @@ class ChatRepositoryImpl @Inject constructor(
             privateMode == null &&
             auditUser != null &&
             auditUser.attachments.isEmpty() &&
-            deliverFreePhotos(context, settingRepository, agentToolResolver, platform, chatToolConfig, auditUser)
+            // The verified Gateway gallery alone can use the accepted Web grant.
+            // On a miss inference keeps the full history and its tools stay disabled.
+            deliverFreePhotos(context, settingRepository, agentToolResolver, platform, gatewayPhotoTools ?: chatToolConfig, auditUser)
         ) {
             emit(ApiState.Done)
             return@privateChat

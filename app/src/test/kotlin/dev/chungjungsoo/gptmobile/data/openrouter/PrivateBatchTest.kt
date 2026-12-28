@@ -230,6 +230,47 @@ class PrivateBatchTest {
         assertTrue(store.previousJobs("connection", "rotated").isEmpty())
     }
 
+    @Test fun previousKeyMultipartRecoveryKeepsOriginalRowsAndStatusOrFallsBackTogether() = runBlocking {
+        val text = "one\ntwo\n\nfour\nfive"
+        val parts = batchParts(text, 2)
+        val approved = review.copy(jobs = 2)
+        val plan = BatchRunPlan(approved, text, emptyMap())
+        plan.receipt("private-first", 1, parts.first())
+        val store = PrivateBatchStore(vault)
+        val job = store.create(approved, parts.last(), "connection")
+        val send: suspend (String) -> String = {
+            if (it == "five") throw BatchHttpException(408)
+            answer
+        }
+        store.execute(job.id) { send }
+        val previous = store.previousJobs("connection", "rotated").single()
+        val json = requireNotNull(store.export(previous.revision, previous.id))
+        val history = store.history(previous.revision, previous.id)
+        val workspace = BatchWorkspace(vault)
+        suspend fun recover() = workspace.recoverPrivateRows(previous.revision, previous.id, json, history)
+        assertEquals(json to history, recover())
+        val part = plan.receipt(job.id, 2, parts.last())
+        workspace.record(revision, part)
+        val (mapped, prompts) = recover()
+        assertEquals(mapOf("row-4" to "four", "row-5" to "five"), prompts.prompts)
+        assertEquals(history.modelId, prompts.modelId)
+        assertEquals(history.effort, prompts.effort)
+        val result = JSONObject(mapped)
+        assertEquals(job.id, result.getString("id"))
+        assertEquals(JSONObject(json).getString("status"), result.getString("status"))
+        val rows = result.getJSONArray("results")
+        assertEquals("row-4", rows.getJSONObject(0).getString("custom_id"))
+        assertTrue(rows.getJSONObject(0).has("response"))
+        assertEquals("row-5", rows.getJSONObject(1).getString("custom_id"))
+        assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
+        assertEquals(json, store.export(revision, job.id))
+        workspace.record(revision, part.copy(rows = mapOf("row-1" to "row-4", "row-2" to "row-4")))
+        assertEquals(json to history, recover())
+        val manifest = vault.references().single { it.startsWith("part-") && '_' !in it }
+        vault.put(manifest, "broken".encodeToByteArray())
+        assertEquals(json to history, recover())
+    }
+
     @Test fun finishedResultsOlderThanThirtyDaysSurviveListingAndNewJobs() = runBlocking {
         val store = PrivateBatchStore(vault) { 1_000L }
         val job = store.create(review, "keep this prompt")
@@ -307,7 +348,11 @@ class PrivateBatchTest {
             assertTrue(store.get(job.id)!!.inFlight)
         }
         val restored = PrivateBatchStore(vault)
-        val stopped = requireNotNull(restored.execute(job.id) { null })
+        val paused = requireNotNull(restored.execute(job.id) { error("Interrupted work needs review") })
+        assertTrue(paused.paused)
+        assertTrue(paused.meta().backgroundBlocked)
+        assertEquals(1, paused.meta().uncertainRequests)
+        val stopped = requireNotNull(restored.stop(revision, job.id, "Not sent. Cancelled after recovery."))
         assertEquals(listOf("one", "two"), sent)
         assertEquals("cancelled", stopped.meta().status)
         assertTrue(stopped.meta().hasResults)
@@ -318,6 +363,68 @@ class PrivateBatchTest {
         assertTrue(rows.getJSONObject(2).getString("error").contains("Not sent"))
         assertTrue(rows.getJSONObject(1).getBoolean("check_usage"))
         assertFalse(rows.getJSONObject(2).has("check_usage"))
+    }
+
+    @Test fun processDeathRequiresResumeAndNeverReplaysAnUncertainPrompt() = runBlocking {
+        val original = PrivateBatchStore(vault)
+        val job = original.create(review, "first\ninterrupted\nlast", "connection")
+        val sent = mutableListOf<String>()
+        val send: suspend (String) -> String = {
+            sent.add(it)
+            if (it == "interrupted") throw CancellationException()
+            answer
+        }
+        try {
+            // Leave only the durable dispatch marker, as if Android killed the process.
+            original.execute(job.id) { send }
+            error("Expected interruption")
+        } catch (_: CancellationException) {
+            assertTrue(requireNotNull(original.get(job.id)).inFlight)
+        }
+        val restored = PrivateBatchStore(vault)
+        val paused = requireNotNull(
+            restored.execute(
+                job.id,
+                beforeDispatch = { error("No foreground request until Resume") },
+                onInterrupted = { error("Recovered status is returned to the worker") }
+            ) { error("No new request until Resume") }
+        )
+        assertEquals(1, paused.meta().completedRequests)
+        assertEquals(1, paused.meta().uncertainRequests)
+        assertTrue(paused.meta().backgroundBlocked)
+        assertFalse(paused.inFlight)
+        assertEquals(paused, restored.execute(job.id) { error("Duplicate recovery") })
+        assertNotNull(restored.resumeJob(revision, job.id))
+        val complete = requireNotNull(restored.execute(job.id) { send })
+        assertTrue(complete.done)
+        assertEquals(2, complete.meta().completedRequests)
+        assertEquals(1, complete.meta().uncertainRequests)
+        assertEquals(listOf("first", "interrupted", "last"), sent)
+    }
+
+    @Test fun interruptedLastPromptNeedsUsageReviewWithoutResumeOrAnotherRequest() = runBlocking {
+        val original = PrivateBatchStore(vault)
+        val job = original.create(review, "private prompt", "connection")
+        val interrupt: suspend (String) -> String = { throw CancellationException() }
+        try {
+            original.execute(job.id) { interrupt }
+            error("Expected interruption")
+        } catch (_: CancellationException) {
+            assertTrue(requireNotNull(original.get(job.id)).inFlight)
+        }
+        val restored = PrivateBatchStore(vault)
+        val result = requireNotNull(restored.execute(job.id) { error("Never replay a lost response") })
+        assertTrue(result.done)
+        assertFalse(result.paused)
+        assertFalse(result.inFlight)
+        assertNull(restored.resumeJob(revision, job.id))
+        assertEquals(1, result.meta().uncertainRequests)
+        val notice = batchNotificationText(result.meta())
+        assertTrue(notice.contains("OpenRouter usage"))
+        assertFalse(notice.contains("private prompt"))
+        val rows = JSONObject(requireNotNull(restored.export(revision, job.id))).getJSONArray("results")
+        assertEquals(1, rows.length())
+        assertTrue(rows.getJSONObject(0).getBoolean("check_usage"))
     }
 
     @Test fun workerStopCheckpointsTheUncertainChargeAndPausesOnlyRemainingRows() = runBlocking {

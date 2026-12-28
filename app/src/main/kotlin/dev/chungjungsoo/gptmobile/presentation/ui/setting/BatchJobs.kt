@@ -461,7 +461,8 @@ private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, re
                     message = "Use your screen lock or biometrics to view previous results."
                 } else if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                     access = grant
-                    jobs = vm.previousPrivateJobs(grant)
+                    val loaded = vm.previousPrivateJobs(grant)
+                    if (grant.valid && access === grant) jobs = loaded
                 } else {
                     grant.close()
                 }
@@ -481,7 +482,8 @@ private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, re
                     items(output.rows, key = { it.id }) { row ->
                         SelectionContainer {
                             Column {
-                                Text(output.prompts[row.id] ?: row.id, fontWeight = FontWeight.Bold)
+                                Text(row.id, style = MaterialTheme.typography.labelSmall)
+                                output.prompts[row.id]?.let { Text(it, fontWeight = FontWeight.Bold) }
                                 if (!row.ready) Text(row.status, color = MaterialTheme.colorScheme.error)
                                 Text(row.text)
                             }
@@ -522,7 +524,8 @@ private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, re
                     perform {
                         vm.removePreviousPrivateJob(grant, job)
                         selected = null
-                        jobs = vm.previousPrivateJobs(grant)
+                        val loaded = vm.previousPrivateJobs(grant)
+                        if (grant.valid && access === grant) jobs = loaded
                     }
                 }) { Text(if (job.done) "Delete" else "Cancel job") }
             },
@@ -537,7 +540,12 @@ private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, re
                     if (jobs.isEmpty()) item { Text(if (busy) "Loading…" else "No previous jobs on this device.") }
                     items(jobs, key = { it.id }) { item ->
                         Text(item.model, fontWeight = FontWeight.Bold)
+                        val summary = item.meta()
                         Text(DateFormat.getDateTimeInstance().format(Date(item.created)), style = MaterialTheme.typography.bodySmall)
+                        Text("${summary.completedRequests} of ${item.count} answered", style = MaterialTheme.typography.bodySmall)
+                        if (summary.uncertainRequests > 0) {
+                            Text("Check OpenRouter usage for ${summary.uncertainRequests} uncertain requests.", color = MaterialTheme.colorScheme.error)
+                        }
                         if (item.connectionId == null) Text("Legacy device record · connection unknown", style = MaterialTheme.typography.bodySmall)
                         Row {
                             if (item.done) {
@@ -545,7 +553,7 @@ private fun PreviousPrivateJobs(vm: OpenRouterSettingsViewModel, uid: String, re
                                     perform {
                                         val (json, history) = vm.previousPrivateResults(grant, item)
                                         val rows = withContext(Dispatchers.Default) { batchOutputs(json) }
-                                        if (grant.valid) results = RecoveredPrivateResults(json, history.prompts, rows)
+                                        if (grant.valid && access === grant) results = RecoveredPrivateResults(json, history.prompts, rows)
                                     }
                                 }) { Text("Open") }
                             }

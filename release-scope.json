@@ -983,6 +983,7 @@
       "DirectResearchModelFactory.kt",
       "ResearchAcquisitionPlanning.kt",
       "ResearchAttempt.kt",
+      "ResearchBatchReview.kt",
       "ResearchChartReader.kt",
       "ResearchClaimFact.kt",
       "ResearchCompletionFeasibility.kt",
@@ -2148,6 +2149,9 @@
       "NexusHandoff.cpp",
       "NexusRecipe.cpp",
       "NexusGeometry.cpp"
+    ],
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery": [
+      "ResearchDeliveryBoundaryTest.kt"
     ]
   }
 }

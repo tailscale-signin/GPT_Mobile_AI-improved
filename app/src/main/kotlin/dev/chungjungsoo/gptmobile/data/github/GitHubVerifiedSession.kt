@@ -259,6 +259,7 @@ internal class GitHubVerifiedSession(
         if (issueRepair) {
             if (!initialLookupIssued) firstRepositoryObservation(current, emptyList())?.let { return it }
             issueReads(current, emptyList(), receipts, reserve, single = true).firstOrNull()?.let { return it }
+            issueSourceRead(current, receipts, reserve)?.let { return it }
         }
         if (!GitHubReviewComparison.matches(task)) return null
         val reviewTools = current
@@ -310,6 +311,7 @@ internal class GitHubVerifiedSession(
             val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, refreshVerificationCriteria(evidence.diagnostic()))
             if (!GitHubChecklistBudget.acquisitionAllowed(receipts, remaining, reserve)) return null
             return issueReads(current, exchanges, receipts, reserve, single = true).firstOrNull()
+                ?: issueSourceRead(current, receipts, reserve)
                 ?: evidence.nextPinnedSearchRead(receipts.keys, current, authorizedTools)?.takeIf { independentReadReady(it.name, it.arguments, receipts, now()) }
         }
         val budget = evidence.stageBudget(receipts, remaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
@@ -1871,9 +1873,37 @@ internal class GitHubVerifiedSession(
                     emitAll(publish(null, GitHubAcceptancePublicationEvidence.Entry.REVIEW_COMPARISON_BLOCKED, failureCode = blocked.errorCode, originalFailure = blocked))
                     return true
                 }
+                val next = issueSourceRead(trusted, receipts, reserve)
+                if (next != null) {
+                    validatePublication()
+                    lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
+                    progress(if (next.name.githubOperationFamily() == "github_search") "Locating the reported error in the selected revision" else "Reading the source lines returned by the issue search")
+                    emit(next)
+                    emit(ProviderEvent.Completed)
+                    return true
+                }
             }
         }
         return false
+    }
+
+    /** Use the same authorized read for tool selection, stall recovery and dispatch. */
+    private suspend fun issueSourceRead(
+        tools: List<AgentToolDefinition>,
+        receipts: Map<String, JsonObject>,
+        reserve: Int
+    ): ProviderEvent.ToolCall? {
+        if (!issueRepair || readOnlyEvidenceRecovery || initiallyVerifiedComplete || receipts.isEmpty() || tools.isEmpty() ||
+            GitHubTaskContinuity.offlineEvidence(task) || !evidence.complete()
+        ) {
+            return null
+        }
+        val slots = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls(), reserve, requested = 2)
+        if (slots == 0) return null
+        val head = evidence.acceptedHeadSha(workspaceHead) ?: return null
+        val work = evidence.issueRemediation(task) ?: return null
+        val next = GitHubExecutionContinuation.nextIssueSource(work, receipts, tools, head, slots) ?: return null
+        return next.takeIf { independentReadReady(it.name, it.arguments, receipts, now()) }
     }
 
     private suspend fun issueReads(
@@ -3293,24 +3323,26 @@ internal class GitHubVerifiedSession(
             progressCorrections == 0 &&
             ((report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") == JsonPrimitive(true) || verificationRead)
         val currentSessionReview = GitHubRequestCompletion.requiresLiveSessionReviewRefresh(task)
+        val repositoryReview = GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview
         if (partial &&
             originalFailure == null &&
             publication.extractionFailure == null &&
             !delegate.handlesToolsInternally &&
-            (GitHubRequestCompletion.requiresRepositoryEvidence(task) || currentSessionReview)
+            !toolsExplicitlyDisabled &&
+            !GitHubTaskContinuity.offlineEvidence(task) &&
+            (repositoryReview || GitHubExecutionContinuation.selectedSourceGap(report))
         ) {
-            val comparisonRead = GitHubExecutionContinuation.nextComparisonGapRead(
-                report,
-                retained,
-                continuationTools.filter { evidence.trustsTool(it.name) },
-                remainingToolCalls(),
-                evidence.remainingTaskMillis()
-            )
+            val trusted = continuationTools.filter { evidence.trustsTool(it.name) }
+            val comparisonRead = if (repositoryReview) {
+                GitHubExecutionContinuation.nextComparisonGapRead(report, retained, trusted, remainingToolCalls(), evidence.remainingTaskMillis())
+            } else {
+                null
+            }
             val next = comparisonRead ?: evidence.acceptedHeadSha()?.let { currentHead ->
                 GitHubExecutionContinuation.nextFocusedSourceRead(
                     report,
                     retained,
-                    continuationTools.filter { evidence.trustsTool(it.name) },
+                    trusted,
                     currentHead,
                     remainingToolCalls(),
                     evidence.remainingTaskMillis()
@@ -3325,7 +3357,12 @@ internal class GitHubVerifiedSession(
                 reservedVerificationReads = verificationRead
                 readOnlyEvidenceRecovery = true
                 lifecycle(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.CONTINUATION_SELECTED)
-                progress(if (comparisonRead != null) "Recovering the exact unread comparison page from retained native evidence" else "Reading the next focused source range from retained native evidence")
+                val message = when {
+                    comparisonRead != null -> "Recovering the exact unread comparison page from retained native evidence"
+                    next.name.githubOperationFamily() == "github_search" -> "Looking for source files at the selected revision"
+                    else -> "Reading the next focused source range from retained native evidence"
+                }
+                progress(message)
                 emit(next)
                 emit(ProviderEvent.Completed)
                 return true

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5ad2e69483ebe7a09cf5f69c6d8159a26c37513ab879ae9ace0b8f490ab4505f",
+  "source_digest": "b241a10a8690b4be3df6f8b4d0d4582ded3d7aa24dcc7cfccad6b0661a9dc6ca",
   "file_count": 4780,
-  "indexed_line_count": 861917,
+  "indexed_line_count": 862305,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -79,7 +79,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 150,
-      "indexed_line_count": 36665
+      "indexed_line_count": 36710
     },
     {
       "id": "mcp_plugins",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 558,
-      "indexed_line_count": 109056
+      "indexed_line_count": 109399
     },
     {
       "id": "research",
@@ -3965,8 +3965,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "3175acc664741d3534685a0ffc23734012fd1e12fe41a4c651e1ba15dae9ffc1",
-      "indexed_lines": 2092
+      "sha256": "c18bd9baac3b41ff78cb1f8f1e523d88639d5f093173f33499c1dc7038b18cc4",
+      "indexed_lines": 2137
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",
@@ -9726,8 +9726,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceWork.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "1f7528242a733bb005eddf5b9a3dd9a3fb3499dfc3deb75d3c232e7678cb5a6f",
-      "indexed_lines": 392
+      "sha256": "3a907c547de17e780cd62e9d1f47787a7692513681e50d374cf77171c619dbb1",
+      "indexed_lines": 423
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt",
@@ -10608,8 +10608,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionContinuation.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "40af842b154b948df9a70f7532bc911017d9fb34c13b88e088ae894451f7eaf3",
-      "indexed_lines": 1045
+      "sha256": "f691c0037712748009f0ebe9da62b302f486aaa70d903d3bd177f5e577f1e131",
+      "indexed_lines": 1281
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionJournal.kt",
@@ -11665,8 +11665,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "904f21fe619608271f2e863b1ba293103783783f06284ff18baeef21f63e8040",
-      "indexed_lines": 517
+      "sha256": "9b8fdc599e235707d0f6eb5d5590afcba934c1be9ade7170a7749fa72b61d8a5",
+      "indexed_lines": 529
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
@@ -11777,8 +11777,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHints.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "bcca8365bcace0e7021d1dd262eb0fc2b035547ea676fd80fa4decad9ea33b61",
-      "indexed_lines": 198
+      "sha256": "8ce5f80665744efed2c9a3ebbf0ab276eac528a5b04234df60bf9be20dfde684",
+      "indexed_lines": 225
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt",
@@ -12267,8 +12267,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "35ca1fa3938e67481f52df4cf379a25927a8327147c110e06ce4f2b9f54d340f",
-      "indexed_lines": 4063
+      "sha256": "34c27f1ae891921f84d3daa66db1c586dfa12c2c19655180bab3226d571cc85f",
+      "indexed_lines": 4100
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWatchBackoff.kt",

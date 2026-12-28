@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
+import dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes
 import dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -94,10 +96,12 @@ internal object GitHubExecutionContinuation {
             )
             put("remaining_requirement_count", remaining.size)
             if (!readOnlyRefresh || reservedProof) {
-                put("acceptance_work", GitHubAcceptanceWork.projection(remaining, task))
+                // The bounded projection must include the chosen proof even if it is late in the ledger.
+                val selected = GitHubNextActionPolicy.selectedCriterion(remaining, decision)
+                val ordered = if (selected == null) remaining else listOf(selected) + remaining.filterNot { it === selected }
+                put("acceptance_work", GitHubAcceptanceWork.projection(ordered, task))
                 if (decision != null) {
                     put("next_action_decision", decision)
-                    val selected = GitHubNextActionPolicy.selectedCriterion(remaining, decision)
                     selected?.get("id")?.let { put("selected_requirement_id", it) }
                 }
             } else if (readOnlyTarget != null) {
@@ -479,7 +483,8 @@ internal object GitHubExecutionContinuation {
                 GitHubExecutionLedger.ObservationKind.LOCAL_RESULT
             )
     }.mapTo(mutableSetOf()) { receipt ->
-        GitHubEvidenceBook.digest(JsonObject(receipt.filterKeys { it in setOf("tool", "arguments", "source_head_sha", "remote_mutation") }).toString())
+        val operation = JsonObject(receipt.filterKeys { it in setOf("tool", "arguments", "source_head_sha", "remote_mutation") })
+        GitHubEvidenceBook.digest(GitHubExecutionJournal.canonical(operation).toString())
     }
 
     fun staleReceiptIds(report: JsonObject?): List<String> {
@@ -598,6 +603,198 @@ internal object GitHubExecutionContinuation {
         initialRead: Boolean = false
     ): Boolean = canResumeInternal(report, receipts, remainingCalls, remainingMillis, allowVerificationResume, initialRead)
 
+    /**
+     * Give a bulk repair its first source observation before another planning round.
+     * A report supplies at most an application-owned error code. It never selects
+     * a repository, branch, path, command or write. A failed attempt is not retried.
+     */
+    fun nextIssueSource(
+        work: GitHubIssueRemediation.Context,
+        receipts: Map<String, JsonObject>,
+        tools: List<AgentToolDefinition>,
+        currentHeadSha: String,
+        slots: Int
+    ): ProviderEvent.ToolCall? {
+        if (slots < 1 || work.closureOnly || work.groups.isEmpty() || !currentHeadSha.matches(Regex("[a-fA-F0-9]{40}"))) return null
+        val binding = (work.cohort["binding"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank) ?: return null
+        val repository = (work.cohort["repository"] as? JsonPrimitive)?.content ?: return null
+        val target = repository.split('/')
+        if (target.size != 2 || target.any(String::isBlank)) return null
+        val alreadyStartedOrBlocked = receipts.values.any {
+            it["remote_mutation"] == JsonPrimitive(true) ||
+                GitHubExecutionLedger.receiptState(it) != GitHubExecutionLedger.ReceiptState.COMPLETED ||
+                (it["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read"
+        }
+        if (alreadyStartedOrBlocked) return null
+        val progress = GitHubIssueQueue(work.cohort, work.previous, receipts.values).progress(null)
+        val issue = (progress["focus_issue"] as? JsonPrimitive)?.intOrNull ?: return null
+        if ((progress["next_by_issue"] as? JsonObject)?.get(issue.toString()) != JsonPrimitive("DIAGNOSIS")) return null
+        val group = work.groups.singleOrNull { it["issue_number"] == JsonPrimitive(issue) } ?: return null
+        val title = (group["title"] as? JsonPrimitive)?.content ?: return null
+        val signal = debugIssueTitle.matchEntire(title)?.groupValues?.get(1) ?: return null
+        val code = IssueReportCodes.known(signal) ?: return null
+        // An unrelated hit must not consume the first diagnostic read for this issue.
+        val prior = receipts.filterValues { row ->
+            val args = row["arguments"] as? JsonObject ?: return@filterValues false
+            (row["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_search" &&
+                args["query"] == JsonPrimitive(code) &&
+                args["mode"] in setOf(null, JsonPrimitive("literal"))
+        }
+        pinnedSearchHit(prior, receipts, tools, binding, repository, currentHeadSha)?.let { return it }
+
+        // Leave a separate slot for the matching source lines, after the runner's proof reserve.
+        if (slots < 2) return null
+        val search = tools.singleOrNull { it.modelVisible && it.name.githubOperationFamily() == "github_search" } ?: return null
+        val key = GitHubEvidenceBook.digest("$binding|$repository|$currentHeadSha|$code").take(24)
+        val callPrefix = "issue-source-$key"
+        val attempts = prior.filterValues { it["tool"] == JsonPrimitive(search.name) }
+        // A different search must not suppress this lookup. Once this query has run,
+        // only advance its exact native cursor, never start again at the first page.
+        val arguments = if (attempts.isEmpty()) {
+            buildJsonObject {
+                put("owner", target[0])
+                put("repo", target[1])
+                put("commit_sha", currentHeadSha)
+                put("mode", "literal")
+                put("query", code)
+            }
+        } else {
+            if (attempts.size >= 8) return null
+            val page = GitHubSearchFrontier.pending(attempts, binding, repository, currentHeadSha).singleOrNull() ?: return null
+            val next = page["arguments"] as? JsonObject ?: return null
+            if (page["tool"] != JsonPrimitive(search.name) ||
+                next["query"] != JsonPrimitive(code) ||
+                next["mode"] !in setOf(null, JsonPrimitive("literal")) ||
+                next["commit_sha"] != JsonPrimitive(currentHeadSha) ||
+                !target[0].equals((next["owner"] as? JsonPrimitive)?.content, true) ||
+                !target[1].equals((next["repo"] as? JsonPrimitive)?.content, true)
+            ) {
+                return null
+            }
+            val emptyPage = attempts.values.any { row ->
+                val frontier = (row["execution"] as? JsonObject)?.get("search_frontier") as? JsonObject ?: return@any false
+                frontier["continuation_call"] == page && frontier["returned"] == JsonPrimitive(0)
+            }
+            val repeated = attempts.values.any { row ->
+                val args = row["arguments"] as? JsonObject ?: return@any false
+                args["search_id"] == next["search_id"] && args["index_cursor"] == next["index_cursor"]
+            }
+            if (!emptyPage || repeated) return null
+            next
+        }
+        if (!GitHubOperationTool.immutableRead(search.name, arguments) ||
+            !GitHubAuthorizationBoundary.isReplayableRead(search.name, arguments) ||
+            ToolArgumentValidator.errors(arguments, search.inputSchema).isNotEmpty()
+        ) {
+            return null
+        }
+        val callId = arguments["index_cursor"]?.let { "$callPrefix-$it" } ?: callPrefix
+        if (receipts.values.any { it["call_id"] == JsonPrimitive(callId) }) return null
+        return ProviderEvent.ToolCall(callId, search.name, arguments)
+    }
+
+    private val debugIssueTitle = Regex("""\[Debug\] [A-Za-z0-9_.-]{1,48} · ([A-Z][A-Z0-9_]{3,95})(?: · [A-Za-z0-9_.-]{1,64})?""")
+
+    /** Use only the exact native read recipe, with its original receipt and currently advertised reader. */
+    private fun pinnedSearchHit(
+        searches: Map<String, JsonObject>,
+        receipts: Map<String, JsonObject>,
+        tools: List<AgentToolDefinition>,
+        binding: String,
+        repository: String,
+        head: String
+    ): ProviderEvent.ToolCall? {
+        for ((id, row) in searches.entries.toList().asReversed().take(16)) {
+            if (row["source_head_sha"] != JsonPrimitive(head) ||
+                row["repository"] != JsonPrimitive(repository) ||
+                row["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                row["source_observation_receipt_id"] != null
+            ) {
+                continue
+            }
+            val read = GitHubSearchSourceRead.next(id, row, binding, tools, tools, receipts.values) ?: continue
+            if (GitHubOperationTool.immutableRead(read.name, read.arguments) &&
+                GitHubAuthorizationBoundary.isReplayableRead(read.name, read.arguments)
+            ) {
+                return read
+            }
+        }
+        return null
+    }
+
+    /** A selected source gap may need an issued read even when the question uses informal wording. */
+    fun selectedSourceGap(report: JsonObject): Boolean {
+        val decision = GitHubNextActionPolicy.activeDecision(report) ?: return false
+        if (decision["action"] != JsonPrimitive("ACQUIRE")) return false
+        val row = GitHubNextActionPolicy.selectedCriterion(GitHubAcceptanceWork.outstanding(report), decision) ?: return false
+        return GitHubAcceptanceWork.readOnlyGap(row) &&
+            GitHubAcceptanceWork.pendingProducer(row) in setOf("SOURCE_OBSERVATION", "DEFECT_ANALYSIS")
+    }
+
+    /** Rebuild the one path-discovery proposal issued for a failed range at this exact revision. */
+    private fun incompleteTreeSearch(row: JsonObject, head: String): JsonObject? {
+        if (row["error_code"] != JsonPrimitive("GITHUB_TREE_INCOMPLETE") ||
+            row["verification_eligible"] != JsonPrimitive(true) ||
+            row["source_head_sha"] != JsonPrimitive(head) ||
+            row["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+            row["source_observation_receipt_id"] != null
+        ) {
+            return null
+        }
+        val name = (row["tool"] as? JsonPrimitive)?.content ?: return null
+        if (name.substringBefore("__") != "github_read") return null
+        val original = row["result"] as? JsonObject ?: return null
+        if (row["source_result_sha256"] != JsonPrimitive(GitHubRepositoryStateStore.digest(original.toString()))) return null
+        val result = if (original["schema"] == JsonPrimitive("github.operation.v1")) {
+            if (original["operation"] != JsonPrimitive("github_read") || original["local_page_complete"] != JsonPrimitive(true)) return null
+            original["data"] as? JsonObject ?: return null
+        } else {
+            original
+        }
+        val args = row["arguments"] as? JsonObject ?: return null
+        val ranges = args["ranges"] as? JsonArray ?: return null
+        val index = (result["range_index"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return null
+        val range = ranges.getOrNull(index) as? JsonObject ?: return null
+        val path = (range["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val file = path.substringAfterLast('/')
+        val owner = (result["owner"] as? JsonPrimitive)?.content ?: return null
+        val repo = (result["repo"] as? JsonPrimitive)?.content ?: return null
+        if (row["repository"] != JsonPrimitive("$owner/$repo") ||
+            result["schema"] != JsonPrimitive("github.read_validation.v1") ||
+            result["status"] != JsonPrimitive("PRECHECK_REJECTED") ||
+            result["error_code"] != row["error_code"] ||
+            result["failed_stage"] != JsonPrimitive("resolve_path") ||
+            result["read_dispatched"] != JsonPrimitive(false) ||
+            result["retry_unchanged"] != JsonPrimitive(false) ||
+            result["tree_complete"] != JsonPrimitive(false) ||
+            result["commit_sha"] != JsonPrimitive(head) ||
+            result["requested_range"] != range ||
+            result["path"] != range["path"] ||
+            args["commit_sha"] !in setOf(null, JsonPrimitive(head)) ||
+            listOf("owner", "repo").any { it in args && args[it] != result[it] } ||
+            listOf("view_cursor", "evidence_id", "execution_id").any { it in args } ||
+            file.isBlank() || file.length > 200 || '*' in file || GitHubReviewSourceHints.runnerTempPath(path)
+        ) {
+            return null
+        }
+        val search = name.replaceFirst("github_read", "github_search")
+        val query = buildJsonObject {
+            put("mode", "paths")
+            put("query", file)
+            put("commit_sha", head)
+            put("index_cursor", 0)
+        }
+        val issued = buildJsonObject {
+            put("tool", search)
+            put("arguments", query)
+        }
+        if (issued !in (result["corrective_actions"] as? JsonArray).orEmpty() || GitHubSearchArguments.failure(query) != null) return null
+        return buildJsonObject {
+            put("tool", search)
+            put("arguments", JsonObject(query + mapOf("owner" to JsonPrimitive(owner), "repo" to JsonPrimitive(repo))))
+        }
+    }
+
     /** Turn retained source work into one currently admitted read, without renewing its task allowance. */
     fun nextFocusedSourceRead(
         report: JsonObject,
@@ -608,12 +805,24 @@ internal object GitHubExecutionContinuation {
         remainingMillis: Long?
     ): ProviderEvent.ToolCall? {
         fun text(value: JsonObject, key: String) = (value[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        // A rejected range never counts as evidence or grants permission to replay it.
+        val last = receipts.values.lastOrNull() ?: return null
+        val rejectedRead =
+            last["trusted"] == JsonPrimitive(true) &&
+            last["binding"] == report["binding"] &&
+            last["repository"] == report["repository"] &&
+            last["dispatched"] == JsonPrimitive(false) &&
+            last["success"] == JsonPrimitive(false) &&
+            last["remote_mutation"] == JsonPrimitive(false) &&
+            text(last, "tool")?.githubOperationFamily() == "github_read"
+        val pathSearch = if (rejectedRead) incompleteTreeSearch(last, currentHeadSha) else null
+        val localPathRefusal = rejectedRead && (last["error_code"] == JsonPrimitive(GitHubOperationTool.RUNNER_TEMP_PATH) || pathSearch != null)
         if (!currentHeadSha.matches(Regex("[a-fA-F0-9]{40}")) ||
             report["observation_state"] == JsonPrimitive("WAITING_FOR_CI") ||
             (report["stage_budget"] as? JsonObject)?.get("acquisition_allowed") != JsonPrimitive(true) ||
-            !canResume(report, receipts, remainingCalls, remainingMillis) ||
+            !canResumeInternal(report, receipts, remainingCalls, remainingMillis, allowBoundReadRecovery = localPathRefusal) ||
             GitHubPendingApproval.snapshot(receipts).isNotEmpty() ||
-            receipts.values.any { GitHubExecutionLedger.receiptState(it) == GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME }
+            receipts.values.any { GitHubExecutionLedger.receiptState(it) in setOf(GitHubExecutionLedger.ReceiptState.UNKNOWN_OUTCOME, GitHubExecutionLedger.ReceiptState.DISPATCHED) }
         ) {
             return null
         }
@@ -649,9 +858,36 @@ internal object GitHubExecutionContinuation {
             if (selected.any { it["call_id"] == JsonPrimitive(key) || it["tool"] == JsonPrimitive(name) && it["arguments"] == arguments }) return null
             return ProviderEvent.ToolCall(key, name, arguments)
         }
+        if (pathSearch != null) {
+            // Discovery expands the partial tree at the same commit. Never substitute
+            // another path, replay the failed window or infer absence from a partial page.
+            if ("github_search" !in families || actions?.get("github_search") !in setOf(null, JsonPrimitive("search"), JsonPrimitive("search_code"), JsonPrimitive("search_repository"))) return null
+            val query = pathSearch.getValue("arguments") as JsonObject
+            if (selected.any { row ->
+                    val args = row["arguments"] as? JsonObject ?: return@any false
+                    row["tool"] == pathSearch["tool"] &&
+                        args["mode"] == query["mode"] && args["query"] == query["query"] &&
+                        (args["commit_sha"] ?: row["source_head_sha"]) == query["commit_sha"]
+                }
+            ) {
+                return null
+            }
+            return admit(pathSearch)
+        }
         // Ranked source is useful progress. Prefer it to another zero-hit traversal
         // whenever this criterion admits both routes; no cursor movement proves absence.
         if ("github_read" in families && actions?.get("github_read") in setOf(null, JsonPrimitive("ranges"), JsonPrimitive("files"))) {
+            // A successful code search can already name the exact lines we need. Read
+            // them before opening another search page or asking for another plan.
+            val hits = receipts.filterValues { text(it, "tool")?.githubOperationFamily() == "github_search" }
+            val hit = pinnedSearchHit(hits, receipts, tools, binding, repository, currentHeadSha)
+            if (hit != null) {
+                val recipe = buildJsonObject {
+                    put("tool", hit.name)
+                    put("arguments", hit.arguments)
+                }
+                admit(recipe)?.let { return it }
+            }
             for (candidate in sourceHydrationCandidates(receipts).filterIsInstance<JsonObject>()) {
                 if (candidate["binding"] != JsonPrimitive(binding) || candidate["repository"] != JsonPrimitive(repository) || candidate["commit_sha"] != JsonPrimitive(currentHeadSha)) continue
                 val issuer = receipts[text(candidate, "receipt_id")] ?: continue
@@ -860,7 +1096,7 @@ internal object GitHubExecutionContinuation {
         return prefix + listOfNotNull(reason.takeIf { it.isNotBlank() }, gap, refresh).joinToString(" ")
     }
 
-    private val selectorKeys = setOf("action", "owner", "repo", "branch", "ref", "path", "issue_number", "pull_number", "run_id", "job_id", "workflow_id", "expected_head_sha", "commit_sha", "stage_id", "inventory_cursor", "inventory_version", "query", "mode", "search_id", "index_cursor", "path_prefix", "file_extension", "path_suffix", "case_sensitive", "fuzzy_match", "fuzzy_threshold", "min_lines", "max_lines", "context_lines", "batch_size", "max_new_blobs")
+    private val selectorKeys = setOf("action", "owner", "repo", "branch", "ref", "path", "issue_number", "pull_number", "run_id", "job_id", "workflow_id", "expected_head_sha", "base_sha", "commit_sha", "stage_id", "inventory_cursor", "inventory_version", "query", "mode", "search_id", "index_cursor", "path_prefix", "file_extension", "path_suffix", "case_sensitive", "fuzzy_match", "fuzzy_threshold", "min_lines", "max_lines", "context_lines", "batch_size", "max_new_blobs")
 }
 
 /** Request one bounded replan when completed reads stop producing actionable source evidence. */

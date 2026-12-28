@@ -8,6 +8,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentRepairScope
 import dev.chungjungsoo.gptmobile.data.agent.ToolArgumentValidator
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.github.GitHubArgumentProvenance
+import dev.chungjungsoo.gptmobile.data.github.GitHubReviewSourceHints
 import dev.chungjungsoo.gptmobile.data.github.GitHubSearchOptions
 import dev.chungjungsoo.gptmobile.data.github.GitHubSourceReadRecovery
 import dev.chungjungsoo.gptmobile.data.github.githubOperationFamily
@@ -257,6 +258,49 @@ internal class GitHubOperationTool(
         return searchValidationOwner?.capture(result, definition.name, arguments, definition.inputSchema) ?: result
     }
 
+    private fun runnerTempRejection(callId: String, arguments: JsonObject): AgentToolResult? {
+        val ranges = arguments["ranges"] as? JsonArray ?: return null
+        val (temporary, source) = ranges.partition { range ->
+            val path = ((range as? JsonObject)?.get("path") as? JsonPrimitive)?.content.orEmpty()
+            GitHubReviewSourceHints.runnerTempPath(path)
+        }
+        if (temporary.isEmpty()) return null
+        // Absolute runner locators would otherwise fail the relative-path rule. Check
+        // every other constraint, including the original line windows and commit.
+        // This validation-only copy can never become a proposal or a dispatched read.
+        val checkRanges = source + temporary.map { JsonObject((it as JsonObject) + ("path" to JsonPrimitive("runner-file"))) }
+        val validation = JsonObject(arguments + ("ranges" to JsonArray(checkRanges)))
+        if (GitHubOperationArguments.errors(operation, validation).isNotEmpty()) return null
+        // Preserve the rejected attempt. A mixed request gets a new, separately authorized proposal.
+        return AgentToolResult(
+            callId,
+            ToolResultContent.Json(
+                buildJsonObject {
+                    put("error_code", RUNNER_TEMP_PATH)
+                    put("message", "Runner temporary files exist only during the job. Use the CI logs and the workflow or script that created the file. No ranges were read.")
+                    if (source.isNotEmpty()) {
+                        put(
+                            "correction_call",
+                            buildJsonObject {
+                                put("tool", definition.name)
+                                put("arguments", JsonObject(arguments + ("ranges" to JsonArray(source))))
+                            }
+                        )
+                    }
+                }
+            ),
+            isError = true,
+            errorCode = RUNNER_TEMP_PATH,
+            dispatched = false,
+            executionReceipt = buildJsonObject {
+                put("reason_code", RUNNER_TEMP_PATH)
+                put("phase", "PREFLIGHT_REJECTED")
+                put("requires_reconciliation", false)
+                put("retryable", false)
+            }
+        )
+    }
+
     private suspend fun executeNormalized(callId: String, arguments: JsonObject): AgentToolResult {
         if (operation == "github_ci" && arguments["action"] == JsonPrimitive("status") && arguments["workflow_id"] != null && arguments["run_id"] == null && arguments["job_id"] == null && arguments["view_cursor"] == null) {
             return argumentPrecheck(callId, "Workflow status requires an observed run_id. Use action=runs with workflow_id first; commit status cannot be filtered by workflow_id. Nothing was dispatched.", "GITHUB_CI_RUN_SELECTOR_REQUIRED")
@@ -447,9 +491,9 @@ internal class GitHubOperationTool(
         if (operation in names) {
             val readRules = linkedSetOf<GitHubOperationArguments.ReadRule>()
             val ciRejections = linkedSetOf<GitHubOperationArguments.CiRejection>()
-            val errors = ToolArgumentValidator.errors(arguments, definition.inputSchema).ifEmpty {
-                GitHubOperationArguments.errors(operation, arguments, readRules, ciRejections)
-            }
+            val schemaErrors = ToolArgumentValidator.errors(arguments, definition.inputSchema)
+            if (operation == "github_read" && schemaErrors.isEmpty()) runnerTempRejection(callId, arguments)?.let { return it }
+            val errors = schemaErrors.ifEmpty { GitHubOperationArguments.errors(operation, arguments, readRules, ciRejections) }
             if (errors.isNotEmpty()) {
                 val budget = currentCoroutineContext()[ToolArgumentRepairScope]?.budget
                 return budget?.rejection(callId, definition, arguments, errors, readRules, ciRejections, searchValidationOwner)
@@ -1314,6 +1358,7 @@ internal class GitHubOperationTool(
     }
 
     companion object {
+        const val RUNNER_TEMP_PATH = "GITHUB_RUNNER_TEMP_PATH"
         val names = setOf("github_context_inspect", "github_pr_inspect", "github_context", "github_search", "github_read", "github_pr", "github_ci", "github_watch_checks", "github_stage_patch", "github_commit", "github_write", "github_release", "github_issue", "github_repository")
         fun operationName(name: String): String? = name.substringBefore("__").takeIf { it in names }?.githubOperationFamily()
         private fun searchAction(arguments: JsonObject): String {

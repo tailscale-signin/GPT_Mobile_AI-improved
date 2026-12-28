@@ -146,6 +146,55 @@ class GitHubAcceptanceWorkTest {
         assertFalse(GitHubAcceptanceWork.readOnlyGap(edit))
     }
 
+    @Test fun lateUnverifiedClauseKeepsItsIdentityAndRequiresEvidenceBeforeAnyNewAction() {
+        val task = "Inspect the source and close issue #17"
+        val clause = "close issue #17"
+        val proof = buildJsonObject {
+            put("parent_criterion_id", "parent")
+            put("id", "condition")
+            put("text", clause)
+            put("phase", "ACCEPTED_CONDITIONS")
+            put("evidence_producer", "REQUEST_SPECIFIC")
+            put("conditional", false)
+            put("execution_authority", false)
+            put("acceptance_state", "NOT_TESTED")
+        }
+        val pending = JsonObject(
+            row("parent", "NOT_TESTED", "REQUEST_SPECIFIC") + buildJsonObject {
+                put("criterion", task)
+                put("acceptance_mismatch", "SUBORDINATE_PROOF_REQUIRED")
+                put("eligible_receipt_count", 1)
+                put("excluded_receipt_count", 0)
+                put("proof_obligations", JsonArray(listOf(proof)))
+            }
+        )
+        val report = buildJsonObject {
+            put("requirements", JsonArray((1..9).map { row("earlier-$it") } + listOf(pending)))
+            put(
+                "next_action_decision",
+                buildJsonObject {
+                    put("schema", "github.next-action.v1")
+                    put("mode", "ACTIVE")
+                    put("action", "REUSE_EVIDENCE")
+                    put("criterion_digest", GitHubEvidenceBook.digest("parent"))
+                }
+            )
+        }
+        assertTrue(GitHubAcceptanceWork.reuseLinkedEvidence(pending))
+        assertTrue(requireNotNull(GitHubAcceptanceWork.step(pending)).tools.isEmpty())
+        val prompt = GitHubExecutionContinuation.prompt(task, task, emptyMap(), report)
+        assertTrue(prompt.contains("\"proof_clause\":\"close issue #17\""))
+        assertTrue(prompt.contains("\"execution_authority\":false"))
+        assertEquals(10, GitHubAcceptanceWork.outstanding(report).size)
+        val denied = JsonObject(pending + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED")))
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(denied))
+        val conditional = JsonObject(proof + ("conditional" to JsonPrimitive(true)))
+        assertFalse(GitHubAcceptanceWork.reuseLinkedEvidence(JsonObject(pending + ("proof_obligations" to JsonArray(listOf(conditional))))))
+        val forged = JsonObject(proof + ("text" to JsonPrimitive("close issue #19")))
+        val changed = JsonObject(pending + ("proof_obligations" to JsonArray(listOf(forged))))
+        assertFalse(GitHubAcceptanceWork.projection(listOf(changed), task).toString().contains("close issue #19"))
+    }
+
     @Test fun untestedReadHintsRespectPermissionsPrerequisitesAndMutationBoundaries() {
         val row = row("ci", "NOT_TESTED")
         assertTrue(GitHubAcceptanceWork.readOnlyGap(row))

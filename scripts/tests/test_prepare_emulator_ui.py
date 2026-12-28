@@ -947,7 +947,7 @@ esac
             result, commands, artifacts = self.run_fixture(directory, 'mesh-chat')
             self.assertEqual(65, result.returncode, result.stderr)
             calls = [cmd for cmd in commands if 'am instrument' in cmd and 'MeshChatEntryInstrumentedTest' in cmd]
-            routes = ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript')
+            routes = ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript', 'delayedTranscriptCannotAcquireStudiosFromAPoppedEntry')
             self.assertEqual(list(routes), [cmd.split('MeshChatEntryInstrumentedTest#')[1].split()[0] for cmd in calls])
             self.assertIn('adb shell am force-stop dev.melo.gptmobile.improved', commands[commands.index(calls[3]):commands.index(calls[4])])
             self.assertIn('retained emulator evidence', (artifacts / 'mesh-chat-instrumentation.txt').read_text())

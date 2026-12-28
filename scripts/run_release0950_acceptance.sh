@@ -124,12 +124,12 @@ voice_highlight_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteVoiceJumpTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/favorite-voice-jump-instrumentation.txt"
 favorite_voice_jump_status=${PIPESTATUS[0]}
 # Each route must independently finish. A hung first test must not starve the
-# other eight or obscure the stage that stopped progressing. Preserve both the
+# remaining cases or obscure the stage that stopped progressing. Preserve both the
 # combined report and the complete raw packets for each individual invocation.
 mesh_class=dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest
 mesh_chat_status=0
 : > "$acceptance_output/mesh-chat-instrumentation.txt"
-for route in single multi combined github research researchLanding gateway privateChat voiceTranscript; do
+for route in single multi combined github research researchLanding gateway privateChat voiceTranscript delayedTranscriptCannotAcquireStudiosFromAPoppedEntry; do
   : > "$acceptance_output/mesh-chat-$route-instrumentation.txt"
   timeout 90s adb shell am instrument -w -r -e class "$mesh_class#$route" dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee -a "$acceptance_output/mesh-chat-$route-instrumentation.txt" "$acceptance_output/mesh-chat-instrumentation.txt"
   mesh_route_status=${PIPESTATUS[0]}
@@ -730,7 +730,7 @@ for test in (
     'aRefreshingColourFilterCanBeClearedBeforeItsFirstMatchLoads',
 ):
     check_instrumentation(folder / 'favorite-voice-jump-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.home.FavoriteVoiceJumpTest', test)
-for test in ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript'):
+for test in ('single', 'multi', 'combined', 'github', 'research', 'researchLanding', 'gateway', 'privateChat', 'voiceTranscript', 'delayedTranscriptCannotAcquireStudiosFromAPoppedEntry'):
     check_instrumentation(folder / f'mesh-chat-{test}-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.MeshChatEntryInstrumentedTest', test)
 for test in ('isolationBelongsToTheDialogAndResetsWhenSwitchingTabsOrChats',):
     check_instrumentation(folder / 'github-workspace-isolation-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubWorkspaceIsolationInstrumentedTest', test)

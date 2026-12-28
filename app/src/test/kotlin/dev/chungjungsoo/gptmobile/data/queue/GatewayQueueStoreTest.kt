@@ -394,6 +394,34 @@ class GatewayQueueStoreTest {
         coVerify(exactly = 0) { gateway.getJobResult(any(), any()) }
     }
 
+    @Test fun mismatchedEngineeringResultCannotReleaseAnEarlierCommand() = runBlocking {
+        val (turn, lease) = claim()
+        val saved = reservation(lease, state = "OUTCOME_UNKNOWN")
+        database.agentRunDao().upsert(turn.runs.single().copy(status = "INTERRUPTED", completedAt = 2))
+        val request = GatewayEngineeringRequest("owner/repo", "work", "main", "Original task", profile.model, chatId = lease.chatId, requestId = saved.commandId, profileId = profile.uid)
+        val binding = GatewayEngineeringBinding(profile.uid, profile.apiUrl, request, principalId = "principal", gatewayId = "installation")
+        database.gatewayJobDao().saveBinding(GatewayEngineeringBindingRecord(saved.commandId, lease.chatId, null, Json.encodeToString(binding), 1))
+        database.gatewayJobDao().saveSubmission(saved.copy(payload = Json.encodeToString(request)))
+        val accepted = receipt(saved.commandId).copy(jobKind = "engineering", repository = request.repository, branch = request.branch, base = request.base)
+        val finished = GatewayEngineeringJob(
+            id = accepted.jobId, repository = request.repository, branch = request.branch, state = "COMPLETED", revision = 2,
+            createdAt = 1.0, deadline = 60.0, message = "Saved", gatewayId = accepted.gatewayId, principalId = accepted.principalId,
+            conversationId = accepted.conversationId
+        )
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns accepted.copy(commandId = "wrong-command")
+        assertTrue(runCatching { store.sharedWorkBlocker() }.isFailure)
+        coVerify(exactly = 0) { engineering.get(any(), any(), any()) }
+        coEvery { client.observeCommand(savedAccount, saved.commandId) } returns accepted
+        for (wrong in listOf(finished.copy(principalId = "different"), finished.copy(conversationId = "different"))) {
+            coEvery { engineering.get(savedAccount, accepted.jobId, 0) } returns wrong
+            assertTrue(runCatching { store.sharedWorkBlocker() }.isFailure)
+            assertEquals("OUTCOME_UNKNOWN", database.gatewayJobDao().submission(saved.commandId)?.state)
+        }
+        coEvery { engineering.get(savedAccount, accepted.jobId, 0) } returns finished
+        assertNull(store.sharedWorkBlocker())
+        assertEquals("SETTLED", database.gatewayJobDao().submission(saved.commandId)?.state)
+    }
+
     @Test fun aLaterRejectedCommandCannotEraseAnEarlierUnknownOutcomeOrAcceptedReply() = runBlocking {
         val (_, lease) = claim()
         val earlier = reservation(lease, command = "earlier-command")

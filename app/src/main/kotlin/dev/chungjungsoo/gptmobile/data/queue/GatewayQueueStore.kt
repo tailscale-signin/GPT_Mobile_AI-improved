@@ -400,11 +400,16 @@ class GatewayQueueStore @Inject constructor(
                 continue
             }
             val terminalState = if (binding != null) {
-                check(receipt.jobKind == "engineering" && receipt.gatewayId == binding.gatewayId && receipt.principalId == binding.principalId && receipt.profileId == binding.request.profileId && receipt.model == binding.request.model && receipt.repository == binding.request.repository && receipt.base == binding.request.base && dev.chungjungsoo.gptmobile.data.github.gatewayWorkingBranchMatches(binding.request, receipt.branch, receipt.sourceBranch, receipt.sourceSha, receipt.workingBranch)) {
+                check(receipt.commandId == pending.commandId && receipt.jobKind == "engineering" && receipt.gatewayId == binding.gatewayId && receipt.principalId == binding.principalId && receipt.profileId == binding.request.profileId && receipt.model == binding.request.model && receipt.repository == binding.request.repository && receipt.base == binding.request.base && dev.chungjungsoo.gptmobile.data.github.gatewayWorkingBranchMatches(binding.request, receipt.branch, receipt.sourceBranch, receipt.sourceSha, receipt.workingBranch)) {
                     "The original engineering job destination changed."
                 }
                 val job = engineering.get(route.config, receipt.jobId, 0)
-                check(job.id == receipt.jobId && job.gatewayId == receipt.gatewayId)
+                check(
+                    job.id == receipt.jobId &&
+                        job.gatewayId == receipt.gatewayId &&
+                        (job.principalId == null || job.principalId == receipt.principalId) &&
+                        (job.conversationId == null || job.conversationId == receipt.conversationId)
+                ) { "The Gateway returned a different saved task. Check the original connection." }
                 job.state.takeIf { job.terminal }
             } else {
                 val original = ordinaryAuthority(pending)

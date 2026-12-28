@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "a5371179b998eb2b2777523b382ae94d7636e8359f89e3e6ad7d39b7eed6962f",
+  "source_digest": "480e679cb900cd6c430f3c783e5dcc89e4c472d73b15a29650d3c2a15e0b0eec",
   "file_count": 4754,
-  "indexed_line_count": 855277,
+  "indexed_line_count": 855282,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "android_shell",
       "label": "Android application and lifecycle",
       "file_count": 76,
-      "indexed_line_count": 9964
+      "indexed_line_count": 9969
     },
     {
       "id": "chat_ui",
@@ -16432,8 +16432,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueStore.kt",
       "area_id": "android_shell",
       "kind": "source",
-      "sha256": "ab0daf8c5a70be1581850db23f6dcfc6d85387fc457f1f947d9f124cd4d191e7",
-      "indexed_lines": 710
+      "sha256": "2d98f6eeeff1ed2abe55156c5d457dc82f8b4aceccdcfdc454069df35cc0c456",
+      "indexed_lines": 715
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueWakeWorker.kt",

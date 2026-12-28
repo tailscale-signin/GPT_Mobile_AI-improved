@@ -376,6 +376,7 @@ internal data class IssueReportDiagnostics(
         private val crawlerPolicyFields = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
         private val policySelectionFields = setOf("githubProfileOverride.nextActionPolicy", "githubProfileOverride.evidenceElaboration", "githubProfileOverride.primaryPatchReviewConsent")
         internal val researchCriteria = setOf("WRITER_INCOMPLETE", "NO_ACQUISITION_PACKET", "NO_READABLE_SOURCES", "DELIVERY_VERIFICATION", "EMPTY_REPORT", "UNKNOWN_CITATION", "PARTIAL_COVERAGE_NOT_DISCLOSED", "REVIEW_STATUS_NOT_DISCLOSED", "MISSING_SECTION", "OMITTED_LEADING_STUDY", "OMITTED_UNREAD_LEAD", "UNSOURCED_SCIENTIFIC_PARAGRAPH", "METADATA_PRESENTED_AS_READ", "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE", "UNREGISTERED_REFERENCE_URL", "DIRECT_REFERENCE_MISSING", "QUESTION_EVIDENCE_NOT_CITED", "QUESTION_EVIDENCE_UNCOVERED", "QUESTION_EVIDENCE_METADATA_REQUIRED", "EVIDENCE_CLAIM_NOT_COVERED", "COUNTEREVIDENCE_NOT_DISCLOSED")
+
         // Admission and restore outcomes are separate from the validator's report criteria.
         internal val researchDeliveryBlockers = setOf(
             "SAVED_PARTIAL_REPORT", "RESEARCH_SHARED_EVIDENCE_BRIEF", "RESEARCH_INTELLIGENCE_DISABLED",
@@ -388,10 +389,7 @@ internal data class IssueReportDiagnostics(
             "RESEARCH_COMPLETION_PRICE_UNKNOWN", "RESEARCH_COMPLETION_PRICE_OVERFLOW", "RESEARCH_COMPLETION_BUDGET_UNFUNDED",
             "RESEARCH_COMPLETION_DEADLINE_UNFUNDED", "RESEARCH_COMPLETION_CONTEXT_UNFUNDED"
         )
-        private val researchAcquisitionCounts = setOf(
-            "research_searches", "research_attempts", "research_discovered_sources",
-            "research_readable_sources", "research_cited_sources"
-        )
+        private val researchAcquisitionCounts = setOf("research_searches", "research_attempts", "research_discovered_sources", "research_readable_sources", "research_cited_sources")
         private val researchAcquisitionFields = researchAcquisitionCounts + "research_output_origin"
         private val researchEvidenceFields = researchAcquisitionFields + setOf("research_delivery_criterion", "research_unread_sources", "research_read_sources", "research_blocked_sources", "research_blocker_receipt_hash")
         private val recoveryReportFields = researchEvidenceFields + setOf("catalog_rejected_call_hashes", "catalog_revision_hash", "catalog_rejection_count", "catalog_selector_count", "failure_boundary", "stream_answer_state", "anr_trace_state", "anr_frame_count")
@@ -909,8 +907,11 @@ internal data class IssueReportDiagnostics(
                     // Prefer actionable blocker rows to an optional second hash per row.
                     // Keep stable criterion IDs and the original aligned order.
                     val blockers = values["unmet_criterion_blockers"] as? JsonArray
-                    if (area == "ACCEPTANCE" && blockers != null && blockers.distinct().size > 1 &&
-                        "unmet_criterion_id_hashes" in values && "unmet_criterion_reason_hashes" in values
+                    if (area == "ACCEPTANCE" &&
+                        blockers != null &&
+                        blockers.distinct().size > 1 &&
+                        "unmet_criterion_id_hashes" in values &&
+                        "unmet_criterion_reason_hashes" in values
                     ) {
                         values.remove("unmet_criterion_reason_hashes")
                         omitted.add("unmet_criterion_reason_hashes")

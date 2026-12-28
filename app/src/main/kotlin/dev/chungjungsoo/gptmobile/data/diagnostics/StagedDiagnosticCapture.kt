@@ -876,8 +876,12 @@ object StagedDiagnosticCapture {
             )
             // Priority controls collection order. A local evidence requirement applies
             // only to sections whose observations should actually occur in this part.
-            val expectedEmpty = stage.eventOnly && status == "EMPTY" && records > 0 &&
-                failure == null && omissions.isEmpty() && (collectorInvoked || existing?.get("expectedEmpty") == JsonPrimitive(true))
+            val expectedEmpty = stage.eventOnly &&
+                status == "EMPTY" &&
+                records > 0 &&
+                failure == null &&
+                omissions.isEmpty() &&
+                (collectorInvoked || existing?.get("expectedEmpty") == JsonPrimitive(true))
             val linked = status == "COMPLETED" && (sourceReference?.long("evidenceRecords") ?: 0) > 0
             put("critical", stage.critical && !expectedEmpty && !linked)
             if (stage.critical && (expectedEmpty || linked)) put("criticalCollectionPriority", true)
@@ -1038,9 +1042,13 @@ object StagedDiagnosticCapture {
             }
             val status = row.text("status")
             if (row["expectedEmpty"] == JsonPrimitive(true)) {
-                require(status == "EMPTY" && expectedRecords > 0 && evidence == 0L &&
-                    row["collectionCompleted"] == JsonPrimitive(true) && row["critical"] == JsonPrimitive(false) &&
-                    (row["omissions"] as? JsonObject)?.isEmpty() == true) { "INVALID_EXPECTED_EMPTY_STAGE" }
+                val validEmpty = status == "EMPTY" &&
+                    expectedRecords > 0 &&
+                    evidence == 0L &&
+                    row["collectionCompleted"] == JsonPrimitive(true) &&
+                    row["critical"] == JsonPrimitive(false) &&
+                    (row["omissions"] as? JsonObject)?.isEmpty() == true
+                require(validEmpty) { "INVALID_EXPECTED_EMPTY_STAGE" }
             }
             require(status in setOf("COMPLETED", "EMPTY", "PARTIAL", "FAILED"))
             require(status != "COMPLETED" || expectedRecords > 0) { "EMPTY_DIAGNOSTICS_CANNOT_BE_COMPLETE" }

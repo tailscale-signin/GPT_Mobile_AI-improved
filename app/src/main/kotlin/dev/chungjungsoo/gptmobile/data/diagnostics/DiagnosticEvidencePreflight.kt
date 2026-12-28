@@ -207,7 +207,8 @@ internal class DiagnosticEvidencePreflight private constructor(private val invoc
                 counts["trackingEnabledAtCapture"] == JsonPrimitive(false) || omissions?.containsKey("TRACKING_DISABLED_NO_RETAINED_LOGS") == true -> "RECORDING_DISABLED_AT_CAPTURE"
                 (counts.count("failedSourceCount") ?: 0) > 0 -> "SOURCE_UNAVAILABLE"
                 (counts.count("unreadableRecords") ?: 0) > 0 -> "UNREADABLE_RECORDS"
-                row.text("fileName") == CRITICAL && row["expectedEmpty"] == JsonPrimitive(true) &&
+                row.text("fileName") == CRITICAL &&
+                    row["expectedEmpty"] == JsonPrimitive(true) &&
                     counts["trackingEnabledAtCapture"] == JsonPrimitive(true) &&
                     counts.count("criticalDropsAtCapture") == 0L -> "NO_RETAINED_CRITICAL_LOGS"
                 else -> "NO_RETAINED_LOGS"

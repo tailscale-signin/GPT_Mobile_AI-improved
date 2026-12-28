@@ -1523,12 +1523,36 @@ class AndroidResearchWorkflowTest {
         assertEquals(1, result.pagesRead)
     }
 
+    @Test fun reconciliationPreventsAutomaticReadReplayAfterRestart() = runBlocking {
+        val journal = Journal()
+        val pending = reader { id, _ ->
+            val receipt = buildJsonObject {
+                put("request_replay_allowed", false)
+                put("requires_reconciliation", true)
+            }
+            AgentToolResult(id, ToolResultContent.Text("Request outcome unknown"), true, errorCode = "READ_DEADLINE", executionReceipt = receipt)
+        }
+        val task = "Research https://example.org/research/1"
+        AndroidResearchWorkflow(config(1), listOf(search(), pending), ::model, journal).run(task, "pending")
+        assertEquals("Failed", journal.snapshot!!.sources.single().status)
+        var repeated = 0
+        val readerAfterRestart = reader { id, _ ->
+            repeated++
+            AgentToolResult(id, ToolResultContent.Text(passage), false)
+        }
+        AndroidResearchWorkflow(config(1), listOf(search(), readerAfterRestart), ::model, journal).run(task, "pending-resume")
+        assertEquals(0, repeated)
+    }
+
     @Test fun terminalReadReceiptPreventsRetryThroughAnotherReader() = runBlocking {
         val journal = Journal()
         var alternateReads = 0
         val refused = reader { id, _ ->
             AgentToolResult(
-                id, ToolResultContent.Text("Page unavailable"), true, errorCode = "SOURCE_UNAVAILABLE",
+                id,
+                ToolResultContent.Text("Page unavailable"),
+                true,
+                errorCode = "SOURCE_UNAVAILABLE",
                 executionReceipt = buildJsonObject { put("request_replay_allowed", false) }
             )
         }

@@ -45,7 +45,9 @@ import org.robolectric.annotation.Config
 class GitHubChatNavigationTest {
     @get:Rule val compose = createComposeRule()
 
-    private class ChatOwner : LifecycleOwner, ViewModelStoreOwner {
+    private class ChatOwner :
+        LifecycleOwner,
+        ViewModelStoreOwner {
         override val lifecycle: LifecycleRegistry = LifecycleRegistry(this)
         override val viewModelStore = ViewModelStore()
     }

@@ -109,9 +109,18 @@ class MeshChatEntryInstrumentedTest {
                 composable(
                     "draft",
                     arguments = listOf(
-                        navArgument("chatRoomId") { type = NavType.IntType; defaultValue = 0 },
-                        navArgument("enabledPlatforms") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("startup") { type = NavType.BoolType; defaultValue = true }
+                        navArgument("chatRoomId") {
+                            type = NavType.IntType
+                            defaultValue = 0
+                        },
+                        navArgument("enabledPlatforms") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("startup") {
+                            type = NavType.BoolType
+                            defaultValue = true
+                        }
                     )
                 ) { entry ->
                     val owner = chatViewModelOwner(entry) ?: return@composable

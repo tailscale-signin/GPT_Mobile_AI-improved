@@ -29,8 +29,12 @@ class IssueReportSubmissionTest {
     @Test fun enrichedResearchReportsWaitForDedicatedSupportAndKeepTheirApprovedBytes() {
         val context = IssueReportContext.fromFields(
             "CHAT_FAILURE",
-            mapOf("diagnostic_area" to "INCIDENT", "research_delivery_criterion" to "SAVED_PARTIAL_REPORT",
-                "research_searches" to 0, "research_output_origin" to "RETAINED_CONTENT"),
+            mapOf(
+                "diagnostic_area" to "INCIDENT",
+                "research_delivery_criterion" to "SAVED_PARTIAL_REPORT",
+                "research_searches" to 0,
+                "research_output_origin" to "RETAINED_CONTENT"
+            ),
             1_000L
         )
         val feature = IssueReportDiagnostics.RESEARCH_DELIVERY_FEATURE
@@ -51,12 +55,13 @@ class IssueReportSubmissionTest {
                     "extended" -> needed - feature
                     else -> error("Unexpected query")
                 }
-                response(request, 200, buildJsonObject {
+                val capabilities = buildJsonObject {
                     put("service", "gpt-mobile-issue-reporter")
                     put("version", 2)
                     put("reportContextVersions", JsonArray((1..7).map(::JsonPrimitive)))
                     put("reportDiagnosticFeatures", JsonArray(advertised.map(::JsonPrimitive)))
-                }.toString())
+                }
+                response(request, 200, capabilities.toString())
             } else {
                 posted += body(request)
                 response(request, 200, """{"reportId":"${approved.reportId}","number":945}""")

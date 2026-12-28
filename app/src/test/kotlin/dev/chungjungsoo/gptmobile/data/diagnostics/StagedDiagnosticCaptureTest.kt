@@ -1172,8 +1172,13 @@ class StagedDiagnosticCaptureTest {
             var unreadable = false
             val stages = listOf(
                 stage("latest_state", critical = true) { it.record("{}") },
-                DiagnosticCaptureStage("causal_crashes", "causal-crash-envelopes.jsonl", critical = true,
-                    emptyReason = "NO_RETAINED_CAUSAL_CRASH_ENVELOPES", eventOnly = true) { sink ->
+                DiagnosticCaptureStage(
+                    "causal_crashes",
+                    "causal-crash-envelopes.jsonl",
+                    critical = true,
+                    emptyReason = "NO_RETAINED_CAUSAL_CRASH_ENVELOPES",
+                    eventOnly = true
+                ) { sink ->
                     if (unreadable) throw IOException("read failed")
                     sink.note("""{"retainedEpisodes":0}""")
                 },

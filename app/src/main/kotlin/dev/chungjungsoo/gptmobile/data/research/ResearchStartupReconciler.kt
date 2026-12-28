@@ -91,9 +91,13 @@ class ResearchStartupReconciler @Inject constructor(
         }
         val reasons = related.mapNotNull { it.terminalError }.distinct().joinToString(" | ").take(400)
         // Only a receipt for the exact surviving answer may supply its recovery action.
-        val deliveryReason = deliveries.mapNotNull { (_, message) ->
-            message.timeline.mapNotNull { it.researchDeliveryReceipt }.lastOrNull { it.matchesRevision(message.content) && it.partial }
-        }.filter { partial == null || it.revisionId == partial }.singleOrNull()?.issueCodes?.firstOrNull {
+        val recovered = deliveries.mapNotNull { (run, message) ->
+            if (run.userMessageId != accepted.originatingUserMessageId || run.profileUid !in accepted.participantUids) return@mapNotNull null
+            val receipt = message.timeline.mapNotNull { it.researchDeliveryReceipt }.lastOrNull { it.matchesRevision(message.content) }
+            if (receipt == null || !receipt.partial || partial != null && receipt.revisionId != partial) return@mapNotNull null
+            run to receipt
+        }.singleOrNull()
+        val deliveryReason = recovered?.second?.issueCodes?.firstOrNull {
             dev.chungjungsoo.gptmobile.data.research.delivery.ResearchStatusReport.recoveryMessage(it) != null
         }
         store.updateExecution(
@@ -106,6 +110,8 @@ class ResearchStartupReconciler @Inject constructor(
                 deliveryReason != null && state in setOf(ResearchAttemptState.PARTIAL, ResearchAttemptState.FAILED_DELIVERY, ResearchAttemptState.FAILED_NO_EVIDENCE) -> deliveryReason
                 else -> "STARTUP_RECONCILIATION" + reasons.takeIf(String::isNotBlank)?.let { ":$it" }.orEmpty()
             },
+            runId = recovered?.first?.runId,
+            profileUid = recovered?.first?.profileUid,
             checkpointId = complete ?: partial,
             readableSources = readable
         )

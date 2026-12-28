@@ -1068,7 +1068,7 @@ internal class AndroidResearchWorkflow(
                 status in setOf("read", "partially_read", "abstract_only") &&
                 text.isNotBlank()
             val accessible = source.accessUrl.takeIf { it.startsWith("https://") && researchDomainAllowed(it, included, excluded) }
-            if (!readable && !denied && accessible != null && !stopped() && acquiring()) {
+            if (!readable && !denied && result?.cannotReplayRead() != true && accessible != null && !stopped() && acquiring()) {
                 // Recover a reader limitation only. A site denial is terminal on every route.
                 val fallback = tools.firstOrNull {
                     it.realToolName == "read_url" &&
@@ -1103,7 +1103,9 @@ internal class AndroidResearchWorkflow(
                         "Abstract"
                     } else if (readable) {
                         "Partially read"
-                    } else if (result == null || result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) {
+                    } else if (result?.cannotReplayRead() == true) {
+                        "Failed"
+                    } else if (result == null || result.resumableReadFailure() || result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted) {
                         "Deferred"
                     } else {
                         "Failed"
@@ -1164,6 +1166,7 @@ internal class AndroidResearchWorkflow(
             val status = when {
                 !allowed -> "Blocked"
                 result?.blockedPage() == true || outcome == ToolOutcome.BLOCKED -> "Blocked"
+                !valid && result?.cannotReplayRead() == true -> "Failed"
                 result == null || result.resumableReadFailure() || outcome == ToolOutcome.BUDGET_EXHAUSTED -> "Deferred"
                 !valid -> "Failed"
                 passage != text || (payload as? JsonObject)?.get("truncated") == JsonPrimitive(true) -> "Partially read"
@@ -1279,7 +1282,7 @@ internal class AndroidResearchWorkflow(
                             last?.let(completedAttempts::add)
                             if (last?.researchBudgetSpent() == true || last?.researchRequiresReconciliation() == true) acquisitionExhausted = true
                             val handoff = (last?.content?.researchPayload() as? JsonObject)
-                            if (acquiring() && handoff?.text("outcome") == "DOCUMENT_EXTRACTION_REQUIRED" && handoff.text("nextTool") == "read_url" && reader.realToolName == "read_url" && reader.connectionUid == null) {
+                            if (acquiring() && last?.cannotReplayRead() != true && handoff?.text("outcome") == "DOCUMENT_EXTRACTION_REQUIRED" && handoff.text("nextTool") == "read_url" && reader.realToolName == "read_url" && reader.connectionUid == null) {
                                 sourceUpdates.withLock {
                                     val key = retainedSourceKey(source)
                                     sources[key] = source.copy(status = "PENDING_DOCUMENT_EXTRACTION")
@@ -1321,7 +1324,7 @@ internal class AndroidResearchWorkflow(
                             // An explicit target-site denial is terminal for this page.
                             // Do not switch providers to retrieve it after access was refused.
                             if (readOutcome in setOf(ToolOutcome.BLOCKED, ToolOutcome.BUDGET_EXHAUSTED, ToolOutcome.SUCCESS, ToolOutcome.PARTIAL) ||
-                                last?.executionReceipt?.get("request_replay_allowed") == JsonPrimitive(false)
+                                last?.cannotReplayRead() == true
                             ) {
                                 break
                             }
@@ -1352,12 +1355,13 @@ internal class AndroidResearchWorkflow(
         return true
     }
 
-    // A timeout is unfinished work. Do not spin on the same URL within this attempt.
+    // Deferred reads are admitted again on resume. Never save unresolved work as deferred.
+    private fun AgentToolResult.cannotReplayRead(): Boolean = researchRequiresReconciliation() || executionReceipt?.get("request_replay_allowed") == JsonPrimitive(false)
+
     private fun AgentToolResult.resumableReadFailure(): Boolean = isError &&
-        !researchRequiresReconciliation() &&
-        executionReceipt?.get("request_replay_allowed") != JsonPrimitive(false) &&
+        !cannotReplayRead() &&
         executionReceipt?.get("retryable") != JsonPrimitive(false) &&
-        (hasDnsFailure() || errorCode in setOf("DNS_UNAVAILABLE", "DNS_RECOVERY", "TIMEOUT", "NETWORK_TIMEOUT", "PAGE_TIMEOUT"))
+        (hasDnsFailure() || errorCode in setOf("DNS_UNAVAILABLE", "DNS_RECOVERY", "TIMEOUT", "NETWORK_TIMEOUT", "PAGE_TIMEOUT", "READ_DEADLINE"))
 
     private fun AgentToolResult.hasDnsFailure(): Boolean = isError &&
         Regex("DNS_RECOVERY|DNS lookup|UnknownHostException|hostname.*resolv", RegexOption.IGNORE_CASE)

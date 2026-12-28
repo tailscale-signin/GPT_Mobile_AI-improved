@@ -156,13 +156,18 @@ class IssueReportDiagnosticsTest {
     @Test fun researchDeliveryKeepsObservedAcquisitionCountsAndOnlyTypedReasons() {
         val feature = IssueReportDiagnostics.RESEARCH_DELIVERY_FEATURE
         val observed = mapOf(
-            "research_searches" to 2, "research_attempts" to 5, "research_discovered_sources" to 4,
-            "research_readable_sources" to 1, "research_cited_sources" to 0
+            "research_searches" to 2,
+            "research_attempts" to 5,
+            "research_discovered_sources" to 4,
+            "research_readable_sources" to 1,
+            "research_cited_sources" to 0
         )
         for (reason in IssueReportDiagnostics.researchDeliveryBlockers) {
             val raw = observed + mapOf<String, Any>(
-                "research_delivery_criterion" to reason, "research_output_origin" to "APPLICATION_REPORT",
-                "failed_stage" to "delivery", "failure_origin" to "APPLICATION"
+                "research_delivery_criterion" to reason,
+                "research_output_origin" to "APPLICATION_REPORT",
+                "failed_stage" to "delivery",
+                "failure_origin" to "APPLICATION"
             )
             val input = IssueReportIncidentCapsule.fields(ReportFeature.CHAT, "CHAT_FAILURE", "RESEARCH_PARTIAL", raw)
             val context = IssueReportContext.fromFields("CHAT_FAILURE", input, time)
@@ -178,10 +183,16 @@ class IssueReportDiagnosticsTest {
         val legacy = capture("INCIDENT", mapOf("research_delivery_criterion" to "NO_READABLE_SOURCES"))
         assertFalse(feature in legacy.requiredServiceFeatures())
         assertFalse(legacy.values.containsKey("research_attempts"))
-        val rejected = capture("INCIDENT", mapOf(
-            "research_delivery_criterion" to "RESEARCH_PRIVATE_DETAIL", "research_output_origin" to "private",
-            "research_attempts" to -1, "research_searches" to "0", "research_cited_sources" to 16_000_001
-        ))
+        val rejected = capture(
+            "INCIDENT",
+            mapOf(
+                "research_delivery_criterion" to "RESEARCH_PRIVATE_DETAIL",
+                "research_output_origin" to "private",
+                "research_attempts" to -1,
+                "research_searches" to "0",
+                "research_cited_sources" to 16_000_001
+            )
+        )
         assertTrue(rejected.values.keys.none { it.startsWith("research_") })
         assertFalse(rejected.copy(values = mapOf("research_output_origin" to JsonPrimitive("private"))).isValid())
     }

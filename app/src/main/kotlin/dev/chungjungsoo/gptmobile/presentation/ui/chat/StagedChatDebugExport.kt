@@ -229,8 +229,11 @@ internal suspend fun writeStagedChatDiagnostics(
                 )
                 // A functioning recorder may simply have observed no critical events.
                 // Drops, disabled tracking and failed reads must still be reported.
-                val noCriticalEvents = critical && snapshot.trackingEnabled && snapshot.recordCount == 0L &&
-                    snapshot.droppedCriticalRecords == 0L && snapshot.sourceFailures.isEmpty() &&
+                val noCriticalEvents = critical &&
+                    snapshot.trackingEnabled &&
+                    snapshot.recordCount == 0L &&
+                    snapshot.droppedCriticalRecords == 0L &&
+                    snapshot.sourceFailures.isEmpty() &&
                     snapshot.omissionReason == "NO_RETAINED_CRITICAL_LOGS"
                 if (!noCriticalEvents) snapshot.omissionReason?.let { sink.omit(it) }
                 snapshot.sourceFailures.filterKeys { it == "pending-records" || it.startsWith("critical") == critical }.values.forEach { sink.omit(it) }

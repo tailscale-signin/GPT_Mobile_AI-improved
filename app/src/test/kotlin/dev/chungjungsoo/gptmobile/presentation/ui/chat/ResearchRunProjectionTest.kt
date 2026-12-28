@@ -140,6 +140,29 @@ class ResearchRunProjectionTest {
         assertFalse(requireNotNull(unknown.runNotice(false, 13L)).contains("private provider text"))
     }
 
+    @Test fun restoredNumericalPartialTargetsTheOriginalWriterOnly() {
+        val accepted = ResearchExecutionRecord.accept(task)
+        val writer = ResearchWriter(1, "writer-run", "two")
+        val partial = accepted.transition(
+            accepted.attempt.attemptId,
+            0L,
+            ResearchAttemptState.PARTIAL,
+            12L,
+            reason = "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE",
+            runId = writer.runId,
+            profileUid = writer.profileUid,
+            checkpointId = "report",
+            readableSources = 1
+        )
+        val json = kotlinx.serialization.json.Json
+        val serializer = ResearchExecutionRecord.serializer()
+        val restored = json.decodeFromString(serializer, json.encodeToString(serializer, partial)).validated()
+        val receipt = restored.receipts.last()
+        val writers = listOf(ResearchWriter(0, "sibling", "one"), writer)
+        assertEquals(ResearchDeliveryRetry.Direct(writer), researchDeliveryRetry(false, false, false, false, receipt.runId, receipt.profileUid, writers))
+        assertEquals(ResearchDeliveryRetry.Unavailable, researchDeliveryRetry(false, false, false, false, receipt.runId, receipt.profileUid, writers.dropLast(1)))
+    }
+
     @Test fun receiptStatesControlTheStageAndRecoveryMessage() {
         val accepted = ResearchExecutionRecord.accept(task)
         val id = accepted.attempt.attemptId

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,9 +26,18 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptionCursor
+import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
+import dev.chungjungsoo.gptmobile.data.voice.VoiceState
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceTranscript
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceTranscriptReader
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.rememberVoiceScrollOwner
+import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,7 +46,87 @@ import org.junit.Rule
 import org.junit.Test
 
 class GitHubPromptMotionInstrumentedTest {
-    @get:Rule val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule(
+        effectContext = object : MotionDurationScale {
+            override val scaleFactor = 1f
+        }
+    )
+
+    @Test fun spokenReplyYieldsToCompletionAndResumesWithoutReplayingTheSweep() {
+        val reply = MessageV2(id = 2, chatId = 1, platformType = "Voice", content = "A spoken reply", currentRunId = "voice")
+        val reader = VoiceTranscriptReader(
+            reply.voiceIdentity(),
+            7L,
+            MutableStateFlow(VoiceCaptionCursor()),
+            mutableStateOf(VoiceState(phase = VoicePhase.SPEAKING, captionPresentationId = 7L))
+        )
+        val motion = ChatCompletionMotion()
+        var live by mutableStateOf(true)
+        var returns = 0
+        lateinit var list: LazyListState
+        composeRule.setContent {
+            list = rememberLazyListState(initialFirstVisibleItemIndex = 1, initialFirstVisibleItemScrollOffset = 160)
+            CompositionLocalProvider(LocalVoiceTranscript provides reader) {
+                val spoken = rememberVoiceScrollOwner(
+                    list,
+                    listOf(listOf(reply)),
+                    firstTurn = 0,
+                    headers = 1,
+                    revealingRunId = motion.revealingRunId,
+                    ready = true,
+                    dragging = false
+                )
+                rememberCompletionMotion(
+                    roomId = 1,
+                    newestPromptKey = "latest",
+                    latestTurnItem = 1,
+                    signal = ChatCompletionSignal("voice", live, !live),
+                    positioned = true,
+                    following = false,
+                    inspecting = spoken?.detached == true,
+                    scrollInput = remember { ChatScrollInput() },
+                    listState = list,
+                    animate = true,
+                    spokenRunId = spoken?.message?.runId,
+                    motion = motion
+                ) { returns++ }
+                LazyColumn(Modifier.size(240.dp, 260.dp), state = list) {
+                    item { Spacer(Modifier.height(200.dp)) }
+                    item("latest") { Spacer(Modifier.height(700.dp)) }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle {
+            assertTrue(reader.viewport === list)
+            assertTrue(list.firstVisibleItemScrollOffset > 0)
+            live = false
+        }
+        fun advanceFrames(count: Int) {
+            repeat(count) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+            }
+        }
+        advanceFrames(8)
+        composeRule.runOnIdle {
+            assertEquals("returns=$returns, offset=${list.firstVisibleItemScrollOffset}", "voice", motion.revealingRunId)
+            assertTrue(reader.viewport == null && reader.speaking)
+        }
+        advanceFrames(32)
+        composeRule.runOnIdle {
+            assertEquals(1, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+            assertTrue(motion.sweep != null && reader.viewport == null)
+        }
+        advanceFrames(62)
+        composeRule.runOnIdle {
+            assertTrue(reader.viewport === list && !reader.detached)
+            assertTrue(motion.sweep == null && motion.revealingRunId == null)
+            assertEquals(1, returns)
+        }
+    }
 
     @Test fun shortReplyClearsHistoryAndTheSecondSwipeReopensItEvenWithMotionOff() {
         var live by mutableStateOf(true)

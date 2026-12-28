@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f8bd5a1b729b79ab86b206390b5a195ab22c6ee14db8b9048067869a3aaed94f",
+  "source_digest": "e41d404bc1c72a17717202e71e50147b743353a256c9ecb7aa1ba6634a676288",
   "file_count": 4766,
-  "indexed_line_count": 858086,
+  "indexed_line_count": 858109,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 1003,
-      "indexed_line_count": 194974
+      "indexed_line_count": 194997
     },
     {
       "id": "accessibility_and_localization",
@@ -21528,8 +21528,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "663ff3690b2945dc7ed549a36493273fe61f29f032c5e593c816a71553f6557b",
-      "indexed_lines": 5133
+      "sha256": "742233d143e7c2edd5a65955b4e25548c1193816f3314822784bc4056fc78464",
+      "indexed_lines": 5141
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",
@@ -22193,8 +22193,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubCompletionMotion.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "b150a22c29f067dd21242d71bd413dfab075d512229af6faa2a54992a5bdc62e",
-      "indexed_lines": 216
+      "sha256": "ec5f56ef9fd931a4cc5f62f4317e773f702a3741b405b1254a261d9ec5cd3d87",
+      "indexed_lines": 227
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubConversationExport.kt",
@@ -26981,8 +26981,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranscriptFollow.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "5de16578d1275182ab91990d508198064c83cb24ce425b3f15e098c6b0156c56",
-      "indexed_lines": 107
+      "sha256": "92143bc0e3f9565a75dfbf659f6f66f4f462999ebcc436bef4b4848eb4a0f39d",
+      "indexed_lines": 111
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceTranscriptScreen.kt",

@@ -648,6 +648,7 @@ for test in (
 ):
     check_instrumentation(folder / 'chat-reply-interaction-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatReplyInteractionInstrumentedTest', test)
 for test in (
+    'spokenReplyYieldsToCompletionAndResumesWithoutReplayingTheSweep',
     'shortReplyClearsHistoryAndTheSecondSwipeReopensItEvenWithMotionOff',
     'flingFromInsideTheAnswerStopsAtThePromptAndRearmsAfterReadingDown',
     'shortStreamHandsOffToPromptAndKeepsTheNextSwipeBoundary',

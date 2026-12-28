@@ -88,11 +88,14 @@ private fun MessageV2.hasCompletionContent(github: Boolean): Boolean {
 internal class ChatCompletionMotion {
     val tracker = ChatCompletionTracker()
     var reserveTurn by mutableStateOf(false)
+    var revealingRunId by mutableStateOf<String?>(null)
     var sweep by mutableStateOf<State<Float>?>(null)
 }
 
 @Composable
 internal fun rememberChatCompletion(
+    motion: ChatCompletionMotion,
+    spokenRunId: String?,
     conversation: ChatScreenObservations.Conversation,
     newestPromptKey: String?,
     latestTurnItem: Int,
@@ -132,6 +135,8 @@ internal fun rememberChatCompletion(
             LocalReadingMotionEnabled.current &&
             !LocalReadingComfort.current.reduceDecorativeEffects,
         tabPositionLocked,
+        spokenRunId,
+        motion,
         onReposition
     )
 }
@@ -149,12 +154,16 @@ internal fun rememberCompletionMotion(
     listState: LazyListState,
     animate: Boolean,
     tabPositionLocked: Boolean = false,
+    spokenRunId: String? = null,
+    motion: ChatCompletionMotion = remember(roomId, newestPromptKey, listState) { ChatCompletionMotion() },
     onReposition: () -> Unit
 ): ChatCompletionMotion {
-    val motion = remember(roomId, newestPromptKey, listState) { ChatCompletionMotion() }
     val target by rememberUpdatedState(latestTurnItem)
-    val blocked by rememberUpdatedState(inspecting)
-    val followLatest by rememberUpdatedState(following)
+    // Speech can already be following this reply when its final text arrives.
+    // Playback of a different reply must keep control of the transcript.
+    val speakingAnswer = !spokenRunId.isNullOrBlank() && spokenRunId == signal.runId
+    val blocked by rememberUpdatedState(inspecting || (spokenRunId != null && !speakingAnswer))
+    val followLatest by rememberUpdatedState(following || speakingAnswer)
     val switchedProfile by rememberUpdatedState(tabPositionLocked)
     val reposition by rememberUpdatedState(onReposition)
     LaunchedEffect(motion, signal, positioned, animate, scrollInput) {
@@ -184,32 +193,34 @@ internal fun rememberCompletionMotion(
 
         // Release the streaming follower before taking the scroll mutation. A short
         // answer needs enough space below it for the prompt to reach offset zero.
-        motion.reserveTurn = true
-        reposition()
-        withFrameNanos { }
-        if (!canPosition()) return@LaunchedEffect
-        val animated = animate && currentCoroutineContext()[MotionDurationScale]?.scaleFactor != 0f
-        if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0) {
-            listState.animateToGitHubPrompt(
-                target,
-                shouldAnchor = { canPosition() },
-                currentTargetItem = { target },
-                animate = animated,
-                durationMillis = COMPLETION_PROMPT_SCROLL_MILLIS
-            )
-        }
-        if (!canPosition()) return@LaunchedEffect
-        // Resolve lazy estimates and subpixel rounding once, never pin the reader.
-        if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0) {
-            listState.scrollToItem(target)
-        }
-        if (!animated) return@LaunchedEffect
-        val progress = Animatable(0f)
+        motion.revealingRunId = signal.runId
         try {
+            motion.reserveTurn = true
+            reposition()
+            withFrameNanos { }
+            if (!canPosition()) return@LaunchedEffect
+            val animated = animate && currentCoroutineContext()[MotionDurationScale]?.scaleFactor != 0f
+            if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0) {
+                listState.animateToGitHubPrompt(
+                    target,
+                    shouldAnchor = { canPosition() },
+                    currentTargetItem = { target },
+                    animate = animated,
+                    durationMillis = COMPLETION_PROMPT_SCROLL_MILLIS
+                )
+            }
+            if (!canPosition()) return@LaunchedEffect
+            // Resolve lazy estimates and subpixel rounding once, never pin the reader.
+            if (listState.firstVisibleItemIndex != target || listState.firstVisibleItemScrollOffset != 0) {
+                listState.scrollToItem(target)
+            }
+            if (!animated) return@LaunchedEffect
+            val progress = Animatable(0f)
             motion.sweep = progress.asState()
             progress.animateTo(1f, tween(ANSWER_SWEEP_MILLIS, easing = LinearEasing))
         } finally {
             motion.sweep = null
+            motion.revealingRunId = null
         }
     }
     return motion

@@ -389,6 +389,10 @@ extensions.configure<ApplicationExtension> {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/INDEX.LIST"
             excludes += "META-INF/io.netty.versions.properties"
+            // Schema sources for protoc and version stamps for Android Studio's inspectors. The app reads
+            // neither, and the universal APK has no room for unused files.
+            excludes += "google/protobuf/*.proto"
+            excludes += "META-INF/*.version"
         }
         jniLibs {
             // Extract native libraries to nativeLibraryDir on installation so Qualcomm FastRPC cDSP can load libQnnHtpV79Skel.so directly from the filesystem

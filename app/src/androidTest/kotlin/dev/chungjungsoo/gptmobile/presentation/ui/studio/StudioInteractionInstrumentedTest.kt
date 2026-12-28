@@ -10,11 +10,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -26,14 +33,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.dto.NexusPalettes
+import dev.chungjungsoo.gptmobile.data.model.DynamicTheme
+import dev.chungjungsoo.gptmobile.data.model.ThemeMode
+import dev.chungjungsoo.gptmobile.presentation.theme.resolveThemeColorScheme
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.StudioSurface
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.StudioTurn
 import dev.chungjungsoo.gptmobile.presentation.ui.mesh.LocalMakeMesh
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.SettingsTypographyScope
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioCatalog
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioDefaultsEditor
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioKind
+import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioMenuDestinations
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.StudioPluginGroup
 import dev.chungjungsoo.gptmobile.studio.StudioDefaults
 import dev.chungjungsoo.gptmobile.studio.StudioFiles
 import dev.chungjungsoo.gptmobile.studio.StudioJob
+import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioOperation
 import dev.chungjungsoo.gptmobile.studio.StudioPolicy
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
@@ -212,6 +228,96 @@ class StudioInteractionInstrumentedTest {
         compose.onNodeWithTag("studio.defaults.3d-studio").assertDoesNotExist()
         toggle(StudioKind.MESH, true)
         assertEquals(defaults, StudioPreferences.read(context))
+    }
+
+    @Test
+    fun studioEditorsSaveAndReopenAcrossAllNexusThemes() {
+        val profiles = NexusPalettes.profiles
+        assertEquals(19, profiles.size)
+        assertEquals(19, profiles.map { it.id }.distinct().size)
+        val captures = File(context.filesDir, "ui-review/studio-settings")
+        check(captures.deleteRecursively() && captures.mkdirs())
+        val theme = mutableStateOf(profiles.first())
+        val editor = mutableStateOf<StudioKind?>(null)
+        val offline = object : StudioCatalog {
+            override suspend fun models(route: StudioRoute): List<StudioModel> = throw AssertionError("Unexpected lookup of $route")
+            override suspend fun engines(route: String): List<MeshEngine> = throw AssertionError("Unexpected lookup of $route")
+        }
+        runBlocking(Dispatchers.IO) { StudioPreferences.update(context) { StudioDefaults(followChatQuality = true) } }
+        compose.setContent {
+            val profile = theme.value
+            val colors = resolveThemeColorScheme(DynamicTheme.OFF, profile.mode == ThemeMode.DARK, null, profile.palette)
+            MaterialTheme(colorScheme = colors) {
+                SettingsTypographyScope {
+                    val saved = StudioPreferences.observe()
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        StudioMenuDestinations(saved) { editor.value = it }
+                    }
+                    editor.value?.let { kind ->
+                        StudioDefaultsEditor(kind, saved, false, offline) { editor.value = null }
+                    }
+                }
+            }
+        }
+
+        for ((index, profile) in profiles.withIndex()) {
+            compose.runOnIdle { theme.value = profile }
+            for (kind in StudioKind.entries) {
+                val key = kind.entry.key
+                val case = "${profile.id.removePrefix("nexus:")}-$key"
+                val before = StudioPreferences.read(context)
+                val image = kind == StudioKind.IMAGE
+                val choice = if (image) {
+                    if (index % 2 == 0) "4:5" else "9:16"
+                } else {
+                    if (index % 2 == 0) "2048" else "512"
+                }
+                val expected = if (image) {
+                    before.copy(image = before.image.copy(ratio = choice))
+                } else {
+                    before.copy(mesh = before.mesh.copy(texture = choice.toInt()))
+                }
+                val row = compose.onNodeWithTag("studio.defaults.$key")
+                val page = compose.onNodeWithTag("studio.editor.$key")
+                row.performScrollTo().assertIsDisplayed().performClick()
+                page.assertIsDisplayed()
+                if (image) {
+                    compose.onNodeWithText("Quality follows chat intelligence", substring = true).performScrollTo().assertIsDisplayed()
+                }
+                compose.onNodeWithText(choice).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+                val save = compose.onNodeWithTag("studio.defaults.save")
+                if (hasAnyAncestor(hasScrollAction()).matches(save.fetchSemanticsNode())) save.performScrollTo()
+                save.assertIsEnabled().assertIsDisplayed()
+                val bitmap = page.captureToImage().asAndroidBitmap()
+                try {
+                    File(captures, "$case.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    assertTrue("$case must display the preset accent", hasAccent(bitmap, profile.palette.primary.toInt()))
+                } finally {
+                    bitmap.recycle()
+                }
+                save.performClick()
+                compose.waitUntil(timeoutMillis = 10_000) { editor.value == null }
+                page.assertDoesNotExist()
+                assertEquals(case, expected, StudioPreferences.read(context))
+                row.performScrollTo().performClick()
+                page.assertIsDisplayed()
+                compose.onNodeWithText(choice).assertIsSelected()
+                compose.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+                page.assertDoesNotExist()
+            }
+        }
+    }
+
+    // Sample the actual dialog. A missing theme or blank capture must fail even if semantics pass.
+    private fun hasAccent(bitmap: Bitmap, expected: Int): Boolean {
+        var matches = 0
+        for (y in 0 until bitmap.height step 8) {
+            for (x in 0 until bitmap.width step 8) {
+                if (bitmap.getPixel(x, y) == expected) matches++
+                if (matches >= 32) return true
+            }
+        }
+        return false
     }
 
     @Test

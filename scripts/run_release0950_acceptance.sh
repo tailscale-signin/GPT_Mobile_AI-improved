@@ -172,7 +172,7 @@ timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.p
 glass_status=${PIPESTATUS[0]}
 timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/composer-controls-instrumentation.txt"
 composer_status=${PIPESTATUS[0]}
-timeout 180s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/studio-interaction-instrumentation.txt"
+timeout 420s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioInteractionInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/studio-interaction-instrumentation.txt"
 studio_interaction_status=${PIPESTATUS[0]}
 timeout 120s adb shell am instrument -w -r -e class dev.chungjungsoo.gptmobile.presentation.ui.chat.PromptDeliveryInstrumentedTest dev.melo.gptmobile.improved.test/androidx.test.runner.AndroidJUnitRunner | tee "$acceptance_output/prompt-delivery-instrumentation.txt"
 prompt_delivery_status=${PIPESTATUS[0]}
@@ -319,6 +319,8 @@ if [ "$native_memory_status" -ne 0 ]; then exit "$native_memory_status"; fi
 if [ "$tool_budget_fence_status" -ne 0 ]; then exit "$tool_budget_fence_status"; fi
 fi
 if [[ "$shard" == all || "$shard" == interface ]]; then
+studio_settings_artifact_status=0
+timeout 45s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review studio-settings > "$acceptance_output/studio-settings.tar" || studio_settings_artifact_status=$?
 settings_home_artifact_status=0
 timeout 30s adb exec-out run-as dev.melo.gptmobile.improved tar -cf - -C files/ui-review settings-home > "$acceptance_output/settings-home.tar" || settings_home_artifact_status=$?
 voice_artifact_status=0
@@ -361,6 +363,7 @@ if [ "$navigation_motion_status" -ne 0 ]; then exit "$navigation_motion_status";
 if [ "$github_prompt_motion_status" -ne 0 ]; then exit "$github_prompt_motion_status"; fi
 if [ "$chat_reply_interaction_status" -ne 0 ]; then exit "$chat_reply_interaction_status"; fi
 if [ "$chat_bottom_scroll_status" -ne 0 ]; then exit "$chat_bottom_scroll_status"; fi
+if [ "$studio_settings_artifact_status" -ne 0 ]; then exit "$studio_settings_artifact_status"; fi
 if [ "$settings_home_artifact_status" -ne 0 ]; then exit "$settings_home_artifact_status"; fi
 if [ "$conversation_glass_status" -ne 0 ]; then exit "$conversation_glass_status"; fi
 if [ "$composer_status" -ne 0 ]; then exit "$composer_status"; fi
@@ -570,6 +573,7 @@ for test in (
 for test in (
     'localOutputSeparatesFullscreenFromTheToolbarAndTransfersTheSelectedImage',
     'pluginSwitchesHideOnlyTheirOwnSettingsAndKeepSavedChoices',
+    'studioEditorsSaveAndReopenAcrossAllNexusThemes',
     'allChatModesAndLevelsProduceLocalPixelsAndGateMeshReview',
 ):
     check_instrumentation(folder / 'studio-interaction-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioInteractionInstrumentedTest', test)
@@ -827,6 +831,17 @@ for name in ('picker-light-200-percent.png', 'picker-dark-rtl-200-percent.png', 
 for theme in ('light', 'dark'):
     for state in ('opacity', 'sharp', 'blur'):
         assert (folder / f'conversation-glass-{state}-{theme}.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+palette_source = Path('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/NexusPalettes.kt')
+studio_themes = re.findall(r'preset\("([a-z0-9-]+)"', palette_source.read_text(encoding='utf-8'))
+assert len(studio_themes) == len(set(studio_themes)) == 19
+with tarfile.open(folder / 'studio-settings.tar') as captures:
+    for theme in studio_themes:
+        for editor in ('image-studio', '3d-studio'):
+            name = f'studio-settings/{theme}-{editor}.png'
+            member = captures.getmember(name)
+            assert member.isfile(), name
+            with captures.extractfile(member) as image:
+                assert image.read(8) == b'\x89PNG\r\n\x1a\n', name
 with tarfile.open(folder / 'settings-home.tar') as captures:
     for layout in ('compact', 'wide', 'large-rtl'):
         for theme in ('light', 'dark'):

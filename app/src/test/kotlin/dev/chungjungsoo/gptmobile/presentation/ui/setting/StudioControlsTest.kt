@@ -28,6 +28,8 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,6 +47,7 @@ import dev.chungjungsoo.gptmobile.studio.StudioModel
 import dev.chungjungsoo.gptmobile.studio.StudioPreferences
 import dev.chungjungsoo.gptmobile.studio.StudioRoute
 import dev.chungjungsoo.gptmobile.studio.mesh.MeshEngine
+import dev.chungjungsoo.gptmobile.studio.mesh.MeshOptions
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -280,6 +283,30 @@ class StudioControlsTest {
     }
 
     @Test
+    fun restoringGatewayDefaultsClearsFailedCheckWithoutContactingItAgain() {
+        var checks = 0
+        val catalog = object : StudioCatalog by noDiscovery {
+            override suspend fun engines(route: String): List<MeshEngine> {
+                assertEquals("GATEWAY", route)
+                checks++
+                return emptyList()
+            }
+        }
+        val saved = StudioDefaults(mesh = MeshOptions(texture = 2048))
+        compose.setContent {
+            MaterialTheme { StudioDefaultsEditor(StudioKind.MESH, saved, false, catalog) {} }
+        }
+        val save = compose.onNodeWithTag("studio.defaults.save")
+        compose.onNodeWithText("2048").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Check connection").performScrollTo().performClick()
+        save.assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Restore suggested defaults").performClick()
+        compose.onNodeWithText("1024").performScrollTo().assertIsSelected()
+        save.assertIsEnabled()
+        compose.runOnIdle { assertEquals(1, checks) }
+    }
+
+    @Test
     fun importedNumericResolutionCanBeChangedToTheProviderPreset() {
         val saved = StudioDefaults(image = StudioForm(route = StudioRoute.OPENROUTER, resolution = "1024"))
         compose.setContent {
@@ -306,9 +333,13 @@ class StudioControlsTest {
         }
 
         fun toggle(kind: StudioKind, enabled: Boolean) {
-            val node = compose.onNodeWithTag("studio.switch.${kind.entry.key}")
-            node.performClick()
-            compose.waitUntil(timeoutMillis = 5000) { kind.enabled(StudioPreferences.read(context)) == enabled }
+            val tag = "studio.switch.${kind.entry.key}"
+            val node = compose.onNodeWithTag(tag)
+            node.performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5000) {
+                kind.enabled(StudioPreferences.read(context)) == enabled &&
+                    compose.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
             if (enabled) node.assertIsOn() else node.assertIsOff()
             val destination = compose.onNodeWithTag("studio.defaults.${kind.entry.key}")
             if (enabled) destination.assertExists() else destination.assertDoesNotExist()
@@ -322,7 +353,10 @@ class StudioControlsTest {
         compose.onNodeWithText("Style").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("4:5").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("studio.defaults.save").performClick()
-        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).image.ratio == "4:5" }
+        compose.waitUntil(timeoutMillis = 5000) {
+            StudioPreferences.read(context).image.ratio == "4:5" &&
+                compose.onAllNodes(hasTestTag("studio.editor.image-studio")).fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithTag("studio.editor.image-studio").assertDoesNotExist()
 
         toggle(StudioKind.MESH, true)
@@ -336,7 +370,10 @@ class StudioControlsTest {
         compose.onNodeWithText("Turntable & rendering").performScrollTo()
         compose.onNodeWithText("512").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("studio.defaults.save").performClick()
-        compose.waitUntil(timeoutMillis = 5000) { StudioPreferences.read(context).mesh.texture == 512 }
+        compose.waitUntil(timeoutMillis = 5000) {
+            StudioPreferences.read(context).mesh.texture == 512 &&
+                compose.onAllNodes(hasTestTag("studio.editor.3d-studio")).fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithTag("studio.editor.3d-studio").assertDoesNotExist()
         assertEquals("4:5", StudioPreferences.read(context).image.ratio)
         compose.onNodeWithTag("studio.switch.tripo").assertIsOff().performClick()

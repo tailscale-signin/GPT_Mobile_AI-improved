@@ -163,9 +163,11 @@ internal fun StudioDefaultsEditor(
     val route = if (image) draft.image.route?.name else draft.meshRoute
     val blocked = route == "TRIPO" && !tripoEnabled
     val automatic = !blocked && (route == "DEVICE" || route == "HORDE" || route == "TRIPO" || route == "FREE")
-    var refresh by remember(kind, route, blocked) { mutableStateOf(0) }
-    var requestedRoute by rememberSaveable(kind, route) { mutableStateOf<String?>(null) }
-    var discovery by remember(kind, route, blocked) { mutableStateOf(StudioDiscovery(checking = automatic)) }
+    // Restoring defaults can keep the same Gateway route. Forget its failed or in-flight check too.
+    var resetGeneration by remember(kind) { mutableStateOf(0) }
+    var refresh by remember(kind, route, blocked, resetGeneration) { mutableStateOf(0) }
+    var requestedRoute by rememberSaveable(kind, route, resetGeneration) { mutableStateOf<String?>(null) }
+    var discovery by remember(kind, route, blocked, resetGeneration) { mutableStateOf(StudioDiscovery(checking = automatic)) }
 
     fun checkConnection() {
         if (saving || route == null || blocked) return
@@ -175,7 +177,7 @@ internal fun StudioDefaultsEditor(
     }
 
     // Retain the current fields during a refresh. A cancelled request must never publish to a newer selection.
-    LaunchedEffect(kind, route, refresh, blocked) {
+    LaunchedEffect(kind, route, refresh, blocked, resetGeneration) {
         if (route == null || blocked || !automatic && refresh == 0) return@LaunchedEffect
         val result = try {
             if (image) {
@@ -258,7 +260,13 @@ internal fun StudioDefaultsEditor(
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = colors.primary)
                         }
                         Text(kind.entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                        IconButton(onClick = { edit(saved.edited(kind, StudioDefaults())) }, enabled = !saving) {
+                        IconButton(
+                            onClick = {
+                                edit(saved.edited(kind, StudioDefaults()))
+                                resetGeneration++
+                            },
+                            enabled = !saving
+                        ) {
                             Icon(Icons.Rounded.Restore, "Restore suggested defaults", tint = colors.primary)
                         }
                     }
@@ -329,7 +337,7 @@ internal fun StudioDefaultsEditor(
                     }
                 }
                 if (image) {
-                    ImageDefaults(draft.image, model) { edit(draft.copy(image = it)) }
+                    ImageDefaults(draft.image, model, saved.followChatQuality) { edit(draft.copy(image = it)) }
                 } else {
                     MeshDefaults(draft.mesh, draft.meshRoute, engine) { edit(draft.copy(mesh = it)) }
                 }
@@ -524,7 +532,7 @@ private fun StudioForm.resetUnsupportedOptions(model: StudioModel): StudioForm {
 }
 
 @Composable
-private fun ImageDefaults(form: StudioForm, model: StudioModel?, onChange: (StudioForm) -> Unit) {
+private fun ImageDefaults(form: StudioForm, model: StudioModel?, followChatQuality: Boolean, onChange: (StudioForm) -> Unit) {
     StudioPanel("Image output", Icons.Rounded.Tune) {
         val styles = listOf("Original") + studioStyles
         if (model != null && form.copy(requireSupportedOptions = true).unsupportedOption(model) != null) {
@@ -533,7 +541,9 @@ private fun ImageDefaults(form: StudioForm, model: StudioModel?, onChange: (Stud
             }
         }
         StudioQualitySlider(form, onChange)
-        StudioNote("Quality only affects image generation.")
+        if (followChatQuality) {
+            StudioNote("Quality follows chat intelligence. This slider sets the fallback. Change this in Free Image Providers.")
+        }
         StudioSelect("Style", form.style.ifBlank { "Original" }, styles) {
             onChange(form.copy(style = if (it == 0) "" else styles[it]))
         }

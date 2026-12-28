@@ -536,7 +536,9 @@
     "gateway/README.md",
     "unreal/Verify-NexusLink.ps1",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderFailure.kt",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderQuotaClassificationTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/error/ProviderQuotaClassificationTest.kt",
+    "gateway/photo_search/compose.yaml",
+    "gateway/photo_search/settings.yml"
   ],
   "publicationRequest": {
     "android": "0.9.66.21",
@@ -916,10 +918,14 @@
       "PairedMarketplaceSync.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter": [
+      "BatchAcquisition.kt",
+      "BatchAutoRunner.kt",
       "BatchFollowUp.kt",
       "BatchMode.kt",
       "BatchModeSubmission.kt",
       "BatchPlan.kt",
+      "BatchResearchPlan.kt",
+      "BatchResearchTools.kt",
       "BatchWorkspace.kt",
       "DiscountedBatchArchive.kt",
       "OpenRouterBatchClient.kt",
@@ -938,6 +944,7 @@
       "FreePhotoSearch.kt",
       "FreePhotoSources.kt",
       "FreePhotoTransport.kt",
+      "GatewayPhotoTransport.kt",
       "PhotoGroup.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/preview": [
@@ -1186,6 +1193,7 @@
       "ReplyRelevance.kt",
       "ReplySuggestions.kt",
       "ResearchAttemptProgressCard.kt",
+      "ResearchBatchHandoff.kt",
       "ResearchDeliveryRestore.kt",
       "ResearchDeliveryRetry.kt",
       "ResearchDraft.kt",
@@ -1312,7 +1320,9 @@
       "BatchModeComposer.kt",
       "BatchOutput.kt",
       "BatchPreparation.kt",
+      "BatchResearchComposer.kt",
       "BatchResearchImport.kt",
+      "BatchResearchReport.kt",
       "BatchResearchRows.kt",
       "BatchResultDestinations.kt",
       "BatchShelf.kt",
@@ -1716,9 +1726,11 @@
       "PairedMarketplaceSyncTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/openrouter": [
+      "BatchAcquisitionTest.kt",
       "BatchModeSubmissionTest.kt",
       "BatchModeTest.kt",
       "BatchPlanTest.kt",
+      "BatchResearchToolsTest.kt",
       "DiscountedBatchArchiveTest.kt",
       "OpenRouterBatchClientTest.kt",
       "OpenRouterCatalogSnapshotStoreTest.kt",
@@ -1873,6 +1885,8 @@
       "QuietStarsTest.kt",
       "ReplyContinuationTest.kt",
       "ReplyPredictionRoutingTest.kt",
+      "ResearchBatchChoiceTest.kt",
+      "ResearchBatchHandoffTest.kt",
       "ResearchDeliveryRestoreTest.kt",
       "ResearchDeliveryRetryTest.kt",
       "ResearchDraftTest.kt",
@@ -1930,6 +1944,7 @@
       "BatchPluginDiscoveryTest.kt",
       "BatchPreparationTest.kt",
       "BatchResearchBridgeTest.kt",
+      "BatchResearchReportTest.kt",
       "CompleteBackupDialogTest.kt",
       "CompleteBackupViewModelTest.kt",
       "DebugCoveragePanelTest.kt",
@@ -2107,7 +2122,8 @@
       "test_paired_plugins.py",
       "test_web_crawl_auto.py",
       "test_web_intelligence.py",
-      "test_gateway_unreal_link.py"
+      "test_gateway_unreal_link.py",
+      "test_gateway_photo_search.py"
     ],
     "gateway/v14": [
       "__init__.py",
@@ -2142,7 +2158,8 @@
       "web_intelligence_routes.py",
       "unreal_jobs.py",
       "unreal_mcp.py",
-      "unreal_routes.py"
+      "unreal_routes.py",
+      "photo_search.py"
     ],
     "scripts/tests": [
       "test_github_issue_metrics.py",

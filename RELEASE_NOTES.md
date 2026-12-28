@@ -8,8 +8,9 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 - GitHub chat finds files in large repositories, starts from the pull request your app was built from and continues with other tools when one stops helping. A resumed task keeps the issue and file texts it has already read.
 - Chat can offer to enable a plugin or open the marketplace when your message needs one. Your draft stays in place until you send it.
 - Missing permissions, refused GitHub reads and unknown model prices stay in the conversation and are no longer filed as issues automatically.
-- Combined answers start with the direct answer. A repeated sentence or a missing comparison table stays a layout note and no longer fails the answer. When a draft needs a correction, the chat names the reason and offers Fix answer.
-- Virtual Assist resumes checks that are due after a restart, uses the first AI profile that can search, and can offer a new-chat draft about a topic you follow.
+- Combined answers start with the direct answer. A repeated sentence or a missing comparison table stays a layout note and no longer fails the answer. When a draft needs a correction, the chat names the reason and offers Fix answer. If a provider filters one reply, the merge continues with the others.
+- Virtual Assist resumes checks that are due after a restart, uses the first AI profile that can search, retries a failed source soon and can offer a new-chat draft about a topic you follow.
+- Kokoro voices download from fixed, verified publisher files. Voices you already installed stay in place.
 - Research searches for your subject and skips unrelated papers. If a report reaches the model's answer limit, it keeps the finished sections and writes the rest separately. A study examination no longer pauses while the app saves sources.
 - Each Research answer ends with one source list that you can filter and search. The report reader shows key figures first and formats quotes, lists and links.
 - Batch Research tries the next approved link when a page fails, within your source and request limits. Gateway photo search keeps previews it already received and tells you when a source is unavailable.

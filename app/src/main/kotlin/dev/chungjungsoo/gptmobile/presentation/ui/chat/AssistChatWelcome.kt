@@ -68,7 +68,10 @@ internal fun rememberAssistChatWelcome(state: ChatStartupExperience, model: Chat
     return AssistChatWelcome(
         greeting,
         assistDraftCards(
-            p, now.hour, topics, highlightTopic,
+            p,
+            now.hour,
+            topics,
+            highlightTopic,
             highlightStillCurrent = { assistHighlightDraftTopic(vm.feed.value, System.currentTimeMillis()) == highlightTopic }
         ) { prompt ->
             if (model.selectedAttachments.value.isEmpty() &&

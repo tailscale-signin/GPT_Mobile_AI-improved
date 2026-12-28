@@ -155,7 +155,13 @@ private fun BatchRunningProgress(run: BatchRun, started: Long) {
         "—"
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val rate = if (speed <= 0) "—" else if (speed < 0.1) "%.1f/min".format(speed * 60) else "%.1f/s".format(speed)
+        val rate = if (speed <= 0) {
+            "—"
+        } else if (speed < 0.1) {
+            "%.1f/min".format(speed * 60)
+        } else {
+            "%.1f/s".format(speed)
+        }
         for ((label, value) in listOf("Elapsed" to batchDuration(seconds), "Est. left" to remaining, "Speed" to rate)) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

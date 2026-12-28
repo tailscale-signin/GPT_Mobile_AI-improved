@@ -123,7 +123,9 @@ internal fun BatchJobs(
                     val connection = state.connection?.uid
                     fun current(): Boolean {
                         val live = vm.state.value
-                        return live.revision == revision && live.connection?.uid == connection && live.unlocked &&
+                        return live.revision == revision &&
+                            live.connection?.uid == connection &&
+                            live.unlocked &&
                             jobs.all { job -> job in live.batches && vm.batchParts.value[job.id] == run.parts[job.id] }
                     }
                     val chatKey = if (chat && run.completedForChat) run.chatKey(revision) else null
@@ -402,7 +404,15 @@ private fun BatchRunCard(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { expanded = !expanded }, modifier = Modifier.weight(1f)) {
-                Text(if (expanded) "Hide details" else if (run.expectedJobs == 1) "Details" else "Details · ${run.jobs.size}/${run.expectedJobs} jobs")
+                Text(
+                    if (expanded) {
+                        "Hide details"
+                    } else if (run.expectedJobs == 1) {
+                        "Details"
+                    } else {
+                        "Details · ${run.jobs.size}/${run.expectedJobs} jobs"
+                    }
+                )
             }
             if (run.completedForChat) {
                 TextButton(onClick = { open(run.reviewable) }, enabled = enabled, modifier = Modifier.testTag("batch_tools")) { Text("Batch tools") }

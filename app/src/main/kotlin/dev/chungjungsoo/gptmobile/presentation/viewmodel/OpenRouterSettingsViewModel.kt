@@ -405,13 +405,23 @@ class OpenRouterSettingsViewModel @Inject constructor(
     internal fun discoverBatchOffers(retry: Boolean = false) {
         val before = state.value
         val endpoint = before.connection?.apiUrl ?: return
-        if (before.batchExecution != BatchExecution.DISCOUNTED || !before.unlocked || before.stale ||
-            before.catalogLoading || before.catalogError || before.batchLoading || before.batchOffers != null && !retry ||
-            batchPriceLifetimeMs(before.catalogAt) == 0L || endpoint.trimEnd('/') != "https://openrouter.ai/api/v1"
-        ) return
+        if (before.batchExecution != BatchExecution.DISCOUNTED ||
+            !before.unlocked ||
+            before.stale ||
+            before.catalogLoading ||
+            before.catalogError ||
+            before.batchLoading ||
+            before.batchOffers != null &&
+            !retry ||
+            batchPriceLifetimeMs(before.catalogAt) == 0L ||
+            endpoint.trimEnd('/') != "https://openrouter.ai/api/v1"
+        ) {
+            return
+        }
         val key = activeKey
         fun matches(live: OpenRouterWorkspaceState) =
-            live.revision == before.revision && live.connection?.uid == before.connection.uid &&
+            live.revision == before.revision &&
+                live.connection?.uid == before.connection.uid &&
                 live.catalogAt == before.catalogAt
         _state.update { it.copy(catalogLoading = true, batchOfferError = false) }
         catalogJob = viewModelScope.launch {

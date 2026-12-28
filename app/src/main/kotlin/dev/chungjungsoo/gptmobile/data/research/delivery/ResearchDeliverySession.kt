@@ -306,10 +306,13 @@ internal class ResearchDeliverySession(
         validateAccess()
         val startedWith = evidence
         val delivery = latest ?: startedWith
-        val packetChanged = startedWith != null && latest != null && (
-            startedWith.snapshot.evidenceRevisionDigest() != latest.snapshot.evidenceRevisionDigest() ||
-                startedWith.claims != latest.claims || startedWith.studyFields != latest.studyFields
-            )
+        val packetChanged = startedWith != null &&
+            latest != null &&
+            (
+                startedWith.snapshot.evidenceRevisionDigest() != latest.snapshot.evidenceRevisionDigest() ||
+                    startedWith.claims != latest.claims ||
+                    startedWith.studyFields != latest.studyFields
+                )
         if (delivery == null && expectResearch) {
             val partial = ResearchStatusReport.render(null, "NO_ACQUISITION_PACKET")
             receipt(ResearchReportValidity.INCOMPLETE, null, partial, listOf("NO_ACQUISITION_PACKET"))

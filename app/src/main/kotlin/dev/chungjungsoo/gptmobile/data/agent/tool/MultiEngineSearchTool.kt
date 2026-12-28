@@ -855,9 +855,12 @@ class MultiEngineSearchTool(
                 policy.recoverTransientReadMembers &&
                 effort != null &&
                 operationEffect == ToolOperationEffect.READ_ONLY &&
-                (initial.all { it.result.isError || it.outcome == "empty" } ||
-                    researchMinimum > 1 && initial.none { it.needsReconciliation || it.budgetSpent || it.authorityInvalidated } &&
-                    initial.count { !it.result.isError && acceptedSources(it.result).isNotEmpty() } < researchMinimum)
+                (
+                    initial.all { it.result.isError || it.outcome == "empty" } ||
+                        researchMinimum > 1 &&
+                        initial.none { it.needsReconciliation || it.budgetSpent || it.authorityInvalidated } &&
+                        initial.count { !it.result.isError && acceptedSources(it.result).isNotEmpty() } < researchMinimum
+                    )
             ) {
                 for (index in order) {
                     if (remainingQueries > 1 && initial.count { it.result.dispatched } >= researchShare) break

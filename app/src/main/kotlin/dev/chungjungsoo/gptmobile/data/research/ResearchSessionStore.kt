@@ -657,7 +657,8 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val body = result.toString()
                 val expected = researchHash(body.lowercase().replace(Regex("\\s+"), " "))
                 body.takeIf {
-                    source.fingerprint.isNotBlank() && (source.fingerprint == expected || source.fingerprint == researchHash(body)) ||
+                    source.fingerprint.isNotBlank() &&
+                        (source.fingerprint == expected || source.fingerprint == researchHash(body)) ||
                         "authorized_capture:${researchHash(body)}" in source.metadataProvenance
                 }
             }

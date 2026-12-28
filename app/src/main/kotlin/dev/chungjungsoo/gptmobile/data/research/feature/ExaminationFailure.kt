@@ -5,9 +5,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ExaminationFailure(val code: String, val stage: ExaminationStage, val retryable: Boolean, val retryAtMs: Long? = null, val detail: String = "", val sourceUrl: String = "", val redirectChain: List<String> = emptyList(), val localRejection: Boolean = false)
-internal class ExaminationPreflightRejected(code: String?) : IllegalStateException(
-    code?.takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{1,95}")) } ?: "EXAMINATION_LOCAL_REJECTED"
-)
+internal class ExaminationPreflightRejected(code: String?) :
+    IllegalStateException(
+        code?.takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{1,95}")) } ?: "EXAMINATION_LOCAL_REJECTED"
+    )
 
 internal fun repeatedExaminationBlocker(failures: Sequence<ExaminationFailure>): String? {
     val previous = mutableSetOf<String>()

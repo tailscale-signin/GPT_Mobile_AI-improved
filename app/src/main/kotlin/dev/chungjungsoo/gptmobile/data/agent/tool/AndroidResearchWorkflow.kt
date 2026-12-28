@@ -354,10 +354,18 @@ internal class AndroidResearchWorkflow(
         val retainedKey = sources.entries.firstOrNull {
             val previous = it.value
             val conflictingDoi = identity.doi.isNotBlank() && previous.doi.isNotBlank() && identity.doi != previous.doi
-            it.key == key || previous.equivalenceGroup == key || canonicalSearchUrl(previous.url) == canonicalUrl ||
-                !conflictingDoi && (identity.pmcid.isNotBlank() && identity.pmcid == previous.pmcid ||
-                    identity.pmid.isNotBlank() && identity.pmid == previous.pmid ||
-                    identity.doi.isNotBlank() && identity.doi == previous.doi)
+            it.key == key ||
+                previous.equivalenceGroup == key ||
+                canonicalSearchUrl(previous.url) == canonicalUrl ||
+                !conflictingDoi &&
+                (
+                    identity.pmcid.isNotBlank() &&
+                        identity.pmcid == previous.pmcid ||
+                        identity.pmid.isNotBlank() &&
+                        identity.pmid == previous.pmid ||
+                        identity.doi.isNotBlank() &&
+                        identity.doi == previous.doi
+                    )
         }?.key
         retainedKey?.let { existingKey ->
             val existing = sources.getValue(existingKey)
@@ -802,7 +810,8 @@ internal class AndroidResearchWorkflow(
                 objectives,
                 proposed,
                 weakQuestions(),
-                options.reviewEvidence && sourceTarget >= objectives.size * 2 &&
+                options.reviewEvidence &&
+                    sourceTarget >= objectives.size * 2 &&
                     (acceptedResearchEffort == IntelligenceEffort.DEEP || acceptedResearchEffort?.isProOrUltra == true)
             )
         }
@@ -1006,7 +1015,13 @@ internal class AndroidResearchWorkflow(
                     checkpoint()
                     val candidates = discovered.distinctBy { it.id }.filter { reader != null && !it.readable && it.id !in queued && it.isRetracted != true }
                     discovered to dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritizeForQuestions(
-                        candidates, sources.values, questions(), weakQuestions(), false, state.task, acceptedResearchEffort
+                        candidates,
+                        sources.values,
+                        questions(),
+                        weakQuestions(),
+                        false,
+                        state.task,
+                        acceptedResearchEffort
                     )
                 }
                 sourceUpdates.withLock {
@@ -1758,11 +1773,15 @@ internal class AndroidResearchWorkflow(
         val extractionStage = ResearchModelStage.EXTRACT
         val allowance = state.deferredStage?.takeIf { it.checkpoint.stage == "EXTRACT" && it.matchesSource(source) }?.requestBudget()
             ?: modelCoordinator?.requestBudget(extractionStage, minOf(config.maxOutputTokens, 3072))
-        val capture = if (body == source.passage) source else source.copy(
-            passage = body,
-            versionId = dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source),
-            supportingExcerpts = emptyMap()
-        )
+        val capture = if (body == source.passage) {
+            source
+        } else {
+            source.copy(
+                passage = body,
+                versionId = dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source),
+                supportingExcerpts = emptyMap()
+            )
+        }
         val packetBudget = allowance?.takeIf { it.bounded || body != source.passage }
         val packet = packetBudget?.let {
             ResearchExtractionPackets.next(capture, questions(), state.task, sourceTarget, it, state.extractedSourceVersions, state.claims)
@@ -1812,7 +1831,8 @@ internal class AndroidResearchWorkflow(
             packetCompletion.booleanOrNull == true &&
             rawClaims.size <= (packet?.maxClaims ?: Int.MAX_VALUE) &&
             grounded.size == rawClaims.size
-        val sourceComplete = (packet == null || packet.canCompleteSource) && packetAcknowledged &&
+        val sourceComplete = (packet == null || packet.canCompleteSource) &&
+            packetAcknowledged &&
             (packet == null || packet.coveredCharacters >= source.savedCharacters || source.bodyChunks.isEmpty())
         sources.entries.firstOrNull { it.value.id == source.id && it.value.versionId == source.versionId }?.let { entry ->
             val accepted = if (packetAcknowledged) packet?.coveredCharacters ?: value.body.length else 0
@@ -1948,7 +1968,8 @@ internal class AndroidResearchWorkflow(
             emptyList()
         } else {
             state.claims.filter {
-                researchClaimMatchesCapture(it, source) && it.exactQuoteVerified &&
+                researchClaimMatchesCapture(it, source) &&
+                    it.exactQuoteVerified &&
                     (it.verdict == "Unreviewed" || it.relevance == "Unknown")
             }.groupBy { it.extractedBy }.values.flatMap { it.chunked(groupSize) }.filter { it.size > 1 }
         }

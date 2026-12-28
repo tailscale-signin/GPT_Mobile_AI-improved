@@ -753,7 +753,9 @@ class ArticleExaminationCoordinator @Inject constructor(
                         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ResearchExamine", "MODEL_ATTEMPT · jobId=${record.jobId} · lease=${record.lease} · stage=$currentStage · kind=$kind · profile=${actor.uid} · model=${actor.model} · provider=${actor.compatibleType} · connection=${actor.providerConnectionUid.orEmpty()} · attempt=$attempt · chunk=${checkpoint.nextChunk}/${checkpoint.chunkCount} · invocations=${ids.joinToString(",")} · durationMs=${(System.nanoTime() - started) / 1_000_000} · outputChars=${output.length} · outputHash=${researchHash(output.toString())} · truncated=$limited · failure=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(failure.orEmpty()).take(500)}")
                     }
                     providerFailure?.takeIf {
-                        !completed && !it.transportComplete && output.length == partial.orEmpty().length &&
+                        !completed &&
+                            !it.transportComplete &&
+                            output.length == partial.orEmpty().length &&
                             it.failureDetails?.get("dispatch_state") == kotlinx.serialization.json.JsonPrimitive("NOT_DISPATCHED")
                     }?.let { throw ExaminationPreflightRejected(it.errorCode) }
                     val completeArtifact = if ((completed || failureComplete) && (limited || failure != null)) (runCatching { validate(output.toString()) }.isSuccess || isExaminationFieldRepairPacket(output.toString())) else false

@@ -88,8 +88,10 @@ internal object ResearchReportRepair {
             if (block.issues.any { it.startsWith("NUMERICAL_") }) {
                 val sentences = block.text.split(Regex("""(?<=[.!?])\s+(?=[\p{Lu}])"""))
                 for (sentence in sentences) {
-                    if (sentence.isNotBlank() && ResearchReportReferences.cited(sentence, packet).isNotEmpty() &&
-                        sectionIssues(sentence, packet).isEmpty() && sentence !in replacement
+                    if (sentence.isNotBlank() &&
+                        ResearchReportReferences.cited(sentence, packet).isNotEmpty() &&
+                        sectionIssues(sentence, packet).isEmpty() &&
+                        sentence !in replacement
                     ) {
                         return rejected(ResearchRepairResult.Reason.PRESERVED_BLOCK)
                     }
@@ -119,8 +121,10 @@ internal object ResearchReportRepair {
     /** A failed correction does not erase paragraphs that already passed the available checks. */
     fun evidenceFallback(text: String, packet: ResearchDeliveryPacket, issues: List<String>): String {
         val retained = blocks(ResearchReportReferences.body(text, packet), packet).filter { block ->
-            block.issues.isEmpty() && block.text.lineSequence().any { it.isNotBlank() && !it.trimStart().startsWith('#') } &&
-                !block.text.startsWith("Evidence strength:") && !block.text.startsWith("Review status:")
+            block.issues.isEmpty() &&
+                block.text.lineSequence().any { it.isNotBlank() && !it.trimStart().startsWith('#') } &&
+                !block.text.startsWith("Evidence strength:") &&
+                !block.text.startsWith("Review status:")
         }.distinctBy { it.digest }
         val evidence = ResearchDeliveryValidator.fallback(packet)
         if (retained.isEmpty()) return evidence

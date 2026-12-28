@@ -79,6 +79,7 @@ data class ResearchSource(
     // normalized full-text identity; copy(passage=...) gets a fresh lazy value.
     internal val diversityTextIdentity by lazy { ResearchSourceDiversity.textKey(passage) }
     val readable: Boolean get() = originId.isBlank() && retrievalQuality in setOf("FULL_TEXT", "PARTIAL_TEXT") && status in setOf("Read", "Partially read", "Used as evidence") && passage.isNotBlank() && validatedContent.usable
+
     /** Keep the original preview and its claims immutable. Each additional quote has its own exact window. */
     internal fun forQuote(quote: String, hash: String = ""): ResearchSource {
         if (quote.isBlank() || quote in passage && (hash.isBlank() || hash == researchHash(passage))) return this

@@ -141,7 +141,8 @@ internal fun BatchJobs(
                     val connection = state.connection?.uid
                     fun current(): Boolean {
                         val live = vm.state.value
-                        return scope.isActive && live.revision == revision &&
+                        return scope.isActive &&
+                            live.revision == revision &&
                             live.connection?.uid == connection &&
                             live.unlocked &&
                             jobs.all { job -> job in live.batches && vm.batchParts.value[job.id] == run.parts[job.id] }

@@ -60,6 +60,27 @@ class IssueRecoveryInstrumentedTest {
         assertEquals(JsonPrimitive(false), timeout.failureDetails?.get("request_replay_allowed"))
     }
 
+    @Test fun restoredIncompleteTaskRequestsOnlyTheMissingCheck() {
+        val saved = parsed(
+            """{"acceptance_ledger":{"requirements":[
+                {"id":"source","required":true,"state":"PASS"},
+                {"id":"checks","required":true,"state":"BLOCKED","blocker_code":"REQUIRED_OPERATION_BLOCKED",
+                 "acceptance_evaluator_branch":"INFORMATIONAL_CLAIMS","acceptance_mismatch":"NO_MATCHING_CLAIMS",
+                 "eligible_receipt_count":0,"criterion_contract":{"evidence_producer":"VALIDATION_JOBS"}},
+                {"id":"summary","required":true,"state":"NOT_TESTED","pending_dependencies":["checks"]},
+                {"id":"publish","required":true,"state":"BLOCKED","waiting_for_approval":true}
+            ]}}"""
+        )
+        val report = parsed(saved.toString())
+        val decision = GitHubNextActionPolicy.decide(report) { name, action -> name == "github_ci" && action == "runs" }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        assertEquals("checks", decision.focus?.criterion)
+        assertEquals(mapOf("github_ci" to "runs"), decision.focus?.actions)
+        assertEquals(2, decision.deferredCount)
+        assertNull(GitHubNextActionPolicy.decide(report) { _, action -> action == "rerun" }.focus)
+        assertEquals(saved, report)
+    }
+
     @Test fun issuePagesSurviveSerializationWithoutCrossingScopes() {
         var now = 1L
         val name = "github_issue"

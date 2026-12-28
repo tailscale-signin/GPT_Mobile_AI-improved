@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -162,8 +164,9 @@ internal fun CombinedSharedSourceMarkers(
 
 private data class OriginalSourcePage(val block: CombinedDocumentBlock? = null, val total: Int = 0, val failed: Boolean = false, val reader: CombinedOriginalSourceReader? = null, val index: Int = -1)
 
+// A dialog has its own layout root. Its selectable passages must stay local to this window.
 @Composable
-internal fun CombinedOriginalSourceDialog(passage: String, owners: Set<String>, wording: CombinedWordingPresentation, onDismiss: () -> Unit) {
+internal fun CombinedOriginalSourceDialog(passage: String, owners: Set<String>, wording: CombinedWordingPresentation, onDismiss: () -> Unit) = DisableSelection {
     val sources = wording.inspectionSources.filter { it.platformUid in owners }
     var selectedUid by remember(passage, owners, sources) { mutableStateOf(sources.firstOrNull()?.platformUid) }
     val source = sources.firstOrNull { it.platformUid == selectedUid }
@@ -208,7 +211,9 @@ internal fun CombinedOriginalSourceDialog(passage: String, owners: Set<String>, 
         title = { Text(if (owners.size > 1) "Shared contribution" else "Contributing profile") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(passage, style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                SelectionContainer {
+                    Text(passage, style = MaterialTheme.typography.bodySmall, maxLines = 4)
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sources.forEach { candidate ->
                         FilterChip(selected = candidate.platformUid == selectedUid, onClick = { selectedUid = candidate.platformUid }, label = { Text(candidate.platformName) })
@@ -227,7 +232,9 @@ internal fun CombinedOriginalSourceDialog(passage: String, owners: Set<String>, 
                 when {
                     loaded.failed -> Text("The original reply is unavailable for this saved revision.", color = MaterialTheme.colorScheme.error)
                     loaded.block == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else -> Text(requireNotNull(loaded.block).text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false).verticalScroll(scroll))
+                    else -> SelectionContainer(modifier = Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
+                        Text(requireNotNull(loaded.block).text, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Text("Source wording links do not certify factual accuracy.", style = MaterialTheme.typography.labelSmall)
             }

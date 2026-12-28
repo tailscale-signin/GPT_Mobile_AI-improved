@@ -403,6 +403,30 @@ class HighlightEditorInstrumentedTest {
         compose.onNodeWithTag("highlight_extend_cancel").assertIsDisplayed()
     }
 
+    @Test fun combinedSourceDialogKeepsSelectionInItsOwnWindow() {
+        val visible = mutableStateOf(true)
+        val wording = CombinedWordingPresentation(emptyList(), emptyMap())
+        compose.setContent {
+            MaterialTheme {
+                ResponseActionHost("combined", emptyList(), persistentChatId = null, allowHighlight = true) {
+                    ResponseDocument("combined") {
+                        Text("Reply behind the dialog")
+                        if (visible.value) {
+                            CombinedOriginalSourceDialog("Selected passage", setOf("profile"), wording) { visible.value = false }
+                        }
+                    }
+                }
+            }
+        }
+        val passage = compose.onNodeWithText("Selected passage")
+        passage.assertIsDisplayed().performTouchInput { longClick() }
+        compose.onNodeWithText("Close").performClick()
+        passage.assertDoesNotExist()
+        compose.onNodeWithText("Reply behind the dialog").assertIsDisplayed().performTouchInput { longClick() }
+        compose.runOnIdle { visible.value = true }
+        passage.assertIsDisplayed().performTouchInput { longClick() }
+    }
+
     @Test fun multilineExtendAndColourStayIndependentOfDocumentSelection() {
         val text = "One\ntwo\nthree"
         lateinit var reply: ResponseHighlights

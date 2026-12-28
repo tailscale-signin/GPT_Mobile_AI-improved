@@ -282,6 +282,16 @@ class ResearchDeliveryTest {
         assertTrue(ResearchDeliveryValidator.validate("999 patients improved. [S1]", packet()).issues.contains("NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"))
     }
 
+    @Test fun citationChecksIgnoreDecimalPaddingButKeepValuesSignsPercentagesAndUnits() {
+        val data = packet()
+        fun issues(score: String) = ResearchDeliveryValidator.validate("The trial recorded 9.0 versus $score. [S1]", data).issues
+        assertFalse(issues("14.00 points").any { it.startsWith("NUMERICAL_") })
+        for (changed in listOf("14.01 points", "-14.00 points", "14.00%", "1,4 points")) {
+            assertTrue(changed, "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE" in issues(changed))
+        }
+        assertTrue("NUMERICAL_OUTCOME_UNIT_MISMATCH" in issues("14.00 days"))
+    }
+
     @Test fun numericalRepairIdentifiesOnlyUnsupportedMeasurementsAndTheirReadableCitation() {
         val result = ResearchDeliveryValidator.validate("The trial enrolled 987654 patients. [S1]", packet())
         assertFalse(result.accepted)

@@ -511,6 +511,7 @@ for test in ('restoredTurnsKeepDepthAndRespectRevokedTools', 'translationOnlyDoe
 for test in (
     'catalogAndPullRequestChecksStayBoundToTheRequest',
     'pendingChecksRemainUnverifiedAtTheDeadline',
+    'restoredIncompleteTaskRequestsOnlyTheMissingCheck',
     'issuePagesSurviveSerializationWithoutCrossingScopes',
     'retainedReadNeverClearsUncertainWrites',
     'quotaAndPaidPagesCannotSilentlyReplayOrInventFindings',
@@ -701,6 +702,7 @@ for test in (
     'cancelledDragDiscardsThePartialSelection',
     'edgeHoldContinuesSelectionWhileScrolling',
     'multilineExtendAndColourStayIndependentOfDocumentSelection',
+    'combinedSourceDialogKeepsSelectionInItsOwnWindow',
     'leavingExtendDiscardsTheDetachedAnchorAndAllowsANewColour',
     'extendTapAcrossThreeParagraphsPreservesTheChosenEndpoints',
     'reverseDragKeepsOnePaletteAfterTheEndpointScrollsAway',

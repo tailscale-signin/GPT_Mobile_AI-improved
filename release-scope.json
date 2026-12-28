@@ -1127,6 +1127,7 @@
       "CombinedChatSources.kt",
       "CombinedDocumentVisuals.kt",
       "CombinedGenerationPreview.kt",
+      "CombinedOriginalSourceDialog.kt",
       "CombinedProfileFailure.kt",
       "CombinedReplyBody.kt",
       "CombinedSettingsControls.kt",

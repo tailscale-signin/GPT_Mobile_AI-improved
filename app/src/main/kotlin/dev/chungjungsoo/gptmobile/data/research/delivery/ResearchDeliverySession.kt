@@ -150,6 +150,20 @@ internal class ResearchDeliverySession(
             validateAccess()
             emit(ProviderEvent.Notice("Research delivery: ${validity.name.lowercase().replace('_', ' ')}", researchDelivery = value))
         }
+        suspend fun reportBlocker(evidence: ResearchDeliveryPacket?, reason: String) {
+            val retained = ResearchStatusReport.render(evidence, reason)
+            val hasEvidence = evidence?.studies?.isNotEmpty() == true
+            receipt(if (hasEvidence) ResearchReportValidity.EVIDENCE_ONLY else ResearchReportValidity.INCOMPLETE, evidence, retained, listOf(reason))
+            publish(retained, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+            val message = when {
+                hasEvidence -> "Saved evidence and the remaining requirements are available in the report."
+                reason == "NO_WRITER_EVIDENCE" -> "Saved pages could not be included in this report. Narrow the task or increase the writer context."
+                reason == "NO_ACQUISITION_PACKET" -> "No search results were saved. Resume source collection before writing the report."
+                else -> "No readable sources were saved. See Research status for the next step."
+            }
+            val stage = if (reason == "NO_ACQUISITION_PACKET" || reason == "NO_READABLE_SOURCES") "retrieval" else "delivery"
+            emit(partialResearch(message, stage, reason, evidence))
+        }
         validateAccess()
         var evidence = withContext(Dispatchers.Default) { packet() }
         validateAccess()
@@ -185,16 +199,7 @@ internal class ResearchDeliverySession(
             else -> null
         }
         if (blocked != null) {
-            val retained = ResearchStatusReport.render(evidence, blocked)
-            receipt(if (evidence?.studies?.isNotEmpty() == true) ResearchReportValidity.EVIDENCE_ONLY else ResearchReportValidity.INCOMPLETE, evidence, retained, listOf(blocked))
-            publish(retained, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
-            val message = if (evidence?.studies?.isNotEmpty() == true) {
-                "Saved evidence and the remaining requirements are available in the report."
-            } else {
-                if (blocked == "NO_WRITER_EVIDENCE") "Saved pages could not be included in this report. Narrow the task or increase the writer context." else "No readable sources were saved. See Research status for the next step."
-            }
-            val stage = if (blocked == "NO_ACQUISITION_PACKET" || blocked == "NO_READABLE_SOURCES") "retrieval" else "delivery"
-            emit(partialResearch(message, stage, blocked, evidence))
+            reportBlocker(evidence, blocked)
             return@flow
         }
         // Write long, complete reports in resumable groups before any overflow.
@@ -319,10 +324,7 @@ internal class ResearchDeliverySession(
                     startedWith.studyFields != latest.studyFields
                 )
         if (delivery == null && expectResearch) {
-            val partial = ResearchStatusReport.render(null, "NO_ACQUISITION_PACKET")
-            receipt(ResearchReportValidity.INCOMPLETE, null, partial, listOf("NO_ACQUISITION_PACKET"))
-            publish(partial, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
-            emit(partialResearch("No acquisition packet was retained. Resume source collection before report delivery.", "retrieval", "NO_ACQUISITION_PACKET"))
+            reportBlocker(null, "NO_ACQUISITION_PACKET")
             return@flow
         }
         if (delivery == null) {
@@ -331,6 +333,13 @@ internal class ResearchDeliverySession(
             return@flow
         }
         if (delivery.studies.isEmpty()) {
+            // A native tool round can finish with an empty collection after the initial check.
+            // Use the same recovery path as a tool-free attempt, without publishing empty findings.
+            if (delivery.snapshot.sources.isEmpty() && delivery.unread.isEmpty()) {
+                val missing = delivery.snapshot.phase == "No acquisition evidence retained"
+                reportBlocker(delivery, if (missing) "NO_ACQUISITION_PACKET" else "NO_READABLE_SOURCES")
+                return@flow
+            }
             // Rewriting cannot turn unread leads into reviewed evidence. Preserve a
             // useful partial result without spending multiple writer/repair requests.
             validateAccess()

@@ -85,6 +85,39 @@ class ResearchDeliveryPublicationTest {
         assertEquals(0, writer.streams)
     }
 
+    @Test fun emptyNativeSearchUsesTheSameRetrievalStatusAsAnEmptySavedCollection() = runBlocking {
+        val empty = ResearchDeliveryPacket.build(ResearchSnapshot("No matches", searches = 2, attempts = 2), ResearchReportDetail.BRIEF)
+        var calls = 0
+        var publication: Pair<String, ResearchDeliveryReceipt>? = null
+        val native = object : AgentProviderSession {
+            override val handlesToolsInternally = true
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                calls++
+                emit(ProviderEvent.TextDelta("Unsupported findings."))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val session = ResearchDeliverySession(
+            native,
+            { if (calls == 0) null else empty },
+            expectResearch = true,
+            savePublication = { text, saved -> publication = text to saved }
+        ) { _, _ -> error("No repair without sources") }
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        val text = events.filterIsInstance<ProviderEvent.TextDelta>().single().text
+        assertEquals(ResearchStatusReport.render(empty, "NO_READABLE_SOURCES"), text)
+        assertEquals(text, publication?.first)
+        assertEquals(ResearchReportValidity.INCOMPLETE, publication?.second?.reportValidity)
+        assertEquals(false, publication?.second?.retryEligible)
+        assertTrue(text.contains("resume collection"))
+        assertFalse(text.contains("Unsupported findings"))
+        val details = events.filterIsInstance<ProviderEvent.Failed>().single().failureDetails
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("retrieval"), details?.get("failed_stage"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(2), details?.get("research_searches"))
+        assertFalse(events.any { it is ProviderEvent.Completed })
+        assertEquals(1, calls)
+    }
+
     @Test fun blockedBeforeFirstSearchShowsRecoveryWithoutAnEmptyReportOrSavedEvidenceClaim() = runBlocking {
         val packet = ResearchDeliveryPacket.build(ResearchSnapshot("Unresolved question", phase = "Completion needs attention"), ResearchReportDetail.BRIEF)
         val writer = ForbiddenWriter()

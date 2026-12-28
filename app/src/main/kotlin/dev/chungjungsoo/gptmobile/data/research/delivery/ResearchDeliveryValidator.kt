@@ -24,6 +24,16 @@ internal object ResearchDeliveryValidator {
     }
     private val citations = Regex("\\[(S[0-9a-f]+)\\]")
     private val numbers = Regex("(?<![\\p{L}\\p{N}])[-+]?\\d+(?:[.,]\\d+)*(?:%)?")
+    private val decimal = Regex("""[-+]?(?:\d{1,3}(?:,\d{3})++|\d+)(?:\.\d+)?%?""")
+
+    /** Compare exact decimal values without equating signs, percentages or ambiguous punctuation. */
+    private fun measurementKey(token: String): String {
+        if (!decimal.matches(token)) return token
+        val value = token.removeSuffix("%").replace(",", "")
+        val normalized = if ('.' in value) value.trimEnd('0').removeSuffix(".") else value
+        return if (token.endsWith('%')) "$normalized%" else normalized
+    }
+
     private val heading = Regex("^ {0,3}#{1,6}\\s+")
     private val scientificLanguage = Regex("(?i)trial|participants|patients|randomi[sz]|significant|associated|improv|reduc|increase|efficacy|adverse|observed|researchers|study|studies")
     private val headingFinding = Regex("(?i)enrolled|significant|associated|improved|improves|reduced|reduces|increased|increases|observed|reported|effective|caused|cured")
@@ -174,11 +184,11 @@ internal object ResearchDeliveryValidator {
                     listOf(source.passage) + packet.claimsFor(source).map { source.forQuote(it.quote, it.passageHash).passage }
                 }.distinct()
                 val support = passages.joinToString("\n") + "\n" + readable.joinToString("\n") { it.publishedAt + " " + it.publicationYear?.toString().orEmpty() }
-                val allowed = numbers.findAll(support).map { it.value.replace(",", "") }.toSet()
+                val allowed = numbers.findAll(support).map { measurementKey(it.value) }.toSet()
                 val withoutLinks = measurements.replace(Regex("https?://[^\\s)]+|\\[S[0-9a-f]+\\]|10\\.\\d{4,9}/[^\\s]+"), "")
                 val grounding = ResearchNumericalGrounding.issues(withoutLinks, passages, readable.flatMap { source -> packet.claimsFor(source).filter { it.verdict == "Supported" && it.exactQuoteVerified }.flatMap { it.facts } }, packet.snapshot.numericalFactBindingRequired || packet.claims.any { it.numericalFactBindingRequired })
                 issues += grounding
-                val unsupported = numbers.findAll(withoutLinks).filter { it.value.replace(",", "") !in allowed }
+                val unsupported = numbers.findAll(withoutLinks).filter { measurementKey(it.value) !in allowed }
                     .map { it.value.take(32) }.distinct().take(4).toList()
                 if (unsupported.isNotEmpty()) issues += "NUMERICAL_CLAIM_NOT_IN_CITED_PASSAGE"
                 if (unsupported.isNotEmpty() || grounding.isNotEmpty()) {

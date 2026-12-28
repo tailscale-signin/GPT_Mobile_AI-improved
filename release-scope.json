@@ -1021,6 +1021,7 @@
       "ResearchCorpus.kt",
       "ResearchDispatchScope.kt",
       "ResearchEvidence.kt",
+      "ResearchEvidenceTransfer.kt",
       "ResearchExtractionPacket.kt",
       "ResearchIntelligencePolicy.kt",
       "ResearchIntelligenceScope.kt",

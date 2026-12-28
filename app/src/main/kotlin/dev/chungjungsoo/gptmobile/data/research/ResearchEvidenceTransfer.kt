@@ -63,7 +63,7 @@ private fun publicCaptureProjection(source: ResearchSource): ResearchSource {
         depth = source.depth,
         retrievedAt = source.retrievedAt,
         fingerprint = bodyHash,
-        location = "Shared public excerpt; original location not transferred",
+        location = PUBLIC_CAPTURE_LOCATION,
         retrievalQuality = when (status) {
             "Partially read" -> "PARTIAL_TEXT"
             "Abstract" -> "ABSTRACT"
@@ -91,4 +91,10 @@ internal fun ResearchSource.hasPublicCaptureProjection(): Boolean {
 private fun publicCaptureProjectionBinding(url: String, receipt: String, bodyHash: String): String =
     PUBLIC_CAPTURE_PROJECTION_PREFIX + researchHash("$url\u0000$receipt\u0000$bodyHash")
 
+/** A damaged transfer must not fall back to ordinary passage matching. */
+internal fun ResearchSource.isPublicCaptureProjectionCandidate(): Boolean =
+    metadataProvenance.any { it.startsWith(PUBLIC_CAPTURE_PROJECTION_PREFIX) } ||
+        (title == url && location == PUBLIC_CAPTURE_LOCATION)
+
+private const val PUBLIC_CAPTURE_LOCATION = "Shared public excerpt; original location not transferred"
 private const val PUBLIC_CAPTURE_PROJECTION_PREFIX = "public_capture_projection_v1:"

@@ -10,7 +10,6 @@ import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ApiCredentialRotator
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchFollowUp
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchHistory
-import dev.chungjungsoo.gptmobile.data.openrouter.BatchHttpException
 import dev.chungjungsoo.gptmobile.data.openrouter.BatchModeReview
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterBatchClient
 import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterModelItem
@@ -25,6 +24,7 @@ import dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterTab
 import dev.chungjungsoo.gptmobile.data.openrouter.account.money
 import dev.chungjungsoo.gptmobile.data.openrouter.account.text
 import dev.chungjungsoo.gptmobile.data.openrouter.batchPriceLifetimeMs
+import dev.chungjungsoo.gptmobile.data.openrouter.batchSubmissionFailure
 import dev.chungjungsoo.gptmobile.data.openrouter.dispatchBatchPlan
 import dev.chungjungsoo.gptmobile.data.openrouter.reconcileBatchDraft
 import dev.chungjungsoo.gptmobile.data.openrouter.submitReviewedBatch
@@ -620,8 +620,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                             policy = saved.routing ?: dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting(),
                             noRemoteStorage = saved.noRemoteResponseStorage
                         )
-                        dispatched = rows.size
-                        client.submit(model = model, requests = rows)
+                        client.submit(model = model, requests = rows, onDispatch = { dispatched = rows.size })
                     }
                 }, accepted = { receipt, part, remaining ->
                     dispatched = 0
@@ -659,13 +658,8 @@ class OpenRouterSettingsViewModel @Inject constructor(
                 throw cancelled
             } catch (error: Exception) {
                 if (current()) {
-                    val rejected = error is BatchHttpException && error.status in 400..499 && error.status != 408
-                    val message = when {
-                        dispatched == 0 -> "Stopped before the next job. Check Jobs and review the remaining draft."
-                        rejected -> "OpenRouter declined this batch (HTTP ${error.status}). Check your model, key and credits."
-                        else -> "Submission status unknown. Refresh jobs and check OpenRouter before submitting again."
-                    }
-                    _state.update { it.copy(batchLoading = false, batchNotice = message, unconfirmedRequests = if (rejected) 0 else dispatched) }
+                    val failure = batchSubmissionFailure(error, dispatched)
+                    _state.update { it.copy(batchLoading = false, batchNotice = failure.notice, unconfirmedRequests = failure.unconfirmedRequests) }
                 }
             }
         }

@@ -85,7 +85,8 @@ class OpenRouterBatchClient(
     suspend fun submit(
         endpoint: String = "/v1/chat/completions",
         model: String,
-        requests: List<NativeBatchRequest>
+        requests: List<NativeBatchRequest>,
+        onDispatch: () -> Unit = {}
     ): BatchMeta = withContext(Dispatchers.IO) {
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val payload = buildBatchPayload(endpoint, model, requests)
@@ -99,7 +100,10 @@ class OpenRouterBatchClient(
             .addHeader("X-OpenRouter-Cache", "false")
             .build()
 
-        val response = client.newCall(request).awaitBoundedText()
+        val call = client.newCall(request)
+        // Local validation failures cannot have incurred a charge. After this point a lost reply is ambiguous.
+        onDispatch()
+        val response = call.awaitBoundedText()
         val responseBody = response.text
 
         if (!response.successful) {

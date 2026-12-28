@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import dev.chungjungsoo.gptmobile.data.privacy.PrivacyAuthorityUnavailable
+import dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 
 /** The price the user reviewed belongs to one verified account and one exact offer. */
@@ -31,4 +33,17 @@ internal suspend fun submitReviewedBatch(
     // An empty acknowledgement can mean a paid request was accepted. Never replay it.
     check(result.id.isNotBlank() && result.status !in setOf("", "unknown"))
     return result
+}
+
+internal data class BatchSubmissionFailure(val notice: String, val unconfirmedRequests: Int)
+
+internal fun batchSubmissionFailure(error: Exception, dispatched: Int): BatchSubmissionFailure = when {
+    dispatched == 0 && (error is UnverifiedServiceTransport || error is PrivacyAuthorityUnavailable) ->
+        BatchSubmissionFailure("Privacy protection stopped this job before sending. Your remaining prompts are still in Create.", 0)
+    dispatched == 0 ->
+        BatchSubmissionFailure("Stopped before sending the next job. Review the remaining prompts in Create.", 0)
+    error is BatchHttpException && error.status in 400..499 && error.status != 408 ->
+        BatchSubmissionFailure("OpenRouter declined this batch (HTTP ${error.status}). Check your model, key and credits.", 0)
+    else ->
+        BatchSubmissionFailure("Submission status unknown. Refresh jobs and check OpenRouter before submitting again.", dispatched)
 }

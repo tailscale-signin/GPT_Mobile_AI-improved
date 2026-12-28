@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.openrouter
 
+import dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext
+import dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport
 import dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -7,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -93,5 +96,30 @@ class BatchModeSubmissionTest {
     @Test fun noRetryOrFalseSuccessWhenAcknowledgementIsMissing() {
         assertThrows(IllegalStateException::class.java) { submit(receipt = BatchMeta("", "unknown")) }
         assertEquals(1, calls)
+    }
+
+    @Test fun localRejectionsNeverMarkPromptsAsPossiblyCharged() {
+        var dispatched = 0
+        val client = OpenRouterBatchClient("fixture")
+        val rows = batchModeRequests("one\ntwo", 2)
+        suspend fun attempt(model: String) = client.submit(model = model, requests = rows) {
+            dispatched = rows.size
+            throw java.io.IOException("Stop before network access")
+        }
+        val privacy = assertThrows(UnverifiedServiceTransport::class.java) {
+            runBlocking(ConversationPrivacyContext(1, true)) { attempt("example/text") }
+        }
+        assertEquals(0, dispatched)
+        val failure = batchSubmissionFailure(privacy, dispatched)
+        assertTrue(failure.notice.contains("Privacy"))
+        assertEquals(0, failure.unconfirmedRequests)
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { attempt("") } }
+        assertEquals(0, dispatched)
+        val lost = assertThrows(java.io.IOException::class.java) { runBlocking { attempt("example/text") } }
+        assertEquals(2, dispatched)
+        assertEquals(2, batchSubmissionFailure(lost, dispatched).unconfirmedRequests)
+        assertEquals(2, batchSubmissionFailure(BatchHttpException(408), dispatched).unconfirmedRequests)
+        assertEquals(2, batchSubmissionFailure(BatchHttpException(503), dispatched).unconfirmedRequests)
+        assertEquals(0, batchSubmissionFailure(BatchHttpException(400), dispatched).unconfirmedRequests)
     }
 }

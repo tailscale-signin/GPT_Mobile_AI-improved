@@ -250,44 +250,46 @@ internal fun UiDemoCard(
         }
         if (!expanded && state.overlay != null) BackHandler { state.dismiss() }
         if (expanded) {
-            Dialog(
-                onDismissRequest = close,
-                properties = DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    securePolicy = if (privateMode) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
-                )
-            ) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.safeDrawingPadding().padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Interactive demo", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = close) { Text("Close") }
-                        }
-                        Versions()
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Preview", "Website", "Source").forEach { tab ->
-                                FilterChip(mode == tab, {
-                                    state.dismiss()
-                                    mode = tab
-                                }, { Text(tab) })
+            WithoutResponseSelection {
+                Dialog(
+                    onDismissRequest = close,
+                    properties = DialogProperties(
+                        usePlatformDefaultWidth = false,
+                        securePolicy = if (privateMode) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+                    )
+                ) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.safeDrawingPadding().padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Interactive demo", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                TextButton(onClick = close) { Text("Close") }
                             }
-                        }
-                        key(active.json, mode) {
-                            when (mode) {
-                                "Website" -> UiDemoWebsite(active.json)
-                                "Source" -> UiDemoSource(
-                                    active.json,
-                                    privateMode,
-                                    onUseDesign?.let { use ->
-                                        {
-                                            close()
-                                            use(active.json)
+                            Versions()
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Preview", "Website", "Source").forEach { tab ->
+                                    FilterChip(mode == tab, {
+                                        state.dismiss()
+                                        mode = tab
+                                    }, { Text(tab) })
+                                }
+                            }
+                            key(active.json, mode) {
+                                when (mode) {
+                                    "Website" -> UiDemoWebsite(active.json)
+                                    "Source" -> UiDemoSource(
+                                        active.json,
+                                        privateMode,
+                                        onUseDesign?.let { use ->
+                                            {
+                                                close()
+                                                use(active.json)
+                                            }
                                         }
+                                    )
+                                    else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                        TextButton(onClick = { state.reset() }) { Text("Reset") }
+                                        DemoPanel(active, state)
                                     }
-                                )
-                                else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                                    TextButton(onClick = { state.reset() }) { Text("Reset") }
-                                    DemoPanel(active, state)
                                 }
                             }
                         }

@@ -413,13 +413,15 @@ internal fun InteractiveAnswerChart(
     }
     CompositionLocalProvider(LocalChartPalette provides selectedPalette) { Body(false) }
     if (expanded && fullscreen) {
-        Dialog(onDismissRequest = { expanded = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    Text(original.title, style = MaterialTheme.typography.titleLarge)
-                    if (original.caption.isNotBlank()) Text(original.caption, style = MaterialTheme.typography.bodySmall)
-                    if (original.dataStatus.isNotBlank()) Text(original.dataStatus, style = MaterialTheme.typography.bodySmall)
-                    CompositionLocalProvider(LocalChartPalette provides selectedPalette) { Body(true) }
+        WithoutResponseSelection {
+            Dialog(onDismissRequest = { expanded = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        Text(original.title, style = MaterialTheme.typography.titleLarge)
+                        if (original.caption.isNotBlank()) Text(original.caption, style = MaterialTheme.typography.bodySmall)
+                        if (original.dataStatus.isNotBlank()) Text(original.dataStatus, style = MaterialTheme.typography.bodySmall)
+                        CompositionLocalProvider(LocalChartPalette provides selectedPalette) { Body(true) }
+                    }
                 }
             }
         }

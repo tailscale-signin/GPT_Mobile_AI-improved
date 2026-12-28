@@ -353,6 +353,22 @@ private fun ResponseToolbar(
     }
 }
 
+// Popup and Dialog inherit composition locals, but their text lives in another Android
+// window. Neither Compose selection nor a Highlighter stroke can span those layout roots.
+// A window can still provide its own SelectionContainer for copyable passages.
+@Composable
+internal fun WithoutResponseSelection(content: @Composable () -> Unit) {
+    DisableSelection {
+        CompositionLocalProvider(
+            LocalResponseHighlights provides null,
+            LocalResponseDocument provides null,
+            LocalHighlightViewport provides null,
+            LocalHighlightIsolation provides null,
+            content = content
+        )
+    }
+}
+
 @Composable
 internal fun ResponseDocument(identity: Any, content: @Composable () -> Unit) {
     val highlights = LocalResponseHighlights.current

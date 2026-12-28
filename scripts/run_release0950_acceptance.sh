@@ -706,6 +706,7 @@ for test in (
     'briefHoldThenVerticalDragShowsPaletteOnlyAfterRelease',
     'cancelledDragDiscardsThePartialSelection',
     'edgeHoldContinuesSelectionWhileScrolling',
+    'toolbarHighlightKeepsPopupTextOutOfTheReplyAcrossModeChanges',
     'multilineExtendAndColourStayIndependentOfDocumentSelection',
     'combinedSourceDialogKeepsSelectionInItsOwnWindow',
     'leavingExtendDiscardsTheDetachedAnchorAndAllowsANewColour',

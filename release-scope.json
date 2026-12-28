@@ -1977,6 +1977,7 @@
       "VoiceHighlightRouteTest.kt",
       "VoiceHighlightTimelineTest.kt",
       "VoiceListeningEntryTest.kt",
+      "VoicePreferenceStoreTest.kt",
       "VoiceQuickReplyTest.kt",
       "VoiceRoomIdentityTest.kt",
       "VoiceRoomPresentationTest.kt",

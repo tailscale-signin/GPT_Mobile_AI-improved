@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
 import dev.chungjungsoo.gptmobile.data.repository.collectFreePhotoResults
+import dev.chungjungsoo.gptmobile.data.repository.gatewayPreviewLimit
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpSend
@@ -77,9 +78,11 @@ class FreePhotoTransportTest {
                 put("photoSearchEngines", JsonArray(listOf(JsonPrimitive(source.engine))))
             }
             var calls = 0
+            var expectedLimit = 0
             val session = GatewayWebSession("verified", filterCapabilities = caps) { payload ->
                 calls++
-                assertEquals(setOf("schemaVersion", "engine", "operation", "operationId", "query"), payload.keys)
+                assertEquals(setOf("schemaVersion", "engine", "operation", "operationId", "query", "maxPreviews"), payload.keys)
+                assertEquals(JsonPrimitive(expectedLimit), payload["maxPreviews"])
                 assertEquals(JsonPrimitive("photo_search"), payload["operation"])
                 assertEquals(JsonPrimitive(source.engine), payload["engine"])
                 assertEquals(JsonPrimitive("Mars"), payload["query"])
@@ -96,12 +99,15 @@ class FreePhotoTransportTest {
             }
             assertTrue(GatewayPhotoTransport.supported(session, null))
             for (effort in IntelligenceEffort.entries) {
-                val transport = GatewayPhotoTransport(session) { true }
                 val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+                val topics = listOf(PhotoTopic("Mars", "Mars", source = source))
+                val config = PluginExecutionSettings()
+                expectedLimit = minOf(4, budget.sources, config.searchResults, config.searchTotalResults)
+                val transport = GatewayPhotoTransport(session, maxPreviews = gatewayPreviewLimit(topics, config, budget)) { true }
                 val results = flow<ApiState> {
                     val delivered = collectFreePhotoResults(
-                        listOf(PhotoTopic("Mars", "Mars", source = source)),
-                        PluginExecutionSettings(),
+                        topics,
+                        config,
                         budget.rules,
                         budget,
                         budget.dispatches,

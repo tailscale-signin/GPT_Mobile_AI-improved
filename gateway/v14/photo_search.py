@@ -93,7 +93,7 @@ def available(stop):
 
 
 def _validate(payload):
-    if (not isinstance(payload, dict) or set(payload) - {"includeDomains", "excludeDomains"} != _KEYS or payload["operation"] != "photo_search"
+    if (not isinstance(payload, dict) or set(payload) - {"includeDomains", "excludeDomains", "maxPreviews"} != _KEYS or payload["operation"] != "photo_search"
             or type(payload["schemaVersion"]) is not int or payload["schemaVersion"] != 1):
         raise WebError("INVALID_PHOTO_REQUEST")
     try:
@@ -110,7 +110,10 @@ def _validate(payload):
             or not query.isprintable() or re.search(r"[!<>:@\\]|(?:^|\s)www\.", query, re.I)):
         raise WebError("INVALID_PHOTO_QUERY")
     filters = web_filters.normalize({key: payload[key] for key in ("includeDomains", "excludeDomains") if key in payload})
-    return engine, query.strip(), filters
+    limit = payload.get("maxPreviews", 6)
+    if type(limit) is not int or not 1 <= limit <= 6:
+        raise WebError("INVALID_PHOTO_LIMIT")
+    return engine, query.strip(), filters, limit
 
 
 def _url(value, hosts=None):
@@ -174,11 +177,11 @@ def _preview(url, stop, deadline):
         conn.close()
 
 
-def _collect(engine, rows, stop, deadline, filters):
+def _collect(engine, rows, stop, deadline, filters, limit):
     result = {"engine": engine, "results": []}
     seen, attempts = set(), 0
     for row in rows[:100]:
-        if attempts >= _MAX_DOWNLOADS or len(result["results"]) >= 6 or time.monotonic() >= deadline:
+        if attempts >= _MAX_DOWNLOADS or len(result["results"]) >= limit or time.monotonic() >= deadline:
             break
         _check(stop, deadline)
         if not isinstance(row, dict) or row.get("engine") != engine:
@@ -216,7 +219,7 @@ def _collect(engine, rows, stop, deadline, filters):
 
 
 def execute(payload, stop):
-    engine, query, filters = _validate(payload)
+    engine, query, filters, limit = _validate(payload)
     endpoint = searxng_address()
     if not endpoint or not automatic_enabled() or not web_enabled():
         raise WebError("PHOTO_SEARCH_DISABLED")
@@ -234,7 +237,7 @@ def execute(payload, stop):
         }).get("results")
         if not isinstance(rows, list):
             raise WebError("INVALID_PHOTO_RESPONSE")
-        result = _collect(engine, rows, stop, deadline, filters)
+        result = _collect(engine, rows, stop, deadline, filters, limit)
         if stop() or searxng_address() != endpoint or not automatic_enabled() or not web_enabled():
             raise WebError("CANCELLED")
         return result

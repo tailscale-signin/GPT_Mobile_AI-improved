@@ -92,6 +92,7 @@ class PhotoSearchTests(unittest.TestCase):
         with patch.object(photos, "_json") as local:
             for request in (payload("brave"), payload("google images,bing images"), payload(query="!go cats"),
                             payload(query="https://localhost/"), payload(operationId=""),
+                            payload(maxPreviews=0), payload(maxPreviews=True), payload(maxPreviews=7),
                             payload(schemaVersion=True), payload(options={"safeSearch": "OFF"}),
                             payload(endpoint="http://localhost"), payload(query="x" * 241)):
                 with self.assertRaises(WebError):
@@ -161,6 +162,15 @@ class PhotoSearchTests(unittest.TestCase):
                     photos._json(LOCAL + "/search", never, time.monotonic() + 5)
                 self.assertFalse(client.call_args.kwargs["trust_env"])
                 self.assertFalse(client.call_args.kwargs["follow_redirects"])
+
+    def test_preview_limit_stops_downloads_when_requested_slots_are_full(self):
+        for limit in (1, 2, 3, 4):
+            with self.subTest(limit=limit), patch.object(photos, "_json", side_effect=[registry(), {
+                    "results": [row("bing images", i) for i in range(10)]}]), \
+                    patch.object(photos, "_preview", return_value=base64.b64encode(PNG).decode()) as preview:
+                result = photos.execute(payload("bing images", maxPreviews=limit), never)
+                self.assertEqual(len(result["results"]), limit)
+                self.assertEqual(preview.call_count, limit)
 
     def test_total_and_count_caps(self):
         for size, expected in ((300 * 1024, 4), (256, 6)):

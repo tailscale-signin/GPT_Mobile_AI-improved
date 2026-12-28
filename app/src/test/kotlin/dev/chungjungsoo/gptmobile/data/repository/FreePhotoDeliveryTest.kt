@@ -36,6 +36,20 @@ class FreePhotoDeliveryTest {
     private fun results() = fixtures.series(nextId.getAndAdd(4))
 
     @Test
+    fun gatewayDownloadCountReflectsSingleRequestsAndSharedTurnLimits() {
+        for (effort in IntelligenceEffort.entries) {
+            val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            val config = PluginExecutionSettings(searchResults = 4, searchTotalResults = 24)
+            val one = FreePhotoPlan.topics("One photo of Mars", effort)
+            assertEquals(1, gatewayPreviewLimit(one, config, budget))
+            val tour = FreePhotoPlan.topics("Pictures of France", effort)
+            val share = (minOf(24, budget.sources) + tour.size - 1) / tour.size
+            assertEquals(minOf(4, share), gatewayPreviewLimit(tour, config, budget))
+            assertEquals(1, gatewayPreviewLimit(tour, config.copy(searchResults = 1), budget))
+        }
+    }
+
+    @Test
     fun concurrentWidgetContinuationsCannotExceedTheAcceptedTransportCap() = runBlocking {
         val budget = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
         assertTrue(budget.reserveSearch())

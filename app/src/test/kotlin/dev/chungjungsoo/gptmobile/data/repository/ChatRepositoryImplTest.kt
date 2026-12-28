@@ -3621,7 +3621,14 @@ class ChatRepositoryImplTest {
             reviewerEnabled = true, reviewerProfileUid = primary.uid,
             maxLocalModelCalls = 48, maxCallsPerTurn = 16, maxInputCharacters = 16000,
             maxInputTokensPerDelegate = 16000, maxOutputTokens = 2048,
-            deepResearch = dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings(schemaVersion = 3, customSourceTarget = 12, effort = 50, concurrency = 1)
+            // The incident has one writer request per attempt. Longer reports use a separate chapter protocol.
+            deepResearch = dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings(
+                schemaVersion = 3,
+                customSourceTarget = 12,
+                effort = 50,
+                concurrency = 1,
+                reportDetail = dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail.BRIEF
+            )
         ).normalized()
         val settings = mockk<SettingRepository>(relaxed = true)
         // Give the writer an explicit route capacity so the unknown-route 4096 fallback does not mask the scripted 403.
@@ -3717,7 +3724,8 @@ class ChatRepositoryImplTest {
         rounds.add(
             kotlinx.coroutines.flow.flow {
                 val snapshot = sessions.sessions.value.values.maxBy { it.snapshot.updatedAt }.snapshot
-                val packet = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(snapshot, config.deepResearch.reportDetail)
+                val detail = config.deepResearch.reportDetail
+                val packet = dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPacket.build(snapshot, detail, tokenBudget = detail.packetTokens * 2)
                 val report = buildString {
                     append("## Executive findings\n\nFinal answer from saved synthetic evidence. Partial coverage; independent review unavailable.\n\n")
                     append("## Scientific background\n\nA verified background synthesis is unavailable.\n\n")

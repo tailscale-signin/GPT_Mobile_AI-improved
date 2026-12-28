@@ -1594,6 +1594,7 @@
       "OutputLimitRecoverySessionTest.kt",
       "PhotoIntelligenceTest.kt",
       "ProfileFailureRecordTest.kt",
+      "ProgressiveToolCatalogTest.kt",
       "ProtocolAndUsageRecoveryTest.kt",
       "ResearchRunLedgerTest.kt",
       "ReviewedAnswerRevisionTest.kt",

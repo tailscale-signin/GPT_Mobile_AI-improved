@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,10 +53,10 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceReplyLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import java.util.Locale
 
-internal fun languageName(tag: String, region: Boolean = false): String {
+internal fun languageName(tag: String, region: Boolean = false, displayLocale: Locale = Locale.getDefault()): String {
     val locale = Locale.forLanguageTag(tag)
     val name = locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
-    return if (region) "$name · ${locale.getDisplayCountry(Locale.getDefault())}" else name
+    return if (region) "$name · ${locale.getDisplayCountry(displayLocale)}" else name
 }
 
 @Composable
@@ -135,6 +136,7 @@ private fun LanguageMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     val locale = Locale.forLanguageTag(tag)
+    val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
     Box(modifier) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = enabled) { open = true }.heightIn(min = if (setup) 76.dp else 48.dp).padding(horizontal = 10.dp),
@@ -147,15 +149,15 @@ private fun LanguageMenu(
                 Spacer(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f), horizontalAlignment = if (setup) Alignment.Start else Alignment.CenterHorizontally) {
-                Text(languageName(tag, includeRegion), fontWeight = FontWeight.SemiBold, style = if (setup) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (setup) Text(locale.getDisplayCountry(Locale.getDefault()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(languageName(tag, includeRegion, displayLocale), fontWeight = FontWeight.SemiBold, style = if (setup) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (setup) Text(locale.getDisplayCountry(displayLocale), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.Rounded.ExpandMore, null)
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             VoiceReplyLanguages.translationProfiles.forEach { profile ->
                 DropdownMenuItem(
-                    text = { Text(languageName(profile.tag, true)) },
+                    text = { Text(languageName(profile.tag, true, displayLocale)) },
                     onClick = {
                         open = false
                         onSelect(profile.tag)

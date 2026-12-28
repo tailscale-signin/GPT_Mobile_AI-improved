@@ -60,10 +60,17 @@ internal class FreePhotoSearch(
         for (round in 0 until rows.maxOf { it.providers.size }) {
             val pending = rows.filter { round < it.providers.size && it.photos.size < it.target && it.attempts < MAX_ATTEMPTS }
                 .sortedBy { it.photos.size }
-            for (batch in pending.chunked(workers)) {
+            var cursor = 0
+            while (cursor < pending.size) {
                 val approved = mutableListOf<Row>()
-                for (row in batch) {
+                while (cursor < pending.size && approved.size < workers) {
                     currentCoroutineContext().ensureActive()
+                    val row = pending[cursor]
+                    val source = row.providers[round]
+                    // Let a refusal settle before reserving a second grant for the same engine.
+                    if (approved.any { it.providers[round] == source }) break
+                    cursor++
+                    if (!allowed(source)) continue
                     if (!reserve()) {
                         exhausted = true
                         break

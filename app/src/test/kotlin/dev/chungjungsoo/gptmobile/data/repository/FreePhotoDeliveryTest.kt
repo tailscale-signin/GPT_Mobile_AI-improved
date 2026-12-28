@@ -197,6 +197,24 @@ class FreePhotoDeliveryTest {
     }
 
     @Test
+    fun explicitGatewayOutagesAndEmptyGalleriesStayDistinctWhileAutoCanContinue() = runBlocking {
+        val explicit = ChatMcpToolConfig(webSearch = WebSearchOptions(photoMode = WebPhotoMode.PHOTOS))
+        val auto = ChatMcpToolConfig(autoGallery = true)
+        for (outage in listOf(false, true)) {
+            val events = flow<ApiState> {
+                if (!gatewayPhotosUnavailable(explicit, outage)) emit(ApiState.Done)
+            }.toList()
+            val blocked = events.single() as ApiState.Error
+            assertEquals(if (outage) "PHOTO_ENGINE_UNAVAILABLE" else "PHOTO_GATEWAY_EMPTY", blocked.errorCode)
+            assertEquals("BLOCKED", blocked.taskOutcome)
+            val automatic = flow<ApiState> {
+                if (!gatewayPhotosUnavailable(auto, outage)) emit(ApiState.Done)
+            }.toList()
+            assertEquals(ApiState.Done, automatic.single())
+        }
+    }
+
+    @Test
     fun protectedWorkflowsAndPerProfileOptOutRemainInForce() {
         fun route(mode: WebPhotoMode, translation: Boolean = false, protected: Boolean = false, text: Boolean = false) = FreePhotoRoute.resolve(
             "Pictures of Mars",

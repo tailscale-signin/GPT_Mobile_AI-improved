@@ -113,6 +113,18 @@ internal object FreePhotoSources {
         return PhotoHit(clean, preview, landing, host, "Check image rights", landing, source.label, original = https(original).orEmpty())
     }
 
+    private fun googleResponse(text: String): JsonObject? {
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        return if (start >= 0 && end > start) json(text.substring(start, end + 1)) else null
+    }
+
+    fun cseRefusal(text: String): Int? {
+        if ("\"error\"" !in text) return null
+        val code = googleResponse(text)?.obj("error")?.str("code")?.toIntOrNull()
+        return code?.takeIf { it == 403 || it == 429 || it == 503 }
+    }
+
     fun qwantRefusal(text: String): Int? {
         val root = json(text) ?: return null
         if (root.str("status") == "success") return null
@@ -152,10 +164,7 @@ internal object FreePhotoSources {
             }
             FreePhotoSource.BRAVE -> brave(json(text) ?: return emptyList())
             FreePhotoSource.GOOGLE, FreePhotoSource.GOOGLE_CSE -> {
-                val start = text.indexOf('{')
-                val end = text.lastIndexOf('}')
-                if (start < 0 || end <= start) return emptyList()
-                val root = json(text.substring(start, end + 1)) ?: return emptyList()
+                val root = googleResponse(text) ?: return emptyList()
                 val metadata = root.obj("ischj")?.rows("metadata")
                 metadata?.mapNotNull { row ->
                     val info = row.obj("result") ?: return@mapNotNull null

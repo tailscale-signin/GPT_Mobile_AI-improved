@@ -9,7 +9,9 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPhotoEngineUnavailable
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayWebFailure
 import dev.chungjungsoo.gptmobile.data.repository.collectFreePhotoResults
 import dev.chungjungsoo.gptmobile.data.repository.gatewayPreviewLimit
 import io.ktor.client.engine.cio.CIO
@@ -80,6 +82,7 @@ class FreePhotoTransportTest {
             }
             var calls = 0
             var expectedLimit = 0
+            var partial = false
             val session = GatewayWebSession("verified", filterCapabilities = caps) { payload ->
                 calls++
                 assertEquals(setOf("schemaVersion", "engine", "operation", "operationId", "query", "maxPreviews"), payload.keys)
@@ -96,10 +99,12 @@ class FreePhotoTransportTest {
                 buildJsonObject {
                     put("engine", source.engine)
                     put("results", JsonArray(listOf(row)))
+                    if (partial) put("engineUnavailable", true)
                 }
             }
             assertTrue(GatewayPhotoTransport.supported(session, null))
-            for (effort in IntelligenceEffort.entries) {
+            for (effort in IntelligenceEffort.entries + IntelligenceEffort.FAST) {
+                partial = calls == IntelligenceEffort.entries.size
                 val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort))
                 val topics = listOf(PhotoTopic("Mars", "Mars", source = source))
                 val config = PluginExecutionSettings()
@@ -119,6 +124,8 @@ class FreePhotoTransportTest {
                     )
                     assertTrue(delivered)
                 }.toList().filterIsInstance<ApiState.Success>()
+                assertEquals(partial, transport.engineUnavailable)
+                assertEquals(!partial, transport.available(source))
                 val saved = results.mapNotNull { it.photoGroup }.single().photos.single()
                 assertEquals(item.page, saved.page)
                 assertEquals(source.label, saved.provider)
@@ -129,8 +136,70 @@ class FreePhotoTransportTest {
             assertNull(revoked.search(FreePhotoSources.request(source, "Mars")))
             val other = FreePhotoSource.entries.first { it != source }
             assertNull(GatewayPhotoTransport(session) { true }.search(FreePhotoSources.request(other, "Mars")))
-            assertEquals(6, calls)
+            assertEquals(IntelligenceEffort.entries.size + 1, calls)
         }
+    }
+
+    @Test
+    fun gatewayOutagesAreRecognizedOnlyForTheExpectedPhotoError() = runBlocking {
+        val photo = buildJsonObject { put("operation", "photo_search") }
+        val other = buildJsonObject { put("operation", "web_search") }
+        val outage = """{"schemaVersion":1,"error":{"code":"PHOTO_ENGINE_UNAVAILABLE","message":"private"}}"""
+        val failure = gatewayWebFailure(400, photo) { outage }
+        assertTrue(failure is GatewayPhotoEngineUnavailable)
+        assertFalse(failure.message.orEmpty().contains("private"))
+        for (body in listOf("private", "[]", outage.replace(":1,", ":2,"), outage.replace("PHOTO_ENGINE_UNAVAILABLE", "PERMISSION_DENIED"))) {
+            val unknown = gatewayWebFailure(400, photo) { body }
+            assertFalse(unknown is GatewayPhotoEngineUnavailable)
+            assertFalse(unknown.message.orEmpty().contains("private"))
+        }
+        var reads = 0
+        for ((status, request) in listOf(403 to photo, 409 to photo, 400 to other, 400 to null)) {
+            val ignored = gatewayWebFailure(status, request) {
+                reads++
+                outage
+            }
+            assertFalse(ignored is GatewayPhotoEngineUnavailable)
+        }
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun queuedTopicsRespectGatewayRefusalWithoutBlockingOtherEngines() = runBlocking {
+        val source = FreePhotoSource.BING
+        val other = FreePhotoSource.BRAVE
+        val caps = buildJsonObject {
+            put("photoSearchEngines", JsonArray(listOf(JsonPrimitive(source.engine), JsonPrimitive(other.engine))))
+        }
+        val finish = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val session = GatewayWebSession("verified", filterCapabilities = caps) { request ->
+            val engine = (request.getValue("engine") as JsonPrimitive).content
+            calls.add(engine)
+            if (engine == source.engine) {
+                finish.await()
+                throw GatewayPhotoEngineUnavailable()
+            }
+            buildJsonObject {
+                put("engine", engine)
+                put("results", JsonArray(emptyList()))
+            }
+        }
+        val transport = GatewayPhotoTransport(session) { true }
+        val first = async(start = CoroutineStart.UNDISPATCHED) { transport.search(FreePhotoSources.request(source, "Paris")) }
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { transport.search(FreePhotoSources.request(source, "Rome")) }
+        assertFalse(transport.engineUnavailable)
+        finish.complete(Unit)
+        assertNull(first.await())
+        assertNull(queued.await())
+        assertTrue(transport.engineUnavailable)
+        assertFalse(transport.available(source))
+        assertTrue(transport.available(other))
+        val empty = requireNotNull(transport.search(FreePhotoSources.request(other, "Mars")))
+        assertTrue(transport.parse(other, empty).isEmpty())
+        assertTrue(transport.available(other))
+        assertEquals(listOf(source.engine, other.engine), calls)
+        assertTrue(GatewayPhotoTransport(session) { true }.available(source))
     }
 
     @Test
@@ -192,6 +261,8 @@ class FreePhotoTransportTest {
             val request = FreePhotoSources.request(source, "Paris")
             repeat(2) {
                 val blocked = FreePhotoTransport(NetworkClient(CIO), limits) { error("A blocked host cannot dispatch") }
+                assertFalse(blocked.canSearch(source))
+                assertTrue(blocked.canSearch(FreePhotoSource.DUCKDUCKGO))
                 assertNull(blocked.search(request))
                 assertTrue(blocked.rateLimitEncountered)
             }

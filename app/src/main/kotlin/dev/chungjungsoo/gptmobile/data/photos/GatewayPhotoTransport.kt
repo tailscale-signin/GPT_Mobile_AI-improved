@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.photos
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.WebTurnRules
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayPhotoEngineUnavailable
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayWebSession
 import dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection
 import java.util.Base64
@@ -8,6 +9,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -28,11 +31,27 @@ internal class GatewayPhotoTransport(
     private val bytes = ConcurrentHashMap<String, String>()
     private val remaining = AtomicInteger(14 * 1024 * 1024)
 
-    fun available(source: FreePhotoSource) = JsonPrimitive(source.engine) in enabled && remaining.get() >= RESPONSE_LIMIT
+    private val unavailable = ConcurrentHashMap.newKeySet<FreePhotoSource>()
+    private val gates = FreePhotoSource.entries.associateWith { Mutex() }
+    val engineUnavailable: Boolean get() = unavailable.isNotEmpty()
+
+    fun available(source: FreePhotoSource) = source !in unavailable && JsonPrimitive(source.engine) in enabled && remaining.get() >= RESPONSE_LIMIT
 
     suspend fun search(request: PhotoRequest): String? {
         val source = request.source ?: return null
-        if (!available(source) || !permitted()) return null
+        // Parallel topics may share one engine. Recheck after any previous refusal, before spending bytes.
+        return gates.getValue(source).withLock {
+            if (!available(source) || !permitted()) return@withLock null
+            try {
+                execute(request, source)
+            } catch (_: GatewayPhotoEngineUnavailable) {
+                unavailable.add(source)
+                null
+            }
+        }
+    }
+
+    private suspend fun execute(request: PhotoRequest, source: FreePhotoSource): String? {
         // Reserve before I/O. A failed or cancelled read can have consumed the full allocation.
         if (remaining.getAndUpdate { if (it >= RESPONSE_LIMIT) it - RESPONSE_LIMIT else it } < RESPONSE_LIMIT) return null
         val response = session.execute(
@@ -51,6 +70,7 @@ internal class GatewayPhotoTransport(
         val text = response.toString()
         val size = text.encodeToByteArray().size
         if (size > RESPONSE_LIMIT) return null
+        if (response["engineUnavailable"] == JsonPrimitive(true)) unavailable.add(source)
         remaining.addAndGet(RESPONSE_LIMIT - size)
         return text
     }

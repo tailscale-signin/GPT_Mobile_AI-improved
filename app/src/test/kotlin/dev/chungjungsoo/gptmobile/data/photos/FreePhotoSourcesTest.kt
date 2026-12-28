@@ -91,6 +91,17 @@ class FreePhotoSourcesTest {
     }
 
     @Test
+    fun cseWidgetRefusalsAreDistinctFromResultsAndUnrelatedErrors() {
+        for (code in listOf(403, 429, 503)) {
+            assertEquals(code, FreePhotoSources.cseRefusal("""_({"error":{"code":$code}});"""))
+        }
+        assertNull(FreePhotoSources.cseRefusal("""_({"results":[{"error":{"code":403}}]});"""))
+        assertNull(FreePhotoSources.cseRefusal("""_({"error":{"code":400}});"""))
+        assertNull(FreePhotoSources.cseRefusal("""invalid "error" """))
+        assertNull(FreePhotoSources.cseRefusal(fixtures.fixture(FreePhotoSource.GOOGLE_CSE)))
+    }
+
+    @Test
     fun bingUsesOnlyApprovedPreviewsFromTheSameResultCard() {
         val engine = FreePhotoSource.BING
         val thumb = "https://tse2.mm.bing.net/th?id=OIP.photo"

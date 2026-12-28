@@ -50,23 +50,15 @@ internal class FreePhotoTransport(
     @Volatile var rateLimitEncountered = false
         private set
 
+    fun canSearch(source: FreePhotoSource): Boolean {
+        val host = FreePhotoSources.request(source, "").approvedHost(image = false) ?: return false
+        return available(host)
+    }
+
     suspend fun search(request: PhotoRequest, continuation: suspend () -> Boolean = { true }): String? {
         val source = request.source ?: return null
         if (request != FreePhotoSources.request(source, request.query)) return null
         val text = fetch(request, false)?.decodeToString() ?: return null
-        if (source == FreePhotoSource.QWANT) {
-            when (FreePhotoSources.qwantRefusal(text)) {
-                429 -> {
-                    rateLimitEncountered = true
-                    cooldowns.defer("api.qwant.com", null, true)
-                    return null
-                }
-                403 -> {
-                    refusedHosts.add("api.qwant.com")
-                    return null
-                }
-            }
-        }
         if (source != FreePhotoSource.DUCKDUCKGO && source != FreePhotoSource.GOOGLE_CSE) return text
         val next = FreePhotoSources.continueSearch(request, text) ?: return null
         if (!continuation()) return null
@@ -122,7 +114,8 @@ internal class FreePhotoTransport(
                 timeout {
                     requestTimeoutMillis = if (image) 6_000L else 9_000L
                     connectTimeoutMillis = 4_000L
-                    socketTimeoutMillis = 5_000L
+                    // The widget's second request can need the full metadata window. The turn still owns the deadline.
+                    socketTimeoutMillis = if (request.url.startsWith("https://cse.google.com/cse/element/v1?")) 9_000L else 5_000L
                 }
             }.execute { response ->
                 val code = response.status.value
@@ -144,7 +137,23 @@ internal class FreePhotoTransport(
                 } else if (!type.endsWith("+json") && type !in metadataTypes) {
                     return@execute null
                 }
-                budget.read(response.bodyAsChannel(), limit)?.takeIf { length == null || it.size.toLong() == length }
+                val bytes = budget.read(response.bodyAsChannel(), limit) ?: return@execute null
+                if (length != null && bytes.size.toLong() != length) return@execute null
+                // Some providers signal refusals inside a successful HTTP response. Record them before releasing the host gate.
+                val refusal = when (request.source) {
+                    FreePhotoSource.QWANT -> FreePhotoSources.qwantRefusal(bytes.decodeToString())
+                    FreePhotoSource.GOOGLE_CSE -> FreePhotoSources.cseRefusal(bytes.decodeToString())
+                    else -> null
+                }
+                when (refusal) {
+                    403 -> refusedHosts.add(host)
+                    429, 503 -> {
+                        rateLimitEncountered = true
+                        cooldowns.defer(host, response.headers[HttpHeaders.RetryAfter], refusal == 429)
+                    }
+                    else -> return@execute bytes
+                }
+                null
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

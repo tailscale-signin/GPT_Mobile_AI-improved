@@ -257,10 +257,13 @@ internal suspend fun acquireBatch(
     suspend fun read() {
         val candidates = interleave(targets.map { sources(it) }).map { it.url }.distinct()
             .filter { it !in pages && it !in attempted }
-        for (chunk in candidates.chunked(caps.workers)) {
-            val remaining = minOf(caps.pages - pageAttempts, pageGoal - pages.size)
-            if (remaining <= 0) break
-            val selected = chunk.take(remaining)
+        // Advance only past attempted URLs. A failed read can leave room for the next candidate.
+        var cursor = 0
+        while (cursor < candidates.size) {
+            val count = minOf(caps.workers, caps.pages - pageAttempts, pageGoal - pages.size, candidates.size - cursor)
+            if (count <= 0) break
+            val selected = candidates.subList(cursor, cursor + count)
+            cursor += count
             pageAttempts += selected.size
             dispatch("Reading sources · ${pages.size} of $pageGoal · ${selected.size} in parallel") {
                 val bodies = selected.parallel { url -> attempt { session.read(url) }?.batchSingleLine()?.clipBatchText(2400) }

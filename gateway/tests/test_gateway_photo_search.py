@@ -108,6 +108,45 @@ class PhotoSearchTests(unittest.TestCase):
                 patch.object(photos, "_preview", return_value=base64.b64encode(PNG).decode()):
             self.assertEqual(len(photos.execute(payload(engine), never)["results"]), 1)
 
+    def test_refusal_stops_thumbnail_requests_and_preserves_completed_previews(self):
+        engine = "bing images"
+        rows = [row(engine, i) for i in range(4)]
+        for status, headers in [(403, {}), (429, {}), (503, {}), (200, {"cf-mitigated": "challenge"})]:
+            with self.subTest(status=status), patch.object(photos, "_json", side_effect=[
+                    registry(), {"results": rows}]), patch.object(photos, "public_destination") as destination, \
+                    patch.object(photos, "_PinnedHTTPS") as factory:
+                destination.return_value = (urlsplit(rows[0]["thumbnail_src"]), "8.8.8.8")
+                response = factory.return_value.getresponse.return_value
+                response.status = status
+                response.getheader.side_effect = headers.get
+                with self.assertRaises(WebError) as caught:
+                    photos.execute(payload(engine), never)
+                self.assertEqual(caught.exception.code, "PHOTO_ENGINE_UNAVAILABLE")
+                self.assertFalse(caught.exception.retryable)
+                destination.assert_called_once_with(rows[0]["thumbnail_src"])
+                factory.return_value.close.assert_called_once()
+                response.read1.assert_not_called()
+
+        preview = base64.b64encode(PNG).decode()
+        with patch.object(photos, "_json", side_effect=[registry(), {"results": rows}]), \
+                patch.object(photos, "_preview", side_effect=[preview, WebError("PHOTO_ENGINE_UNAVAILABLE")]) as fetch:
+            result = photos.execute(payload(engine), never)
+            self.assertEqual([item["preview"] for item in result["results"]], [preview])
+            self.assertIs(result["engineUnavailable"], True)
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_protocol_relative_previews_stay_on_the_selected_engine_over_https(self):
+        engine = "bing images"
+        urls = ["//tse1.mm.bing.net.other.example/x", "//tse1.mm.bing.net@other.example/x",
+                "//encrypted-tbn0.gstatic.com/x", "///tse1.mm.bing.net/x", "//tse1.mm.bing.net/th?id=1"]
+        rows = [dict(row(engine, i), thumbnail_src=url) for i, url in enumerate(urls)]
+        with patch.object(photos, "_json", side_effect=[registry(), {"results": rows}]), \
+                patch.object(photos, "_preview", return_value=base64.b64encode(PNG).decode()) as fetch:
+            result = photos.execute(payload(engine), never)
+            self.assertEqual([item["thumbnail_src"] for item in result["results"]], ["https:" + urls[-1]])
+            self.assertEqual(fetch.call_count, 1)
+            self.assertEqual(fetch.call_args.args[0], "https:" + urls[-1])
+
     def test_unknown_or_disabled_provider_and_unsafe_input_fail_closed(self):
         with patch.object(photos, "_json") as local:
             for request in (payload("brave"), payload("google images,bing images"), payload(query="!go cats"),

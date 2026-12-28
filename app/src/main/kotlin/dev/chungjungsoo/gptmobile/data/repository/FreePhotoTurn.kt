@@ -165,7 +165,7 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         val remote = GatewayPhotoTransport(session, rules, gatewayPreviewLimit(topics, config, budget), ::permitted)
         if (!collectFreePhotoResults(topics, config, rules, budget, callLimit, ::permitted, remote::search, remote::preview, voice, remote)) {
             if (!permitted()) return photoUnavailable(tools, denied)
-            return photoUnavailable(tools, "No previews were available from the selected Gateway photo engines.", "PHOTO_GATEWAY_EMPTY")
+            return gatewayPhotosUnavailable(tools, remote.engineUnavailable)
         }
         return true
     }
@@ -175,7 +175,8 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
         topics, config, rules, budget, callLimit, ::permitted,
         search = { request -> transport.search(request) { requests.reserve() } },
         preview = transport::preview,
-        voiceLanguage = voice
+        voiceLanguage = voice,
+        canSearch = transport::canSearch
     )
     if (!delivered) {
         if (!permitted()) return photoUnavailable(tools, denied)
@@ -185,6 +186,13 @@ internal suspend fun FlowCollector<ApiState>.deliverFreePhotos(
     }
     return true
 }
+
+internal suspend fun FlowCollector<ApiState>.gatewayPhotosUnavailable(tools: ChatMcpToolConfig?, engineUnavailable: Boolean): Boolean =
+    if (engineUnavailable) {
+        photoUnavailable(tools, "A Gateway photo source is unavailable. Try again later or choose another source.", "PHOTO_ENGINE_UNAVAILABLE")
+    } else {
+        photoUnavailable(tools, "No previews were available from the selected Gateway photo engines.", "PHOTO_GATEWAY_EMPTY")
+    }
 
 /** Don't wait for six remote downloads when only one or two slots can be displayed. */
 internal fun gatewayPreviewLimit(topics: List<PhotoTopic>, config: PluginExecutionSettings, budget: AdaptiveWebSearch): Int {
@@ -213,7 +221,8 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
     search: suspend (PhotoRequest) -> String?,
     preview: suspend (PhotoHit) -> PhotoHit?,
     voiceLanguage: String? = null,
-    gateway: GatewayPhotoTransport? = null
+    gateway: GatewayPhotoTransport? = null,
+    canSearch: (FreePhotoSource) -> Boolean = { true }
 ): Boolean {
     val turn = currentCoroutineContext()
     val deadline = RetrievalDeadline.after(config.timeoutSeconds * 1_000L + 250)
@@ -234,7 +243,7 @@ internal suspend fun FlowCollector<ApiState>.collectFreePhotoResults(
                         it.equals(provider.label, true) ||
                         it.equals(provider.engine, true) ||
                         it.equals(provider.label.removeSuffix(" Images"), true)
-                }
+                } && canSearch(provider)
         },
         accepts = { rules.acceptsLink(it) },
         reserve = {

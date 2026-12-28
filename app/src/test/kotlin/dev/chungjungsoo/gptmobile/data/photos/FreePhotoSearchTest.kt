@@ -100,6 +100,39 @@ class FreePhotoSearchTest {
     }
 
     @Test
+    fun anUnavailableEngineCannotConsumeTheNextTopicsLastSearchGrant() = runBlocking {
+        val denied = FreePhotoSource.BING
+        val other = FreePhotoSource.BRAVE
+        for (workers in 1..3) {
+            var available = true
+            var reservations = 0
+            val requests = mutableListOf<FreePhotoSource>()
+            val search = engine(
+                parallelism = workers,
+                allowed = { it != denied || available },
+                reserve = { ++reservations <= 2 }
+            ) { request ->
+                val source = requireNotNull(request.source)
+                requests.add(source)
+                if (source == denied) {
+                    available = false
+                    null
+                } else {
+                    fixture(source)
+                }
+            }
+            val topics = listOf(
+                PhotoTopic("Paris", "Paris", source = denied),
+                PhotoTopic("Rome", "Rome", source = denied),
+                PhotoTopic("Mars", "Mars", source = other)
+            )
+            assertEquals(1, search.collect(topics) {})
+            assertEquals(2, reservations)
+            assertEquals(listOf(denied, other), requests)
+        }
+    }
+
+    @Test
     fun namedSourceIsNeverSilentlySubstituted() = runBlocking {
         for (source in FreePhotoSource.entries) {
             val requested = FreePhotoPlan.topics("Search ${source.label} for pictures of Earth", IntelligenceEffort.INSTANT)

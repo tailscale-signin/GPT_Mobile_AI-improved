@@ -34,6 +34,26 @@ internal class GatewayWebSession(
     val execute: suspend (JsonObject) -> JsonObject
 )
 
+internal class GatewayPhotoEngineUnavailable : IllegalStateException("The Gateway photo source is unavailable.")
+
+internal suspend fun gatewayWebFailure(status: Int, request: JsonObject?, readError: suspend () -> String): IllegalStateException {
+    if (status == 400 && request?.get("operation") == JsonPrimitive("photo_search")) {
+        // Only consume the bounded error code. Never show or retain a provider's response text.
+        val envelope = try {
+            Json.parseToJsonElement(readError()) as? JsonObject
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        val error = envelope?.get("error") as? JsonObject
+        if (envelope?.get("schemaVersion") == JsonPrimitive(1) && error?.get("code") == JsonPrimitive("PHOTO_ENGINE_UNAVAILABLE")) {
+            return GatewayPhotoEngineUnavailable()
+        }
+    }
+    return IllegalStateException("Gateway crawler unavailable (HTTP $status).")
+}
+
 class GatewayWebClient @Inject internal constructor(
     private val network: NetworkClient,
     private val control: GatewayControlRepository
@@ -93,7 +113,9 @@ class GatewayWebClient @Inject internal constructor(
                         setBody(encoded)
                     }
                 }.execute { response ->
-                    check(response.status.isSuccess()) { "Gateway crawler unavailable (HTTP ${response.status.value})." }
+                    if (!response.status.isSuccess()) {
+                        throw gatewayWebFailure(response.status.value, body) { response.boundedMetadata(4_096) }
+                    }
                     val value = Json.parseToJsonElement(response.boundedMetadata(if (body == null) 128 * 1024 else 2_000_000)) as JsonObject
                     if (body == null) check((paired != null) == ((value["principal_id"] as? JsonPrimitive)?.content?.startsWith("paired:") == true))
                     value

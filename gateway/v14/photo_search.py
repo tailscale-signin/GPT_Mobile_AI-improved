@@ -157,6 +157,8 @@ def _preview(url, stop, deadline):
         conn.request("GET", path, headers={"Accept": "image/jpeg,image/png,image/webp",
                                           "Accept-Encoding": "identity", "User-Agent": "NexusAI-PhotoSearch/1.0"})
         response = conn.getresponse()
+        if response.status in (403, 429, 503) or response.getheader("cf-mitigated", "").lower() == "challenge":
+            raise WebError("PHOTO_ENGINE_UNAVAILABLE")
         if response.status != 200 or response.getheader("Content-Encoding", "identity").lower() != "identity":
             return None
         mime = response.getheader("Content-Type", "").split(";")[0].strip().lower()
@@ -187,7 +189,11 @@ def _collect(engine, rows, stop, deadline, filters, limit):
         if not isinstance(row, dict) or row.get("engine") != engine:
             continue
         page = _url(row.get("url"))
-        thumbnail = _url(row.get("thumbnail_src"), HOSTS[engine])
+        thumbnail = row.get("thumbnail_src")
+        # Protocol-relative thumbnails still have to match this engine's exact HTTPS host list.
+        if isinstance(thumbnail, str) and thumbnail.startswith("//"):
+            thumbnail = "https:" + thumbnail
+        thumbnail = _url(thumbnail, HOSTS[engine])
         if not page or not thumbnail or thumbnail in seen or page in seen or not web_filters.site_allowed(page, filters):
             continue
         title = row.get("title")
@@ -203,6 +209,11 @@ def _collect(engine, rows, stop, deadline, filters, limit):
         except WebError as error:
             if error.code == "CANCELLED":
                 raise
+            if error.code == "PHOTO_ENGINE_UNAVAILABLE":
+                if not result["results"]:
+                    raise
+                result["engineUnavailable"] = True
+                break
             if error.code == "PHOTO_SEARCH_TIMEOUT":
                 break
             continue
@@ -244,9 +255,11 @@ def execute(payload, stop):
         # SearXNG can return HTTP 200 with the selected engine suspended or offline.
         # Keep the translated provider message private and never retry a refusal automatically.
         unavailable = response.get("unresponsive_engines")
-        if not result["results"] and isinstance(unavailable, list) and any(
+        if isinstance(unavailable, list) and any(
                 isinstance(entry, list) and len(entry) >= 2 and entry[0] == engine for entry in unavailable):
-            raise WebError("PHOTO_ENGINE_UNAVAILABLE")
+            if not result["results"]:
+                raise WebError("PHOTO_ENGINE_UNAVAILABLE")
+            result["engineUnavailable"] = True
         return result
     finally:
         _SLOTS.release()

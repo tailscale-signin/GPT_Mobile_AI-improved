@@ -141,6 +141,28 @@ class BatchAcquisitionTest {
         assertTrue(answers.all { batchReadIntent(it) == null })
     }
 
+    @Test fun oneSourceTargetTriesTheNextLinkBeforeRetryingAFailedPage() = runBlocking {
+        val links = listOf("https://example.org/first", "https://example.org/second", "https://example.org/unused")
+        val config = ChatMcpToolConfig(webSearch = WebSearchOptions(mode = WebSearchMode.LINKS_ONLY), webLinks = links)
+        for (level in IntelligenceEffort.entries) {
+            val request = plan(level, ResearchContentScope.WEB_ONLY).copy(config = config, sourceLimit = 1, selection = null)
+            val tools = object : Fixture() {
+                override suspend fun read(url: String): String {
+                    reads += url
+                    return if (url == links.first()) "" else "Usable evidence"
+                }
+            }
+            var work = BatchAcquisition(level.ordinal, request.saved())
+            val result = acquireBatch(request.prompts(), work, tools) { saved, _ -> work = saved }
+            assertEquals(links.take(2), tools.reads)
+            assertTrue(tools.queries.isEmpty())
+            assertEquals(2, work.pageAttempts)
+            assertFalse(work.dispatchPending)
+            assertEquals(setOf(links[1]), work.pages.keys)
+            assertTrue(result.text.lines().all { "Usable evidence" in it && links[1] in it && links.first() !in it })
+        }
+    }
+
     @Test fun linksOnlyCannotIssueASearchAndRecoveryReusesOnlyTheSamePages() = runBlocking {
         val link = "https://example.org/texture"
         val tools = Fixture()

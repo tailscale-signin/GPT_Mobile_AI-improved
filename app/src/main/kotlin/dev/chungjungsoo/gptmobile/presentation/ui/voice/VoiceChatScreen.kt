@@ -921,7 +921,11 @@ private fun VoiceChatSessionScreen(
     }
     fun openChat() {
         if (preferencesApplied) savePreferences()
+        // A draft checkpointed by the voice-only surface is already in the editor.
+        val checkpointed = session.state.hasDraft && session.state.transcript == model.question.text.toString()
+        runtime.separateDraft = true
         pauseCapture()
+        if (checkpointed && session.state.submittedDraftRequestId == null) session.discardDraft()
         chatView = true
     }
     val reviewStudio = rememberUpdatedState<(String) -> Boolean> { prompt ->

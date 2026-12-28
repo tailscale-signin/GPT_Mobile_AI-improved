@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSession
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 
@@ -75,7 +76,14 @@ internal fun TranslationDisplay(
             verticalArrangement = Arrangement.Center
         ) {
             if (captions) {
-                VoiceSpokenText(line.text, engine.captionCursors, Modifier.fillMaxWidth(), style, state.captionPresentationId)
+                VoiceSpokenText(
+                    line.text,
+                    engine.captionCursors,
+                    Modifier.fillMaxWidth(),
+                    style,
+                    state.captionPresentationId,
+                    speaking = state.phase == VoicePhase.SPEAKING
+                )
             } else {
                 Text(line.text, style = style)
             }

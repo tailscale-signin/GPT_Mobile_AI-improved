@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
+import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSession
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatViewModel
@@ -222,7 +223,14 @@ private fun TranslationTurn(
         if (showOriginal) Text(line.original, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         val style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
         if (captions) {
-            VoiceSpokenText(line.text, engine.captionCursors, Modifier.padding(vertical = 8.dp), style, state.captionPresentationId)
+            VoiceSpokenText(
+                line.text,
+                engine.captionCursors,
+                Modifier.padding(vertical = 8.dp),
+                style,
+                state.captionPresentationId,
+                speaking = state.phase == VoicePhase.SPEAKING
+            )
         } else {
             Text(line.text, Modifier.padding(vertical = 8.dp), style = style)
         }

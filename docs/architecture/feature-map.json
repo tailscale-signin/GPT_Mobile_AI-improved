@@ -670,7 +670,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatLifecycleEffects.kt":"5ff6732297d39d81a00914ffed0b25cb7644cb97",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatPreferenceEffects.kt":"74477507b5b229767ea05a3fb3b79e2be01d15d7",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatReplyPlaybackEffect.kt":"9a5ad0dc3bd7c62c8b67db37bb1b55bfd86db051",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt":"6900953912df24d8ed2c6be345323d2cfa38000d",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt":"df9b05b87ba013216f58e819d10b1e75fd1d90cb",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceConversationContent.kt":"fb764c1f3e1182914326ba5f82f06cd2939a8662",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceDiagnosticExportControl.kt":"268e55cc705d8bb62d46f01294ce0356990ccf3c",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceDiagnosticExportViewModel.kt":"276a2d05ad66f7be03cfaa76a8205b5655ed945c",

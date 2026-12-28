@@ -51,6 +51,7 @@ private fun ObserveSpokenCue(
     cursor: StateFlow<VoiceCaptionCursor>,
     reader: VoiceTranscriptReader?,
     presentationId: Long?,
+    speaking: Boolean,
     result: MutableState<SpokenCue?>
 ) {
     val observation by cursor.collectAsStateWithLifecycle()
@@ -59,7 +60,6 @@ private fun ObserveSpokenCue(
         return
     }
     val timing = observation.timing
-    val speaking = reader?.speaking ?: true
     // A paused transport can withdraw the device clock. Keep the last accepted
     // position in this presentation only. Replays get a fresh result and hold.
     if (!speaking && timing == null && observation.range == null) return
@@ -88,10 +88,11 @@ internal fun VoiceSpokenText(
     cursor: StateFlow<VoiceCaptionCursor>?,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
-    presentationId: Long? = null
+    presentationId: Long? = null,
+    speaking: Boolean = true
 ) {
     val reader = LocalVoiceTranscript.current
-    VoiceInlineText(AnnotatedString(text), modifier, style, reader, cursor, presentationId ?: reader?.presentationId)
+    VoiceInlineText(AnnotatedString(text), modifier, style, reader, cursor, presentationId ?: reader?.presentationId, speaking)
 }
 
 @Composable
@@ -102,6 +103,7 @@ internal fun VoiceInlineText(
     reader: VoiceTranscriptReader?,
     cursor: StateFlow<VoiceCaptionCursor>? = reader?.cursor,
     presentationId: Long? = reader?.presentationId,
+    speaking: Boolean = reader?.speaking ?: true,
     onTextLayout: (TextLayoutResult) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
@@ -110,7 +112,7 @@ internal fun VoiceInlineText(
     val cue = remember(reader, cursor, presentationId) { mutableStateOf<SpokenCue?>(null) }
     val requester = remember { BringIntoViewRequester() }
     if (cursor != null) {
-        ObserveSpokenCue(value.text, cursor, reader, presentationId, cue)
+        ObserveSpokenCue(value.text, cursor, reader, presentationId, speaking, cue)
         if (reader != null && reader.speaking && !reader.detached) {
             FollowSpokenLine(reader, requester, measured, cue)
         }

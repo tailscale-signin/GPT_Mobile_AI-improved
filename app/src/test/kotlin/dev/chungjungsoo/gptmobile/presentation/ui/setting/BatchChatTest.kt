@@ -60,6 +60,8 @@ class BatchChatTest {
             suspend fun open() = checkNotNull(db.openBatchConversation("key", "account", null, null, 3, export) { true })
             val opened = List(2) { async { open() } }.awaitAll()
             assertEquals(opened.first(), opened.last())
+            assertEquals(opened.first(), db.savedBatchConversation("key"))
+            assertNull(db.savedBatchConversation("different-account"))
             val id = opened.first().roomId
             val room = checkNotNull(db.chatRoomDao().getChatRoom(id))
             assertEquals(ConversationMode.STANDARD, room.conversationMode)
@@ -124,6 +126,7 @@ class BatchChatTest {
         val invalid = listOf(profile.copy(enabled = false), profile.copy(providerConnectionUid = "other"), profile.copy(batchMode = true))
         assertNull(batchChatProfile(invalid, "account", "studio/text"))
         assertEquals(profile, batchChatProfile(invalid + profile, "account", "studio/text"))
+        assertEquals(profile, batchChatProfile(listOf(profile, profile.copy(uid = "q")), "account", "studio/text"))
         assertEquals(profile, batchChatProfile(listOf(profile, profile.copy(uid = "q", model = "different", isFavorite = true)), "account", "studio/text"))
     }
 }

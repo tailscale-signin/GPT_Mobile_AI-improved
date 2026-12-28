@@ -665,7 +665,7 @@ class OpenRouterSettingsViewModel @Inject constructor(
                     it.copy(
                         batchExecution = BatchExecution.PRIVATE,
                         unconfirmedRequests = saved.pending,
-                        batchNotice = if (saved.pending > 0) "Check the last submission in Runs." else "Draft recovered on this device."
+                        batchNotice = if (saved.pending > 0) "Check the last submission in Jobs." else "Draft recovered on this device."
                     )
                 }
             }

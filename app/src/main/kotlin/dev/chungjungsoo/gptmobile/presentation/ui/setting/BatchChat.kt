@@ -51,6 +51,15 @@ internal fun batchChatProfile(profiles: List<PlatformV2>, connectionUid: String,
     }
     val matching = eligible.filter { it.model == model }.ifEmpty { eligible }
     return matching.singleOrNull { it.isFavorite } ?: matching.singleOrNull()
+        ?: matching.firstOrNull { it.model == model && !model.isNullOrBlank() }
+}
+
+/** A reopened conversation is independent of the provider's download window and local job retention. */
+internal suspend fun ChatDatabaseV2.savedBatchConversation(key: String): BatchChatDestination? {
+    val record = workspaceDao().get("batch-chat:$key") ?: return null
+    check(record.kind == "batch_chat")
+    val id = checkNotNull(record.chatId)
+    return BatchChatDestination(id, messageDao().userAfter(id, 0, 0))
 }
 
 /** One atomic, encrypted standard conversation per account and run. No provider, draft or queue work. */
@@ -70,13 +79,7 @@ internal suspend fun ChatDatabaseV2.openBatchConversation(
     val link = "batch-chat:$key"
     withTransaction {
         check(current())
-        val records = workspaceDao()
-        val existing = records.get(link)
-        if (existing != null) {
-            check(existing.kind == "batch_chat")
-            val id = checkNotNull(existing.chatId)
-            return@withTransaction BatchChatDestination(id, messageDao().userAfter(id, 0, 0))
-        }
+        savedBatchConversation(key)?.let { return@withTransaction it }
 
         // If no linked text profile is available, use a historical slot. Never send to another account.
         val profile = batchChatProfile(platformDao().enabledPlatforms(), connectionUid, model)
@@ -92,7 +95,7 @@ internal suspend fun ChatDatabaseV2.openBatchConversation(
             if (first == null) first = promptId
             dao.insertMessage(user.copy(content = answer, platformType = slot, linkedMessageId = promptId))
         }
-        records.save(WorkspaceRecord(link, "batch_chat", "Batch chat", "{}", id))
+        workspaceDao().save(WorkspaceRecord(link, "batch_chat", "Batch chat", "{}", id))
         check(current())
         BatchChatDestination(id, first)
     }

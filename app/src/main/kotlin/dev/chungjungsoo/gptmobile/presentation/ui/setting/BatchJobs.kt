@@ -120,6 +120,25 @@ internal fun BatchJobs(
             chatIssue = null
             scope.launch {
                 try {
+                    val connection = state.connection?.uid
+                    fun current(): Boolean {
+                        val live = vm.state.value
+                        return live.revision == revision && live.connection?.uid == connection && live.unlocked &&
+                            jobs.all { job -> job in live.batches && vm.batchParts.value[job.id] == run.parts[job.id] }
+                    }
+                    val chatKey = if (chat && run.completedForChat) run.chatKey(revision) else null
+                    if (chatKey != null && nav != null && connection != null) {
+                        if (PrivacyModeStore.active()) {
+                            chatIssue = "Leave the private conversation before saving a batch as a standard chat."
+                            return@launch
+                        }
+                        val existing = bridge.savedConversation(chatKey)
+                        if (!current() || entry != nav.currentBackStackEntry) return@launch
+                        if (existing != null) {
+                            nav.openBatchConversation(existing, chatKey)
+                            return@launch
+                        }
+                    }
                     val collector = BatchRunCollector()
                     var missing = run.missing > 0 || jobs.size < run.jobs.size
                     var available = 0
@@ -129,7 +148,7 @@ internal fun BatchJobs(
                             missing = true
                             continue
                         }
-                        val history = vm.batchHistory(job.id)
+                        val history = withContext(Dispatchers.IO) { vm.batchHistory(job.id) }
                         withContext(Dispatchers.Default) {
                             collector.add(json, history, parts[job.id], job.mayHavePartialResults)
                         }
@@ -138,25 +157,14 @@ internal fun BatchJobs(
                     val snapshot = vm.state.value
                     if (available > 0 && snapshot.revision == revision && snapshot.unlocked && snapshot.batches.containsAll(jobs)) {
                         val export = withContext(Dispatchers.Default) { collector.finish(missing) }
-                        val connection = snapshot.connection?.uid
-                        fun current(): Boolean {
-                            val live = vm.state.value
-                            return live.revision == revision && live.connection?.uid == connection && live.unlocked &&
-                                jobs.all { job -> job in live.batches && vm.batchParts.value[job.id] == run.parts[job.id] }
-                        }
                         if (!current()) return@launch
-                        if (chat && run.completedForChat && !missing && connection != null && nav != null) {
-                            if (PrivacyModeStore.active()) {
-                                chatIssue = "Leave the private conversation before saving a batch as a standard chat."
-                                return@launch
-                            }
-                            val key = run.chatKey(revision)
-                            val destination = bridge.openCompleted(key, connection, run, export) {
+                        if (chatKey != null && !missing && connection != null && nav != null) {
+                            val destination = bridge.openCompleted(chatKey, connection, run, export) {
                                 current() && !PrivacyModeStore.active()
                             }
                             if (!current() || entry != nav.currentBackStackEntry) return@launch
                             if (destination != null) {
-                                nav.openBatchConversation(destination, key)
+                                nav.openBatchConversation(destination, chatKey)
                                 return@launch
                             }
                             chatIssue = "Some original prompts or replies couldn’t be imported. Review the available results in Batch tools."
@@ -258,6 +266,9 @@ internal fun BatchJobs(
                     }
                 }
                 if (reading) Text("Verifying results…")
+                if (visible.any { it.completedForChat }) {
+                    Text("Opening a completed batch saves it in Chats.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (visible.isEmpty() && !state.batchLoading && !state.batchError && state.batchUpdatedAt != null) {
                     Text(if (resultsTab) "Results appear as jobs finish." else "No jobs yet", Modifier.padding(top = 16.dp))
                 }

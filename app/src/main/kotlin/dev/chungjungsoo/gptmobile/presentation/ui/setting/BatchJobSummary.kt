@@ -71,7 +71,7 @@ internal fun BatchJobSummary(run: BatchRun, enabled: Boolean, openChat: () -> Un
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (complete) Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
+            if (complete) Icon(Icons.Rounded.ChevronRight, "Open in Chats", tint = colors.primary)
         }
         if (name != null && model != null && model != name) Text(model, style = type.bodySmall, color = colors.onSurfaceVariant)
         Text(route, style = type.bodyMedium, color = colors.onSurfaceVariant)

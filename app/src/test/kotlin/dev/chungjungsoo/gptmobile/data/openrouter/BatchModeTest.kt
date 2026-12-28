@@ -49,6 +49,7 @@ class BatchModeTest {
         val published = listOf(model, model.copy(id = "other/model:batch"), base)
         val extra = supplementalBatchOffers(listOf(base), published)
         assertEquals(listOf(model), extra)
+        assertEquals(extra, supplementalBatchOffers(listOf(base.copy(pricing = null)), published))
         assertEquals("0.025", batchModeModels(extra).single().inputPrice)
         assertTrue(supplementalBatchOffers(emptyList(), published).isEmpty())
         assertTrue(supplementalBatchOffers(listOf(base.copy(id = "studio/model:free")), published).isEmpty())

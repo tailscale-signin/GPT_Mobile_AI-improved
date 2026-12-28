@@ -34,6 +34,8 @@ internal class BatchBridgeViewModel @Inject constructor(
 ) : ViewModel() {
     val features = settings.observeFeatureSettings()
 
+    suspend fun savedConversation(key: String): BatchChatDestination? = database.savedBatchConversation(key)
+
     suspend fun openCompleted(
         key: String,
         connectionUid: String,

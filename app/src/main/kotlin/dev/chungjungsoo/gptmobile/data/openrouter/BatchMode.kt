@@ -56,10 +56,11 @@ internal fun supplementalBatchOffers(
     account: List<OpenRouterModelItem>,
     published: List<OpenRouterModelItem>
 ): List<OpenRouterModelItem> {
-    val bases = batchModeModels(account, BatchExecution.PRIVATE).mapTo(hashSetOf()) { it.id }
+    // An ordinary model's pricing and capabilities don't describe its batch endpoint.
+    // Only a matching account ID admits discovery. The batch variant must pass its own checks.
     val existing = account.mapTo(hashSetOf()) { it.id }
     val candidates = published.filter {
-        it.id.endsWith(":batch") && it.id.removeSuffix(":batch") in bases && it.id !in existing
+        it.id.endsWith(":batch") && it.id.removeSuffix(":batch") in existing && it.id !in existing
     }
     val valid = batchModeModels(candidates).mapTo(hashSetOf()) { it.id }
     return candidates.filter { it.id in valid }.sortedBy { it.name ?: it.id }

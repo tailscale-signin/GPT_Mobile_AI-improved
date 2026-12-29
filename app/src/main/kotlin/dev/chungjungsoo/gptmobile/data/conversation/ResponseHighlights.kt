@@ -58,7 +58,8 @@ internal fun List<ResponseMark>.editSelection(page: String, text: String, anchor
                 previous.end == mark.start &&
                 previous.color == mark.color &&
                 previous.label == mark.label &&
-                previous.opacity == mark.opacity && previous.invert == mark.invert &&
+                previous.opacity == mark.opacity &&
+                previous.invert == mark.invert &&
                 previous.block == mark.block
             ) {
                 this[lastIndex] = previous.copy(end = mark.end)

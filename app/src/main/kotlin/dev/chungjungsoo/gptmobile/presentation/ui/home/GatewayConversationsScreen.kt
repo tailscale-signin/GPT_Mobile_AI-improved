@@ -128,7 +128,7 @@ internal fun GatewayConversationsScreen(
                 )
             visible && (query.isBlank() || chat.title.contains(query.trim(), ignoreCase = true))
         }
-        .sortedByDescending { it.isFavorite }
+            .sortedByDescending { it.isFavorite }
     }
     val remoteChats = remember(state.page, state.localChats, state.localConversationChats, query) {
         state.unmirroredConversations.filter {

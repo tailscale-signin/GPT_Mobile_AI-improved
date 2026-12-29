@@ -4203,6 +4203,43 @@ class ChatRepositoryImplTest {
         }
     }
 
+    /** The captured session used 27 model calls to show one supplied card. */
+    @Test
+    fun suppliedHtmlIsShownUnchangedWithoutAnyModelCall() = runBlocking {
+        val api = RecordingOpenAIAPI()
+        val repository = createRepository(openAIAPI = api)
+        val card = "<div style=\"border-radius:24px\">\n\t<button>Get started</button>\n</div>"
+        for (profile in 1..8) {
+            val states = repository.completeChat(
+                userMessages = listOf(MessageV2(content = "Render this HTML\n$card", platformType = null)),
+                assistantMessages = emptyList(),
+                platform = customPlatform().copy(uid = "profile-$profile"),
+                runId = "render-$profile",
+                chatToolConfig = dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig(intelligenceEffort = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+            ).toList()
+            assertEquals(
+                listOf(ApiState.Success("Here is your HTML, unchanged.\n\n```html\n$card\n```", OutputLineage(OutputOrigin.APPLICATION_REPORT))),
+                states.filterIsInstance<ApiState.Success>()
+            )
+            assertEquals(ApiState.Done, states.last())
+        }
+        assertTrue(api.requests.isEmpty())
+    }
+
+    /** The follow-up asked for a menu like the card. It stays one design request with its original source. */
+    @Test
+    fun aDesignThatMentionsTheRepositoryReachesTheModelAsADesign() = runBlocking {
+        val api = RecordingOpenAIAPI()
+        createRepository(openAIAPI = api).completeChat(
+            userMessages = listOf(MessageV2(content = "Create a menu like this, use our repo as a reference", platformType = null)),
+            assistantMessages = emptyList(),
+            platform = customPlatform(),
+            runId = "design-reference"
+        ).toList()
+        val sent = api.requests.first().toString()
+        assertTrue(sent, "nexus-ui" in sent && "the person supplied last" in sent && "repository details are pending" in sent)
+    }
+
     private fun customPlatform() = PlatformV2(
         uid = "custom-platform",
         name = "Custom",

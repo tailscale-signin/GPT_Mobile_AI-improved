@@ -32,7 +32,9 @@ class FriendlyFailurePresentationTest {
             "This profile recently reported insufficient API quota." to "This AI profile has no allowance left. Choose another AI profile to continue.",
             "Java heap capacity is temporarily unavailable; retained work can resume later." to "The phone is low on memory. Your work is saved. Continue when you are ready.",
             "REASONING_BUDGET_EXHAUSTED" to "The answer reached its length limit. Continue from the saved progress."
-        )) assertEquals(detail, shown, friendlyFailureMessage(detail))
+        )) {
+            assertEquals(detail, shown, friendlyFailureMessage(detail))
+        }
         assertEquals("Unable to complete the request. Please try again.", friendlyFailureMessage("commit a413 in line 413"))
     }
 

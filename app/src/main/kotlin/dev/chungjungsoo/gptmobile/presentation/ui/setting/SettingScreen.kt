@@ -257,7 +257,6 @@ fun SettingScreen(
                                 SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), openUltra)
                                 if (localAvailable) SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
-
                             }
                         }
                         item {

@@ -297,10 +297,12 @@ internal fun StudioDetail(
             onDismissRequest = { rename = false },
             title = { Text("Rename image") },
             text = { OutlinedTextField(title, { title = it.take(100) }, singleLine = true, label = { Text("Image name") }) },
-            confirmButton = { TextButton(onClick = {
-                onUpdate(image.copy(displayName = title.trim()))
-                rename = false
-            }) { Text("Save") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdate(image.copy(displayName = title.trim()))
+                    rename = false
+                }) { Text("Save") }
+            },
             dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } }
         )
     }

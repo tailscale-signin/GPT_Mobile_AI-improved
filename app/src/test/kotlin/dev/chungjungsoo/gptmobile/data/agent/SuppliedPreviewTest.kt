@@ -29,7 +29,9 @@ class SuppliedPreviewTest {
         for (words in listOf(
             "Render this HTML and make the button blue", "Create a menu like this", "Explain this HTML", "Review this card", "Why does this not render?",
             "Render this with a dark theme", "Fix this", "Do not render this", "Show me how this works", "Render this HTML in our repository", ""
-        )) assertNull(words, SuppliedPreview.localAnswer("$words\n$card"))
+        )) {
+            assertNull(words, SuppliedPreview.localAnswer("$words\n$card"))
+        }
         assertNull(SuppliedPreview.localAnswer("Render this HTML"))
         assertNull(SuppliedPreview.localAnswer("Render this HTML: 3 < 4 and 5 > 2"))
         assertNull(SuppliedPreview.localAnswer("Render this\n```html\n$card\n```\n```css\n.a{}\n```"))

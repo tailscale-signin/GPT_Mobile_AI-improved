@@ -19,7 +19,7 @@ internal object GitHubDesignRequest {
 
     // "Add a menu to our app" changes the app. "Create a menu like the one in our app" only looks at it.
     private val destination = Regex(
-        "(?i)\\b(?:add|put|integrate|wire|insert|place|ship|replace|change|update|edit|rewrite|create|build|make|generate)\\b" +
+        "(?i)\\b(?:add|put|integrate|wire|insert|place|ship|replace|change|update|edit|modify|extend|move|remove|rewrite|redesign|rebuild|create|build|make|generate)\\b" +
             "(?:(?!\\b(?:like|similar|inspired|based|from|using|use|match(?:es|ing)?|reference|referencing|resembl(?:es|ing)|modell?ed|look(?:s|ing)? at)\\b)[^.!?;\\n]){0,120}?" +
             "\\b(?:in|into|to|inside|within|across)\\s+$DESTINATION"
     )

@@ -177,9 +177,11 @@ class HomeViewModel @Inject constructor(
     private val _chatListState = MutableStateFlow(ChatListState())
     val chatListState: StateFlow<ChatListState> = _chatListState.asStateFlow()
 
-    val batchChatIds = (database?.workspaceDao()?.observe()?.map { records ->
-        records.filter { it.kind == "batch_chat" }.mapNotNull { it.chatId }.toSet()
-    } ?: flowOf(emptySet<Int>())).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val batchChatIds = (
+        database?.workspaceDao()?.observe()?.map { records ->
+            records.filter { it.kind == "batch_chat" }.mapNotNull { it.chatId }.toSet()
+        } ?: flowOf(emptySet<Int>())
+        ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val queuedGatewayChatIds = (database?.pendingPromptDao()?.observePending() ?: flowOf(emptyList()))
         .map { prompts ->

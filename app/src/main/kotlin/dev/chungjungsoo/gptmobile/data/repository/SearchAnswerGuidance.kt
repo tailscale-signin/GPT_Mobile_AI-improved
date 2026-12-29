@@ -64,7 +64,8 @@ internal object SearchAnswerGuidance {
             effort == IntelligenceEffort.BALANCED -> HIGH
             else -> return ""
         }
-        val visual = !focusedFact && detail != ResponseDetail.CONCISE &&
+        val visual = !focusedFact &&
+            detail != ResponseDetail.CONCISE &&
             (effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.DEEP || effort?.isProOrUltra == true)
         return shape + (if (visual) VISUAL else "") + SOURCES
     }

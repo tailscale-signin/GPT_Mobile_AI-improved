@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.home
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,6 +43,7 @@ import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -1299,16 +1299,18 @@ internal fun ChatListItem(
                         }
                         if (chatRoom.id in chatListState.batchIds && !chatRoom.privacyModeLocked && !chatRoom.privacyModeEnabled) {
                             Icon(Icons.Rounded.Layers, "Batch mode", tint = MaterialTheme.colorScheme.primary)
-                        } else ConversationIcon(
-                            conversationType = conversationType(chatRoom, isResearch, isGitHub),
-                            gateway = isGateway,
-                            working = isGenerating,
-                            unread = hasUnreadResponse,
-                            animate = motionEnabled,
-                            privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
-                            privacyLocked = chatRoom.privacyModeLocked,
-                            voice = chatRoom.isVoiceRoom(chatListState.voiceRooms)
-                        )
+                        } else {
+                            ConversationIcon(
+                                conversationType = conversationType(chatRoom, isResearch, isGitHub),
+                                gateway = isGateway,
+                                working = isGenerating,
+                                unread = hasUnreadResponse,
+                                animate = motionEnabled,
+                                privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
+                                privacyLocked = chatRoom.privacyModeLocked,
+                                voice = chatRoom.isVoiceRoom(chatListState.voiceRooms)
+                            )
+                        }
                     }
                 }
             },

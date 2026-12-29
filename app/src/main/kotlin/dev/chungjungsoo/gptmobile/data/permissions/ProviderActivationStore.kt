@@ -33,7 +33,9 @@ class ProviderActivationStore @Inject constructor(@param:ApplicationContext priv
                 val saved = read()
                 if (ProviderPrivacyPolicy.catalogProfile(profile)) {
                     saved["catalog:free"]?.scope != ProviderPrivacyPolicy.catalogScope()
-                } else saved[profile.uid]?.scope != ProviderPrivacyPolicy.scope(profile)
+                } else {
+                    saved[profile.uid]?.scope != ProviderPrivacyPolicy.scope(profile)
+                }
             }
         }
     }
@@ -42,7 +44,9 @@ class ProviderActivationStore @Inject constructor(@param:ApplicationContext priv
         check(ProviderPrivacyPolicy.forProfile(profile)?.provider?.isRetired != true) { "Provider removed." }
         if (ProviderPrivacyPolicy.catalogProfile(profile)) {
             receipts + ("catalog:free" to Receipt(ProviderPrivacyPolicy.catalogScope(), System.currentTimeMillis()))
-        } else receipts + (profile.uid to Receipt(ProviderPrivacyPolicy.scope(profile), System.currentTimeMillis()))
+        } else {
+            receipts + (profile.uid to Receipt(ProviderPrivacyPolicy.scope(profile), System.currentTimeMillis()))
+        }
     }
 
     suspend fun revoke(uid: String) = mutate { it - uid }

@@ -83,7 +83,17 @@ fun SandboxedArtifactView(
     val state = edits ?: remember(content) { ArtifactEdits(content) }
     key(state, allowExport, incomplete) {
         var expanded by remember { mutableStateOf(false) }
-        var mode by remember { mutableStateOf(if (incomplete || !isHtmlOrSvg || content.length > MAX_ARTIFACT_CHARS) "Code" else if (openFirst) "Preview" else "Open") }
+        var mode by remember {
+            mutableStateOf(
+                if (incomplete || !isHtmlOrSvg || content.length > MAX_ARTIFACT_CHARS) {
+                    "Code"
+                } else if (openFirst) {
+                    "Preview"
+                } else {
+                    "Open"
+                }
+            )
+        }
         var scripts by remember(state.draft, mode) { mutableStateOf(false) }
         var restart by remember { mutableIntStateOf(0) }
         var notice by remember { mutableStateOf("") }

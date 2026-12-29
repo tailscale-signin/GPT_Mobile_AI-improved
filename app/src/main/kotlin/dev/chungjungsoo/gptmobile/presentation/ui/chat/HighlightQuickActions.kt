@@ -237,8 +237,11 @@ private fun HighlightPalette(
                         val ink = current ?: ResponseMark(first.key, first.start, first.end, block = first.block)
                         state.commit(ranges.replacePassage(state.marks, ink.copy(invert = !ink.invert)), 0)
                     }
-                    IconButton(onClick = { invertInk() }, enabled = active,
-                        modifier = Modifier.size(44.dp).semantics { contentDescription = "Invert selected text colour" }) {
+                    IconButton(
+                        onClick = { invertInk() },
+                        enabled = active,
+                        modifier = Modifier.size(44.dp).semantics { contentDescription = "Invert selected text colour" }
+                    ) {
                         Text(if (current?.invert == true) "◑" else "◐", style = MaterialTheme.typography.titleLarge)
                     }
                     FilledTonalIconToggleButton(

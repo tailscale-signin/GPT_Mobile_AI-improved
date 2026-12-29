@@ -28,7 +28,8 @@ class GitHubDesignRequestTest {
         "Build a new menu into the app",
         "Design the menu, then commit it to the repo",
         "Fix the menu in our repository",
-        "Create a settings menu inside the codebase"
+        "Create a settings menu inside the codebase",
+        "Redesign the settings menu in our repo"
     )
 
     @Test fun aConceptNeedsNoProofOfACodeChange() {

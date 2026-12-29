@@ -1,8 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -96,10 +96,17 @@ internal fun effortInk(level: IntelligenceEffort, dark: Boolean, motion: Boolean
     val ultra = level == IntelligenceEffort.ULTRA
     val phase = if (motion) {
         val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "Effort")
-        transition.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
-            tween(if (ultra) 2000 else 3000, easing = androidx.compose.animation.core.LinearEasing)
-        ), label = "Ink").value
-    } else 0f
+        transition.animateFloat(
+            0f,
+            1f,
+            androidx.compose.animation.core.infiniteRepeatable(
+                tween(if (ultra) 2000 else 3000, easing = androidx.compose.animation.core.LinearEasing)
+            ),
+            label = "Ink"
+        ).value
+    } else {
+        0f
+    }
     val base = if (ultra) Color(0xFF54129B) else Color(0xFF081E68)
     val peak = if (ultra) Color(0xFF9E29EF) else Color(0xFF1245B2)
     val ink = if (dark) androidx.compose.ui.graphics.lerp(base, Color.White, .48f) else base
@@ -111,8 +118,12 @@ internal fun effortInk(level: IntelligenceEffort, dark: Boolean, motion: Boolean
 @Composable
 internal fun Modifier.effortTwinkles(show: Boolean, motion: Boolean): Modifier {
     if (!show) return this
-    val pulse = if (motion) androidx.compose.animation.core.rememberInfiniteTransition(label = "Ultra stars")
-        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(950), androidx.compose.animation.core.RepeatMode.Reverse), label = "Pulse") else null
+    val pulse = if (motion) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "Ultra stars")
+            .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(950), androidx.compose.animation.core.RepeatMode.Reverse), label = "Pulse")
+    } else {
+        null
+    }
     return drawWithCache {
         onDrawWithContent {
             drawContent()

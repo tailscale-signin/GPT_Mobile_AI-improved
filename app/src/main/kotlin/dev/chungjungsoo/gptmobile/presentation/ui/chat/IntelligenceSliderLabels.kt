@@ -58,7 +58,9 @@ internal fun IntelligenceSliderLabels(
                     .padding(top = if (compact) 3.dp else 4.dp),
                 color = if (ink == null) tint else Color.Unspecified,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                style = if (ink != null) MaterialTheme.typography.labelSmall.copy(brush = ink, fontSize = if (compact) 10.sp else MaterialTheme.typography.labelSmall.fontSize) else if (compact) {
+                style = if (ink != null) {
+                    MaterialTheme.typography.labelSmall.copy(brush = ink, fontSize = if (compact) 10.sp else MaterialTheme.typography.labelSmall.fontSize)
+                } else if (compact) {
                     MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 11.sp)
                 } else {
                     MaterialTheme.typography.labelSmall

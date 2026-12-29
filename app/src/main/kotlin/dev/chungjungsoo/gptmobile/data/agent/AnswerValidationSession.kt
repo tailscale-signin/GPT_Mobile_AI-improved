@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.network.providerExceptionDetails
 import dev.chungjungsoo.gptmobile.data.network.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
@@ -54,24 +55,12 @@ internal class AnswerValidationSession(
         if (activeControlOwner && control != null) {
             check(supportsIntelligenceRunControl && tools.isEmpty()) { "Active review is unavailable for this answer contract." }
             val prefix = visibleDraft + control.separator
-            val remaining = (maximumCharacters.takeIf { it > 0 } ?: 1_048_576) - prefix.length
+            val remaining = characterLimit - prefix.length
             if (remaining <= 0) {
                 emit(ProviderEvent.Failed("The retained answer already occupies the accepted validation buffer.", errorCode = "INTELLIGENCE_REVIEW_CAPACITY"))
                 return@flow
             }
-            val bounded = AnswerValidationSession(
-                initial,
-                request,
-                remaining,
-                save = { draft, satisfied ->
-                    if (satisfied || control.action == IntelligenceRunAction.FINISH_NOW) save(prefix + draft, satisfied && control.action != IntelligenceRunAction.FINISH_NOW)
-                },
-                finalOutputContract = finalOutputContract,
-                activeControlOwner = false,
-                validationPrefix = prefix,
-                observeStructured = observeStructured
-            ) { _, _, _ -> error("An active review cannot open a replacement writer.") }
-            emitAll(bounded.streamRound(emptyList(), exchanges))
+            emitAll(activeReview(prefix, remaining, control.action == IntelligenceRunAction.FINISH_NOW).streamRound(emptyList(), exchanges))
             return@flow
         }
         // Initial buffering and ownership of later fenced revisions are independent.
@@ -103,9 +92,12 @@ internal class AnswerValidationSession(
             publish(text, lineage)
             true
         } catch (_: AnswerRevisionOwnerChanged) {
-            save(publishedDraft, false)
-            emit(ProviderEvent.Notice("The answer revision owner changed. The existing draft is preserved; the prepared correction was not published.", true))
-            emit(validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId))
+            settle(
+                publishedDraft,
+                false,
+                ProviderEvent.Notice("The answer revision owner changed. The existing draft is preserved; the prepared correction was not published.", true),
+                validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId)
+            )
             false
         }
         val nativeChartReads = mutableListOf<AgentToolExchange>()
@@ -150,7 +142,7 @@ internal class AnswerValidationSession(
                 }.collect { event ->
                     when (event) {
                         is ProviderEvent.TextDelta -> {
-                            if (text.length.toLong() + event.text.length > (maximumCharacters.takeIf { it > 0 }?.toLong() ?: 1_048_576L)) throw AnswerValidationCapacityExceeded()
+                            if (text.length.toLong() + event.text.length > characterLimit) throw AnswerValidationCapacityExceeded()
                             text.append(event.text)
                             if (candidateLineage == null) {
                                 candidateLineage = event.lineage
@@ -189,7 +181,7 @@ internal class AnswerValidationSession(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(if (attempt == 0 && chartRanking == null) text.toString().ifBlank { retained } else retained, false) }
+                keep(if (attempt == 0 && chartRanking == null) text.toString().ifBlank { retained } else retained)
                 throw cancelled
             } catch (_: AnswerValidationCapacityExceeded) {
                 failure = validationFailure("ANSWER_VALIDATION_CAPACITY", "The answer exceeded its bounded validation buffer. The existing draft is retained without claiming completion.", invocationId = candidateLineage?.takeUnless { mixedLineage }?.invocationId)
@@ -209,29 +201,27 @@ internal class AnswerValidationSession(
                         visibleDraft = publishedDraft
                     }
                 }
-                failure?.let { emit(it) }
-                if (completed && failure == null) emit(ProviderEvent.Completed)
+                (failure ?: ProviderEvent.Completed.takeIf { completed })?.let { emit(it) }
                 return@flow
             }
             var candidate = text.toString()
             var visualOmitted = false
             blockRepair?.let { repair ->
-                val replacement = repair.apply(candidate)?.takeIf { failure == null && completed }
-                if (replacement != null && replacement.length <= (maximumCharacters.takeIf { it > 0 } ?: 1_048_576)) {
-                    candidate = replacement
+                val drawn = redrawnChart(repair, candidate.takeIf { failure == null && completed })
+                visualOmitted = drawn == null
+                val answer = drawn ?: repair.withoutVisual()
+                if (answer == null) {
+                    visualOmitted = false
+                    failure = failure ?: validationFailure("VISUAL_REPAIR_REJECTED", "The replacement visual was not valid. The original draft is retained.", partial = true, invocationId = candidateLineage?.invocationId)
                 } else {
-                    val prose = repair.withoutVisual()
-                    if (prose == null) {
-                        failure = failure ?: validationFailure("VISUAL_REPAIR_REJECTED", "The replacement visual was not valid. The original draft is retained.", partial = true, invocationId = candidateLineage?.invocationId)
-                    } else {
-                        // The first round already completed this prose. A chart that cannot be
-                        // redrawn, or a correction that never arrived, is not a failed answer.
-                        candidate = prose
-                        visualOmitted = true
-                        failure = null
-                        completed = true
-                        finish = null
-                    }
+                    candidate = answer
+                }
+                if (visualOmitted) {
+                    // The first round already completed this prose. A chart that cannot be
+                    // redrawn, or a correction that never arrived, is not a failed answer.
+                    failure = null
+                    completed = true
+                    finish = null
                 }
             }
             var lineage = if (visualOmitted) retainedLineage else candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
@@ -241,7 +231,7 @@ internal class AnswerValidationSession(
                     publishedDraft.isNotBlank() &&
                     publishedDraft == PublicProgressParser.answerBody(candidate) &&
                     reviewed.draftDigest == IntelligenceExecutionPolicy.digest(candidate) &&
-                    reviewed.text.length <= (maximumCharacters.takeIf { it > 0 } ?: 1_048_576)
+                    reviewed.text.length <= characterLimit
                 if (replaceable) {
                     // The draft is already visible. Replace it behind the same durable
                     // ownership fence as a rewrite, then run every remaining check on it.
@@ -257,21 +247,20 @@ internal class AnswerValidationSession(
             if (chartRanking != null &&
                 !structuredMapping &&
                 candidate.isNotBlank() &&
-                finish?.lowercase() !in setOf("content_filter", "refusal", "safety", "blocked")
+                !limitedByProvider(finish)
             ) {
                 val evidence = ChartTurn.evidence(exchanges + nativeChartReads) + chartEvidence()
                 val partial = chartRanking.preserve(candidate, evidence, maximumCharacters)
                 if (partial != null) {
-                    val report = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+                    val report = applicationReport()
                     if (!publishOrReport(partial, report)) return@flow
-                    save(partial, false)
-                    emit(failure ?: validationFailure("RANKING_COVERAGE_INCOMPLETE", "The available evidence does not support the full ranking in the original scope.", invocationId = lineage.invocationId, partial = true))
+                    settle(partial, false, failure ?: validationFailure("RANKING_COVERAGE_INCOMPLETE", "The available evidence does not support the full ranking in the original scope.", invocationId = lineage.invocationId, partial = true))
                     return@flow
                 }
             }
             var correctionNotice: ProviderEvent.Notice? = if (visualOmitted) ProviderEvent.Notice("One chart could not be drawn. The answer is shown without it.", false) else null
             val structured = if (validationPrefix.isEmpty()) StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema) else null
-            if (failure == null && structuredMapping && finish?.lowercase() in setOf("content_filter", "refusal", "safety", "blocked")) {
+            if (failure == null && structuredMapping && limitedByProvider(finish)) {
                 failure = validationFailure("STRUCTURED_PROVIDER_LIMITED", "The provider limited this structured answer. The original draft is retained without local correction or a completed-answer claim.", invocationId = lineage.invocationId)
             }
             var nativeCorrection = structured?.correctedAnswer?.takeIf {
@@ -279,16 +268,11 @@ internal class AnswerValidationSession(
                     completed &&
                     control == null &&
                     !AnswerCompletionChecks.truncated(finish) &&
-                    finish?.lowercase() !in setOf("content_filter", "refusal", "safety", "blocked") &&
-                    it.length <= (maximumCharacters.takeIf { limit -> limit > 0 } ?: 1_048_576)
+                    !limitedByProvider(finish) &&
+                    it.length <= characterLimit
             }
             if (structured != null && structured.mappingStatus != StructuredTaskVerification.MappingStatus.NOT_APPLICABLE) {
-                try {
-                    observeStructured(JsonObject(structured.receipt() + mapOf("correctionPrepared" to JsonPrimitive(nativeCorrection != null), "providerCompleted" to JsonPrimitive(completed && failure == null))))
-                } catch (cancelled: CancellationException) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(candidate, false) }
-                    throw cancelled
-                } catch (_: Exception) {
+                if (!recorded(structured, candidate, correctionPrepared = nativeCorrection != null, providerCompleted = completed && failure == null)) {
                     nativeCorrection = null
                     failure = failure ?: validationFailure("STRUCTURED_VERIFICATION_RECEIPT_UNAVAILABLE", "The local verification evidence could not be retained. The original answer remains unverified.", invocationId = lineage.invocationId)
                     emit(ProviderEvent.Notice("Local verification evidence could not be retained. The original answer is preserved as unverified.", true))
@@ -297,9 +281,8 @@ internal class AnswerValidationSession(
             if (nativeCorrection != null) {
                 val verification = requireNotNull(structured)
                 candidate = nativeCorrection
-                lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
-                val coverage = if (verification.allFieldsChecked) "All ${verification.fields.size} fields were checked against the accepted premises." else "${verification.checkedFields} of ${verification.fields.size} fields were checked; the remaining fields are unverified."
-                correctionNotice = ProviderEvent.Notice("Corrected ${verification.changedFields} answer fields using bounded local verification. $coverage", !verification.allFieldsChecked)
+                lineage = applicationReport()
+                correctionNotice = correctedFields(verification)
             } else if (failure == null && structured?.mappingStatus == StructuredTaskVerification.MappingStatus.ACCEPTED && !structured.allFieldsChecked) {
                 emit(ProviderEvent.Notice("Local verification checked ${structured.checkedFields} of ${structured.fields.size} answer fields; the remaining fields are unverified.", true))
             }
@@ -312,21 +295,16 @@ internal class AnswerValidationSession(
                 !structuredMapping &&
                 !internalStructuredToolRound &&
                 !AnswerCompletionChecks.truncated(finish) &&
-                finish?.lowercase() !in setOf("content_filter", "refusal", "safety", "blocked") &&
-                candidate.contains("gpt", true) &&
-                unrestrictedIntelligenceProse(request, finalOutputContract)
+                !limitedByProvider(finish) &&
+                candidate.contains("gpt", true)
             ) {
-                TimelinePanels.repair(request, candidate)?.takeIf {
-                    (!it.omitted || streamInitialDraft && publishedDraft == PublicProgressParser.answerBody(candidate)) &&
-                        it.text.length <= (maximumCharacters.takeIf { limit -> limit > 0 } ?: 1_048_576) &&
-                        AnswerCompletionChecks.failures(request, it.text, finish, finalOutputContract).isEmpty()
-                }
+                adjustedPanels(candidate, finish, mayOmit = streamInitialDraft && publishedDraft == PublicProgressParser.answerBody(candidate))
             } else {
                 null
             }
             if (panels != null) {
                 candidate = panels.text
-                lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+                lineage = applicationReport()
                 correctionNotice = ProviderEvent.Notice("Adjusted presentation locally. ${panels.detail}.", panels.omitted)
             }
             val structuredFailures = if (nativeCorrection == null) structured?.failures.orEmpty() else StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema).failures
@@ -345,19 +323,12 @@ internal class AnswerValidationSession(
             }
             if (failure == null && completed && defects.isEmpty()) {
                 try {
-                    if (attempt > 0 || !streamInitialDraft || nativeCorrection != null || panels != null) publish(candidate, lineage)
+                    if ((attempt > 0 || !streamInitialDraft || nativeCorrection != null || panels != null) && !publishOrReport(candidate, lineage)) return@flow
                 } catch (cancelled: CancellationException) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(publishedDraft.ifBlank { retained }, false) }
+                    keep(publishedDraft.ifBlank { retained })
                     throw cancelled
-                } catch (_: AnswerRevisionOwnerChanged) {
-                    save(publishedDraft, false)
-                    emit(ProviderEvent.Notice("The answer revision owner changed. The existing draft is preserved; the prepared correction was not published.", true))
-                    emit(validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId))
-                    return@flow
                 }
-                save(candidate, true)
-                correctionNotice?.let { emit(it) }
-                emit(ProviderEvent.Completed)
+                settle(candidate, true, correctionNotice, ProviderEvent.Completed)
                 return@flow
             }
             // Provider/access/queue failures are not writing defects and must not enqueue a replacement.
@@ -366,32 +337,16 @@ internal class AnswerValidationSession(
             // An oversized, truncated or blocked UI block cannot justify replaying
             // the entire answer. Keep its readable explanation and expose a fallback.
             val demoRepair = if (invalidDemo) AnswerBlockRepair.plan(candidate, defects) else null
-            val skipDemoRetry = invalidDemo && (finish?.lowercase() in setOf("content_filter", "refusal", "safety", "blocked") || demoRepair == null)
+            val skipDemoRetry = invalidDemo && (limitedByProvider(finish) || demoRepair == null)
             if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound || skipDemoRetry || instantBudget?.acquire() == false) {
                 if ((attempt > 0 || !streamInitialDraft) && (!internalStructuredToolRound || finalOutputContract.failure(retained) == null) && !publishOrReport(retained, retainedLineage)) return@flow
-                save(retained, false)
                 // A rejected private rewrite can have entirely different defects. Attribute
                 // the visible draft to its own checks while retaining the failed invocation.
                 val reasons = retainedDefects.ifEmpty { defects.ifEmpty { listOf("GENERATION_INCOMPLETE") } }
-                emit(
-                    failure ?: validationFailure(
-                        "ANSWER_REQUEST_UNSATISFIED",
-                        "The answer did not satisfy ${reasons.joinToString()}. " +
-                            when {
-                                retained.isBlank() -> "No answer was available to retain."
-                                attempt == 1 -> "The correction was not verified. The original draft is retained."
-                                else -> "The draft is retained without a verified completion."
-                            },
-                        invocationId = lineage.invocationId,
-                        partial = retained.isNotBlank(),
-                        reviewReasons = reasons,
-                        rewriteAttempted = attempt == 1
-                    )
-                )
+                settle(retained, false, failure ?: unsatisfied(reasons, lineage.invocationId, answerRetained = retained.isNotBlank(), rewriteAttempted = attempt == 1))
                 return@flow
             }
-            save(candidate, false)
-            emit(ProviderEvent.Notice("Checking the draft against your request. Preparing one correction.", false))
+            settle(candidate, false, ProviderEvent.Notice("Checking the draft against your request. Preparing one correction.", false))
             active = try {
                 blockRepair = demoRepair ?: AnswerBlockRepair.plan(candidate, defects)
                 rewrite(blockRepair?.block ?: candidate, defects, exchanges)
@@ -411,6 +366,76 @@ internal class AnswerValidationSession(
             }
         }
     }
+
+    /** The draft is stored before anything reports how the round went. */
+    private suspend fun FlowCollector<ProviderEvent>.settle(draft: String, satisfied: Boolean, vararg events: ProviderEvent?) {
+        save(draft, satisfied)
+        for (event in events) if (event != null) emit(event)
+    }
+
+    /** A canceled round still stores its draft. */
+    private suspend fun keep(draft: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(draft, false) }
+
+    /** False when the evidence of the local verification could not be stored. */
+    private suspend fun recorded(structured: StructuredTaskVerification.Assessment, candidate: String, correctionPrepared: Boolean, providerCompleted: Boolean): Boolean = try {
+        observeStructured(JsonObject(structured.receipt() + mapOf("correctionPrepared" to JsonPrimitive(correctionPrepared), "providerCompleted" to JsonPrimitive(providerCompleted))))
+        true
+    } catch (cancelled: CancellationException) {
+        keep(candidate)
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+    private val characterLimit: Int get() = if (maximumCharacters > 0) maximumCharacters else 1_048_576
+
+    private fun limitedByProvider(finish: String?): Boolean = finish?.lowercase() in setOf("content_filter", "refusal", "safety", "blocked")
+
+    private fun applicationReport() = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+
+    /** A review of the visible draft checks only its own addition and never opens another writer. */
+    private fun activeReview(prefix: String, remaining: Int, finishNow: Boolean) = AnswerValidationSession(
+        initial,
+        request,
+        remaining,
+        save = { draft, satisfied -> if (satisfied || finishNow) save(prefix + draft, satisfied && !finishNow) },
+        finalOutputContract = finalOutputContract,
+        activeControlOwner = false,
+        validationPrefix = prefix,
+        observeStructured = observeStructured
+    ) { _, _, _ -> error("An active review cannot open a replacement writer.") }
+
+    /** [correction] is null when the correction did not arrive completely. */
+    private fun redrawnChart(repair: AnswerBlockRepair, correction: String?): String? = correction?.let(repair::apply)?.takeIf { it.length <= characterLimit }
+
+    private fun adjustedPanels(candidate: String, finish: String?, mayOmit: Boolean) = if (!unrestrictedIntelligenceProse(request, finalOutputContract)) {
+        null
+    } else {
+        TimelinePanels.repair(request, candidate)?.takeIf {
+            (!it.omitted || mayOmit) &&
+                it.text.length <= characterLimit &&
+                AnswerCompletionChecks.failures(request, it.text, finish, finalOutputContract).isEmpty()
+        }
+    }
+
+    private fun correctedFields(verification: StructuredTaskVerification.Assessment): ProviderEvent.Notice {
+        val coverage = if (verification.allFieldsChecked) "All ${verification.fields.size} fields were checked against the accepted premises." else "${verification.checkedFields} of ${verification.fields.size} fields were checked; the remaining fields are unverified."
+        return ProviderEvent.Notice("Corrected ${verification.changedFields} answer fields using bounded local verification. $coverage", !verification.allFieldsChecked)
+    }
+
+    private fun unsatisfied(reasons: List<String>, invocationId: String?, answerRetained: Boolean, rewriteAttempted: Boolean) = validationFailure(
+        "ANSWER_REQUEST_UNSATISFIED",
+        "The answer did not satisfy ${reasons.joinToString()}. " +
+            when {
+                !answerRetained -> "No answer was available to retain."
+                rewriteAttempted -> "The correction was not verified. The original draft is retained."
+                else -> "The draft is retained without a verified completion."
+            },
+        invocationId = invocationId,
+        partial = answerRetained,
+        reviewReasons = reasons,
+        rewriteAttempted = rewriteAttempted
+    )
 
     private fun streamFailure(error: Throwable, invocationId: String?, partial: Boolean, localAdmission: Boolean): ProviderEvent.Failed {
         if (localAdmission && error is RequestCapacityException) {

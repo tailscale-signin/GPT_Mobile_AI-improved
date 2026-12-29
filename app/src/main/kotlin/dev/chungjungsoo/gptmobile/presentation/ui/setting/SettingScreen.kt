@@ -165,7 +165,7 @@ fun SettingScreen(
             onSearchDestination(researchEntry.destination.name, researchEntry.focus)
         }
     }
-    val searchEntries = SettingsSearchRegistry.entries.filter { githubWorkspaceEnabled || it.destination != SettingsSearchDestination.WORKSPACE } +
+    val searchEntries = SettingsSearchRegistry.entries.filter { it.destination != SettingsSearchDestination.WORKSPACE } +
         memoryControlSearchEntries + privacyControlSearchEntries +
         platforms.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }
 
@@ -257,7 +257,7 @@ fun SettingScreen(
                                 SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), openUltra)
                                 if (localAvailable) SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
-                                if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
+
                             }
                         }
                         item {

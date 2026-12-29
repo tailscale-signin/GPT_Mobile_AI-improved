@@ -193,6 +193,7 @@ data class AppFeatureSettings(
     }
 
     fun savedToolPluginState(pluginId: String): Boolean = toolPluginStates[pluginId] ?: when (pluginId) {
+        ToolPluginId.VOICE_CHAT -> true
         ToolPluginId.AMAZON_ACCESS -> isToolPluginEnabled(pluginId)
         else -> pluginId !in ToolPluginId.optInServices
     }

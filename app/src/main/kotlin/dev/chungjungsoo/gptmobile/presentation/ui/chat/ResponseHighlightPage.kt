@@ -128,7 +128,7 @@ internal fun ResponsePage(
     val annotated = remember(text, fills) {
         AnnotatedString.Builder(text).apply {
             fills.forEach { (mark, fill) ->
-                addStyle(SpanStyle(color = highlightInk(fill), background = Color.Transparent), mark.start, mark.end)
+                addStyle(SpanStyle(color = if (mark.invert) highlightInk(fill) else Color.Unspecified, background = Color.Transparent), mark.start, mark.end)
             }
         }.toAnnotatedString()
     }

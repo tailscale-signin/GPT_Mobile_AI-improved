@@ -474,6 +474,9 @@ class AssistWorker @AssistedInject constructor(
             } catch (_: SecretVaultException) {
                 null
             } ?: return deferred("Recreate this task on this device")
+            if (!settings.getFeatureSettings().isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.VOICE_CHAT)) {
+                return deferred("Enable Voice mode to resume Virtual Assistant")
+            }
             val profiles = settings.fetchPlatformV2s()
             val profile = AssistProfileResolver.taskProfile(profiles, task.profile, task.profileRevision)
                 ?: return deferred("Review the task’s AI profile and model")

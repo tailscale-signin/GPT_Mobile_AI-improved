@@ -73,7 +73,7 @@ internal fun StudioEntry(home: Boolean) {
         null
     }
     MeshStudio(mesh, studioImages = tripo?.images.orEmpty(), onConcept = concept)
-    if (home) {
+    if (home && defaults.imageEnabled) {
         IconButton(onClick = { session.show(StudioLaunch(library = true)) }, modifier = Modifier.testTag("images.home")) {
             Icon(Icons.Rounded.PhotoLibrary, "Images", tint = MaterialTheme.colorScheme.primary)
         }

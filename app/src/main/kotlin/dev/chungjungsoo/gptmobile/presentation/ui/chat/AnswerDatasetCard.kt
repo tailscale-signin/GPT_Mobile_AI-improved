@@ -3,6 +3,9 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -150,7 +153,7 @@ private fun AnswerDatasetContent(original: AnswerDataset, privateChat: Boolean, 
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     if (!tableOnly && hasVisual && data.interaction.tableView) {
                         TextButton(onClick = { visual = !visual }) {
-                            Text(
+                            DatasetActionIcon(
                                 if (visual) {
                                     "View table"
                                 } else if (data.type == "places") {
@@ -296,6 +299,14 @@ internal fun AnswerDataTable(
 
 /** Bind a picker result to the exact content visible when the user requested the export. */
 @Composable
+internal fun DatasetActionIcon(label: String, export: Boolean = false) {
+    androidx.compose.material3.Icon(
+        if (export) androidx.compose.material.icons.Icons.Filled.Share else androidx.compose.material.icons.Icons.Filled.Refresh,
+        contentDescription = label
+    )
+}
+
+@Composable
 internal fun SaveAnswerText(label: String, filename: String, mime: String, content: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -322,6 +333,6 @@ internal fun SaveAnswerText(label: String, filename: String, mime: String, conte
         TextButton(onClick = {
             pending = content
             launcher.launch(filename)
-        }) { Text(label) }
+        }) { if (mime == "text/csv") DatasetActionIcon(label, true) else Text(label) }
     }
 }

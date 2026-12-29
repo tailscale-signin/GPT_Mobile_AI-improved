@@ -60,14 +60,14 @@ internal data class HighlightSelection(
         // Reapplying unchanged ink to one word must not split a passage or migrate its key.
         if (ink != null) {
             val saved = coveringMark(current)
-            if (saved != null && saved.color == ink.color && saved.label == ink.label && saved.opacity == ink.opacity) return current
+            if (saved != null && saved.color == ink.color && saved.label == ink.label && saved.opacity == ink.opacity && saved.invert == ink.invert) return current
         }
         val (otherBlocks, active) = current.partition { it.block >= 0 && it.block != block }
         val normalized = active.map { if (it.page == legacyKey || it.page == previousKey) it.copy(page = key, block = block) else it }
         return otherBlocks + if (ink == null) {
             normalized.editSelection(key, text, start, end, true)
         } else {
-            normalized.paintSelection(key, text, start, end, ink.color, ink.label, ink.opacity, block)
+            normalized.paintSelection(key, text, start, end, ink.color, ink.label, ink.opacity, block, ink.invert)
         }
     }
 }
@@ -77,7 +77,7 @@ internal fun List<HighlightSelection>.sharedInk(marks: List<ResponseMark>): Resp
     val first = firstOrNull()?.coveringMark(marks) ?: return null
     for (i in 1 until size) {
         val mark = this[i].coveringMark(marks) ?: return null
-        if (mark.color != first.color || mark.label != first.label || mark.opacity != first.opacity) return null
+        if (mark.color != first.color || mark.label != first.label || mark.opacity != first.opacity || mark.invert != first.invert) return null
     }
     return first
 }
@@ -342,7 +342,7 @@ internal fun rememberResponseHighlights(
         // Undo changes ink only. A delayed write must also leave a newer selection alone.
         val owner = state.selectionOwner
         fun finishIfCurrent() {
-            if (adding && offerUndo && state.selectionOwner === owner) state.finishSelection()
+            if (adding && offerUndo && owner == null && state.selectionOwner === owner) state.finishSelection()
         }
         if (before == next) {
             finishIfCurrent()

@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,12 +123,23 @@ internal fun IntelligenceEffortControls(
                     },
                     enabled = enabled && visible,
                     modifier = controlModifier.heightIn(min = 48.dp)
-                        .then(if (effective == IntelligenceEffort.PRO) Modifier.background(ProTint, CircleShape) else Modifier)
+
                         .focusProperties { canFocus = keyboardInput }
                         .testTag("chat_intelligence_effort")
                         .then(if (visible) Modifier.semantics { contentDescription = "Intelligence level, $label" } else Modifier.clearAndSetSemantics { }),
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
+                    if (effective.isProOrUltra) {
+                        val motion = dev.chungjungsoo.gptmobile.presentation.theme.LocalReadingMotionEnabled.current
+                        Text(
+                            effective.sliderTitle(),
+                            Modifier.effortTwinkles(effective == IntelligenceEffort.ULTRA, motion),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                brush = effortInk(effective, colors.surface.luminance() < .35f, motion),
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                        )
+                    } else {
                     Icon(effective.composerIcon(), null, Modifier.size(16.dp), tint = activeColor)
                     Text(
                         label,
@@ -139,6 +151,7 @@ internal fun IntelligenceEffortControls(
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = activeColor)
+                    }
                 }
             }
         }

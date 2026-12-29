@@ -57,8 +57,26 @@ import kotlinx.coroutines.sync.withLock
 class SettingViewModelV2 @Inject constructor(
     private val settingRepository: SettingRepository,
     private val completeBackupManager: CompleteBackupManager,
-    private val localRuntime: dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime
+    private val localRuntime: dev.chungjungsoo.gptmobile.data.localruntime.LocalRuntime,
+    private val localFiles: dev.chungjungsoo.gptmobile.data.repository.LocalModelRepository? = null
 ) : ViewModel() {
+
+    val locatedModelIds = (localFiles?.let { repository ->
+        repository.observeAll().map { records ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                records.filter { record ->
+                    record.status == dev.chungjungsoo.gptmobile.data.localmodel.LocalModelStatus.READY &&
+                        try {
+                            !repository.resolveDownloadedPath(record.catalogEntryId).isNullOrBlank()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            false
+                        }
+                }.map { it.catalogEntryId }.toSet()
+            }
+        }
+    } ?: kotlinx.coroutines.flow.flowOf(emptySet<String>())).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val platformState: StateFlow<List<PlatformV2>> = settingRepository.observePlatformV2s()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

@@ -65,9 +65,8 @@ internal data class HighlightMenuPosition(val top: Int, val bottom: Int, val rev
         val below = anchorBounds.top + bottom + handleGap
         val above = anchorBounds.top + top - popupContentSize.height - handleGap
         val y = when {
-            reversed && above >= edge -> above
-            below <= maxY -> below
             above >= edge -> above
+            below <= maxY -> below
             // A tall selection may fill the viewport. Leave the moving end free.
             anchorBounds.top + (if (reversed) top else bottom) > windowSize.height / 2 -> edge
             else -> maxY
@@ -132,7 +131,7 @@ internal fun HighlightQuickActions(
             top = top.roundToInt(),
             bottom = bottom.roundToInt(),
             reversed = reversed,
-            handleGap = with(density) { 32.dp.roundToPx() },
+            handleGap = with(density) { 12.dp.roundToPx() },
             edge = with(density) { 8.dp.roundToPx() }
         )
     }
@@ -204,12 +203,11 @@ private fun HighlightPalette(
                             val label = stringResource(R.string.highlighter_quick_apply, displayName)
                             val chosen = current?.color == pen.argb
                             val applyInk = action {
-                                val opacity = current?.opacity ?: recent?.takeIf { it.color == pen.argb }?.opacity ?: overlaps.firstOrNull()?.opacity ?: 48
+                                val opacity = current?.opacity ?: 100
                                 val name = current?.takeIf { chosen }?.label ?: pen.name
                                 val first = ranges.first()
-                                val ink = ResponseMark(first.key, first.start, first.end, pen.argb, name, opacity, first.block)
+                                val ink = ResponseMark(first.key, first.start, first.end, pen.argb, name, opacity, first.block, current?.invert == true)
                                 state.commit(ranges.replacePassage(state.marks, ink), 0)
-                                clearFocus()
                             }
                             IconButton(
                                 enabled = active,
@@ -233,6 +231,15 @@ private fun HighlightPalette(
                                 }
                             }
                         }
+                    }
+                    val invertInk = action {
+                        val first = ranges.first()
+                        val ink = current ?: ResponseMark(first.key, first.start, first.end, block = first.block)
+                        state.commit(ranges.replacePassage(state.marks, ink.copy(invert = !ink.invert)), 0)
+                    }
+                    IconButton(onClick = { invertInk() }, enabled = active,
+                        modifier = Modifier.size(44.dp).semantics { contentDescription = "Invert selected text colour" }) {
+                        Text(if (current?.invert == true) "◑" else "◐", style = MaterialTheme.typography.titleLarge)
                     }
                     FilledTonalIconToggleButton(
                         checked = state.keepOpen,
@@ -269,7 +276,6 @@ private fun HighlightPalette(
                     if (overlaps.isNotEmpty()) {
                         val erase = action {
                             state.commit(ranges.replacePassage(state.marks, null), overlaps.size)
-                            clearFocus()
                         }
                         TextButton(
                             enabled = active,

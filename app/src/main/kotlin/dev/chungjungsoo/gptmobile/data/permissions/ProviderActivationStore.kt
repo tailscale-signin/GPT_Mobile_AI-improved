@@ -28,12 +28,21 @@ class ProviderActivationStore @Inject constructor(@param:ApplicationContext priv
         val policy = ProviderPrivacyPolicy.forProfile(profile) ?: return false
         if (policy.provider.isRetired) return true
         if (policy.enabledByDefault) return false
-        return withContext(Dispatchers.IO) { lock.withLock { read()[profile.uid]?.scope != ProviderPrivacyPolicy.scope(profile) } }
+        return withContext(Dispatchers.IO) {
+            lock.withLock {
+                val saved = read()
+                if (ProviderPrivacyPolicy.catalogProfile(profile)) {
+                    saved["catalog:free"]?.scope != ProviderPrivacyPolicy.catalogScope()
+                } else saved[profile.uid]?.scope != ProviderPrivacyPolicy.scope(profile)
+            }
+        }
     }
 
     suspend fun accept(profile: PlatformV2) = mutate { receipts ->
         check(ProviderPrivacyPolicy.forProfile(profile)?.provider?.isRetired != true) { "Provider removed." }
-        receipts + (profile.uid to Receipt(ProviderPrivacyPolicy.scope(profile), System.currentTimeMillis()))
+        if (ProviderPrivacyPolicy.catalogProfile(profile)) {
+            receipts + ("catalog:free" to Receipt(ProviderPrivacyPolicy.catalogScope(), System.currentTimeMillis()))
+        } else receipts + (profile.uid to Receipt(ProviderPrivacyPolicy.scope(profile), System.currentTimeMillis()))
     }
 
     suspend fun revoke(uid: String) = mutate { it - uid }

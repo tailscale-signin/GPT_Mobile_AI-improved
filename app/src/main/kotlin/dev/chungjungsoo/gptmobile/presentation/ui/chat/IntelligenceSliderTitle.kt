@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -36,11 +37,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 
-internal fun IntelligenceEffort.sliderTitle(): String = if (this == IntelligenceEffort.ULTRA) "Ultra" else title
+internal fun IntelligenceEffort.sliderTitle(): String = if (this == IntelligenceEffort.ULTRA) "ULTRA" else title
 
 @Composable
 internal fun IntelligenceSliderTitle(effort: IntelligenceEffort, surface: Color, motionEnabled: Boolean, modifier: Modifier = Modifier) {
     val dark = surface.luminance() < 0.16f
+    if (effort.isProOrUltra) {
+        val brush = effortInk(effort, dark, motionEnabled)
+        BasicText(
+            effort.sliderTitle(),
+            modifier.fillMaxWidth().effortTwinkles(effort == IntelligenceEffort.ULTRA, motionEnabled),
+            style = MaterialTheme.typography.titleSmall.copy(brush = brush, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        )
+        return
+    }
     val accent = when (effort) {
         IntelligenceEffort.ULTRA -> if (dark) Color(0xFFD4ADFF) else Color(0xFF562084)
         IntelligenceEffort.PRO -> if (dark) Color(0xFF94BAFF) else Color(0xFF143369)
@@ -78,6 +88,45 @@ internal fun IntelligenceSliderTitle(effort: IntelligenceEffort, surface: Color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+internal fun effortInk(level: IntelligenceEffort, dark: Boolean, motion: Boolean): Brush {
+    val ultra = level == IntelligenceEffort.ULTRA
+    val phase = if (motion) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "Effort")
+        transition.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+            tween(if (ultra) 2000 else 3000, easing = androidx.compose.animation.core.LinearEasing)
+        ), label = "Ink").value
+    } else 0f
+    val base = if (ultra) Color(0xFF54129B) else Color(0xFF081E68)
+    val peak = if (ultra) Color(0xFF9E29EF) else Color(0xFF1245B2)
+    val ink = if (dark) androidx.compose.ui.graphics.lerp(base, Color.White, .48f) else base
+    val glow = if (dark) androidx.compose.ui.graphics.lerp(peak, Color.White, .56f) else peak
+    val x = phase * 96f
+    return Brush.horizontalGradient(listOf(ink, glow, ink), x, x + 96f, androidx.compose.ui.graphics.TileMode.Repeated)
+}
+
+@Composable
+internal fun Modifier.effortTwinkles(show: Boolean, motion: Boolean): Modifier {
+    if (!show) return this
+    val pulse = if (motion) androidx.compose.animation.core.rememberInfiniteTransition(label = "Ultra stars")
+        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(950), androidx.compose.animation.core.RepeatMode.Reverse), label = "Pulse") else null
+    return drawWithCache {
+        onDrawWithContent {
+            drawContent()
+            repeat(4) { i ->
+                val a = pulse?.value ?: .65f
+                val power = if (i % 2 == 0) a else 1f - a
+                val x = size.width / 2 + (if (i < 2) -1 else 1) * minOf(size.width * .48f, 27.dp.toPx())
+                val y = size.height * (if (i == 0 || i == 3) .19f else .85f)
+                val r = (1f + power * 2f).dp.toPx()
+                val color = Color(0xFFB061FF).copy(alpha = .25f + .75f * power)
+                drawLine(color, Offset(x - r, y), Offset(x + r, y), 1.dp.toPx())
+                drawLine(color, Offset(x, y - r), Offset(x, y + r), 1.dp.toPx())
+            }
+        }
     }
 }
 

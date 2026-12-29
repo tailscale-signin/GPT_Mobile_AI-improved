@@ -40,7 +40,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.Route
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, onReportDownload: () -> Unit = {}, origin: () -> Offset) {
+internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, onReportDownload: () -> Unit = {}, disableVoice: () -> Unit = {}, origin: () -> Offset) {
     composable(Route.VOICE_ENTRY, enterTransition = { fadeIn(tween(150)) }, exitTransition = { fadeOut(tween(150)) }) {
         val model: VoiceEntryViewModel = hiltViewModel()
         val state by model.state.collectAsStateWithLifecycle()
@@ -413,6 +413,10 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         val engine = backend.backend.streamingEngine()
                         val bundleSelected = bundledVoice && recognitionConfiguration.model == VoiceRecognitionModel.MOONSHINE_TINY && preferences?.spokenReplies != false && !backend.backend.isCompiledPocket && backend.backend != VoiceSpeechBackend.PORTUGUESE_CPU && (engine == null || engine == MediaPipeSpeechCatalog.DEFAULT_ENGINE)
                         if (bundledVoice && (installation.pending || bundleSelected)) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                disableVoice()
+                                navController.popBackStack()
+                            }) { androidx.compose.material3.Text("Disable Voice mode") }
                             VoicePluginSetup(
                                 moonshine,
                                 kokoro,

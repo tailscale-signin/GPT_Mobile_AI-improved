@@ -71,14 +71,14 @@ internal fun BoxScope.UltraPromptTrail(accent: Color, photos: Boolean, animate: 
     }
     val radius = if (photos) 24f else 32f
     Box(
-        Modifier.matchParentSize().drawWithCache {
+        Modifier.matchParentSize().then(visibility).graphicsLayer().drawWithCache {
             val backdrop = GalaxyGradient(accent, size.width / density, size.height / density, radius)
-            onDrawBehind { inPromptUnits { with(backdrop) { draw(tap) } } }
+            onDrawBehind { inPromptUnits { with(backdrop) { draw(tap, if (motion) clock.longValue else 0L) } } }
         }
     ) {
-        // Only the bottom 52 dp needs a new draw on a tick, including for a multi-page prompt.
+        // Keep the foreground star trail near the lower rim.
         Spacer(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(52.dp).then(visibility)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(52.dp)
                 .graphicsLayer()
                 .drawWithCache {
                     val trail = StarTrail(size.width / density, size.height / density, radius)
@@ -150,10 +150,30 @@ private class GalaxyGradient(accent: Color, width: Float, height: Float, radius:
     )
     private val stroke = Stroke(1f)
 
-    fun DrawScope.draw(tap: Float) {
+    private val violet = Brush.radialGradient(listOf(Color(0x99BD25FF), Color.Transparent), Offset(bounds.width * .52f, bounds.height * .48f), maxOf(1f, bounds.width * .43f))
+    private val blue = Brush.radialGradient(listOf(Color(0x992E29D9), Color.Transparent), Offset(bounds.width * .64f, bounds.height * .63f), maxOf(1f, bounds.width * .32f))
+    private val mask = Path().apply { addRoundRect(RoundRect(0f, 0f, bounds.width, bounds.height, corner)) }
+
+    fun DrawScope.draw(tap: Float, time: Long) {
         drawRoundRect(fill, size = bounds, cornerRadius = corner)
         drawRoundRect(depth, size = bounds, cornerRadius = corner)
         drawRoundRect(bloom, size = bounds, cornerRadius = corner)
+        val phase = time * 2.0 * PI / PERIOD_MS
+        clipPath(mask) {
+            listOf(violet, blue).forEachIndexed { i, brush ->
+                val x = bounds.width * .2f * cos(phase + i * PI).toFloat()
+                val y = bounds.height * .25f * kotlin.math.sin(phase * (i + 1)).toFloat()
+                withTransform({ translate(x, y) }) {
+                    drawRect(brush, Offset(-bounds.width, -bounds.height), bounds * 3f)
+                }
+            }
+            repeat(16) { i ->
+                val pulse = .55f + .45f * cos(phase * (2 + i % 4) + i * 13.7).toFloat()
+                val at = Offset(bounds.width * ((i * 37 + 9) % 100) / 100f, if (i % 2 == 0) 5f + i % 5 else bounds.height - 6f)
+                val tint = if (i % 3 == 0) Color(0xFFE1A5FF) else Color.White
+                drawCircle(tint, .5f + pulse, at, pulse)
+            }
+        }
         drawRoundRect(rim, size = bounds, cornerRadius = corner, style = stroke)
         if (tap > 0f) drawRoundRect(Color.White, size = bounds, cornerRadius = corner, alpha = tap * .09f)
     }

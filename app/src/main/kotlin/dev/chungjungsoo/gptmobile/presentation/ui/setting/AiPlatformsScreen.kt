@@ -76,15 +76,15 @@ fun AiPlatformsScreen(
     onNavigateToPlatformSetting: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val located by settingViewModel.locatedModelIds.collectAsStateWithLifecycle()
     val activationRequest by settingViewModel.pendingProviderActivation.collectAsStateWithLifecycle()
     activationRequest?.let { ProviderActivationDialog(it, settingViewModel::confirmProviderActivation, settingViewModel::dismissProviderActivation) }
     val allPlatforms by settingViewModel.platformState.collectAsStateWithLifecycle()
     val allProviderConnections by settingViewModel.providerConnections.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val localAvailable = rememberLocalEngineAvailable()
-    val platforms = remember(allPlatforms, query, favoritesOnly, localAvailable) {
-        allPlatforms.filter { (localAvailable || it.compatibleType != ClientType.LITERT_LM) && dev.chungjungsoo.gptmobile.presentation.common.profileMatchesQuery(it, query) && (!favoritesOnly || it.isFavorite) }
+    val platforms = remember(allPlatforms, query, favoritesOnly) {
+        allPlatforms.filter { dev.chungjungsoo.gptmobile.presentation.common.profileMatchesQuery(it, query) && (!favoritesOnly || it.isFavorite) }
             .sortedWith(compareByDescending<PlatformV2> { it.isFavorite }.thenBy { it.name.lowercase(java.util.Locale.ROOT) })
     }
     val providerConnections = allProviderConnections.filter { connection ->
@@ -92,6 +92,7 @@ fun AiPlatformsScreen(
     }
     var selectedPlatformTab by rememberSaveable { mutableIntStateOf(0) }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalLocatedModels provides located) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -255,7 +256,10 @@ fun AiPlatformsScreen(
             }
         }
     }
+    }
 }
+
+private val LocalLocatedModels = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
 
 @Composable
 private fun ProviderConnectionGroupCard(
@@ -346,6 +350,7 @@ private fun PlatformItemCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val located = LocalLocatedModels.current
     val labelsList = remember(platform.labels) { parseProfileLabels(platform.labels) }
 
     Card(
@@ -376,6 +381,12 @@ private fun PlatformItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (platform.compatibleType == ClientType.LITERT_LM) {
+                        val found = platform.model in located
+                        Icon(Icons.Rounded.Dns, if (found) "Model located" else "Model not located",
+                            modifier = Modifier.size(18.dp),
+                            tint = androidx.compose.ui.graphics.Color(if (found) 0xFF23B26B else 0xFFE64B57))
+                    }
                     Text(
                         text = platform.name.ifBlank { platform.compatibleType.name },
                         style = MaterialTheme.typography.titleMedium,

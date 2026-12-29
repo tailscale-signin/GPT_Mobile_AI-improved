@@ -19,6 +19,7 @@ internal object SearchAnswerGuidance {
     private const val SHORT = "Answer directly in one to three sentences. Link the strongest supporting sources inline. " +
         "Omit unrelated details, technical codes and generic confidence labels. "
 
+    private const val VISUAL = "Prioritize clear presentation. Use a table for comparisons, a chart or graph for supported numeric patterns, a map for locations, or relevant images when these help. Use supported inline formats only. Never invent data or add action labels like View table or Save CSV. "
     private const val HIGH = "Lead with the direct answer. Then add one or two short paragraphs with the most relevant supported context, " +
         "such as dates, causes, earlier events and later findings. Cite each distinct finding. Leave out trivia and repetition. "
 
@@ -63,6 +64,8 @@ internal object SearchAnswerGuidance {
             effort == IntelligenceEffort.BALANCED -> HIGH
             else -> return ""
         }
-        return shape + SOURCES
+        val visual = !focusedFact && detail != ResponseDetail.CONCISE &&
+            (effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.DEEP || effort?.isProOrUltra == true)
+        return shape + (if (visual) VISUAL else "") + SOURCES
     }
 }

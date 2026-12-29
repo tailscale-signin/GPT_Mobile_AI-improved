@@ -486,7 +486,7 @@ class LocalModelsViewModel @Inject constructor(
                     ownsGrant = inheritedGrant && priorSource == uri || contentResolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }
                     contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     val request = androidx.work.OneTimeWorkRequestBuilder<dev.chungjungsoo.gptmobile.data.worker.LocalModelImportWorker>()
-                        .setInputData(androidx.work.Data.Builder().putString("source", uri.toString()).putBoolean("folder", folder).putString(dev.chungjungsoo.gptmobile.data.worker.LocalModelImportWorker.MODE, mode.name).putBoolean(dev.chungjungsoo.gptmobile.data.worker.LocalModelImportWorker.OWNS_GRANT, ownsGrant).build()).build()
+                        .setInputData(androidx.work.Data.Builder().putString("source", uri.toString()).putBoolean("folder", folder).putString(dev.chungjungsoo.gptmobile.data.worker.LocalModelImportWorker.MODE, dev.chungjungsoo.gptmobile.data.localmodel.LocalModelSource.Mode.LINK.name).putBoolean(dev.chungjungsoo.gptmobile.data.worker.LocalModelImportWorker.OWNS_GRANT, ownsGrant).build()).build()
                     check(
                         context.getSharedPreferences("local-import-job", android.content.Context.MODE_PRIVATE).edit()
                             .putString("latest", request.id.toString()).putString("source", uri.toString()).putBoolean("folder", folder).putBoolean("ownsGrant", ownsGrant).commit()

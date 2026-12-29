@@ -6,6 +6,9 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 - Ask for an interactive preview to try a design offline. In expanded view, check a narrow layout, switch colour schemes or compare edits with the original. Scripts stay off unless you enable them. Native previews can show tools conditionally and adjust a reading sample as you move the sliders.
 - Interactive HTML checks verify document structure and signs of interaction. They do not prove that every control works. Local preview changes do not change app settings.
+- Extra High, Pro and Ultra run more different searches: up to 3, 6 and 8 after the first one. Each covers its own topic, and later searches skip publishers that already fill the list. One or two unreachable sites no longer stop the app from reading the others.
+- When the check of an answer finds something to correct, the correction now replaces the draft if it is better, even when an older citation still has no matching passage. Pro shows its draft while the check runs, and Ultra tells you what the sources show so far.
+- Extra High, Pro and Ultra use more of the search allowance on short questions, Ultra makes one more model call, and Fast makes one when its check asks for a correction. Search and answer times were tested on a build host, not on a phone.
 
 - Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files.
 - Long GitHub tasks keep time for the answer. The app stops reading saved pages early enough to write a full reply before the time limit. When a check history changes while the app reads it, the app reads it once more by itself.

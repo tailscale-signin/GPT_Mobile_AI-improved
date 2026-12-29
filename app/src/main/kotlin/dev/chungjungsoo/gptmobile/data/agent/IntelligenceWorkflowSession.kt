@@ -40,7 +40,7 @@ internal data class IntelligenceWorkflowReceipt(
      * successfully applying a supported correction are distinct outcomes. */
     fun progressLabel(): String? = when {
         stopReason == "IN_PROGRESS" -> null
-        stopReason in setOf("CHECK_CITATION_GAP", "CORRECTION_CITATION_GAP") -> "Citation support incomplete"
+        stopReason in setOf("CHECK_CITATION_GAP", "CORRECTION_CITATION_GAP") -> if (correctionsApplied > 0) "Answer updated · some citations still unmatched" else "Citation support incomplete"
         reviewStatus == "CORRECTED_NOT_RECHECKED" -> "Answer updated · no follow-up check recorded"
         reviewStatus == "CORRECTION_REJECTED" || stopReason == "CORRECTION_PATCH_INVALID" -> "Edit rejected · original answer retained"
         reviewStatus in setOf("NOT_COMPLETED", "NOT_PERFORMED") -> "Model check incomplete"
@@ -192,17 +192,19 @@ internal class IntelligenceWorkflowSession(
             // only when the publication owner can replace that draft with a correction.
             // Structured outputs, unsupported drafts and later tool rounds remain atomic.
             revision?.clear()
-            // Ultra shows its draft even while a source gap is being closed, because the same
-            // answer is then corrected in place. A research draft without any source stays private.
+            // A draft that can be corrected in place is shown even while a source gap is being closed.
+            // Holding it back left PRO without any text for over half a minute. A research draft
+            // without any source stays private.
             val ultraStream = "ULTRA_STREAM_CHECKED" in policy.limitReasons
+            val revisable = "REVISABLE_RESEARCH_DRAFT" in policy.limitReasons
             val supported = evidence().isNotBlank()
             val streamDraft = revision != null &&
                 policy.reviewPasses > 0 &&
                 freeForm &&
-                if (ultraStream) {
-                    !earlierRoundText && (supported || policy.taskKind != IntelligenceTaskKind.RESEARCH)
-                } else {
-                    policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
+                when {
+                    ultraStream -> !earlierRoundText && (supported || policy.taskKind != IntelligenceTaskKind.RESEARCH)
+                    revisable -> exchanges.isEmpty() && supported
+                    else -> policy.limitReasons.any { it == "PRO_STREAM_RESEARCH" || it == "STREAM_SUPPORTED_RESEARCH" } &&
                         exchanges.isEmpty() &&
                         supported &&
                         evidenceGaps().isEmpty()
@@ -583,10 +585,10 @@ internal class IntelligenceWorkflowSession(
                 break
             }
             val proposedText = if (targeted) {
-                ResearchAnswerPatch.apply(candidate, candidateDigest, correction.text)
+                ResearchAnswerPatch.apply(candidate, candidateDigest, correction.text, lastPatch(repairKey))
             } else if (rewrite) {
                 // One miscopied address must not discard a complete rewrite.
-                CitationLinks.check(correction.text, destinations + IntelligenceResearchPacket.destinations(candidate) + IntelligenceResearchPacket.destinations(task.take(12_000)))
+                CitationLinks.check(ResearchAnswerPatch.withoutInternalNotes(candidate, correction.text), destinations + IntelligenceResearchPacket.destinations(candidate) + IntelligenceResearchPacket.destinations(task.take(12_000)))
             } else {
                 correction.text
             }
@@ -624,8 +626,9 @@ internal class IntelligenceWorkflowSession(
                 stopReason = statusConflict
                 break
             }
+            // Keep a better answer even when an older mismatch remains in it. The notice below still says so.
             val proposedGaps = citationGaps(correctedText)
-            if (proposedGaps.isNotEmpty()) {
+            if (proposedGaps.isNotEmpty() && !ClaimCitationCheck.acceptableCorrection(candidate, correctedText, citationSources())) {
                 reasons += "CORRECTION_CITATION_GAP"
                 reviewStatus = "CORRECTION_REJECTED"
                 stopReason = "CORRECTION_CITATION_GAP"
@@ -1133,7 +1136,7 @@ internal class IntelligenceWorkflowSession(
                 val checked = validateAdvisoryOutput(role, key, text.toString())
                 if (checked.rejection == null &&
                     patchTarget != null &&
-                    ResearchAnswerPatch.apply(patchTarget, key.split(':')[1], text.toString()) == null
+                    ResearchAnswerPatch.apply(patchTarget, key.split(':')[1], text.toString(), lastPatch(key)) == null
                 ) {
                     AdvisoryValidation(rejection = AdvisoryRejection.PATCH_TARGET_INVALID)
                 } else {
@@ -1190,6 +1193,9 @@ internal class IntelligenceWorkflowSession(
                     it.text("key").endsWith(":format") &&
                     it.text("key") != "$key:format"
             }
+
+    /** No further attempt can follow this one, so its usable edits are worth keeping. Stable across a resume. */
+    private fun lastPatch(key: String): Boolean = key.endsWith(RETRY_SUFFIX) || policy.maxAdvisoryCalls <= 2
 
     /** Only a settled reply with the wrong shape is asked for again, once, within the original limits.
      * A resumed run reuses the retained result of that second attempt without another request. */

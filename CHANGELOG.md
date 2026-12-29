@@ -9,6 +9,11 @@
 - Read photos beside the text they belong to. One set follows the opening paragraph, and several sets each follow their own section. Tap a photo for the full title, zoom and source link.
 - Reopen recent answers with their photos already loaded. Photos stay on your phone for 24 hours, then the message keeps only their address and loads them when you open it. A favourite answer keeps its photos until you remove the star or delete the chat. They stay in private app storage and never appear in your photo gallery. Photos found by a Gateway follow the same 24 hours, but don't load again later, because the phone never contacts image sites for those chats.
 - Photo search still follows Web access, Free photo search and each message's web options. Search engines receive only short public subjects, and the AI receives the subjects and counts, never page titles, links or images.
+- Show finished corrections. A better answer now replaces the draft even when an older citation mismatch remains, and one bad edit no longer discards the others.
+- Run more different searches at Extra High, Pro and Ultra: 3, 6 and 8 after the first one, on separate topics and with crowded publishers left out.
+- Keep reading other sites when one or two do not resolve, and choose the publisher that was read least next.
+- Show Pro's draft while its check runs. Ultra adds an analyst that reports what the sources show so far, using only figures found in them.
+- Name a search engine that needs a working API key once per app session.
 
 # 0.9.66.21 — 2026-12-26
 

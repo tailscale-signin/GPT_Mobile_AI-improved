@@ -55,6 +55,46 @@ class ClaimCitationCheckTest {
         assertTrue(ClaimCitationCheck.inspect(first, emptyList()).isEmpty())
     }
 
+    @Test fun aCitationCoversItsWholeSentenceAndSupportedSentencesBeforeIt() {
+        // One link after the last clause used to leave the first clause without a source.
+        assertTrue(gaps("The examiner reported a heart attack; the investigation found no evidence of wrongdoing [S1][S2]").isEmpty())
+        // The link at the end of a paragraph covers an earlier sentence only when its own source supports it.
+        val both = listOf(record("S1", medical, "$first $second"), record("S2", inquiry, second))
+        assertTrue(ClaimCitationCheck.inspect("$first $second [S1]", both).isEmpty())
+        assertEquals("CLAIM_CITATION_MISSING", ClaimCitationCheck.inspect("$first $second [S2]", both).single().reason)
+        assertEquals(listOf("CLAIM_CITATION_MISSING"), gaps("$second [S2] $first"))
+    }
+
+    @Test fun abbreviationsDoNotEndASentence() {
+        val clock = listOf(record("S1", medical, "Medics arrived at 9:51 a.m. at the home of Gov. Example."))
+        assertTrue(ClaimCitationCheck.inspect("Medics arrived at 9:51 a.m. at the home of Gov. Example. [S1]", clock).isEmpty())
+    }
+
+    @Test fun aReportsOwnPublicationYearCompletesAFullDateOnly() {
+        val passage = "Orion Example died on July 24 at age 71."
+        fun report(date: String) = listOf(SearchEvidenceSource.capture("S1", medical, passage, passage, "PAGE_EXCERPT", true, "[S1] $medical\nReported publication date: $date\n$passage"))
+        assertTrue(ClaimCitationCheck.inspect("Orion Example died on July 24, 2025, at age 71. [S1]", report("2025-07-25")).isEmpty())
+        assertEquals(1, ClaimCitationCheck.inspect("Orion Example died on July 24, 2024, at age 71. [S1]", report("2025-07-25")).size)
+        assertEquals(1, ClaimCitationCheck.inspect("Orion Example died on July 24, 2025, at age 72. [S1]", report("2025-07-25")).size)
+        assertEquals(1, ClaimCitationCheck.inspect("Orion Example died at age 71 with 2025 fans. [S1]", report("2025-07-25")).size)
+    }
+
+    @Test fun aCorrectionMayKeepOldGapsButNotLoseSupportOrAddUnsupportedStatements() {
+        val old = "Reviewers praised its unusually careful documentation."
+        val draft = "The examiner reported a stroke. [S1] $second [S2] $old"
+        fun accepted(after: String, before: String = draft) = ClaimCitationCheck.acceptableCorrection(before, after, sources)
+        assertTrue(accepted("$first [S1] $second [S2] $old"))
+        // Splitting one sentence, or removing a weak one together with its link, is not a loss.
+        assertTrue(accepted("$first [S1] $old"))
+        assertTrue(accepted("$first [S1] $second [S2] The cause of the earlier illness is not clear from these reports."))
+        // A supported statement keeps its link. New statements, figures and addresses need a source.
+        assertEquals(false, accepted("$first [S1] $second $old"))
+        assertEquals(false, accepted("$first $second"))
+        assertEquals(false, accepted("$first [S1] $second [S2] $old The family announced a new foundation in his name."))
+        assertEquals(false, accepted("The examiner reported a heart attack after 40 minutes. [S1] $second [S2]"))
+        assertEquals(false, accepted("$first [S1] $second [old](https://wire.example/yesterday) $old"))
+    }
+
     @Test fun directAnswersStreamUnchangedAndReportTheGapExactlyOnceBeforeCompletion() = runBlocking {
         val draft = "$first [S1] $second"
         val events = draft.chunked(3).map { ProviderEvent.TextDelta(it) }

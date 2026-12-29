@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchTopicPlan
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
@@ -201,12 +202,8 @@ class IntelligenceSearchReplayTest {
             if (index > 0) assertEquals(1, policy.cacheHits)
             // Instant and Fast answer from the retained previews. Higher levels try once for
             // background, and an engine in cooldown neither loses the previews nor is asked again.
-            // Ultra asks for its first topics together, so all of them can meet the same cooldown.
-            val attempts = when {
-                level == IntelligenceEffort.ULTRA -> 4
-                index == 0 || level > IntelligenceEffort.FAST -> 1
-                else -> 0
-            }
+            // The higher levels ask for their first topics together, so all of them can meet the same cooldown.
+            val attempts = if (index == 0 || level > IntelligenceEffort.FAST) SearchTopicPlan.width(level) else 0
             assertEquals(level.title, attempts, dispatches - before)
         }
     }

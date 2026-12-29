@@ -4542,6 +4542,21 @@ class ChatRepositoryImpl @Inject constructor(
     /** Follow a recovery search in this turn. Without one, the turns stay exactly as admitted. */
     private fun List<ConversationTurn>.withCurrentEvidence(search: AppSearchContext?) = replaceInCurrentTurn(search?.writerEvidence.orEmpty(), search?.preparedEvidence.orEmpty())
 
+    /** Ultra's analyst reports under the newest step while the other helpers still work. */
+    private suspend fun publishUltraPreview(
+        evidence: String,
+        trace: ToolTraceSession,
+        dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard,
+        send: suspend (ApiState) -> Unit,
+        open: suspend (String) -> AgentProviderSession
+    ) {
+        dispatchAuthority.validate()
+        val analyst = dev.chungjungsoo.gptmobile.data.agent.UltraPreview
+        val text = analyst.write(evidence) { open(analyst.INSTRUCTION) } ?: return
+        dispatchAuthority.validate()
+        send(ApiState.ProgressCheckpoint(text, modelAuthored = true, progressId = dev.chungjungsoo.gptmobile.data.preview.PreviewNotes.summaryId(trace.lastStep ?: 0)))
+    }
+
     /** Search the fixed topics an advisor marked as missing, within the turn's own budgets and time. */
     private suspend fun searchMissingTopics(search: AppSearchContext?, task: String, notes: Collection<String>) {
         val recover = search?.recoverEvidence ?: return
@@ -9271,10 +9286,12 @@ class ChatRepositoryImpl @Inject constructor(
                 } else {
                     dev.chungjungsoo.gptmobile.data.agent.tool.SearchFollowUp.instruction(acceptanceRequest, advisorSearch.searchedTopics)
                 }
-                val sources = roles.associateWith { role ->
-                    val packet = advisorSearch?.let {
+                val packets = roles.associateWith { role ->
+                    advisorSearch?.let {
                         UltraSearchEvidence.advisorPacket(acceptanceRequest, it, role == dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeam.Role.CHALLENGE, if (focused) 3200 else 6000)
                     }.orEmpty()
+                }
+                val sources = packets.mapValues { (_, packet) ->
                     helpers.capture(selected, packet.takeIf { it.isNotBlank() }, packet.length < shared.length)
                 }
                 val prompts = roles.associateWith { role ->
@@ -9293,7 +9310,9 @@ class ChatRepositoryImpl @Inject constructor(
                 val helperContext = costs.maxOrNull() ?: 0L
                 val advisorCap = team.OUTPUT_TOKENS.coerceAtMost(resolvedOutputCap)
                 val reserve = contextPlan.promptTokens.toLong() + resolvedOutputCap + 1500
-                val advisoryCost = costs.sumOf { it + advisorCap + 256 }
+                // The analyst reads the same packet as the reader, so it costs about the same input.
+                val reading = dev.chungjungsoo.gptmobile.data.agent.UltraAdvisoryTeam.Role.APPROACH.takeIf { packets[it].orEmpty().isNotBlank() }
+                val advisoryCost = costs.sumOf { it + advisorCap + 256 } + if (reading == null) 0L else helperContext + dev.chungjungsoo.gptmobile.data.agent.UltraPreview.OUTPUT_TOKENS
                 val remaining = budgetSettings.totalRunTokens.toLong() - ledger.dao.committedTokens(turnKey)
                 if (
                     roles.isNotEmpty() &&
@@ -9329,6 +9348,21 @@ class ChatRepositoryImpl @Inject constructor(
                             onBriefReady = { ultraAdvice.set(it) },
                             followUp = { notes -> searchMissingTopics(advisorSearch, acceptanceRequest, notes) },
                             roles = roles,
+                            preview = reading?.let { role ->
+                                {
+                                    publishUltraPreview(packets.getValue(role), trace, dispatchAuthority, { send(it) }) { instruction ->
+                                        val source = sources.getValue(role)
+                                        openPrimarySession(
+                                            source.turns,
+                                            dev.chungjungsoo.gptmobile.data.agent.UltraPreview.ROLE,
+                                            sourceHistoryLocalOnly = source.historyLocalOnly,
+                                            textOnly = true,
+                                            passOutputTokens = minOf(dev.chungjungsoo.gptmobile.data.agent.UltraPreview.OUTPUT_TOKENS, advisorCap),
+                                            preparedPlatform = requestPlatform.withSystemPrompt(dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.build(requestPlatform.systemPrompt, null, "", instruction))
+                                        )
+                                    }
+                                }
+                            },
                             onBriefUsed = { characters ->
                                 AppLogRecorder.record("ULTRA", "run=$runId briefUsedCharacters=$characters")
                             },
@@ -12857,6 +12891,10 @@ internal class ToolTraceSession(
     private val gatewayEventIds = mutableMapOf<String, ToolEvent>()
     private val sequences = mutableMapOf<String, Int>()
 
+    /** The newest recorded step, so an interim summary can be placed under it. */
+    @Volatile var lastStep: Int? = null
+        private set
+
     suspend fun start(call: ProviderEvent.ToolCall): ToolEvent {
         val resolved = toolsByName[call.name]
         // The history query rebuilds source IDs as connection:tool. Record the exact
@@ -12876,6 +12914,7 @@ internal class ToolTraceSession(
         )
         pendingEventIds.getOrPut(call.callId, ::ArrayDeque).addLast(event.eventId)
         sequences[event.eventId] = event.sequence
+        lastStep = event.sequence
         return event
     }
 

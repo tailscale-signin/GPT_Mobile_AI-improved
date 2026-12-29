@@ -629,14 +629,16 @@ class AppAssistedSearchBudgetTest {
                         policy
                     )
                 )
-                assertEquals(2, searches)
+                // One round is already under way when the budget ends. No second round and no page follow it.
+                val round = dev.chungjungsoo.gptmobile.data.agent.tool.SearchTopicPlan.width(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
+                assertEquals(1 + round, searches)
                 io.mockk.coVerify(exactly = 0) { reader.execute(any(), any()) }
                 assertTrue(evidence.contains("Original retained snippet."))
                 assertEquals(!reviewError, evidence.contains("Review retained snippet."))
                 val receipt = requireNotNull(policy.receipt().evidence)
                 assertEquals("VERIFICATION_BUDGET_EXHAUSTED", receipt.completionReason)
                 assertEquals(0, receipt.pagesRead)
-                assertEquals(1, receipt.verificationSearches)
+                assertEquals(round, receipt.verificationSearches)
                 assertTrue(evidence.contains("do not describe the answer as independently verified"))
                 assertTrue(events.any { it is ApiState.Notice && it.toString().contains("Verification reached this turn's tool budget") })
                 assertFalse(events.any { it is ApiState.Error || it is ApiState.Done })

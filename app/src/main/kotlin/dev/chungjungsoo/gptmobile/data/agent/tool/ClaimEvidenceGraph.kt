@@ -260,6 +260,9 @@ internal class ClaimEvidenceGraph(task: String) {
         private val event = Regex("""(?i)\b(?:died|death|die|dead|passed away|incident|event)\b""")
         private val compact = Regex("""(?i)\b(?:briefly|only|brièvement|brevemente|concise|yes or no|short answer)\b""")
 
+        /** A brief answer or a single live value needs no extra angles. */
+        fun researchable(task: String): Boolean = !compact.containsMatchIn(task) && !AuthoritativeSearchEvidence.focusedLookup(task) && PassageSelection.words(task).size >= 2
+
         fun directions(task: String): List<String> = when {
             compact.containsMatchIn(task) -> emptyList()
             french.containsMatchIn(task) -> listOf("sources primaires", "méthodes et résultats", "limites", "données contradictoires", "évolutions récentes")

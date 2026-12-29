@@ -1274,6 +1274,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchResultMerger.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchSelection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchServiceHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchTopicPlan.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchUrlIdentity.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedGitHubRead.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedLocationFix.kt",

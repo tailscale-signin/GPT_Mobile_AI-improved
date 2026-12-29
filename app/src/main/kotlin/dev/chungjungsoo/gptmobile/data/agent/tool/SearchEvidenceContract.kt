@@ -19,7 +19,9 @@ internal data class SearchEvidenceContract(
     val pageExcerptCharacters: Int,
     val minimumPageReads: Int,
     val requiresCorroboration: Boolean,
-    val automaticReview: Boolean
+    val automaticReview: Boolean,
+    /** The user asked this turn to save searches. */
+    val conserve: Boolean = false
 ) {
     companion object {
         fun resolve(task: String, policy: AdaptiveWebSearch?, initial: List<JsonObject>): SearchEvidenceContract {
@@ -74,7 +76,8 @@ internal data class SearchEvidenceContract(
                 },
                 maxOf(target, requestedCount(task, pageCount)),
                 pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
-                discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
+                discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict)),
+                policy?.rules?.conserve == true
             )
         }
 
@@ -215,26 +218,21 @@ internal data class SearchEvidenceContract(
         !AuthoritativeSearchEvidence.contextual(effort, task)
     val discoveryDirections: List<String> = when {
         focusedFact -> emptyList()
-        narrowLookup && status -> listOf(
-            "official confirmation date timeline",
-            "independent news report primary statement",
-            "corrections disputed accounts",
-            "public statement verified date"
-        ).take(
-            when (effort) {
-                IntelligenceEffort.ULTRA -> 4
-                IntelligenceEffort.PRO -> 2
-                else -> 1
-            }
-        )
-        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) listOf("primary source official record") else emptyList()
+        narrowLookup && status -> SearchTopicPlan.statusTopics(effort)
+        narrowLookup -> if (effort != null && effort > IntelligenceEffort.FAST) SearchTopicPlan.factTopics(effort) else emptyList()
         else -> when (effort) {
-            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
-            IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
+            IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> SearchTopicPlan.researchTopics(task, ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task)))
+            IntelligenceEffort.DEEP -> SearchTopicPlan.researchTopics(task, ClaimEvidenceGraph.directions(task)).take(3)
             IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
             else -> emptyList()
         }
     }
+
+    /**
+     * Different searches that Extra High, PRO and Ultra still owe this request. Two agreeing previews
+     * settle one fact, but they cannot show what the other publishers reported.
+     */
+    val distinctSearches: Int = if (conserve) 0 else minOf(SearchTopicPlan.target(effort), discoveryDirections.size)
 
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
         sources.isNotEmpty() &&
@@ -318,7 +316,7 @@ internal data class SearchEvidenceContract(
             append("Identify the exact fact in dispute. A disagreement about a secondary detail does not invalidate a supported answer. Omit unnecessary disputed details. ")
         } else if (narrowLookup) {
             append("Answer the single question directly. Include the applicable date or unit and cite its supporting passage. ")
-        } else if (discoveryDirections.isNotEmpty()) {
+        } else if (discoveryDirections.isNotEmpty() && ClaimEvidenceGraph.directions(task).isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }
         append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")

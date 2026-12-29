@@ -2,6 +2,8 @@ package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,5 +24,20 @@ class SearchAnswerGuidanceTest {
         assertEquals(3, levels.distinct().size)
         assertTrue(levels.all { "Do not describe previews" in it })
         assertEquals(levels.last(), SearchAnswerGuidance.forAnswer(false, IntelligenceEffort.ULTRA))
+    }
+
+    /** Reasoning was on for these levels, yet the model spent only a few tokens on it. The request now names the work. */
+    @Test fun higherLevelsAreAskedToCompareTheSourcesBeforeWriting() {
+        val step = "Before writing, work through the sources privately"
+        fun guidance(effort: IntelligenceEffort, detail: ResponseDetail, capacity: Int = 24_000) =
+            SearchAnswerGuidance.forTurn(SearchEvidenceContract.resolve("Compare ceramic and steel turbines", AdaptiveWebSearch.forEffort(effort), emptyList()), detail, capacity)
+        for (effort in IntelligenceEffort.entries) {
+            for (detail in listOf(ResponseDetail.NORMAL, ResponseDetail.DETAILED)) {
+                assertEquals("$effort $detail", effort >= IntelligenceEffort.DEEP, step in guidance(effort, detail))
+            }
+            assertFalse(step in guidance(effort, ResponseDetail.CONCISE))
+            // A small context keeps its room for the sources.
+            assertFalse(step in guidance(effort, ResponseDetail.NORMAL, 3_500))
+        }
     }
 }

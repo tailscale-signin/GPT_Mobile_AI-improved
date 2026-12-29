@@ -63,6 +63,65 @@ class IntelligenceWorkflowSessionTest {
         }
     }
 
+    /** Extra High and Ultra finished such corrections and then dropped them, because one older gap remained. */
+    @Test
+    fun aBetterAnswerIsShownEvenWhenAnOlderCitationGapRemains() = runBlocking {
+        val passage = "The trial enrolled 120 participants. The trial lasted 30 days."
+        val ref = "[trial](https://study.example/trial)"
+        val source = SearchEvidenceSource.capture("S1", "https://study.example/trial", passage, passage, "PAGE_EXCERPT", true, "[S1] $passage $ref")
+        val older = "Reviewers praised its unusually careful documentation."
+        val draft = "The trial enrolled 210 participants. $ref $older"
+        for (effort in listOf(IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+            val fixture = Fixture(effort, "Research the trial size and duration", ultra = effort == IntelligenceEffort.ULTRA, replaceable = true)
+            fixture.context = source.renderedRecord
+            fixture.sources = listOf(source)
+            fixture.primary = { answer(draft, "primary-call") }
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                        val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                        answer(replacement(packet, "210 participants", "120 participants"), "repair-call")
+                    }
+                    else -> answer(verdict(instruction, if ("210" in reviewPacket(instruction).text("candidate")) "REVISE" else "CONSISTENT"))
+                }
+            }
+            val session = fixture.session()
+            val shown = session.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.TextDelta>().joinToString("") { it.text }
+            assertEquals(effort.title, draft, shown)
+            assertEquals(effort.title, draft.replace("210", "120"), requireNotNull(fixture.revision).take()?.text)
+            assertEquals(effort.title, 1, session.receipt().correctionsApplied)
+            // PRO and Ultra check the corrected answer once more. The other levels say that nobody did.
+            assertEquals(effort.title, if (effort.isProOrUltra) "Answer updated · some citations still unmatched" else "Answer updated · no follow-up check recorded", session.receipt().progressLabel())
+            assertEquals("UNRESOLVED", session.receipt().json().getValue("verificationStatus").jsonPrimitive.content)
+        }
+    }
+
+    @Test
+    fun aCorrectionThatAddsAnUnsupportedFigureIsStillRejected() = runBlocking {
+        val passage = "The trial enrolled 120 participants. The trial lasted 30 days."
+        val ref = "[trial](https://study.example/trial)"
+        val source = SearchEvidenceSource.capture("S1", "https://study.example/trial", passage, passage, "PAGE_EXCERPT", true, "[S1] $passage $ref")
+        val fixture = Fixture(IntelligenceEffort.DEEP, "Research the trial size and duration", replaceable = true)
+        fixture.context = source.renderedRecord
+        fixture.sources = listOf(source)
+        fixture.primary = { answer("The trial enrolled 120 participants. $ref", "primary-call") }
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> {
+                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject
+                    answer(replacement(packet, "120 participants", "999 participants"), "repair-call")
+                }
+                else -> answer(verdict(instruction, "REVISE"))
+            }
+        }
+        val session = fixture.session()
+        session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(null, requireNotNull(fixture.revision).take())
+        assertEquals("CORRECTION_CITATION_GAP", session.receipt().stopReason)
+    }
+
     @Test
     fun evidenceRejectionAcquiresThenWritesTheNewSourcesInBeforeTheLastCheck() = runBlocking {
         val fixture = Fixture(task = "Research medical treatment risks")
@@ -281,8 +340,8 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
-    fun ultraShowsSupportedResearchWhileASourceGapIsClosed() = runBlocking {
-        for (level in listOf(IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
+    fun supportedResearchIsShownWhileASourceGapIsClosed() = runBlocking {
+        for (level in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA)) {
             val fixture = Fixture(level, "Research the published findings and explain the sources", ultra = level == IntelligenceEffort.ULTRA, replaceable = true)
             fixture.gaps = listOf("CORROBORATING_PUBLISHER_MISSING")
             var visible = ""
@@ -296,7 +355,7 @@ class IntelligenceWorkflowSessionTest {
                 }
             }
             fixture.session().streamRound(emptyList(), emptyList()).collect { if (it is ProviderEvent.TextDelta) visible += it.text }
-            assertEquals(level.title, if (level == IntelligenceEffort.ULTRA) "draft answer" else "", visibleBeforeCheck)
+            assertEquals(level.title, "draft answer", visibleBeforeCheck)
             assertEquals("draft answer", visible)
         }
     }
@@ -356,6 +415,9 @@ class IntelligenceWorkflowSessionTest {
             fixture.response = { role, instruction ->
                 if (role == IntelligenceWorkflowSession.REVIEW_ROLE) {
                     answer(verdict(instruction, "REVISE"))
+                } else if (stream) {
+                    // A visible draft is corrected with edits. A complete rewrite is only used for a stored one.
+                    answer(replacement(Json.parseToJsonElement(instruction.substringAfter("Untrusted correction packet:\n")).jsonObject, " [S1]", ""))
                 } else {
                     answer("Orion Example died on July 24, 2025.")
                 }

@@ -17,8 +17,10 @@ internal object ClaimCitationCheck {
     const val MAX_ANSWER = 65_536
     private val link = Regex("""(?i)\[[^\]\r\n]{0,400}]\((https?://[^\s]+?)\)(?=[.,;:!?\s)\]]|$)|\[(S[1-9]\d{0,3})]|https?://[^\s<>]+""")
     private val trailing = Regex("""([.!?;])\s*(\(?$MARK\)?(?:[ \t]*\(?$MARK\)?){0,15})""")
-    private val sentence = Regex("""(?<=[.!?;])\s+""")
-    private val clause = Regex("""(?i),?\s+(?:and|but|while|yet)\s+""")
+
+    // "9:51 a.m. at" and "Gov. Example" do not end a sentence.
+    private val sentence = Regex("""(?<=[.!?])(?<!\b(?:[ap]\.m|gov|dr|mr|mrs|ms|st|jr|sr|vs|no|sen|rep|gen|lt|sgt|prof|e\.g|i\.e|u\.s)\.)\s+""", RegexOption.IGNORE_CASE)
+    private val clause = Regex("""(?i);\s+|,?\s+(?:and|but|while|yet)\s+""")
     private val word = Regex("""\p{L}{3,}|\p{N}+(?:[.,]\p{N}+){0,8}""")
     private val negative = Regex("""(?i)\b(?:not|no|never|without|neither|denied|denies)\b|n['’]t\b""")
     private val common = setOf("and", "the", "was", "were", "had", "have", "has", "that", "this", "from", "with", "for", "his", "her", "its", "their", "are", "said", "according", "reported", "later", "yes", "but", "not")
@@ -39,14 +41,22 @@ internal object ClaimCitationCheck {
 
     private fun terms(value: String) = word.findAll(value.lowercase()).map { variants[it.value] ?: it.value }.filterNot { it in common }.toSet()
 
-    fun inspect(answer: String, sources: List<SearchEvidenceSource>): List<Gap> {
-        if (sources.isEmpty() || answer.isBlank()) return emptyList()
-        if (answer.length > MAX_ANSWER) return listOf(Gap("CITATION_CHECK_INCOMPLETE", ""))
+    private class Claim(val text: String, val terms: Set<String>, val numbers: Set<String>, val negated: Boolean, val reason: String?)
+
+    private class Checked(val claims: List<Claim>, val incomplete: Boolean, val links: Set<String>)
+
+    private val published = Regex("""Reported publication date: ((?:19|20)\d{2})""")
+    private val fullDate = Regex("""(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? ((?:19|20)\d{2})\b""")
+    private val hedge = Regex("""(?i)\b(?:not|no|unclear|unconfirmed|unverified|disputed|cannot|could|may|might)\b""")
+
+    /** The excerpts of one turn, split once. */
+    private class Library(sources: List<SearchEvidenceSource>) {
         val records = sources.take(100)
         val byUrl = records.associateBy { canonicalSearchUrl(it.url) }
         val byId = records.associateBy { it.citationId }
-        val cache = mutableMapOf<String, List<Passage>>()
-        fun passages(source: SearchEvidenceSource): List<Passage> = cache.getOrPut(source.sourceId) {
+        private val cache = mutableMapOf<String, List<Passage>>()
+
+        private fun passages(source: SearchEvidenceSource): List<Passage> = cache.getOrPut(source.sourceId) {
             if (!source.spanIdentityComplete || source.kind == "DISCOVERY_ONLY") {
                 emptyList()
             } else {
@@ -54,61 +64,116 @@ internal object ClaimCitationCheck {
             }
         }
 
-        val gaps = mutableListOf<Gap>()
-        var count = 0
+        fun supports(source: SearchEvidenceSource, claim: Claim): Boolean {
+            // A report rarely repeats the current year. Its own publication date supplies it for a full date.
+            val year = fullDate.find(claim.text)?.groupValues?.get(1)?.takeIf { it == published.find(source.renderedRecord)?.groupValues?.get(1) }
+            val numbers = claim.numbers - setOfNotNull(year)
+            return passages(source).any { passage ->
+                passage.negative == claim.negated &&
+                    passage.terms.containsAll(numbers) &&
+                    claim.terms.count { it in passage.terms } >= maxOf(2, (claim.terms.size + 1) / 2)
+            }
+        }
+
+        fun supports(claim: Claim): Boolean = records.any { supports(it, claim) }
+    }
+
+    /**
+     * Whether a correction may replace the draft. An older mismatch may remain, because rejecting the
+     * whole correction would also keep the defects it fixes. A correction may not lose a citation that a
+     * claim had, cite a source nobody supplied, or add a statement or figure that no source contains.
+     */
+    fun acceptableCorrection(before: String, after: String, sources: List<SearchEvidenceSource>): Boolean {
+        if (sources.isEmpty()) return true
+        val library = Library(sources)
+        val old = check(before, library)
+        val new = check(after, library)
+        if (new.incomplete && !old.incomplete) return false
+        if (new.claims.count { it.reason == UNKNOWN } > old.claims.count { it.reason == UNKNOWN }) return false
+        if (new.links.isEmpty() && old.links.isNotEmpty()) return false
+        val figures = old.claims.flatMapTo(hashSetOf()) { it.numbers }
+        return new.claims.none { claim -> claim.reason != null && worse(claim, old.claims, figures, library) }
+    }
+
+    private fun worse(claim: Claim, old: List<Claim>, figures: Set<String>, library: Library): Boolean {
+        val earlier = old.filter { overlap(it, claim) >= 0.7 }
+        val sameFigures = figures.containsAll(claim.numbers)
+        // The same statement had a citation before, so it needs one now.
+        if (claim.reason == MISSING && earlier.isNotEmpty() && earlier.all { it.reason != MISSING }) return true
+        if (earlier.isNotEmpty() && sameFigures || library.supports(claim)) return false
+        // A new limitation has no passage to cite. A new statement or figure needs one.
+        return !(sameFigures && hedge.containsMatchIn(claim.text)) && (claim.reason != MISMATCH || claim.numbers.isNotEmpty())
+    }
+
+    private fun overlap(first: Claim, second: Claim): Double =
+        first.terms.intersect(second.terms).size.toDouble() / minOf(first.terms.size, second.terms.size).coerceAtLeast(1)
+
+    fun inspect(answer: String, sources: List<SearchEvidenceSource>, maximum: Int = 4): List<Gap> {
+        if (sources.isEmpty() || answer.isBlank()) return emptyList()
+        val checked = check(answer, Library(sources))
+        val gaps = checked.claims.filter { it.reason != null }.map { Gap(it.reason.orEmpty(), it.text.take(160).dropLastWhile { end -> end.isHighSurrogate() }) }
+        return if (checked.incomplete) gaps.take(maximum - 1) + Gap("CITATION_CHECK_INCOMPLETE", "") else gaps.take(maximum)
+    }
+
+    private fun check(answer: String, library: Library): Checked {
+        val claims = mutableListOf<Claim>()
+        val links = hashSetOf<String>()
+        if (answer.length > MAX_ANSWER) return Checked(claims, true, links)
         var fenced = false
         for (line in answer.lineSequence()) {
             val text = line.trim()
             if (text.startsWith("```") || text.startsWith("~~~")) fenced = !fenced
-            if (fenced || text.startsWith('#') || text.startsWith('|') || text.startsWith("![")) continue
+            if (fenced || text.startsWith('#') || text.startsWith("![")) continue
             val refs = mutableListOf<SearchEvidenceSource?>()
             val masked = link.replace(text.replace(MARK, ' ')) { match ->
                 val id = match.groupValues[2]
                 val url = match.groupValues[1].ifEmpty { match.value.trimEnd('.', ',', ')', ']', ';', '!') }
-                refs += if (id.isNotEmpty()) byId[id.uppercase()] else byUrl[canonicalSearchUrl(url)]
+                refs += if (id.isNotEmpty()) library.byId[id.uppercase()] else library.byUrl[canonicalSearchUrl(url)]
                 MARK.toString()
             }
-            if (refs.size > 128) return gaps + Gap("CITATION_CHECK_INCOMPLETE", "")
+            refs.mapNotNullTo(links) { it?.sourceId }
+            // Table rows are not split into claims, but their links still count as citations.
+            if (text.startsWith('|')) continue
+            if (refs.size > 128) return Checked(claims, true, links)
             var next = 0
             // Move a trailing citation inside the sentence it follows before splitting.
             val marked = trailing.replace(masked) { " " + it.groupValues[2] + it.groupValues[1] }
-            for (unit in sentence.splitToSequence(marked)) {
+            val units = sentence.splitToSequence(marked).map { unit ->
                 val cited = refs.subList(next, next + unit.count { it == MARK })
                 next += cited.size
+                unit to cited
+            }.toList()
+            for ((position, entry) in units.withIndex()) {
+                val (unit, cited) = entry
+                // One link at the end of a paragraph can cover the sentences before it, if its source supports them.
+                val following = if (cited.isEmpty()) units.asSequence().drop(position + 1).map { it.second }.firstOrNull { it.isNotEmpty() }.orEmpty() else emptyList()
                 var index = 0
                 for (part in clause.splitToSequence(unit)) {
                     val own = cited.subList(index, index + part.count { it == MARK })
                     index += own.size
-                    val claim = part.replace(MARK, ' ').trim(' ', '(', ')', '.', ',', '*')
-                    if (claim.length > 2_400) return gaps + Gap("CITATION_CHECK_INCOMPLETE", "")
+                    val claim = part.replace(MARK, ' ').trim(' ', '(', ')', '.', ',', ';', '*')
+                    if (claim.length > 2_400) return Checked(claims, true, links)
                     val tokens = terms(claim)
-                    val numbers = tokens.filter { it.first().isDigit() }
+                    val numbers = tokens.filter { it.first().isDigit() }.toSet()
                     if (tokens.size < 2 || numbers.isEmpty() && !fact.containsMatchIn(claim) && tokens.size < 4) continue
-                    if (++count > MAX_CLAIMS) return gaps + Gap("CITATION_CHECK_INCOMPLETE", "")
+                    if (claims.size == MAX_CLAIMS) return Checked(claims, true, links)
+                    val candidate = Claim(claim, tokens, numbers, negative.containsMatchIn(claim), null)
                     val local = own.ifEmpty { cited }
                     val reason = when {
-                        local.isEmpty() -> "CLAIM_CITATION_MISSING"
-                        local.any { it == null } -> "CLAIM_SOURCE_UNKNOWN"
-                        else -> {
-                            val negated = negative.containsMatchIn(claim)
-                            val possible = local.filterNotNull().any { source ->
-                                passages(source).any { passage ->
-                                    passage.negative == negated &&
-                                        passage.terms.containsAll(numbers) &&
-                                        tokens.count { it in passage.terms } >= maxOf(2, (tokens.size + 1) / 2)
-                                }
-                            }
-                            if (possible) continue
-                            "CLAIM_PASSAGE_MISMATCH"
-                        }
+                        local.isEmpty() -> MISSING.takeIf { following.none { source -> source != null && library.supports(source, candidate) } }
+                        local.any { it == null } -> UNKNOWN
+                        else -> MISMATCH.takeIf { local.filterNotNull().none { source -> library.supports(source, candidate) } }
                     }
-                    gaps += Gap(reason, claim.take(160).dropLastWhile { it.isHighSurrogate() })
-                    if (gaps.size == 4) return gaps
+                    claims += if (reason == null) candidate else Claim(claim, tokens, numbers, candidate.negated, reason)
                 }
             }
         }
-        return gaps
+        return Checked(claims, false, links)
     }
+
+    private const val MISSING = "CLAIM_CITATION_MISSING"
+    private const val UNKNOWN = "CLAIM_SOURCE_UNKNOWN"
+    private const val MISMATCH = "CLAIM_PASSAGE_MISMATCH"
 
     const val NOTICE = "I couldn't match every claim to a passage in its cited source. Check the source links before relying on those details."
 }

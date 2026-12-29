@@ -377,14 +377,22 @@ internal class IntelligenceExecutionPolicy private constructor(
 
         /** A single status lookup still needs material evidence and review, but not an extra plan.
          * Restrict the optimization to a narrow question shape; compound and consequential requests keep planning. */
-        private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean {
-            if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return false
-            val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return false
-            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return false
-            return atomicSubject.matches(subject) &&
-                !AdaptiveIntelligenceController.classify(subject).ambiguous &&
-                !compoundSubject.containsMatchIn(subject) &&
-                listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
+        private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean =
+            vitalStatusSubject(task, taskKind) != null
+
+        /** The person or thing in a single status question. Null when the request asks for anything else. */
+        internal fun statusSubject(task: String): String? = lookupQuery(task).let { vitalStatusSubject(it, classify(it)) }
+
+        private fun vitalStatusSubject(task: String, taskKind: IntelligenceTaskKind): String? {
+            if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return null
+            val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return null
+            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return null
+            return subject.takeIf {
+                atomicSubject.matches(subject) &&
+                    !AdaptiveIntelligenceController.classify(subject).ambiguous &&
+                    !compoundSubject.containsMatchIn(subject) &&
+                    listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
+            }
         }
 
         private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {
@@ -491,7 +499,10 @@ internal class IntelligenceExecutionPolicy private constructor(
             }
             if (reviews > 0 && taskKind == IntelligenceTaskKind.RESEARCH) {
                 reasons += if (effort.isProOrUltra) "PRO_STREAM_RESEARCH" else "STREAM_SUPPORTED_RESEARCH"
-                if (effort.isProOrUltra) reasons += "TARGETED_RESEARCH_REPAIR"
+                // Replacing the wrong passages takes a few seconds. Writing the answer again took longer
+                // than High had, so its check could never change what the reader saw.
+                if (effort.isProOrUltra || replaceableDraft) reasons += "TARGETED_RESEARCH_REPAIR"
+                if (replaceableDraft && !parallelUltra) reasons += "REVISABLE_RESEARCH_DRAFT"
             }
             if (reviews > 0 && checkedWhileVisible) {
                 reasons += "ULTRA_STREAM_CHECKED"
@@ -516,7 +527,18 @@ internal class IntelligenceExecutionPolicy private constructor(
             } else {
                 effort.targetSeconds.last * 1_000L
             }
-            val target = acceptedAtMillis + minOf(optionalMillis, Long.MAX_VALUE - acceptedAtMillis)
+            // The reader already has the draft here, so time for its correction delays nothing.
+            val correctionMillis = if ("REVISABLE_RESEARCH_DRAFT" in reasons) {
+                when (effort) {
+                    IntelligenceEffort.FAST -> 14_000L
+                    IntelligenceEffort.BALANCED -> 30_000L
+                    IntelligenceEffort.DEEP -> 45_000L
+                    else -> 0L
+                }
+            } else {
+                0L
+            }
+            val target = acceptedAtMillis + minOf(maxOf(optionalMillis, correctionMillis), Long.MAX_VALUE - acceptedAtMillis)
             val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)
             if (deadline < target) reasons += "TASK_DEADLINE"
             return IntelligenceExecutionPolicy(effort, owner, taskKind, digest(task), digest(routeKey), reasoningPreference, hardToolCalls, requiredToolCalls, effectiveTools, outputTokens, callLimit, planning, reviews, acceptedAtMillis, deadline, reasons)

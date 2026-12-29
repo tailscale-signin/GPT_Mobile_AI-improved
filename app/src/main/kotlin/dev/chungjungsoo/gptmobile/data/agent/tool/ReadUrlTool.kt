@@ -662,6 +662,7 @@ class ReadUrlTool(
         val lease = gate.acquire(uri.host) ?: throw ReadUrlException("DNS_RECOVERY: waiting for network recovery")
         try {
             val pinnedAddresses = resolveSafe(uri.host)
+            gate.resolved(uri.host)
             val pinnedDns = Dns { hostname ->
                 if (!hostname.equals(uri.host, ignoreCase = true)) throw UnknownHostException(hostname)
                 pinnedAddresses

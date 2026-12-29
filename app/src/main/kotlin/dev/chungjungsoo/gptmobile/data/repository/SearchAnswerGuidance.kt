@@ -11,13 +11,18 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
  */
 internal object SearchAnswerGuidance {
     // The app shows how each source was read. Repeating that in prose displaced the answer itself.
-    private const val SOURCES = "The app already shows how many sources were found, which pages were opened and which are previews. " +
-        "Do not describe previews, page reads, publisher counts or shared ownership of sources in the answer. " +
+    private const val SOURCES = "The app shows how many sources were found, which pages were opened and which are previews. " +
+        "Do not describe previews, page reads, retained evidence, publisher counts or shared ownership in the answer. " +
         "State a limitation only when the sources conflict on, or cannot support, something the user asked. " +
         "Never call a claim independently verified unless the passages establish it.\n"
 
     private const val SHORT = "Answer directly in one to three sentences. Link the strongest supporting sources inline. " +
         "Omit unrelated details, technical codes and generic confidence labels. "
+
+    // The reasoning switch alone changed nothing: a model with prepared sources wrote its answer after a handful
+    // of hidden tokens. Naming the comparison gives that hidden step something to do.
+    private const val WORK_THROUGH = "Before writing, work through the sources privately: note what each one establishes, compare their dates, figures and places, " +
+        "decide which source supports each claim, and find what is still open or disputed. Keep that work out of the answer. "
 
     private const val VISUAL = "Prioritize clear presentation. Use a table for comparisons, a chart or graph for supported numeric patterns, a map for locations, or relevant images when these help. Use supported inline formats only. Never invent data or add action labels like View table or Save CSV. "
     private const val HIGH = "Lead with the direct answer. Then add one or two short paragraphs with the most relevant supported context, " +
@@ -33,7 +38,7 @@ internal object SearchAnswerGuidance {
         "Distinguish documented facts from reported allegations or theories, identify their sources, and use a table or timeline only when supported and useful. "
 
     /** A narrow search limits acquisition. It does not impose a short reply on its own. */
-    fun forTurn(contract: SearchEvidenceContract, accepted: ResponseDetail?): String {
+    fun forTurn(contract: SearchEvidenceContract, accepted: ResponseDetail?, capacity: Int = Int.MAX_VALUE): String {
         val task = contract.task
         if (SubjectContext.constrained(task)) return SOURCES
         val requested = ResponseDetail.from(task)
@@ -41,18 +46,22 @@ internal object SearchAnswerGuidance {
         val effort = contract.effort
         // A saved neutral preference can be an older turn or an automatic voice retry.
         // The primary writer owns its presentation. Do not add new length constraints.
-        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED) return SOURCES
+        if (detail == ResponseDetail.NORMAL && effort != IntelligenceEffort.BALANCED) return workThrough(contract, capacity) + SOURCES
         if (detail == ResponseDetail.DETAILED && (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST)) {
             return "Explain the requested details using the available evidence. Attribute each finding inline. " + SOURCES
         }
         val guidance = forAnswer(contract.focusedFact, effort, detail)
         if (detail == ResponseDetail.CONCISE || contract.focusedFact) return guidance
-        return when (effort) {
+        return workThrough(contract, capacity) + when (effort) {
             IntelligenceEffort.ULTRA -> "Compare the evidence behind each account. Explain changes over time and unresolved differences only when the passages support them. " + guidance
             IntelligenceEffort.PRO -> "Explain the practical consequences and material limitations of the findings. " + guidance
             else -> guidance
         }
     }
+
+    /** In a small packet every character belongs to the sources. */
+    private fun workThrough(contract: SearchEvidenceContract, capacity: Int): String =
+        if (capacity >= 8_000 && !contract.focusedFact && (contract.effort == IntelligenceEffort.DEEP || contract.effort?.isProOrUltra == true)) WORK_THROUGH else ""
 
     fun forAnswer(focusedFact: Boolean, effort: IntelligenceEffort?, detail: ResponseDetail? = null): String {
         val shape = when {

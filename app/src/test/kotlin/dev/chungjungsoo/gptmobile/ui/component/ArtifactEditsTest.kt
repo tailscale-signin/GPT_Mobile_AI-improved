@@ -32,6 +32,15 @@ class ArtifactEditsTest {
         assertEquals("in progress", history.open("draft", "original").draft)
     }
 
+    @Test fun sourceBlocksPreserveLargeDocumentsAndUnicode() {
+        val source = "x".repeat(2047) + "🚀" + "y".repeat(150_000) + "\r\n" + "<p>test</p>\n".repeat(5000)
+        val blocks = artifactSourceBlocks(source)
+        assertEquals(source, blocks.joinToString(""))
+        assertTrue(blocks.all { it.length in 1..2048 && it.count { c -> c == '\n' } <= 48 })
+        assertTrue(blocks.none { it.last().isHighSurrogate() || it.first().isLowSurrogate() })
+        assertTrue(artifactSourceBlocks("").isEmpty())
+    }
+
     @Test fun historyRetainsOriginalAndLimitsDrafts() {
         val edits = ArtifactEdits("original")
         repeat(9) {

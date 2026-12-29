@@ -67,3 +67,26 @@ internal fun artifactRevisionDraft(source: String, svg: Boolean = false): String
 
 /** Leave room for the user to type changes under the accepted-output parser's 65,536 character limit. */
 internal fun artifactDraftFits(request: String): Boolean = request.length <= 65_536 - 1024
+
+/** Bounded text layouts even for a minified single line or a very long generated file. */
+internal fun artifactSourceBlocks(source: String): List<String> = buildList {
+    var start = 0
+    while (start < source.length) {
+        var end = start
+        var lines = 0
+        var lastBreak = start
+        while (end < source.length && end - start < 2048 && lines < 48) {
+            if (source[end++] == '\n') {
+                lines++
+                lastBreak = end
+            }
+        }
+        if (end < source.length && lastBreak > start) {
+            end = lastBreak
+        } else if (end < source.length && (source[end - 1].isHighSurrogate() || source[end - 1] == '\r')) {
+            end--
+        }
+        add(source.substring(start, end))
+        start = end
+    }
+}

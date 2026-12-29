@@ -48,6 +48,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.executionAdmission
 import dev.chungjungsoo.gptmobile.data.agent.tool.isGitHubTask
 import dev.chungjungsoo.gptmobile.data.agent.tool.isGitHubTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.isWebSearchEngine
+import dev.chungjungsoo.gptmobile.data.agent.tool.offerRequestedPhotos
 import dev.chungjungsoo.gptmobile.data.agent.tool.preferNativeGitHubForTask
 import dev.chungjungsoo.gptmobile.data.agent.tool.primaryDelegationTools
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
@@ -3525,11 +3526,15 @@ class ChatRepositoryImpl @Inject constructor(
                             stage == null &&
                             recovery == null
                         val adaptiveSearch = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]
-                        val instantSearch = adaptiveSearch?.instant == true &&
+                        // Instant drops its tools to answer at once. Photos the user asked for still need one lookup.
+                        val photosRequested = exposedTools.offerRequestedPhotos(latestUser?.content.orEmpty())
+                        val instantSearch = !photosRequested &&
+                            adaptiveSearch?.instant == true &&
                             appSearchRequested &&
                             ordinaryTurn &&
                             AppAssistedSearch.instantCandidate(effectiveUserMessages)
-                        val instantDirect = ordinaryTurn &&
+                        val instantDirect = !photosRequested &&
+                            ordinaryTurn &&
                             chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                             preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT &&
                             !verificationOnlyRequested &&
@@ -7657,7 +7662,12 @@ class ChatRepositoryImpl @Inject constructor(
         }
         val recoveryInstruction = taskRecovery?.let { "\nRecovery action: ${it.action.name}. Resume unfinished stages using saved evidence; preserve prior constraints and verify unknown action outcomes before retrying." }.orEmpty()
         val progressInstruction = if (hasTools) {
-            dev.chungjungsoo.gptmobile.data.agent.toolProgressInstructions(githubMode, compact = contextTokens <= 8192)
+            val photos = if (tools.any { it.connectionUid == null && it.realToolName == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME }) {
+                dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).guidance()
+            } else {
+                ""
+            }
+            photos + dev.chungjungsoo.gptmobile.data.agent.toolProgressInstructions(githubMode, compact = contextTokens <= 8192)
         } else {
             ""
         }
@@ -11701,7 +11711,7 @@ class ChatRepositoryImpl @Inject constructor(
                         toolCallId = runEvent.call.callId.takeIf { it == runEvent.result.callId },
                         toolOutcome = toolOutcome
                     )
-                    trace.finish(runEvent.call, runEvent.result)?.let { emit(it) }
+                    trace.finish(runEvent.call, runEvent.result)?.let { emit(it.copy(photos = runEvent.result.photos)) }
                     if (waitingForChoice) {
                         emit(ApiState.ProgressCheckpoint(choiceProgress))
                     } else if (githubChat) {
@@ -12178,6 +12188,7 @@ class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun setMessageFavorite(messageId: Int, isFavorite: Boolean) {
         messageV2Dao.updateFavorite(messageId, isFavorite)
+        dev.chungjungsoo.gptmobile.data.photos.SavedPhotos.shared?.favoriteChanged(messageId)
     }
 
     override fun observeAgentRuns(chatId: Int) = agentRunDao.observeByChatId(chatId)
@@ -12734,6 +12745,7 @@ class ChatRepositoryImpl @Inject constructor(
                 withContext(Dispatchers.IO) {
                     val filesDir = context.filesDir
                     dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.deleteChat(context.noBackupFilesDir, updated.id)
+                    dev.chungjungsoo.gptmobile.data.photos.SavedPhotos.deleteChat(context.noBackupFilesDir, updated.id)
                     dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint.deleteChat(filesDir, updated.id)
                     dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetFence.deleteChat(filesDir, updated.id)
                     dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetCheckpoint.clearInMemoryChat(updated.id)
@@ -12794,6 +12806,7 @@ class ChatRepositoryImpl @Inject constructor(
             chatRoomV2Dao.deleteChatRooms(*chatRooms.toTypedArray())
             chatRooms.forEach {
                 dev.chungjungsoo.gptmobile.data.conversation.ResponseHighlightStore.deleteChat(context.noBackupFilesDir, it.id)
+                dev.chungjungsoo.gptmobile.data.photos.SavedPhotos.deleteChat(context.noBackupFilesDir, it.id)
                 dev.chungjungsoo.gptmobile.studio.StudioLibrary.erase(context, it.id)
                 dev.chungjungsoo.gptmobile.studio.mesh.MeshLibrary.erase(context, it.id)
                 settingRepository.deleteConversationCombinedSettings(it.id)

@@ -389,6 +389,15 @@
       "outcome": "Preserve typed refusals, partial evidence and uncertain dispatch; do not infer Gateway-internal retries",
       "probe": "No independent probe. Only explicitly admitted research reads dispatch",
       "configuration": "Crawlers plugin, selected Gateway and current research permissions"
+    },
+    {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ShowPhotosTool.kt",
+      "canonicalOwner": "ToolIdentity.of(\"show_photos\", null); counted under the Web Search plugin",
+      "capture": "ToolExecutionBudget after admission; ObservedTool records the call under the profile's collection policy",
+      "outcome": "Raw AgentToolResult before output bounding; an empty lookup is a completed read, a refused subject is not dispatched",
+      "probe": "None; photo hosts are contacted only for an authorized turn",
+      "configuration": "Web Search plugin: Free photo search, Web access, per-message photo and web modes",
+      "upstreamAttempts": "One lookup can send several metadata and preview requests; each is bounded by FreePhotoTransport and is not reported as a separate tool call"
     }
   ]
 }

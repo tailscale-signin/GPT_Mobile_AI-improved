@@ -75,12 +75,12 @@ import dev.chungjungsoo.gptmobile.presentation.ui.studio.StudioZoom
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-/** Reading a saved answer only consults the preview cache. Links require a separate tap. */
+/** A photo that has left the phone loads again when its row is on screen. Links still require a separate tap. */
 @Composable
 internal fun FreePhotoGallery(
     groups: List<PhotoGroup>,
     modifier: Modifier = Modifier,
-    loadPreview: suspend (PhotoHit) -> Bitmap? = ::loadPhotoPreview
+    loadPreview: suspend (PhotoHit) -> Bitmap? = { loadPhotoPreview(it) }
 ) {
     var selectedPage by rememberSaveable { mutableStateOf<String?>(null) }
     val rows = remember(groups) { groups.filter { it.photos.isNotEmpty() } }
@@ -142,6 +142,55 @@ internal fun FreePhotoGallery(
     }
 }
 
+/**
+ * One row inside a written answer. The text beside it already introduces the subject, so the row shows the
+ * pictures and where each came from. The full page title and link are in the viewer.
+ */
+@Composable
+internal fun AnswerPhotoRow(
+    group: PhotoGroup,
+    showTitle: Boolean,
+    modifier: Modifier = Modifier,
+    loadPreview: suspend (PhotoHit) -> Bitmap? = { loadPhotoPreview(it) }
+) {
+    var selectedPage by rememberSaveable { mutableStateOf<String?>(null) }
+    if (group.photos.isEmpty()) return
+    val one = group.photos.size == 1
+    DisableSelection {
+        Column(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (showTitle) Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(group.photos) { index, hit ->
+                    // A partly visible next photo shows that the row scrolls.
+                    Column(Modifier.widthIn(max = if (one) 420.dp else 260.dp).fillParentMaxWidth(if (one) 1f else 0.62f)) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(if (one) 1.5f else 4f / 3f)
+                                .clip(MaterialTheme.shapes.large)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(role = Role.Button, onClickLabel = "View photo ${index + 1} of ${group.photos.size}") { selectedPage = hit.page },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PhotoPreview(hit, loadPreview) { bitmap ->
+                                Image(bitmap, hit.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
+                        }
+                        Text(
+                            hit.creator.removePrefix("www.").ifBlank { hit.provider },
+                            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        val start = group.photos.indexOfFirst { it.page == selectedPage }
+        if (start >= 0) PhotoViewer(group, start, loadPreview) { selectedPage = null }
+    }
+}
+
 private data class PreviewResult(val bitmap: ImageBitmap?)
 
 @Composable
@@ -151,7 +200,7 @@ private fun PhotoPreview(hit: PhotoHit, loadPreview: suspend (PhotoHit) -> Bitma
         val result = preview
         when {
             result == null -> Unit
-            result.bitmap == null -> Text("Preview expired", style = MaterialTheme.typography.bodyMedium)
+            result.bitmap == null -> Text("Photo unavailable", style = MaterialTheme.typography.bodyMedium)
             else -> content(result.bitmap)
         }
     }

@@ -351,7 +351,7 @@ class FreePhotoDeliveryTest {
         }.toList().filterIsInstance<ApiState.Success>()
         assertEquals(2, budget.usedSearches)
         assertEquals(topics.first().title, events.mapNotNull { it.photoGroup }.single().title)
-        assertTrue(events.last().textChunk.contains("1 of 2 topics"))
+        assertTrue(events.last().textChunk.contains("Nothing turned up for"))
         assertTrue(testScheduler.currentTime in 1L until budget.acquisitionTimeoutMillis)
     }
 
@@ -398,7 +398,6 @@ class FreePhotoDeliveryTest {
         assertEquals(WebPhotoMode.OFF, options.copy(photoMode = WebPhotoMode.OFF).forProfile().photoMode)
         val hit = PhotoHit("Paris", "https://preview.org/image", "https://example.org/source", "Author", "Check rights", "", FreePhotoSource.BRAVE.label, "opaque")
         val data = json.encodeToString(PhotoGroup("France", listOf(hit)))
-        assertFalse(data.contains("preview.org"))
-        assertEquals(hit.copy(thumbnail = ""), json.decodeFromString<PhotoGroup>(data).photos.single())
+        assertEquals(hit, json.decodeFromString<PhotoGroup>(data).photos.single())
     }
 }

@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -97,6 +98,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.hasUnavailableAssistantOrder
 import dev.chungjungsoo.gptmobile.data.localruntime.DiagnosticsTelemetryProvider
 import dev.chungjungsoo.gptmobile.data.model.ChatAttachment
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.loadPhotoPreview
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskFeed
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskInput
 import dev.chungjungsoo.gptmobile.data.preview.PreviewTaskProjector
@@ -590,6 +593,10 @@ fun OpponentChatBubble(
                             LaunchedEffect(contentIdentity) { onShowQuestionText() }
                         }
                         Column(Modifier.fillMaxWidth()) {
+                            val photosAllowed = !LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null
+                            val answerPhotos = remember(displayedTimeline, photosAllowed) { if (photosAllowed) displayedTimeline.answerPhotos() else emptyList() }
+                            // A row can move from the end of a growing answer to its section. Keep its pictures and scroll position.
+                            val photoRows = remember(contentIdentity) { mutableMapOf<PhotoGroup, @Composable (Boolean) -> Unit>() }
                             dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceAnswerPresentation(
                                 text = displayedText,
                                 richText = voiceRichText,
@@ -646,13 +653,17 @@ fun OpponentChatBubble(
                                     passageIndicators = passageIndicators,
                                     combinedManifest = combinedManifest,
                                     originalSource = originalSource,
+                                    photos = answerPhotos,
+                                    photoRow = { group, showTitle ->
+                                        photoRows.getOrPut(group) { movableContentOf { titled: Boolean -> AnswerPhotoRow(group, titled) { loadPhotoPreview(it, conversationId) } } }(showTitle)
+                                    },
                                     loadCombinedBlocks = loadCombinedBlocks
                                 )
                             }
-                            if (!LocalPrivateChat.current && privacyProtectedValues.isEmpty() && !holdGitHubAnswer && !progressOnly && originalSource == null) {
+                            if (photosAllowed) {
                                 val gallery = remember(displayedTimeline) { displayedTimeline.displayPhotoGroups() }
                                 if (gallery.isNotEmpty()) {
-                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) }
+                                    androidx.compose.runtime.key(contentIdentity) { FreePhotoGallery(gallery, Modifier.padding(horizontal = 12.dp)) { loadPhotoPreview(it, conversationId) } }
                                 }
                             }
                         }

@@ -217,6 +217,13 @@ class ProgressiveToolCatalog(
     }
     private val requiredCapabilities = if (!codeResearch && Regex("(?i)\\b(research|search|sources|papers|studies|latest|news|verify|article|citations)\\b").containsMatchIn(task)) setOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER) else emptySet()
     private val omissions = mutableMapOf<String, String>()
+
+    // A person asking to see something should not depend on the model guessing that a photo tool exists.
+    private val photoTools = if (!githubMode && dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.of(task) != dev.chungjungsoo.gptmobile.data.photos.PhotoIntent.NONE) {
+        definitions.filter { it.modelVisible && it.name == dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME }
+    } else {
+        emptyList()
+    }
     private val active = (
         if (conversational) {
             emptyList()
@@ -247,9 +254,10 @@ class ProgressiveToolCatalog(
                 }
             )
         } else {
-            val eligible = ranked(task).filter { (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
+            // "Show me how to…" shares a word with show_photos. Only a visual request brings it into the first round.
+            val eligible = ranked(task).filter { it.name != dev.chungjungsoo.gptmobile.data.agent.tool.ShowPhotosTool.NAME && (initialNames == null || it.name in initialNames) && !deferInitially(dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(it.name)) }
             val preferred = DirectFactRoute.tool(task)
-            window(taskRequired + (eligible.firstOrNull { it.name == preferred }?.let { listOf(it) } ?: eligible))
+            window(photoTools + taskRequired + (eligible.firstOrNull { it.name == preferred }?.let { listOf(it) } ?: eligible))
         }
         ).map { it.name }.toMutableSet()
     private val discovered = active.toMutableSet()

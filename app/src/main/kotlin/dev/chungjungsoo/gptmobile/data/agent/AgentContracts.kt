@@ -189,6 +189,8 @@ data class AgentToolResult(
     val dispatched: Boolean = true,
     val assistMetadata: List<JsonObject> = emptyList(),
     val media: List<AgentToolMedia> = emptyList(),
+    /** Display only. Never serialized into a provider request, checkpoint or tool trace. */
+    val photos: List<dev.chungjungsoo.gptmobile.data.photos.PhotoGroup> = emptyList(),
     val optionalAssistKey: String? = null,
     val personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(),
     val executionReceipt: JsonObject? = null,

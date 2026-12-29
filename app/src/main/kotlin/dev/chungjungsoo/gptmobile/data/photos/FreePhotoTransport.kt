@@ -38,12 +38,13 @@ private val imageTypes = setOf("image/jpeg", "image/png", "image/webp")
 internal class FreePhotoTransport(
     private val networkClient: NetworkClient,
     private val cooldowns: PhotoHostCooldowns,
+    chatId: Int? = null,
     private val permitted: suspend () -> Boolean
 ) {
-    constructor(networkClient: NetworkClient, permitted: suspend () -> Boolean) : this(networkClient, sharedCooldowns, permitted)
+    constructor(networkClient: NetworkClient, chatId: Int? = null, permitted: suspend () -> Boolean) : this(networkClient, sharedCooldowns, chatId, permitted)
 
     private val budget = PhotoByteBudget()
-    private val previews = PhotoPreviewSession()
+    private val previews = PhotoPreviewSession(chatId)
     private val refusedHosts = ConcurrentHashMap.newKeySet<String>()
     val accessDenied: Boolean get() = refusedHosts.isNotEmpty()
 
@@ -69,6 +70,9 @@ internal class FreePhotoTransport(
         val bytes = fetch(PhotoRequest(hit.thumbnail), true) ?: return null
         return withContext(Dispatchers.Default) { previews.admit(hit, bytes) }
     }
+
+    /** Loads a saved photo again. Its address came from storage, so every host, type and size check still applies. */
+    suspend fun reload(hit: PhotoHit): ByteArray? = fetch(PhotoRequest(hit.thumbnail), true)
 
     private suspend fun fetch(request: PhotoRequest, image: Boolean): ByteArray? {
         val host = request.approvedHost(image) ?: return null
@@ -252,8 +256,8 @@ internal class PhotoByteBudget(private var remaining: Int = MAX_TURN) {
     }
 }
 
-/** Equal bytes have the same opaque identity only within this turn. */
-internal class PhotoPreviewSession {
+/** Equal bytes have the same opaque identity only within this turn. Without a [chatId], photos stay in memory. */
+internal class PhotoPreviewSession(private val chatId: Int? = null) {
     private val salt = UUID.randomUUID().toString().encodeToByteArray()
 
     fun admit(hit: PhotoHit, bytes: ByteArray): PhotoHit? {
@@ -263,13 +267,14 @@ internal class PhotoPreviewSession {
         if (PhotoPreviewCache.get(key) == null) {
             decodePreview(bytes)?.recycle() ?: return null
             PhotoPreviewCache.put(key, bytes)
+            chatId?.let { SavedPhotos.shared?.remember(it, key, bytes) }
         }
-        return hit.copy(thumbnail = "", original = "", previewId = key)
+        return hit.copy(original = "", previewId = key)
     }
 }
 
-/** Memory only. Evicted, restored and unknown references must never initiate a network fetch. */
-private object PhotoPreviewCache {
+/** The photos in use now. [SavedPhotos] answers for everything else. */
+internal object PhotoPreviewCache {
     private val items = LinkedHashMap<String, ByteArray>(64, 0.75f, true)
     private var size = 0
 
@@ -287,12 +292,13 @@ private object PhotoPreviewCache {
     }
 }
 
-internal suspend fun loadPhotoPreview(hit: PhotoHit): Bitmap? {
-    val bytes = PhotoPreviewCache.get(hit.previewId) ?: return null
+/** Memory, then this phone's saved copy, then the address in the message. */
+internal suspend fun loadPhotoPreview(hit: PhotoHit, chatId: Int? = null): Bitmap? {
+    val bytes = PhotoPreviewCache.get(hit.previewId) ?: SavedPhotos.shared?.load(hit, chatId) ?: return null
     return withContext(Dispatchers.Default) { decodePreview(bytes) }
 }
 
-private fun decodePreview(bytes: ByteArray): Bitmap? {
+internal fun decodePreview(bytes: ByteArray): Bitmap? {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     val w = options.outWidth

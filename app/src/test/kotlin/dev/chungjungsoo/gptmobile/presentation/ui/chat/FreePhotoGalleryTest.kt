@@ -91,10 +91,10 @@ class FreePhotoGalleryTest {
     }
 
     @Test
-    fun expiredPreviewRetainsAttributionAndPageWithoutAutomaticNavigation() {
+    fun unavailablePhotoRetainsAttributionAndPageWithoutAutomaticNavigation() {
         groups = listOf(PhotoGroup("France", listOf(paris)))
         render(available = false)
-        compose.onNodeWithText("Preview expired").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Photo unavailable").assertIsDisplayed().performClick()
         compose.onNodeWithText("Lou · WordPress via Openverse").assertIsDisplayed()
         assertEquals(emptyList<String>(), opened)
         compose.onNodeWithText("Open source").performClick()
@@ -109,5 +109,19 @@ class FreePhotoGalleryTest {
         compose.onNodeWithText("Open source").assertIsNotEnabled()
         compose.onNodeWithText("CC BY").assertIsDisplayed()
         assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun answerRowNamesItsSourceAndOpensTheSameViewer() {
+        val bitmap = Bitmap.createBitmap(32, 20, Bitmap.Config.ARGB_8888)
+        compose.setContent {
+            MaterialTheme { AnswerPhotoRow(PhotoGroup("Paris", listOf(paris, coast)), showTitle = false, loadPreview = { bitmap }) }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Paris").assertDoesNotExist()
+        compose.onNodeWithText("Lou").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Seine at dusk").performClick()
+        compose.onNodeWithContentDescription("Close photo viewer").assertIsDisplayed()
+        compose.onNodeWithText("Open source").assertIsDisplayed()
     }
 }

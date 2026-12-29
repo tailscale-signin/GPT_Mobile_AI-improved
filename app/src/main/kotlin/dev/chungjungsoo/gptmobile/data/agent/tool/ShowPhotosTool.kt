@@ -1,0 +1,189 @@
+package dev.chungjungsoo.gptmobile.data.agent.tool
+
+import dev.chungjungsoo.gptmobile.data.agent.AgentTool
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
+import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ApprovedReadOnlyAgentTool
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation
+import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoPlan
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoSource
+import dev.chungjungsoo.gptmobile.data.photos.FreePhotoTransport
+import dev.chungjungsoo.gptmobile.data.photos.PhotoGroup
+import dev.chungjungsoo.gptmobile.data.photos.PhotoHit
+import dev.chungjungsoo.gptmobile.data.photos.PhotoIntent
+import dev.chungjungsoo.gptmobile.data.photos.PhotoRequest
+import dev.chungjungsoo.gptmobile.data.photos.PhotoTopic
+import dev.chungjungsoo.gptmobile.data.repository.PhotoContinuationBudget
+import dev.chungjungsoo.gptmobile.data.repository.collectFreePhotoResults
+import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+/** The network side of one lookup. Host allowlists, pacing and byte limits stay with the transport. */
+internal class PhotoLookup(
+    val search: suspend (PhotoRequest, suspend () -> Boolean) -> String?,
+    val preview: suspend (PhotoHit) -> PhotoHit?,
+    val canSearch: (FreePhotoSource) -> Boolean = { true }
+) {
+    constructor(transport: FreePhotoTransport) : this(transport::search, transport::preview, transport::canSearch)
+}
+
+/**
+ * Lets the model place real photos in its answer. The app owns the pixels, page titles and links:
+ * the model receives only its own subjects and how many photos the user can now see.
+ *
+ * One instance serves one accepted turn.
+ */
+internal class ShowPhotosTool(
+    private val settings: suspend () -> PluginExecutionSettings,
+    private val allowed: suspend () -> Boolean,
+    private val open: (permitted: suspend () -> Boolean) -> PhotoLookup
+) : AgentTool,
+    ApprovedReadOnlyAgentTool,
+    TrustedToolOperation {
+    override val approvedReadOnly = true
+    override val operationEffect = ToolOperationEffect.READ_ONLY
+
+    override val definition = AgentToolDefinition(
+        name = NAME,
+        description = "Search for real photos, pictures and images and show them to the user inside this chat, next to your text. " +
+            "Use it when the user asks to see something, or when seeing places, landmarks, animals, plants, food, art, styles or objects makes the answer clearer. " +
+            "Call it once, before writing the answer. It cannot generate, edit or read images. Do not use it for private people.",
+        inputSchema = Json.parseToJsonElement(
+            """{"type":"object","properties":{"subjects":{"type":"array","minItems":1,"maxItems":$MAX_ROWS,"items":{"type":"string","minLength":$MIN_SUBJECT,"maxLength":80},"description":"Short public search subjects, one per part of your answer, in the order you will write about them. Example: [\"Eiffel Tower Paris\",\"Montmartre Paris\"]. Use one subject for a simple request."},"per_subject":{"type":"integer","minimum":1,"maximum":4,"description":"Photos per subject. Use 1 for a single picture."}},"required":["subjects"],"additionalProperties":false}"""
+        ) as JsonObject
+    )
+
+    private val turn = Mutex()
+    private val shown = linkedSetOf<String>()
+    private var calls = 0
+
+    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = turn.withLock {
+        val context = currentCoroutineContext()
+        val policy = context[AdaptiveWebSearch]
+        val rules = policy?.rules ?: WebTurnRules()
+        val effort = policy?.effort ?: IntelligenceEffort.BALANCED
+        // Message-level web choices apply to photos too. These sources carry no dates to check.
+        if (policy?.searchAllowed == false || rules.allowedLinks != null || !rules.acceptsDate(null) || "builtin-duckduckgo" in rules.avoid || !allowed()) {
+            return refused(callId, "PHOTO_SEARCH_UNAVAILABLE", "Photo search is off for this message. Answer in words and do not mention a missing gallery unless the user asked for photos.")
+        }
+        val rows = (rowLimit(effort, rules.conserve) - shown.size).coerceAtMost(MAX_ROWS - shown.size)
+        if (calls >= MAX_CALLS || rows <= 0) return refused(callId, "PHOTO_LIMIT_REACHED", "This answer already has its photos. Write the answer now.")
+
+        val requested = subjects(arguments)
+        val topics = (rules.publicQuery?.let(::listOf) ?: requested)
+            .map(::clean)
+            .filter { it.length >= MIN_SUBJECT }
+            .mapNotNull { FreePhotoPlan.approved(it).singleOrNull() }
+            .distinctBy { key(it.query) }
+            .filterNot { key(it.query) in shown }
+        if (topics.isEmpty()) {
+            return if (requested.any { key(clean(it)) in shown }) {
+                refused(callId, "PHOTO_ALREADY_SHOWN", "Those photos are already visible to the user. Write the answer now.")
+            } else {
+                refused(callId, "PHOTO_SUBJECT_REQUIRED", "Use a short public subject such as a place, animal or object, without private details, links or symbols.")
+            }
+        }
+        calls++
+        val each = ((arguments["per_subject"] as? JsonPrimitive)?.intOrNull ?: DEFAULT_PER_SUBJECT).coerceIn(1, 4)
+        val groups = collect(topics.take(rows), each, effort, rules)
+        shown += groups.map { key(it.title) }
+        val missing = topics.map { it.title }.filterNot { title -> groups.any { it.title == title } }
+        AgentToolResult(callId, ToolResultContent.Json(receipt(groups, missing)), isError = false, photos = groups)
+    }
+
+    private suspend fun collect(topics: List<PhotoTopic>, each: Int, effort: IntelligenceEffort, rules: WebTurnRules): List<PhotoGroup> {
+        // Photos have their own small allowance, so an earlier web search cannot leave the answer without them.
+        val budget = requireNotNull(AdaptiveWebSearch.forEffort(effort, searchAllowed = true, rules = rules))
+        val base = settings().normalized()
+        val config = base.copy(searchResults = minOf(base.searchResults, each), searchTotalResults = minOf(base.searchTotalResults, topics.size * each))
+        val lookup = open(allowed)
+        val requests = PhotoContinuationBudget(budget, budget.dispatches)
+        val single = topics.size == 1 && each == 1
+        val groups = mutableListOf<PhotoGroup>()
+        val collector = FlowCollector<ApiState> { state -> (state as? ApiState.Success)?.photoGroup?.let(groups::add) }
+        with(collector) {
+            collectFreePhotoResults(
+                topics.map { it.copy(single = single) }, config, rules, budget, budget.dispatches, allowed,
+                search = { request -> lookup.search(request) { requests.reserve() } },
+                preview = lookup.preview,
+                canSearch = lookup.canSearch
+            )
+        }
+        return groups.map { it.copy(photos = it.photos.take(each)) }
+    }
+
+    private fun receipt(groups: List<PhotoGroup>, missing: List<String>) = buildJsonObject {
+        put("schema", "gptmobile.photos.v1")
+        put(
+            "displayed",
+            JsonArray(
+                groups.map {
+                    buildJsonObject {
+                        put("subject", it.title)
+                        put("photos", it.photos.size)
+                    }
+                }
+            )
+        )
+        if (missing.isNotEmpty()) put("not_found", JsonArray(missing.map(::JsonPrimitive)))
+        put(
+            "next",
+            if (groups.isEmpty()) {
+                "No photos were available. Say so in one short sentence, then answer in words."
+            } else {
+                "The user can already see these photos. Write the answer now. " +
+                    (if (groups.size > 1) "Give each subject its own heading or paragraph that names it, and its photos appear there. " else "The photos appear after your first paragraph. ") +
+                    "Do not add image links, image Markdown or a gallery list. You have not seen the pixels, so do not describe individual photos."
+            }
+        )
+    }
+
+    private fun refused(callId: String, code: String, message: String) =
+        AgentToolResult(callId, ToolResultContent.Text(message), isError = true, errorCode = code, dispatched = false)
+
+    private fun subjects(arguments: JsonObject): List<String> = when (val value = arguments["subjects"]) {
+        is JsonArray -> value.filterIsInstance<JsonPrimitive>().mapNotNull { it.contentOrNull }
+        is JsonPrimitive -> listOfNotNull(value.contentOrNull)
+        else -> emptyList()
+    }
+
+    companion object {
+        const val NAME = "show_photos"
+        private const val MAX_CALLS = 2
+        private const val MAX_ROWS = 6
+        private const val MIN_SUBJECT = 2
+        private const val DEFAULT_PER_SUBJECT = 4
+        private val decoration = Regex("""[()\[\]{}"“”.!?*_]+""")
+        private val spaces = Regex("""\s+""")
+
+        /** Drop only punctuation a model adds for display. Anything that could be an address or link is refused later. */
+        private fun clean(value: String) = value.replace(decoration, " ").replace(spaces, " ").trim()
+        private fun key(value: String) = value.lowercase(Locale.ROOT)
+        private fun rowLimit(effort: IntelligenceEffort, conserve: Boolean) = when (effort) {
+            IntelligenceEffort.INSTANT -> 1
+            IntelligenceEffort.FAST -> 2
+            IntelligenceEffort.BALANCED -> 4
+            IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.ULTRA -> MAX_ROWS
+        }.coerceAtMost(if (conserve) 2 else MAX_ROWS)
+    }
+}
+
+/** The user asked to see photos and this turn can show them. */
+internal fun List<ResolvedAgentTool>.offerRequestedPhotos(prompt: String): Boolean =
+    any { it.connectionUid == null && it.realToolName == ShowPhotosTool.NAME } && PhotoIntent.of(prompt) == PhotoIntent.REQUESTED

@@ -473,6 +473,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLatestPullTaskBindingTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryDocumentRecallTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PlannedLocalRuntimeRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PlannedLocalRuntimeTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/PublicCatalogAdapterTest.kt",

@@ -75,6 +75,11 @@ class HtmlArtifactIntentTest {
         }
     }
 
+    @Test fun onlyAShortQuestionCountsAsAskingFirst() {
+        for (question in listOf("Which scope?", "Two options:\nWhich one do you want?\n1. Sales\n2. Support", "どのデータを表示しますか？")) assertTrue(question, HtmlArtifactIntent.asksFirst(question))
+        for (other in listOf("", "Here is your dashboard.", "Why? Because it is useful.", "```html\n<html></html>\n```\nDoes this work?", "Detail. ".repeat(80) + "Shall I start?")) assertFalse(other, HtmlArtifactIntent.asksFirst(other))
+    }
+
     @Test fun scopedCorrectionPreservesProseAndRefusesStaticOrAmbiguousReplacements() {
         val broken = "```html\n<html><body><button>Open</button></body></html>\n```"
         val fixed = broken.replace("<button>Open</button>", "<details><summary>Open</summary>Sample</details>")

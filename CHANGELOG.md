@@ -14,6 +14,8 @@
 - Keep reading other sites when one or two do not resolve, and choose the publisher that was read least next.
 - Show Pro's draft while its check runs. Ultra adds an analyst that reports what the sources show so far, using only figures found in them.
 - Name a search engine that needs a working API key once per app session.
+- Accept a short question back when you ask for a dashboard or prototype. It no longer costs a second request and ends as an error.
+- Find Ultra mode by name in Advanced settings while it is off, and keep its switch on screen when you turn it off there.
 
 # 0.9.66.21 — 2026-12-26
 

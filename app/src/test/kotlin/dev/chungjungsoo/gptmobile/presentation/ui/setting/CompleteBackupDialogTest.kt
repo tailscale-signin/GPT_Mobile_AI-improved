@@ -102,7 +102,10 @@ class CompleteBackupDialogTest {
 
         compose.onNodeWithTag("backup_all").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText("Cancel").performClick()
+        // Restore has its own tab beside Backup.
+        compose.onNodeWithText("Restore").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("restore_all").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("backup_all").assertDoesNotExist()
 
         assertEquals(0, backups)
         assertEquals(0, restores)

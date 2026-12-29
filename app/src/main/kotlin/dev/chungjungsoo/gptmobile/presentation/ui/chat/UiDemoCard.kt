@@ -106,9 +106,7 @@ internal class UiDemoState(private val spec: UiDemoSpec) {
         private set
 
     fun read(id: String) = edits[id] ?: byId.getValue(id).str("initial")
-    fun visible(item: JsonObject): Boolean {
-        return UiDemoSpec.conditions(item).all { read(it.str("source")) == it.str("equals") }
-    }
+    fun visible(item: JsonObject): Boolean = UiDemoSpec.conditions(item).all { read(it.str("source")) == it.str("equals") }
 
     fun change(id: String, value: String) {
         val item = byId.getValue(id)

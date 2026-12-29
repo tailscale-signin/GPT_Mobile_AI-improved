@@ -310,7 +310,7 @@ internal class AnswerValidationSession(
             }
             val structuredFailures = if (nativeCorrection == null) structured?.failures.orEmpty() else StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema).failures
             val checkPreview = (previewRequested || richPreviewRequested) && finalOutputContract.kind == "FREE_FORM" && validationPrefix.isEmpty() && control == null
-            val previewFailures = if (checkPreview && richPreviewRequested) HtmlArtifactIntent.previewProblems(candidate) else emptyList()
+            val previewFailures = if (checkPreview && richPreviewRequested && !HtmlArtifactIntent.asksFirst(candidate)) HtmlArtifactIntent.previewProblems(candidate) else emptyList()
             val invalidDemo = checkPreview && !richPreviewRequested && UiDemoProjection.single(candidate)?.let { it.decode(candidate) == null } == true
             val defects = (
                 AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract) + structuredFailures + previewFailures +

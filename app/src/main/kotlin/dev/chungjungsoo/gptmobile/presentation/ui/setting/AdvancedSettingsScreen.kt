@@ -173,7 +173,8 @@ fun AdvancedSettingsScreen(
         val controls = available.filter { it.section == section }
         rememberLazyListState(initialFirstVisibleItemIndex = controls.indexOf(target).coerceAtLeast(0))
     }
-    if (ultraOpen && settings.ultraIntelligenceEnabled) {
+    // The page holds the only switch in Advanced settings. It stays open when the user turns Ultra off there.
+    if (ultraOpen) {
         val close: () -> Unit = { if (directUltra) onNavigationClick() else ultraOpen = false }
         UltraIntelligenceScreen(settings, viewModel::setUltraIntelligenceEnabled, close, modifier) {
             ultraTeamContent(settings)
@@ -203,7 +204,8 @@ fun AdvancedSettingsScreen(
                         },
                         placeholder = { Text("Find a setting") }
                     )
-                    val matches = remember(query, visibleKeys) { advancedResults(query).filter { it.key in visibleKeys } }
+                    // The lists leave Ultra out until it is on. A search by name still leads to its switch.
+                    val matches = remember(query, visibleKeys) { advancedResults(query).filter { it.key in visibleKeys || it.key == "ultra" && query.contains("ult", ignoreCase = true) } }
                     LazyColumn(
                         state = if (query.isBlank()) indexState else searchState,
                         contentPadding = PaddingValues(AppSpacing.large),

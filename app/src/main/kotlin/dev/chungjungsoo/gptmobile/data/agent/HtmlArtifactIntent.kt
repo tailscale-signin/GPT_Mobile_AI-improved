@@ -57,6 +57,16 @@ internal object HtmlArtifactIntent {
         append("Check each control against the intended state change. Omit decorative controls, disclose omissions and never claim unperformed tests. Close body and html tags. ")
     }
 
+    private val listItem = Regex("""^(?:[-*•]|\d{1,2}[.)])\s.+""")
+
+    /** A short reply that only asks for missing details has nothing to preview yet. It is not a failed preview. */
+    fun asksFirst(answer: String): Boolean {
+        val text = answer.trim()
+        if (text.length > 600 || "```" in text || "~~~" in text) return false
+        // The choices for a question can follow it as a list.
+        return text.lineSequence().map(String::trim).filter { it.isNotEmpty() && !listItem.matches(it) }.lastOrNull()?.lastOrNull() in setOf('?', '？', '؟')
+    }
+
     // Structural admission only. This check cannot establish runtime behavior.
     fun previewProblems(answer: String): List<String> {
         val fence = UiDemoProjection.singleFence(answer, "html")?.takeIf { it.close >= it.body }

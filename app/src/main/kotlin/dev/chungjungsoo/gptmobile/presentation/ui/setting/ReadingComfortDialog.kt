@@ -39,7 +39,7 @@ internal fun ReadingComfortDialog(
 ) {
     FadingModalBottomSheet(onDismissRequest = onClose) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("reading_comfort_settings"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -50,34 +50,51 @@ internal fun ReadingComfortDialog(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(settings.paragraphGapDp.coerceIn(0, 16).dp)
                 ) {
-                    Text("A quiet place to read", color = palette.onSurface, style = MaterialTheme.typography.titleMedium)
+                    Text("Live preview · ${settings.size.bodySp} sp", color = palette.onSurface, style = MaterialTheme.typography.labelLarge)
                     Text(
-                        "Adjust the size, spacing and colors for conversations and reports.",
+                        "Your latest results",
+                        color = palette.onSurface,
+                        fontSize = (settings.size.bodySp + 2).sp,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "The latest build passed its checks.",
+                        color = palette.onSurface,
+                        fontSize = settings.size.bodySp.sp,
+                        lineHeight = (settings.size.lineSp + settings.lineHeightAdjustment.coerceIn(-2, 8)).sp
+                    )
+                    Text(
+                        "Review the changes before merging your pull request.",
                         color = palette.onSurface,
                         fontSize = settings.size.bodySp.sp,
                         lineHeight = (settings.size.lineSp + settings.lineHeightAdjustment.coerceIn(-2, 8)).sp
                     )
                 }
             }
-            ComfortChoices("Text size", ReadingTextSize.entries, settings.size, { it.label }) { value -> update { it.copy(size = value) } }
-            ComfortChoices("Reading colors", ReadingColors.entries, settings.colors, { it.label }) { value -> update { it.copy(colors = value) } }
-            ComfortChoices("Line spacing", listOf(-2, 0, 4, 8), settings.lineHeightAdjustment, {
-                if (it == 0) {
-                    "Standard"
-                } else if (it > 0) {
-                    "+$it sp"
-                } else {
-                    "$it sp"
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ComfortChoices("Text size", ReadingTextSize.entries, settings.size, { it.label }) { value -> update { it.copy(size = value) } }
+                ComfortChoices("Reading colors", ReadingColors.entries, settings.colors, { it.label }) { value -> update { it.copy(colors = value) } }
+                ComfortChoices("Line spacing", listOf(-2, 0, 4, 8), settings.lineHeightAdjustment, {
+                    if (it == 0) {
+                        "Standard"
+                    } else if (it > 0) {
+                        "+$it sp"
+                    } else {
+                        "$it sp"
+                    }
+                }) { value -> update { it.copy(lineHeightAdjustment = value) } }
+                ComfortChoices("Paragraph spacing", listOf(0, 4, 8, 12), settings.paragraphGapDp, { "$it dp" }) { value -> update { it.copy(paragraphGapDp = value) } }
+                ComfortChoices("Motion", ReadingMotion.entries, settings.motion, { it.label }) { value -> update { it.copy(motion = value) } }
+                ComfortSwitch("Limit line width on wide screens", settings.limitLineWidth) { value -> update { it.copy(limitLineWidth = value) } }
+                ComfortSwitch("Follow new text as it streams", settings.followWhileGenerating) { value -> update { it.copy(followWhileGenerating = value) } }
+                ComfortSwitch("Always show response actions", settings.alwaysShowActions) { value -> update { it.copy(alwaysShowActions = value) } }
+                ComfortSwitch("Reduce decorative effects", settings.reduceDecorativeEffects) { value -> update { it.copy(reduceDecorativeEffects = value) } }
+                TextButton(onClick = { update { ReadingComfortSettings() } }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Reset reading settings")
                 }
-            }) { value -> update { it.copy(lineHeightAdjustment = value) } }
-            ComfortChoices("Paragraph spacing", listOf(0, 4, 8, 12), settings.paragraphGapDp, { "$it dp" }) { value -> update { it.copy(paragraphGapDp = value) } }
-            ComfortChoices("Motion", ReadingMotion.entries, settings.motion, { it.label }) { value -> update { it.copy(motion = value) } }
-            ComfortSwitch("Limit line width on wide screens", settings.limitLineWidth) { value -> update { it.copy(limitLineWidth = value) } }
-            ComfortSwitch("Follow new text as it streams", settings.followWhileGenerating) { value -> update { it.copy(followWhileGenerating = value) } }
-            ComfortSwitch("Always show response actions", settings.alwaysShowActions) { value -> update { it.copy(alwaysShowActions = value) } }
-            ComfortSwitch("Reduce decorative effects", settings.reduceDecorativeEffects) { value -> update { it.copy(reduceDecorativeEffects = value) } }
-            TextButton(onClick = { update { ReadingComfortSettings() } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Reset reading settings")
             }
         }
     }

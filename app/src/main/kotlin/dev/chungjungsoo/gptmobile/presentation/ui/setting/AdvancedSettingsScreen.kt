@@ -57,6 +57,19 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.designsystem.AppShapes
 import dev.chungjungsoo.gptmobile.presentation.designsystem.AppSpacing
 
+internal fun visibleAdvancedKeys(settings: AppFeatureSettings): Set<String> = buildSet {
+    addAll(listOf("privacy", "appearance", "glass", "question-frequency", "visual-intelligence", "price-actions"))
+    addAll(
+        listOf(
+            AppFeature.DEVICE_LOCATION, AppFeature.COMPACT_CHAT_LIST, AppFeature.SMOOTH_STREAMING,
+            AppFeature.CENTER_UNREAD, AppFeature.MESSAGE_TIMESTAMPS, AppFeature.QUEUED_FOLLOW_UPS,
+            AppFeature.AUTOMATIC_TITLES, AppFeature.SHOW_REASONING, AppFeature.SMART_SUGGESTIONS,
+            AppFeature.BACKGROUND_GENERATION, AppFeature.RESPONSE_NOTIFICATIONS
+        ).map { it.name }
+    )
+    if (settings.ultraIntelligenceEnabled) add("ultra")
+}
+
 private data class AdvancedSection(val title: String, val summary: String, val icon: ImageVector)
 
 private val advancedSections = listOf(
@@ -64,7 +77,7 @@ private val advancedSections = listOf(
     AdvancedSection("Reading & appearance", "Themes, charts and motion", Icons.Rounded.Palette),
     AdvancedSection("Conversations", "New chats, questions, scores and prices", Icons.Rounded.ChatBubble),
     AdvancedSection("Background & alerts", "Background generation and notifications", Icons.Rounded.Notifications),
-    AdvancedSection("Performance & models", "Ultra mode, readiness and local models", Icons.Rounded.Memory),
+    AdvancedSection("Performance & models", "Ultra mode and agent profiles", Icons.Rounded.Memory),
     AdvancedSection("Search & research", "Engines, results and GitHub requests", Icons.Rounded.Search),
     AdvancedSection("Diagnostics", "Troubleshooting and runtime metrics", Icons.Rounded.Tune)
 )
@@ -141,8 +154,10 @@ fun AdvancedSettingsScreen(
     var focus by rememberSaveable(initialFocus) { mutableStateOf(if (directUltra) "" else initialFocus) }
     var query by rememberSaveable { mutableStateOf("") }
     var appearanceTab by rememberSaveable { mutableStateOf<Int?>(null) }
-    val target = advancedTargets.firstOrNull { it.key == focus.substringBefore(':') }
-    val section = target?.section ?: focus.removePrefix("section-").toIntOrNull()?.takeIf { it in advancedSections.indices }
+    val visibleKeys = remember(settings.ultraIntelligenceEnabled) { visibleAdvancedKeys(settings) }
+    val available = remember(visibleKeys) { advancedTargets.filter { it.key in visibleKeys } }
+    val target = available.firstOrNull { it.key == focus.substringBefore(':') }
+    val section = target?.section ?: focus.removePrefix("section-").toIntOrNull()?.takeIf { index -> available.any { it.section == index } }
     val back = { if (section == null) onNavigationClick() else focus = "" }
     androidx.activity.compose.BackHandler(enabled = section != null, onBack = back)
     val open: (String) -> Unit = { key ->
@@ -155,10 +170,10 @@ fun AdvancedSettingsScreen(
     }
     val searchState = androidx.compose.runtime.key(query) { rememberLazyListState() }
     val sectionState = androidx.compose.runtime.key(section) {
-        val controls = advancedTargets.filter { it.section == section }
+        val controls = available.filter { it.section == section }
         rememberLazyListState(initialFirstVisibleItemIndex = controls.indexOf(target).coerceAtLeast(0))
     }
-    if (ultraOpen) {
+    if (ultraOpen && settings.ultraIntelligenceEnabled) {
         val close: () -> Unit = { if (directUltra) onNavigationClick() else ultraOpen = false }
         UltraIntelligenceScreen(settings, viewModel::setUltraIntelligenceEnabled, close, modifier) {
             ultraTeamContent(settings)
@@ -188,7 +203,7 @@ fun AdvancedSettingsScreen(
                         },
                         placeholder = { Text("Find a setting") }
                     )
-                    val matches = remember(query) { advancedResults(query) }
+                    val matches = remember(query, visibleKeys) { advancedResults(query).filter { it.key in visibleKeys } }
                     LazyColumn(
                         state = if (query.isBlank()) indexState else searchState,
                         contentPadding = PaddingValues(AppSpacing.large),
@@ -208,9 +223,17 @@ fun AdvancedSettingsScreen(
                                     }
                                 }
                             }
+                            item {
+                                SettingsPanel("Settings") {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Show overview", Modifier.weight(1f))
+                                        Switch(settings.showSettingsOverview, viewModel::updateOverview)
+                                    }
+                                }
+                            }
                             item { Text("On this device", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp)) }
                             advancedSections.forEachIndexed { index, group ->
-                                item(key = group.title) { AdvancedLink(group.title, group.summary, group.icon) { focus = "section-$index" } }
+                                if (available.any { it.section == index }) item(key = group.title) { AdvancedLink(group.title, group.summary, group.icon) { focus = "section-$index" } }
                             }
                         } else {
                             if (matches.isEmpty()) item { Text("No settings found. Try a shorter search.") }
@@ -221,7 +244,7 @@ fun AdvancedSettingsScreen(
                         }
                     }
                 } else {
-                    val controls = remember(section) { advancedTargets.filter { it.section == section } }
+                    val controls = remember(section, available) { available.filter { it.section == section } }
                     LazyColumn(state = sectionState, contentPadding = PaddingValues(AppSpacing.large), verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                         controls.forEach { control ->
                             item(key = control.key) {

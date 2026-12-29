@@ -124,6 +124,7 @@ fun ToolConnectionsScreen(
 ) {
     val features by viewModel.features.collectAsStateWithLifecycle()
     var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val preferences: SettingViewModelV2 = hiltViewModel()
     val memory: FactVaultViewModel = hiltViewModel()
     val vault by memory.vault.collectAsStateWithLifecycle()
     var memorySettingsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -492,6 +493,37 @@ fun ToolConnectionsScreen(
                     TextButton(onClick = { pairingLink = "" }) { Text(stringResource(R.string.pair_server_title)) }
                 }
             }
+            val workspacePlugins = listOf(
+                Triple("Gateway", features.gatewayPluginEnabled, preferences::updateGatewayPlugin),
+                Triple("Local Models", features.localModelsEnabled, preferences::updateLocalPlugin),
+                Triple("Ultra mode", features.ultraIntelligenceEnabled, preferences::setUltraIntelligenceEnabled)
+            ).filter { (title, enabled, _) ->
+                page == PluginPage.ALL && toolkitFilter != ToolkitFilter.MCP &&
+                    (toolkitFilter != ToolkitFilter.ENABLED || enabled) && title.contains(search.trim(), ignoreCase = true)
+            }
+            if (workspacePlugins.isNotEmpty()) {
+                StudioHeading("Connection & intelligence")
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column {
+                        workspacePlugins.forEach { (title, enabled, change) ->
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                    if (title == "Local Models") PluginStage("BETA")
+                                    StudioHint(
+                                        when (title) {
+                                            "Gateway" -> "Connect a Windows PC"
+                                            "Local Models" -> "On-device inference · Requires Local AI Engine"
+                                            else -> "Multi-agent intelligence"
+                                        }
+                                    )
+                                }
+                                Switch(checked = enabled, onCheckedChange = change)
+                            }
+                        }
+                    }
+                }
+            }
             val matched = sortedToolServices(services, search, toolkitFilter, toolkitSort, ::serviceEnabled) { it.requiredFields(installations).isNotEmpty() }
             val studioMatches = studioPlugins(studios, search, toolkitFilter)
             val showLink = linkMatches(studios, search, toolkitFilter)
@@ -521,6 +553,7 @@ fun ToolConnectionsScreen(
                 }
                 if (matchesAssistSearch(search) && toolkitFilter != ToolkitFilter.MCP && (toolkitFilter != ToolkitFilter.ENABLED || assistOptions.enabled)) {
                     val status = if (assistOptions.enabled) "On" else "Off"
+                    PluginStage("ALPHA")
                     PluginPageEntry(PluginPage.ASSIST, "$status · Home highlights, updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
             }
@@ -529,7 +562,7 @@ fun ToolConnectionsScreen(
                 .filterNot { page == PluginPage.AMAZON && it.integrated && it.connections.isEmpty() && it.packages.isEmpty() }
             if (page != PluginPage.AMAZON &&
                 search.isNotBlank() &&
-                (if (page == PluginPage.ALL) matched.isEmpty() && studioMatches.isEmpty() && !showLink && !matchesAssistSearch(search) else visible.isEmpty())
+                (if (page == PluginPage.ALL) workspacePlugins.isEmpty() && matched.isEmpty() && studioMatches.isEmpty() && !showLink && !matchesAssistSearch(search) else visible.isEmpty())
             ) {
                 Text("No services match your selection.", style = MaterialTheme.typography.bodyMedium)
             }
@@ -540,6 +573,10 @@ fun ToolConnectionsScreen(
                     val ready = (service.integrated && service.id !in setOf(ToolPluginId.AMAZON_SEARCH, ToolPluginId.GOOGLE_PLACES)) ||
                         service.connections.any(::connectionReady) ||
                         service.packages.any { installations[it.id]?.ready(it) == true }
+                    when (service.id) {
+                        batchEntry.key, ToolPluginId.LOCAL_MEMORY -> PluginStage("BETA")
+                        ToolPluginId.DEEP_RESEARCH -> PluginStage("ALPHA")
+                    }
                     ToolServiceCard(
                         service,
                         checked = serviceEnabled(service),

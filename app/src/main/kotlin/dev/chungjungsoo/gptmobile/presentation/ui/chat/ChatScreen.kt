@@ -1944,6 +1944,8 @@ private fun ChatScreenContent(
                             chatRoom.conversationMode in setOf(ConversationMode.STANDARD, ConversationMode.COMBINED) &&
                             dev.chungjungsoo.gptmobile.data.privacy.PrivateWorkflowPolicy.supports(chatToolConfig)
                         ChatInputBox(
+                            outlineEffort = chatToolConfig.intelligenceEffort?.availableWhen(featureSettings.ultraIntelligenceEnabled),
+                            outlineMotion = !featureSettings.readingComfort.reduceDecorativeEffects,
                             prediction = nextReply?.item,
                             onPredictionSettings = { replyOptions = true },
                             onPredictionAccepted = { predictionSession?.accept(it) },
@@ -4613,6 +4615,8 @@ fun ChatInputBox(
     onPredictionAccepted: (ComposerPrediction) -> Unit = {},
     onPredictionDismissed: (ComposerPrediction) -> Unit = {},
     onPredictionSettings: (() -> Unit)? = null,
+    outlineEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    outlineMotion: Boolean = true,
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
@@ -4655,11 +4659,20 @@ fun ChatInputBox(
         if (editingImagePrompt != null && chatEnabled) inputFocus.requestFocus()
     }
     val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
-    val inputOutline by androidx.compose.animation.animateColorAsState(
-        if (composerSelected) composerColors.focusedOutline else composerColors.outline,
-        tween(180),
+    val modeColor = when (outlineEffort) {
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.ULTRA -> Color(0xFFAA54FA)
+        dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> Color(0xFF244B8E)
+        else -> null
+    }
+    val baseOutline = if (composerSelected) composerColors.focusedOutline else composerColors.outline
+    val outlineClock = rememberPreviewClock(modeColor != null, composerForeground, outlineMotion && rememberPreviewMotionAllowed())
+    val outlineTint = androidx.compose.animation.animateColorAsState(
+        modeColor ?: baseOutline,
+        tween(if (outlineMotion) 500 else 0),
         label = "composerOutline"
     )
+    val outlineStrength = animateFloatAsState(if (modeColor == null) 0f else 1f, tween(if (outlineMotion) 500 else 0), label = "outlineStrength")
+    val inputOutline = outlineTint.value
     androidx.compose.runtime.SideEffect {
         overlayAnchor.radius = (28f - 6f * expansion).dp
         overlayAnchor.restoreEditorFocus = { inputFocus.requestFocus() }
@@ -4812,6 +4825,19 @@ fun ChatInputBox(
                 outsideAction = outsideAction,
                 modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
                     .trackComposerAnchor(overlayAnchor)
+                    .drawWithContent {
+                        drawContent()
+                        if (outlineClock.animated && outlineStrength.value > 0f) {
+                            val phase = outlineClock.millis % 3600L * (2.0 * kotlin.math.PI / 3600.0)
+                            val pulse = (0.5 - 0.5 * kotlin.math.cos(phase)).toFloat()
+                            drawRoundRect(
+                                color = inputOutline,
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius((28f - 6f * expansion).dp.toPx()),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+                                alpha = pulse * outlineStrength.value * 0.75f
+                            )
+                        }
+                    }
                     .testTag("chat_input_glass"),
                 shape = inputShape,
                 color = inputBackground,

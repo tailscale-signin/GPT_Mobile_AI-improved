@@ -299,7 +299,13 @@ fun ProfileBenchmarkScreen(
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { SettingsHero("AI Profile Benchmark", "One benchmark. Nine categories.", "${history.size} saved runs · ${profiles.size} profiles") }
+            item {
+                BenchmarkPanel("Benchmark") {
+                    MetricLine("Profiles", profiles.size.toString())
+                    MetricLine("Completed tests", history.count { it.finished && !it.canceled && it.stoppedReason == null }.toString())
+                    if (tab != 3) TextButton(onClick = { tab = 3 }) { Text("Compare recent results") }
+                }
+            }
             item { BenchmarkNavigation(tab, debugMode) { tab = it } }
             if (tab != 2 && tab != 5 && tab != 6 && tab != APP_AUDIT_TAB && tab != ENGINEERING_BENCHMARK_TAB && !(tab == 4 && delegationBoard)) item { BenchmarkProfilePicker(profiles, selected, progress == null, viewModel::select) }
             if (storageWarning != null && storageWarning != error) {
@@ -660,6 +666,7 @@ fun ProfileBenchmarkScreen(
                     onRun = { tab = 0 }
                 )
             } else if (tab == 3) {
+                item { RecentBenchmarkComparison(profileHistory) }
                 item { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_e8466c66e4, profileHistory.size), style = MaterialTheme.typography.titleLarge) }
                 item { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_34e19fef52), style = MaterialTheme.typography.bodySmall) }
                 if (profileHistory.isEmpty()) item { BenchmarkPanel(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_0a995dffa4)) { Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.v0950_text_133bb74c5a)) } }
@@ -1157,4 +1164,45 @@ private fun thermalLabel(status: Int?): String = when (status) {
     5 -> "Emergency"
     6 -> "Shutdown"
     else -> "—"
+}
+
+@Composable
+private fun RecentBenchmarkComparison(history: List<BenchmarkRun>) {
+    val complete = remember(history) {
+        history.filter { it.finished && !it.canceled && it.stoppedReason == null && it.samples.isNotEmpty() }
+            .sortedByDescending { it.startedAt }
+    }
+    val modes = complete.map { it.mode }.distinct()
+    if (modes.isEmpty()) return
+    var chosen by rememberSaveable { mutableStateOf("") }
+    val mode = modes.firstOrNull { it.name == chosen } ?: modes.first()
+    val latest = complete.first { it.mode == mode }
+    val previous = complete.firstOrNull {
+        it.id != latest.id && it.mode == mode && it.configKey == latest.configKey &&
+            it.suiteVersion == latest.suiteVersion && it.model == latest.model &&
+            it.samples.map { sample -> sample.label } == latest.samples.map { sample -> sample.label }
+    }
+    BenchmarkPanel("Compare completed tests") {
+        if (modes.size > 1) {
+            SettingsTabs(modes.map { it.label }, modes.indexOf(mode)) { chosen = modes[it].name }
+        }
+        Text(latest.model, style = MaterialTheme.typography.titleMedium)
+        listOfNotNull(latest, previous).forEachIndexed { index, run ->
+            val passed = run.samples.filter { it.outcome == BenchmarkOutcome.PASSED }
+            Text("${if (index == 0) "Latest" else "Previous"} · ${benchmarkDate(run.startedAt)}", color = MaterialTheme.colorScheme.primary)
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { passed.size.toFloat() / run.samples.size },
+                modifier = Modifier.fillMaxWidth()
+            )
+            MetricLine("Passed", "${passed.size} / ${run.samples.size}")
+            val first = passed.mapNotNull { it.firstTextMs }
+            MetricLine("Average first text", formatLatency(first.takeIf { it.isNotEmpty() }?.average()?.toLong()))
+            MetricLine("Average duration", formatLatency(passed.takeIf { it.isNotEmpty() }?.map { it.durationMs }?.average()?.toLong()))
+            MetricLine("Connection retries", run.samples.sumOf { it.reconnectAttempts.toLong() }.toString())
+        }
+        Text(
+            if (previous == null) "Repeat the same configuration to compare results." else "Times use successful trials with reported measurements.",
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
 }

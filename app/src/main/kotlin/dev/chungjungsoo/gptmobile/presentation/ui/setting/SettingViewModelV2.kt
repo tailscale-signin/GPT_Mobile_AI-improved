@@ -214,6 +214,30 @@ class SettingViewModelV2 @Inject constructor(
         viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) } }
     }
 
+    fun updateOverview(enabled: Boolean) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(showSettingsOverview = enabled) } }
+    }
+
+    fun updateGatewayPlugin(enabled: Boolean) {
+        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(gatewayPluginEnabled = enabled) } }
+    }
+
+    fun updateLocalPlugin(enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                settingRepository.mutateFeatureSettings { it.copy(localModelsEnabled = enabled) }
+                if (!enabled) {
+                    localRuntime.cancelActive()
+                    localRuntime.unloadEngine()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiEvent.emit(UiEvent.ShowToast("Could not finish updating Local Models. Try again."))
+            }
+        }
+    }
+
     fun updateFeature(feature: AppFeature, enabled: Boolean) {
         viewModelScope.launch {
             settingRepository.mutateFeatureSettings { it.withFeature(feature, enabled) }

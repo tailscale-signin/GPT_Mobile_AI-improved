@@ -408,6 +408,30 @@ class CompleteBackupManager @Inject constructor(
         return archive
     }
 
+    private suspend fun writeCheckedDocument(uri: Uri, report: (Long) -> Unit, write: (java.io.OutputStream) -> Unit) {
+        val expected = java.security.MessageDigest.getInstance("SHA-256")
+        RestoreDocument.write(context.contentResolver, uri, report) { output ->
+            write(java.security.DigestOutputStream(output, expected))
+        }
+        val actual = java.security.MessageDigest.getInstance("SHA-256")
+        RestoreDocument.read(context.contentResolver, uri) { input, _ ->
+            val buffer = ByteArray(64 * 1024)
+            try {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    actual.update(buffer, 0, count)
+                }
+            } finally {
+                buffer.fill(0)
+            }
+        }
+        if (!java.security.MessageDigest.isEqual(expected.digest(), actual.digest())) {
+            throw java.io.IOException("Saved copy could not be verified. Choose a different location and try again.")
+        }
+    }
+
     private suspend fun saveArchive(
         archive: File,
         uri: Uri,
@@ -420,11 +444,11 @@ class CompleteBackupManager @Inject constructor(
         val recoveryKey = if (encrypt && protectionPassword == null) CompleteBackupCrypto.generateRecoveryKey() else null
         try {
             if (recoveryKey != null) {
-                RestoreDocument.write(context.contentResolver, requireNotNull(recoveryKeyUri), {}) {
+                writeCheckedDocument(requireNotNull(recoveryKeyUri), {}) {
                     CompleteBackupCrypto.writeRecoveryKey(it, recoveryKey)
                 }
             }
-            RestoreDocument.write(context.contentResolver, uri, onBytesWritten) { output ->
+            writeCheckedDocument(uri, onBytesWritten) { output ->
                 if (!encrypt) {
                     archive.inputStream().buffered().use { it.copyTo(output) }
                 } else if (protectionPassword != null) {

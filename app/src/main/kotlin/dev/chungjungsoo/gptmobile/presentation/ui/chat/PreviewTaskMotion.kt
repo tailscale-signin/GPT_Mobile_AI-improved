@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -187,17 +186,20 @@ internal fun previewAccent(accent: Color, text: Color, background: Color): Color
     return (1..10).asSequence().map { lerp(opaque, ink, it / 10f) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: ink
 }
 
-/**
- * Prefer a bright theme highlight. A pale or near-black accent may need a neutral contrast stop
- * to keep the moving band visible on its background.
- */
+/** Keep the theme hue and choose a saturated stop with readable contrast. */
 internal fun previewHighlight(accent: Color, text: Color, background: Color): Color {
-    val target = if (background.luminance() < 0.5f) Color.White else Color.Black
-    val shine = previewAccent(lerp(accent, target, 0.85f), text, background)
-    if (previewColourDistance(accent, shine) >= 0.35f) return shine
-    val shades = if (background.luminance() < 0.18f) CONTRAST_GREY..255 else CONTRAST_GREY downTo 0
-    val neutral = shades.asSequence().map { Color(it, it, it) }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST } ?: return shine
-    return if (previewColourDistance(accent, neutral) > previewColourDistance(accent, shine)) neutral else shine
+    val high = maxOf(accent.red, accent.green, accent.blue)
+    val low = minOf(accent.red, accent.green, accent.blue)
+    val range = high - low
+    val hue = if (range < 0.03f) Color(0xFF00D9C7) else Color(
+        (accent.red - low) / range,
+        (accent.green - low) / range,
+        (accent.blue - low) / range
+    )
+    return (0..20).asSequence().map { index ->
+        if (index <= 10) lerp(hue, Color.Black, index / 11f) else lerp(hue, Color.White, (index - 10) / 11f)
+    }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST && previewColourDistance(it, accent) >= 0.35f }
+        ?: previewAccent(hue, text, background)
 }
 
 /** Straight-line distance in sRGB, from 0 for the same colour to about 1.7 for black and white. */
@@ -236,7 +238,7 @@ internal fun Modifier.previewGradient(clock: PreviewClock, accent: Color, highli
         }
     }
 
-/** Only the expanded timeline supplies a clock. The preview icon stays still. */
+/** Reuse the visible preview clock so the icon and text pause together. */
 @Composable
 internal fun PreviewSquares(clock: PreviewClock?, color: Color, modifier: Modifier = Modifier, size: Dp = PREVIEW_ICON_SIZE) {
     Canvas(modifier.size(size)) {
@@ -273,7 +275,7 @@ private inline fun DrawScope.squares(color: Color, shift: Float, pulse: (Int) ->
 
 /** Three dots with a constant width, drawn separately from the text so new words never move them apart. */
 @Composable
-internal fun PreviewDots(color: Color, modifier: Modifier = Modifier) {
+internal fun PreviewDots(color: Color, modifier: Modifier = Modifier, clock: PreviewClock? = null) {
     Canvas(modifier.size(width = 16.dp, height = 12.dp)) {
         val radius = 1.4.dp.toPx()
         val step = 5.dp.toPx()
@@ -282,11 +284,10 @@ internal fun PreviewDots(color: Color, modifier: Modifier = Modifier) {
                 color,
                 radius,
                 Offset(radius + 2.dp.toPx() + index * step, size.height - radius - 1.dp.toPx()),
-                alpha = 0.8f
+                alpha = if (clock?.animated == true) 0.25f + 0.75f * previewSquarePulse(clock.millis, index) else 0.8f
             )
         }
     }
 }
 
 private const val MINIMUM_CONTRAST = 4.5
-private const val CONTRAST_GREY = 0x5F

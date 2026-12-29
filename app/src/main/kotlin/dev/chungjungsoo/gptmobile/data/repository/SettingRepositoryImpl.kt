@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -162,9 +163,12 @@ class SettingRepositoryImpl @Inject constructor(
 
     override fun observePlatformV2s(): Flow<List<PlatformV2>> = combine(
         platformV2Dao.observePlatforms(),
-        providerConnectionDao.observeConnections()
-    ) { platforms, connections ->
-        resolvePlatformBatch(platforms, connections.associateBy { it.uid })
+        providerConnectionDao.observeConnections(),
+        settingDataSource.observeFeatureSettings().map { it.localModelsEnabled }.distinctUntilChanged()
+    ) { platforms, connections, localEnabled ->
+        // Filter only the live picker feed. Keep saved profiles intact for backup and re-enabling.
+        val visible = if (localEnabled) platforms else platforms.filterNot { it.compatibleType == ClientType.LITERT_LM }
+        resolvePlatformBatch(visible, connections.associateBy { it.uid })
     }
 
     override fun observePlatformV2ByUid(uid: String): Flow<PlatformV2?> = combine(

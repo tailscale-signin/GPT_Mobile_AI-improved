@@ -89,7 +89,10 @@ fun AiPlatformsScreen(
     val providerConnections = allProviderConnections.filter { connection ->
         query.isBlank() || connection.name.contains(query, true) || platforms.any { it.providerConnectionUid == connection.uid }
     }
-    var selectedPlatformTab by rememberSaveable { mutableIntStateOf(0) }
+    val features by settingViewModel.featureSettings.collectAsStateWithLifecycle()
+    val showLocal = features.localModelsEnabled
+    var savedTab by rememberSaveable { mutableIntStateOf(0) }
+    val selectedPlatformTab = if (!showLocal && savedTab == 1) 0 else savedTab
 
     androidx.compose.runtime.CompositionLocalProvider(LocalLocatedModels provides located, LocalFreeSwitch provides settingViewModel::togglePlatformEnabled) {
         Scaffold(
@@ -132,10 +135,10 @@ fun AiPlatformsScreen(
                     androidx.compose.material3.FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text(stringResource(R.string.profile_favorites_only)) })
                 }
                 item {
-                    PrimaryTabRow(selectedTabIndex = selectedPlatformTab) {
+                    PrimaryTabRow(selectedTabIndex = if (!showLocal && selectedPlatformTab == 2) 1 else selectedPlatformTab) {
                         Tab(
                             selected = selectedPlatformTab == 0,
-                            onClick = { selectedPlatformTab = 0 },
+                            onClick = { savedTab = 0 },
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Rounded.Cloud, null, modifier = Modifier.size(18.dp))
@@ -143,9 +146,9 @@ fun AiPlatformsScreen(
                                 }
                             }
                         )
-                        Tab(
+                        if (showLocal) Tab(
                             selected = selectedPlatformTab == 1,
-                            onClick = { selectedPlatformTab = 1 },
+                            onClick = { savedTab = 1 },
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
@@ -155,7 +158,7 @@ fun AiPlatformsScreen(
                         )
                         Tab(
                             selected = selectedPlatformTab == 2,
-                            onClick = { selectedPlatformTab = 2 },
+                            onClick = { savedTab = 2 },
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp))
@@ -217,7 +220,7 @@ fun AiPlatformsScreen(
                             )
                         }
                     }
-                    val localTypes = setOf(ClientType.LITERT_LM, ClientType.LLAMA, ClientType.OLLAMA)
+                    val localTypes = if (showLocal) setOf(ClientType.LITERT_LM, ClientType.LLAMA, ClientType.OLLAMA) else setOf(ClientType.LITERT_LM)
                     val localConnections = providerConnections.filter { it.compatibleType in localTypes }
                     val remoteConnections = providerConnections.filter { it.compatibleType != ClientType.FREE && it.compatibleType !in localTypes }
                     val localStandalone = platforms.filter { it.providerConnectionUid == null && it.compatibleType in localTypes }

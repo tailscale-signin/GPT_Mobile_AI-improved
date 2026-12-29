@@ -114,7 +114,20 @@ fun SettingScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var showHome by rememberSaveable { mutableStateOf(false) }
-    val localAvailable = rememberLocalEngineAvailable()
+    var selectedHomeCategory by remember { mutableStateOf<String?>(null) }
+    val memory: FactVaultViewModel = hiltViewModel()
+    val vault by memory.vault.collectAsStateWithLifecycle()
+    val memoryVisible = vault.enabled && featureSettings.isToolPluginEnabled(ToolPluginId.LOCAL_MEMORY)
+    val researchVisible = featureSettings.isToolPluginEnabled(ToolPluginId.DEEP_RESEARCH)
+    val localAvailable = featureSettings.localModelsEnabled && rememberLocalEngineAvailable()
+    LaunchedEffect(featureSettings.showSettingsOverview, featureSettings.gatewayPluginEnabled, researchVisible) {
+        if (!featureSettings.showSettingsOverview) {
+            showHome = false
+            selectedHomeCategory = null
+        }
+        if (!featureSettings.gatewayPluginEnabled) showGateway = false
+        if (!researchVisible) showResearch = false
+    }
     val menuState = rememberLazyListState()
     val menuScope = rememberCoroutineScope()
     val homeTransitionState = remember { SeekableTransitionState(showHome) }
@@ -136,7 +149,6 @@ fun SettingScreen(
     val homeSaveError by homeViewModel.saveError.collectAsStateWithLifecycle()
     val nowSeconds by homeViewModel.nowSeconds.collectAsStateWithLifecycle()
     val backupStatus by settingViewModel.backupStatus.collectAsStateWithLifecycle()
-    var selectedHomeCategory by remember { mutableStateOf<String?>(null) }
     val homePoints = settingsHomePoints(featureSettings, platforms, providerConnections, activity, toolConnections, wallet, backupStatus, nowSeconds, homeToolGroups)
     homePoints.firstOrNull { it.id == selectedHomeCategory }?.let { point ->
         HomeSubjectsDialog(point, onDismiss = { selectedHomeCategory = null }, onConfigure = {
@@ -165,9 +177,20 @@ fun SettingScreen(
             onSearchDestination(researchEntry.destination.name, researchEntry.focus)
         }
     }
-    val searchEntries = SettingsSearchRegistry.entries.filter { it.destination != SettingsSearchDestination.WORKSPACE } +
+    val advancedKeys = visibleAdvancedKeys(featureSettings)
+    val searchEntries = (SettingsSearchRegistry.entries.filter { it.destination != SettingsSearchDestination.WORKSPACE } +
         memoryControlSearchEntries + privacyControlSearchEntries +
-        platforms.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }
+        platforms.filter { localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }).filter { entry ->
+        when (entry.destination) {
+            SettingsSearchDestination.GATEWAY -> featureSettings.gatewayPluginEnabled
+            SettingsSearchDestination.LOCAL_MODELS -> localAvailable
+            SettingsSearchDestination.MEMORY -> memoryVisible
+            SettingsSearchDestination.DELEGATION -> featureSettings.ultraIntelligenceEnabled
+            SettingsSearchDestination.DEBUG, SettingsSearchDestination.STATISTICS, SettingsSearchDestination.BENCHMARKS -> debugMode
+            SettingsSearchDestination.ADVANCED -> entry.focus.substringBefore(':') in advancedKeys
+            else -> entry.key != researchEntry.key || researchVisible
+        }
+    }
 
     homeTransition.AnimatedContent(
         transitionSpec = {
@@ -249,14 +272,14 @@ fun SettingScreen(
                             )
                         }
                     }
-                    item(key = "settings_home") { SettingsHomePanel(homePoints, onClick = { showHome = true }, onCategoryClick = { selectedHomeCategory = it }) }
+                    if (featureSettings.showSettingsOverview) item(key = "settings_home") { SettingsHomePanel(homePoints, onClick = { showHome = true }, onCategoryClick = { selectedHomeCategory = it }) }
                     if (query.isBlank()) {
                         item {
                             SettingsCategory("Connection & workspace", "AI profiles, models and connected work", initiallyExpanded = true) {
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profile Settings", onNavigateToAiPlatforms)
-                                SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), openUltra)
+                                if (featureSettings.ultraIntelligenceEnabled) SettingsDestination(Icons.Rounded.AutoAwesome, stringResource(R.string.ultra_slider_title), openUltra)
                                 if (localAvailable) SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
-                                SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
+                                if (featureSettings.gatewayPluginEnabled) SettingsDestination(Icons.Rounded.Storage, "Gateway", { showGateway = true })
                             }
                         }
                         item {
@@ -270,8 +293,8 @@ fun SettingScreen(
                                         onClick = { onSearchDestination(virtualAssistEntry.destination.name, virtualAssistEntry.focus) }
                                     )
                                 }
-                                SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
-                                SettingsDestination(Icons.Rounded.Psychology, researchEntry.title, openResearch)
+                                if (memoryVisible) SettingsDestination(Icons.Rounded.AccountTree, "Memory", onNavigateToFactVault)
+                                if (researchVisible) SettingsDestination(Icons.Rounded.Psychology, researchEntry.title, openResearch)
                             }
                         }
                         item {
@@ -283,13 +306,13 @@ fun SettingScreen(
                         item {
                             SettingsCategory("Advanced", "Limits, performance and diagnostics") {
                                 SettingsDestination(Icons.Rounded.Tune, "Advanced Settings", onNavigateToAdvancedSettings)
-                                SettingsDestination(Icons.Rounded.BugReport, if (debugMode) "Debug & Diagnostics" else "Activity", onNavigateToDebugDiagnostics)
+                                SettingsDestination(Icons.Rounded.BugReport, "Debug & Diagnostics", onNavigateToDebugDiagnostics)
                             }
                         }
                         item {
                             SettingsCategory("Data & About", "Backup, recovery and app information") {
                                 SettingsDestination(Icons.Rounded.Backup, "Backup & Restore", settingViewModel::openBackupRestoreDialog)
-                                SettingsDestination(Icons.Rounded.Info, "Help & About", onNavigateToAboutPage)
+                                SettingsDestination(Icons.Rounded.Info, "About", onNavigateToAboutPage)
                             }
                         }
                         item { Spacer(Modifier.height(24.dp)) }
@@ -303,7 +326,7 @@ fun SettingScreen(
         StudioDefaultsEditor(kind, studios, featureSettings.isToolPluginEnabled(ToolPluginId.TRIPO)) { studioEditor = null }
     }
     if (showResearch) ResearchFeatureScreen(onClose = { showResearch = false })
-    if (showGateway) GatewayWelcome(onDismiss = { showGateway = false })
+    if (showGateway && featureSettings.gatewayPluginEnabled) GatewayWelcome(configured = featureSettings.gatewayVerifiedConnections.isNotEmpty(), onDismiss = { showGateway = false })
 
     if (showReading) ReadingComfortDialog(featureSettings.readingComfort, settingViewModel::updateReadingComfort) { showReading = false }
 

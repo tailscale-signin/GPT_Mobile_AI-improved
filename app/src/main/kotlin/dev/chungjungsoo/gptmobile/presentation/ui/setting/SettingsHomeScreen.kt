@@ -69,11 +69,11 @@ import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 internal fun SettingsHomePanel(points: List<SettingsHomePoint>, onClick: (() -> Unit)?, modifier: Modifier = Modifier, onCategoryClick: ((String) -> Unit)? = null) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("settings_home_bubble").then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Configure Home tab", onClick = onClick)),
-        shape = RoundedCornerShape(26.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), MaterialTheme.colorScheme.tertiary.copy(alpha = 0.03f)))).padding(18.dp),
+            Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), MaterialTheme.colorScheme.surfaceContainerLow))).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

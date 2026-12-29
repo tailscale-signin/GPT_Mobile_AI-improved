@@ -61,7 +61,9 @@ internal fun PreviewTaskRow(
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = remember(colors.primary, colors.onBackground, background) { previewAccent(colors.primary, colors.onBackground, background) }
+    val accent = remember(colors.primary, colors.onBackground, background) { previewAccent(colors.primary, colors.onBackground, background).let { candidate ->
+        if (minOf(candidate.red, candidate.green, candidate.blue) > 0.96f) previewHighlight(candidate, colors.onBackground, background) else candidate
+    } }
     val highlighted = active && live
     val settled = remember(background) { previewSettledInk(background) }
     val ink by rememberPreviewInk(highlighted, motion, accent, settled)
@@ -80,7 +82,7 @@ internal fun PreviewTaskRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (live) {
-                PreviewSquares(null, ink, Modifier.testTag("preview_active_icon"))
+                PreviewSquares(if (motion) clock else null, ink, Modifier.testTag("preview_active_icon"))
             } else {
                 Icon(previewIcon(operation), contentDescription = null, tint = ink, modifier = Modifier.size(PREVIEW_ICON_SIZE).testTag("preview_icon_${operation.name.lowercase()}"))
             }
@@ -92,7 +94,7 @@ internal fun PreviewTaskRow(
                 Modifier
             }
             Text(
-                displayed,
+                if (live) displayed.trimEnd().removeSuffix("...").removeSuffix("…").trimEnd() else displayed,
                 style = MaterialTheme.typography.bodyMedium,
                 color = ink,
                 maxLines = 1,
@@ -100,7 +102,7 @@ internal fun PreviewTaskRow(
                 onTextLayout = reportLayout,
                 modifier = Modifier.weight(1f, fill = false).padding(start = 10.dp).then(sweep).testTag("preview_task_text")
             )
-            if (live) PreviewDots(ink, Modifier.testTag("preview_dots"))
+            if (live) PreviewDots(ink, Modifier.testTag("preview_dots"), if (motion) clock else null)
         }
         // Kept outside the row, so rapid visual updates are never announced one by one.
         if (live) {

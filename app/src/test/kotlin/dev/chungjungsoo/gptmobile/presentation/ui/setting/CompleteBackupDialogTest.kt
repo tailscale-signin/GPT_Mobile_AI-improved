@@ -26,6 +26,7 @@ import dev.chungjungsoo.gptmobile.data.backup.BackupRestorePreview
 import dev.chungjungsoo.gptmobile.data.backup.BackupStatus
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
+import dev.chungjungsoo.gptmobile.data.backup.RestoreNotice
 import dev.chungjungsoo.gptmobile.data.backup.RestorePhase
 import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
 import org.junit.Assert.assertEquals
@@ -370,6 +371,19 @@ class CompleteBackupDialogTest {
         assertEquals(1, confirmed)
         compose.runOnIdle { state = state.copy(selection = CompleteBackupSelection(emptySet())) }
         compose.onNodeWithTag("restore_confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun partsThatStayOnTheDeviceAreNamedOnlyWhileTheirSectionIsSelected() {
+        val available = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.STATISTICS))
+        val notice = "Benchmark results stay as they are."
+        val preview = BackupRestorePreview(available, 1, 150, false, true, "a".repeat(64), notices = listOf(RestoreNotice(CompleteBackupSection.STATISTICS, notice)))
+        var state by androidx.compose.runtime.mutableStateOf(SettingViewModelV2.BackupUiState(restorePreview = preview, selection = available))
+        showReview(state = { state })
+        compose.onNodeWithText(notice).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("restore_confirm").assertIsEnabled()
+        compose.runOnIdle { state = state.copy(selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))) }
+        compose.onNodeWithTag("restore_notice").assertDoesNotExist()
     }
 
     @Test

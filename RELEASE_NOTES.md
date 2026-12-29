@@ -38,6 +38,8 @@ Android build **156** pairs with **Windows Gateway 18.1.8**. Install the Android
 - Photo search keeps programming requests such as comparing Docker images in chat. If an automatic photo search finds nothing, the selected model can still answer.
 - GitHub chat shows why writes are paused and identifies findings that still need verification.
 - When the app's own check of a GitHub answer fails, you still see the answer, marked as unverified. Continue does not repeat it.
+- An unverified GitHub answer keeps its sentences about open, proposed or failing work. If the app leaves a sentence out, the answer says so.
+- Backups made with Debug Mode on can be restored again, with it on or off. Your chats come back even if benchmark results, plugins or attachments in the file cannot be used. The app lists what it left out and names the step if a restore stops.
 - Revoking microphone permission stops an automatic voice submission in progress. You can still type a translation.
 
 - Nexus Link lets you send a finished 3D Studio model to a paired PC for review in Unreal Editor 5.9. Enable the plugin on Android and Windows, then use Send to Unreal. The artist approves each import and can return comparison frames to Studio.

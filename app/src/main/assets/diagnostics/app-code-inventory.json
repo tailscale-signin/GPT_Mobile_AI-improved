@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6350a622b3e1027d55531ba16ee33babf4336bd258adc45f6a4d76abd28c09b9",
-  "file_count": 4806,
-  "indexed_line_count": 869064,
+  "source_digest": "28f7512373f1b9726a07d08bec6e85799f8e7b4a81a18017ec49f09b136b3f42",
+  "file_count": 4809,
+  "indexed_line_count": 869943,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -60,8 +60,8 @@
     {
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
-      "file_count": 1016,
-      "indexed_line_count": 199301
+      "file_count": 1017,
+      "indexed_line_count": 199696
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 564,
-      "indexed_line_count": 110516
+      "indexed_line_count": 110566
     },
     {
       "id": "research",
@@ -144,8 +144,8 @@
     {
       "id": "persistence",
       "label": "Databases, backup and storage",
-      "file_count": 125,
-      "indexed_line_count": 21605
+      "file_count": 127,
+      "indexed_line_count": 22039
     },
     {
       "id": "diagnostics_and_export",
@@ -5330,8 +5330,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/AppBackupManager.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "b9eabf96c150264253f6359c2ded899c9e137977fe72678424b2dc5728a86249",
-      "indexed_lines": 457
+      "sha256": "03b2379abf3cfc40c4601a31b8e28b3178e5a250f06cdbeeef24cd7beb7aada2",
+      "indexed_lines": 458
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/AppBackupModels.kt",
@@ -5351,8 +5351,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/BackupRestorePreview.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "dc7a0ac500d8a9c9a1b570072d53055ea5e2ac61a0e48ae351108f7def95592c",
-      "indexed_lines": 32
+      "sha256": "17331a33cffeef7f4bbb12ffc11dde491721a6df42424c083e760063e410dec6",
+      "indexed_lines": 34
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/BackupRows.kt",
+      "area_id": "persistence",
+      "kind": "source",
+      "sha256": "10a6030da177cdf120c000e35c8d2bc61c6518b5ddcca9a262d046da672d27c3",
+      "indexed_lines": 247
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupArchive.kt",
@@ -5372,8 +5379,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupDatabase.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "7d5297409fef9d8bafe2290581f8455d779313facc7574a2c3595ccb1f10dab2",
-      "indexed_lines": 572
+      "sha256": "1fba675abe6695d4f5580768fcf01d3134d7fded2e909903f3fef065b13e0c6d",
+      "indexed_lines": 519
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupFiles.kt",
@@ -5386,8 +5393,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "c52cf49649040c5bb1cdfe3731cdb700735db7df6a5399ed91aca330f07dca7e",
-      "indexed_lines": 1770
+      "sha256": "de351d36470a56a47dcb35b7e1a7f305521156fc7d0fc5dfb40b82d95646c30c",
+      "indexed_lines": 1936
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupPreferences.kt",
@@ -5463,15 +5470,22 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreDocument.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "4618dc58cc9b4b124c8494d6e47ef619c9a87ced34dc96431323057dcb6388e7",
-      "indexed_lines": 163
+      "sha256": "acec62b96e7d54ca12b2282c5c9e3126b78111d31797bc62dde1a833d23ce6b9",
+      "indexed_lines": 168
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreProgress.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "48ec9cebb5e28172cb48ae3ab3c7bb811070c922643f21812c82047756949fa6",
-      "indexed_lines": 79
+      "sha256": "85e85228eff08d458e1fc48d6f53860440849cdd82794596fed0fb63a905021c",
+      "indexed_lines": 93
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreSkips.kt",
+      "area_id": "persistence",
+      "kind": "source",
+      "sha256": "72396a5649e34a8d869b7a1e45c2bda68b649b6fe760abfdab24b68ab31de778",
+      "indexed_lines": 47
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/RestoreStoreJournal.kt",
@@ -7192,8 +7206,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/CombinedDocumentDatabase.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "e60f1cee6c2bd326137673c90d3d2b4bdfb210e4dac07761541b478ce4da66dc",
-      "indexed_lines": 207
+      "sha256": "9645ea587baefa0aba1b1fea37f0f40853f6222409f982f31b032208e5acc16c",
+      "indexed_lines": 212
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/GatewayBackupOwners.kt",
@@ -9810,8 +9824,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAnswerPresentation.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "db310c528ff1157c45de3c51b7f6652a95441db0a55df928f353e5b5f81d1e91",
-      "indexed_lines": 276
+      "sha256": "37d8bbb9d12537078a3347ce61025d22870a1ba71d7f616c1868f757faf412ff",
+      "indexed_lines": 326
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubApiContract.kt",
@@ -21318,8 +21332,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerTextSweep.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "42af2b044e265485b44ffad6a0590ab5535f980086194e0a0183d679455d6b78",
-      "indexed_lines": 135
+      "sha256": "604f3739ac2159b4c497c061bdaf7dfff837c870a453fe53fca6dc21c831a0d6",
+      "indexed_lines": 141
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerTimeline.kt",
@@ -21654,8 +21668,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatReplyMotion.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "08e338cf8da2da1a5e14ff30f33ca1fdc4be473349e150eda8021b8ff8dc0bb4",
-      "indexed_lines": 393
+      "sha256": "b590d8bbafd95e78a014363be86a99a0d1ee177f1f9ea85fa1f29ca4f266c85f",
+      "indexed_lines": 401
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatReplyPrediction.kt",
@@ -21703,8 +21717,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "16c1193d6d7f11245161cf4e8d132d0fda18e490fa927e43e372bf105773c871",
-      "indexed_lines": 5222
+      "sha256": "160fde581885cbe2520f507772a35944db9c4245ed790e4b45242cbd912c4702",
+      "indexed_lines": 5253
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",
@@ -22305,15 +22319,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GhostReveal.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4c93cde43272ec4f86c78546010d7223f8bf14e2a352e9004905caf4392e6161",
-      "indexed_lines": 68
+      "sha256": "06f66f5b1d5104baf88667dde863337b9345a7e7cd48976094a99617e51e92c5",
+      "indexed_lines": 70
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GhostWriter.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "6d2a0a62d0ff3165a58b8adba79a1bc62e7e582ca5f1ef911430ffe53078c1a0",
-      "indexed_lines": 249
+      "sha256": "82d580ff5097d6757c44ddfb5e62de40ce1f2aacef6d6ed5930339f89b483ea0",
+      "indexed_lines": 265
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubActivityLines.kt",
@@ -22515,7 +22529,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubWorkflowButton.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "16f31eec1a7144187c424e43ce96d8fa0fbdd65d7bbded54600d60b9d2f391bb",
+      "sha256": "f1b46ca97870629e2e832440a641a00f498e339079a835b12ed084e03046cf1f",
       "indexed_lines": 137
     },
     {
@@ -22708,6 +22722,13 @@
       "indexed_lines": 125
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ModeMotion.kt",
+      "area_id": "chat_ui",
+      "kind": "source",
+      "sha256": "751f7d43082b099fb43eb191fb571111e5a9c08acf42a24bc76867c34dca25cd",
+      "indexed_lines": 176
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/MultiSearchResearchPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
@@ -22746,8 +22767,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskFeedView.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "a70c84db1af5c32af2a0e478fe3fd2c91905d3466b8f1056773fe29e3ae87043",
-      "indexed_lines": 184
+      "sha256": "7692f613e6a918833d4bfad676f5c60fe108028f80297586b87b710658f10d07",
+      "indexed_lines": 188
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskIcons.kt",
@@ -22760,15 +22781,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskMotion.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "196c181e8d54a93019f56e0e3224380fe4a10a94be330b6269aa3cd13fdac71c",
-      "indexed_lines": 299
+      "sha256": "111d84a5673e388551517becd7c10434ef053badd99f379dbdcfdc0d2bfe45a5",
+      "indexed_lines": 328
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTaskRow.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "31d4987133e219384bf8174b2e08ff96de5cfdd827821d79daaa8467ad1fb094",
-      "indexed_lines": 139
+      "sha256": "e228d0a01fef64263310d5087d572bec4551bcde93430b8294e0cde38fd8e28a",
+      "indexed_lines": 145
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PreviewTimelineController.kt",
@@ -24433,8 +24454,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BackupRestoreHost.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "3c87133898ca511bef7b84c1632459ef53b5cfc6b874bfb48390efb9c33e55f7",
-      "indexed_lines": 303
+      "sha256": "0bc069a59a7915429948e9b4358dd332675c5b9097f886cf5f3258291c93726b",
+      "indexed_lines": 311
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BatchAssist.kt",
@@ -25903,8 +25924,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ReadingComfortDialog.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "aee280bc76ebf56d1d06905da32ef71e75eb1e3922691825dc2e2456eb67f341",
-      "indexed_lines": 140
+      "sha256": "e0d389e24b061d9bf4a200c729518000e26f49e94700534e02aa1301484a3821",
+      "indexed_lines": 200
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ReasoningCapabilityContent.kt",
@@ -26015,8 +26036,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingViewModelV2.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "de0449b4ed34449536d105332b956484729c4a0efae11d2e2ad8984739fb2a2a",
-      "indexed_lines": 1170
+      "sha256": "d30a5eb2ec8be3fb56084fd4f28112dfe3745fa8e5a4fd944f1f965cf574e8e4",
+      "indexed_lines": 1178
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingsDesign.kt",
@@ -26106,8 +26127,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ToolConnectionsScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "c3e5d2a031baccc3bb996b5de29b510e718f686cec42cf885d2cf408ab50b240",
-      "indexed_lines": 1853
+      "sha256": "f3bfad9756b934872e43d8281194c954532cb49e6e9b33c4b30c28a4482440da",
+      "indexed_lines": 1856
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ToolConnectionsViewModel.kt",
@@ -26127,8 +26148,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ToolServiceComponents.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "2cc1666451e21ce14659b615c9023eeb0fe2393d18cb87754e75cbf87ca1be33",
-      "indexed_lines": 368
+      "sha256": "9bb260c239902a582d64f6942d68b05a8521024b9cb0651022e9998ff84ee497",
+      "indexed_lines": 406
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/UltraIntelligenceScreen.kt",

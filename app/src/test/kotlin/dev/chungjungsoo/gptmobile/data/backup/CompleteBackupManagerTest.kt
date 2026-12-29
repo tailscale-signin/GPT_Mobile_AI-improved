@@ -347,7 +347,7 @@ class CompleteBackupManagerTest {
     }
 
     @Test
-    fun completeBenchmarkReplacementIsRejectedBeforeOtherSelectedSectionsChange() = runBlocking {
+    fun waitingBenchmarkResultsStayWhileOtherSelectedSectionsAreRestored() = runBlocking {
         database.chatRoomDao().addChatRoom(ChatRoomV2(id = 73, title = "Saved chat"))
         val selected = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS, CompleteBackupSection.STATISTICS))
         val archive = File(context.cacheDir, "complete-benchmark-ownership.gptbackup")
@@ -356,17 +356,14 @@ class CompleteBackupManagerTest {
         database.chatRoomDao().addChatRoom(current)
         val pending = pendingBenchmarkRun()
         benchmarkStore.save(pending)
-        val privacy = context.getSharedPreferences("privacy_personal_setup_v1", Context.MODE_PRIVATE)
-        privacy.edit().putString("records", "current-personal-setup").putString("revision", "current-revision").commit()
         val restored = manager.restore(Uri.fromFile(archive), selection = selected)
-        assertFalse(restored.success)
-        assertEquals("Remote benchmark work must be reconciled before saved results can be replaced.", restored.message)
-        assertEquals(listOf(current), database.chatRoomDao().getChatRooms())
-        assertEquals("current-personal-setup", privacy.getString("records", null))
-        assertEquals("current-revision", privacy.getString("revision", null))
+        assertTrue(restored.message, restored.success)
+        assertTrue(restored.message, restored.message.endsWith(dev.chungjungsoo.gptmobile.data.benchmark.BENCHMARK_BACKUP_RETAINED_NOTICE))
+        assertEquals("Saved chat", database.chatRoomDao().getChatRooms().single().title)
         assertEquals(null, RestoreStoreJournal(vault).read())
         assertEquals(listOf(pending), benchmarkStore.history.value)
 
+        database.chatRoomDao().addChatRoom(current)
         val conversationsOnly = manager.restore(Uri.fromFile(archive), selection = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS)))
         assertTrue(conversationsOnly.message, conversationsOnly.success)
         assertEquals("Saved chat", database.chatRoomDao().getChatRooms().single().title)

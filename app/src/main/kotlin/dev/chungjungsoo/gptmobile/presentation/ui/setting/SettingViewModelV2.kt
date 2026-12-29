@@ -17,6 +17,7 @@ import dev.chungjungsoo.gptmobile.data.backup.RestoreProgress
 import dev.chungjungsoo.gptmobile.data.backup.RestoreRequirement
 import dev.chungjungsoo.gptmobile.data.backup.backupFailureKind
 import dev.chungjungsoo.gptmobile.data.backup.backupFailureMessage
+import dev.chungjungsoo.gptmobile.data.backup.backupFailureText
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ProviderConnection
 import dev.chungjungsoo.gptmobile.data.diagnostics.BackupAction
@@ -52,6 +53,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+private const val LOCAL_RESTORE_STALL_MS = 15 * 60_000L
 
 @HiltViewModel
 class SettingViewModelV2 @Inject constructor(
@@ -847,7 +850,9 @@ class SettingViewModelV2 @Inject constructor(
                     }
                     trace?.quiet()
                 }
-                delay(timeoutMs)
+                // Only a document provider or another database writer can stop responding.
+                // Checking a large backup on this device is slow, not stuck.
+                delay(if (progress?.phase?.local == true) maxOf(timeoutMs, LOCAL_RESTORE_STALL_MS) else timeoutMs)
                 stalled()
             }
         }
@@ -860,9 +865,10 @@ class SettingViewModelV2 @Inject constructor(
         val deadline = watchRestoreProgress(timeoutMs, trace) {
             if (generation == restoreInspectionGeneration && _backupUi.value.isInspectingRestore) {
                 trace?.finish(BackupSignal.TIMED_OUT, BackupFailure.TIMEOUT)
+                val message = stalledRestoreMessage(_backupUi.value.restoreProgress?.phase)
                 cancelBackupPicker()
                 _backupUi.update {
-                    it.copy(message = "The backup stopped responding. Save a local copy and try again.", isError = true)
+                    it.copy(message = message, isError = true)
                 }
             }
         }
@@ -892,7 +898,7 @@ class SettingViewModelV2 @Inject constructor(
                             isInspectingRestore = false,
                             restoreProgress = null,
                             legacyPassword = "",
-                            message = backupFailureMessage(error),
+                            message = backupFailureText(backupFailureMessage(error), it.restoreProgress?.phase.takeUnless { readingHeader }, backupFailureKind(error)),
                             isError = true
                         )
                     }
@@ -991,17 +997,19 @@ class SettingViewModelV2 @Inject constructor(
 
     fun cancelRestorePreparation() = stopRestorePreparation(stalled = false)
 
+    private fun stalledRestoreMessage(phase: RestorePhase?): String = when {
+        phase == RestorePhase.WAITING -> "The app database is busy. Wait for other work to finish and try again."
+        phase?.local == true -> "This device needed too long to check the backup. Close other apps and try again."
+        else -> "The backup stopped responding. Save a local copy and try again."
+    }
+
     private fun stopRestorePreparation(stalled: Boolean) {
         // Compete atomically with the last progress update before the live transaction.
         // Do not wait on a stalled provider to give the user's screen back.
         while (true) {
             val state = _backupUi.value
             if (!state.canCancelRestore) return
-            val message = when {
-                !stalled -> "Restore cancelled."
-                state.restoreProgress?.phase == RestorePhase.WAITING -> "The app database is busy. Wait for other work to finish and try again."
-                else -> "The backup stopped responding. Save a local copy and try again."
-            }
+            val message = if (stalled) stalledRestoreMessage(state.restoreProgress?.phase) else "Restore cancelled."
             if (_backupUi.compareAndSet(state, state.copy(isWorking = false, message = message, isError = stalled))) {
                 operationTrace?.finish(if (stalled) BackupSignal.TIMED_OUT else BackupSignal.CANCELLED, if (stalled) BackupFailure.TIMEOUT else null)
                 backupOperationGeneration++
@@ -1060,7 +1068,7 @@ class SettingViewModelV2 @Inject constructor(
                 trace?.finish(if (result.success) BackupSignal.SUCCEEDED else BackupSignal.FAILED, result.failure)
                 _backupUi.update {
                     it.copy(
-                        message = result.message,
+                        message = if (result.success) result.message else backupFailureText(result.message, result.failedAt, result.failure),
                         isError = !result.success,
                         legacyPassword = ""
                     )

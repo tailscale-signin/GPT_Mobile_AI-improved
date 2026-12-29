@@ -9,6 +9,8 @@
     "When the check of an answer finds something to correct, the correction now replaces the draft if it is better, even when an older citation still has no matching passage. Pro shows its draft while the check runs, and Ultra tells you what the sources show so far.",
     "GitHub tasks show every finished answer. A chart that cannot be drawn becomes a table or a short note, and a read that GitHub refuses appears as one named gap instead of a failed task.",
     "When the app's own check of a GitHub answer fails, you still see the answer, marked as unverified. Continue does not repeat it.",
+    "An unverified GitHub answer keeps its sentences about open, proposed or failing work. If the app leaves a sentence out, the answer says so.",
+    "Backups made with Debug Mode on can be restored again, with it on or off. Your chats come back even if benchmark results, plugins or attachments in the file cannot be used. The app lists what it left out and names the step if a restore stops.",
     "Paste HTML or an SVG and ask to render it. The app shows it unchanged on your phone, without using an AI model.",
     "Open HTML and SVG answers in the chat with Preview, Code, Edit, Copy and Expand. They work offline, and scripts run only after you switch them on.",
     "Ask for a design of a menu, card or screen, even one based on your repository, and you get the design. It no longer waits for proof of a code change, and drafts keep their code exactly as written.",
@@ -525,6 +527,7 @@
     "core-domain/src/jvmTest/kotlin/dev/chungjungsoo/gptmobile/core/UsageMathTest.kt",
     "docs/3d-studio.md",
     "docs/apk-size-budgets.md",
+    "docs/architecture/backup-and-restore.md",
     "docs/architecture/chat-photo-intelligence.md",
     "docs/architecture/feature-map.json",
     "docs/architecture/feature-map.source.json",
@@ -865,6 +868,7 @@
       "AppBackupCrypto.kt",
       "AppBackupManager.kt",
       "BackupRestorePreview.kt",
+      "BackupRows.kt",
       "CompleteBackupArchive.kt",
       "CompleteBackupCrypto.kt",
       "CompleteBackupDatabase.kt",
@@ -880,6 +884,7 @@
       "PortableStudioFiles.kt",
       "RestoreDocument.kt",
       "RestoreProgress.kt",
+      "RestoreSkips.kt",
       "RestoreStoreJournal.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/catalog": [
@@ -1848,6 +1853,7 @@
       "LegacyBackupConverterTest.kt",
       "LegacyBackupDatabaseTest.kt",
       "PortableStudioFilesTest.kt",
+      "RestoreIndependenceTest.kt",
       "RestoreInputTest.kt",
       "RestoreStoreJournalTest.kt"
     ],

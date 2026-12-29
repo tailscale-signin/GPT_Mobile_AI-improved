@@ -152,7 +152,7 @@ fun AdvancedSettingsScreen(
     val directUltra = initialFocus.substringBefore(':') == "ultra"
     var ultraOpen by rememberSaveable(initialFocus) { mutableStateOf(directUltra) }
     var focus by rememberSaveable(initialFocus) { mutableStateOf(if (directUltra) "" else initialFocus) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable(initialFocus) { mutableStateOf(if (initialFocus == "overview") "Show overview" else "") }
     var appearanceTab by rememberSaveable { mutableStateOf<Int?>(null) }
     val visibleKeys = remember(settings.ultraIntelligenceEnabled) { visibleAdvancedKeys(settings) }
     val available = remember(visibleKeys) { advancedTargets.filter { it.key in visibleKeys } }
@@ -223,20 +223,17 @@ fun AdvancedSettingsScreen(
                                     }
                                 }
                             }
-                            item {
-                                SettingsPanel("Settings") {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Show overview", Modifier.weight(1f))
-                                        Switch(settings.showSettingsOverview, viewModel::updateOverview)
-                                    }
-                                }
-                            }
+                            item(key = "overview") { OverviewControl(settings.showSettingsOverview, viewModel::updateOverview) }
                             item { Text("On this device", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp)) }
                             advancedSections.forEachIndexed { index, group ->
                                 if (available.any { it.section == index }) item(key = group.title) { AdvancedLink(group.title, group.summary, group.icon) { focus = "section-$index" } }
                             }
                         } else {
-                            if (matches.isEmpty()) item { Text("No settings found. Try a shorter search.") }
+                            if (matchesOverview(query)) {
+                                item(key = "overview") { OverviewControl(settings.showSettingsOverview, viewModel::updateOverview) }
+                            } else if (matches.isEmpty()) {
+                                item { Text("No settings found. Try a shorter search.") }
+                            }
                             matches.forEach { match ->
                                 val group = advancedSections[match.section]
                                 item(key = match.key) { AdvancedLink(match.title, group.title, group.icon, Modifier.testTag("result_${match.key}")) { open(match.key) } }
@@ -339,6 +336,25 @@ internal fun QuestionFrequencyPanel(value: QuestionFrequency, onChange: (Questio
             }
             Text(value.summary, style = MaterialTheme.typography.bodyMedium)
             Text("Required approvals stay on for every setting.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+internal fun matchesOverview(query: String): Boolean =
+    query.isNotBlank() && query.trim().split(Regex("\\s+")).all { "Show overview settings home summary dashboard".contains(it, ignoreCase = true) }
+
+@Composable
+private fun OverviewControl(enabled: Boolean, update: (Boolean) -> Unit) {
+    SettingsPanel("Settings") {
+        Row(
+            Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch, onValueChange = update).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Show overview", style = MaterialTheme.typography.titleMedium)
+                Text("Show a customizable summary at the top of Settings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = enabled, onCheckedChange = null)
         }
     }
 }

@@ -91,6 +91,8 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("tools", "Plugins & Tools", "Plugins & Tools", SettingsSearchDestination.TOOLS, keywords = "tool connections marketplace mcp endpoint permissions revoke data access"),
         SettingsSearchEntry("delegation", "Ultra mode", "Connection & workspace › Ultra mode", SettingsSearchDestination.DELEGATION, keywords = "delegation agents profile team planner critic analyst reviewer local assist worker budget research cloud recall"),
         SettingsSearchEntry("privacy", "Privacy & Storage", "Advanced Settings › Privacy & Storage", SettingsSearchDestination.ADVANCED, "privacy", "biometric device unlock screenshots cleanup storage"),
+        SettingsSearchEntry("debug.switch", "Debug mode", "Advanced › Debug & Diagnostics", SettingsSearchDestination.DEBUG, keywords = "enable disable troubleshooting"),
+        SettingsSearchEntry("overview", "Show overview", "Advanced Settings › Settings", SettingsSearchDestination.ADVANCED, "overview", "home summary dashboard"),
         SettingsSearchEntry("health", "Connection & Runtime Health", "Diagnostics › Health", SettingsSearchDestination.DEBUG, "health", "connection online offline provider local backend accelerator fallback"),
         SettingsSearchEntry("debug.live", "Live Diagnostics", "Debug › Live", SettingsSearchDestination.DEBUG, "live", "health runtime connectivity hardware logs tools"),
         SettingsSearchEntry("debug.logs", "Diagnostic Logs", "Debug › Logs", SettingsSearchDestination.DEBUG, "logs", "redacted export events compact network detailed headers timing"),
@@ -100,7 +102,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("question-frequency", "Question frequency", "Advanced › Questions", SettingsSearchDestination.ADVANCED, "question-frequency", "clarification choices prompts more fewer balanced"),
         SettingsSearchEntry("smart-readiness", "Smart Readiness", "Advanced › Performance", SettingsSearchDestination.ADVANCED, "smart-readiness", "preload cache memory typing latency warmup"),
         SettingsSearchEntry("backup", "Backup & Restore", "Data › Backup & Restore", SettingsSearchDestination.BACKUP, keywords = "encryption recovery password statistics plugins export import"),
-        SettingsSearchEntry("about", "About", "Settings › Help & About", SettingsSearchDestination.ABOUT, keywords = "version beta")
+        SettingsSearchEntry("about", "About", "Settings › About", SettingsSearchDestination.ABOUT, keywords = "version beta")
     )
 
     fun search(query: String, candidates: List<SettingsSearchEntry> = entries): List<SettingsSearchEntry> {
@@ -113,4 +115,10 @@ internal object SettingsSearchRegistry {
             words.all { it in text }
         }.sortedWith(compareByDescending<SettingsSearchEntry> { it.title.equals(query.trim(), true) }.thenBy { it.title })
     }
+}
+
+internal fun SettingsSearchEntry.visibleForDebug(debugEnabled: Boolean): Boolean = when (destination) {
+    SettingsSearchDestination.DEBUG -> key == "debug.switch" || debugEnabled
+    SettingsSearchDestination.BENCHMARKS, SettingsSearchDestination.STATISTICS -> debugEnabled
+    else -> true
 }

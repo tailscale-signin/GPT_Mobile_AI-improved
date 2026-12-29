@@ -71,11 +71,14 @@ internal class UiDemoSpec private constructor(
                     val tabs = elements.firstOrNull { it["type"] == JsonPrimitive("tabs") && "when" !in it }
                     val pages = tabs?.options() ?: listOf("")
                     for (page in pages) {
-                        require(elements.count { element ->
-                            tabs == null || conditions(element).none {
-                                it["source"] == tabs["id"] && it["equals"] != JsonPrimitive(page)
-                            }
-                        } <= 64)
+                        require(
+                            elements.count { element ->
+                                tabs == null ||
+                                    conditions(element).none {
+                                        it["source"] == tabs["id"] && it["equals"] != JsonPrimitive(page)
+                                    }
+                            } <= 64
+                        )
                     }
                 }
                 require(used == dialogs.map { it.id("id") }.toSet())

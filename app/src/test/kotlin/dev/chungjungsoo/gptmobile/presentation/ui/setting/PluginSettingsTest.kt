@@ -13,6 +13,20 @@ import org.junit.Test
 
 class PluginSettingsTest {
     @Test
+    fun switchesRemainDiscoverableWhenTheirContentIsHidden() {
+        val entries = SettingsSearchRegistry.entries
+        assertTrue(entries.single { it.key == "debug.switch" }.visibleForDebug(false))
+        for (key in listOf("debug.logs", "debug.live", "statistics", "benchmarks")) {
+            val entry = entries.single { it.key == key }
+            assertFalse(entry.visibleForDebug(false))
+            assertTrue(entry.visibleForDebug(true))
+        }
+        assertTrue(matchesOverview(entries.single { it.key == "overview" }.title))
+        assertTrue(matchesOverview("settings   summary"))
+        assertFalse(matchesOverview("notifications"))
+    }
+
+    @Test
     fun benchmarkMatchesTrialsByIdentityAndIgnoresSingleSidedSuccess() {
         val passing = BenchmarkSample("a", "Shared label", "test", BenchmarkOutcome.PASSED, durationMs = 300L)
         val failed = passing.copy(testId = "b", outcome = BenchmarkOutcome.FAILED)

@@ -142,33 +142,34 @@ fun SettingScreen(
             throw cancelled
         }
     }
-    val activity by homeViewModel.activity.collectAsStateWithLifecycle()
-    val toolConnections by homeViewModel.connections.collectAsStateWithLifecycle()
-    val homeToolGroups by homeViewModel.toolGroups.collectAsStateWithLifecycle()
-    val wallet by homeViewModel.wallet.collectAsStateWithLifecycle()
-    val homeSaveError by homeViewModel.saveError.collectAsStateWithLifecycle()
-    val nowSeconds by homeViewModel.nowSeconds.collectAsStateWithLifecycle()
-    val backupStatus by settingViewModel.backupStatus.collectAsStateWithLifecycle()
-    val homePoints = settingsHomePoints(featureSettings, platforms, providerConnections, activity, toolConnections, wallet, backupStatus, nowSeconds, homeToolGroups)
+    val homePoints = if (featureSettings.showSettingsOverview) {
+        val activity by homeViewModel.activity.collectAsStateWithLifecycle()
+        val toolConnections by homeViewModel.connections.collectAsStateWithLifecycle()
+        val homeToolGroups by homeViewModel.toolGroups.collectAsStateWithLifecycle()
+        val wallet by homeViewModel.wallet.collectAsStateWithLifecycle()
+        val nowSeconds by homeViewModel.nowSeconds.collectAsStateWithLifecycle()
+        val backupStatus by settingViewModel.backupStatus.collectAsStateWithLifecycle()
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner, homeViewModel, settingViewModel) {
+            // Adding the observer delivers ON_RESUME immediately for an already resumed owner.
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    homeViewModel.refreshLocalSummary()
+                    settingViewModel.refreshBackupStatus()
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+        settingsHomePoints(featureSettings, platforms, providerConnections, activity, toolConnections, wallet, backupStatus, nowSeconds, homeToolGroups)
+    } else {
+        emptyList()
+    }
     homePoints.firstOrNull { it.id == selectedHomeCategory }?.let { point ->
         HomeSubjectsDialog(point, onDismiss = { selectedHomeCategory = null }, onConfigure = {
             selectedHomeCategory = null
             showHome = true
         })
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, homeViewModel) {
-        homeViewModel.refreshLocalSummary()
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                homeViewModel.refreshLocalSummary()
-                settingViewModel.refreshBackupStatus()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
     }
     val openResearch = {
         if (featureSettings.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.DEEP_RESEARCH)) {
@@ -177,20 +178,24 @@ fun SettingScreen(
             onSearchDestination(researchEntry.destination.name, researchEntry.focus)
         }
     }
-    val advancedKeys = visibleAdvancedKeys(featureSettings)
-    val candidates = SettingsSearchRegistry.entries.filter { it.destination != SettingsSearchDestination.WORKSPACE } +
-        memoryControlSearchEntries + privacyControlSearchEntries +
-        platforms.filter { localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }
-    val searchEntries = candidates.filter { entry ->
-        when (entry.destination) {
-            SettingsSearchDestination.GATEWAY -> featureSettings.gatewayPluginEnabled
-            SettingsSearchDestination.LOCAL_MODELS -> localAvailable
-            SettingsSearchDestination.MEMORY -> memoryVisible
-            SettingsSearchDestination.DELEGATION -> featureSettings.ultraIntelligenceEnabled
-            SettingsSearchDestination.DEBUG, SettingsSearchDestination.STATISTICS, SettingsSearchDestination.BENCHMARKS -> debugMode
-            SettingsSearchDestination.ADVANCED -> entry.focus.substringBefore(':') in advancedKeys
-            else -> entry.key != researchEntry.key || researchVisible
+    val searchEntries = if (searchVisible) {
+        val advancedKeys = visibleAdvancedKeys(featureSettings)
+        val candidates = SettingsSearchRegistry.entries.filter { it.destination != SettingsSearchDestination.WORKSPACE } +
+            memoryControlSearchEntries + privacyControlSearchEntries +
+            platforms.filter { localAvailable || it.compatibleType != dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM }.flatMap { profile -> profileControlSearchEntries(profile, providerConnections.any { it.uid == profile.providerConnectionUid }) + SettingsSearchEntry("profile.${profile.uid}", profile.name, "AI › Profiles › ${profile.name}", SettingsSearchDestination.PROFILES, profile.uid, "${profile.model} ${profile.compatibleType}") }
+        candidates.filter { entry ->
+            when (entry.destination) {
+                SettingsSearchDestination.GATEWAY -> featureSettings.gatewayPluginEnabled
+                SettingsSearchDestination.LOCAL_MODELS -> localAvailable
+                SettingsSearchDestination.MEMORY -> memoryVisible
+                SettingsSearchDestination.DELEGATION -> featureSettings.ultraIntelligenceEnabled
+                SettingsSearchDestination.DEBUG, SettingsSearchDestination.STATISTICS, SettingsSearchDestination.BENCHMARKS -> entry.visibleForDebug(debugMode)
+                SettingsSearchDestination.ADVANCED -> entry.key == "overview" || entry.focus.substringBefore(':') in advancedKeys
+                else -> entry.key != researchEntry.key || researchVisible
+            }
         }
+    } else {
+        emptyList()
     }
 
     homeTransition.AnimatedContent(
@@ -198,7 +203,10 @@ fun SettingScreen(
             if (targetState) forwardSlideFadeEnter() togetherWith forwardSlideFadeExit() else backSlideFadeEnter() togetherWith backSlideFadeExit()
         }
     ) { homeOpen ->
-        if (homeOpen) {
+        if (homeOpen && featureSettings.showSettingsOverview) {
+            val homeToolGroups by homeViewModel.toolGroups.collectAsStateWithLifecycle()
+            val wallet by homeViewModel.wallet.collectAsStateWithLifecycle()
+            val homeSaveError by homeViewModel.saveError.collectAsStateWithLifecycle()
             SettingsHomeScreen(
                 configuration = featureSettings.settingsHome,
                 points = homePoints,
@@ -257,6 +265,8 @@ fun SettingScreen(
                                     val kind = StudioKind.entries.find { it.entry.key == entry.key }
                                     if (kind != null && kind.enabled(studios)) {
                                         studioEditor = kind
+                                    } else if (entry.key == "debug.switch") {
+                                        onNavigateToDebugDiagnostics()
                                     } else if (entry.key == "appearance.reading") {
                                         showReading = true
                                     } else if (entry.key == researchEntry.key) {

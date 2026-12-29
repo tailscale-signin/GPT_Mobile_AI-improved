@@ -34,8 +34,11 @@ internal object HtmlArtifactIntent {
         if (text.isBlank() || nativeOnly.containsMatchIn(text) || literal.containsMatchIn(text)) return false
         val intent = text.replace(Regex("""(?i)\bdebug (?:mode|& diagnostics|and diagnostics)\b"""), "diagnostics")
         if (exclude.containsMatchIn(intent)) return false
-        return explicitPreview.containsMatchIn(text) || text.equals("Interactive preview", true) ||
-            create.containsMatchIn(text) && richSubject.containsMatchIn(text) && designTarget.containsMatchIn(text)
+        return explicitPreview.containsMatchIn(text) ||
+            text.equals("Interactive preview", true) ||
+            create.containsMatchIn(text) &&
+            richSubject.containsMatchIn(text) &&
+            designTarget.containsMatchIn(text)
     }
 
     const val DESIGN_CONTRACT = "Offline interactive prototype v2."

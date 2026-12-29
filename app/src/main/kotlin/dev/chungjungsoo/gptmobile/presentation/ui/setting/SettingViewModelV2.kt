@@ -206,40 +206,59 @@ class SettingViewModelV2 @Inject constructor(
         viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(githubDefaultProfileUid = uid) } }
     }
 
+    private fun savePreference(label: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiEvent.emit(UiEvent.ShowToast("Could not update $label. Try again."))
+            }
+        }
+    }
+
     fun updateReadingComfort(transform: (dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings) -> dev.chungjungsoo.gptmobile.data.model.ReadingComfortSettings) {
-        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(readingComfort = transform(it.readingComfort)) } }
+        savePreference("Reading Comfort") {
+            settingRepository.mutateFeatureSettings { it.copy(readingComfort = transform(it.readingComfort)) }
+        }
     }
 
     fun setUltraIntelligenceEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) } }
+        savePreference("Ultra mode") {
+            settingRepository.mutateFeatureSettings { it.copy(ultraIntelligenceEnabled = enabled) }
+        }
     }
 
     fun updateOverview(enabled: Boolean) {
-        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(showSettingsOverview = enabled) } }
+        savePreference("Overview") {
+            settingRepository.mutateFeatureSettings { it.copy(showSettingsOverview = enabled) }
+        }
     }
 
     fun updateGatewayPlugin(enabled: Boolean) {
-        viewModelScope.launch { settingRepository.mutateFeatureSettings { it.copy(gatewayPluginEnabled = enabled) } }
+        savePreference("Gateway") {
+            settingRepository.mutateFeatureSettings { it.copy(gatewayPluginEnabled = enabled) }
+        }
     }
 
+    private val localPluginChanges = Mutex()
+
     fun updateLocalPlugin(enabled: Boolean) {
-        viewModelScope.launch {
-            try {
+        savePreference("Local Models") {
+            // Do not let a quick re-enable race the previous engine shutdown.
+            localPluginChanges.withLock {
                 settingRepository.mutateFeatureSettings { it.copy(localModelsEnabled = enabled) }
                 if (!enabled) {
                     localRuntime.cancelActive()
                     localRuntime.unloadEngine()
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _uiEvent.emit(UiEvent.ShowToast("Could not finish updating Local Models. Try again."))
             }
         }
     }
 
     fun updateFeature(feature: AppFeature, enabled: Boolean) {
-        viewModelScope.launch {
+        savePreference(feature.title) {
             settingRepository.mutateFeatureSettings { it.withFeature(feature, enabled) }
             val state = if (enabled) "enabled" else "disabled"
             _uiEvent.emit(UiEvent.ShowToast("${feature.title} $state"))

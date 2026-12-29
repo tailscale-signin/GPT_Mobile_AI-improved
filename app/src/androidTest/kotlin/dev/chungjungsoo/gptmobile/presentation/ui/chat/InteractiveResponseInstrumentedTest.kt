@@ -49,8 +49,9 @@ class InteractiveResponseInstrumentedTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun previewControlsGateToolsAcrossTabsAndReset() {
-        val spec = requireNotNull(dev.chungjungsoo.gptmobile.data.model.UiDemoSpec.parse(
-            """{"version":2,"type":"nexus-ui","title":"Settings","summary":"Sample","theme":"mint","dialogs":[],"elements":[
+        val spec = requireNotNull(
+            dev.chungjungsoo.gptmobile.data.model.UiDemoSpec.parse(
+                """{"version":2,"type":"nexus-ui","title":"Settings","summary":"Sample","theme":"mint","dialogs":[],"elements":[
               {"id":"page","type":"tabs","label":"Page","options":["Tools","Reading"],"initial":"Tools"},
               {"id":"debug","type":"switch","label":"Debug mode","initial":false,"when":{"source":"page","equals":"Tools"}},
               {"id":"usage","type":"text","body":"Usage","when":[{"source":"page","equals":"Tools"},{"source":"debug","equals":true}]},
@@ -58,7 +59,8 @@ class InteractiveResponseInstrumentedTest {
               {"id":"gap","type":"slider","label":"Spacing","initial":50,"when":{"source":"page","equals":"Reading"}},
               {"id":"sample","type":"reading","size":"size","spacing":"gap","body":"Live sample","when":{"source":"page","equals":"Reading"}}
             ]}"""
-        ))
+            )
+        )
         compose.setContent {
             MaterialTheme {
                 Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {

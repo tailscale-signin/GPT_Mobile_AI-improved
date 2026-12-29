@@ -75,7 +75,6 @@ fun AiPlatformsScreen(
     onNavigateToPlatformSetting: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val located by settingViewModel.locatedModelIds.collectAsStateWithLifecycle()
     val activationRequest by settingViewModel.pendingProviderActivation.collectAsStateWithLifecycle()
     activationRequest?.let { ProviderActivationDialog(it, settingViewModel::confirmProviderActivation, settingViewModel::dismissProviderActivation) }
     val allPlatforms by settingViewModel.platformState.collectAsStateWithLifecycle()
@@ -94,6 +93,7 @@ fun AiPlatformsScreen(
     var savedTab by rememberSaveable { mutableIntStateOf(0) }
     val selectedPlatformTab = if (!showLocal && savedTab == 1) 0 else savedTab
 
+    val located = if (selectedPlatformTab == 1) settingViewModel.locatedModelIds.collectAsStateWithLifecycle().value else emptySet()
     androidx.compose.runtime.CompositionLocalProvider(LocalLocatedModels provides located, LocalFreeSwitch provides settingViewModel::togglePlatformEnabled) {
         Scaffold(
             modifier = modifier.fillMaxSize(),

@@ -12,6 +12,45 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WriterLoadReadinessTest {
+    /** A model that the provider does not know cost one request in every turn of a multi-profile chat. */
+    @Test fun twoMissesInARowPauseAMissingModelUntilARecheckOrAnotherModel() {
+        val directory = Files.createTempDirectory("writer-missing-test").toFile()
+        try {
+            var now = 100_000L
+            val profile = PlatformV2(name = "writer", compatibleType = ClientType.NVIDIA, model = "gone-model")
+            fun missing(category: String = "NOT_FOUND", status: Int = 404) = ProviderEvent.Failed(
+                "Not found",
+                errorCode = "PROVIDER_INVOCATION_FAILED",
+                failureDetails = buildJsonObject {
+                    put("http_status", status)
+                    put("provider_rejection_category", category)
+                }
+            )
+            val memory = KnownWriterFailures(directory) { now }
+            memory.observe(profile, missing())
+            assertNull("One miss can be a provider mistake", memory.blocked(profile))
+            memory.succeeded(profile)
+            memory.observe(profile, missing())
+            assertNull("A delivered answer in between starts over", memory.blocked(profile))
+            memory.observe(profile, missing("MODEL_UNAVAILABLE", 400))
+            assertEquals(KnownWriterFailures.MODEL_NOT_FOUND, KnownWriterFailures(directory) { now }.blocked(profile)?.code)
+            memory.succeeded(profile)
+            assertNotNull(memory.blocked(profile))
+            assertNull(memory.blocked(profile.copy(model = "current-model")))
+            memory.recheck(profile)
+            assertNull(memory.blocked(profile))
+            repeat(2) { memory.observe(profile, missing()) }
+            now += 3_600_000L
+            assertNull(memory.blocked(profile))
+            // A router answers 404 as well when one request needs a feature that no provider offers.
+            repeat(3) { memory.observe(profile, missing("UNAVAILABLE")) }
+            repeat(3) { memory.observe(profile, missing("PERMISSION")) }
+            assertNull(memory.blocked(profile))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun typedProviderCooldownIsDurableAndDoesNotInferAnUnknownRemoteOutcome() {
         val directory = Files.createTempDirectory("writer-cooldown-test").toFile()
         try {

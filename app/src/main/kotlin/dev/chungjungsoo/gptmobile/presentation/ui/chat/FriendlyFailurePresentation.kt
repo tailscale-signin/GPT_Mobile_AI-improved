@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.util.stripAssistantErrorNote
 // Commit hashes, receipt IDs and URLs contain these digits. Only a standalone status counts.
 private val signInStatus = Regex("(?<![\\w-])40[13](?![\\w-])")
 private val allowanceStatus = Regex("(?<![\\w-])402(?![\\w-])")
+private val requestSizeStatus = Regex("(?<![\\w-])(?:http |status[ =:]{1,2})413(?![\\w-])")
 private val rateLimitStatus = Regex("(?<![\\w-])429(?![\\w-])")
 
 /** A paused or partly finished GitHub task keeps its checkpoint, so it must not read as a failed request. */
@@ -32,6 +33,17 @@ internal fun friendlyFailureMessage(detail: String?): String {
     val text = detail.orEmpty().take(8192).lowercase()
     savedTaskMessage(text)?.let { return it }
     return when {
+        // A provider can attach a rate-limit code to a request that never fits. Waiting does not help there.
+        requestSizeStatus.containsMatchIn(text) || listOf("payload_size", "request is larger than the provider accepts", "request entity too large").any(text::contains) ->
+            "This request is too long for this AI profile. Shorten it, start a new chat or choose another profile."
+        listOf("endpoint_retired", "endpoint has been retired", "retired this model", "model_not_found", "model_unavailable", "did not find this model", "selected_model_not_available").any(text::contains) ->
+            "This AI model is no longer available. Choose another model or AI profile."
+        listOf("insufficient_quota", "insufficient api quota", "provider_quota").any(text::contains) ->
+            "This AI profile has no allowance left. Choose another AI profile to continue."
+        listOf("java heap", "heap capacity", "local_memory_resume").any(text::contains) ->
+            "The phone is low on memory. Your work is saved. Continue when you are ready."
+        listOf("reasoning_budget_exhausted", "output_limit", "reached its output limit").any(text::contains) ->
+            "The answer reached its length limit. Continue from the saved progress."
         listOf("network_disconnected", "no internet", "not connected to the internet", "unknownhostexception", "unable to resolve host", "network is unreachable", "failed to connect", "connection refused", "connection reset", "dns_resolution_failed").any(text::contains) ->
             "No internet connection. Check your connection and try again."
         listOf("timed out", "timeout", "deadline exceeded").any(text::contains) ->

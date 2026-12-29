@@ -778,7 +778,8 @@ private fun ChatMarkdownContent(
                                 sharedCacheAllowed,
                                 privatePresentation,
                                 copyCodeToClipboard,
-                                incomplete = unfinished || (it.node.endOffset == it.content.length && LocalCombinedDocumentVisuals.current.syntheticClosing)
+                                incomplete = unfinished || (it.node.endOffset == it.content.length && LocalCombinedDocumentVisuals.current.syntheticClosing),
+                                openFirst = dev.chungjungsoo.gptmobile.data.agent.SuppliedPreview.isAnswer(it.content)
                             )
                         } else {
                             CodeBlockWithCopy(
@@ -1464,7 +1465,8 @@ private fun ChatArtifact(
     mayShare: Boolean,
     protectedContent: Boolean,
     copy: (String) -> Unit,
-    incomplete: Boolean = false
+    incomplete: Boolean = false,
+    openFirst: Boolean = false
 ) {
     if (protectedContent) {
         Text("Preview hidden for protected content.")
@@ -1497,6 +1499,7 @@ private fun ChatArtifact(
             }
         },
         allowExport = allowed,
-        incomplete = incomplete || host?.complete == false
+        incomplete = incomplete || host?.complete == false,
+        openFirst = openFirst
     )
 }

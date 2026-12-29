@@ -73,12 +73,13 @@ fun SandboxedArtifactView(
     onCopy: ((String) -> Unit)? = null,
     onAsk: ((String) -> Boolean)? = null,
     allowExport: Boolean = false,
-    incomplete: Boolean = false
+    incomplete: Boolean = false,
+    openFirst: Boolean = false
 ) {
     val state = edits ?: remember(content) { ArtifactEdits(content) }
     key(state, allowExport, incomplete) {
         var expanded by remember { mutableStateOf(false) }
-        var mode by remember { mutableStateOf(if (incomplete || !isHtmlOrSvg || content.length > MAX_ARTIFACT_CHARS) "Code" else "Open") }
+        var mode by remember { mutableStateOf(if (incomplete || !isHtmlOrSvg || content.length > MAX_ARTIFACT_CHARS) "Code" else if (openFirst) "Preview" else "Open") }
         var scripts by remember(state.draft, mode) { mutableStateOf(false) }
         var restart by remember { mutableIntStateOf(0) }
         var notice by remember { mutableStateOf("") }
@@ -157,7 +158,7 @@ fun SandboxedArtifactView(
                                     ArtifactBrowser(rendered, enabled) {
                                         scripts = false
                                         mode = "Code"
-                                        notice = "Preview stopped. Your source is available."
+                                        notice = "Preview unavailable. The code is shown here. Tap Preview to try again."
                                     }
                                 }
                             }
@@ -269,6 +270,7 @@ private fun ArtifactBrowser(content: String, scriptsEnabled: Boolean, onFailure:
         LaunchedEffect(Unit) { onFailure() }
         return
     }
+    val opened = remember { System.nanoTime() }
     AndroidView(
         factory = { ctx ->
             ArtifactPreviewWebView(ctx).apply {
@@ -291,6 +293,12 @@ private fun ArtifactBrowser(content: String, scriptsEnabled: Boolean, onFailure:
                     cacheMode = WebSettings.LOAD_NO_CACHE
                 }
                 webViewClient = object : WebViewClient() {
+                    /** A finished answer does not prove that its preview appeared. This event does, without its content. */
+                    override fun onPageCommitVisible(view: WebView?, url: String?) {
+                        val elapsed = (System.nanoTime() - opened) / 1_000_000L
+                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Preview", "ARTIFACT_VISIBLE · characters=${content.length} · elapsedMs=$elapsed")
+                    }
+
                     override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
                         (view as? ArtifactPreviewWebView)?.dispose()
                         onFailure()

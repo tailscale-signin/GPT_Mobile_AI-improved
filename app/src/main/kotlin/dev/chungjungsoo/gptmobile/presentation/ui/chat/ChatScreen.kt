@@ -1492,6 +1492,9 @@ private fun ChatScreenContent(
                         }
                     }
                     GitHubTurnDecisions(turnDecisions[message.id].orEmpty(), busy = !isIdle, onContinue = chatViewModel::resumeGitHubDecision, onStop = chatViewModel::stopGitHubDecision)
+                    if (index == lastMessageIndex && isIdle && !combinedChat) {
+                        UnavailableProfilesNotice(groupedMessages.assistantMessages.getOrNull(index).orEmpty()) { showProfileManagement = true }
+                    }
                     val chatResearch = researchSessions.values.filter { session ->
                         session.chatId == chatRoom.id && (session.turnId.substringAfterLast(':').toIntOrNull() ?: agentRunsById[session.runId]?.userMessageId) == message.id
                     }

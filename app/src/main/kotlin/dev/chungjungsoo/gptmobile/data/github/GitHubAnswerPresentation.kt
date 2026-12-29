@@ -102,6 +102,7 @@ internal object GitHubAnswerPresentation {
             null -> when {
                 GitHubStatusRequest.matches(request) -> "Repository status"
                 GitHubTaskCoverage.matches(request) -> "GitHub verification report"
+                GitHubDesignRequest.matchesIntent(request) -> "Design concept"
                 !GitHubRequestCompletion.informational(request) && GitHubRequestCompletion.requiresRepositoryEvidence(request) -> "Implementation update"
                 reviewRequest.containsMatchIn(request) || GitHubRequestCompletion.informational(task) && implementationReviewRequest.containsMatchIn(request) -> "Repository review"
                 investigationRequest.containsMatchIn(request) -> "Investigation findings"
@@ -176,29 +177,46 @@ internal object GitHubAnswerPresentation {
         if (text.isBlank() || internalMarkup.containsMatchIn(text) || text.startsWith('{') || text.startsWith("[{")) return ""
         // Force free-text redaction even if the first paragraph happens to look like embedded JSON.
         val clean = (redactChatDebugData(JsonPrimitive("Draft\n$text")) as JsonPrimitive).content.substringAfter('\n')
-        val paragraphs = clean.lineSequence().filterNot { credentialAssignment.containsMatchIn(it) }.map { line ->
-            // Keep descriptive repair text inside Markdown links without activating any target.
-            val plain = line.replace(link) { match ->
-                val label = match.groupValues[1].trim()
-                label.takeIf { it.length >= 12 && !link.containsMatchIn(it) }.orEmpty()
-            }.replace("**", "").trim()
-            plain.split(sentenceBreak).filterNot { sentence ->
-                val normalized = sentence.replace("`", "").replace("__", "").replace(proposedRepair, "needs repair")
-                sentence.lowercase().replace('’', '\'') in excluded ||
-                    standaloneOutcome.containsMatchIn(normalized) ||
-                    outcomeClaim.containsMatchIn(normalized) ||
-                    runtimeClaim(sentence) &&
-                    !repositoryRuntimeDiscussion(sentence)
-            }.joinToString(" ")
-        }.joinToString("\n").trim()
-        if (paragraphs.none(Char::isLetter) || paragraphs.length < 24 && paragraphs.none { it in ".!?" }) return ""
-        val quoted = paragraphs.replace(Regex("""[\p{Cntrl}&&[^\n]]|[\u202A-\u202E\u2066-\u2069]"""), " ")
-            .replace('<', '‹').replace('>', '›').replace('[', '(').replace(']', ')')
-            .replace("```", "'''").replace("~~~", "---")
-            .lineSequence().joinToString("\n") { "> $it" }
+        val shown = mutableListOf<String>()
+        var plain = 0
+        for (part in GitHubDraftCode.parts(clean)) {
+            val block = part.code
+            if (block == null) {
+                val prose = draftProse(part.text, excluded)
+                plain += prose.length
+                if (prose.isNotBlank()) shown += prose.lineSequence().joinToString("\n") { "> $it" }
+            } else if (block.lineSequence().any(credentialAssignment::containsMatchIn)) {
+                shown += "> A code block was left out because it contains something that looks like a password or key."
+            } else {
+                plain += block.length
+                shown += part.text
+            }
+        }
+        val readable = shown.joinToString("\n\n")
+        if (readable.none(Char::isLetter) || plain < 24 && readable.none { it in ".!?" }) return ""
         val limit = if (draft.length > DRAFT_LIMIT) "\n\n*Draft shortened for display.*" else ""
-        return "## Unverified AI draft\n\n$quoted$limit"
+        return "## Unverified AI draft\n\n$readable$limit"
     }
+
+    /** Links and markup in unverified prose stay inactive, and claims about finished work are left out. */
+    private fun draftProse(text: String, excluded: Set<String>): String = text.lineSequence().filterNot { credentialAssignment.containsMatchIn(it) }.map { line ->
+        // Keep descriptive repair text inside Markdown links without activating any target.
+        val plain = line.replace(link) { match ->
+            val label = match.groupValues[1].trim()
+            label.takeIf { it.length >= 12 && !link.containsMatchIn(it) }.orEmpty()
+        }.replace("**", "").trim()
+        plain.split(sentenceBreak).filterNot { sentence ->
+            val normalized = sentence.replace("`", "").replace("__", "").replace(proposedRepair, "needs repair")
+            sentence.lowercase().replace('’', '\'') in excluded ||
+                standaloneOutcome.containsMatchIn(normalized) ||
+                outcomeClaim.containsMatchIn(normalized) ||
+                runtimeClaim(sentence) &&
+                !repositoryRuntimeDiscussion(sentence)
+        }.joinToString(" ")
+    }.joinToString("\n").trim()
+        .replace(Regex("""[\p{Cntrl}&&[^\n]]|[\u202A-\u202E\u2066-\u2069]"""), " ")
+        .replace('<', '‹').replace('>', '›').replace('[', '(').replace(']', ')')
+        .replace("```", "'''").replace("~~~", "---")
 
     /** Compose only after verification and structured-output selection, keeping receipts distinct. */
     fun render(task: String, draft: String, observations: String): String {

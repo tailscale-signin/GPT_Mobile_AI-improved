@@ -2831,6 +2831,15 @@ class ChatRepositoryImpl @Inject constructor(
                     return@privateChat
                 }
             }
+            dev.chungjungsoo.gptmobile.data.agent.SuppliedPreview.localAnswer(userMessages.lastOrNull()?.content.orEmpty())
+                ?.takeIf { answer -> settingRepository.getFeatureSettings().tokenBudget.responseCharacterLimit.let { it <= 0 || answer.length <= it } }
+                ?.takeIf { chatToolConfig?.voiceResponsePolicy == null }
+                ?.let { answer ->
+                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.validate?.invoke()
+                    emit(ApiState.Success(answer, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+                    emit(ApiState.Done)
+                    return@privateChat
+                }
             dev.chungjungsoo.gptmobile.data.agent.DeviceDateAnswer.answer(userMessages.lastOrNull()?.content.orEmpty())?.let { answer ->
                 emit(ApiState.Notice("Answered from the device clock; no provider request was sent.", persistent = false))
                 emit(ApiState.Success(answer))
@@ -5275,7 +5284,8 @@ class ChatRepositoryImpl @Inject constructor(
             } else {
                 ""
             }
-            artifact.ifEmpty { dev.chungjungsoo.gptmobile.data.agent.UiDemoGeneration.instruction(requestedTask, promptContextTokens, initialContextTurns) }
+            artifact.ifEmpty { dev.chungjungsoo.gptmobile.data.agent.UiDemoGeneration.instruction(requestedTask, promptContextTokens, initialContextTurns) } +
+                dev.chungjungsoo.gptmobile.data.github.GitHubDesignRequest.guidance(requestedTask, chatToolConfig?.github?.let { "${it.owner}/${it.repo}" })
         }
         val ordinaryTurn = demoGuidance.isEmpty() &&
             !synthesisRun &&
@@ -6813,7 +6823,7 @@ class ChatRepositoryImpl @Inject constructor(
                 401 -> "AUTH_REQUIRED"
                 402 -> "BUDGET_RESTRICTED"
                 403 -> "ACCESS_FORBIDDEN"
-                else -> if (failure.code == "model_load_failed") "SELECTED_MODEL_NOT_AVAILABLE" else "PROVIDER_INVOCATION_FAILED"
+                else -> if (failure.code in setOf("model_load_failed", dev.chungjungsoo.gptmobile.data.delegation.KnownWriterFailures.MODEL_NOT_FOUND)) "SELECTED_MODEL_NOT_AVAILABLE" else "PROVIDER_INVOCATION_FAILED"
             }
         }
         val blocked = localAdmissionError(code, message, "provider_admission")
@@ -6858,7 +6868,11 @@ class ChatRepositoryImpl @Inject constructor(
         val quotaPause = cachedWriterFailure?.budget?.kind == dev.chungjungsoo.gptmobile.data.network.error.ProviderBudgetKind.PROVIDER_QUOTA
         val explicitWriterRetry = taskRecovery?.action in setOf(dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE, dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING)
         val resumeWriterOnly = !input.githubTask && (resumeDescriptor?.continuationPrefixDigest != null || taskRecovery?.action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_WRITING || taskRecovery?.action == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.RETRY_FAILED_STAGE && cachedWriterFailure != null)
-        val recheck = if (quotaPause) explicitWriterRetry else resumeWriterOnly
+        val recheck = when {
+            quotaPause -> explicitWriterRetry
+            cachedWriterFailure?.code == dev.chungjungsoo.gptmobile.data.delegation.KnownWriterFailures.MODEL_NOT_FOUND -> explicitWriterRetry || resumeWriterOnly
+            else -> resumeWriterOnly
+        }
         if (!transportReadContinuation) {
             primaryProviderAdmissionFailure(platform, effectiveUserMessages.lastOrNull()?.chatId, cachedWriterFailure?.takeUnless { recheck })?.let { blocked ->
                 emit(blocked)
@@ -9134,6 +9148,7 @@ class ChatRepositoryImpl @Inject constructor(
                                 event
                             }
                         } else {
+                            if (event is ProviderEvent.Completed) runCatching { writerFailures.succeeded(platform) }
                             event
                         }
                     }

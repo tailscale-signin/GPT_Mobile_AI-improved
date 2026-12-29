@@ -334,3 +334,15 @@ private fun DebugModeControl(enabled: Boolean, update: (Boolean) -> Unit) {
         Switch(enabled, update)
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DebugDisabledPage(onBack: () -> Unit) {
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Debug & Diagnostics") }, navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+        })
+    }) { padding ->
+        Text("Enable Debug mode in Settings to use this page.", Modifier.padding(padding).padding(16.dp))
+    }
+}

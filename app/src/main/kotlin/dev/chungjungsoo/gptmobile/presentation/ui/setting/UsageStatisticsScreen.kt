@@ -53,6 +53,14 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UsageStatisticsScreen(onBack: () -> Unit, viewModel: UsageStatisticsViewModel = hiltViewModel(), embedded: Boolean = false) {
+    if (!embedded) {
+        val settings: SettingViewModelV2 = hiltViewModel()
+        val debugEnabled by settings.debugMode.collectAsStateWithLifecycle()
+        if (!debugEnabled) {
+            DebugDisabledPage(onBack)
+            return
+        }
+    }
     var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     var order by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(PerformanceOrder.LATENCY) }
     val stats by viewModel.statistics.collectAsStateWithLifecycle()

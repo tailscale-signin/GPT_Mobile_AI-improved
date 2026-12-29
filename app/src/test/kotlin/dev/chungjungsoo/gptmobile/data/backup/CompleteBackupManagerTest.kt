@@ -442,6 +442,26 @@ class CompleteBackupManagerTest {
     )
 
     @Test
+    fun toolsOnlyExportExcludesUnrelatedSettingsAndProfileDetails() {
+        val key = "advanced_feature_settings_json"
+        val empty = mapOf(key to BackupValue("string", "{}"))
+        assertTrue(PluginBackupPreferences.capture(emptyMap()).isEmpty())
+        assertEquals(empty, PluginBackupPreferences.capture(empty))
+        val raw = """{"showSettingsOverview":true,"conversationGateway":{"1":"private-route"},"localModelsEnabled":true,"profileBehavior":{"owner":{"toolPluginStates":{"memory":true},"unrelated":"private-value"},"other":{"unrelated":1}}}"""
+        val current = mapOf(key to BackupValue("string", raw))
+        assertEquals(current, PluginBackupPreferences.merge(current, empty))
+        val exported = PluginBackupPreferences.capture(current).getValue(key).value
+        val fields = kotlinx.serialization.json.Json.parseToJsonElement(exported) as kotlinx.serialization.json.JsonObject
+        assertFalse("showSettingsOverview" in fields)
+        assertFalse("conversationGateway" in fields)
+        assertEquals("true", fields["localModelsEnabled"].toString())
+        assertEquals("false", fields["ultraIntelligenceEnabled"].toString())
+        val profiles = fields.getValue("profileBehavior") as kotlinx.serialization.json.JsonObject
+        assertEquals(setOf("owner"), profiles.keys)
+        assertEquals(setOf("toolPluginStates"), (profiles.getValue("owner") as kotlinx.serialization.json.JsonObject).keys)
+    }
+
+    @Test
     fun toolsRoundTripPreservesInstalledPackagesAndGlobalAndProfileToggles() = runBlocking {
         val registryFile = File(context.noBackupFilesDir, "native-marketplace-v1.json")
         val packageFile = File(context.noBackupFilesDir, "optional_marketplace_v1/optional-refuge.zip").apply { parentFile!!.mkdirs() }

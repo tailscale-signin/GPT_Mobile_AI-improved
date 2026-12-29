@@ -139,9 +139,9 @@ class PlannedLocalRuntime(
 
     override suspend fun loadEngine(spec: LocalEngineSpec) {
         if (isEngineLoaded(spec)) return
-        val artifact = artifactIdentity(spec)
         val current = settings.getFeatureSettings()
         check(current.localModelsEnabled) { "Enable Local Models in Plugins & Tools." }
+        val artifact = artifactIdentity(spec)
         val tuning = current.localEngineTuning()
         val retryIdentity = "$artifact|$spec|$tuning|${current.localMemoryReserveMb}|${current.localExecutionPolicy}"
         memoryBackoff.rejection(retryIdentity, availableMemory(), javaReservedBytes().coerceAtLeast(0))?.let { failure ->
@@ -392,6 +392,8 @@ class PlannedLocalRuntime(
             memoryBackoff.remember(retryIdentity, failure.estimate ?: memoryEstimate)
             throw failure
         }
+        // A plugin switch can change while the planner is examining the model.
+        check(settings.getFeatureSettings().localModelsEnabled) { "Enable Local Models in Plugins & Tools." }
         mutableState.value = state.value.copy(lifecycle = "LOADING", decision = decision)
         try {
             delegate.loadEngine(chosen)

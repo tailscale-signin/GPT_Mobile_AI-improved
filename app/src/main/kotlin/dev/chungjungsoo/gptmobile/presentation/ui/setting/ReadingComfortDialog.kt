@@ -38,8 +38,15 @@ internal fun ReadingComfortDialog(
     onClose: () -> Unit
 ) {
     FadingModalBottomSheet(onDismissRequest = onClose) {
+        val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val scrollTogether = height < 620 * fontScale || (settings.size == ReadingTextSize.LARGE && height < 760)
+        val sheetScroll = rememberScrollState()
+        val controlsScroll = rememberScrollState()
         Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+            Modifier.fillMaxWidth()
+                .then(if (scrollTogether) Modifier.verticalScroll(sheetScroll) else Modifier)
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("reading_comfort_settings"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -50,7 +57,12 @@ internal fun ReadingComfortDialog(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(settings.paragraphGapDp.coerceIn(0, 16).dp)
                 ) {
-                    Text("Live preview · ${settings.size.bodySp} sp", color = palette.onSurface, style = MaterialTheme.typography.labelLarge)
+                    val lineHeight = (settings.size.lineSp + settings.lineHeightAdjustment.coerceIn(-2, 8)).sp
+                    Text(
+                        "Live preview · ${settings.size.bodySp} sp · ${lineHeight.value.toInt()} sp line height",
+                        color = palette.onSurface,
+                        style = MaterialTheme.typography.labelLarge
+                    )
                     Text(
                         "Your latest results",
                         color = palette.onSurface,
@@ -61,18 +73,18 @@ internal fun ReadingComfortDialog(
                         "The latest build passed its checks.",
                         color = palette.onSurface,
                         fontSize = settings.size.bodySp.sp,
-                        lineHeight = (settings.size.lineSp + settings.lineHeightAdjustment.coerceIn(-2, 8)).sp
+                        lineHeight = lineHeight
                     )
                     Text(
                         "Review the changes before merging your pull request.",
                         color = palette.onSurface,
                         fontSize = settings.size.bodySp.sp,
-                        lineHeight = (settings.size.lineSp + settings.lineHeightAdjustment.coerceIn(-2, 8)).sp
+                        lineHeight = lineHeight
                     )
                 }
             }
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                if (scrollTogether) Modifier else Modifier.weight(1f, fill = false).verticalScroll(controlsScroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 ComfortChoices("Text size", ReadingTextSize.entries, settings.size, { it.label }) { value -> update { it.copy(size = value) } }

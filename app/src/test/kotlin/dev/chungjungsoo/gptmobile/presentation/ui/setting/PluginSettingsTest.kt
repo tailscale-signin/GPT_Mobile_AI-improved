@@ -1,5 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMode
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkOutcome
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
+import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.FeatureSettingsJson
 import org.junit.Assert.assertEquals
@@ -8,6 +12,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PluginSettingsTest {
+    @Test
+    fun benchmarkMatchesTrialsByIdentityAndIgnoresSingleSidedSuccess() {
+        val passing = BenchmarkSample("a", "Shared label", "test", BenchmarkOutcome.PASSED, durationMs = 300L)
+        val failed = passing.copy(testId = "b", outcome = BenchmarkOutcome.FAILED)
+        val latest = BenchmarkRun("new", "profile", "Profile", "provider", "model", "config", false, BenchmarkMode.QUICK, 2L, listOf(passing, failed))
+        val previous = latest.copy(id = "old", startedAt = 1L, samples = listOf(passing, passing.copy(testId = "b")))
+        assertTrue(comparableBenchmark(latest, previous))
+        assertFalse(comparableBenchmark(latest, previous.copy(profileUid = "other")))
+        assertFalse(comparableBenchmark(latest, previous.copy(samples = previous.samples.reversed())))
+        assertEquals(listOf(0), matchedBenchmarkTrials(latest.samples, previous.samples))
+        assertEquals(emptyList<Int>(), matchedBenchmarkTrials(latest.samples, previous.samples.reversed()))
+    }
+
     @Test
     fun defaultsAndAdvancedDestinations() {
         val defaults = AppFeatureSettings()

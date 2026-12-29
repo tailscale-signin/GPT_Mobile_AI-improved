@@ -261,6 +261,7 @@ fun ChatScreen(
             )
         },
         LocalConversationSearchTarget provides model.searchTarget,
+        LocalArtifactComposer provides model.question,
         LocalChartQuestion provides chartDraft
     ) {
         PreviewTimelineHost(model) {

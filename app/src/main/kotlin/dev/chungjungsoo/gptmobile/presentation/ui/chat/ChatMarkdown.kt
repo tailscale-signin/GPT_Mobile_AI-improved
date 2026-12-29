@@ -660,8 +660,13 @@ private fun ChatMarkdownContent(
                             Text(UiDemoProjection.PENDING)
                         } else if (isHtmlOrSvg) {
                             ChatArtifact(
-                                cleanLang.uppercase(), code, contentIdentity, it.node.startOffset,
-                                sharedCacheAllowed, privatePresentation, copyCodeToClipboard
+                                cleanLang.uppercase(),
+                                code,
+                                contentIdentity,
+                                it.node.startOffset,
+                                sharedCacheAllowed,
+                                privatePresentation,
+                                copyCodeToClipboard
                             )
                         } else {
                             CodeBlockWithCopy(
@@ -766,8 +771,13 @@ private fun ChatMarkdownContent(
                             }
                         } else if (isHtmlOrSvg) {
                             ChatArtifact(
-                                cleanLang.uppercase(), code, contentIdentity, it.node.startOffset,
-                                sharedCacheAllowed, privatePresentation, copyCodeToClipboard,
+                                cleanLang.uppercase(),
+                                code,
+                                contentIdentity,
+                                it.node.startOffset,
+                                sharedCacheAllowed,
+                                privatePresentation,
+                                copyCodeToClipboard,
                                 incomplete = unfinished || (it.node.endOffset == it.content.length && LocalCombinedDocumentVisuals.current.syntheticClosing)
                             )
                         } else {
@@ -1445,7 +1455,6 @@ private fun extractNodeText(
     node: org.intellij.markdown.ast.ASTNode
 ): String = content.substring(node.startOffset, node.endOffset)
 
-
 @Composable
 private fun ChatArtifact(
     title: String,
@@ -1463,18 +1472,30 @@ private fun ChatArtifact(
     }
     val host = LocalUiDemoHost.current
     val allowed = mayShare && host != null && !host.privateMode && !host.saved && !LocalPrivateChat.current
+    val composer = LocalArtifactComposer.current?.takeIf { allowed }
     val history = LocalUiDemoSession.current?.artifacts
     val edits = remember(history, identity, offset, code, allowed) {
         if (allowed && code.length <= dev.chungjungsoo.gptmobile.ui.component.MAX_ARTIFACT_CHARS) {
             history?.open("$identity:$offset", code)
-        } else null
+        } else {
+            null
+        }
     }
     SandboxedArtifactView(
         title = title,
         content = code,
         edits = edits,
         onCopy = copy.takeIf { allowed },
-        onAsk = LocalChartQuestion.current?.takeIf { allowed },
+        onAsk = composer?.let { input ->
+            { prompt ->
+                if (input.text.isNotEmpty()) {
+                    false
+                } else {
+                    input.appendChartQuestion(prompt)
+                    true
+                }
+            }
+        },
         allowExport = allowed,
         incomplete = incomplete || host?.complete == false
     )

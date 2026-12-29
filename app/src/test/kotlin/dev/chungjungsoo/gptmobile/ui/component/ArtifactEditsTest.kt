@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.ui.component
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArtifactEditsTest {
@@ -8,6 +10,26 @@ class ArtifactEditsTest {
         val draft = artifactRevisionDraft("<p>demo</p>\n~~~~")
         assertTrue(draft.contains("~~~~~html\n<p>demo</p>\n~~~~\n~~~~~"))
         assertTrue(draft.endsWith("Requested changes: "))
+    }
+
+    @Test fun revisionPreservesSvgAndChecksTheCompleteEnvelope() {
+        val draft = artifactRevisionDraft("<svg/>", svg = true)
+        assertTrue(draft.contains("~~~~svg"))
+        assertTrue(draft.startsWith("Revise this SVG preview"))
+        assertTrue(artifactDraftFits(draft))
+        assertFalse(artifactDraftFits(artifactRevisionDraft("x".repeat(65_500))))
+        assertFalse(artifactDraftFits(artifactRevisionDraft("~".repeat(24_000))))
+    }
+
+    @Test fun changedDraftSurvivesSavingOtherCards() {
+        val history = ArtifactHistory()
+        history.open("draft", "original").edit("in progress")
+        repeat(10) {
+            val other = history.open("saved$it", "original")
+            other.edit("saved")
+            other.save()
+        }
+        assertEquals("in progress", history.open("draft", "original").draft)
     }
 
     @Test fun historyRetainsOriginalAndLimitsDrafts() {
@@ -33,7 +55,9 @@ class ArtifactEditsTest {
         assertEquals("a", history.open("two", "a").draft)
         assertEquals("c", history.open("one", "c").draft)
         assertEquals("a", ArtifactHistory().open("one", "a").draft)
-        repeat(6) { history.open("other$it", "a") }
+        repeat(30) { history.open("untouched$it", "a") }
+        assertEquals("b", history.open("one", "a").draft)
+        repeat(6) { history.open("other$it", "a").edit("changed") }
         assertEquals("a", history.open("one", "a").draft)
     }
 

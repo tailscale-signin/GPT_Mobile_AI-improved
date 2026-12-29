@@ -9,11 +9,38 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -26,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.chungjungsoo.gptmobile.R
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.CancellationException
@@ -42,7 +71,7 @@ fun SandboxedArtifactView(
     modifier: Modifier = Modifier,
     edits: ArtifactEdits? = null,
     onCopy: ((String) -> Unit)? = null,
-    onAsk: ((String) -> Unit)? = null,
+    onAsk: ((String) -> Boolean)? = null,
     allowExport: Boolean = false,
     incomplete: Boolean = false
 ) {
@@ -53,6 +82,13 @@ fun SandboxedArtifactView(
         var scripts by remember(state.draft, mode) { mutableStateOf(false) }
         var restart by remember { mutableIntStateOf(0) }
         var notice by remember { mutableStateOf("") }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+            if (scripts) {
+                scripts = false
+                mode = "Open"
+                notice = "Scripts stopped while the app was in the background."
+            }
+        }
         val editable = isHtmlOrSvg && content.length <= MAX_ARTIFACT_CHARS
         val svg = title.equals("svg", true)
         val export = if (allowExport && editable) artifactExport(svg) { notice = it } else null
@@ -62,7 +98,8 @@ fun SandboxedArtifactView(
                     Text("$title · v${state.index + 1}" + if (state.changed) " · Edited" else "", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Close" else "Expand") }
                 }
-                if (incomplete) Text("Incomplete response · Review the recovered source before running it.", style = MaterialTheme.typography.bodySmall)
+                if (incomplete) Text("Recovered source · Scripts unavailable for incomplete answers.", style = MaterialTheme.typography.bodySmall)
+                if (content.length > MAX_ARTIFACT_CHARS) Text("Source exceeds the preview limit.", style = MaterialTheme.typography.bodySmall)
                 if (editable) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         FilterChip(mode == "Preview", { mode = "Preview" }, { Text(stringResource(R.string.artifact_preview)) })
@@ -71,12 +108,17 @@ fun SandboxedArtifactView(
                         Spacer(Modifier.width(6.dp))
                         FilterChip(mode == "Edit", { mode = "Edit" }, { Text("Edit") })
                         if (mode == "Preview" || mode == "Edit") {
-                            TextButton({ restart++ }) { Text("Restart") }
-                            if (mode == "Preview" && !incomplete) {
-                                Text(stringResource(R.string.artifact_scripts), style = MaterialTheme.typography.labelMedium)
-                                Switch(scripts, { scripts = it })
-                            }
+                            TextButton({ mode = "Open" }) { Text("Hide") }
                         }
+                    }
+                }
+                if (mode == "Preview") {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (!incomplete) {
+                            Text(stringResource(R.string.artifact_scripts), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                            Switch(scripts, { scripts = it })
+                        }
+                        TextButton({ restart++ }) { Text("Restart") }
                     }
                 }
                 if (mode == "Open") {
@@ -134,9 +176,16 @@ fun SandboxedArtifactView(
                     if (export != null) TextButton({ export(state.draft) }) { Text("Download") }
                     if (onAsk != null && editable) {
                         TextButton({
-                            onAsk(artifactRevisionDraft(state.draft))
-                            expanded = false
-                            notice = "Source added to your draft. Describe the changes before sending."
+                            val prompt = artifactRevisionDraft(state.draft, svg)
+                            notice = when {
+                                !artifactDraftFits(prompt) -> "Source too long for a revision. Shorten it or download the file."
+                                !onAsk(prompt) -> "Your message already has a draft. Finish it before asking for changes."
+                                else -> {
+                                    expanded = false
+                                    scripts = false
+                                    "Source added to your draft. Describe the changes before sending."
+                                }
+                            }
                         }) { Text("Ask AI") }
                     }
                 }
@@ -164,21 +213,26 @@ private fun artifactExport(svg: Boolean, report: (String) -> Unit): (String) -> 
     val launcher = rememberLauncherForActivityResult(contract) { uri ->
         val source = pending
         pending = null
-        if (source != null && uri != null) scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    checkNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(source) }
+        if (source != null && uri != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        checkNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(source) }
+                    }
+                    report("Saved")
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    report("Unable to save. Choose another location.")
                 }
-                report("Saved")
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                report("Unable to save. Choose another location.")
             }
         }
     }
     if (confirm) {
-        val cancel = { confirm = false; pending = null }
+        val cancel = {
+            confirm = false
+            pending = null
+        }
         AlertDialog(
             onDismissRequest = cancel,
             title = { Text("Save source file?") },
@@ -197,7 +251,10 @@ private fun artifactExport(svg: Boolean, report: (String) -> Unit): (String) -> 
             dismissButton = { TextButton(cancel) { Text("Cancel") } }
         )
     }
-    return { pending = it; confirm = true }
+    return {
+        pending = it
+        confirm = true
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -208,13 +265,16 @@ private fun ArtifactBrowser(content: String, scriptsEnabled: Boolean, onFailure:
         value = withContext(Dispatchers.Default) { wrapInSandboxHtml(content, scriptsEnabled, dark) }
     }
     val ready = documentHtml ?: return
-    if (remember { WebView.getCurrentWebViewPackage() == null }) {
+    if (remember { runCatching { WebView.getCurrentWebViewPackage() }.getOrNull() == null }) {
         LaunchedEffect(Unit) { onFailure() }
         return
     }
     AndroidView(
         factory = { ctx ->
             ArtifactPreviewWebView(ctx).apply {
+                isSaveEnabled = false
+                isSaveFromParentEnabled = false
+                importantForContentCapture = android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
                 importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                 setDownloadListener { _, _, _, _, _ -> }
                 settings.apply {

@@ -37,6 +37,7 @@ internal class UiDemoSession {
     }
 }
 
+internal val LocalArtifactComposer = staticCompositionLocalOf<TextFieldState?> { null }
 internal val LocalUiDemoSession = staticCompositionLocalOf<UiDemoSession?> { null }
 
 private const val NO_PREVIEW = "\n\nNo interactive preview."

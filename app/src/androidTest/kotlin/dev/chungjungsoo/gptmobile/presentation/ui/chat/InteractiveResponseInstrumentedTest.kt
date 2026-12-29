@@ -19,11 +19,11 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -51,9 +51,10 @@ class InteractiveResponseInstrumentedTest {
     // performScrollTo handles only the closest scrolling parent. Bring the row into the
     // vertical viewport first, then reveal the actual button inside its horizontal row.
     private fun clickChartControl(label: String, index: Int = 0) {
-        val row = hasScrollAction() and hasAnyAncestor(hasScrollAction()) and hasAnyDescendant(hasText(label))
+        val control = hasText(label) or hasContentDescription(label)
+        val row = hasScrollAction() and hasAnyAncestor(hasScrollAction()) and hasAnyDescendant(control)
         compose.onAllNodes(row)[index].performScrollTo()
-        compose.onAllNodesWithText(label)[index].performScrollTo().assertIsDisplayed().performClick()
+        compose.onAllNodes(control)[index].performScrollTo().assertIsDisplayed().performClick()
     }
 
     private val chart = AnswerDataset(

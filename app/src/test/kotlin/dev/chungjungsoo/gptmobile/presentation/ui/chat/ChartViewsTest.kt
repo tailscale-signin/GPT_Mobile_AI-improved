@@ -148,9 +148,9 @@ class ChartViewsTest {
         compose.onNodeWithText("Runtime: 10 ms above Second").assertDoesNotExist()
         compose.onNodeWithText("Latency: 440 ms below Second").assertExists()
         compose.onNodeWithTag("chart_toolbar").performScrollTo()
-        compose.onNodeWithText("View table").performClick()
+        compose.onNodeWithContentDescription("View table").performClick()
         compose.onNodeWithTag("chart_toolbar").performScrollTo()
-        compose.onNodeWithText("View chart").performClick()
+        compose.onNodeWithContentDescription("View chart").performClick()
         compose.onNodeWithTag("chart_view_spotlight").assertIsSelected()
         compose.onNodeWithText("Runtime").assertIsNotSelected()
         compose.onNodeWithText("Latency: 26 ms").assertExists()
@@ -169,7 +169,7 @@ class ChartViewsTest {
                 Column(Modifier.width(340.dp).verticalScroll(rememberScrollState())) { AnswerDatasetCard(table) }
             }
         }
-        compose.onNodeWithText("View chart").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("View chart").performScrollTo().performClick()
         tab("head_to_head")
         compose.onNodeWithTag("chart_toolbar").performScrollTo()
         compose.onNodeWithText("More").performClick()
@@ -323,7 +323,7 @@ class ChartViewsTest {
         }
         tab("head_to_head")
         compose.onNodeWithText("Absolute difference Not available").assertExists()
-        compose.onNodeWithText("View table").assertDoesNotExist()
+        compose.onNodeWithContentDescription("View table").assertDoesNotExist()
         compose.onNodeWithContentDescription("Fullscreen").assertDoesNotExist()
         compose.onNodeWithText("Ask AI about both").assertDoesNotExist()
         tab("spotlight")

@@ -136,6 +136,7 @@ class HighlightIsolationInstrumentedTest {
             val glyph = layouts.single().getBoundingBox(6).center
             field.performTouchInput { click(glyph) }
             compose.onNodeWithContentDescription("Highlight in ${mark.label}").performTouchInput { click() }
+            compose.closeHighlighter()
             val point = compose.runOnIdle {
                 assertEquals(listOf(mark), reply.marks)
                 val page = isolation.pages.single()

@@ -135,6 +135,11 @@ internal class ResponseHighlights(val readOnly: Boolean, private val overlay: Hi
     var error by mutableStateOf<Int?>(null)
     var store by mutableStateOf<ResponseHighlightStore?>(null)
     var sheet by mutableStateOf<HighlightRequest?>(null)
+
+    // The palette keeps its selection, so a passage can be recoloured or inverted after the first tap.
+    var apply: (List<ResponseMark>, Int) -> Unit = { _, _ -> }
+
+    // Done in the options sheet also ends the selection.
     var commit: (List<ResponseMark>, Int) -> Unit = { _, _ -> }
 
     fun finishSelection() {
@@ -331,7 +336,7 @@ internal fun rememberResponseHighlights(
             }
         }
     }
-    fun save(next: List<ResponseMark>, removed: Int, offerUndo: Boolean) {
+    fun save(next: List<ResponseMark>, removed: Int, offerUndo: Boolean, finish: Boolean) {
         if (state.saving || readOnly || !enabled || (chatId != null && state.store == null)) return
         if (next.size > ResponseHighlightStore.MAX_MARKS) {
             state.error = R.string.response_highlights_limit
@@ -342,7 +347,7 @@ internal fun rememberResponseHighlights(
         // Undo changes ink only. A delayed write must also leave a newer selection alone.
         val owner = state.selectionOwner
         fun finishIfCurrent() {
-            if (adding && offerUndo && owner == null && state.selectionOwner === owner) state.finishSelection()
+            if (adding && finish && state.selectionOwner === owner) state.finishSelection()
         }
         if (before == next) {
             finishIfCurrent()
@@ -381,12 +386,13 @@ internal fun rememberResponseHighlights(
                     }
                     overlay.feedback.currentSnackbarData?.dismiss()
                     val answer = overlay.feedback.showSnackbar(message, actionLabel = context.getString(R.string.highlight_undo), duration = androidx.compose.material3.SnackbarDuration.Short)
-                    if (answer == SnackbarResult.ActionPerformed && state.marks == next) save(before, 0, offerUndo = false)
+                    if (answer == SnackbarResult.ActionPerformed && state.marks == next) save(before, 0, offerUndo = false, finish = false)
                 }
             }
         }
     }
-    state.commit = { next, removed -> save(next, removed, offerUndo = true) }
+    state.apply = { next, removed -> save(next, removed, offerUndo = true, finish = false) }
+    state.commit = { next, removed -> save(next, removed, offerUndo = true, finish = true) }
     return state
 }
 

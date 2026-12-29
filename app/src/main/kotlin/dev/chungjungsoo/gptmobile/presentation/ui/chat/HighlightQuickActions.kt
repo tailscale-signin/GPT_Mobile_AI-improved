@@ -58,12 +58,20 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.conversation.ResponseMark
 import kotlin.math.roundToInt
 
-internal data class HighlightMenuPosition(val top: Int, val bottom: Int, val reversed: Boolean, val handleGap: Int, val edge: Int) : PopupPositionProvider {
+internal data class HighlightMenuPosition(
+    val top: Int,
+    val bottom: Int,
+    val reversed: Boolean,
+    val handleGap: Int,
+    val edge: Int,
+    // The selection handles hang below the text, so the palette can sit closer above it.
+    val aboveGap: Int = handleGap
+) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val maxX = (windowSize.width - popupContentSize.width - edge).coerceAtLeast(0)
         val maxY = (windowSize.height - popupContentSize.height - edge).coerceAtLeast(0)
         val below = anchorBounds.top + bottom + handleGap
-        val above = anchorBounds.top + top - popupContentSize.height - handleGap
+        val above = anchorBounds.top + top - popupContentSize.height - aboveGap
         val y = when {
             above >= edge -> above
             below <= maxY -> below
@@ -131,8 +139,9 @@ internal fun HighlightQuickActions(
             top = top.roundToInt(),
             bottom = bottom.roundToInt(),
             reversed = reversed,
-            handleGap = with(density) { 12.dp.roundToPx() },
-            edge = with(density) { 8.dp.roundToPx() }
+            handleGap = with(density) { 32.dp.roundToPx() },
+            edge = with(density) { 8.dp.roundToPx() },
+            aboveGap = with(density) { 12.dp.roundToPx() }
         )
     }
     WithoutResponseSelection {
@@ -207,7 +216,7 @@ private fun HighlightPalette(
                                 val name = current?.takeIf { chosen }?.label ?: pen.name
                                 val first = ranges.first()
                                 val ink = ResponseMark(first.key, first.start, first.end, pen.argb, name, opacity, first.block, current?.invert == true)
-                                state.commit(ranges.replacePassage(state.marks, ink), 0)
+                                state.apply(ranges.replacePassage(state.marks, ink), 0)
                             }
                             IconButton(
                                 enabled = active,
@@ -235,7 +244,7 @@ private fun HighlightPalette(
                     val invertInk = action {
                         val first = ranges.first()
                         val ink = current ?: ResponseMark(first.key, first.start, first.end, block = first.block)
-                        state.commit(ranges.replacePassage(state.marks, ink.copy(invert = !ink.invert)), 0)
+                        state.apply(ranges.replacePassage(state.marks, ink.copy(invert = !ink.invert)), 0)
                     }
                     IconButton(
                         onClick = { invertInk() },
@@ -278,7 +287,7 @@ private fun HighlightPalette(
                     }
                     if (overlaps.isNotEmpty()) {
                         val erase = action {
-                            state.commit(ranges.replacePassage(state.marks, null), overlaps.size)
+                            state.apply(ranges.replacePassage(state.marks, null), overlaps.size)
                         }
                         TextButton(
                             enabled = active,

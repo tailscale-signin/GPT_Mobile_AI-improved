@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
@@ -26,6 +27,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -74,6 +78,14 @@ internal fun SemanticsNodeInteraction.selectHighlightRange(start: Int, end: Int)
         assertTrue(select(start, end, true))
     }
     assertEquals(TextRange(start, end), fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+}
+
+/** A quick colour keeps the palette open for another change. Its close button ends the selection. */
+internal fun SemanticsNodeInteractionsProvider.closeHighlighter() {
+    onNodeWithTag("highlight_quick_actions").assertIsDisplayed()
+    onNode(hasContentDescription("Cancel") and hasAnyAncestor(hasTestTag("highlight_quick_actions")))
+        .performSemanticsAction(SemanticsActions.OnClick) { close -> assertTrue(close()) }
+    onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
 }
 
 class ResponseActionsInstrumentedTest {
@@ -354,6 +366,7 @@ class ResponseActionsInstrumentedTest {
         assertEquals(TextRange(5, 9), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
         compose.onNodeWithContentDescription("Highlight in Blue").assertIsDisplayed().performTouchInput { click() }
         compose.onNodeWithTag("highlighter_sheet").assertDoesNotExist()
+        compose.closeHighlighter()
         compose.onNodeWithTag("response_highlight_editor").assertDoesNotExist()
         compose.runOnIdle {
             val mark = state.marks.single()
@@ -434,6 +447,7 @@ class ResponseActionsInstrumentedTest {
             compose.mainClock.autoAdvance = true
         }
         compose.runOnIdle { assertTrue(state.marks.isEmpty()) }
+        compose.closeHighlighter()
         compose.onNodeWithTag("undo_body").assertTextEquals("Green word")
         compose.onNodeWithText("Undo").assertDoesNotExist()
     }
@@ -583,7 +597,7 @@ class ResponseActionsInstrumentedTest {
         pin.assertIsDisplayed().assertIsOff().performClick()
         pin.assertIsOn()
         compose.onNodeWithContentDescription("Highlight in Green").performTouchInput { click() }
-        compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
+        compose.onNodeWithTag("highlight_quick_actions").assertIsDisplayed()
         field.assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
         field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { read -> assertTrue(read(layouts)) }
@@ -603,8 +617,29 @@ class ResponseActionsInstrumentedTest {
         field.selectHighlightRange(8, 13)
         pin.assertIsOff()
         compose.onNodeWithContentDescription("Highlight in Pink").performClick()
+        compose.closeHighlighter()
         field.assertDoesNotExist()
         compose.runOnIdle { assertEquals("Pink", state.marks.single().label) }
+    }
+
+    @Test fun aColouredPassageCanBeInvertedAndRecolouredBeforeThePaletteCloses() {
+        val state = showPinEditor()
+        val field = compose.onNodeWithTag("response_highlight_editor")
+        field.selectHighlightRange(0, 3)
+        compose.onNodeWithContentDescription("Highlight in Green").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Invert selected text colour").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf("Green" to true), state.marks.map { it.label to it.invert }) }
+        compose.onNodeWithContentDescription("Highlight in Blue").performTouchInput { click() }
+        compose.closeHighlighter()
+        field.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(Triple("Blue", 0, 3)), state.marks.map { Triple(it.label, it.start, it.end) }) }
+        // Done in the options sheet still ends the selection without the close button.
+        compose.onNodeWithTag("response_highlight_start").performClick()
+        field.selectHighlightRange(8, 13)
+        compose.onNodeWithText("Highlight").performTouchInput { click() }
+        compose.onNodeWithTag("highlighter_done").performClick()
+        field.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(2, state.marks.size) }
     }
 
     @Test fun revokingTheOpenReplyClearsItsInkAndIsolation() {

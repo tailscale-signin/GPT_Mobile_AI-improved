@@ -472,6 +472,7 @@ class HighlightEditorInstrumentedTest {
         val last = field.editorLayout().getBoundingBox(text.lastIndex - 1).center
         field.performTouchInput { click(last) }
         compose.onNodeWithTag("highlight_quick_64B5F6").assertIsDisplayed().performTouchInput { click() }
+        compose.closeHighlighter()
         field.assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(ResponseMark(sharedHighlightPageKey("body", text), 0, text.length, blue, "Blue"), reply.marks.single())
@@ -517,6 +518,7 @@ class HighlightEditorInstrumentedTest {
         compose.onNodeWithTag("highlight_extend_cancel").assertDoesNotExist()
         compose.onAllNodesWithTag("highlight_quick_actions").assertCountEquals(1)
         compose.onNodeWithTag("highlight_quick_66BB6A").assertIsDisplayed().performTouchInput { click() }
+        compose.closeHighlighter()
         compose.runOnIdle {
             val expected = ResponseMark(sharedHighlightPageKey("body", text), 0, text.length, 0xFF66BB6A.toInt(), "Green")
             assertEquals(listOf(expected), reply.marks)
@@ -756,6 +758,7 @@ class HighlightEditorInstrumentedTest {
         }
         compose.onNodeWithTag("response_highlight_editor").selectHighlightRange(1, text.length)
         compose.onNodeWithTag("highlight_quick_64B5F6").performTouchInput { click() }
+        compose.closeHighlighter()
         compose.runOnIdle {
             assertEquals(ResponseMark(sharedHighlightPageKey("body", text.text), 1, text.length, blue, "Blue"), state.marks.single())
             val page = state.pages.single()
@@ -776,6 +779,7 @@ class HighlightEditorInstrumentedTest {
         compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
         field.selectHighlightRange(2, 0)
         compose.onNodeWithTag("highlight_quick_64B5F6").performTouchInput { click() }
+        compose.closeHighlighter()
         field.assertDoesNotExist()
         compose.onNodeWithText("💝 Smile").assertExists()
     }
@@ -787,6 +791,7 @@ class HighlightEditorInstrumentedTest {
         compose.onNodeWithTag("highlight_quick_actions").assertDoesNotExist()
         field.selectHighlightRange(4, 7)
         compose.onNodeWithTag("highlight_quick_64B5F6").performTouchInput { click() }
+        compose.closeHighlighter()
         field.assertDoesNotExist()
         compose.onNodeWithText("One\nTwo").assertExists()
     }

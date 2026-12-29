@@ -89,6 +89,36 @@ internal fun GatewayConversationsScreen(
     viewModel: GatewayConversationsViewModel = hiltViewModel()
 ) {
     val organization: HomeViewModel = hiltViewModel()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var removal by remember { mutableStateOf<Pair<ChatRoomV2, Boolean>?>(null) }
+    removal?.let { (target, archive) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removal = null },
+            title = { Text(if (archive) "Archive on Gateway?" else "Delete from phone?") },
+            text = {
+                Text(
+                    if (archive) {
+                        "The app will verify the complete text transcript before removing the phone copy. Local highlights and pins are not saved on Gateway."
+                    } else {
+                        "This removes local conversation data. A Gateway copy, if present, stays on the server."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    removal = null
+                    if (archive) {
+                        viewModel.archiveMirror(target) { success ->
+                            android.widget.Toast.makeText(context, if (success) "Archived on Gateway" else "Couldn’t verify the complete conversation. Phone copy kept.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    } else {
+                        organization.deleteChat(target)
+                    }
+                }) { Text(if (archive) "Archive" else "Delete") }
+            },
+            dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancel") } }
+        )
+    }
     var pinTarget by remember { mutableStateOf<ChatRoomV2?>(null) }
     pinTarget?.let { target ->
         androidx.compose.material3.AlertDialog(
@@ -249,7 +279,20 @@ internal fun GatewayConversationsScreen(
                             }
                         } == true
                     Column(Modifier.testTag("gateway_chat_${chat.id}")) {
-                        ChatListItem(
+                        val currentChat by androidx.compose.runtime.rememberUpdatedState(chat)
+                        val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState(
+                            positionalThreshold = { it * .38f },
+                            confirmValueChange = { target ->
+                                when (target) {
+                                    androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> removal = currentChat to true
+                                    androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> removal = currentChat to false
+                                    else -> Unit
+                                }
+                                false
+                            }
+                        )
+                        FancySwipeChatCard(
+                            dismissState = swipe,
                             chatRoom = chat,
                             idx = index,
                             chatListState = listState,
@@ -263,7 +306,11 @@ internal fun GatewayConversationsScreen(
                             isResearch = chat.id in state.researchChatIds,
                             onItemClick = { viewModel.openLocalChat(chat, onOpenLocalChat) },
                             onItemLongClick = { pinTarget = chat },
-                            rowActions = mapOf((if (chat.isFavorite) "Unpin" else "Pin") to { organization.toggleChatFavorite(chat.id, !chat.isFavorite) })
+                            rowActions = mapOf(
+                                (if (chat.isFavorite) "Unpin" else "Pin") to { organization.toggleChatFavorite(chat.id, !chat.isFavorite) },
+                                "Archive" to { removal = chat to true },
+                                "Delete" to { removal = chat to false }
+                            )
                         )
                         val queued = state.queuedCounts[chat.id] ?: 0
                         if (localOnly || queue != null || queued > 0) {

@@ -204,12 +204,14 @@ class VirtualAssistViewModel @Inject constructor(
     }
 
     fun configure(value: AssistOptions) = perform {
+        if (value.enabled && settings.getFeatureSettings().voiceChatTurnedOff) return@perform
         val starting = !options.value.enabled && value.enabled
         updates.configure(value)
         if (starting && !privacy.snapshot().enabled) memory.load()
     }
 
     fun enable(preferences: AssistPreferences) = perform {
+        if (settings.getFeatureSettings().voiceChatTurnedOff) return@perform
         updates.edit { it.withPreferences(preferences) }
         updates.configure(options.value.copy(enabled = true))
         if (!privacy.snapshot().enabled) memory.load()

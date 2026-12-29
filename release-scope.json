@@ -85,7 +85,8 @@
     "Prepare and review split Batch Mode jobs at six intelligence levels, import selected Research findings, compare results and retry failed requests.",
     "Keep unverified GitHub findings separate from the verdict, show failing checks and paused writes, and warn about missing attachments. Use the selected review baseline and keep temporary runner files out of repository reads.",
     "Keep programming requests and automatic photo suggestions in the intended chat workflow. Show interrupted Private Batch work, protect uncertain charges and provide device-authenticated access to previous-key results. Offer GitHub token setup and support offline partial clone checks on older Git.",
-    "Fetch the verified Kokoro voice files from fixed publisher revisions on Android and in native host checks. Preserve installed model identities."
+    "Fetch the verified Kokoro voice files from fixed publisher revisions on Android and in native host checks. Preserve installed model identities.",
+    "Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files."
   ],
   "limitations": [
     "Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.",
@@ -214,7 +215,8 @@
     "Private Gateway chat requires matching Android and Gateway builds. Live provider settings, physical Android behavior and Windows inference still need hands-on verification. Previously shared diagnostic archives cannot be recalled.",
     "Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio and Document Studio have independent companion packages; other plugins require matching-version splits.",
     "Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.",
-    "Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone."
+    "Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone.",
+    "Gateway archive keeps the phone copy if it cannot verify every message, including chats with attachments, local work or oversized text."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -944,7 +946,8 @@
       "GitHubVerificationCheckpoint.kt",
       "GitHubVerifiedSession.kt",
       "GitHubWorkspaceClient.kt",
-      "PhoneRepositoryGraph.kt"
+      "PhoneRepositoryGraph.kt",
+      "GatewayConversationRepository.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace": [
       "NativeMarketplaceCatalog.kt",
@@ -1369,7 +1372,8 @@
       "VoiceHighlightAlert.kt",
       "VoiceHighlightDetail.kt",
       "VoiceHighlightHost.kt",
-      "VoiceHighlightMini.kt"
+      "VoiceHighlightMini.kt",
+      "GatewayConversationsViewModel.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
       "MeshCreateViewport.kt",
@@ -1506,7 +1510,8 @@
       "VoiceHighlightSettings.kt",
       "WebMessageLimits.kt",
       "WebSearchEditor.kt",
-      "WebSearchEditorInput.kt"
+      "WebSearchEditorInput.kt",
+      "LocalAiHub.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen": [
       "OnboardingProgress.kt",
@@ -1850,7 +1855,8 @@
       "GitHubStatusCorrectnessTest.kt",
       "GitHubTurnOutcomeTest.kt",
       "GitHubVerifiedSessionTest.kt",
-      "PhoneRepositoryGraphSessionTest.kt"
+      "PhoneRepositoryGraphSessionTest.kt",
+      "GatewayLogicalMessageAssemblerTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model": [
       "ChartDeliveryTest.kt",
@@ -2081,7 +2087,8 @@
       "UiDemoCardRenderTest.kt",
       "UiDemoStateTest.kt",
       "UltraPromptTrailTest.kt",
-      "VoiceAssistantTest.kt"
+      "VoiceAssistantTest.kt",
+      "ComposerWebInstructionTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistHomeTest.kt",

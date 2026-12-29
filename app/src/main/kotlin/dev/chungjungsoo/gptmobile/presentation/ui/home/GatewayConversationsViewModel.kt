@@ -428,6 +428,21 @@ internal class GatewayConversationsViewModel @Inject constructor(
         }
     }
 
+    fun archiveMirror(room: ChatRoomV2, finished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val archived = try {
+                withContext(Dispatchers.IO) { conversations.archiveMirror(room) }
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            finished(archived)
+            if (archived) refresh()
+        }
+    }
+
     fun openLocalChat(room: ChatRoomV2, onOpenLocal: (ChatRoomV2) -> Unit) {
         val current = _state.value
         if (current.openingId != null) return

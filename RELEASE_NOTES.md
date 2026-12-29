@@ -4,6 +4,7 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 
 ## What changed
 
+- Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files.
 - GitHub tasks show every finished answer. A chart that cannot be drawn becomes a table or a short note, and a read that GitHub refuses appears as one named gap instead of a failed task.
 - Paste HTML or an SVG and ask to render it. The app shows it unchanged on your phone, without using an AI model.
 - Open HTML and SVG answers in the chat with Preview, Code, Edit, Copy and Expand. They work offline, and scripts run only after you switch them on.
@@ -78,6 +79,7 @@ Install only the features you use. The signed companion APKs use version 1.0.1 a
 
 ## What still needs testing
 
+- Gateway archive keeps the phone copy if it cannot verify every message, including chats with attachments, local work or oversized text.
 - Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.
 - The pairing popup needs updated apps on the same private network, with Automatic enabled and Windows Gateway open or in the tray. A physical phone and Windows desktop still need a live pairing test. Older Gateways can use the pairing code.
 - Web search depends on enabled providers and host capabilities. Gateway spending limits use configured cost reservations. Pinned sources last until the chat screen closes.

@@ -125,10 +125,12 @@ internal fun ResponsePage(
     val background = MaterialTheme.colorScheme.background
     val fills = remember(marks, background) { marks.associateWith { highlightFill(it, background) } }
     val editing = state.editing
-    val annotated = remember(text, fills) {
+    val originalInk = if (style.color == Color.Unspecified) LocalContentColor.current else style.color
+    val annotated = remember(text, fills, originalInk) {
         AnnotatedString.Builder(text).apply {
-            fills.forEach { (mark, fill) ->
-                addStyle(SpanStyle(color = if (mark.invert) highlightInk(fill) else Color.Unspecified, background = Color.Transparent), mark.start, mark.end)
+            fills.keys.forEach { mark ->
+                val ink = if (mark.invert) Color(1f - originalInk.red, 1f - originalInk.green, 1f - originalInk.blue, originalInk.alpha) else Color.Unspecified
+                addStyle(SpanStyle(color = ink, background = Color.Transparent), mark.start, mark.end)
             }
         }.toAnnotatedString()
     }

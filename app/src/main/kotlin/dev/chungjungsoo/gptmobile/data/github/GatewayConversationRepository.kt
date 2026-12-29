@@ -867,6 +867,65 @@ class GatewayConversationRepository @Inject constructor(
         }
     }
 
+    /** Only an unchanged, independently verified text mirror can be evicted. */
+    suspend fun archiveMirror(room: ChatRoomV2) = attachmentLock.withLock {
+        requireUnprotectedConversation(room.id)
+        check(!room.isTemporary && room.parentChatId == null && !room.isTitleCustomized)
+        check(room.draftText.isNullOrBlank() && room.draftAttachments in setOf("", "[]"))
+        val binding = dao.conversationsForChat(room.id).single()
+        val route = jobs.originalRoute(binding.connectionProfileUid, binding.endpoint, binding.gatewayId, binding.principalId)
+        val saved = client.conversation(route.config, binding.conversationId)
+        requireSameIdentity(saved, binding.gatewayId, binding.principalId, binding.conversationId)
+        check(saved.transcriptAvailable && saved.historyComplete && saved.activeJobId == null && saved.repository == null)
+        check(saved.revision == binding.revision && saved.profileId == binding.executionProfileUid)
+        val parts = mutableMapOf<String, MutableList<GatewayMessagePartRecord>>()
+        val cursors = mutableSetOf<String>()
+        var cursor: String? = null
+        var pages = 0
+        var characters = 0L
+        do {
+            check(++pages <= 100)
+            val page = client.messages(route.config, binding.conversationId, cursor)
+            check(page.gatewayId == saved.gatewayId && page.principalId == saved.principalId && page.conversationId == saved.conversationId)
+            check(page.historyComplete && !page.gap && page.revision == saved.revision)
+            for (message in page.messages) {
+                characters += message.content.length
+                check(characters <= 8_000_000 && message.revision <= saved.revision)
+                for (part in GatewayLogicalMessageAssembler.boundedParts(message)) {
+                    parts.getOrPut(part.logicalMessageId) { mutableListOf() }.add(part.recordFor(binding.key))
+                }
+            }
+            cursor = if (page.hasMore) requireNotNull(page.nextCursor).also { check(cursors.add(it)) } else null
+        } while (cursor != null)
+        val live = parts.mapValues { (_, chunks) -> verifiedArchiveText(chunks) }
+        val latest = client.conversation(route.config, binding.conversationId)
+        requireSameIdentity(latest, binding.gatewayId, binding.principalId, binding.conversationId)
+        check(latest.transcriptAvailable && latest.historyComplete && latest.activeJobId == null)
+        check(latest.revision == saved.revision && latest.profileId == saved.profileId && latest.repository == null)
+        requireUnprotectedConversation(room.id)
+        database.withTransaction {
+            check(dao.localChat(room.id) == room && dao.conversationsForChat(room.id).single() == binding)
+            check(!dao.hasLocalWork(room.id) && dao.bindings(room.id).isEmpty() && dao.submissionsForChat(room.id).isEmpty())
+            check(database.workspaceDao().forChat(room.id).isEmpty() && database.knowledgeDao().chatDocuments(room.id).isEmpty())
+            val mirrored = dao.messages(binding.key)
+            check(mirrored.isNotEmpty() && mirrored.size == live.size && dao.incompleteMessageParts(binding.key) == 0)
+            val verified = mutableSetOf<Int>()
+            for (row in mirrored) {
+                check(live[row.messageId] == Triple(row.turnId, row.role, row.content))
+                val id = row.localMessageId ?: continue
+                val message = requireNotNull(dao.localMessage(id))
+                check(message.chatId == room.id && message.content == row.content && message.attachments.isEmpty())
+                check(verified.add(id))
+            }
+            check(verified.isNotEmpty() && verified.size == dao.projectionSize(room.id))
+            dao.evictParts(binding.key)
+            dao.evictMessages(binding.key)
+            check(dao.evictMirror(binding.key, room.id) == 1)
+            database.chatRoomDao().deleteChatRooms(room)
+        }
+        Unit
+    }
+
     suspend fun cachedAttachment(jobKey: String): GatewayConversationAttachment? {
         val job = dao.job(jobKey) ?: return null
         val local = job.conversationKey?.let { dao.conversation(it) } ?: return null
@@ -982,8 +1041,11 @@ class GatewayConversationRepository @Inject constructor(
         }
     }
 
+    private fun GatewayTranscriptMessage.recordFor(key: String) =
+        GatewayMessagePartRecord(key, logicalMessageId, revision, partIndex, partCount, messageId, turnId, role, kind, content, status, publicationId, commandId, contentSha256, createdAt)
+
     private suspend fun importPart(conversation: GatewayConversationRecord, remote: GatewayTranscriptMessage) {
-        val row = GatewayMessagePartRecord(conversation.key, remote.logicalMessageId, remote.revision, remote.partIndex, remote.partCount, remote.messageId, remote.turnId, remote.role, remote.kind, remote.content, remote.status, remote.publicationId, remote.commandId, remote.contentSha256, remote.createdAt)
+        val row = remote.recordFor(conversation.key)
         dao.physicalMessagePart(row.conversationKey, row.messageId)?.let { check(it.logicalMessageId == row.logicalMessageId) { "A gateway physical message identity was reused for another logical message." } }
         dao.message(row.conversationKey, row.logicalMessageId)?.let { check(it.role == row.role && it.turnId == row.turnId && it.publicationId == row.publicationId) { "The original saved message identity changed." } }
         val legacy = dao.messagePart(row.conversationKey, row.logicalMessageId, row.revision, 0)?.takeIf { it.kind == "legacy_cache" && it.contentVerified }
@@ -1090,4 +1152,15 @@ class GatewayConversationRepository @Inject constructor(
     private fun requireSameIdentity(snapshot: GatewayConversationSnapshot, gatewayId: String, principalId: String, conversationId: String) {
         check(snapshot.gatewayId == gatewayId && snapshot.principalId == principalId && snapshot.conversationId == conversationId) { "The gateway or account changed. The original saved conversation was retained." }
     }
+}
+
+/** Compare only complete text. A local oversized-message notice is not proof of an identical transcript. */
+internal suspend fun verifiedArchiveText(chunks: List<GatewayMessagePartRecord>): Triple<String, String, String> {
+    val ordered = chunks.sortedBy { it.partIndex }
+    val first = ordered.first()
+    check(first.partCount == ordered.size)
+    val assembled = GatewayLogicalMessageAssembler.assemble(first) { offset ->
+        ordered.subList(offset, minOf(offset + 8, ordered.size))
+    }
+    return Triple(first.turnId, first.role, requireNotNull(assembled.content))
 }

@@ -45,14 +45,14 @@ internal object UiDemoIntent {
             append("```nexus-ui\n")
             append("""{"version":1,"type":"nexus-ui","title":"Audio","summary":"Try this switch.","theme":"mint","elements":[{"id":"sound","type":"switch","label":"Sound","initial":true}],"dialogs":[]}""")
             append("\n```\n")
-            append("Adapt it to the request. Themes: mint/lilac/amber/paper/ink. Each element needs type and unique lowercase id. ")
+            append("Adapt it to the request. Use mint to inherit the current app theme unless asked otherwise. Themes: mint/lilac/amber/paper/ink. Each element needs type and unique lowercase id. ")
             append("switch/checkbox: label, initial boolean. slider: label, initial integer 0..100. field: label, initial empty string. Password, PIN, token, API key, card and verification fields are disabled placeholders. Never fill them in. menu/tabs: label, options (2..5 unique strings), initial matching one option. ")
             append("button/sheet: label, dialog ID in dialog. Each referenced dialogs entry needs id,title,body,confirm,result. text: body. section: heading,body. divider: id and type only. ")
             append("For websites use tabs and hero with heading,body,art (orbit/spiral/prism). For popups use a button with a dialog. Optional when: {\"source\":\"tab_id\",\"equals\":\"exact option\"} on elements depending on a menu or tabs. waveform: level = slider ID, enabled = switch ID. ")
             if (capacity < 4096) {
                 append("Keep to a few controls and one dialog at most. Include a visible control.")
             } else {
-                append("Up to 16 elements and 4 referenced dialogs. Keep at least one unconditional control. Use unconditional binding sources. IDs match [a-z][a-z0-9_]{0,31}. No duplicate IDs. Titles <=48 characters, summary <=145, labels <=40, heading <=50, body <=150, confirm <=36, result <=90, option <=40. ")
+                append("Version 1 supports up to 16 elements and 4 referenced dialogs. For larger designs use version 2, max 300 elements, 24 dialogs, 64 elements per page of the first tabs and 96 KiB total. Prefer concise layouts.  Keep at least one unconditional control. Use unconditional binding sources. A when may also test a switch or checkbox with boolean equals, or be an array of up to six conditions that must all match. For a switch on a tab include the same tab condition on its dependents. For live typography use type reading with body, size and spacing (two slider IDs on the same page). Wire controls to results instead of describing effects. IDs match [a-z][a-z0-9_]{0,31}. No duplicate IDs. Titles <=48 characters, summary <=145, labels <=40, heading <=50, body <=150, confirm <=36, result <=90, option <=40. ")
                 append("For websites include internal navigation and local content. Close the fence on a separate line.")
             }
             append("\n")

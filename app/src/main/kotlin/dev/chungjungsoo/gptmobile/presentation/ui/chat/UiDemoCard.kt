@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -106,8 +107,7 @@ internal class UiDemoState(private val spec: UiDemoSpec) {
 
     fun read(id: String) = edits[id] ?: byId.getValue(id).str("initial")
     fun visible(item: JsonObject): Boolean {
-        val condition = item["when"] as? JsonObject ?: return true
-        return read(condition.str("source")) == condition.str("equals")
+        return UiDemoSpec.conditions(item).all { read(it.str("source")) == it.str("equals") }
     }
 
     fun change(id: String, value: String) {
@@ -388,6 +388,11 @@ private fun DemoElement(item: JsonObject, state: UiDemoState) {
                 },
                 valueRange = 0f..100f
             )
+        }
+        "reading" -> {
+            val size = 14f + state.read(item.str("size")).toFloat() * 0.12f
+            val spacing = 1.2f + state.read(item.str("spacing")).toFloat() * 0.008f
+            Text(item.str("body"), fontSize = size.sp, lineHeight = (size * spacing).sp)
         }
         "placeholder" -> OutlinedTextField(
             value = "••••••",

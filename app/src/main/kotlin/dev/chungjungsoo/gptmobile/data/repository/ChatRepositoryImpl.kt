@@ -9909,6 +9909,8 @@ class ChatRepositoryImpl @Inject constructor(
                         chartEvidence = {
                             searchContext?.preparedSources.orEmpty().asSequence().filter { it.kind != "DISCOVERY_ONLY" }.map { it.renderedRecord }
                         },
+                        richPreviewRequested = requestPlatform.systemPrompt.orEmpty().contains(dev.chungjungsoo.gptmobile.data.agent.HtmlArtifactIntent.DESIGN_CONTRACT) &&
+                            dev.chungjungsoo.gptmobile.data.agent.HtmlArtifactIntent.richPreview(latestUser?.content.orEmpty()),
                         previewRequested = chatToolConfig?.voiceResponsePolicy?.translationOnly != true && dev.chungjungsoo.gptmobile.data.agent.UiDemoGeneration.requested(latestUser?.content.orEmpty(), contextPlan.turns),
                         finalOutputContract = checkpoint?.acceptedFinalOutput() ?: dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(latestUser?.content.orEmpty()),
                         bufferInitialDraft = bufferIntelligenceAnswer && (chatToolConfig?.github != null || !dev.chungjungsoo.gptmobile.data.agent.unrestrictedIntelligenceProse(acceptanceRequest)),

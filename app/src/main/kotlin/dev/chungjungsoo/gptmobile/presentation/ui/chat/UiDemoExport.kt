@@ -107,7 +107,16 @@ internal object UiDemoExport {
          if(current().result){const msg=mk('div','notice');msg.role='status';msg.append(icon('tick'),mk('span','',current().result));stage.append(msg)}
         }
         function set(id,value){current().values.set(id,value);current().result='';feedback()}
+        function refreshToggle(id){
+         render();
+         stage.querySelector('[data-id="'+id+'"]')?.querySelector('input')?.focus({preventScroll:true});
+         stage.querySelector('[data-id="'+id+'"][role=switch]')?.focus({preventScroll:true})
+        }
         function renderWaves(){
+         for(const sample of stage.querySelectorAll('[data-reading]')){
+          sample.style.fontSize=(14+get(sample.dataset.reading)*.12)+'px';
+          sample.style.lineHeight=1.2+get(sample.dataset.spacing)*.008
+         }
          for(const graph of stage.querySelectorAll('.wave')){
          const t=get(graph.dataset.intensity)/100,spatial=get(graph.dataset.enabled);
          for(let j=0;j<graph.children.length;j++){
@@ -135,13 +144,15 @@ internal object UiDemoExport {
          stage.dataset.theme=s.theme;stage.className='surface'+(web?' web':'');
          const heading=mk('div','headingWrap'),title=mk('div','titlerow'),badge=mk('div','badge','Demo');badge.prepend(icon('screen'));title.append(mk('h3','',s.title),badge);heading.append(title);stage.append(heading);
          for(const e of s.elements){
-         if(e.when&&get(e.when.source)!==e.when.equals)continue;
+         if(e.when&&![].concat(e.when).every(rule=>get(rule.source)===rule.equals))continue;
          const val=get(e.id);let item;
-         if(e.type==='waveform'){
+         if(e.type==='reading'){
+         item=mk('p','',e.body);item.dataset.reading=e.size;item.dataset.spacing=e.spacing
+         }else if(e.type==='waveform'){
          item=el('svg',{viewBox:'0 0 500 70',class:'wave','aria-hidden':'true',preserveAspectRatio:'none','data-intensity':e.level,'data-enabled':e.enabled});
          for(let i=0;i<99;i++)item.append(el('line',{x1:5+i*5,x2:5+i*5,stroke:'currentColor','stroke-width':2.7,'stroke-linecap':'round'}))
          }else if(e.type==='switch'){
-         item=btn('','row',()=>{set(e.id,!get(e.id));item.setAttribute('aria-checked',get(e.id));renderWaves()});item.role='switch';item.setAttribute('aria-checked',val);item.append(mk('span','',e.label),mk('span','track'))
+         item=btn('','row',()=>{set(e.id,!get(e.id));refreshToggle(e.id)});item.role='switch';item.setAttribute('aria-checked',val);item.append(mk('span','',e.label),mk('span','track'))
          }else if(e.type==='slider'){
          item=mk('label','row slider');let input=mk('input'),out=mk('output');
          input.type='range';input.min=0;input.max=100;input.value=val;input.setAttribute('aria-label',e.label);
@@ -171,7 +182,7 @@ internal object UiDemoExport {
          }else if(e.type==='checkbox'||e.type==='field'){
          item=mk('label','row');const input=mk('input');
          if(e.type==='field'){input.type='text';input.maxLength=80;input.autocomplete='off';input.placeholder='Sample only';input.value=val;input.oninput=()=>set(e.id,input.value)}
-         else {input.type='checkbox';input.checked=val;input.onchange=()=>set(e.id,input.checked)}
+         else {input.type='checkbox';input.checked=val;input.onchange=()=>{set(e.id,input.checked);refreshToggle(e.id)}}
          item.append(mk('span','',e.label),input)
          }else if(e.type==='section'){
          item=mk('section');item.append(mk('h3','',e.heading),mk('p','',e.body))
@@ -200,6 +211,7 @@ internal object UiDemoExport {
         import androidx.compose.ui.graphics.drawscope.Stroke
         import androidx.compose.ui.graphics.drawscope.rotate
         import androidx.compose.ui.unit.dp
+        import androidx.compose.ui.unit.sp
         import java.util.Base64
         import kotlin.math.sin
         import org.json.JSONObject
@@ -223,8 +235,13 @@ internal object UiDemoExport {
                 Text(doc.getString("title"), style = MaterialTheme.typography.headlineMedium)
                 for (i in 0 until elements.length()) {
                     val e = elements.getJSONObject(i)
+                    val rules = e.optJSONArray("when")
+                    if (rules != null && (0 until rules.length()).any {
+                        val rule = rules.getJSONObject(it)
+                        value(rule.getString("source")) != rule.get("equals").toString()
+                    }) continue
                     val show = e.optJSONObject("when")
-                    if (show != null && value(show.getString("source")) != show.getString("equals")) continue
+                    if (show != null && value(show.getString("source")) != show.get("equals").toString()) continue
                     val id = e.getString("id")
                     val label = e.optString("label")
                     val type = e.getString("type")
@@ -238,6 +255,11 @@ internal object UiDemoExport {
                             }
                             "placeholder" -> OutlinedTextField("••••••", {}, enabled = false, readOnly = true, label = { Text(label) })
                             "field" -> OutlinedTextField(value(id), { update(it.take(80)) }, label = { Text(label) })
+                            "reading" -> {
+                                val size = 14f + value(e.getString("size")).toFloat() * 0.12f
+                                val spacing = 1.2f + value(e.getString("spacing")).toFloat() * 0.008f
+                                Text(e.getString("body"), fontSize = size.sp, lineHeight = (size * spacing).sp)
+                            }
                             "slider" -> {
                                 Text(label + "  " + value(id) + "%")
                                 Slider(value(id).toFloat(), { update(it.toInt().toString()) }, valueRange = 0f..100f)

@@ -19,7 +19,7 @@ internal class UiDemoSpec private constructor(
     val json: String
 ) {
     companion object {
-        const val MAX_BYTES = 16 * 1024
+        const val MAX_BYTES = 96 * 1024
         private val identifier = Regex("[a-z][a-z0-9_]{0,31}")
         private val choices = setOf("tabs", "menu")
         private val triggers = setOf("button", "sheet")
@@ -45,13 +45,15 @@ internal class UiDemoSpec private constructor(
                 // An overwritten key, including one spelled with Unicode escapes, decreases the parsed count.
                 require(keys == root.keyCount())
                 require(root.keys == setOf("version", "type", "title", "summary", "theme", "elements", "dialogs"))
-                require(root["version"] == JsonPrimitive(1) && root["type"] == JsonPrimitive("nexus-ui"))
+                val extended = root["version"] == JsonPrimitive(2)
+                require(extended || payload.toByteArray().size <= 16 * 1024)
+                require((extended || root["version"] == JsonPrimitive(1)) && root["type"] == JsonPrimitive("nexus-ui"))
                 val title = root.text("title", 48)
                 val summary = root.text("summary", 145)
                 val theme = root.text("theme", 12)
                 require(theme in setOf("mint", "lilac", "amber", "paper", "ink"))
-                val elements = root.objects("elements", 1..16)
-                val dialogs = root.objects("dialogs", 0..4)
+                val elements = root.objects("elements", 1..(if (extended) 300 else 16))
+                val dialogs = root.objects("dialogs", 0..(if (extended) 24 else 4))
                 val ids = (elements + dialogs).map { it.id("id") }
                 require(ids.distinct().size == ids.size)
                 val byId = elements.associateBy { it.id("id") }
@@ -64,6 +66,18 @@ internal class UiDemoSpec private constructor(
                     it.text("result", 90)
                 }
                 elements.forEach { validate(it, byId, used) }
+                if (extended) {
+                    // Cap the cost of the visible composition independently of page count.
+                    val tabs = elements.firstOrNull { it["type"] == JsonPrimitive("tabs") && "when" !in it }
+                    val pages = tabs?.options() ?: listOf("")
+                    for (page in pages) {
+                        require(elements.count { element ->
+                            tabs == null || conditions(element).none {
+                                it["source"] == tabs["id"] && it["equals"] != JsonPrimitive(page)
+                            }
+                        } <= 64)
+                    }
+                }
                 require(used == dialogs.map { it.id("id") }.toSet())
                 require(elements.any { "when" !in it && it.text("type", 16) in controls })
                 val rendered = elements.map { item ->
@@ -79,17 +93,36 @@ internal class UiDemoSpec private constructor(
             }
         }
 
+        fun conditions(item: JsonObject): List<JsonObject> = when (val condition = item["when"]) {
+            null -> emptyList()
+            is JsonObject -> listOf(condition)
+            is JsonArray -> {
+                require(condition.size in 1..6)
+                condition.map { requireNotNull(it as? JsonObject) }
+            }
+            else -> throw IllegalArgumentException("Invalid visibility rule")
+        }
+
         private fun validate(item: JsonObject, byId: Map<String, JsonObject>, used: MutableSet<String>) {
             fun target(id: String, types: Set<String>): JsonObject {
                 val target = requireNotNull(byId[id])
                 require("when" !in target && target.text("type", 16) in types)
                 return target
             }
-            if ("when" in item) {
-                val condition = requireNotNull(item["when"] as? JsonObject)
+            val rules = conditions(item)
+            require(rules.map { it.id("source") }.distinct().size == rules.size)
+            for (condition in rules) {
                 require(condition.keys == setOf("source", "equals"))
-                val selector = target(condition.id("source"), choices)
-                require(condition.text("equals", 40) in selector.options())
+                val selector = requireNotNull(byId[condition.id("source")])
+                val type = selector.text("type", 16)
+                if (type in choices) {
+                    require("when" !in selector && condition.text("equals", 40) in selector.options())
+                } else {
+                    require(type == "switch" || type == "checkbox")
+                    require(condition.primitive("equals").let { !it.isString && it.booleanOrNull != null })
+                    // A conditional switch may only gate peers on its own page.
+                    require(conditions(selector).all { it in rules && byId[it.id("source")]?.get("type") == JsonPrimitive("tabs") })
+                }
             }
             val kind = item.text("type", 16)
             val fields = item.keys - setOf("id", "type", "when")
@@ -114,6 +147,14 @@ internal class UiDemoSpec private constructor(
                 "button", "sheet" -> {
                     require(fields == setOf("label", "dialog"))
                     used.add(item.id("dialog"))
+                }
+                "reading" -> {
+                    require(fields == setOf("body", "size", "spacing"))
+                    item.text("body", 400)
+                    for (key in listOf("size", "spacing")) {
+                        val slider = requireNotNull(byId[item.id(key)])
+                        require(slider["type"] == JsonPrimitive("slider") && rules.containsAll(conditions(slider)))
+                    }
                 }
                 "waveform" -> {
                     require(fields == setOf("level", "enabled"))

@@ -432,6 +432,7 @@ private fun ChatScreenContent(
     )
     // Layout offsets change on every scroll/animation frame. Only a viewport
     // resize changes the reserved height; avoid invalidating long answer rows.
+    val listPresence = remember(listState) { ChatListPresence() }
     val transcriptViewportHeight by remember(listState) {
         derivedStateOf { listState.layoutInfo.viewportSize.height }
     }
@@ -1049,7 +1050,7 @@ private fun ChatScreenContent(
 
     GitHubScrollMotion(
         listState = listState,
-        enabled = spokenScroll == null && entryPositioned && !queueOpen && !hasNewerHistory && !isModelTabPositionLocked,
+        enabled = listPresence.present && spokenScroll == null && entryPositioned && !queueOpen && !hasNewerHistory && !isModelTabPositionLocked,
         mode = universalChatScrollMode(githubPromptMode, githubScrollMode, isFollowingBottom),
         dragging = scrollInput.dragging || isUserDragging,
         renderedLines = renderedLines,
@@ -1223,6 +1224,7 @@ private fun ChatScreenContent(
             LazyColumn(
                 modifier = Modifier
                     .then(transcriptTiming)
+                    .chatListPresence(listPresence, listState)
                     .fillMaxSize()
                     .then(scrollInput.modifier)
                     // Only transcript taps dismiss the keyboard. A screen-wide

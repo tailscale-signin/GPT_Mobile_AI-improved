@@ -47,7 +47,8 @@ internal fun VoiceOrTextChatScreen(
         }
         room.savedVoiceEntry(rooms.orEmpty(), chatViewModel.targetMessageId)
     }
-    if (voiceEntry != null) {
+    val features by chatViewModel.featureSettings.collectAsStateWithLifecycle()
+    if (voiceEntry != null && !features.voiceChatTurnedOff) {
         VoiceChatScreen(
             onEnd = onBackAction,
             model = chatViewModel,

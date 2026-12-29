@@ -2519,7 +2519,13 @@ class ChatViewModel @Inject constructor(
             return
         }
         val translationOnly = attempt.voiceResponsePolicy?.translationOnly == true
-        val webSelection = ComposerWebSelection(_composerWebSearch, translationOnly)
+        val webProfile = nextMessageProfileUid.value ?: _activePlatformUids.value.singleOrNull()
+        val webSelection = ComposerWebSelection(
+            _composerWebSearch,
+            translationOnly,
+            if (webProfile != null || requestedWebMode(questionText) == dev.chungjungsoo.gptmobile.data.model.WebSearchMode.OFF) questionText else "",
+            webProfile?.let { featureSettings.value.profileBehavior[it]?.webSearch }
+        )
         val acceptedTools = try {
             val tools = if (translationOnly) {
                 _chatToolConfig.value.withVoicePolicy(attempt.voiceResponsePolicy, attempt.voicePortuguesePlayback)

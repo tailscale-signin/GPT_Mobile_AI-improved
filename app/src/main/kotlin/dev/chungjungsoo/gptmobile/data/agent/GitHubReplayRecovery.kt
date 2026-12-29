@@ -776,7 +776,7 @@ internal object GitHubReplayRecovery {
             for (result in exchange.results.asReversed()) {
                 val issuer = exchange.calls.firstOrNull { it.callId == result.callId } ?: continue
                 if (result.isError) {
-                    val recipe = if (allowPageRecovery) GitHubRemotePageRecovery.correction(issuer, result) else null
+                    val recipe = if (allowPageRecovery) GitHubRemotePageRecovery.correction(issuer, result) ?: GitHubRemotePageRecovery.overlapRefresh(issuer, result) else null
                     val args = recipe?.get("arguments") as? JsonObject ?: continue
                     val tool = tools.firstOrNull { it.name == issuer.name && it.modelVisible } ?: continue
                     if (ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty() ||

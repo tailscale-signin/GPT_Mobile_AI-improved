@@ -15,6 +15,16 @@ class GatewayLogicalMessageAssemblerTest {
         return chunks.mapIndexed { index, chunk -> GatewayMessagePartRecord("conversation", "logical", 1, index, chunks.size, "part-$index", "job", "assistant", "message", chunk, "completed", null, null, hash, 1.0) }
     }
 
+    @Test fun archiveReassemblesAcrossPagesAndRejectsIncompleteOrMixedText() = runTest {
+        val text = "Gateway αβ ".repeat(1000)
+        val chunks = parts(text, 1000)
+        assertEquals(Triple("job", "assistant", text), verifiedArchiveText(chunks.reversed()))
+        assertTrue(runCatching { verifiedArchiveText(chunks.dropLast(1)) }.isFailure)
+        assertTrue(runCatching { verifiedArchiveText(chunks + chunks.first()) }.isFailure)
+        assertTrue(runCatching { verifiedArchiveText(chunks.dropLast(1) + chunks.last().copy(content = "edited")) }.isFailure)
+        assertTrue(runCatching { verifiedArchiveText(parts("a".repeat(600_000))) }.isFailure)
+    }
+
     @Test fun moreThanTwoMiBIsCompleteAfterAllBoundedPages() = runTest {
         val content = "Complete Unicode evidence αβ\n".repeat(100_000)
         val parts = parts(content)

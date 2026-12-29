@@ -91,7 +91,7 @@ fun AiPlatformsScreen(
     }
     var selectedPlatformTab by rememberSaveable { mutableIntStateOf(0) }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalLocatedModels provides located) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLocatedModels provides located, LocalFreeSwitch provides settingViewModel::togglePlatformEnabled) {
         Scaffold(
             modifier = modifier.fillMaxSize(),
             topBar = {
@@ -164,6 +164,9 @@ fun AiPlatformsScreen(
                             }
                         )
                     }
+                }
+                if (selectedPlatformTab == 2) {
+                    item(key = "free-catalog") { FreeQuickStart(settingViewModel) }
                 }
                 if (platforms.isEmpty() && providerConnections.isEmpty()) {
                     item {
@@ -258,6 +261,7 @@ fun AiPlatformsScreen(
     }
 }
 
+private val LocalFreeSwitch = androidx.compose.runtime.compositionLocalOf<(Int) -> Unit> { {} }
 private val LocalLocatedModels = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
 
 @Composable
@@ -424,6 +428,14 @@ private fun PlatformItemCard(
                         }
                     }
                 }
+            }
+            if (platform.compatibleType == ClientType.FREE) {
+                val toggle = LocalFreeSwitch.current
+                androidx.compose.material3.Switch(
+                    checked = platform.enabled,
+                    onCheckedChange = { toggle(platform.id) },
+                    enabled = dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.fromApiUrl(platform.apiUrl)?.isRetired == false
+                )
             }
         }
     }

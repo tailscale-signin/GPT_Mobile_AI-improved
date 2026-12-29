@@ -85,7 +85,12 @@
     "Prepare and review split Batch Mode jobs at six intelligence levels, import selected Research findings, compare results and retry failed requests.",
     "Keep unverified GitHub findings separate from the verdict, show failing checks and paused writes, and warn about missing attachments. Use the selected review baseline and keep temporary runner files out of repository reads.",
     "Keep programming requests and automatic photo suggestions in the intended chat workflow. Show interrupted Private Batch work, protect uncertain charges and provide device-authenticated access to previous-key results. Offer GitHub token setup and support offline partial clone checks on older Git.",
-    "Fetch the verified Kokoro voice files from fixed publisher revisions on Android and in native host checks. Preserve installed model identities."
+    "Fetch the verified Kokoro voice files from fixed publisher revisions on Android and in native host checks. Preserve installed model identities.",
+    "Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files.",
+    "Long GitHub tasks keep time for the answer. The app stops reading saved pages early enough to write a full reply before the time limit. When a check history changes while the app reads it, the app reads it once more by itself.",
+    "When a task about your pull request reads a different branch or commit, the app names the accepted one and hands the model the corrected request, instead of ending the task.",
+    "A finished GitHub answer is no longer marked as failed because one row of its evidence list has the wrong format. The valid findings stay, and only the affected point remains open.",
+    "The app no longer crashes when the message list leaves the screen while new text is scrolling into view."
   ],
   "limitations": [
     "Nexus Link requires a separate Win64 Editor plugin build from source. Live Unreal import, rendering, Windows controls and the complete phone-to-editor workflow still need workstation testing.",
@@ -214,7 +219,8 @@
     "Private Gateway chat requires matching Android and Gateway builds. Live provider settings, physical Android behavior and Windows inference still need hands-on verification. Previously shared diagnostic archives cannot be recalled.",
     "Modular Lite Android integration, physical inference, migration, performance targets and signed publication remain unverified. Image Studio and Document Studio have independent companion packages; other plugins require matching-version splits.",
     "Virtual Assist uses Android background scheduling, so delivery times can vary. Search briefings summarize public results and can miss updates. Gateway add-ons need Docker Desktop. Windows installation, physical phone pairing, notifications and live blur performance still need device qualification.",
-    "Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone."
+    "Sports and local highlights depend on public sources and can be delayed or incomplete. Team detection covers supported teams only. Live accuracy, background timing and notification delivery still need verification on a physical phone.",
+    "Gateway archive keeps the phone copy if it cannot verify every message, including chats with attachments, local work or oversized text."
   ],
   "requiredWorkflows": [
     "Build Android APK",
@@ -306,7 +312,10 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/datastore/SettingsSnapshotCache.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/dto/NexusPalettes.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryTool.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityReadiness.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimBatches.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDesignRequest.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDraftCode.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentRecallPacket.kt",
@@ -341,6 +350,7 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/navigation/AppNavigationShell.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/theme/NexusColorScheme.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/archive/ArchivedConversationsBar.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatListPresence.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/FriendlyFailurePresentation.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/UnavailableProfiles.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationFolders.kt",
@@ -400,6 +410,7 @@
     "app/src/sharedTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatModeReplyScenarios.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ReportedSpendSummaryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/HtmlArtifactIntentTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RunTimeAnswerTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SuppliedPreviewTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SharedGitHubReadTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/catalog/FreeMcpPresetsTest.kt",
@@ -419,8 +430,11 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraToolSessionTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/UltraWorkspaceTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryToolTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubClaimRepairTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDesignRequestTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringStrategyTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubLatestPullTaskBindingTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/DocumentSearchRecoveryTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/knowledge/MemoryDocumentRecallTest.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceTest.kt",
@@ -944,7 +958,8 @@
       "GitHubVerificationCheckpoint.kt",
       "GitHubVerifiedSession.kt",
       "GitHubWorkspaceClient.kt",
-      "PhoneRepositoryGraph.kt"
+      "PhoneRepositoryGraph.kt",
+      "GatewayConversationRepository.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace": [
       "NativeMarketplaceCatalog.kt",
@@ -1369,7 +1384,8 @@
       "VoiceHighlightAlert.kt",
       "VoiceHighlightDetail.kt",
       "VoiceHighlightHost.kt",
-      "VoiceHighlightMini.kt"
+      "VoiceHighlightMini.kt",
+      "GatewayConversationsViewModel.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/mesh": [
       "MeshCreateViewport.kt",
@@ -1506,7 +1522,8 @@
       "VoiceHighlightSettings.kt",
       "WebMessageLimits.kt",
       "WebSearchEditor.kt",
-      "WebSearchEditorInput.kt"
+      "WebSearchEditorInput.kt",
+      "LocalAiHub.kt"
     ],
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen": [
       "OnboardingProgress.kt",
@@ -1850,7 +1867,8 @@
       "GitHubStatusCorrectnessTest.kt",
       "GitHubTurnOutcomeTest.kt",
       "GitHubVerifiedSessionTest.kt",
-      "PhoneRepositoryGraphSessionTest.kt"
+      "PhoneRepositoryGraphSessionTest.kt",
+      "GatewayLogicalMessageAssemblerTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model": [
       "ChartDeliveryTest.kt",
@@ -2081,7 +2099,8 @@
       "UiDemoCardRenderTest.kt",
       "UiDemoStateTest.kt",
       "UltraPromptTrailTest.kt",
-      "VoiceAssistantTest.kt"
+      "VoiceAssistantTest.kt",
+      "ComposerWebInstructionTest.kt"
     ],
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home": [
       "AssistHomeTest.kt",

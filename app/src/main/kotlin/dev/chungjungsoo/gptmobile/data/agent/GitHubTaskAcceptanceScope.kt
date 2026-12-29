@@ -148,8 +148,17 @@ internal data class GitHubTaskScope(
         }
         if (status || revisionCi) {
             val allowed = setOf(head, branch).filterTo(mutableSetOf(), String::isNotBlank)
-            for (key in listOf("ref", "branch", "commit_sha", "head_sha", "expected_head_sha")) {
-                if (key in arguments) select(key, head, if (key == "ref" || key == "branch") allowed else setOf(head))
+            val selectors = listOf("ref", "branch", "commit_sha", "head_sha", "expected_head_sha").filter(arguments::containsKey)
+            val accepted = selectors.associateWith { key -> JsonPrimitive(if (key == "ref" || key == "branch") branch.ifBlank { head } else head) }
+            val outside = selectors.firstOrNull { key -> arguments[key] !in if (key == "ref" || key == "branch") allowed.map(::JsonPrimitive) else listOf(JsonPrimitive(head)) }
+            if (outside != null) {
+                // The refusal names the accepted source, so the next call does not have to guess it.
+                val corrected = JsonObject(arguments + accepted)
+                throw GitHubTaskSourceRejected(
+                    "GITHUB_TASK_SOURCE_MISMATCH",
+                    "The explicit $outside is outside this task's PR. The task uses ${listOf(branch, head).filter(String::isNotBlank).joinToString(" at ")}. Use correction_call for the same read there; no selector was replaced.",
+                    corrected.takeIf { ToolArgumentValidator.errors(it, tool.inputSchema).isEmpty() }
+                )
             }
             if (revisionCi) {
                 select(if (nativeAction == "ci_failure_digest") "head_sha" else "commit_sha", head)
@@ -226,7 +235,7 @@ internal data class GitHubTaskScope(
     }
 }
 
-internal class GitHubTaskSourceRejected(val errorCode: String, message: String) : IllegalArgumentException(message)
+internal class GitHubTaskSourceRejected(val errorCode: String, message: String, val correction: JsonObject? = null) : IllegalArgumentException(message)
 
 internal fun GitHubMcpRepositoryRead.matchesTool(tool: ResolvedAgentTool): Boolean {
     val definition = tool.tool.definition

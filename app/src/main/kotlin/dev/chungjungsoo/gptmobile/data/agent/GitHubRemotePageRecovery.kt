@@ -19,6 +19,49 @@ internal object GitHubRemotePageRecovery {
     fun correction(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? = observation(call, result)?.correction
 
     /**
+     * Runs of one push share their time, so their order can differ between two pages: one run appears twice and another
+     * one never. The native tool then issues a read of the whole list as one page. Nothing but that exact read is accepted.
+     */
+    fun overlapRefresh(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject? {
+        if (call.name.githubOperationFamily() != "github_ci" ||
+            call.arguments["action"] != JsonPrimitive("runs") ||
+            !result.isError ||
+            result.errorCode != "GITHUB_PAGINATION_INCOMPLETE" ||
+            !result.dispatched ||
+            result.sharedResult ||
+            call.callId != result.callId ||
+            result.toolCallBudgetExhausted ||
+            result.outputBudgetExhausted ||
+            result.combinedWorkBudgetExhausted ||
+            "view_cursor" in call.arguments
+        ) {
+            return null
+        }
+        val receipt = result.executionReceipt ?: return null
+        val raw = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return null
+        val data = GitHubSemanticSummary.data(raw)
+        val progress = data["pagination_progress"] as? JsonObject ?: return null
+        val resource = receipt["resource_context"] as? JsonObject ?: return null
+        val total = progress.number("reported_total")?.takeIf { it in 2..100 } ?: return null
+        if (receipt["schema"] != JsonPrimitive("github.dispatch.v1") ||
+            receipt["phase"] != JsonPrimitive("OBSERVED") ||
+            receipt["parent_result_successful"] != JsonPrimitive(true) ||
+            receipt["requires_reconciliation"] == JsonPrimitive(true) ||
+            receipt["pagination_progress"] != progress ||
+            progress["complete"] != JsonPrimitive(false) ||
+            progress["contiguous_from_first_page"] != JsonPrimitive(true) ||
+            progress.number("remote_page")?.let { it >= 2 && it == call.arguments.number("page") } != true ||
+            progress.number("unique_records_observed")?.let { it in 1 until total } != true ||
+            progress.number("duplicate_records_on_page")?.let { it >= 1 } != true ||
+            listOf("owner", "repo").any { call.arguments.text(it)?.equals(resource.text(it), ignoreCase = true) == false }
+        ) {
+            return null
+        }
+        val expected = JsonObject(call.arguments + mapOf("page" to JsonPrimitive(1), "per_page" to JsonPrimitive(100), "verify_live" to JsonPrimitive(true)))
+        return (data["correction_call"] as? JsonObject)?.takeIf { it["tool"] == JsonPrimitive(call.name) && it["arguments"] == expected }
+    }
+
+    /**
      * Expiration is a local rejection, not a remote observation or proof of coverage.
      * Only the native facade's exact issued restart may re-enter normal admission.
      */

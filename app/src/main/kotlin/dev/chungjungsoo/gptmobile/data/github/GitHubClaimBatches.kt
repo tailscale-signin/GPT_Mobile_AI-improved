@@ -15,6 +15,7 @@ internal object GitHubClaimBatches {
     const val MAX_BATCHES = 8 // per durable window, never a limit on accepted task criteria
     const val MAX_CLAIMS = 8
     const val MAX_RETAINED_CLAIMS = MAX_CLAIMS * 2
+    private const val MAX_ACCEPTANCE_RECEIPTS = 32
 
     data class Request(val payload: String, val requirementIds: Set<String>, val maxClaims: Int = MAX_CLAIMS)
 
@@ -195,9 +196,14 @@ internal object GitHubClaimBatches {
         val claims = JsonArray(kept.values.toList())
         val newIndexes = kept.keys.withIndex().associate { it.value to it.index }
         onValidationStage("REQUIREMENT_MAP")
-        val coverage = (answer["requirement_claims"] as? JsonArray)?.let { rows ->
-            entryMap(rows, "requirement_id") { it.getValue("claim_indexes") }
-        } ?: objectField(answer, "requirement_claims")
+        val lastAttempt = isCorrection(request)
+        // A mapping without one usable claim is no progress, so it still fails like any malformed response.
+        val coverage = usableCoverage(answer["requirement_claims"], request, entries.indices)
+            .takeIf { usable -> lastAttempt && usable.values.any { (it as JsonArray).isNotEmpty() } }
+            ?: (answer["requirement_claims"] as? JsonArray)?.let { rows ->
+                entryMap(rows, "requirement_id") { it.getValue("claim_indexes") }
+            }
+            ?: objectField(answer, "requirement_claims")
         onValidationStage("REQUIREMENT_IDS")
         require(request.requirementIds.containsAll(coverage.keys))
         onValidationStage("CLAIM_INDEXES")
@@ -206,16 +212,20 @@ internal object GitHubClaimBatches {
             require(indexes.all { entry -> (entry as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull?.let { it in entries.indices } == true })
         }
         onValidationStage("ACCEPTANCE_MAP")
-        val acceptance = (answer["acceptance"] as? JsonArray)?.let { rows ->
-            entryMap(rows, "requirement_id") { entry ->
-                entryMap(requireNotNull(entry["groups"] as? JsonArray), "role") { it.getValue("receipt_ids") }
-            }
-        } ?: objectField(answer, "acceptance")
+        val acceptance = if (lastAttempt) {
+            usableAcceptance(answer["acceptance"], request)
+        } else {
+            (answer["acceptance"] as? JsonArray)?.let { rows ->
+                entryMap(rows, "requirement_id") { entry ->
+                    entryMap(requireNotNull(entry["groups"] as? JsonArray), "role") { it.getValue("receipt_ids") }
+                }
+            } ?: objectField(answer, "acceptance")
+        }
         require(request.requirementIds.containsAll(acceptance.keys))
         onValidationStage("ACCEPTANCE_RECEIPTS")
         acceptance.values.forEach { value ->
             val mapping = requireNotNull(value as? JsonObject)
-            require(mapping.values.all { ids -> ids is JsonArray && ids.size <= 32 && ids.all { it is JsonPrimitive && it.isString } })
+            require(mapping.values.all { ids -> ids is JsonArray && ids.size <= MAX_ACCEPTANCE_RECEIPTS && ids.all { it is JsonPrimitive && it.isString } })
         }
         onValidationStage("QUESTIONS")
         val questions = when (val value = answer["questions"]) {
@@ -264,6 +274,51 @@ internal object GitHubClaimBatches {
             }
         }
         return JsonObject(combine(split) + mapOf("local_split_batches" to JsonPrimitive(split.size), "local_split_reason" to JsonPrimitive("VALID_CLAIM_OVERFLOW")))
+    }
+
+    private fun isCorrection(request: Request): Boolean = "format_correction" in request.payload &&
+        (runCatching { kotlinx.serialization.json.Json.parseToJsonElement(request.payload) }.getOrNull() as? JsonObject)?.containsKey("format_correction") == true
+
+    /**
+     * The mappings only connect claims that already passed. After the one format correction, a malformed or
+     * unknown row counts as a row the model left out: its criterion stays open and the valid claims are kept.
+     */
+    private fun mappingRows(value: JsonElement?, request: Request, field: String): Map<String, List<JsonElement?>> {
+        val rows = when (value) {
+            is JsonArray -> value.filterIsInstance<JsonObject>().map { it.string("requirement_id") to it[field] }
+            is JsonObject -> value.map { (id, mapped) -> id to mapped }
+            else -> emptyList()
+        }
+        return rows.filter { it.first in request.requirementIds }.groupBy({ it.first }, { it.second })
+    }
+
+    private fun usableCoverage(value: JsonElement?, request: Request, claims: IntRange): JsonObject = JsonObject(
+        mappingRows(value, request, "claim_indexes").mapValues { (_, rows) ->
+            val indexes = rows.map { row -> (row as? JsonArray)?.map { (it as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull?.takeIf(claims::contains) } }
+            // One bad index makes the whole mapping doubtful, so this criterion stays open.
+            if (indexes.any { it == null || null in it }) JsonArray(emptyList()) else JsonArray(indexes.flatMap { it.orEmpty() }.distinct().map(::JsonPrimitive))
+        }
+    )
+
+    private fun usableAcceptance(value: JsonElement?, request: Request): JsonObject = JsonObject(
+        mappingRows(value, request, "groups").mapNotNull { (id, rows) ->
+            val groups = rows.map { row ->
+                when (row) {
+                    is JsonObject -> row.map { (role, ids) -> role to receiptIds(ids) }
+                    is JsonArray -> row.map { group -> (group as? JsonObject)?.string("role").orEmpty() to receiptIds((group as? JsonObject)?.get("receipt_ids")) }
+                    else -> listOf("" to null)
+                }
+            }.flatten()
+            if (groups.isEmpty() || groups.any { (role, ids) -> role.isBlank() || ids == null }) return@mapNotNull null
+            val merged = groups.groupBy({ it.first }, { it.second.orEmpty() }).mapValues { (_, ids) -> ids.flatten().distinct() }
+            if (merged.values.any { it.size > MAX_ACCEPTANCE_RECEIPTS }) return@mapNotNull null
+            id to JsonObject(merged.mapValues { (_, ids) -> JsonArray(ids.map(::JsonPrimitive)) })
+        }.toMap()
+    )
+
+    private fun receiptIds(value: JsonElement?): List<String>? {
+        val ids = value as? JsonArray ?: return null
+        return ids.map { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: return null }
     }
 
     /** A valid fact about a file is not itself advice. Never synthesize a claim locally. */

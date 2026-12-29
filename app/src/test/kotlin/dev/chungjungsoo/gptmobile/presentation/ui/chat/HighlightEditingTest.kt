@@ -38,6 +38,13 @@ class HighlightEditingTest {
         assertEquals(listOf(mark), final.load())
     }
 
+    @Test fun toolbarPrefersAboveAndFlipsAtWindowEdge() {
+        fun position(y: Int) = HighlightMenuPosition(0, 30, false, handleGap = 12, edge = 8)
+            .calculatePosition(IntRect(0, y, 320, y + 30), IntSize(320, 640), LayoutDirection.Ltr, IntSize(280, 60))
+        assertEquals(128, position(200).y)
+        assertEquals(52, position(10).y)
+    }
+
     private val first = ResponseMark("prose", 0, 5)
     private val second = ResponseMark("code", 9, 12, opacity = 84)
     private val blue = first.copy(start = 6, end = 12, color = 0xFF64B5F6.toInt(), label = "Blue")

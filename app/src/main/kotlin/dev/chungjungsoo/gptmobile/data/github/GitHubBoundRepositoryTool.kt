@@ -55,7 +55,7 @@ internal class GitHubBoundRepositoryTool(
     } catch (rejected: Rejected) {
         rejected.result(callId)
     } catch (rejected: GitHubTaskSourceRejected) {
-        Rejected(rejected.errorCode, rejected.message.orEmpty(), null).result(callId)
+        Rejected(rejected.errorCode, rejected.message.orEmpty(), null, rejected.correction).result(callId)
     }
 
     override suspend fun prepareExecution(callId: String, arguments: JsonObject): suspend () -> AgentToolResult {
@@ -64,7 +64,7 @@ internal class GitHubBoundRepositoryTool(
         } catch (rejected: Rejected) {
             return { rejected.result(callId) }
         } catch (rejected: GitHubTaskSourceRejected) {
-            return { Rejected(rejected.errorCode, rejected.message.orEmpty(), null).result(callId) }
+            return { Rejected(rejected.errorCode, rejected.message.orEmpty(), null, rejected.correction).result(callId) }
         }
         val prepared = withReadScope(bounded) {
             (delegate as? PreparableAgentTool)?.prepareExecution(callId, bounded)
@@ -79,7 +79,7 @@ internal class GitHubBoundRepositoryTool(
             } catch (rejected: Rejected) {
                 rejected.result(callId)
             } catch (rejected: GitHubTaskSourceRejected) {
-                Rejected(rejected.errorCode, rejected.message.orEmpty(), null).result(callId)
+                Rejected(rejected.errorCode, rejected.message.orEmpty(), null, rejected.correction).result(callId)
             }
         }
     }
@@ -172,7 +172,7 @@ internal class GitHubBoundRepositoryTool(
         return value.content
     }
 
-    private inner class Rejected(val code: String, message: String, val requested: String?) : IllegalArgumentException(message) {
+    private inner class Rejected(val code: String, message: String, val requested: String?, val correction: JsonObject? = null) : IllegalArgumentException(message) {
         fun result(callId: String) = AgentToolResult(
             callId,
             ToolResultContent.Json(
@@ -186,6 +186,15 @@ internal class GitHubBoundRepositoryTool(
                     put("selected_repository", repository.fullName)
                     requested?.let { put("requested_repository", it) }
                     put("message", message.orEmpty())
+                    correction?.let { corrected ->
+                        put(
+                            "correction_call",
+                            buildJsonObject {
+                                put("tool", definition.name)
+                                put("arguments", corrected)
+                            }
+                        )
+                    }
                 }
             ),
             isError = true,

@@ -154,6 +154,66 @@ class GitHubLineAutoScrollerTest {
         compose.runOnIdle { assertTrue(state.isAtGitHubBottom()) }
     }
 
+    // Phone report #4370: the list left the screen while its follower was still scrolling it.
+    @Test fun theFollowerStopsWhenTheListLeavesTheScreenAndFollowsAgainWhenItReturns() {
+        var showList by mutableStateOf(true)
+        var body by mutableStateOf("Existing")
+        val list = ChatListPresence()
+        lateinit var state: LazyListState
+        lateinit var lines: GitHubRenderedLines
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            state = rememberLazyListState()
+            lines = remember { GitHubRenderedLines() }
+            GitHubLineAutoScroller(state, lines, enabled = list.present, revision = 0, animate = true)
+            if (showList) {
+                LazyColumn(Modifier.width(240.dp).height(160.dp).chatListPresence(list, state), state = state) {
+                    items(8) { Spacer(Modifier.height(120.dp)) }
+                    item {
+                        GitHubLineScope(lines, "turn") {
+                            Column {
+                                Spacer(Modifier.height(400.dp))
+                                Text(body, onTextLayout = rememberGitHubTextLayout("reply"))
+                            }
+                        }
+                    }
+                    items(12) { Spacer(Modifier.height(90.dp)) }
+                    item(key = "chat-bottom-anchor") { Spacer(Modifier.size(1.dp)) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeUntil(3000) { lines.ledger.armed }
+        repeat(3) { round ->
+            compose.runOnIdle {
+                state.requestScrollToItem(8, 380)
+                body += "\nOne\nTwo\nThree"
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeUntil(1000) { state.isScrollInProgress }
+            compose.mainClock.advanceTimeBy(160L + round * 16L)
+            compose.runOnIdle { assertTrue(state.isScrollInProgress) }
+            compose.runOnIdle { showList = false }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.runOnIdle {
+                assertFalse(list.present)
+                assertFalse(state.isScrollInProgress)
+            }
+            val left = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+            compose.mainClock.advanceTimeBy(500)
+            compose.runOnIdle {
+                assertEquals(left, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)
+                showList = true
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeUntil(3000) { lines.ledger.armed && !state.isScrollInProgress }
+            compose.runOnIdle { assertTrue(state.isAtGitHubBottom()) }
+        }
+    }
+
     @Test fun aReattachedDocumentWhoseOldLayoutArrivesLateDoesNotReplayItsLines() {
         var visible by mutableStateOf(false)
         lateinit var lines: GitHubRenderedLines

@@ -102,6 +102,18 @@ class ResponseHighlightsTest {
         assertEquals(erased, store.load())
     }
 
+    @Test fun inversionIsOptInAndSurvivesReopeningOnlyForTheSelectedRange() {
+        val store = ResponseHighlightStore(directory.root, 27, "selection")
+        val normal = ResponseMark(page, 0, 3)
+        assertEquals(100, normal.opacity)
+        assertFalse(normal.invert)
+        val marks = listOf(normal, normal.copy(start = 4, end = 6, invert = true))
+        store.save(emptyList(), marks)
+        assertEquals(marks, ResponseHighlightStore(directory.root, 27, "selection").load())
+        store.save(marks, listOf(normal))
+        assertEquals(listOf(normal), store.load())
+    }
+
     @Test fun readsBothOldBinaryFormatsAndPreservesColoursWhenChangingStrength() {
         listOf(false, true).forEach { colored ->
             val root = directory.newFolder()

@@ -188,7 +188,7 @@ class HighlightEditingTest {
         assertEquals(original.drop(1), editor.result().drop(1))
         editor.group = true
         assertEquals(listOf(first, second), editor.targets)
-        assertEquals(listOf(70, 48, 70), editor.result().map { it.opacity })
+        assertEquals(listOf(70, blue.opacity, 70), editor.result().map { it.opacity })
         editor.group = false
         assertEquals(second, editor.result().last())
         editor.group = true

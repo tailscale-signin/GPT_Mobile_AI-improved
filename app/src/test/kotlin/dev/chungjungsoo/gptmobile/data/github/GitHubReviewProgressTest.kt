@@ -718,7 +718,7 @@ class GitHubReviewProgressTest {
         val receipts = linkedMapOf("status" to status(), "first" to comparison(listOf(json("""{"filename":"src/File.kt","status":"modified"}""")), total = 2, more = true))
         val (text, report) = GitHubEvidencePolicy.partial(receipts, 1000, 1, task, "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED")
         assertTrue(text, text.contains("0 of 1 observed changed files"))
-        assertTrue(text.contains("bounded format-repair allowance"))
+        assertTrue(text.contains("could not read the result of its own answer check"))
         assertTrue(text.contains("**Report limit:**"))
         assertEquals(JsonPrimitive(false), report["retryable_without_new_input"])
         assertEquals(JsonPrimitive(false), report["completion_verified"])

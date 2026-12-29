@@ -305,7 +305,7 @@ internal class GitHubClaimRepair(
         return GitHubClaimExtraction.Failure(
             "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED",
             ProviderEvent.Failed(
-                "The saved completed batch exhausted its bounded schema repair allowance. Retain its evidence and inspect the extraction contract before another attempt.",
+                "The app could not read the result of its own answer check, even after one correction. The saved GitHub results are kept.",
                 errorCode = "GITHUB_EXTRACTION_INVALID_RESPONSE",
                 transportComplete = true,
                 failureDetails = fields

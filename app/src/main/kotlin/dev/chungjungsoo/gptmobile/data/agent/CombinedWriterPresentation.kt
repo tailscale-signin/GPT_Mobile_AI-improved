@@ -11,7 +11,8 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
 internal fun PlatformV2.withCombinedVisualPresentation(request: String, voice: VoiceResponsePolicy?, previousDesign: Boolean = false, effort: IntelligenceEffort? = null): PlatformV2 {
     if (voice?.translationOnly == true) return this
     val capacity = ProviderRouteCapacity.context(this) ?: 8192
-    val demo = UiDemoIntent.instruction(request, capacity, previousDesign)
+    val artifact = if (voice == null) HtmlArtifactIntent.instruction(request, capacity, effort) else ""
+    val demo = artifact.ifEmpty { UiDemoIntent.instruction(request, capacity, previousDesign) }
     val instruction = if (demo.isNotEmpty() && RequestedFinalOutput.fromRequest(request).kind == "FREE_FORM") {
         demo.trim() + "\nPreserve the delivery protocol. Encode the complete Markdown fence inside one passage text field, escaping JSON and newlines. The preview is an illustration. Keep all source and contributor links in the surrounding factual passages."
     } else {

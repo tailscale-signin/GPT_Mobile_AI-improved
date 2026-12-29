@@ -1,0 +1,55 @@
+package dev.chungjungsoo.gptmobile.ui.component
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class ArtifactEditsTest {
+    @Test fun sourceCannotTerminateItsOwnRevisionFence() {
+        val draft = artifactRevisionDraft("<p>demo</p>\n~~~~")
+        assertTrue(draft.contains("~~~~~html\n<p>demo</p>\n~~~~\n~~~~~"))
+        assertTrue(draft.endsWith("Requested changes: "))
+    }
+
+    @Test fun historyRetainsOriginalAndLimitsDrafts() {
+        val edits = ArtifactEdits("original")
+        repeat(9) {
+            edits.edit("draft $it")
+            edits.save()
+            assertFalse(edits.changed)
+        }
+        assertEquals(5, edits.last)
+        edits.select(0)
+        assertEquals("original", edits.draft)
+        edits.select(1)
+        assertEquals("draft 4", edits.draft)
+        edits.edit("x".repeat(MAX_ARTIFACT_CHARS + 1))
+        assertFalse(edits.changed)
+    }
+
+    @Test fun historyDoesNotCrossCardsOrChats() {
+        val history = ArtifactHistory()
+        history.open("one", "a").edit("b")
+        assertEquals("b", history.open("one", "a").draft)
+        assertEquals("a", history.open("two", "a").draft)
+        assertEquals("c", history.open("one", "c").draft)
+        assertEquals("a", ArtifactHistory().open("one", "a").draft)
+        repeat(6) { history.open("other$it", "a") }
+        assertEquals("a", history.open("one", "a").draft)
+    }
+
+    @Test fun untrustedSourceCannotCloseTheFrameOrGrantPermissions() {
+        val source = "\" ></iframe><script>bad()</script>&quot;"
+        val html = wrapInSandboxHtml(source)
+        assertTrue(html.contains("sandbox=\"\""))
+        assertTrue(html.contains("script-src 'none'"))
+        assertFalse(html.contains("<script>"))
+        assertTrue(html.contains("&amp;quot;"))
+        val active = wrapInSandboxHtml(source, true, true)
+        assertTrue(active.contains("sandbox=\"allow-scripts\""))
+        assertFalse(active.contains("allow-same-origin"))
+        assertTrue(active.contains("color-scheme:dark"))
+        listOf("connect", "frame", "object", "worker").forEach {
+            assertTrue(active.contains("$it-src 'none'"))
+        }
+    }
+}

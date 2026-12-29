@@ -20,6 +20,7 @@ internal object UltraAdvisoryTeam {
      * question gets one helper that looks for gaps, and only larger work gets both.
      */
     fun rolesFor(task: String, hasEvidence: Boolean = true): List<Role> {
+        if (HtmlArtifactIntent.requested(task)) return Role.entries
         val demand = AdaptiveIntelligenceController.classify(task)
         val demanding = demand.analytical || demand.explicitDepth || demand.highRisk || demand.objectives > 1
         return when {
@@ -37,7 +38,12 @@ internal object UltraAdvisoryTeam {
         APPROACH("Find a direct approach to the latest request. Summarize the strongest reasoning and essential assumptions in a short brief."),
         CHALLENGE("Independently identify pitfalls, contradictions and missing evidence in the latest request. Summarize concrete checks and likely failure points.");
 
-        fun assignment(hasEvidence: Boolean): String = if (!hasEvidence) {
+        fun assignment(hasEvidence: Boolean, task: String = ""): String = if (HtmlArtifactIntent.requested(task)) {
+            when (this) {
+                APPROACH -> "Suggest a compact mobile layout, accessible controls and an offline implementation. Provide design notes only."
+                CHALLENGE -> "Propose concrete interaction tests, boundary values and failure cases for the offline HTML preview. Do not claim to have executed it."
+            }
+        } else if (!hasEvidence) {
             instruction
         } else {
             when (this) {

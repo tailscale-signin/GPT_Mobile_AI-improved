@@ -21,6 +21,7 @@ internal data class UiDemoKey(val owner: UiDemoOwner, val definition: String)
 
 /** Only this chat's in-memory selections. No field input, model history, Bundle or disk. */
 internal class UiDemoSession {
+    val artifacts = dev.chungjungsoo.gptmobile.ui.component.ArtifactHistory()
     private val edits = LinkedHashMap<UiDemoKey, Map<String, UiDemoChoice>>()
 
     fun read(key: UiDemoKey, parent: UiDemoKey?): Map<String, UiDemoChoice> {
@@ -48,7 +49,11 @@ internal fun UiDemoDraftChoice(input: TextFieldState) {
     val text = value.toString()
     val off = text.endsWith(NO_PREVIEW)
     if (!off && value.length + NO_PREVIEW.length > 4096) return
-    if (!remember(text) { UiDemoIntent.requested(text.removeSuffix(NO_PREVIEW)) }) return
+    val offer = remember(text) {
+        val request = text.removeSuffix(NO_PREVIEW)
+        UiDemoIntent.requested(request) || dev.chungjungsoo.gptmobile.data.agent.HtmlArtifactIntent.requested(request)
+    }
+    if (!offer) return
     FilterChip(
         selected = !off,
         onClick = {

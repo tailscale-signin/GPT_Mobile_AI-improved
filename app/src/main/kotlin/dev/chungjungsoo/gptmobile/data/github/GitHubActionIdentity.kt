@@ -13,11 +13,17 @@ import kotlinx.serialization.json.put
 internal object GitHubActionIdentity {
     val prListDefaults = setOf("owner", "repo", "state", "head", "base", "sort", "direction", "page", "per_page", "response_detail")
 
+    private val inventoryFields = setOf("review_inventory", "inventory_after_page")
+
     /** Match the native facade default before tracing, deduplication and receipt binding. */
     fun canonicalArguments(tool: String, arguments: JsonObject): JsonObject {
         val operation = tool.githubOperationFamily()
         if (operation == "github_pr" && arguments.keys.all { it in prListDefaults }) {
             return JsonObject(arguments + ("action" to JsonPrimitive("list")))
+        }
+        if (operation == "github_pr" && arguments["action"] == JsonPrimitive("headers") && "view_cursor" !in arguments) {
+            // The inventory belongs to action=context, which needs the two revisions that this read returns first.
+            return JsonObject(arguments - inventoryFields)
         }
         if (operation != "github_ci" || "view_cursor" in arguments) return arguments
         val action = (arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content

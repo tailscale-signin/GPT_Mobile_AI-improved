@@ -203,15 +203,19 @@ class VirtualAssistViewModel @Inject constructor(
         }
     }
 
+    private suspend fun voiceMissing(): Boolean = settings.getFeatureSettings().voiceChatTurnedOff.also { off ->
+        if (off) error = "Turn on Voice Chat before you turn on Virtual Assist."
+    }
+
     fun configure(value: AssistOptions) = perform {
-        if (value.enabled && settings.getFeatureSettings().voiceChatTurnedOff) return@perform
+        if (value.enabled && voiceMissing()) return@perform
         val starting = !options.value.enabled && value.enabled
         updates.configure(value)
         if (starting && !privacy.snapshot().enabled) memory.load()
     }
 
     fun enable(preferences: AssistPreferences) = perform {
-        if (settings.getFeatureSettings().voiceChatTurnedOff) return@perform
+        if (voiceMissing()) return@perform
         updates.edit { it.withPreferences(preferences) }
         updates.configure(options.value.copy(enabled = true))
         if (!privacy.snapshot().enabled) memory.load()

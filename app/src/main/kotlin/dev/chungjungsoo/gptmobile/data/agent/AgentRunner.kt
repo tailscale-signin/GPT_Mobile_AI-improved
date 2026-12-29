@@ -515,8 +515,7 @@ class AgentRunner(
                         restoredCalls.isEmpty() &&
                         !retainedUnknownOutcome &&
                         unknownOutcomes.isEmpty() &&
-                        GitHubIntegrationFinalization.inAnswerWindow(runWindowMillis, started.elapsedNow().inWholeMilliseconds, limits.runTimeoutMillis, previousRoundMillis) &&
-                        savedResultRecovery.pendingSavedPageDeliveries(exchanges, deliveredResultDigests).isEmpty()
+                        answerTimeReached(state, exchanges, runWindowMillis, started.elapsedNow().inWholeMilliseconds, previousRoundMillis)
                     ) {
                         finalResponseRequested = true
                         finalResponseReason = GitHubIntegrationFinalization.Reason.RUN_TIME_RESERVE
@@ -533,12 +532,27 @@ class AgentRunner(
                     if (intelligenceRequest == null) prepareToolSelection?.invoke()
                     val beforeRound = if (limits.githubTask) started.elapsedNow().inWholeMilliseconds else 0L
                     if (!executeLoopRound(session, toolByName, exchanges, state, ciInvestigation, executionToolCallLimit, dynamicTools, selectDefinitions, initialSchemaTokens, completedOperations)) return
-                    if (limits.githubTask) previousRoundMillis = started.elapsedNow().inWholeMilliseconds - beforeRound
+                    // A quick round after a slow one does not make the next one quick.
+                    if (limits.githubTask) previousRoundMillis = maxOf(started.elapsedNow().inWholeMilliseconds - beforeRound, previousRoundMillis / 2)
                 }
             }
         } finally {
             state.intelligenceControl?.retire()
         }
+    }
+
+    /**
+     * Unread saved pages may use the time estimated for one more round. They cannot use the time kept for the answer:
+     * a file read page by page always has the next page waiting, and such a run would end without any answer.
+     */
+    private fun answerTimeReached(state: LoopState, exchanges: MutableList<AgentToolExchange>, window: Long, elapsed: Long, previousRound: Long): Boolean {
+        if (!GitHubIntegrationFinalization.inAnswerWindow(window, elapsed, limits.runTimeoutMillis, previousRound)) return false
+        if (state.savedResultRecovery.pendingSavedPageDeliveries(exchanges, state.deliveredResultDigests).isNotEmpty()) {
+            return GitHubIntegrationFinalization.inAnswerWindow(window, elapsed, limits.runTimeoutMillis)
+        }
+        // A pending page must reach the provider unchanged, so only a settled history carries the instruction.
+        instructFinalResponse(exchanges, state.consumedCallIds, ANSWER_TIME_INSTRUCTION)
+        return true
     }
 
     /** Active controls consume the original loop allowance only after settled physical work. */
@@ -4737,11 +4751,11 @@ class AgentRunner(
 
     private fun appendFinalResponseInstruction(result: AgentToolResult): AgentToolResult = appendInstruction(result, FINAL_RESPONSE_INSTRUCTION)
 
-    private fun instructFinalResponse(exchanges: MutableList<AgentToolExchange>, consumedCallIds: MutableSet<String>) {
+    private fun instructFinalResponse(exchanges: MutableList<AgentToolExchange>, consumedCallIds: MutableSet<String>, instruction: String = WITHHELD_TOOLS_INSTRUCTION) {
         SavedPageInstruction.retireCountdown(exchanges)
         val previous = exchanges.lastOrNull() ?: return
         val result = previous.results.lastOrNull() ?: return
-        val updated = appendInstruction(result, "Continue with a text answer and no further tool calls. Report verified outcomes from saved receipts, the concrete failure and any unfinished work. Do not claim changes were applied without a successful receipt or repeat a completed action. The app withheld the tools for this answer only: do not say that a connection or tool is missing or unavailable unless a receipt shows it.")
+        val updated = appendInstruction(result, instruction)
         if (updated === result) return
         // The changed payload needs to reach the provider with its new instruction.
         consumedCallIds.remove(result.callId)
@@ -4987,6 +5001,14 @@ class AgentRunner(
             "The model/tool work-round allowance is exhausted. Do not request more tools. " +
                 "Use the available findings to answer now. If additional tool work is required, " +
                 "briefly state what remains and ask the user to reply exactly \"continue\"."
+        const val WITHHELD_TOOLS_INSTRUCTION =
+            "Continue with a text answer and no further tool calls. Report verified outcomes from saved receipts, the concrete failure and any unfinished work. " +
+                "Do not claim changes were applied without a successful receipt or repeat a completed action. " +
+                "The app withheld the tools for this answer only: do not say that a connection or tool is missing or unavailable unless a receipt shows it."
+        const val ANSWER_TIME_INSTRUCTION =
+            "The time limit of this task is close. Write the complete answer now, without further tool calls. " +
+                "Lead with the results that the saved receipts verify, then list briefly what was not checked. " +
+                "Do not claim changes were applied without a successful receipt, and do not say that a tool or connection is missing."
         const val COMBINED_BUDGET_FINAL_RESPONSE_INSTRUCTION =
             "The shared tool-call and tool-result byte budgets are exhausted for this response. Do not request more tools. " +
                 "Use every successful result already returned, including completed delegated research, to answer the user's request now. " +

@@ -34,8 +34,9 @@ internal object GitHubIntegrationFinalization {
         if (limitMillis == Long.MAX_VALUE || elapsedMillis !in 0 until limitMillis) return false
         // Setup or resume may leave less than a minute of a long task. Preserve
         // its minimum answer window without extending the accepted deadline.
+        // A reasoning model can need minutes for a long answer, so a long run keeps a tenth of its time.
         val reserve = when {
-            limitMillis >= 60_000L -> minOf(limitMillis / 10, 30_000L)
+            limitMillis >= 60_000L -> minOf(limitMillis / 10, 120_000L)
             configuredLimitMillis in 60_000L until Long.MAX_VALUE -> 6_000L
             else -> return false
         }

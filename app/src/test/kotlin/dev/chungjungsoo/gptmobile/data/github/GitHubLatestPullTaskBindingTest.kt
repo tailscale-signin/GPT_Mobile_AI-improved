@@ -140,6 +140,11 @@ class GitHubLatestPullTaskBindingTest {
         val stop = GitHubIntegrationReport.stopReason(ambiguous, retained, tools, 80)
         assertEquals(JsonPrimitive("PR_SELECTION_REQUIRED"), stop["code"])
         rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_context", json("""{"action":"status","ref":"main"}"""), retained, task) }
+        // The refusal names the accepted source, so the model does not have to guess it in another round.
+        val elsewhere = runCatching { bind("github_context", json("""{"action":"status","ref":"main"}"""), retained, task) }.exceptionOrNull() as GitHubTaskSourceRejected
+        assertEquals(json("""{"action":"status","ref":"feature/repair"}"""), elsewhere.correction)
+        assertTrue(elsewhere.message.orEmpty(), "feature/repair at $head" in elsewhere.message.orEmpty())
+        assertEquals(status.arguments["ref"], bind("github_context", requireNotNull(elsewhere.correction), retained, task)["ref"])
         val ci = bind("github_ci", json("""{"action":"runs","per_page":10}"""), retained, task)
         assertEquals(JsonPrimitive(head), ci["commit_sha"])
         rejected("GITHUB_TASK_SOURCE_MISMATCH") { bind("github_ci", json("""{"action":"runs","head_sha":"$newer"}"""), retained, task) }

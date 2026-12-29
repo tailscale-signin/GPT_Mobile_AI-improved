@@ -99,6 +99,36 @@ class GitHubClaimRepairTest {
     private val observationsOnly = """{"claims":[$finding],"requirement_claims":{"f":[0],"r":[0]},"questions":["Keep this question?"]}"""
     private val adviceOnly = """{"claims":[{"kind":"recommendation","text":"Review this observation.","sources":[$finding]}],"requirement_claims":{"r":[0]}}"""
 
+    // Phone reports #4369 and #4371: valid claims were lost because one receipt mapping stayed malformed.
+    @Test fun aMalformedReceiptMapAfterTheCorrectionKeepsTheValidClaims() = runBlocking {
+        val broken = """[{"requirement_id":"r","receipt_ids":["receipt"]},{"requirement_id":"invented","groups":[]},"text"]"""
+        val harness = Harness(request())
+        val result = harness.collect { completed(valid.replace(""""acceptance":{}""", """"acceptance":$broken""")) }
+        assertEquals(2, harness.prompts.size)
+        assertTrue("format_correction" in harness.prompts.last())
+        assertEquals(1, (result.getValue("claims") as JsonArray).size)
+        assertEquals(Json.parseToJsonElement("""{"r":[0]}"""), result["requirement_claims"])
+        // Same as a response that leaves the mapping out: nothing counts as accepted because of it.
+        assertEquals(JsonObject(emptyMap()), result["acceptance"])
+        assertEquals(result, GitHubClaimBatches.validate(result, request()))
+    }
+
+    @Test fun oneReceiptGroupPerRowIsReadAsOneMapping() = runBlocking {
+        val rows = """[{"requirement_id":"r","groups":[{"role":"test_receipts","receipt_ids":["receipt"]}]},{"requirement_id":"r","groups":[{"role":"operation_receipts","receipt_ids":["receipt","receipt"]}]}]"""
+        val result = Harness(request()).collect { completed(valid.replace(""""acceptance":{}""", """"acceptance":$rows""")) }
+        assertEquals(Json.parseToJsonElement("""{"r":{"test_receipts":["receipt"],"operation_receipts":["receipt"]}}"""), result["acceptance"])
+    }
+
+    @Test fun aWrongClaimIndexAfterTheCorrectionLeavesOnlyThatCriterionOpen() = runBlocking {
+        val two = GitHubClaimBatches.Request(
+            """{"claim_limit":8,"requirements":[{"id":"a","text":"First"},{"id":"b","text":"Second"}],"catalog":[{"receipt_id":"receipt","result":{"value":43}}]}""",
+            setOf("a", "b")
+        )
+        val answer = valid.replace("""{"r":[0]}""", """[{"requirement_id":"a","claim_indexes":[0]},{"requirement_id":"b","claim_indexes":[0,9]},{"requirement_id":"c","claim_indexes":[0]}]""")
+        val result = Harness(two).collect { completed(answer) }
+        assertEquals(Json.parseToJsonElement("""{"a":[0],"b":[]}"""), result["requirement_claims"])
+    }
+
     @Test fun adviceOnlyCorrectionPreservesTheOriginalFindingAndReindexesTheAdvice() = runBlocking {
         val harness = Harness(reviewRequest)
         val result = harness.collect { completed(if (it == 1) observationsOnly else adviceOnly) }

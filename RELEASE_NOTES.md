@@ -5,6 +5,10 @@ Android build **155** pairs with **Windows Gateway 18.1.8**. Install the Android
 ## What changed
 
 - Swipe a Gateway conversation to archive a verified text copy on the server or delete the phone copy. Free profiles have individual switches and local models link to Android files.
+- Long GitHub tasks keep time for the answer. The app stops reading saved pages early enough to write a full reply before the time limit. When a check history changes while the app reads it, the app reads it once more by itself.
+- When a task about your pull request reads a different branch or commit, the app names the accepted one and hands the model the corrected request, instead of ending the task.
+- A finished GitHub answer is no longer marked as failed because one row of its evidence list has the wrong format. The valid findings stay, and only the affected point remains open.
+- The app no longer crashes when the message list leaves the screen while new text is scrolling into view.
 - GitHub tasks show every finished answer. A chart that cannot be drawn becomes a table or a short note, and a read that GitHub refuses appears as one named gap instead of a failed task.
 - Paste HTML or an SVG and ask to render it. The app shows it unchanged on your phone, without using an AI model.
 - Open HTML and SVG answers in the chat with Preview, Code, Edit, Copy and Expand. They work offline, and scripts run only after you switch them on.

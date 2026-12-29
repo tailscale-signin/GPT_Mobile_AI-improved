@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +67,20 @@ class GitHubBoundRepositoryToolTest {
         val refreshed = bound.prepareExecution("new-write", buildJsonObject { put("action", "commit") }).invoke()
         assertFalse(refreshed.isError)
         assertEquals(JsonPrimitive(head), delegate.executed.single()["expected_head_sha"])
+    }
+
+    @Test fun rejectedSourceOffersTheAcceptedReadWithoutDispatchingIt() = runTest {
+        val delegate = RecordingTool("github_context__account")
+        val accepted = buildJsonObject { put("ref", "feature/current") }
+        val bound = GitHubBoundRepositoryTool(delegate, selected, sourceArguments = { _, _ ->
+            throw GitHubTaskSourceRejected("GITHUB_TASK_SOURCE_MISMATCH", "The explicit ref is outside this task's PR.", accepted)
+        })
+        val denied = bound.execute("status", buildJsonObject { put("ref", "main") })
+        assertFalse(denied.dispatched)
+        assertTrue(delegate.executed.isEmpty())
+        val offer = (denied.content as ToolResultContent.Json).value.jsonObject.getValue("correction_call").jsonObject
+        assertEquals(JsonPrimitive("github_context__account"), offer["tool"])
+        assertEquals(accepted, offer["arguments"])
     }
 
     @Test fun sourceResolutionRejectionSurvivesDirectPreparedAndChildBoundaries() = runTest {

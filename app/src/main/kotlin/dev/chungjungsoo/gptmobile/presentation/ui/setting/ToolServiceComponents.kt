@@ -157,7 +157,7 @@ internal fun ToolServiceItem.pausedByWebAccess(features: AppFeatureSettings): Bo
 
 @Composable
 internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(
                 when (page) {
@@ -170,6 +170,7 @@ internal fun PluginPageEntry(page: PluginPage, detail: String, onClick: () -> Un
             )
             Column(Modifier.weight(1f)) {
                 Text(page.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (page == PluginPage.ASSIST) PluginStage("ALPHA")
                 Text(detail, style = MaterialTheme.typography.bodySmall)
             }
             Text("›", style = MaterialTheme.typography.headlineSmall)
@@ -320,7 +321,7 @@ internal fun ToolServiceCard(
     var expanded by rememberSaveable(service.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -328,6 +329,10 @@ internal fun ToolServiceCard(
                 ToolServiceIcon(service.definition, Modifier.clickable { expanded = !expanded })
                 Column(Modifier.weight(1f).clickable { expanded = !expanded }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(service.definition.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    when (service.id) {
+                        batchEntry.key, ToolPluginId.LOCAL_MEMORY -> PluginStage("BETA")
+                        ToolPluginId.DEEP_RESEARCH -> PluginStage("ALPHA")
+                    }
                     Text(status, style = MaterialTheme.typography.labelMedium, color = if (checked && toggleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (showToggle) {

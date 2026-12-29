@@ -34,12 +34,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Tune
@@ -493,6 +495,7 @@ fun ToolConnectionsScreen(
                     TextButton(onClick = { pairingLink = "" }) { Text(stringResource(R.string.pair_server_title)) }
                 }
             }
+            val engineAvailable = dev.chungjungsoo.gptmobile.presentation.ui.localmodel.rememberLocalEngineAvailable()
             val workspacePlugins = listOf(
                 Triple("Gateway", features.gatewayPluginEnabled, preferences::updateGatewayPlugin),
                 Triple("Local Models", features.localModelsEnabled, preferences::updateLocalPlugin),
@@ -506,19 +509,35 @@ fun ToolConnectionsScreen(
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column {
                         workspacePlugins.forEach { (title, enabled, change) ->
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    when (title) {
+                                        "Gateway" -> Icons.Rounded.Hub
+                                        "Local Models" -> Icons.Rounded.Memory
+                                        else -> Icons.Rounded.AutoAwesome
+                                    },
+                                    null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                                 Column(Modifier.weight(1f)) {
                                     Text(title, style = MaterialTheme.typography.titleMedium)
                                     if (title == "Local Models") PluginStage("BETA")
                                     StudioHint(
                                         when (title) {
                                             "Gateway" -> "Connect a Windows PC"
-                                            "Local Models" -> "On-device inference · Requires Local AI Engine"
+                                            "Local Models" -> if (engineAvailable) "Run models on this device" else "Requires Local AI Engine"
                                             else -> "Multi-agent intelligence"
                                         }
                                     )
                                 }
-                                Switch(checked = enabled, onCheckedChange = change)
+                                Switch(checked = enabled, onCheckedChange = change, modifier = Modifier.semantics { contentDescription = title })
+                            }
+                            if (title == "Local Models" && enabled && !engineAvailable) {
+                                TextButton(onClick = onMarketplaceClick) { Text("Get Local AI Engine") }
                             }
                         }
                     }
@@ -553,7 +572,6 @@ fun ToolConnectionsScreen(
                 }
                 if (matchesAssistSearch(search) && toolkitFilter != ToolkitFilter.MCP && (toolkitFilter != ToolkitFilter.ENABLED || assistOptions.enabled)) {
                     val status = if (assistOptions.enabled) "On" else "Off"
-                    PluginStage("ALPHA")
                     PluginPageEntry(PluginPage.ASSIST, "$status · Home highlights, updates and reminders") { navigate(PluginPage.ASSIST) }
                 }
             }
@@ -573,10 +591,6 @@ fun ToolConnectionsScreen(
                     val ready = (service.integrated && service.id !in setOf(ToolPluginId.AMAZON_SEARCH, ToolPluginId.GOOGLE_PLACES)) ||
                         service.connections.any(::connectionReady) ||
                         service.packages.any { installations[it.id]?.ready(it) == true }
-                    when (service.id) {
-                        batchEntry.key, ToolPluginId.LOCAL_MEMORY -> PluginStage("BETA")
-                        ToolPluginId.DEEP_RESEARCH -> PluginStage("ALPHA")
-                    }
                     ToolServiceCard(
                         service,
                         checked = serviceEnabled(service),

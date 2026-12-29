@@ -9,9 +9,23 @@ import kotlinx.serialization.json.intOrNull
 /** Tools-only restores preserve plugin choices without replacing unrelated UI/AI settings. */
 internal object PluginBackupPreferences {
     private const val KEY = "advanced_feature_settings_json"
-    private val fields = setOf("toolPluginStates", "pluginExecution", "remoteMcpConnections")
+    private val fields = setOf(
+        "toolPluginStates", "pluginExecution", "remoteMcpConnections", "gatewayPluginEnabled",
+        "localModelsEnabled", "ultraIntelligenceEnabled", "openRouterBatchProcessing"
+    )
 
-    fun capture(preferences: Map<String, BackupValue>): Map<String, BackupValue> = preferences.filterKeys { it == KEY }
+    fun capture(preferences: Map<String, BackupValue>): Map<String, BackupValue> {
+        // Opt-in flags can be omitted when false. Save explicit choices for tools-only restores.
+        val raw = preferences[KEY]?.value ?: "{}"
+        val values = Json.parseToJsonElement(raw) as JsonObject
+        val choices = mapOf(
+            "gatewayPluginEnabled" to JsonPrimitive(true),
+            "localModelsEnabled" to JsonPrimitive(false),
+            "ultraIntelligenceEnabled" to JsonPrimitive(false),
+            "openRouterBatchProcessing" to JsonPrimitive(false)
+        )
+        return mapOf(KEY to BackupValue("string", JsonObject(choices + values).toString()))
+    }
 
     fun merge(current: Map<String, BackupValue>, incoming: Map<String, BackupValue>): Map<String, BackupValue> {
         val raw = incoming[KEY]?.value ?: return current

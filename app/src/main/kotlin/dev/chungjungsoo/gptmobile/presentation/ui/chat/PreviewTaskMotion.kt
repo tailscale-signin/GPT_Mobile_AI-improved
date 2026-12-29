@@ -196,10 +196,16 @@ internal fun previewHighlight(accent: Color, text: Color, background: Color): Co
         (accent.green - low) / range,
         (accent.blue - low) / range
     )
-    return (0..20).asSequence().map { index ->
-        if (index <= 10) lerp(hue, Color.Black, index / 11f) else lerp(hue, Color.White, (index - 10) / 11f)
-    }.firstOrNull { contrastRatio(it, background) >= MINIMUM_CONTRAST && previewColourDistance(it, accent) >= 0.35f }
-        ?: previewAccent(hue, text, background)
+    // If the hue alone cannot give enough separation, use its nearest saturated neighbour.
+    val neighbours = listOf(Color.Cyan, Color.Magenta, Color.Yellow, Color.Green, Color.Blue, Color.Red)
+        .sortedBy { previewColourDistance(hue, it) }
+    for (candidate in listOf(hue) + neighbours.map { lerp(hue, it, 0.55f) }) {
+        for (index in 0..20) {
+            val stop = if (index <= 10) lerp(candidate, Color.Black, index / 11f) else lerp(candidate, Color.White, (index - 10) / 11f)
+            if (contrastRatio(stop, background) >= MINIMUM_CONTRAST && previewColourDistance(stop, accent) >= 0.35f) return stop
+        }
+    }
+    return previewAccent(hue, text, background)
 }
 
 /** Straight-line distance in sRGB, from 0 for the same colour to about 1.7 for black and white. */

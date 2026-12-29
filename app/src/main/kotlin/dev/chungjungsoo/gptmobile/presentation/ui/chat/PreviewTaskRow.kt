@@ -61,9 +61,14 @@ internal fun PreviewTaskRow(
     onOpen: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = remember(colors.primary, colors.onBackground, background) { previewAccent(colors.primary, colors.onBackground, background).let { candidate ->
-        if (minOf(candidate.red, candidate.green, candidate.blue) > 0.96f) previewHighlight(candidate, colors.onBackground, background) else candidate
-    } }
+    val accent = remember(colors.primary, colors.onBackground, background) {
+        val candidate = previewAccent(colors.primary, colors.onBackground, background)
+        if (minOf(candidate.red, candidate.green, candidate.blue) > 0.96f) {
+            previewHighlight(candidate, colors.onBackground, background)
+        } else {
+            candidate
+        }
+    }
     val highlighted = active && live
     val settled = remember(background) { previewSettledInk(background) }
     val ink by rememberPreviewInk(highlighted, motion, accent, settled)

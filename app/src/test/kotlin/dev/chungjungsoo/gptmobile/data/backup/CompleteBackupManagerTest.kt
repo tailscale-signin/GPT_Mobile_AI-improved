@@ -455,7 +455,12 @@ class CompleteBackupManagerTest {
         val manager = CompleteBackupManager(context, database, preferences, vault, settings, legacy, registry, benchmarkStore)
         val selected = CompleteBackupSelection(setOf(CompleteBackupSection.TOOLS))
         val pluginKey = androidx.datastore.preferences.core.stringPreferencesKey("advanced_feature_settings_json")
-        val featureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
+        val featureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(
+            gatewayPluginEnabled = false,
+            localModelsEnabled = true,
+            ultraIntelligenceEnabled = true,
+            openRouterBatchProcessing = true
+        )
             .withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, true)
             .withProfileToolPluginEnabled("owner", dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, true)
         registry.install(entry)
@@ -470,7 +475,13 @@ class CompleteBackupManagerTest {
             registry.uninstall(entry)
             packageFile.delete()
             preferences.edit {
-                it[pluginKey] = kotlinx.serialization.json.Json.encodeToString(featureSettings.withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, false))
+                it[pluginKey] = kotlinx.serialization.json.Json.encodeToString(featureSettings.copy(
+                    gatewayPluginEnabled = true,
+                    localModelsEnabled = false,
+                    ultraIntelligenceEnabled = false,
+                    openRouterBatchProcessing = false,
+                    showSettingsOverview = true
+                ).withToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE, false))
                 it[intPreferencesKey("current_ui_preference")] = 77
             }
             val restored = manager.restore(Uri.fromFile(archive), selection = selected)
@@ -480,6 +491,11 @@ class CompleteBackupManagerTest {
             assertEquals(4, installation.maxResults)
             assertTrue(packageFile.readBytes().contentEquals(packageBytes))
             val features = kotlinx.serialization.json.Json.decodeFromString<dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings>(requireNotNull(preferences.data.first()[pluginKey]))
+            assertFalse(features.gatewayPluginEnabled)
+            assertTrue(features.localModelsEnabled)
+            assertTrue(features.ultraIntelligenceEnabled)
+            assertTrue(features.openRouterBatchProcessing)
+            assertTrue(features.showSettingsOverview)
             assertTrue(features.isToolPluginEnabledForProfile("owner", dev.chungjungsoo.gptmobile.data.model.ToolPluginId.AMAZON_FREE))
             assertEquals(77, preferences.data.first()[intPreferencesKey("current_ui_preference")])
             assertEquals("stay local", unrelated.readText())
